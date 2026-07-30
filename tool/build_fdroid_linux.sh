@@ -35,11 +35,48 @@ if [[ ! -f "${flutter_version_path}" ]]; then
   exit 1
 fi
 
+latest_build_path="$(mktemp)"
+flutter_install_temp_dir=""
+cleanup() {
+  rm -f "${latest_build_path}"
+  if [[ -n "${flutter_install_temp_dir}" ]]; then
+    rm -rf -- "${flutter_install_temp_dir}"
+  fi
+}
+trap cleanup EXIT
+
+awk '
+  /^  - versionName:/ {
+    block = ""
+    capture = 1
+  }
+  capture {
+    if (/^AllowedAPKSigningKeys:/) {
+      capture = 0
+      next
+    }
+    block = block $0 ORS
+  }
+  END {
+    printf "%s", block
+  }
+' "${metadata_path}" > "${latest_build_path}"
+
+if [[ ! -s "${latest_build_path}" ]]; then
+  echo "No F-Droid build block found in ${metadata_path}." >&2
+  exit 1
+fi
+
+if grep -Eq '^[[:space:]]+disable:' "${latest_build_path}"; then
+  echo "The latest F-Droid build block is disabled." >&2
+  exit 1
+fi
+
 cd "${repo_root}"
 
-expected_commit="$(awk '/^[[:space:]]+commit:/ {print $2; exit}' "${metadata_path}")"
+expected_commit="$(awk '/^[[:space:]]+commit:/ {print $2; exit}' "${latest_build_path}")"
 expected_flutter_version="$(tr -d '\r\n' < "${flutter_version_path}")"
-expected_rust_toolchain="$(awk '/^[[:space:]]+- rustup default / {print $4; exit}' "${metadata_path}")"
+expected_rust_toolchain="$(awk '/^[[:space:]]+- rustup default / {print $4; exit}' "${latest_build_path}")"
 
 ensure_java() {
   local java_home_candidate
@@ -100,9 +137,11 @@ ensure_host_packages() {
 }
 
 install_flutter_if_needed() {
-  local flutter_parent archive_name archive_path download_url detected_version
+  local flutter_parent flutter_target archive_name archive_path download_url
+  local detected_version downloaded_root installed_version flutter_bin
 
   flutter_parent="${FLUTTER_PARENT:-${HOME}/sdk}"
+  flutter_target="${flutter_parent}/axichat-flutter-${expected_flutter_version}"
 
   if [[ -n "${FLUTTER_ROOT:-}" && -x "${FLUTTER_ROOT}/bin/flutter" ]]; then
     flutter_root="${FLUTTER_ROOT}"
@@ -110,40 +149,11 @@ install_flutter_if_needed() {
     flutter_bin="$(command -v flutter)"
     flutter_root="$(cd "$(dirname "${flutter_bin}")/.." && pwd)"
   else
-    flutter_root="${flutter_parent}/flutter-${expected_flutter_version}"
+    flutter_root="${flutter_target}"
   fi
 
   if [[ -x "${flutter_root}/bin/flutter" ]]; then
-    detected_version="$(
-      python3 - "${flutter_root}/bin/flutter" <<'PY'
-import json
-import subprocess
-import sys
-
-flutter = sys.argv[1]
-
-try:
-    output = subprocess.check_output(
-        [flutter, "--version", "--machine"],
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    print(json.loads(output)["frameworkVersion"])
-    raise SystemExit(0)
-except Exception:
-    pass
-
-output = subprocess.check_output(
-    [flutter, "--version"],
-    stderr=subprocess.STDOUT,
-    text=True,
-)
-parts = output.splitlines()[0].split()
-if len(parts) < 2:
-    raise SystemExit("Could not determine Flutter version.")
-print(parts[1])
-PY
-    )"
+    detected_version="$(flutter_version "${flutter_root}/bin/flutter")"
     if [[ "${detected_version}" == "${expected_flutter_version}" ]]; then
       export FLUTTER_ROOT="${flutter_root}"
       return
@@ -151,15 +161,40 @@ PY
   fi
 
   mkdir -p "${flutter_parent}"
-  archive_name="flutter_linux_${expected_flutter_version}-stable.tar.xz"
-  archive_path="${flutter_parent}/${archive_name}"
-  download_url="https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/${archive_name}"
-  flutter_root="${flutter_parent}/flutter-${expected_flutter_version}"
+  flutter_root="${flutter_target}"
+  if [[ -e "${flutter_root}" ]]; then
+    if [[ -x "${flutter_root}/bin/flutter" ]]; then
+      detected_version="$(flutter_version "${flutter_root}/bin/flutter")"
+      if [[ "${detected_version}" == "${expected_flutter_version}" ]]; then
+        export FLUTTER_ROOT="${flutter_root}"
+        return
+      fi
+    fi
+    echo "Refusing to overwrite existing Flutter target: ${flutter_root}" >&2
+    exit 1
+  fi
 
-  rm -rf "${flutter_root}" "${flutter_parent}/flutter"
-  curl -L "${download_url}" -o "${archive_path}"
-  tar -xf "${archive_path}" -C "${flutter_parent}"
-  mv "${flutter_parent}/flutter" "${flutter_root}"
+  archive_name="flutter_linux_${expected_flutter_version}-stable.tar.xz"
+  download_url="https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/${archive_name}"
+  flutter_install_temp_dir="$(mktemp -d "${flutter_parent}/.axichat-flutter.XXXXXX")"
+  archive_path="${flutter_install_temp_dir}/${archive_name}"
+  downloaded_root="${flutter_install_temp_dir}/flutter"
+
+  curl -L --fail "${download_url}" -o "${archive_path}"
+  tar -xf "${archive_path}" -C "${flutter_install_temp_dir}"
+  if [[ ! -x "${downloaded_root}/bin/flutter" ]]; then
+    echo "Downloaded Flutter archive does not contain bin/flutter." >&2
+    exit 1
+  fi
+  installed_version="$(flutter_version "${downloaded_root}/bin/flutter")"
+  if [[ "${installed_version}" != "${expected_flutter_version}" ]]; then
+    echo "Downloaded Flutter version ${installed_version} does not match ${expected_flutter_version}." >&2
+    exit 1
+  fi
+  rm -f "${archive_path}"
+  mv "${downloaded_root}" "${flutter_root}"
+  rmdir "${flutter_install_temp_dir}"
+  flutter_install_temp_dir=""
 
   export FLUTTER_ROOT="${flutter_root}"
 }
@@ -244,7 +279,7 @@ fi
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
 export ANDROID_SDK_ROOT="${ANDROID_HOME}"
 
-ndk_version="$(awk '/^[[:space:]]+ndk:/ {print $2; exit}' "${metadata_path}")"
+ndk_version="$(awk '/^[[:space:]]+ndk:/ {print $2; exit}' "${latest_build_path}")"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_HOME}/ndk/${ndk_version}}}"
 export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
 
@@ -273,10 +308,15 @@ if [[ "${actual_flutter_version}" != "${expected_flutter_version}" ]]; then
   exit 1
 fi
 
-vercode="$(awk '/^[[:space:]]+versionCode:/ {print $2; exit}' "${metadata_path}")"
-build_number="$((vercode % 1000))"
-output_path="$(awk '/^[[:space:]]+output:/ {print $2; exit}' "${metadata_path}")"
-default_email_public_token="$(grep -o 'EMAIL_PUBLIC_TOKEN=[^[:space:]]*' "${metadata_path}" | head -n 1 | cut -d= -f2)"
+vercode="$(awk '/^[[:space:]]+versionCode:/ {print $2; exit}' "${latest_build_path}")"
+if [[ ! "${vercode}" =~ ^[0-9]+$ ]] ||
+  ((10#${vercode} < 2000 || 10#${vercode} > 2999)); then
+  echo "F-Droid version code ${vercode} is outside the supported arm64 range 2000-2999." >&2
+  exit 1
+fi
+build_number="$((10#${vercode} - 2000))"
+output_path="$(awk '/^[[:space:]]+output:/ {print $2; exit}' "${latest_build_path}")"
+default_email_public_token="$(grep -o 'EMAIL_PUBLIC_TOKEN=[^[:space:]]*' "${latest_build_path}" | head -n 1 | cut -d= -f2)"
 email_public_token="${EMAIL_PUBLIC_TOKEN:-${default_email_public_token}}"
 
 export PUB_CACHE="${repo_root}/.pub-cache"

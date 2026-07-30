@@ -35,6 +35,39 @@ for required_path in \
   fi
 done
 
+latest_build_path="$(mktemp)"
+cleanup() {
+  rm -f "${latest_build_path}"
+}
+trap cleanup EXIT
+
+awk '
+  /^  - versionName:/ {
+    block = ""
+    capture = 1
+  }
+  capture {
+    if (/^AllowedAPKSigningKeys:/) {
+      capture = 0
+      next
+    }
+    block = block $0 ORS
+  }
+  END {
+    printf "%s", block
+  }
+' "${fdroid_metadata_path}" > "${latest_build_path}"
+
+if [[ ! -s "${latest_build_path}" ]]; then
+  echo "No F-Droid build block found in ${fdroid_metadata_path}." >&2
+  exit 1
+fi
+
+if grep -Eq '^[[:space:]]+disable:' "${latest_build_path}"; then
+  echo "The latest F-Droid build block is disabled." >&2
+  exit 1
+fi
+
 pubspec_version_line="$(awk '/^version:[[:space:]]*/ {print $2; exit}' "${pubspec_path}")"
 if [[ ! "${pubspec_version_line}" =~ ^([^+]+)\+([0-9]+)$ ]]; then
   echo "Unable to parse pubspec version '${pubspec_version_line}' (expected name+code)." >&2
@@ -43,7 +76,11 @@ fi
 
 pubspec_version_name="${BASH_REMATCH[1]}"
 pubspec_version_code="${BASH_REMATCH[2]}"
-expected_version_code="$((2000 + pubspec_version_code))"
+if ((10#${pubspec_version_code} > 999)); then
+  echo "Pubspec build number ${pubspec_version_code} exceeds the supported 0-999 F-Droid ABI-offset range." >&2
+  exit 1
+fi
+expected_version_code="$((2000 + 10#${pubspec_version_code}))"
 expected_release_tag="v${pubspec_version_name}"
 expected_source_code_url="https://github.com/axichat/axichat"
 expected_issue_tracker_url="https://github.com/axichat/axichat/issues"
@@ -55,9 +92,9 @@ expected_flutter_version="$(tr -d '\r\n' < "${flutter_version_path}")"
 
 failed=0
 
-metadata_build_version_name="$(awk '/^[[:space:]]+- versionName:/ {print $3; exit}' "${fdroid_metadata_path}")"
-metadata_build_version_code="$(awk '/^[[:space:]]+versionCode:/ {print $2; exit}' "${fdroid_metadata_path}")"
-metadata_build_commit="$(awk '/^[[:space:]]+commit:/ {print $2; exit}' "${fdroid_metadata_path}")"
+metadata_build_version_name="$(awk '/^[[:space:]]+- versionName:/ {print $3; exit}' "${latest_build_path}")"
+metadata_build_version_code="$(awk '/^[[:space:]]+versionCode:/ {print $2; exit}' "${latest_build_path}")"
+metadata_build_commit="$(awk '/^[[:space:]]+commit:/ {print $2; exit}' "${latest_build_path}")"
 metadata_source_code_url="$(awk -F': ' '/^SourceCode:/ {print $2; exit}' "${fdroid_metadata_path}")"
 metadata_issue_tracker_url="$(awk -F': ' '/^IssueTracker:/ {print $2; exit}' "${fdroid_metadata_path}")"
 metadata_changelog_url="$(awk -F': ' '/^Changelog:/ {print $2; exit}' "${fdroid_metadata_path}")"
@@ -152,7 +189,7 @@ check_count() {
   local pattern="$2"
   local description="$3"
   local mode="${4:-fixed}"
-  local path="${5:-${fdroid_metadata_path}}"
+  local path="${5:-${latest_build_path}}"
   local actual
 
   if command -v rg >/dev/null 2>&1; then
@@ -180,7 +217,7 @@ check_absent() {
   local pattern="$1"
   local description="$2"
   local mode="${3:-fixed}"
-  local path="${4:-${fdroid_metadata_path}}"
+  local path="${4:-${latest_build_path}}"
   local found=0
 
   if command -v rg >/dev/null 2>&1; then
@@ -238,10 +275,10 @@ check_count 1 '-name extension' 'pub-cache pruning extension target' fixed "${bu
 check_count 1 '-exec rm -rf {} +' 'pub-cache pruning delete action' fixed "${build_fdroid_linux_path}"
 check_count 1 'rm -rf .dart_tool/build android/.gradle .gradle-user-home' 'pre-Flutter cleanup before release build' fixed "${build_fdroid_linux_path}"
 check_count 1 '^\s+- \.pub-cache$' '.pub-cache scandelete entry' regex
-check_count 1 '^\s+- 2000 \+ %c$' 'VercodeOperation arm64 entry' regex
+check_count 1 '^\s+- 2000 \+ %c$' 'VercodeOperation arm64 entry' regex "${fdroid_metadata_path}"
 
-check_absent '1000 + %c' 'armv7 VercodeOperation'
-check_absent '4000 + %c' 'x86_64 VercodeOperation'
+check_absent '1000 + %c' 'armv7 VercodeOperation' fixed "${fdroid_metadata_path}"
+check_absent '4000 + %c' 'x86_64 VercodeOperation' fixed "${fdroid_metadata_path}"
 check_absent 'app-armeabi-v7a-production-release.apk' 'armv7 APK output'
 check_absent 'app-x86_64-production-release.apk' 'x86_64 APK output'
 check_absent 'rustup target add armv7-linux-androideabi' 'armv7 Rust target'
