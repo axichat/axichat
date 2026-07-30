@@ -135,6 +135,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     chatPreferencesKey: GlobalKey(),
     emailPreferencesKey: GlobalKey(),
     aboutKey: GlobalKey(),
+    feedbackKey: GlobalKey(),
   );
 
   @override

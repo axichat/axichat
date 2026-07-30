@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
+import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
@@ -50,6 +53,7 @@ class SettingsSectionAnchors {
     this.chatPreferencesKey,
     this.emailPreferencesKey,
     this.aboutKey,
+    this.feedbackKey,
   });
 
   final GlobalKey? importantKey;
@@ -61,6 +65,7 @@ class SettingsSectionAnchors {
   final GlobalKey? chatPreferencesKey;
   final GlobalKey? emailPreferencesKey;
   final GlobalKey? aboutKey;
+  final GlobalKey? feedbackKey;
 }
 
 @visibleForTesting
@@ -206,6 +211,14 @@ class SettingsControls extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (emailEnabled)
+              _FeedbackFormCard(
+                key: anchors?.feedbackKey,
+                visible: kDebugMode || state.feedbackPromptVisible,
+                recipientAddress: feedbackEmail,
+                accountJid: profileJid,
+                promptActionsVisible: true,
+              ),
             _DonationRequestBanner(settingsState: state),
             if (showImportantSection)
               anchors?.importantKey == null
@@ -834,6 +847,11 @@ class SettingsControls extends StatelessWidget {
                 applicationLegalese: context.l10n.settingsAboutLegalese,
               ),
             ),
+            if (emailEnabled)
+              _FeedbackAboutAction(
+                recipientAddress: feedbackEmail,
+                accountJid: profileJid,
+              ),
             _SettingsLinkButton(
               label: context.l10n.settingsWebsiteLabel,
               link: websiteUrl,
@@ -1865,6 +1883,374 @@ String _chatOverrideLabel(Chat chat) {
     return displayName;
   }
   return chat.jid;
+}
+
+enum _FeedbackPromptAction { snoozing, dismissing }
+
+class _FeedbackFormCard extends StatefulWidget {
+  const _FeedbackFormCard({
+    super.key,
+    required this.visible,
+    required this.recipientAddress,
+    required this.accountJid,
+    required this.promptActionsVisible,
+    this.onSent,
+  });
+
+  final bool visible;
+  final String recipientAddress;
+  final String accountJid;
+  final bool promptActionsVisible;
+  final VoidCallback? onSent;
+
+  @override
+  State<_FeedbackFormCard> createState() => _FeedbackFormCardState();
+}
+
+class _FeedbackFormCardState extends State<_FeedbackFormCard> {
+  final TextEditingController _issueFeedbackController =
+      TextEditingController();
+  final TextEditingController _featureFeedbackController =
+      TextEditingController();
+  _FeedbackPromptAction? _pendingAction;
+  bool _dontAskAgain = false;
+  bool _showContentRequiredError = false;
+
+  bool get _hasFeedback =>
+      _issueFeedbackController.text.trim().isNotEmpty ||
+      _featureFeedbackController.text.trim().isNotEmpty;
+
+  @override
+  void didUpdateWidget(_FeedbackFormCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountJid == widget.accountJid) {
+      return;
+    }
+    _issueFeedbackController.clear();
+    _featureFeedbackController.clear();
+    _dontAskAgain = false;
+    _showContentRequiredError = false;
+  }
+
+  Future<void> _runAction(
+    _FeedbackPromptAction action,
+    Future<void> Function() operation,
+  ) async {
+    setState(() {
+      _pendingAction = action;
+    });
+    try {
+      await operation();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingAction = null;
+        });
+      }
+    }
+  }
+
+  void _clearFeedback() {
+    _issueFeedbackController.clear();
+    _featureFeedbackController.clear();
+    setState(() {
+      _showContentRequiredError = false;
+    });
+  }
+
+  void _handleFeedbackChanged(String _) {
+    if (_showContentRequiredError && _hasFeedback) {
+      setState(() {
+        _showContentRequiredError = false;
+      });
+    }
+  }
+
+  Future<void> _sendFeedback() async {
+    final issueFeedback = _issueFeedbackController.text.trim();
+    final featureFeedback = _featureFeedbackController.text.trim();
+    if (issueFeedback.isEmpty && featureFeedback.isEmpty) {
+      setState(() {
+        _showContentRequiredError = true;
+      });
+      return;
+    }
+    final recipientAddresses = <String>[widget.recipientAddress];
+    final body = <String>[
+      if (issueFeedback.isNotEmpty)
+        '${context.l10n.profileFeedbackIssueQuestion}\n$issueFeedback',
+      if (featureFeedback.isNotEmpty)
+        '${context.l10n.profileFeedbackFeatureQuestion}\n$featureFeedback',
+    ].join('\n\n');
+    if (context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
+      final decision = await confirmEmailSend(
+        context,
+        recipients: recipientAddresses,
+        body: body,
+        attachmentNames: const <String>[],
+      );
+      if (!mounted || decision == null || !decision.confirmed) {
+        return;
+      }
+      if (decision.dontShowAgain) {
+        unawaited(
+          fireAndForget(
+            () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
+              false,
+            ),
+            operationName: 'FeedbackPrompt.disableEmailSendConfirmation',
+          ),
+        );
+      }
+    }
+    final sent = await context.read<FeedbackEmailCubit>().sendFeedback(
+      recipientAddresses: recipientAddresses,
+      body: body,
+      subject: context.l10n.profileFeedbackEmailSubject,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (sent) {
+      _clearFeedback();
+      widget.onSent?.call();
+      return;
+    }
+    ShadToaster.maybeOf(context)?.show(
+      FeedbackToast.error(message: context.l10n.profileFeedbackSendFailed),
+    );
+  }
+
+  Future<void> _confirmAlreadyResponded() async {
+    await _runAction(
+      _FeedbackPromptAction.dismissing,
+      context.read<SettingsCubit>().dismissFeedbackPrompt,
+    );
+    if (!mounted) {
+      return;
+    }
+    _clearFeedback();
+    ShadToaster.maybeOf(context)?.show(
+      FeedbackToast.success(message: context.l10n.profileFeedbackThankYou),
+    );
+  }
+
+  Future<void> _hide() async {
+    if (_dontAskAgain) {
+      await _runAction(
+        _FeedbackPromptAction.dismissing,
+        context.read<SettingsCubit>().dismissFeedbackPrompt,
+      );
+    } else {
+      await _runAction(
+        _FeedbackPromptAction.snoozing,
+        context.read<SettingsCubit>().snoozeFeedbackPrompt,
+      );
+    }
+    if (mounted) {
+      _clearFeedback();
+    }
+  }
+
+  @override
+  void dispose() {
+    _issueFeedbackController.dispose();
+    _featureFeedbackController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.visible) {
+      return const SizedBox.shrink();
+    }
+    final l10n = context.l10n;
+    final spacing = context.spacing;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
+      child: AxiModalSurface(
+        padding: EdgeInsets.all(spacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.profileFeedbackPromptTitle, style: context.textTheme.h4),
+            SizedBox(height: spacing.xs),
+            Text(l10n.profileFeedbackReadAll, style: context.textTheme.muted),
+            SizedBox(height: spacing.m),
+            Text(
+              l10n.profileFeedbackIssueQuestion,
+              style: context.textTheme.small.strong,
+            ),
+            SizedBox(height: spacing.xs),
+            AxiTextInput(
+              controller: _issueFeedbackController,
+              variant: AxiInputVariant.outlined,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 3,
+              maxLines: 6,
+              placeholder: Text(l10n.profileFeedbackAnswerPlaceholder),
+              onChanged: _handleFeedbackChanged,
+            ),
+            SizedBox(height: spacing.m),
+            Text(
+              l10n.profileFeedbackFeatureQuestion,
+              style: context.textTheme.small.strong,
+            ),
+            SizedBox(height: spacing.xs),
+            AxiTextInput(
+              controller: _featureFeedbackController,
+              variant: AxiInputVariant.outlined,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 3,
+              maxLines: 6,
+              placeholder: Text(l10n.profileFeedbackAnswerPlaceholder),
+              onChanged: _handleFeedbackChanged,
+            ),
+            if (_showContentRequiredError) ...[
+              SizedBox(height: spacing.xs),
+              AxiErrorText(l10n.profileFeedbackAnswerRequired),
+            ],
+            SizedBox(height: spacing.m),
+            BlocBuilder<FeedbackEmailCubit, FeedbackEmailState>(
+              buildWhen: (previous, current) =>
+                  previous.sendStatus != current.sendStatus,
+              builder: (context, emailState) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        if (widget.promptActionsVisible) ...[
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: AxiButton.outline(
+                                onPressed:
+                                    _pendingAction == null &&
+                                        !emailState.sendStatus.isLoading
+                                    ? _confirmAlreadyResponded
+                                    : null,
+                                child: Text(
+                                  l10n.profileFeedbackAlreadyResponded,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: spacing.s),
+                        ] else
+                          const Spacer(),
+                        AxiButton.primary(
+                          leading: Icon(
+                            LucideIcons.send,
+                            size: context.sizing.iconButtonIconSize,
+                          ),
+                          loading: emailState.sendStatus.isLoading,
+                          onPressed:
+                              _pendingAction == null &&
+                                  !emailState.sendStatus.isLoading
+                              ? _sendFeedback
+                              : null,
+                          child: Text(l10n.commonSend),
+                        ),
+                      ],
+                    ),
+                    if (widget.promptActionsVisible) ...[
+                      SizedBox(height: spacing.xs),
+                      Row(
+                        children: [
+                          AxiButton.ghost(
+                            onPressed:
+                                _pendingAction == null &&
+                                    !emailState.sendStatus.isLoading
+                                ? _hide
+                                : null,
+                            child: Text(l10n.profileFeedbackHide),
+                          ),
+                          SizedBox(width: spacing.s),
+                          Flexible(
+                            child: IntrinsicWidth(
+                              child: AxiCheckboxFormField(
+                                initialValue: _dontAskAgain,
+                                enabled:
+                                    _pendingAction == null &&
+                                    !emailState.sendStatus.isLoading,
+                                inputLabel: Text(
+                                  l10n.profileFeedbackDontAskAgain,
+                                ),
+                                onChanged: (value) {
+                                  setState(() {
+                                    _dontAskAgain = value;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackAboutAction extends StatefulWidget {
+  const _FeedbackAboutAction({
+    required this.recipientAddress,
+    required this.accountJid,
+  });
+
+  final String recipientAddress;
+  final String accountJid;
+
+  @override
+  State<_FeedbackAboutAction> createState() => _FeedbackAboutActionState();
+}
+
+class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
+  bool _expanded = false;
+
+  void _toggleFeedback() {
+    setState(() {
+      _expanded = !_expanded;
+    });
+  }
+
+  void _handleSent() {
+    setState(() {
+      _expanded = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SettingsActionButton(
+          iconData: LucideIcons.messageCircle,
+          label: context.l10n.profileFeedbackAction,
+          onPressed: _toggleFeedback,
+        ),
+        _FeedbackFormCard(
+          visible: _expanded,
+          recipientAddress: widget.recipientAddress,
+          accountJid: widget.accountJid,
+          promptActionsVisible: false,
+          onSent: _handleSent,
+        ),
+      ],
+    );
+  }
 }
 
 class _DonationRequestBanner extends StatelessWidget {

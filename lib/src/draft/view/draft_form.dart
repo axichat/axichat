@@ -22,6 +22,7 @@ import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -2325,7 +2326,12 @@ class DraftFormState extends State<DraftForm> {
       return false;
     }
     if (decision.dontShowAgain) {
-      settingsCubit.toggleEmailSendConfirmation(false);
+      unawaited(
+        fireAndForget(
+          () => settingsCubit.toggleEmailSendConfirmation(false),
+          operationName: 'DraftForm.disableEmailSendConfirmation',
+        ),
+      );
     }
     return true;
   }

@@ -65,6 +65,7 @@ enum GlobalSettingId {
   colorfulAvatars,
   emailForwardingGuideSeen,
   shareSignature,
+  feedbackPromptTracking,
   hideCompletedScheduled,
   hideCompletedUnscheduled,
   hideCompletedReminders,
@@ -118,6 +119,7 @@ enum GlobalSettingId {
     emailForwardingGuideSeen,
     emailEncryptionBeta,
     donationPromptTracking,
+    feedbackPromptTracking,
   };
 
   bool get isSynced => syncedSettings.contains(this);
@@ -197,7 +199,7 @@ abstract class SettingsState with _$SettingsState {
     @Default(false) bool notificationPreviewsEnabled,
     @Default(true) bool chatReadReceipts,
     @Default(false) bool emailReadReceipts,
-    @Default(true) bool chatSendOnEnter,
+    @Default(false) bool chatSendOnEnter,
     @Default(false) bool emailSendOnEnter,
     @Default(true) bool emailSendConfirmationEnabled,
     @Default(true) bool indicateTyping,
@@ -215,6 +217,12 @@ abstract class SettingsState with _$SettingsState {
     @Default(MessageTextSize.px16) MessageTextSize messageTextSize,
     @Default(false) bool autoLoadEmailImages,
     @Default(true) bool emailComposerWatermarkEnabled,
+    DateTime? feedbackPromptNextDisplayAt,
+    @Default(false) bool feedbackPromptDismissed,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default(false)
+    bool feedbackPromptVisible,
     String? donationPromptAccountJid,
     @Default(100) int donationPromptNextDisplayMessageCount,
     @Default(false) bool donationPromptTrackingInitialized,
@@ -241,6 +249,15 @@ abstract class SettingsState with _$SettingsState {
 
   factory SettingsState.fromJson(Map<String, Object?> json) =>
       _$SettingsStateFromJson(json);
+}
+
+@freezed
+abstract class FeedbackEmailState with _$FeedbackEmailState {
+  const factory FeedbackEmailState({
+    EmailSendSuccess? lastSuccess,
+    @Default(0) int successRevision,
+    @Default(RequestStatus.none) RequestStatus sendStatus,
+  }) = _FeedbackEmailState;
 }
 
 extension SettingsStateAttachmentDefaults on SettingsState {
@@ -282,7 +299,9 @@ extension SettingsStateSync on SettingsState {
       }
     }
     try {
-      return SettingsState.fromJson(merged);
+      return SettingsState.fromJson(
+        merged,
+      ).copyWith(feedbackPromptVisible: feedbackPromptVisible);
     } catch (_) {
       return this;
     }

@@ -3978,6 +3978,32 @@ abstract class AppLocalizations {
   /// **'If you\'re liking Axichat, please consider donating. It is free and open source, so we rely on donations from users like you to maintain the app and keep servers running.'**
   String get profileDonationPromptMessage;
 
+  String get profileFeedbackPromptTitle;
+
+  String get profileFeedbackReadAll;
+
+  String get profileFeedbackIssueQuestion;
+
+  String get profileFeedbackFeatureQuestion;
+
+  String get profileFeedbackAction;
+
+  String get profileFeedbackAlreadyResponded;
+
+  String get profileFeedbackHide;
+
+  String get profileFeedbackDontAskAgain;
+
+  String get profileFeedbackAnswerPlaceholder;
+
+  String get profileFeedbackAnswerRequired;
+
+  String get profileFeedbackEmailSubject;
+
+  String get profileFeedbackThankYou;
+
+  String get profileFeedbackSendFailed;
+
   /// No description provided for @settingsMastodonLabel.
   ///
   /// In en, this message translates to:

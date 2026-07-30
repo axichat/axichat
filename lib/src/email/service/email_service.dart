@@ -424,6 +424,16 @@ enum EmailOutgoingEncryptionMode {
   bool get skipAutocrypt => this == plaintextNoAutocrypt;
 }
 
+final class EmailSendSuccess {
+  const EmailSendSuccess({
+    required this.recipientAddress,
+    required this.senderAddress,
+  });
+
+  final String recipientAddress;
+  final String? senderAddress;
+}
+
 final class EmailEncryptionAccountInfo {
   const EmailEncryptionAccountInfo({
     required this.normalizedAddress,
@@ -1212,6 +1222,8 @@ class EmailService {
   final _syncStateController = StreamController<EmailSyncState>.broadcast(
     sync: true,
   );
+  final _successfulEmailSendController =
+      StreamController<EmailSendSuccess>.broadcast(sync: true);
   final _readyTransitionController = StreamController<void>.broadcast(
     sync: true,
   );
@@ -2664,6 +2676,9 @@ class EmailService {
   EmailSyncState get syncState => _syncState;
 
   Stream<EmailSyncState> get syncStateStream => _syncStateController.stream;
+
+  Stream<EmailSendSuccess> get successfulEmailSendStream =>
+      _successfulEmailSendController.stream;
 
   Stream<void> get readyTransitionStream => _readyTransitionController.stream;
 
@@ -4156,7 +4171,41 @@ class EmailService {
         );
       }
     }
+    _reportSuccessfulEmailSend(chat: chat, accountId: accountId);
     return msgId;
+  }
+
+  void _reportSuccessfulEmailSend({
+    required Chat chat,
+    required int accountId,
+  }) {
+    final recipientAddress = _recipientAddressForChat(chat);
+    if (recipientAddress != null) {
+      final chatSenderAddress = chat.emailFromAddress?.trim();
+      _reportSuccessfulEmailAddresses(
+        recipientAddress: recipientAddress,
+        senderAddress: chatSenderAddress == null || chatSenderAddress.isEmpty
+            ? _selfSenderJidForAccount(accountId)
+            : chatSenderAddress,
+      );
+    }
+  }
+
+  void _reportSuccessfulEmailAddresses({
+    required String recipientAddress,
+    required String? senderAddress,
+  }) {
+    final recipient = recipientAddress.trim();
+    if (recipient.isEmpty) {
+      return;
+    }
+    final sender = senderAddress?.trim();
+    _successfulEmailSendController.add(
+      EmailSendSuccess(
+        recipientAddress: recipient,
+        senderAddress: sender == null || sender.isEmpty ? null : sender,
+      ),
+    );
   }
 
   Future<void> _patchOutgoingEmailQuote({
@@ -4611,6 +4660,10 @@ class EmailService {
             ),
           );
         }
+        _reportSuccessfulEmailSend(
+          chat: binding.chat,
+          accountId: binding.deltaAccountId,
+        );
         return (
           chatJid: entry.jid,
           chat: binding.chat,
@@ -5128,12 +5181,13 @@ class EmailService {
     required String address,
     String? displayName,
     required String body,
+    String? subject,
   }) async {
     final chat = await ensureChatForAddress(
       address: address,
       displayName: displayName,
     );
-    return sendMessage(chat: chat, body: body);
+    return sendMessage(chat: chat, body: body, subject: subject);
   }
 
   Future<void> handleNetworkAvailable() =>
@@ -9853,6 +9907,13 @@ class EmailService {
           : null,
     );
     await db.saveMessage(message, selfJid: kDemoSelfJid);
+    final recipientAddress = _recipientAddressForChat(chat);
+    if (recipientAddress != null) {
+      _reportSuccessfulEmailAddresses(
+        recipientAddress: recipientAddress,
+        senderAddress: kDemoSelfJid,
+      );
+    }
     unawaited(
       Future<void>.delayed(
         const Duration(milliseconds: 500),
@@ -9928,6 +9989,13 @@ class EmailService {
     );
     await db.saveFileMetadata(metadata);
     await db.saveMessage(message, selfJid: kDemoSelfJid);
+    final recipientAddress = _recipientAddressForChat(chat);
+    if (recipientAddress != null) {
+      _reportSuccessfulEmailAddresses(
+        recipientAddress: recipientAddress,
+        senderAddress: kDemoSelfJid,
+      );
+    }
     unawaited(
       Future<void>.delayed(
         const Duration(milliseconds: 500),
@@ -11983,16 +12051,16 @@ class EmailService {
     candidatesByLocator['${message.deltaAccountId}:$deltaId'] = message;
   }
 
-  Future<Map<int, List<int>>> _deltaIdsByResolvedAccountForMessages(
+  Future<Map<int, List<Message>>> _messagesByResolvedAccount(
     List<Message> messages,
   ) async {
     if (messages.isEmpty) {
-      return const <int, List<int>>{};
+      return const <int, List<Message>>{};
     }
     final validAccounts = _usableDeltaAccountIds(
       await _transport.accountIds(),
     ).toSet();
-    final idsByAccount = <int, LinkedHashSet<int>>{};
+    final messagesByAccount = <int, LinkedHashMap<int, Message>>{};
     for (final message in messages) {
       final deltaId = message.deltaMsgId;
       if (deltaId == null) {
@@ -12005,12 +12073,14 @@ class EmailService {
       if (accountId == null) {
         continue;
       }
-      idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);
+      messagesByAccount
+          .putIfAbsent(accountId, LinkedHashMap<int, Message>.new)
+          .putIfAbsent(deltaId, () => message);
     }
     return {
-      for (final entry in idsByAccount.entries)
+      for (final entry in messagesByAccount.entries)
         if (entry.value.isNotEmpty)
-          entry.key: List<int>.unmodifiable(entry.value),
+          entry.key: List<Message>.unmodifiable(entry.value.values),
     };
   }
 
@@ -13881,18 +13951,29 @@ class EmailService {
   /// Resends failed messages using core retry.
   Future<bool> resendMessages(List<Message> messages) async {
     await _ensureReady();
-    final idsByAccount = await _deltaIdsByResolvedAccountForMessages(messages);
-    if (idsByAccount.isEmpty) {
+    final messagesByAccount = await _messagesByResolvedAccount(messages);
+    if (messagesByAccount.isEmpty) {
       return false;
     }
     var success = true;
-    for (final entry in idsByAccount.entries) {
+    for (final entry in messagesByAccount.entries) {
       final result = await _transport.resendMessages(
-        entry.value,
+        entry.value
+            .map((message) => message.deltaMsgId)
+            .whereType<int>()
+            .toList(growable: false),
         accountId: entry.key,
       );
       if (!result) {
         success = false;
+        continue;
+      }
+      for (final message in entry.value) {
+        _reportSuccessfulEmailAddresses(
+          recipientAddress: message.chatJid,
+          senderAddress:
+              _selfSenderJidForAccount(entry.key) ?? message.senderJid,
+        );
       }
     }
     return success;

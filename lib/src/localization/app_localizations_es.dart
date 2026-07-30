@@ -2239,6 +2239,50 @@ class AppLocalizationsEs extends AppLocalizations {
       'Si te está gustando Axichat, considera hacer una donación. Es gratis y de código abierto, así que dependemos de donaciones de usuarios como tú para mantener la app y los servidores en funcionamiento.';
 
   @override
+  String get profileFeedbackPromptTitle => 'Ayúdanos a mejorar Axichat';
+
+  @override
+  String get profileFeedbackReadAll => 'Leemos todos los comentarios.';
+
+  @override
+  String get profileFeedbackIssueQuestion =>
+      '¿Hay algo molesto o que no funcione en Axichat?';
+
+  @override
+  String get profileFeedbackFeatureQuestion =>
+      '¿Hay alguna función que te gustaría que añadamos?';
+
+  @override
+  String get profileFeedbackAction => 'Comentarios';
+
+  @override
+  String get profileFeedbackAlreadyResponded => 'Ya respondí';
+
+  @override
+  String get profileFeedbackHide => 'Ocultar';
+
+  @override
+  String get profileFeedbackDontAskAgain => 'No volver a preguntar';
+
+  @override
+  String get profileFeedbackAnswerPlaceholder => 'Escribe tus comentarios';
+
+  @override
+  String get profileFeedbackAnswerRequired =>
+      'Responde al menos una pregunta antes de enviar.';
+
+  @override
+  String get profileFeedbackEmailSubject => 'Comentarios sobre Axichat';
+
+  @override
+  String get profileFeedbackThankYou =>
+      '¡Gracias por ayudarnos a mejorar Axichat!';
+
+  @override
+  String get profileFeedbackSendFailed =>
+      'No se pudieron enviar los comentarios.';
+
+  @override
   String get settingsMastodonLabel => 'Mastodon';
 
   @override

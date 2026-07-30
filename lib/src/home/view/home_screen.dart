@@ -1066,8 +1066,35 @@ class HomeRouteHost extends StatelessWidget {
             );
           },
         ),
+        BlocProvider(
+          create: (context) =>
+              FeedbackEmailCubit(emailService: context.read<EmailService>()),
+        ),
       ],
-      child: HomeShell(navigationShell: navigationShell),
+      child: BlocListener<FeedbackEmailCubit, FeedbackEmailState>(
+        listenWhen: (previous, current) =>
+            previous.successRevision != current.successRevision,
+        listener: (context, state) async {
+          final success = state.lastSuccess;
+          if (success == null) {
+            return;
+          }
+          try {
+            await context.read<SettingsCubit>().dismissFeedbackPrompt(
+              accountJid: success.senderAddress,
+            );
+          } finally {
+            if (context.mounted) {
+              ShadToaster.maybeOf(context)?.show(
+                FeedbackToast.success(
+                  message: context.l10n.profileFeedbackThankYou,
+                ),
+              );
+            }
+          }
+        },
+        child: HomeShell(navigationShell: navigationShell),
+      ),
     );
     if (storage == null) {
       return shell;

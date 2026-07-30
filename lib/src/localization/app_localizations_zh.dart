@@ -2104,6 +2104,45 @@ class AppLocalizationsZh extends AppLocalizations {
       '如果你喜欢 Axichat，请考虑捐赠。它是免费且开源的，所以我们依靠像你这样的用户捐赠来维护应用并保持服务器运行。';
 
   @override
+  String get profileFeedbackPromptTitle => '请帮助我们改进 Axichat';
+
+  @override
+  String get profileFeedbackReadAll => '我们会阅读所有反馈。';
+
+  @override
+  String get profileFeedbackIssueQuestion => 'Axichat 中有没有令人困扰或无法正常使用的地方？';
+
+  @override
+  String get profileFeedbackFeatureQuestion => '有没有你希望添加的功能？';
+
+  @override
+  String get profileFeedbackAction => '反馈';
+
+  @override
+  String get profileFeedbackAlreadyResponded => '已回复';
+
+  @override
+  String get profileFeedbackHide => '隐藏';
+
+  @override
+  String get profileFeedbackDontAskAgain => '不再询问';
+
+  @override
+  String get profileFeedbackAnswerPlaceholder => '输入反馈';
+
+  @override
+  String get profileFeedbackAnswerRequired => '请至少回答一个问题后再发送。';
+
+  @override
+  String get profileFeedbackEmailSubject => 'Axichat 反馈';
+
+  @override
+  String get profileFeedbackThankYou => '感谢你帮助我们改进 Axichat！';
+
+  @override
+  String get profileFeedbackSendFailed => '无法发送反馈。';
+
+  @override
   String get settingsMastodonLabel => 'Mastodon';
 
   @override
@@ -9598,6 +9637,45 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get profileDonationPromptMessage =>
       '如果你喜歡 Axichat，請考慮捐款。它是免費而且開源的，所以我們依靠像你這樣的用戶捐款來維護應用程式並讓伺服器持續運作。';
+
+  @override
+  String get profileFeedbackPromptTitle => '請協助我們改進 Axichat';
+
+  @override
+  String get profileFeedbackReadAll => '我們會閱讀所有回饋。';
+
+  @override
+  String get profileFeedbackIssueQuestion => 'Axichat 中有沒有令人困擾或無法正常運作的地方？';
+
+  @override
+  String get profileFeedbackFeatureQuestion => '有沒有你希望新增的功能？';
+
+  @override
+  String get profileFeedbackAction => '回饋';
+
+  @override
+  String get profileFeedbackAlreadyResponded => '已回覆';
+
+  @override
+  String get profileFeedbackHide => '隱藏';
+
+  @override
+  String get profileFeedbackDontAskAgain => '不再詢問';
+
+  @override
+  String get profileFeedbackAnswerPlaceholder => '輸入回饋';
+
+  @override
+  String get profileFeedbackAnswerRequired => '請至少回答一個問題再傳送。';
+
+  @override
+  String get profileFeedbackEmailSubject => 'Axichat 回饋';
+
+  @override
+  String get profileFeedbackThankYou => '感謝你協助我們改進 Axichat！';
+
+  @override
+  String get profileFeedbackSendFailed => '無法傳送回饋。';
 
   @override
   String get settingsMastodonLabel => 'Mastodon';

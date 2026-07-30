@@ -7,10 +7,13 @@ import 'dart:convert';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
+import 'package:axichat/src/email/service/delta_chat_exception.dart';
+import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/storage/credential_store.dart';
@@ -34,9 +37,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     CredentialStore? credentialStore,
     http.Client? httpClient,
     provisioning.EmailProvisioningClient? recoveryClient,
+    DateTime Function()? now,
   }) : _xmppService = xmppService,
        _capability = capability,
        _credentialStore = credentialStore,
+       _now = now ?? DateTime.now,
        _recoveryClient =
            recoveryClient ??
            provisioning.EmailProvisioningClient.fromEnvironment(
@@ -47,6 +52,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
        super(_initialStateFor(capability)) {
     _initialStoredLoginJid = _readStoredLoginJid();
     _applySettingsSideEffects(state);
+    _feedbackPromptLifecycleListener = AppLifecycleListener(
+      onResume: _refreshFeedbackPromptSchedule,
+      onShow: _refreshFeedbackPromptSchedule,
+      onRestart: _refreshFeedbackPromptSchedule,
+    );
     final service = _xmppService;
     if (service != null) {
       _settingsSyncSubscription = service.settingsSyncUpdateStream.listen(
@@ -61,15 +71,20 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   static const String _settingsEnvelopeAccountsKey = 'accounts';
   static const String _endpointConfigJsonKey = 'endpoint_config';
   static const String _storedLoginJidKeyName = 'jid';
+  static const Duration _feedbackPromptInitialDelay = Duration(days: 7);
+  static const Duration _feedbackPromptSnoozeDelay = Duration(days: 7);
 
   final XmppService? _xmppService;
   final Capability? _capability;
   final CredentialStore? _credentialStore;
+  final DateTime Function() _now;
   final provisioning.EmailProvisioningClient _recoveryClient;
   final bool _ownsRecoveryClient;
   late final Future<String?> _initialStoredLoginJid;
+  late final AppLifecycleListener _feedbackPromptLifecycleListener;
   final Logger _log = Logger('SettingsCubit');
   StreamSubscription<Map<String, dynamic>>? _settingsSyncSubscription;
+  Timer? _feedbackPromptTimer;
   final RegisteredCredentialKey _storedLoginJidKey =
       CredentialStore.registerKey(_storedLoginJidKeyName);
   final RegisteredCredentialKey _backgroundMessagingPreferencesKey =
@@ -179,10 +194,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   Future<void> activateAccountSettings(String? accountJid) async {
     _persistVisibleState(state);
+    _cancelFeedbackPromptTimer();
     final accountKey = _accountKeyForJid(accountJid);
     _activeAccountKey = accountKey;
     if (accountKey == null) {
-      final nextState = _bootstrapState;
+      final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
       }
@@ -218,12 +234,14 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
             confirmedSnapshot: pendingRemoteSettings,
           );
     }
+    nextState = _feedbackPromptStateForNow(nextState);
     nextState = _withBootstrapEndpoint(nextState);
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(nextState);
     if (nextState != state) {
       emit(nextState);
     }
     _applySettingsSideEffects(nextState);
+    _scheduleFeedbackPrompt(nextState);
     await _seedSettingsSyncSnapshotIfActive();
   }
 
@@ -241,8 +259,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _accountSettingsJsonByKey.remove(accountKey);
     _pendingRemoteSettingsSyncByKey.remove(accountKey);
     if (_activeAccountKey == accountKey) {
+      _cancelFeedbackPromptTimer();
       _activeAccountKey = null;
-      final nextState = _bootstrapState;
+      final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
       }
@@ -360,6 +379,111 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       state.copyWith(emailSendConfirmationEnabled: enabled),
       changedSettingIds: const {GlobalSettingId.emailSendConfirmation},
     );
+  }
+
+  Future<void> snoozeFeedbackPrompt() async {
+    if (_activeAccountKey == null) {
+      return;
+    }
+    final nextState = state.copyWith(
+      feedbackPromptNextDisplayAt: _now().toUtc().add(
+        _feedbackPromptSnoozeDelay,
+      ),
+      feedbackPromptDismissed: false,
+      feedbackPromptVisible: false,
+    );
+    await _emitLocalSettingsState(
+      nextState,
+      changedSettingIds: const {GlobalSettingId.feedbackPromptTracking},
+    );
+    _scheduleFeedbackPrompt(nextState);
+  }
+
+  void showFeedbackPrompt() {
+    if (_activeAccountKey == null || state.feedbackPromptVisible) {
+      return;
+    }
+    _cancelFeedbackPromptTimer();
+    emit(state.copyWith(feedbackPromptVisible: true));
+  }
+
+  Future<void> dismissFeedbackPrompt({String? accountJid}) async {
+    final accountKey = accountJid == null
+        ? _activeAccountKey
+        : _accountKeyForJid(accountJid);
+    if (accountKey == null) {
+      return;
+    }
+    if (accountKey == _activeAccountKey) {
+      _cancelFeedbackPromptTimer();
+      await _emitLocalSettingsState(
+        state.copyWith(
+          feedbackPromptDismissed: true,
+          feedbackPromptVisible: false,
+        ),
+        changedSettingIds: const {GlobalSettingId.feedbackPromptTracking},
+      );
+      return;
+    }
+    final accountJson = _accountSettingsJsonByKey[accountKey];
+    if (accountJson == null) {
+      return;
+    }
+    _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(
+      _accountStateFromJson(
+        accountJson,
+      ).copyWith(feedbackPromptDismissed: true, feedbackPromptVisible: false),
+    );
+    await _persistHydratedEnvelope();
+  }
+
+  SettingsState _feedbackPromptStateForNow(SettingsState currentState) {
+    if (currentState.feedbackPromptDismissed) {
+      return currentState.copyWith(feedbackPromptVisible: false);
+    }
+    final now = _now().toUtc();
+    final nextDisplayAt =
+        currentState.feedbackPromptNextDisplayAt?.toUtc() ??
+        now.add(_feedbackPromptInitialDelay);
+    return currentState.copyWith(
+      feedbackPromptNextDisplayAt: nextDisplayAt,
+      feedbackPromptVisible: !now.isBefore(nextDisplayAt),
+    );
+  }
+
+  void _refreshFeedbackPromptSchedule() {
+    if (_activeAccountKey == null) {
+      _cancelFeedbackPromptTimer();
+      return;
+    }
+    final nextState = _feedbackPromptStateForNow(state);
+    if (nextState != state) {
+      emit(nextState);
+      _persistVisibleState(nextState);
+    }
+    _scheduleFeedbackPrompt(nextState);
+  }
+
+  void _scheduleFeedbackPrompt(SettingsState currentState) {
+    _cancelFeedbackPromptTimer();
+    final nextDisplayAt = currentState.feedbackPromptNextDisplayAt;
+    if (_activeAccountKey == null ||
+        currentState.feedbackPromptDismissed ||
+        currentState.feedbackPromptVisible ||
+        nextDisplayAt == null) {
+      return;
+    }
+    final delay = nextDisplayAt.toUtc().difference(_now().toUtc());
+    if (delay <= Duration.zero) {
+      _refreshFeedbackPromptSchedule();
+      return;
+    }
+    _feedbackPromptTimer = Timer(delay, _refreshFeedbackPromptSchedule);
+  }
+
+  void _cancelFeedbackPromptTimer() {
+    _feedbackPromptTimer?.cancel();
+    _feedbackPromptTimer = null;
   }
 
   Future<void> toggleColorfulAvatars(bool colorfulAvatars) async {
@@ -1391,6 +1515,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   @override
   Future<void> close() async {
+    _cancelFeedbackPromptTimer();
+    _feedbackPromptLifecycleListener.dispose();
     await _settingsSyncSubscription?.cancel();
     _settingsSyncSubscription = null;
     if (_ownsRecoveryClient) {
@@ -1575,5 +1701,66 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
           entry.key: Map<String, dynamic>.from(entry.value),
       },
     };
+  }
+}
+
+class FeedbackEmailCubit extends Cubit<FeedbackEmailState> {
+  FeedbackEmailCubit({required EmailService emailService})
+    : _emailService = emailService,
+      super(const FeedbackEmailState()) {
+    _successfulEmailSendSubscription = emailService.successfulEmailSendStream
+        .where((success) => isFeedbackEmailAddress(success.recipientAddress))
+        .listen(_handleSuccessfulEmailSend);
+  }
+
+  final EmailService _emailService;
+  late final StreamSubscription<EmailSendSuccess>
+  _successfulEmailSendSubscription;
+
+  Future<bool> sendFeedback({
+    required List<String> recipientAddresses,
+    required String body,
+    required String subject,
+  }) async {
+    if (state.sendStatus.isLoading) {
+      return false;
+    }
+    emit(state.copyWith(sendStatus: RequestStatus.loading));
+    try {
+      await _emailService.sendToAddress(
+        address: recipientAddresses.single,
+        body: body,
+        subject: subject,
+      );
+      return true;
+    } on DeltaChatException {
+      emit(state.copyWith(sendStatus: RequestStatus.failure));
+      return false;
+    } on EmailProvisioningException {
+      emit(state.copyWith(sendStatus: RequestStatus.failure));
+      return false;
+    } on EmailServiceException {
+      emit(state.copyWith(sendStatus: RequestStatus.failure));
+      return false;
+    } finally {
+      if (state.sendStatus.isLoading) {
+        emit(state.copyWith(sendStatus: RequestStatus.none));
+      }
+    }
+  }
+
+  void _handleSuccessfulEmailSend(EmailSendSuccess success) {
+    emit(
+      state.copyWith(
+        lastSuccess: success,
+        successRevision: state.successRevision + 1,
+      ),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    await _successfulEmailSendSubscription.cancel();
+    return super.close();
   }
 }
