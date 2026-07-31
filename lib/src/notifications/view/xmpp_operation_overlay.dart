@@ -19,12 +19,10 @@ class XmppOperationOverlay extends StatefulWidget {
     super.key,
     this.visibleKinds,
     this.offsetForOpenChat = true,
-    this.displayDelayByKind = const <XmppOperationKind, Duration>{},
   });
 
   final Set<XmppOperationKind>? visibleKinds;
   final bool offsetForOpenChat;
-  final Map<XmppOperationKind, Duration> displayDelayByKind;
 
   @override
   State<XmppOperationOverlay> createState() => _XmppOperationOverlayState();
@@ -40,8 +38,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   final List<_ToastEntry> _entries = <_ToastEntry>[];
   final List<_ToastEntry> _removingEntries = <_ToastEntry>[];
   final List<_PendingInsertion> _pendingInsertions = <_PendingInsertion>[];
-  final Map<XmppOperationKind, _DelayedInsertion> _delayedInsertions =
-      <XmppOperationKind, _DelayedInsertion>{};
   final Map<String, Timer> _exitTimers = <String, Timer>{};
   final Map<String, Timer> _removalDisposalTimers = <String, Timer>{};
   final Map<String, Timer> _statusRevealTimers = <String, Timer>{};
@@ -84,10 +80,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       timer.cancel();
     }
     _removalDisposalTimers.clear();
-    for (final delayed in _delayedInsertions.values.toList(growable: false)) {
-      delayed.dispose();
-    }
-    _delayedInsertions.clear();
     for (final timer in _statusRevealTimers.values.toList(growable: false)) {
       timer.cancel();
     }
@@ -139,9 +131,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     for (final entry in _entries) {
       final updated = incoming.remove(entry.operation.id);
       if (updated == null) {
-        if (_hasProtectedDelayedLifecycle(entry)) {
-          continue;
-        }
         if (!rawOperationIds.contains(entry.operation.id) ||
             entry.operation.kind == XmppOperationKind.pubSubFetch) {
           removalQueue.add(entry.operation.id);
@@ -155,7 +144,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       _queueRemoval(id);
     }
 
-    _syncDelayedInsertions(coalesced);
     _syncPendingInsertions(coalesced);
     for (final operation in coalesced) {
       if (incoming.containsKey(operation.id)) {
@@ -168,21 +156,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     }
   }
 
-  bool _hasProtectedDelayedLifecycle(_ToastEntry entry) {
-    if (!_usesDisplayDelay(entry.operation)) {
-      return false;
-    }
-    final id = entry.operation.id;
-    final hasPendingStatusReveal =
-        entry.pendingFinalOperation != null &&
-        _statusRevealTimers.containsKey(id);
-    return hasPendingStatusReveal || _exitTimers.containsKey(id);
-  }
-
   bool _updateEntryOperation(_ToastEntry entry, XmppOperation updated) {
-    if (_usesDisplayDelay(updated)) {
-      return _updateDelayedEntryOperation(entry, updated);
-    }
     final statusChanged =
         updated.status != entry.operation.status ||
         updated.startedAt != entry.operation.startedAt ||
@@ -195,85 +169,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       _ensureExitScheduled(updated.id);
     }
     return statusChanged;
-  }
-
-  bool _updateDelayedEntryOperation(_ToastEntry entry, XmppOperation updated) {
-    final previous = entry.operation;
-    if (updated.status == XmppOperationStatus.inProgress) {
-      final shouldResetSpinnerTime =
-          updated.id != previous.id ||
-          updated.startedAt != previous.startedAt ||
-          updated.triggerRevision != previous.triggerRevision ||
-          previous.status != XmppOperationStatus.inProgress;
-      _cancelStatusReveal(previous.id);
-      _cancelExitTimer(previous.id);
-      _cancelPendingRemoval(previous.id);
-      entry.operation = updated;
-      if (shouldResetSpinnerTime) {
-        _restartStatusRevealTimer(entry);
-      }
-      return shouldResetSpinnerTime;
-    }
-
-    if (previous.status != XmppOperationStatus.inProgress) {
-      final changed =
-          updated.id != previous.id ||
-          updated.status != previous.status ||
-          updated.startedAt != previous.startedAt ||
-          updated.triggerRevision != previous.triggerRevision;
-      entry.operation = updated;
-      _ensureExitScheduled(updated.id);
-      return changed;
-    }
-
-    final spinnerOperation = updated.copyWith(
-      status: XmppOperationStatus.inProgress,
-    );
-    final changed =
-        spinnerOperation.id != previous.id ||
-        spinnerOperation.startedAt != previous.startedAt ||
-        spinnerOperation.triggerRevision != previous.triggerRevision ||
-        previous.status != XmppOperationStatus.inProgress;
-    entry.operation = spinnerOperation;
-    if (changed) {
-      _restartStatusRevealTimer(entry);
-    }
-    _scheduleStatusReveal(entry, updated);
-    return changed;
-  }
-
-  void _syncDelayedInsertions(List<XmppOperation> operations) {
-    final Set<XmppOperationKind> incomingDelayedKinds = <XmppOperationKind>{};
-    for (final operation in operations) {
-      if (!_usesDisplayDelay(operation)) {
-        continue;
-      }
-      incomingDelayedKinds.add(operation.kind);
-      final delayed = _delayedInsertions[operation.kind];
-      if (delayed == null) {
-        continue;
-      }
-      if (operation.status == XmppOperationStatus.inProgress) {
-        final shouldReset =
-            operation.id != delayed.operation.id ||
-            operation.triggerRevision != delayed.operation.triggerRevision;
-        delayed.operation = operation;
-        if (shouldReset) {
-          _resetDelayedInsertionTimer(operation.kind);
-        }
-      } else if (operation.id == delayed.operation.id) {
-        delayed.operation = operation;
-      }
-    }
-
-    for (final entry in _delayedInsertions.entries.toList(growable: false)) {
-      if (incomingDelayedKinds.contains(entry.key)) {
-        continue;
-      }
-      if (entry.value.operation.status == XmppOperationStatus.inProgress) {
-        _cancelDelayedInsertion(entry.key);
-      }
-    }
   }
 
   bool _insertEntry(_PendingInsertion pending) {
@@ -291,9 +186,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     final index = _entries.length;
     final entry = _ToastEntry(operation: operation, vsync: this);
     _entries.add(entry);
-    if (_usesDisplayDelay(operation)) {
-      _restartStatusRevealTimer(entry);
-    }
     listState.insertItem(index, duration: _resolveAnimationDuration());
     final finalOperation = pending.finalOperation;
     if (finalOperation != null) {
@@ -311,8 +203,7 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
       if (updated == null) {
         return pending.finalOperation == null;
       }
-      return updated.status != XmppOperationStatus.inProgress &&
-          !_usesDisplayDelay(updated);
+      return updated.status != XmppOperationStatus.inProgress;
     });
     for (var index = 0; index < _pendingInsertions.length; index += 1) {
       final pending = _pendingInsertions[index];
@@ -326,95 +217,11 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   void _queueInsertion(XmppOperation operation) {
     if (operation.status != XmppOperationStatus.inProgress) {
       if (operation.status == XmppOperationStatus.failure) {
-        if (_usesDisplayDelay(operation) &&
-            _hasActiveDelayedEntryForKind(operation.kind)) {
-          return;
-        }
         _queuePendingInsertion(operation);
       }
       return;
     }
-    if (_usesDisplayDelay(operation)) {
-      _queueDelayedInsertion(operation);
-      return;
-    }
     _queuePendingInsertion(operation);
-  }
-
-  void _queueDelayedInsertion(XmppOperation operation) {
-    final delay = _displayDelayFor(operation);
-    if (delay == Duration.zero) {
-      _queuePendingInsertion(operation);
-      return;
-    }
-
-    final delayed = _delayedInsertions[operation.kind];
-    if (delayed != null) {
-      final shouldReset =
-          operation.id != delayed.operation.id ||
-          operation.triggerRevision != delayed.operation.triggerRevision;
-      delayed.operation = operation;
-      if (shouldReset) {
-        _resetDelayedInsertionTimer(operation.kind);
-      }
-      return;
-    }
-
-    _delayedInsertions[operation.kind] = _DelayedInsertion(
-      operation: operation,
-      timer: _createDelayedInsertionTimer(operation.kind, delay),
-    );
-  }
-
-  Timer _createDelayedInsertionTimer(XmppOperationKind kind, Duration delay) {
-    return Timer(delay, () {
-      if (!mounted) {
-        return;
-      }
-      final delayed = _delayedInsertions.remove(kind);
-      if (delayed == null) {
-        return;
-      }
-      delayed.dispose(cancelTimer: false);
-      if (_hasActiveDelayedEntryForKind(kind)) {
-        _delayedInsertions[kind] = _DelayedInsertion(
-          operation: delayed.operation,
-          timer: _createDelayedInsertionTimer(kind, _reconciliationInterval),
-        );
-        return;
-      }
-      if (delayed.operation.status != XmppOperationStatus.inProgress &&
-          delayed.operation.status != XmppOperationStatus.success &&
-          delayed.operation.status != XmppOperationStatus.failure) {
-        return;
-      }
-      _queuePendingInsertion(delayed.operation);
-    });
-  }
-
-  void _resetDelayedInsertionTimer(XmppOperationKind kind) {
-    final delayed = _delayedInsertions[kind];
-    if (delayed == null) {
-      return;
-    }
-    delayed.timer.cancel();
-    delayed.timer = _createDelayedInsertionTimer(
-      kind,
-      _displayDelayFor(delayed.operation),
-    );
-  }
-
-  void _cancelDelayedInsertion(XmppOperationKind kind) {
-    final delayed = _delayedInsertions.remove(kind);
-    delayed?.dispose();
-  }
-
-  bool _hasActiveDelayedEntryForKind(XmppOperationKind kind) {
-    bool matches(_ToastEntry entry) {
-      return entry.operation.kind == kind && _usesDisplayDelay(entry.operation);
-    }
-
-    return _entries.any(matches) || _removingEntries.any(matches);
   }
 
   void _queuePendingInsertion(XmppOperation operation) {
@@ -737,15 +544,6 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     };
   }
 
-  bool _usesDisplayDelay(XmppOperation operation) {
-    return _displayDelayFor(operation) > Duration.zero;
-  }
-
-  Duration _displayDelayFor(XmppOperation operation) {
-    final delay = widget.displayDelayByKind[operation.kind] ?? Duration.zero;
-    return delay > Duration.zero ? delay : Duration.zero;
-  }
-
   double _resolveBottomInset(BuildContext context) {
     final viewInsets = MediaQuery.of(context).viewInsets.bottom;
     final viewPadding = MediaQuery.of(context).viewPadding.bottom;
@@ -809,27 +607,23 @@ class _XmppOperationToast extends StatelessWidget {
 
     return AxiModalSurface(
       backgroundColor: surfaceColor,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.m,
-          vertical: context.spacing.s,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _OperationStatusIcon(
-              status: operation.status,
-              spinnerController: spinnerController,
+      cornerRadius: context.radii.containerSm,
+      padding: EdgeInsets.all(context.spacing.s),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _OperationStatusIcon(
+            status: operation.status,
+            spinnerController: spinnerController,
+          ),
+          SizedBox(width: context.spacing.xs),
+          Flexible(
+            child: Text(
+              statusLabel,
+              style: context.textTheme.small.copyWith(color: textColor),
             ),
-            SizedBox(width: context.spacing.s),
-            Flexible(
-              child: Text(
-                statusLabel,
-                style: context.textTheme.p.copyWith(color: textColor),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -848,18 +642,23 @@ class _OperationStatusIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return switch (status) {
-      XmppOperationStatus.inProgress => AxiProgressIndicator(
-        color: colorScheme.primary,
-        controller: spinnerController,
+      XmppOperationStatus.inProgress => SizedBox.square(
+        dimension: context.sizing.menuItemIconSize,
+        child: FittedBox(
+          child: AxiProgressIndicator(
+            color: colorScheme.primary,
+            controller: spinnerController,
+          ),
+        ),
       ),
       XmppOperationStatus.success => Icon(
         Icons.check_circle_rounded,
-        size: context.sizing.iconButtonIconSize,
+        size: context.sizing.menuItemIconSize,
         color: colorScheme.primary,
       ),
       XmppOperationStatus.failure => Icon(
         Icons.error_rounded,
-        size: context.sizing.iconButtonIconSize,
+        size: context.sizing.menuItemIconSize,
         color: colorScheme.destructiveForeground,
       ),
     };
@@ -890,19 +689,6 @@ class _PendingInsertion {
     }
     operation = updated.copyWith(status: XmppOperationStatus.inProgress);
     finalOperation = updated;
-  }
-}
-
-class _DelayedInsertion {
-  _DelayedInsertion({required this.operation, required this.timer});
-
-  XmppOperation operation;
-  Timer timer;
-
-  void dispose({bool cancelTimer = true}) {
-    if (cancelTimer) {
-      timer.cancel();
-    }
   }
 }
 
@@ -999,7 +785,7 @@ class _EnteringToastListItem extends StatelessWidget {
     ).animate(curve);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.s),
+      padding: EdgeInsets.only(bottom: context.spacing.xs),
       child: Align(
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(
@@ -1069,7 +855,7 @@ class _RemovingToastListItem extends StatelessWidget {
     ).animate(motionCurve);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.s),
+      padding: EdgeInsets.only(bottom: context.spacing.xs),
       child: Align(
         alignment: Alignment.centerLeft,
         child: AnimatedBuilder(

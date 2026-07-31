@@ -347,7 +347,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
 
   @override
   Future<({List<MucBookmark> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus() async {
+  fetchAllWithStatus({bool emitOperationEvents = true}) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
@@ -363,6 +363,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
       host,
       _bookmarksNode,
       maxItems: fetchLimit,
+      emitOperationEvents: emitOperationEvents,
     );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();

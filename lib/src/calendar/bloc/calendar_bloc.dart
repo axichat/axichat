@@ -201,26 +201,32 @@ class CalendarBloc extends BaseCalendarBloc {
 
   Future<CalendarSnapshotPublishStatus> publishPersonalCalendarSnapshot(
     CalendarModel model,
+    CalendarSnapshotSyncOrigin origin,
   ) {
     return _xmppService.publishPersonalCalendarSnapshot(
       readModel: () =>
           currentModel.checksum == model.checksum ? model : currentModel,
       applyModel: _applySyncedPersonalCalendarModel,
+      origin: origin,
       onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
     );
   }
 
-  Future<bool> syncPersonalCalendarSnapshot() async {
-    final status = await _syncPersonalCalendarSnapshotStatus();
+  Future<bool> syncPersonalCalendarSnapshot(
+    CalendarSnapshotSyncOrigin origin,
+  ) async {
+    final status = await _syncPersonalCalendarSnapshotStatus(origin: origin);
     return status == CalendarSnapshotPublishStatus.idle;
   }
 
   Future<CalendarSnapshotPublishStatus> _syncPersonalCalendarSnapshotStatus({
+    required CalendarSnapshotSyncOrigin origin,
     bool publishIfChanged = true,
   }) {
     return _xmppService.syncPersonalCalendarSnapshot(
       readModel: () => currentModel,
       applyModel: _applySyncedPersonalCalendarModel,
+      origin: origin,
       publishIfChanged: publishIfChanged,
       onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
     );
@@ -346,9 +352,14 @@ class CalendarBloc extends BaseCalendarBloc {
       PersonalCalendarSnapshotSyncSignalKind.bootstrap =>
         _bootstrapPersonalCalendarSnapshot(),
       PersonalCalendarSnapshotSyncSignalKind.refresh =>
-        _syncPersonalCalendarSnapshotStatus(),
+        _syncPersonalCalendarSnapshotStatus(
+          origin: CalendarSnapshotSyncOrigin.background,
+        ),
       PersonalCalendarSnapshotSyncSignalKind.publish =>
-        publishPersonalCalendarSnapshot(currentModel),
+        publishPersonalCalendarSnapshot(
+          currentModel,
+          CalendarSnapshotSyncOrigin.background,
+        ),
     };
   }
 

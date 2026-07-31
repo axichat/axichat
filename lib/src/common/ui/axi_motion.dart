@@ -155,7 +155,7 @@ const AxiMotion axiMotion = AxiMotion(
   statusBannerSlideOffset: Offset(0.0, -(1 / 12)),
   statusBannerSuccessDuration: Duration(milliseconds: 900),
   longSnackBarDuration: Duration(seconds: 8),
-  authLoginCancelRevealDelay: Duration(milliseconds: 500),
+  authLoginCancelRevealDelay: Duration(seconds: 2),
   endpointBorderShineDuration: Duration(milliseconds: 1800),
   endpointBorderShinePauseDuration: Duration(seconds: 5),
   compactPaneSwipeScrimOpacityFactor: 0.15,

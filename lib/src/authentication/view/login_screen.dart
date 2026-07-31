@@ -10,27 +10,19 @@ import 'package:axichat/src/authentication/view/login_form.dart';
 import 'package:axichat/src/authentication/view/operation_progress_bar.dart';
 import 'package:axichat/src/authentication/view/recovery_dialog.dart';
 import 'package:axichat/src/authentication/view/signup_form.dart';
-import 'package:axichat/src/avatar/avatar_decode_safety.dart';
 import 'package:axichat/src/avatar/bloc/signup_avatar_cubit.dart';
-import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
-import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
-import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
 import 'package:axichat/src/avatar/app_icon_provider.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:axichat/src/storage/models.dart' as models;
-import 'package:axichat/src/xmpp/xmpp_service.dart' hide ConnectionState;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hydrated_bloc/hydrated_bloc.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -53,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool _cancelLoginInProgress = false;
   bool _showLoginCancel = false;
   bool _checkingStoredLogin = false;
-  int _loginCancelRevealGeneration = 0;
+  Timer? _loginCancelRevealTimer;
 
   @override
   void initState() {
@@ -112,9 +104,13 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Duration _progressRampDuration(Duration animationDuration) {
-    if (animationDuration == Duration.zero) {
+  Duration _progressRampDuration(AuthenticationState state) {
+    if (context.read<SettingsCubit>().animationDuration == Duration.zero) {
       return Duration.zero;
+    }
+    if (state is AuthenticationLogInInProgress &&
+        state.phase.isStoredCredentialStartup) {
+      return context.read<SettingsCubit>().authCompletionDuration;
     }
     return authProgressRampDuration;
   }
@@ -168,19 +164,30 @@ class _LoginScreenState extends State<LoginScreen>
       _scheduleLoginCancelReveal();
       return;
     }
-    _hideLoginCancelReveal();
+    _loginCancelRevealTimer?.cancel();
+    _loginCancelRevealTimer = null;
+    if (_showLoginCancel &&
+        (state is AuthenticationLogInInProgress ||
+            state is AuthenticationComplete)) {
+      return;
+    }
+    if (!_showLoginCancel) {
+      return;
+    }
+    setState(() {
+      _showLoginCancel = false;
+    });
   }
 
   void _scheduleLoginCancelReveal() {
-    if (_showLoginCancel) {
+    if (_showLoginCancel || _loginCancelRevealTimer != null) {
       return;
     }
-    final generation = _loginCancelRevealGeneration + 1;
-    _loginCancelRevealGeneration = generation;
-    final delay = context.motion.authLoginCancelRevealDelay;
-    unawaited(
-      Future<void>.delayed(delay).then((_) {
-        if (!mounted || generation != _loginCancelRevealGeneration) {
+    _loginCancelRevealTimer = Timer(
+      context.motion.authLoginCancelRevealDelay,
+      () {
+        _loginCancelRevealTimer = null;
+        if (!mounted) {
           return;
         }
         final stateSnapshot = context.read<AuthenticationCubit>().state;
@@ -191,18 +198,8 @@ class _LoginScreenState extends State<LoginScreen>
         setState(() {
           _showLoginCancel = true;
         });
-      }),
+      },
     );
-  }
-
-  void _hideLoginCancelReveal() {
-    _loginCancelRevealGeneration++;
-    if (!_showLoginCancel) {
-      return;
-    }
-    setState(() {
-      _showLoginCancel = false;
-    });
   }
 
   Future<void> _handleAuthState(AuthenticationState state) async {
@@ -220,9 +217,7 @@ class _LoginScreenState extends State<LoginScreen>
       }
       _startAuthProgress(
         label: context.l10n.authCreatingAccount,
-        rampDuration: _progressRampDuration(
-          context.read<SettingsCubit>().animationDuration,
-        ),
+        rampDuration: _progressRampDuration(state),
       );
       return;
     }
@@ -236,9 +231,7 @@ class _LoginScreenState extends State<LoginScreen>
         }
         _startAuthProgress(
           label: context.l10n.authSecuringLogin,
-          rampDuration: _progressRampDuration(
-            context.read<SettingsCubit>().animationDuration,
-          ),
+          rampDuration: _progressRampDuration(state),
         );
       } else {
         if (_selectedFlow != _AuthFlow.login) {
@@ -248,9 +241,7 @@ class _LoginScreenState extends State<LoginScreen>
         }
         _startAuthProgress(
           label: context.l10n.authLoggingIn,
-          rampDuration: _progressRampDuration(
-            context.read<SettingsCubit>().animationDuration,
-          ),
+          rampDuration: _progressRampDuration(state),
         );
       }
       return;
@@ -273,11 +264,9 @@ class _LoginScreenState extends State<LoginScreen>
       }
       _completionHandled = true;
       TextInput.finishAutofillContext();
-      final preloadHome = _preloadHomeScreenCache();
       await _authProgressController.complete(
         duration: context.read<SettingsCubit>().authCompletionDuration,
       );
-      await preloadHome;
       return;
     }
     if (state is AuthenticationNone) {
@@ -288,157 +277,9 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
-    _loginCancelRevealGeneration++;
+    _loginCancelRevealTimer?.cancel();
     _authProgressController.dispose();
     super.dispose();
-  }
-
-  Future<void> _preloadSelfAvatarCache() async {
-    ProfileCubit profileCubit;
-    try {
-      profileCubit = context.read<ProfileCubit>();
-    } on Exception {
-      return;
-    }
-    final avatarPath = profileCubit.state.avatarPath?.trim();
-    if (avatarPath == null || avatarPath.isEmpty) return;
-    final safeBytes = await profileCubit.resolveSafeAvatarBytes(
-      path: avatarPath,
-    );
-    if (safeBytes == null || safeBytes.isEmpty || !mounted) return;
-    try {
-      await precacheImage(MemoryImage(safeBytes), context);
-    } on Exception {
-      return;
-    }
-  }
-
-  Future<void> _preloadHomeScreenCache() async {
-    final preloads = <Future<void>>[
-      precacheAxichatAppIcon(context),
-      _preloadSelfAvatarCache(),
-      _preloadChatListCache(),
-      _preloadCalendarShortcutCache(),
-    ];
-    await Future.wait(preloads);
-  }
-
-  Future<void> _preloadChatListCache() async {
-    if (!mounted) return;
-    XmppService xmppService;
-    try {
-      xmppService = context.read<XmppService>();
-    } on Exception {
-      return;
-    }
-    List<models.Chat>? chats;
-    try {
-      chats = await xmppService.preloadChatList();
-    } on Exception {
-      return;
-    }
-    if (!mounted || chats == null || chats.isEmpty) return;
-    final preloads = <Future<void>>[
-      _precacheChatAvatars(xmppService: xmppService, chats: chats),
-      _preloadOpenChatCache(xmppService: xmppService, chats: chats),
-    ];
-    await Future.wait(preloads);
-  }
-
-  models.Chat? _resolveOpenChat(List<models.Chat> chats) {
-    for (final chat in chats) {
-      if (chat.open) {
-        return chat;
-      }
-    }
-    return null;
-  }
-
-  Future<models.Chat?> _resolveStoredOpenChat({
-    required XmppService xmppService,
-  }) async {
-    try {
-      return await xmppService.loadOpenChat();
-    } on Exception {
-      return null;
-    }
-  }
-
-  Future<void> _preloadOpenChatCache({
-    required XmppService xmppService,
-    required List<models.Chat> chats,
-  }) async {
-    if (!mounted) return;
-    models.Chat? openChat = _resolveOpenChat(chats);
-    openChat ??= await _resolveStoredOpenChat(xmppService: xmppService);
-    if (!mounted) return;
-    final String? openJid = openChat?.jid.trim();
-    if (openJid == null || openJid.isEmpty) return;
-    try {
-      await xmppService.preloadChatWindow(jid: openJid);
-    } on Exception {
-      return;
-    }
-  }
-
-  Future<void> _preloadCalendarShortcutCache() async {
-    if (!mounted) return;
-    final storage = HydratedBloc.storage;
-    if (storage is CalendarStorageRegistry &&
-        !storage.hasPrefix(authStoragePrefix)) {
-      return;
-    }
-    try {
-      final raw = storage.read(_calendarShortcutStorageKey());
-      if (raw is! Map) return;
-      final snapshot = Map<String, dynamic>.from(raw);
-      CalendarStateStorageCodec.decode(snapshot);
-    } on Exception {
-      return;
-    }
-  }
-
-  String _calendarShortcutStorageKey() => authStoragePrefix;
-
-  Future<void> _precacheChatAvatars({
-    required XmppService xmppService,
-    required List<models.Chat> chats,
-  }) async {
-    if (!mounted) return;
-    final avatarPaths = <String>{};
-    for (final chat in chats) {
-      final resolvedPath = _resolveChatAvatarPath(chat);
-      if (resolvedPath != null) {
-        avatarPaths.add(resolvedPath);
-      }
-    }
-    if (avatarPaths.isEmpty || !mounted) return;
-    for (final path in avatarPaths) {
-      final bytes = await xmppService.loadAvatarBytes(path);
-      if (!mounted || bytes == null || bytes.isEmpty) continue;
-      final safeBytes = await sanitizeAvatarBytes(bytes);
-      if (!mounted || safeBytes == null || safeBytes.isEmpty) {
-        continue;
-      }
-      xmppService.cacheSafeAvatarBytes(path, safeBytes);
-      try {
-        await precacheImage(MemoryImage(safeBytes), context);
-      } on Exception {
-        continue;
-      }
-    }
-  }
-
-  String? _resolveChatAvatarPath(models.Chat chat) {
-    final primaryPath = chat.avatarPath?.trim();
-    if (primaryPath != null && primaryPath.isNotEmpty) {
-      return primaryPath;
-    }
-    final fallbackPath = chat.contactAvatarPath?.trim();
-    if (fallbackPath != null && fallbackPath.isNotEmpty) {
-      return fallbackPath;
-    }
-    return null;
   }
 
   @override
@@ -744,10 +585,9 @@ class _LoginScreenState extends State<LoginScreen>
                                                                   builder:
                                                                       (
                                                                         context,
-                                                                        showLoginCancel,
+                                                                        loginCanBeCancelled,
                                                                       ) {
-                                                                        if (!showLoginCancel ||
-                                                                            !_showLoginCancel) {
+                                                                        if (!_showLoginCancel) {
                                                                           return const SizedBox.shrink();
                                                                         }
                                                                         return Column(
@@ -761,7 +601,9 @@ class _LoginScreenState extends State<LoginScreen>
                                                                               key: const ValueKey(
                                                                                 'login-cancel-button',
                                                                               ),
-                                                                              onPressed: _cancelLoginInProgress
+                                                                              onPressed:
+                                                                                  _cancelLoginInProgress ||
+                                                                                      !loginCanBeCancelled
                                                                                   ? null
                                                                                   : _handleCancelLoginPressed,
                                                                               child: Text(

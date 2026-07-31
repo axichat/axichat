@@ -36,9 +36,15 @@ abstract final class AuthenticationInProgress extends AuthenticationState {
 
 enum AuthenticationLoginPhase {
   preNetwork,
+  finalizing,
   network;
 
   bool get canCancel => this == preNetwork;
+
+  bool get isStoredCredentialStartup => switch (this) {
+    preNetwork || finalizing => true,
+    network => false,
+  };
 }
 
 final class AuthenticationLogInInProgress extends AuthenticationInProgress {

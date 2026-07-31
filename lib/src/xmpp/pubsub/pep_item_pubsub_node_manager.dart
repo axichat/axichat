@@ -140,7 +140,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     return super.onXmppEvent(event);
   }
 
-  Future<void> ensureNode() async {
+  Future<void> ensureNode({bool emitOperationEvents = true}) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null || nodeSession.nodeReady) {
@@ -158,7 +158,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     final completer = nodeSession.beginEnsure();
     var success = false;
     final ensureStartEvent = _ensureStartEvent;
-    if (ensureStartEvent != null) {
+    if (emitOperationEvents && ensureStartEvent != null) {
       getAttributes().sendEvent(ensureStartEvent);
     }
     try {
@@ -179,6 +179,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           host,
           nodeId,
           configs[candidate]!,
+          emitOperationEvents: emitOperationEvents,
         );
         if (error == null) {
           _setAccessModel(candidate);
@@ -191,7 +192,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         (error) => error.indicatesMissingNode,
       );
       if (!shouldCreateNode) {
-        if (await _canReadExistingNode(pubsub, host)) {
+        if (await _canReadExistingNode(
+          pubsub,
+          host,
+          emitOperationEvents: emitOperationEvents,
+        )) {
           nodeSession.markNodeUsableWithoutConfig();
           success = true;
         }
@@ -204,12 +209,14 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
             host,
             configs[candidate]!.toNodeConfig(),
             nodeId: nodeId,
+            emitOperationEvents: emitOperationEvents,
           );
           final appliedError = await _configureNodeWithFallback(
             pubsub,
             host,
             nodeId,
             configs[candidate]!,
+            emitOperationEvents: emitOperationEvents,
           );
           if (appliedError == null) {
             _setAccessModel(candidate);
@@ -222,7 +229,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       }
 
       try {
-        await pubsub.createNode(host, nodeId: nodeId);
+        await pubsub.createNode(
+          host,
+          nodeId: nodeId,
+          emitOperationEvents: emitOperationEvents,
+        );
       } on Exception {
         return;
       }
@@ -232,6 +243,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
           host,
           nodeId,
           configs[candidate]!,
+          emitOperationEvents: emitOperationEvents,
         );
         if (appliedError == null) {
           _setAccessModel(candidate);
@@ -242,7 +254,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     } finally {
       nodeSession.completeEnsure(completer);
       final ensureEvent = success ? _ensureSuccessEvent : _ensureFailureEvent;
-      if (ensureEvent != null) {
+      if (emitOperationEvents && ensureEvent != null) {
         getAttributes().sendEvent(ensureEvent);
       }
       if (nodeSession.takePendingRetry()) {
@@ -251,7 +263,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
   }
 
-  Future<void> subscribe() async {
+  Future<void> subscribe({bool emitOperationEvents = true}) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null || nodeSession.subscriptionReady) {
@@ -264,7 +276,11 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     final completer = nodeSession.beginSubscribe();
     try {
-      final result = await pubsub.subscribe(host, nodeId);
+      final result = await pubsub.subscribe(
+        host,
+        nodeId,
+        emitOperationEvents: emitOperationEvents,
+      );
       if (result.isType<mox.PubSubError>()) {
         final error = result.get<mox.PubSubError>();
         if (error is mox.MalformedResponseError) {
@@ -279,7 +295,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   }
 
   Future<({List<TPayload> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus() async {
+  fetchAllWithStatus({bool emitOperationEvents = true}) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
@@ -291,7 +307,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       return (items: <TPayload>[], isSuccess: true, isComplete: true);
     }
 
-    final result = await pubsub.getItems(host, nodeId, maxItems: fetchLimit);
+    final result = await pubsub.getItems(
+      host,
+      nodeId,
+      maxItems: fetchLimit,
+      emitOperationEvents: emitOperationEvents,
+    );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
       final missing =
@@ -331,12 +352,17 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     );
   }
 
-  Future<List<TPayload>> fetchAll() async {
-    final snapshot = await fetchAllWithStatus();
+  Future<List<TPayload>> fetchAll({bool emitOperationEvents = true}) async {
+    final snapshot = await fetchAllWithStatus(
+      emitOperationEvents: emitOperationEvents,
+    );
     return snapshot.items;
   }
 
-  Future<bool> publishItem(TPayload payload) async {
+  Future<bool> publishItem(
+    TPayload payload, {
+    bool emitOperationEvents = true,
+  }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
@@ -354,6 +380,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       createNodeConfig: publishAutoCreate
           ? _nodeConfig(accessModel).toNodeConfig()
           : null,
+      emitOperationEvents: emitOperationEvents,
     );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
@@ -371,6 +398,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         createNodeConfig: publishAutoCreate
             ? _nodeConfig(accessModel).toNodeConfig()
             : null,
+        emitOperationEvents: emitOperationEvents,
       );
       if (strippedResult.isType<mox.PubSubError>()) {
         return false;
@@ -429,9 +457,15 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     PubSubManager pubsub,
     mox.JID host,
     String node,
-    AxiPubSubNodeConfig config,
-  ) async {
-    final configured = await pubsub.configureNode(host, node, config);
+    AxiPubSubNodeConfig config, {
+    required bool emitOperationEvents,
+  }) async {
+    final configured = await pubsub.configureNode(
+      host,
+      node,
+      config,
+      emitOperationEvents: emitOperationEvents,
+    );
     if (!configured.isType<mox.PubSubError>()) {
       return null;
     }
@@ -443,6 +477,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       host,
       node,
       config.withoutSendLastPublishedItem(),
+      emitOperationEvents: emitOperationEvents,
     );
     if (!strippedResult.isType<mox.PubSubError>()) {
       return null;
@@ -450,8 +485,17 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     return strippedResult.get<mox.PubSubError>();
   }
 
-  Future<bool> _canReadExistingNode(PubSubManager pubsub, mox.JID host) async {
-    final result = await pubsub.getItems(host, nodeId, maxItems: 1);
+  Future<bool> _canReadExistingNode(
+    PubSubManager pubsub,
+    mox.JID host, {
+    required bool emitOperationEvents,
+  }) async {
+    final result = await pubsub.getItems(
+      host,
+      nodeId,
+      maxItems: 1,
+      emitOperationEvents: emitOperationEvents,
+    );
     return !result.isType<mox.PubSubError>();
   }
 

@@ -285,6 +285,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           return connectionState;
         })
         .listen((_) {});
+    _xmppAuthenticationFailureSubscription = xmppService
+        .authenticationFailureStream
+        .asyncMap(_handleXmppAuthenticationFailure)
+        .listen((_) {});
     _foregroundListener = _handleForegroundServiceActiveChanged;
     foregroundServiceActive.addListener(_foregroundListener!);
     final emailService = _emailService;
@@ -368,6 +372,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   late provisioning.EmailProvisioningClient _emailProvisioningClient;
   EmailProvisioningException? _lastEmailProvisioningError;
   StreamSubscription<ConnectionState>? _connectivitySubscription;
+  StreamSubscription<void>? _xmppAuthenticationFailureSubscription;
   StreamSubscription<DeltaChatException>? _emailAuthFailureSubscription;
   StreamSubscription<SpamSyncUpdate>? _spamSyncSubscription;
   StreamSubscription<EmailBlocklistSyncUpdate>? _addressBlockSyncSubscription;
@@ -920,23 +925,26 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  bool _markLoginNetworkPhase(_LoginAttempt loginAttempt) {
+  bool _markLoginPhase(
+    _LoginAttempt loginAttempt,
+    AuthenticationLoginPhase phase,
+  ) {
     if (!_isLoginAttemptActive(loginAttempt)) {
       return false;
     }
-    if (loginAttempt.phase == AuthenticationLoginPhase.network) {
+    if (loginAttempt.phase == phase) {
       return true;
     }
-    loginAttempt.phase = AuthenticationLoginPhase.network;
+    loginAttempt.phase = phase;
     final stateSnapshot = state;
     if (stateSnapshot is! AuthenticationLogInInProgress ||
-        stateSnapshot.phase == AuthenticationLoginPhase.network) {
+        stateSnapshot.phase == phase) {
       return true;
     }
     _emit(
       AuthenticationLogInInProgress(
         fromSignup: loginAttempt.fromSignup,
-        phase: AuthenticationLoginPhase.network,
+        phase: phase,
       ),
       config: loginAttempt.config,
     );
@@ -2188,6 +2196,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _cancelXmppReconnectPauseTimer();
     _lifecycleListener.dispose();
     await _connectivitySubscription?.cancel();
+    await _xmppAuthenticationFailureSubscription?.cancel();
     await _emailAuthFailureSubscription?.cancel();
     await _cancelXmppAntiAbuseSubscriptions();
     if (_foregroundListener != null) {
@@ -2440,7 +2449,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     String? effectivePassword = provisioningPasswordCandidate;
 
-    if (!_markLoginNetworkPhase(loginAttempt)) {
+    if (usingStoredCredentials && !wasAuthenticated) {
+      if (!_markLoginPhase(loginAttempt, AuthenticationLoginPhase.finalizing)) {
+        return;
+      }
+    } else if (!_markLoginPhase(
+      loginAttempt,
+      AuthenticationLoginPhase.network,
+    )) {
       return;
     }
     await _startAuthTransaction(
@@ -2485,15 +2501,33 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       if (xmppEnabled) {
         try {
-          effectivePassword = await _connectXmppForAuthentication(
-            jid: accountJid,
-            password: provisioningPasswordCandidate,
-            databasePrefix: ensuredDatabasePrefix,
-            databasePassphrase: ensuredDatabasePassphrase,
-            passwordPreHashed: passwordPreHashed,
-            reuseExistingSession: reuseExistingSession,
-          );
-          passwordPreHashed = true;
+          if (usingStoredCredentials && !wasAuthenticated) {
+            await _beforeXmppConnect?.call(accountJid);
+            if (_stopLoginIfCancelled(loginAttempt)) {
+              return;
+            }
+            await _xmppService.resumeOfflineSession(
+              jid: accountJid,
+              databasePrefix: ensuredDatabasePrefix,
+              databasePassphrase: ensuredDatabasePassphrase,
+              password: effectivePassword,
+              preHashed: passwordPreHashed,
+            );
+            if (_stopLoginIfCancelled(loginAttempt)) {
+              await _xmppService.disconnect();
+              return;
+            }
+          } else {
+            effectivePassword = await _connectXmppForAuthentication(
+              jid: accountJid,
+              password: provisioningPasswordCandidate,
+              databasePrefix: ensuredDatabasePrefix,
+              databasePassphrase: ensuredDatabasePassphrase,
+              passwordPreHashed: passwordPreHashed,
+              reuseExistingSession: reuseExistingSession,
+            );
+            passwordPreHashed = true;
+          }
           await _markXmppConnected();
         } on XmppAuthenticationException catch (_) {
           if (usingStoredCredentials && !wasAuthenticated) {
@@ -2519,7 +2553,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           return;
         } on XmppNetworkException catch (error) {
           final canResumeOffline =
-              usingStoredCredentials && hasStoredDatabaseSecrets;
+              usingStoredCredentials &&
+              hasStoredDatabaseSecrets &&
+              loginAttempt.phase == AuthenticationLoginPhase.network;
           if (canResumeOffline) {
             final resumeResult = await _resumeOfflineLogin(
               config: config,
@@ -2581,6 +2617,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           final canResumeOffline =
               usingStoredCredentials &&
               hasStoredDatabaseSecrets &&
+              loginAttempt.phase == AuthenticationLoginPhase.network &&
               _looksLikeConnectivityError(error);
           if (canResumeOffline) {
             final resumeResult = await _resumeOfflineLogin(
@@ -3431,6 +3468,40 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _emit(
       const AuthenticationFailure(
         AuthKeyMessage(AuthMessageKey.emailAuthFailed),
+      ),
+    );
+  }
+
+  Future<void> _handleXmppAuthenticationFailure(String failedJid) async {
+    final AuthenticationState stateSnapshot = state;
+    if (stateSnapshot is AuthenticationLogInInProgress &&
+        stateSnapshot.phase.isStoredCredentialStartup) {
+      await stream.firstWhere(
+        (authState) => authState is! AuthenticationLogInInProgress,
+      );
+    }
+    if (state is! AuthenticationComplete ||
+        !sameNormalizedAddressValue(_xmppService.myJid, failedJid)) {
+      return;
+    }
+    final storedJid = await _credentialStore.read(key: jidStorageKey);
+    if (sameNormalizedAddressValue(storedJid, failedJid)) {
+      if (state is! AuthenticationComplete ||
+          !sameNormalizedAddressValue(_xmppService.myJid, failedJid)) {
+        return;
+      }
+      if (!await _clearStoredLoginCredentialsForLogout()) {
+        await persistRememberMeChoice(false);
+      }
+    }
+    if (state is! AuthenticationComplete ||
+        !sameNormalizedAddressValue(_xmppService.myJid, failedJid)) {
+      return;
+    }
+    await logout(severity: LogoutSeverity.auto);
+    _emit(
+      const AuthenticationFailure(
+        AuthKeyMessage(AuthMessageKey.invalidCredentials),
       ),
     );
   }

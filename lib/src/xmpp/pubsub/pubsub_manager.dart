@@ -280,11 +280,14 @@ class PubSubManager extends mox.PubSubManager {
     mox.PubSubPublishOptions? options,
     bool autoCreate = false,
     mox.NodeConfig? createNodeConfig,
+    bool emitOperationEvents = true,
   }) async {
     logger.fine('PubSub publish start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await super.publish(
@@ -317,7 +320,9 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -330,6 +335,7 @@ class PubSubManager extends mox.PubSubManager {
     mox.PubSubPublishOptions? options,
     bool autoCreate = false,
     mox.NodeConfig? createNodeConfig,
+    bool emitOperationEvents = true,
   }) async {
     final result = await publishRaw(
       jid,
@@ -339,6 +345,7 @@ class PubSubManager extends mox.PubSubManager {
       options: options,
       autoCreate: autoCreate,
       createNodeConfig: createNodeConfig,
+      emitOperationEvents: emitOperationEvents,
     );
     if (result.isType<mox.PubSubError>() &&
         result.get<mox.PubSubError>() is mox.MalformedResponseError) {
@@ -350,12 +357,15 @@ class PubSubManager extends mox.PubSubManager {
   @override
   Future<moxlib.Result<mox.PubSubError, mox.SubscriptionInfo>> subscribe(
     mox.JID jid,
-    String node,
-  ) async {
+    String node, {
+    bool emitOperationEvents = true,
+  }) async {
     logger.fine('PubSub subscribe start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     final subscriberJid = _subscriberBareJid(attrs);
     var success = false;
     try {
@@ -419,7 +429,9 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return moxlib.Result(subscriptionInfo);
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -475,20 +487,29 @@ class PubSubManager extends mox.PubSubManager {
   Future<moxlib.Result<mox.PubSubError, bool>> configureNode(
     mox.JID jid,
     String node,
-    AxiPubSubNodeConfig config,
-  ) async {
+    AxiPubSubNodeConfig config, {
+    bool emitOperationEvents = true,
+  }) async {
     logger.fine('PubSub configure start. node=${_safeNodeLabel(node)}.');
-    return configureNodeWithForm(jid, node, config.toForm());
+    return configureNodeWithForm(
+      jid,
+      node,
+      config.toForm(),
+      emitOperationEvents: emitOperationEvents,
+    );
   }
 
   Future<moxlib.Result<mox.PubSubError, bool>> configureNodeWithForm(
     mox.JID jid,
     String node,
-    mox.XMLNode form,
-  ) async {
+    mox.XMLNode form, {
+    bool emitOperationEvents = true,
+  }) async {
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await attrs.sendStanza(
@@ -531,7 +552,9 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return const moxlib.Result(true);
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -784,11 +807,14 @@ class PubSubManager extends mox.PubSubManager {
     mox.JID jid,
     String node, {
     int? maxItems,
+    bool emitOperationEvents = true,
   }) async {
     logger.fine('PubSub getItems start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await super.getItems(jid, node, maxItems: maxItems);
@@ -807,7 +833,9 @@ class PubSubManager extends mox.PubSubManager {
       );
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -840,11 +868,17 @@ class PubSubManager extends mox.PubSubManager {
   }
 
   @override
-  Future<String?> createNode(mox.JID jid, {String? nodeId}) async {
+  Future<String?> createNode(
+    mox.JID jid, {
+    String? nodeId,
+    bool emitOperationEvents = true,
+  }) async {
     logger.fine('PubSub createNode start. node=${_safeNodeLabel(nodeId)}.');
     final operationKind = _operationKindForNode(nodeId);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await super.createNode(jid, nodeId: nodeId);
@@ -860,7 +894,9 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -869,13 +905,16 @@ class PubSubManager extends mox.PubSubManager {
     mox.JID jid,
     mox.NodeConfig config, {
     String? nodeId,
+    bool emitOperationEvents = true,
   }) async {
     logger.fine(
       'PubSub createNodeWithConfig start. node=${_safeNodeLabel(nodeId)}.',
     );
     final operationKind = _operationKindForNode(nodeId);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (emitOperationEvents) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await super.createNodeWithConfig(
@@ -897,7 +936,9 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (emitOperationEvents) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 

@@ -47,6 +47,20 @@ enum _CalendarOutboundUpdateResult {
   bool get shouldIncrementSnapshotCounter => this == sentUpdate;
 }
 
+enum CalendarSnapshotSyncOrigin {
+  userInteraction,
+  background;
+
+  bool get emitsOperationEvents => this == background;
+
+  CalendarSnapshotSyncOrigin merge(CalendarSnapshotSyncOrigin other) {
+    if (this == userInteraction || other == userInteraction) {
+      return userInteraction;
+    }
+    return background;
+  }
+}
+
 class CalendarSyncManager {
   static const int _snapshotThreshold = 100;
 
@@ -54,9 +68,13 @@ class CalendarSyncManager {
     required CalendarModel Function() readModel,
     required Future<void> Function(CalendarModel) applyModel,
     required Future<void> Function(CalendarSyncOutbound) sendCalendarMessage,
-    Future<CalendarSnapshotPublishStatus> Function(CalendarModel model)?
+    Future<CalendarSnapshotPublishStatus> Function(
+      CalendarModel model,
+      CalendarSnapshotSyncOrigin origin,
+    )?
     publishCalendarSnapshot,
-    Future<bool> Function()? refreshCalendarSnapshot,
+    Future<bool> Function(CalendarSnapshotSyncOrigin origin)?
+    refreshCalendarSnapshot,
     Future<void> Function(ChatPrimaryView primaryView)? applyRoomPrimaryView,
     Future<CalendarSnapshotUploadResult> Function(File file)? sendSnapshotFile,
     CalendarSyncState Function()? readSyncState,
@@ -77,9 +95,13 @@ class CalendarSyncManager {
   final CalendarModel Function() _readModel;
   final Future<void> Function(CalendarModel) _applyModel;
   final Future<void> Function(CalendarSyncOutbound) _sendCalendarMessage;
-  final Future<CalendarSnapshotPublishStatus> Function(CalendarModel model)?
+  final Future<CalendarSnapshotPublishStatus> Function(
+    CalendarModel model,
+    CalendarSnapshotSyncOrigin origin,
+  )?
   _publishCalendarSnapshot;
-  final Future<bool> Function()? _refreshCalendarSnapshot;
+  final Future<bool> Function(CalendarSnapshotSyncOrigin origin)?
+  _refreshCalendarSnapshot;
   final Future<void> Function(ChatPrimaryView primaryView)?
   _applyRoomPrimaryView;
   final Future<CalendarSnapshotUploadResult> Function(File file)?
@@ -262,7 +284,9 @@ class CalendarSyncManager {
           await _recordHandledMessage(inbound: inbound);
           return true;
         }
-        if (await _publishCurrentSnapshot()) {
+        if (await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.background,
+        )) {
           await _recordHandledMessage(inbound: inbound);
           return true;
         }
@@ -700,7 +724,10 @@ class CalendarSyncManager {
 
   /// Send task update to other devices
   Future<void> sendTaskUpdate(CalendarTask task, String operation) async {
-    if (_publishCalendarSnapshot != null && await _publishCurrentSnapshot()) {
+    if (_publishCalendarSnapshot != null &&
+        await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     final CalendarTask normalizedTask = _normalizeTaskForSync(task);
@@ -717,7 +744,10 @@ class CalendarSyncManager {
   }
 
   Future<void> sendDayEventUpdate(DayEvent event, String operation) async {
-    if (_publishCalendarSnapshot != null && await _publishCurrentSnapshot()) {
+    if (_publishCalendarSnapshot != null &&
+        await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     final DayEvent normalizedEvent = _normalizeDayEventForSync(event);
@@ -737,7 +767,10 @@ class CalendarSyncManager {
     CalendarJournal journal,
     String operation,
   ) async {
-    if (_publishCalendarSnapshot != null && await _publishCurrentSnapshot()) {
+    if (_publishCalendarSnapshot != null &&
+        await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     final CalendarJournal normalizedJournal = _normalizeJournalForSync(journal);
@@ -758,7 +791,10 @@ class CalendarSyncManager {
     CalendarCriticalPath path,
     String operation,
   ) async {
-    if (_publishCalendarSnapshot != null && await _publishCurrentSnapshot()) {
+    if (_publishCalendarSnapshot != null &&
+        await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     final CalendarCriticalPath normalizedPath = _normalizePathForSync(path);
@@ -777,7 +813,10 @@ class CalendarSyncManager {
   /// Request a calendar snapshot from other devices.
   Future<void> requestFullSync() async {
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
-    if (refreshCalendarSnapshot != null && await refreshCalendarSnapshot()) {
+    if (refreshCalendarSnapshot != null &&
+        await refreshCalendarSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     await _flushPendingEnvelopes();
@@ -789,7 +828,10 @@ class CalendarSyncManager {
 
   /// Push a calendar snapshot to other devices.
   Future<void> pushFullSync() async {
-    if (_publishCalendarSnapshot != null && await _publishCurrentSnapshot()) {
+    if (_publishCalendarSnapshot != null &&
+        await _publishCurrentSnapshot(
+          CalendarSnapshotSyncOrigin.userInteraction,
+        )) {
       return;
     }
     await _flushPendingEnvelopes();
@@ -798,7 +840,8 @@ class CalendarSyncManager {
 
   Future<void> flushPending() async {
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
-    if (refreshCalendarSnapshot != null && await refreshCalendarSnapshot()) {
+    if (refreshCalendarSnapshot != null &&
+        await refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background)) {
       return;
     }
     await _flushPendingEnvelopes();
@@ -808,13 +851,15 @@ class CalendarSyncManager {
     }
   }
 
-  Future<bool> _publishCurrentSnapshot() async {
+  Future<bool> _publishCurrentSnapshot(
+    CalendarSnapshotSyncOrigin origin,
+  ) async {
     final publishCalendarSnapshot = _publishCalendarSnapshot;
     if (publishCalendarSnapshot == null) {
       return false;
     }
     final model = normalizeCalendarModelForSync(_readModel());
-    final status = await publishCalendarSnapshot(model);
+    final status = await publishCalendarSnapshot(model, origin);
     await _markSnapshotPublishStatus(status);
     return status == CalendarSnapshotPublishStatus.idle;
   }
@@ -829,7 +874,7 @@ class CalendarSyncManager {
         _publishCalendarSnapshot == null) {
       return;
     }
-    await _publishCurrentSnapshot();
+    await _publishCurrentSnapshot(CalendarSnapshotSyncOrigin.background);
   }
 
   Future<_CalendarOutboundUpdateResult> _queueUpdate({

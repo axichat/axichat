@@ -286,8 +286,10 @@ final class CalendarSnapshotPubSubManager
     await _updatesController.close();
   }
 
-  Future<bool> publishSnapshot(PersonalCalendarSnapshotPubSubPayload payload) =>
-      publishItem(payload);
+  Future<bool> publishSnapshot(
+    PersonalCalendarSnapshotPubSubPayload payload, {
+    bool emitOperationEvents = true,
+  }) => publishItem(payload, emitOperationEvents: emitOperationEvents);
 
   @override
   PersonalCalendarSnapshotPubSubPayload? parsePayload(

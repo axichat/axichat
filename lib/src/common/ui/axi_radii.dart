@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 class AxiRadii extends ThemeExtension<AxiRadii> {
   const AxiRadii({
     required this.container,
+    required this.containerSm,
     required this.squircle,
     required this.squircleSm,
     required this.avatarSquircleRadiusFraction,
@@ -13,6 +14,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
   });
 
   final double container;
+  final double containerSm;
   final double squircle;
   final double squircleSm;
   final double avatarSquircleRadiusFraction;
@@ -21,6 +23,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
   @override
   AxiRadii copyWith({
     double? container,
+    double? containerSm,
     double? squircle,
     double? squircleSm,
     double? avatarSquircleRadiusFraction,
@@ -28,6 +31,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
   }) {
     return AxiRadii(
       container: container ?? this.container,
+      containerSm: containerSm ?? this.containerSm,
       squircle: squircle ?? this.squircle,
       squircleSm: squircleSm ?? this.squircleSm,
       avatarSquircleRadiusFraction:
@@ -44,6 +48,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
 }
 
 const double axiContainerRadius = 8;
+const double axiContainerRadiusSm = 4;
 const double axiSquircleRadius = 12;
 const double axiAvatarSquircleRadiusFraction = 0.30;
 const BorderRadius axiBorderRadius = BorderRadius.all(
@@ -52,6 +57,7 @@ const BorderRadius axiBorderRadius = BorderRadius.all(
 
 const AxiRadii axiRadii = AxiRadii(
   container: axiContainerRadius,
+  containerSm: axiContainerRadiusSm,
   squircle: axiSquircleRadius,
   squircleSm: axiContainerRadius,
   avatarSquircleRadiusFraction: axiAvatarSquircleRadiusFraction,

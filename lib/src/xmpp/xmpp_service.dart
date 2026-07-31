@@ -523,12 +523,14 @@ abstract interface class XmppBase {
   Future<CalendarSnapshotPublishStatus> publishPersonalCalendarSnapshot({
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
+    required CalendarSnapshotSyncOrigin origin,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   });
 
   Future<CalendarSnapshotPublishStatus> syncPersonalCalendarSnapshot({
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
+    required CalendarSnapshotSyncOrigin origin,
     bool publishIfChanged = false,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   });
@@ -838,6 +840,8 @@ class XmppService extends XmppBase
   var _database = ImpatientCompleter(Completer<XmppDatabase>());
   StreamController<void> _databaseReloadController =
       StreamController<void>.broadcast(sync: true);
+  StreamController<String> _authenticationFailureController =
+      StreamController<String>.broadcast();
   var _lifecycleEpoch = 0;
   var _activeDbOperations = 0;
   Completer<void>? _dbOperationsDrained;
@@ -1160,6 +1164,9 @@ class XmppService extends XmppBase
   @override
   Stream<void> get databaseReloadStream => _databaseReloadController.stream;
 
+  Stream<String> get authenticationFailureStream =>
+      _authenticationFailureController.stream;
+
   void _notifyDatabaseReloaded() {
     if (_databaseReloadController.isClosed) return;
     _databaseReloadController.add(null);
@@ -1402,6 +1409,12 @@ class XmppService extends XmppBase
           return;
         }
 
+        final authenticationFailureJid =
+            _sessionReconnectEnabled &&
+                !_connectInFlight &&
+                _isAuthenticationError(event.error)
+            ? myJid
+            : null;
         _reconnectBlocked = true;
         _sessionReconnectEnabled = false;
         try {
@@ -1412,6 +1425,11 @@ class XmppService extends XmppBase
             error,
             stackTrace,
           );
+        }
+        if (authenticationFailureJid != null &&
+            authenticationFailureJid.isNotEmpty &&
+            !_authenticationFailureController.isClosed) {
+          _authenticationFailureController.add(authenticationFailureJid);
         }
       });
   }
@@ -2278,9 +2296,11 @@ class XmppService extends XmppBase
       await _attachMessageNotificationSubscription();
       scheduleForegroundNotificationSnapshotPublish();
       _sessionReconnectEnabled = true;
-      _ensureNetworkAvailabilityListener();
     }
     _setConnectionState(ConnectionState.notConnected);
+    if (_sessionReconnectEnabled) {
+      _ensureNetworkAvailabilityListener();
+    }
     await _seedDemoChatsIfNeeded();
   }
 
@@ -2587,8 +2607,13 @@ class XmppService extends XmppBase
     if (error is mox.NegotiatorReturnedError) {
       return _isAuthenticationError(error.error);
     }
+    if (error is _NonRecoverableSaslError) {
+      return _isAuthenticationError(error.inner);
+    }
     if (error is mox.SaslError) {
-      return true;
+      return error is mox.SaslNotAuthorizedError ||
+          error is mox.SaslCredentialsExpiredError ||
+          error is mox.SaslAccountDisabledError;
     }
     if (error is mox.InvalidHandshakeCredentialsError) {
       return true;
@@ -3452,26 +3477,29 @@ class XmppService extends XmppBase
     if (_networkAvailabilitySubscription != null) {
       return;
     }
+    final networkAvailabilityService = NetworkAvailabilityService.instance;
+    void handleAvailability(NetworkAvailability availability) {
+      _xmppLogger.info(
+        'Network availability event received: availability=$availability '
+        'connectionState=$connectionState',
+      );
+      if (!availability.isAvailable) {
+        return;
+      }
+      fireAndForget(
+        () => requestReconnect(ReconnectTrigger.networkAvailable),
+        operationName: 'XmppService.reconnectOnNetworkAvailable',
+      );
+    }
+
+    _networkAvailabilitySubscription = networkAvailabilityService.stream.listen(
+      handleAvailability,
+    );
+    handleAvailability(networkAvailabilityService.current);
     fireAndForget(
-      () => NetworkAvailabilityService.instance.start(),
+      networkAvailabilityService.start,
       operationName: 'XmppService.startNetworkAvailabilityListener',
     );
-    _networkAvailabilitySubscription = NetworkAvailabilityService
-        .instance
-        .stream
-        .listen((availability) {
-          _xmppLogger.info(
-            'Network availability event received: availability=$availability '
-            'connectionState=$connectionState',
-          );
-          if (!availability.isAvailable) {
-            return;
-          }
-          fireAndForget(
-            () => requestReconnect(ReconnectTrigger.networkAvailable),
-            operationName: 'XmppService.reconnectOnNetworkAvailable',
-          );
-        });
   }
 
   Future<void> _stopNetworkAvailabilityListener() async {
@@ -3705,6 +3733,13 @@ class XmppService extends XmppBase
   }
 
   Future<bool> requestReconnect(ReconnectTrigger trigger) async {
+    if (!_hasInitializedConnection) {
+      _xmppLogger.info(
+        'Reconnect request ignored: connection is not initialized. '
+        'trigger=$trigger',
+      );
+      return false;
+    }
     _xmppLogger.info(
       'Reconnect request started: trigger=$trigger '
       '${await _reconnectStateSummary()}',
@@ -4476,6 +4511,9 @@ class XmppService extends XmppBase
     if (_databaseReloadController.isClosed) {
       _databaseReloadController = StreamController<void>.broadcast(sync: true);
     }
+    if (_authenticationFailureController.isClosed) {
+      _authenticationFailureController = StreamController<String>.broadcast();
+    }
     if (_selfAvatarHydratingController.isClosed) {
       _selfAvatarHydratingController = StreamController<bool>.broadcast(
         sync: true,
@@ -4517,6 +4555,9 @@ class XmppService extends XmppBase
   Future<void> _closeStreamControllers() async {
     if (!_databaseReloadController.isClosed) {
       await _databaseReloadController.close();
+    }
+    if (!_authenticationFailureController.isClosed) {
+      await _authenticationFailureController.close();
     }
     if (!_selfAvatarHydratingController.isClosed) {
       await _selfAvatarHydratingController.close();

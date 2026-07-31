@@ -56,11 +56,13 @@ final class _PersonalCalendarSnapshotSyncRequest {
   const _PersonalCalendarSnapshotSyncRequest({
     required this.readModel,
     required this.applyModel,
+    required this.origin,
     required this.onSnapshotPublishStatusChanged,
   });
 
   final PersonalCalendarModelReader readModel;
   final PersonalCalendarModelApplier applyModel;
+  final CalendarSnapshotSyncOrigin origin;
   final PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged;
 }
 
@@ -108,11 +110,13 @@ mixin PersonalCalendarPubSubService
   Future<CalendarSnapshotPublishStatus> publishPersonalCalendarSnapshot({
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
+    required CalendarSnapshotSyncOrigin origin,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   }) async {
     final result = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
+      origin: origin,
       publishIfChanged: true,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
@@ -123,12 +127,14 @@ mixin PersonalCalendarPubSubService
   Future<CalendarSnapshotPublishStatus> syncPersonalCalendarSnapshot({
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
+    required CalendarSnapshotSyncOrigin origin,
     bool publishIfChanged = false,
     PersonalCalendarSnapshotStatusHandler? onSnapshotPublishStatusChanged,
   }) async {
     final result = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
+      origin: origin,
       publishIfChanged: publishIfChanged,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
@@ -145,6 +151,7 @@ mixin PersonalCalendarPubSubService
       return syncPersonalCalendarSnapshot(
         readModel: readModel,
         applyModel: applyModel,
+        origin: CalendarSnapshotSyncOrigin.background,
         publishIfChanged: true,
         onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
       );
@@ -153,6 +160,7 @@ mixin PersonalCalendarPubSubService
     final initial = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
+      origin: CalendarSnapshotSyncOrigin.background,
       publishIfChanged: false,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
@@ -164,6 +172,7 @@ mixin PersonalCalendarPubSubService
       final published = await _schedulePersonalCalendarSnapshotSync(
         readModel: readModel,
         applyModel: applyModel,
+        origin: CalendarSnapshotSyncOrigin.background,
         publishIfChanged: true,
         onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
       );
@@ -177,6 +186,7 @@ mixin PersonalCalendarPubSubService
       final published = await _schedulePersonalCalendarSnapshotSync(
         readModel: readModel,
         applyModel: applyModel,
+        origin: CalendarSnapshotSyncOrigin.background,
         publishIfChanged: true,
         onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
       );
@@ -193,6 +203,7 @@ mixin PersonalCalendarPubSubService
     final published = await _schedulePersonalCalendarSnapshotSync(
       readModel: readModel,
       applyModel: applyModel,
+      origin: CalendarSnapshotSyncOrigin.background,
       publishIfChanged: true,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
@@ -206,13 +217,17 @@ mixin PersonalCalendarPubSubService
   _schedulePersonalCalendarSnapshotSync({
     required PersonalCalendarModelReader readModel,
     required PersonalCalendarModelApplier applyModel,
+    required CalendarSnapshotSyncOrigin origin,
     required bool publishIfChanged,
     required PersonalCalendarSnapshotStatusHandler?
     onSnapshotPublishStatusChanged,
   }) {
+    final CalendarSnapshotSyncOrigin? queuedOrigin =
+        _personalCalendarSnapshotRequest?.origin;
     _personalCalendarSnapshotRequest = _PersonalCalendarSnapshotSyncRequest(
       readModel: readModel,
       applyModel: applyModel,
+      origin: queuedOrigin?.merge(origin) ?? origin,
       onSnapshotPublishStatusChanged: onSnapshotPublishStatusChanged,
     );
     if (publishIfChanged) {
@@ -257,6 +272,7 @@ mixin PersonalCalendarPubSubService
       _personalCalendarSnapshotPublishRequested = false;
       _personalCalendarSnapshotRefreshRequested = false;
       final request = _personalCalendarSnapshotRequest;
+      _personalCalendarSnapshotRequest = null;
       if (request == null) {
         return result;
       }
@@ -299,9 +315,15 @@ mixin PersonalCalendarPubSubService
           remoteSnapshotFound: false,
         );
       }
-      await manager.ensureNode();
-      await manager.subscribe();
-      final snapshot = await manager.fetchAllWithStatus();
+      await manager.ensureNode(
+        emitOperationEvents: request.origin.emitsOperationEvents,
+      );
+      await manager.subscribe(
+        emitOperationEvents: request.origin.emitsOperationEvents,
+      );
+      final snapshot = await manager.fetchAllWithStatus(
+        emitOperationEvents: request.origin.emitsOperationEvents,
+      );
       if (!snapshot.isSuccess) {
         await _notifyPersonalCalendarSnapshotStatus(
           request,
@@ -354,7 +376,10 @@ mixin PersonalCalendarPubSubService
           remoteSnapshotFound: remoteSnapshotFound,
         );
       }
-      if (!await manager.publishSnapshot(payload)) {
+      if (!await manager.publishSnapshot(
+        payload,
+        emitOperationEvents: request.origin.emitsOperationEvents,
+      )) {
         await _notifyPersonalCalendarSnapshotStatus(
           request,
           CalendarSnapshotPublishStatus.pending,

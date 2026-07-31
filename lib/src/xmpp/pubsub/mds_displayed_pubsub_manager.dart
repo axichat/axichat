@@ -7,6 +7,7 @@ import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_forms.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
@@ -174,8 +175,8 @@ final class MdsDisplayedPubSubManager
 
   @override
   Future<({List<MdsDisplayedPayload> items, bool isSuccess, bool isComplete})>
-  fetchAllWithStatus() async {
-    final pubsub = getAttributes().getManagerById<mox.PubSubManager>(
+  fetchAllWithStatus({bool emitOperationEvents = true}) async {
+    final pubsub = getAttributes().getManagerById<PubSubManager>(
       mox.pubsubManager,
     );
     final host = _selfPepHost();
@@ -186,7 +187,11 @@ final class MdsDisplayedPubSubManager
         isComplete: false,
       );
     }
-    final result = await pubsub.getItems(host, nodeId);
+    final result = await pubsub.getItems(
+      host,
+      nodeId,
+      emitOperationEvents: emitOperationEvents,
+    );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
       final missing =
