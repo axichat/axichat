@@ -1408,6 +1408,16 @@ class XmppService extends XmppBase
             await _recoverFromReconnectStreamConflict()) {
           return;
         }
+        if (event.error case final _NonRecoverableSaslError saslError) {
+          if (saslError.inner is mox.SaslUnspecifiedError) {
+            if (!await _recoverFromAmbiguousSaslFailure()) {
+              _xmppLogger.info(
+                'Ambiguous SASL failure recovery reconnect was not accepted.',
+              );
+            }
+            return;
+          }
+        }
 
         final authenticationFailureJid =
             _sessionReconnectEnabled &&
@@ -1415,23 +1425,32 @@ class XmppService extends XmppBase
                 _isAuthenticationError(event.error)
             ? myJid
             : null;
-        _reconnectBlocked = true;
-        _sessionReconnectEnabled = false;
-        try {
-          await _connection.setShouldReconnect(false);
-        } catch (error, stackTrace) {
-          _xmppLogger.fine(
-            _nonRecoverableReconnectDisableLog,
-            error,
-            stackTrace,
-          );
-        }
-        if (authenticationFailureJid != null &&
-            authenticationFailureJid.isNotEmpty &&
-            !_authenticationFailureController.isClosed) {
-          _authenticationFailureController.add(authenticationFailureJid);
-        }
+        await _stopSessionAfterNonRecoverableError(
+          authenticationFailureJid: authenticationFailureJid,
+        );
       });
+  }
+
+  Future<bool> _recoverFromAmbiguousSaslFailure() async {
+    _reconnectBlocked = false;
+    return requestReconnect(ReconnectTrigger.autoFailure);
+  }
+
+  Future<void> _stopSessionAfterNonRecoverableError({
+    String? authenticationFailureJid,
+  }) async {
+    _reconnectBlocked = true;
+    _sessionReconnectEnabled = false;
+    try {
+      await _connection.setShouldReconnect(false);
+    } catch (error, stackTrace) {
+      _xmppLogger.fine(_nonRecoverableReconnectDisableLog, error, stackTrace);
+    }
+    if (authenticationFailureJid != null &&
+        authenticationFailureJid.isNotEmpty &&
+        !_authenticationFailureController.isClosed) {
+      _authenticationFailureController.add(authenticationFailureJid);
+    }
   }
 
   Future<bool> _recoverFromReconnectStreamConflict() async {
@@ -2479,11 +2498,17 @@ class XmppService extends XmppBase
     if (result.isType<mox.XmppError>()) {
       final error = result.get<mox.XmppError>();
       if (_isAuthenticationError(error)) {
+        await _stopSessionAfterNonRecoverableError(
+          authenticationFailureJid: jid.toBare().toString(),
+        );
         throw XmppAuthenticationException(error is Exception ? error : null);
       }
       throw XmppNetworkException(error is Exception ? error : null);
     }
     if (!result.get<bool>()) {
+      await _stopSessionAfterNonRecoverableError(
+        authenticationFailureJid: jid.toBare().toString(),
+      );
       throw XmppAuthenticationException();
     }
 
