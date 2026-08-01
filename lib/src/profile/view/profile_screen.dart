@@ -226,10 +226,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
                       ),
                     )
                   : null,
-              title: Text(
-                l10n.profileTitle,
-                style: context.modalHeaderTextStyle,
-              ),
+              title: Text(l10n.profileTitle, style: context.pageTitleTextStyle),
               centerTitle: false,
               backgroundColor: profileSidebarColor,
               surfaceTintColor: Colors.transparent,

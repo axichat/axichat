@@ -171,25 +171,28 @@ class _ChatIndexedHeader extends StatelessWidget {
     final spacing = context.spacing;
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
-      child: Padding(
-        padding: EdgeInsets.all(spacing.m),
-        child: Row(
-          children: [
-            AxiIconButton.ghost(
-              iconData: LucideIcons.x,
-              tooltip: context.l10n.commonClose,
-              onPressed: onClose,
-            ),
-            SizedBox(width: spacing.s),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.large,
+      child: SizedBox(
+        height: context.sizing.appBarHeight,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: spacing.s),
+          child: Row(
+            children: [
+              AxiIconButton.ghost(
+                iconData: LucideIcons.x,
+                tooltip: context.l10n.commonClose,
+                onPressed: onClose,
               ),
-            ),
-          ],
+              SizedBox(width: spacing.s),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.pageTitleTextStyle,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -518,15 +521,14 @@ class _ChatRouteOverlayStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDesktopPlatform =
         EnvScope.maybeOf(context)?.isDesktopPlatform ?? false;
+    final platform = defaultTargetPlatform;
     final isLeavingToMain = currentRoute.isMain && !previousRoute.isMain;
     final isOverlaySwap = !currentRoute.isMain && !previousRoute.isMain;
     final isCalendarEnter = currentRoute.isCalendar;
-    final chatRouteKey = ValueKey(currentRoute);
-    final overlayDuration =
-        isDesktopPlatform &&
-            (currentRoute.isCalendar || previousRoute.isCalendar)
-        ? Duration.zero
-        : context.watch<SettingsCubit>().animationDuration;
+    final chatRouteKey = ValueKey<ChatRouteIndex>(currentRoute);
+    final overlayDuration = axiMobilePageMotionEnabled(platform: platform)
+        ? baseAnimationDuration
+        : Duration.zero;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -562,6 +564,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
             isOverlaySwap: isOverlaySwap,
             isCalendarEnter: isCalendarEnter,
             isDesktopPlatform: isDesktopPlatform,
+            platform: platform,
             overlayDuration: overlayDuration,
           ),
         ),
@@ -694,6 +697,7 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
     required this.isOverlaySwap,
     required this.isCalendarEnter,
     required this.isDesktopPlatform,
+    required this.platform,
     required this.overlayDuration,
   });
 
@@ -717,11 +721,12 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
   final Future<void> Function({required bool sendToSpam}) onSpamToggle;
   final Future<void> Function()? onRenameContact;
   final ValueChanged<String> onImportantMessageSelected;
-  final Key chatRouteKey;
+  final ValueKey<ChatRouteIndex> chatRouteKey;
   final bool isLeavingToMain;
   final bool isOverlaySwap;
   final bool isCalendarEnter;
   final bool isDesktopPlatform;
+  final TargetPlatform platform;
   final Duration overlayDuration;
 
   @override
@@ -731,17 +736,21 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
       duration: overlayDuration,
       layoutBuilder: (entries) =>
           Stack(fit: StackFit.expand, children: entries),
-      transitionBuilder: (child, primaryAnimation, secondaryAnimation) =>
-          _ChatRouteOverlayTransition(
-            chatRouteKey: chatRouteKey,
-            primaryAnimation: primaryAnimation,
-            secondaryAnimation: secondaryAnimation,
-            isLeavingToMain: isLeavingToMain,
-            isOverlaySwap: isOverlaySwap,
-            isCalendarEnter: isCalendarEnter,
-            isDesktopPlatform: isDesktopPlatform,
-            child: child,
-          ),
+      transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
+        final childRouteKey = child.key! as ValueKey<ChatRouteIndex>;
+        return _ChatRouteOverlayTransition(
+          primaryAnimation: primaryAnimation,
+          secondaryAnimation: secondaryAnimation,
+          isLeavingToMain: isLeavingToMain,
+          isOverlaySwap: isOverlaySwap,
+          isCalendarEnter: isCalendarEnter,
+          isDesktopPlatform: isDesktopPlatform,
+          currentRoute: currentRoute,
+          childRoute: childRouteKey.value,
+          platform: platform,
+          child: child,
+        );
+      },
       child: KeyedSubtree(
         key: chatRouteKey,
         child: _ChatRouteOverlayChild(
@@ -773,27 +782,31 @@ class _ChatRouteOverlaySwitcher extends StatelessWidget {
 class _ChatRouteOverlayTransition extends StatelessWidget {
   const _ChatRouteOverlayTransition({
     required this.child,
-    required this.chatRouteKey,
     required this.primaryAnimation,
     required this.secondaryAnimation,
     required this.isLeavingToMain,
     required this.isOverlaySwap,
     required this.isCalendarEnter,
     required this.isDesktopPlatform,
+    required this.currentRoute,
+    required this.childRoute,
+    required this.platform,
   });
 
   final Widget child;
-  final Key chatRouteKey;
   final Animation<double> primaryAnimation;
   final Animation<double> secondaryAnimation;
   final bool isLeavingToMain;
   final bool isOverlaySwap;
   final bool isCalendarEnter;
   final bool isDesktopPlatform;
+  final ChatRouteIndex currentRoute;
+  final ChatRouteIndex childRoute;
+  final TargetPlatform platform;
 
   @override
   Widget build(BuildContext context) {
-    final isExiting = child.key != chatRouteKey;
+    final isExiting = childRoute != currentRoute;
     final enterAnimation = CurvedAnimation(
       parent: primaryAnimation,
       curve: _chatOverlayFadeCurve,
@@ -804,6 +817,19 @@ class _ChatRouteOverlayTransition extends StatelessWidget {
       curve: _chatOverlayFadeCurve,
       reverseCurve: Curves.easeInCubic,
     );
+    if (_usesPlatformPageTransition()) {
+      final transitioned = AxiPageTransition.horizontal(
+        platform: platform,
+        animation: primaryAnimation,
+        secondaryAnimation: secondaryAnimation,
+        fillColor: Colors.transparent,
+        child: child,
+      );
+      return IgnorePointer(
+        ignoring: isExiting,
+        child: ExcludeSemantics(excluding: isExiting, child: transitioned),
+      );
+    }
     if (isExiting) {
       final exiting = isOverlaySwap
           ? child
@@ -831,5 +857,12 @@ class _ChatRouteOverlayTransition extends StatelessWidget {
       ignoring: false,
       child: ExcludeSemantics(excluding: false, child: entering),
     );
+  }
+
+  bool _usesPlatformPageTransition() {
+    if (isOverlaySwap || isCalendarEnter) {
+      return false;
+    }
+    return childRoute.isDismissibleSubroute;
   }
 }

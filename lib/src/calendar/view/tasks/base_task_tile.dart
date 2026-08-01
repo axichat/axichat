@@ -201,11 +201,8 @@ abstract class BaseTaskTileState<
     showFadeScaleDialog(
       context: context,
       useRootNavigator: _calendarUseRootNavigator,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => AxiDialog(
         title: Text(dialogContext.l10n.calendarDeleteTask),
-        content: Text(
-          dialogContext.l10n.calendarDeleteTaskConfirm(widget.task.title),
-        ),
         actions: [
           AxiButton.secondary(
             onPressed: () => Navigator.of(dialogContext).maybePop(),
@@ -221,6 +218,10 @@ abstract class BaseTaskTileState<
             child: Text(dialogContext.l10n.commonDelete),
           ),
         ],
+        child: Text(
+          dialogContext.l10n.calendarDeleteTaskConfirm(widget.task.title),
+          style: dialogContext.textTheme.small,
+        ),
       ),
     );
   }

@@ -23,7 +23,7 @@ class BlocklistScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           context.l10n.profileBlocklistTitle,
-          style: context.modalHeaderTextStyle,
+          style: context.pageTitleTextStyle,
         ),
         centerTitle: false,
         backgroundColor: context.colorScheme.background,

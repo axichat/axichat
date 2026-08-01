@@ -433,12 +433,13 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final leadingWidthExpanded = leadingButtonCountExpanded == 0
             ? collapsedLeadingWidth
             : leadingInset +
-                  (AxiIconButton.kTapTargetSize * leadingButtonCountExpanded) +
+                  (context.sizing.iconButtonTapTarget *
+                      leadingButtonCountExpanded) +
                   (leadingSpacing *
                       math.max(0, leadingButtonCountExpanded - 1));
         final chatActionsWidth = chatActionCount == 0
             ? 0
-            : (AxiIconButton.kTapTargetSize * chatActionCount) +
+            : (context.sizing.iconButtonTapTarget * chatActionCount) +
                   (actionSpacing * math.max(0, chatActionCount - 1));
         final titleReserveWidth = math.max(
           titleMinWidth,
@@ -470,12 +471,13 @@ class _ChatScaffoldLayout extends StatelessWidget {
             (collapseAppBarActions ? 0 : navigationActionCount);
         final navigationActionsWidth = navigationActionCount == 0
             ? 0.0
-            : (AxiIconButton.kTapTargetSize * navigationActionCount) +
+            : (context.sizing.iconButtonTapTarget * navigationActionCount) +
                   (leadingSpacing * math.max(0, navigationActionCount - 1));
         final leadingWidth = visibleLeadingButtonCount == 0
             ? collapsedLeadingWidth
             : leadingInset +
-                  (AxiIconButton.kTapTargetSize * visibleLeadingButtonCount) +
+                  (context.sizing.iconButtonTapTarget *
+                      visibleLeadingButtonCount) +
                   (leadingSpacing * math.max(0, visibleLeadingButtonCount - 1));
 
         return Scaffold(

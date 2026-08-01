@@ -96,7 +96,10 @@ void openComposeDraft(
     autosaveEnabled: autosaveEnabled,
   );
   final settingsCubit = context.read<SettingsCubit>();
-  final animationDuration = settingsCubit.animationDuration;
+  const animationDuration = baseAnimationDuration;
+  final pageTransitionDuration = axiMobilePageMotionEnabled(platform: platform)
+      ? animationDuration
+      : Duration.zero;
   final profileCubit = context.read<ProfileCubit>();
   final rosterCubit = context.read<RosterCubit>();
   final chatsCubit = context.read<ChatsCubit>();
@@ -136,8 +139,8 @@ void openComposeDraft(
       navigatorState.push<void>(
         PageRouteBuilder<void>(
           opaque: composeRouteOpaque,
-          transitionDuration: animationDuration,
-          reverseTransitionDuration: animationDuration,
+          transitionDuration: pageTransitionDuration,
+          reverseTransitionDuration: pageTransitionDuration,
           pageBuilder: (context, animation, secondaryAnimation) =>
               providedComposeScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -171,7 +174,8 @@ void openComposeDraft(
 
   trackComposeRoute(
     navigatorState.push<void>(
-      AxiFadePageRoute<void>(
+      AxiPageRoute<void>.vertical(
+        platform: platform,
         duration: animationDuration,
         opaque: composeRouteOpaque,
         builder: (_) => providedComposeScreen(),

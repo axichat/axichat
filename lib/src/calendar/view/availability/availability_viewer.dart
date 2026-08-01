@@ -16,6 +16,7 @@ import 'package:axichat/src/calendar/view/availability/calendar_free_busy_editor
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -60,7 +61,8 @@ Future<void> showCalendarAvailabilityShareViewer({
   String? chatLabel,
 }) {
   return Navigator.of(context).push(
-    AxiFadePageRoute<void>(
+    AxiPageRoute<void>.horizontal(
+      platform: defaultTargetPlatform,
       duration: baseAnimationDuration,
       builder: (routeContext) => MultiBlocProvider(
         providers: [

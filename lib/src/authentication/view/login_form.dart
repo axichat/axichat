@@ -201,7 +201,7 @@ class _LoginFormState extends State<LoginForm> {
                       padding: errorPadding,
                       child: Text(
                         context.l10n.authLogin,
-                        style: context.modalHeaderTextStyle,
+                        style: context.pageTitleTextStyle,
                       ),
                     ),
                     Padding(

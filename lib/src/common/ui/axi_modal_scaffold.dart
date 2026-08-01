@@ -77,13 +77,9 @@ class AxiModalHeader extends StatelessWidget {
     );
 
     final Widget content = Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.m,
-        !showCloseButton && actions.isNotEmpty
-            ? context.spacing.s
-            : context.spacing.m,
-        context.spacing.m,
-        context.spacing.s,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.s + context.spacing.xs,
+        vertical: context.spacing.xs,
       ),
       child: Row(
         children: [
@@ -338,12 +334,18 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
 
   @override
   Widget build(BuildContext context) {
-    final bool usesSections = widget.sections != null;
+    final List<AxiModalSection>? sections = widget.sections;
+    final AxiModalSection? firstSection = sections == null || sections.isEmpty
+        ? null
+        : sections.first;
+    final AxiModalSection? lastSection = sections == null || sections.isEmpty
+        ? null
+        : sections.last;
     final EdgeInsets resolvedPadding = EdgeInsets.only(
-      left: context.spacing.m,
-      top: usesSections ? 0 : context.spacing.s,
-      right: context.spacing.m,
-      bottom: usesSections ? 0 : context.spacing.m,
+      left: context.spacing.s + context.spacing.xs,
+      top: firstSection?.edgeToEdge == true ? 0 : context.spacing.xs,
+      right: context.spacing.s + context.spacing.xs,
+      bottom: lastSection?.edgeToEdge == true ? 0 : context.spacing.s,
     );
     final Widget? footer = widget.footer;
     final double listBottomPadding =
@@ -394,7 +396,7 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
   }
 
   List<Widget> _bodyItems(BuildContext context, EdgeInsets horizontalPadding) {
-    final sections = widget.sections;
+    final List<AxiModalSection>? sections = widget.sections;
     if (sections == null) {
       return [
         for (final child in widget.children)
@@ -433,7 +435,7 @@ class _AxiModalScrollableBodyState extends State<_AxiModalScrollableBody> {
       return EdgeInsets.symmetric(vertical: context.spacing.s);
     }
     if (section.compact) {
-      return EdgeInsets.symmetric(vertical: context.spacing.s);
+      return EdgeInsets.symmetric(vertical: context.spacing.xs);
     }
     if (section.edgeToEdge) {
       return EdgeInsets.zero;
@@ -485,7 +487,10 @@ class AxiModalActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget content = Padding(
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.s + context.spacing.xs,
+        vertical: context.spacing.s,
+      ),
       child: _AxiModalActionsLayout(
         gap: gap ?? context.spacing.s,
         children: children,

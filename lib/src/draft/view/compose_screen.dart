@@ -99,7 +99,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     : null,
                 title: Text(
                   l10n.composeTitle,
-                  style: context.modalHeaderTextStyle,
+                  style: context.pageTitleTextStyle,
                 ),
               ),
               body: LayoutBuilder(

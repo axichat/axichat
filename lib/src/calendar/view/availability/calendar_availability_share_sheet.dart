@@ -29,6 +29,7 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -90,9 +91,9 @@ Future<void> showCalendarAvailabilityShareSheet({
   }
   final record = await Navigator.of(modalContext)
       .push<CalendarAvailabilityShareRecord>(
-        AxiFadePageRoute(
-          duration: locate<SettingsCubit>().animationDuration,
-          fullscreenDialog: true,
+        AxiPageRoute.vertical(
+          platform: defaultTargetPlatform,
+          duration: baseAnimationDuration,
           builder: (routeContext) => MultiBlocProvider(
             providers: [
               BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),

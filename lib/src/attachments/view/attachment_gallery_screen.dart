@@ -23,7 +23,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final leadingWidth = AxiIconButton.kDefaultSize + spacing.m;
+    final leadingWidth = context.sizing.iconButtonSize + spacing.m;
     final settings = locate<SettingsCubit>().state;
     final EmailService? emailService = settings.endpointConfig.smtpEnabled
         ? locate<EmailService>()

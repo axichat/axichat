@@ -686,12 +686,10 @@ class _MaterialAxichatState extends State<MaterialAxichat>
               size: MediaQuery.sizeOf(context),
               platform: theme.platform,
             );
-            final spacing = env.formFactor == FormFactor.handset
-                ? axiSpacing
-                : axiCompactSpacing;
-            final sizing = env.formFactor == FormFactor.handset
-                ? axiSizing
-                : axiCompactSizing;
+            final spacing = env.isDesktopPlatform
+                ? axiCompactSpacing
+                : axiSpacing;
+            final sizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
             final bool useAppleSystemTypography = theme.platform.isApple;
             final shadTheme = theme.brightness == Brightness.light
                 ? lightTheme
@@ -750,15 +748,22 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     fontFamilyFallback: interFontFallback,
                   );
             final appBarTitleStyle = useAppleSystemTypography
-                ? shadTheme.textTheme.h3.copyWith(
+                ? shadTheme.textTheme.h4.copyWith(
                     color: materialColors.foreground,
-                    fontWeight: appBarTitleFontWeight,
                   )
-                : shadTheme.textTheme.h3.copyWith(
+                : shadTheme.textTheme.h4.copyWith(
                     fontFamily: interFontFamily,
                     fontFamilyFallback: interFontFallback,
                     color: materialColors.foreground,
-                    fontWeight: appBarTitleFontWeight,
+                  );
+            final modalTitleStyle = useAppleSystemTypography
+                ? shadTheme.textTheme.large.copyWith(
+                    color: materialColors.foreground,
+                  )
+                : shadTheme.textTheme.large.copyWith(
+                    fontFamily: interFontFamily,
+                    fontFamilyFallback: interFontFallback,
+                    color: materialColors.foreground,
                   );
             return theme.copyWith(
               iconTheme: const IconThemeData(size: axiIconSize),
@@ -769,6 +774,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 toolbarHeight: sizing.appBarHeight,
                 elevation: sizing.appBarElevation,
                 scrolledUnderElevation: sizing.appBarScrolledUnderElevation,
+              ),
+              dialogTheme: theme.dialogTheme.copyWith(
+                titleTextStyle: modalTitleStyle,
               ),
               scaffoldBackgroundColor: materialColors.background,
               dividerColor: materialColors.border,
@@ -844,7 +852,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
               ),
               checkboxTheme: CheckboxThemeData(
                 shape: buttonShape,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
+                materialTapTargetSize: env.isDesktopPlatform
+                    ? MaterialTapTargetSize.shrinkWrap
+                    : MaterialTapTargetSize.padded,
                 visualDensity: VisualDensity.standard,
                 side: BorderSide(
                   color: materialColors.border,

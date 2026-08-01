@@ -13,9 +13,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 enum AxiIconButtonVariant { primary, secondary, outline, ghost, destructive }
 
 class AxiIconButton extends StatefulWidget {
-  static const double kDefaultSize = 40;
-  static const double kTapTargetSize = 48;
-
   const AxiIconButton({
     super.key,
     required this.iconData,

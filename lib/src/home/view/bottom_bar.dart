@@ -62,7 +62,7 @@ class _HomeBottomTabBar extends StatelessWidget {
               children: [
                 AnimatedPositionedDirectional(
                   duration: animationDuration,
-                  curve: Curves.easeInOutCubic,
+                  curve: Curves.decelerate,
                   start:
                       (tabWidth * safeSelectedIndex) + horizontalIndicatorInset,
                   top: topIndicatorInset,

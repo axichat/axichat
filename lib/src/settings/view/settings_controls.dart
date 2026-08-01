@@ -836,18 +836,23 @@ class SettingsControls extends StatelessWidget {
             _SettingsActionButton(
               iconData: LucideIcons.info,
               label: context.l10n.settingsAboutAxichat,
-              onPressed: () => showAboutDialog(
-                context: context,
-                applicationName: appDisplayName,
-                applicationVersion: applicationVersion,
-                applicationLegalese: context.l10n.settingsAboutLegalese,
-              ),
+              onPressed: () => _showAboutAxichatDialog(context),
             ),
-            if (emailEnabled)
-              _FeedbackAboutAction(
-                recipientAddress: feedbackEmail,
-                accountJid: profileJid,
-              ),
+            _SettingsLinkButton(
+              label: context.l10n.settingsGithubLabel,
+              link: githubUrl,
+              faIconData: FontAwesomeIcons.github,
+            ),
+            _SettingsLinkButton(
+              label: context.l10n.settingsMastodonLabel,
+              link: mastodonUrl,
+              faIconData: FontAwesomeIcons.mastodon,
+            ),
+            _SettingsLinkButton(
+              label: context.l10n.settingsDonateLabel,
+              link: donateUrl,
+              faIconData: FontAwesomeIcons.heart,
+            ),
             _SettingsLinkButton(
               label: context.l10n.settingsWebsiteLabel,
               link: websiteUrl,
@@ -868,30 +873,51 @@ class SettingsControls extends StatelessWidget {
               link: licenseUrl,
               iconData: LucideIcons.link,
             ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsGitlabLabel,
-              link: gitlabUrl,
-              faIconData: FontAwesomeIcons.gitlab,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsGithubLabel,
-              link: githubUrl,
-              faIconData: FontAwesomeIcons.github,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsMastodonLabel,
-              link: mastodonUrl,
-              faIconData: FontAwesomeIcons.mastodon,
-            ),
-            _SettingsLinkButton(
-              label: context.l10n.settingsDonateLabel,
-              link: donateUrl,
-              faIconData: FontAwesomeIcons.heart,
-            ),
-            SizedBox(height: spacing.xxl),
+            if (emailEnabled)
+              _FeedbackAboutAction(
+                recipientAddress: feedbackEmail,
+                accountJid: profileJid,
+              ),
+            SizedBox(height: spacing.l),
           ],
         );
       },
+    );
+  }
+
+  Future<void> _showAboutAxichatDialog(BuildContext context) {
+    final String legalese = context.l10n.settingsAboutLegalese;
+    final String licensesLabel = MaterialLocalizations.of(
+      context,
+    ).viewLicensesButtonLabel;
+    final String? version = applicationVersion?.trim();
+    return showFadeScaleDialog<void>(
+      context: context,
+      builder: (dialogContext) => AxiDialog(
+        title: const Text(appDisplayName),
+        actions: [
+          AxiButton.outline(
+            onPressed: () => showLicensePage(
+              context: dialogContext,
+              applicationName: appDisplayName,
+              applicationVersion: version,
+              applicationLegalese: legalese,
+            ),
+            child: Text(licensesLabel),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (version != null && version.isNotEmpty) ...[
+              Text(version, style: dialogContext.textTheme.small),
+              SizedBox(height: dialogContext.spacing.xs),
+            ],
+            Text(legalese, style: dialogContext.textTheme.muted),
+          ],
+        ),
+      ),
     );
   }
 

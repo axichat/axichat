@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -32,6 +33,7 @@ export 'axi_fab.dart';
 export 'modal_close_button.dart';
 export 'axi_fade_indexed_stack.dart';
 export 'axi_fade_page_route.dart';
+export 'axi_page_route.dart';
 export 'axi_image_cropper.dart';
 export 'axi_input.dart';
 export 'axi_input_form_field.dart';
@@ -126,8 +128,22 @@ extension ModalTypography on BuildContext {
   TextStyle get modalHeaderTextStyle {
     final ShadTextTheme theme = ShadTheme.of(this).textTheme;
     final ShadColorScheme colors = ShadTheme.of(this).colorScheme;
-    final TargetPlatform platform = Theme.of(this).platform;
-    if (platform == TargetPlatform.macOS || platform == TargetPlatform.iOS) {
+    if (defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      return theme.large.copyWith(color: colors.foreground);
+    }
+    return theme.large.copyWith(
+      fontFamily: interFontFamily,
+      fontFamilyFallback: interFontFallback,
+      color: colors.foreground,
+    );
+  }
+
+  TextStyle get pageTitleTextStyle {
+    final ShadTextTheme theme = ShadTheme.of(this).textTheme;
+    final ShadColorScheme colors = ShadTheme.of(this).colorScheme;
+    if (defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
       return theme.h4.copyWith(color: colors.foreground);
     }
     return theme.h4.copyWith(
@@ -167,8 +183,6 @@ const mediumScreen = smallScreen;
 const largeScreen = 1200.0;
 const compactDeviceBreakpoint = 600.0;
 const appBarActionOverflowBreakpoint = compactDeviceBreakpoint;
-const FontWeight appBarTitleFontWeight = FontWeight.w500;
-
 const baseAnimationDuration = Duration(milliseconds: 300);
 const authCompletionAnimationDuration = Duration(milliseconds: 300);
 const authProgressRampDuration = Duration(seconds: 3);

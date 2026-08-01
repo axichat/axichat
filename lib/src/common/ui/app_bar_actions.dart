@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
-
-const double _defaultAppBarActionSpacing = 8.0;
 
 class AppBarActionItem {
   const AppBarActionItem({
@@ -50,7 +49,7 @@ class AppBarActions extends StatelessWidget {
   const AppBarActions({
     super.key,
     required this.actions,
-    this.spacing = _defaultAppBarActionSpacing,
+    this.spacing,
     this.overflowBreakpoint = appBarActionOverflowBreakpoint,
     this.moreTooltip,
     this.forceCollapsed,
@@ -58,7 +57,7 @@ class AppBarActions extends StatelessWidget {
   });
 
   final List<AppBarActionItem> actions;
-  final double spacing;
+  final double? spacing;
   final double overflowBreakpoint;
   final String? moreTooltip;
   final bool? forceCollapsed;
@@ -76,12 +75,13 @@ class AppBarActions extends StatelessWidget {
             availableWidth ??
             (constraints.hasBoundedWidth ? constraints.maxWidth : screenWidth);
         final int spacingCount = actions.length > 1 ? actions.length - 1 : 0;
-        final double spacingWidth = spacing * spacingCount;
+        final double resolvedSpacing = spacing ?? context.spacing.s;
+        final double spacingWidth = resolvedSpacing * spacingCount;
         final double estimatedActionsWidth = actions.fold<double>(
           spacingWidth,
           (total, action) {
             final double actionWidth =
-                action.estimatedWidth ?? AxiIconButton.kTapTargetSize;
+                action.estimatedWidth ?? context.sizing.iconButtonTapTarget;
             return total + actionWidth;
           },
         );
@@ -141,7 +141,7 @@ class AppBarActions extends StatelessWidget {
                             : null,
                       ),
               ),
-              if (index < actions.length - 1) SizedBox(width: spacing),
+              if (index < actions.length - 1) SizedBox(width: resolvedSpacing),
             ],
           ],
         );

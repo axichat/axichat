@@ -413,10 +413,9 @@ class _ChatTileSlot extends StatelessWidget {
       valueListenable: timestampNowListenable,
       builder: (context, timestampNow, _) {
         final spacing = context.spacing;
-        final horizontalPadding =
-            EnvScope.of(context).formFactor == FormFactor.handset
-            ? spacing.s
-            : spacing.xs;
+        final horizontalPadding = EnvScope.of(context).isDesktopPlatform
+            ? spacing.xs
+            : spacing.s;
         return ListItemPadding(
           padding: EdgeInsets.fromLTRB(
             horizontalPadding,
@@ -1146,7 +1145,7 @@ class _ChatListTileState extends State<ChatListTile> {
         : _resolveTimestampSize(context, timestampLabel);
     final timestampCutoutDepth = timestampSize == null
         ? 0.0
-        : timestampSize.height / 2;
+        : (timestampSize.height / 2) + context.borderSide.width;
     final timestampThickness = timestampSize == null
         ? 0.0
         : timestampSize.width + scaled(timestampCutoutSideGap * 2);
@@ -1292,7 +1291,7 @@ class _ChatListTileState extends State<ChatListTile> {
           alignment: const Alignment(0.52, 1),
           depth: timestampCutoutDepth,
           thickness: timestampThickness,
-          cornerRadius: context.radii.container,
+          cornerRadius: context.radii.container - spacing.xxs,
           child: Transform.translate(
             offset: Offset(0, -scaled(timestampOffset)),
             child: Text(timestampLabel, style: context.textTheme.muted),

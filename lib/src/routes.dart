@@ -8,12 +8,12 @@ import 'package:axichat/src/blocklist/view/blocklist_screen.dart';
 import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/demo/email_demo_screen.dart';
 import 'package:axichat/src/authentication/view/login_screen.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
 import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/profile/view/profile_screen.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -24,6 +24,8 @@ part 'routes.g.dart';
 typedef ServiceLocator = T Function<T>();
 
 const Curve _routeFadeCurve = Curves.easeInOutCubic;
+
+enum AxiRouteMotion { existing, hierarchical }
 
 mixin AuthenticationRouteData on GoRouteData {
   bool get authenticationRequired;
@@ -104,21 +106,40 @@ class _RouteLocationPattern {
 class TransitionGoRouteData extends GoRouteData {
   const TransitionGoRouteData();
 
+  AxiRouteMotion get routeMotion => AxiRouteMotion.existing;
+
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) {
     final pageKey = ValueKey<String>(state.uri.toString());
-    if (context.watch<SettingsCubit>().state.reducedMotion) {
-      return NoTransitionPage(key: pageKey, child: build(context, state));
+    final platform = defaultTargetPlatform;
+    final child = build(context, state);
+    if (!axiMobilePageMotionEnabled(platform: platform)) {
+      return NoTransitionPage(key: pageKey, child: child);
     }
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return CupertinoPage<void>(key: pageKey, child: build(context, state));
+    if (platform == TargetPlatform.iOS) {
+      return CupertinoPage<void>(key: pageKey, child: child);
     }
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
+    const animationDuration = baseAnimationDuration;
+    if (routeMotion == AxiRouteMotion.hierarchical) {
+      return CustomTransitionPage<void>(
+        key: pageKey,
+        transitionDuration: animationDuration,
+        reverseTransitionDuration: animationDuration,
+        child: child,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            AxiPageTransition.horizontal(
+              platform: platform,
+              animation: animation,
+              secondaryAnimation: secondaryAnimation,
+              child: child,
+            ),
+      );
+    }
     return CustomTransitionPage(
       key: pageKey,
       transitionDuration: animationDuration,
       reverseTransitionDuration: animationDuration,
-      child: build(context, state),
+      child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final CurvedAnimation curved = CurvedAnimation(
           parent: animation,
@@ -256,6 +277,9 @@ class AvatarEditorRoute extends TransitionGoRouteData
   static const path = '/profile/avatar';
 
   @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
+
+  @override
   bool get authenticationRequired => true;
 
   @override
@@ -284,6 +308,9 @@ class ArchivesRoute extends TransitionGoRouteData
   const ArchivesRoute();
 
   static const path = '/profile/archives';
+
+  @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;
@@ -317,6 +344,9 @@ class AttachmentGalleryRoute extends TransitionGoRouteData
   static const path = '/profile/attachments';
 
   @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
+
+  @override
   bool get authenticationRequired => true;
 
   @override
@@ -345,6 +375,9 @@ class BlocklistRoute extends TransitionGoRouteData
   const BlocklistRoute();
 
   static const path = '/profile/blocklist';
+
+  @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;
@@ -377,6 +410,9 @@ class ArchivedChatRoute extends TransitionGoRouteData
   static const path = '/profile/archives/chat/:jid';
 
   final String jid;
+
+  @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;
@@ -437,6 +473,9 @@ class GuestCalendarRoute extends TransitionGoRouteData
 class EmailDemoRoute extends TransitionGoRouteData
     with $EmailDemoRoute, AuthenticationRouteData {
   const EmailDemoRoute();
+
+  @override
+  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
 
   @override
   bool get authenticationRequired => true;

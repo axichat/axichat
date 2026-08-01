@@ -78,88 +78,27 @@ class _CalendarTextSelectionDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.colorScheme;
-    final textTheme = context.textTheme;
-    final spacing = context.spacing;
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: spacing.l,
-        vertical: spacing.m,
-      ),
-      child: LayoutBuilder(
-        builder: (_, constraints) {
-          final maxWidth = math.min(
-            constraints.maxWidth,
-            context.sizing.dialogMaxWidth,
-          );
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxWidth),
-              child: AxiModalSurface(
-                padding: EdgeInsets.all(spacing.m),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.chatChooseTextToAdd,
-                              style: textTheme.h4,
-                            ),
-                          ),
-                          AxiIconButton(
-                            iconData: LucideIcons.x,
-                            tooltip: l10n.commonClose,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: spacing.s),
-                      Text(
-                        l10n.chatChooseTextToAddHint,
-                        style: textTheme.muted.copyWith(
-                          color: colors.mutedForeground,
-                        ),
-                      ),
-                      SizedBox(height: spacing.s),
-                      AxiTextInput(
-                        controller: _controller,
-                        focusNode: _focusNode,
-                        minLines: 4,
-                        maxLines: 8,
-                        keyboardType: TextInputType.multiline,
-                        autofocus: true,
-                      ),
-                      SizedBox(height: spacing.m),
-                      Row(
-                        children: [
-                          AxiButton(
-                            variant: AxiButtonVariant.ghost,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            child: Text(l10n.commonCancel),
-                          ),
-                          SizedBox(width: spacing.s),
-                          Expanded(
-                            child: AxiButton.primary(
-                              onPressed: _canSubmit ? _submit : null,
-                              child: Text(l10n.chatActionAddToCalendar),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+    return AxiDialog(
+      title: Text(l10n.chatChooseTextToAdd),
+      description: Text(l10n.chatChooseTextToAddHint),
+      actions: [
+        AxiButton(
+          variant: AxiButtonVariant.ghost,
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: Text(l10n.commonCancel),
+        ),
+        AxiButton.primary(
+          onPressed: _canSubmit ? _submit : null,
+          child: Text(l10n.chatActionAddToCalendar),
+        ),
+      ],
+      child: AxiTextInput(
+        controller: _controller,
+        focusNode: _focusNode,
+        minLines: 4,
+        maxLines: 8,
+        keyboardType: TextInputType.multiline,
+        autofocus: true,
       ),
     );
   }

@@ -681,7 +681,7 @@ class _SignupFormState extends State<SignupForm>
                       padding: horizontalPadding,
                       child: Text(
                         context.l10n.signupTitle,
-                        style: context.modalHeaderTextStyle,
+                        style: context.pageTitleTextStyle,
                       ),
                     ),
                     Padding(
