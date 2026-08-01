@@ -6,8 +6,10 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ConnectionStatusIndicators extends StatelessWidget {
@@ -17,67 +19,87 @@ class ConnectionStatusIndicators extends StatelessWidget {
     required this.emailState,
     required this.emailEnabled,
     this.compact = false,
-    this.collapseReadyStatus = false,
     this.networkUnavailable = false,
+    this.showTransportLabels = false,
   });
 
   final ConnectionState xmppState;
   final EmailSyncState emailState;
   final bool emailEnabled;
   final bool compact;
-  final bool collapseReadyStatus;
   final bool networkUnavailable;
+  final bool showTransportLabels;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final chatChip = _chatChipData(colors, l10n);
-    final emailChip = _emailChipData(colors, l10n);
+    final sizing = context.sizing;
+    final animationDuration = context.watch<SettingsCubit>().animationDuration;
+    final chatStatus = _chatStatusData(l10n);
+    final emailStatus = _emailStatusData(l10n);
+    final interStatusSpacing =
+        chatStatus.showsText(showTransportLabels) ||
+            emailStatus.showsText(showTransportLabels)
+        ? spacing.m
+        : spacing.s + spacing.xs;
     if (compact) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _CapabilityChip(
-            data: chatChip,
-            compact: true,
-            collapseReadyStatus: collapseReadyStatus,
-          ),
-          SizedBox(width: spacing.s),
-          _CapabilityChip(
-            data: emailChip,
-            compact: true,
-            collapseReadyStatus: collapseReadyStatus,
-          ),
-        ],
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sizing.statusIndicatorMinHeight),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _CapabilityStatus(
+              data: chatStatus,
+              animationDuration: animationDuration,
+              showTransportLabel: showTransportLabels,
+            ),
+            AnimatedContainer(
+              key: const ValueKey<String>(
+                'connection-status-inter-capability-gap',
+              ),
+              duration: animationDuration,
+              curve: Curves.easeInOutCubic,
+              width: interStatusSpacing,
+            ),
+            _CapabilityStatus(
+              data: emailStatus,
+              animationDuration: animationDuration,
+              showTransportLabel: showTransportLabels,
+            ),
+          ],
+        ),
       );
     }
-    return Wrap(
-      alignment: WrapAlignment.start,
-      runAlignment: WrapAlignment.start,
-      spacing: spacing.s,
-      runSpacing: spacing.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _CapabilityChip(
-          data: chatChip,
-          compact: false,
-          collapseReadyStatus: collapseReadyStatus,
-        ),
-        _CapabilityChip(
-          data: emailChip,
-          compact: false,
-          collapseReadyStatus: collapseReadyStatus,
-        ),
-      ],
+    return TweenAnimationBuilder<double>(
+      duration: animationDuration,
+      curve: Curves.easeInOutCubic,
+      tween: Tween<double>(begin: interStatusSpacing, end: interStatusSpacing),
+      builder: (context, spacingBetweenStatuses, _) => Wrap(
+        key: const ValueKey<String>('connection-status-wrap'),
+        alignment: WrapAlignment.start,
+        runAlignment: WrapAlignment.start,
+        spacing: spacingBetweenStatuses,
+        runSpacing: spacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _CapabilityStatus(
+            data: chatStatus,
+            animationDuration: animationDuration,
+            showTransportLabel: showTransportLabels,
+          ),
+          _CapabilityStatus(
+            data: emailStatus,
+            animationDuration: animationDuration,
+            showTransportLabel: showTransportLabels,
+          ),
+        ],
+      ),
     );
   }
 
-  _CapabilityChipData _chatChipData(
-    ShadColorScheme colors,
-    AppLocalizations l10n,
-  ) {
+  _CapabilityStatusData _chatStatusData(AppLocalizations l10n) {
     final level = networkUnavailable
         ? _CapabilityLevel.offline
         : switch (xmppState) {
@@ -86,29 +108,20 @@ class ConnectionStatusIndicators extends StatelessWidget {
             ConnectionState.error => _CapabilityLevel.error,
             _ => _CapabilityLevel.offline,
           };
-    final palette = _paletteForLevel(level, colors);
-    return _CapabilityChipData(
-      icon: LucideIcons.messageCircle,
+    return _CapabilityStatusData(
+      icon: LucideIcons.messageCircle600,
       label: l10n.sessionCapabilityChat,
       status: _chatStatusLabel(l10n),
-      background: colors.card,
-      foreground: palette.foreground,
       level: level,
     );
   }
 
-  _CapabilityChipData _emailChipData(
-    ShadColorScheme colors,
-    AppLocalizations l10n,
-  ) {
+  _CapabilityStatusData _emailStatusData(AppLocalizations l10n) {
     final level = _emailLevel();
-    final palette = _paletteForLevel(level, colors);
-    return _CapabilityChipData(
-      icon: LucideIcons.mail,
+    return _CapabilityStatusData(
+      icon: LucideIcons.mail600,
       label: l10n.sessionCapabilityEmail,
       status: _emailStatusLabel(l10n),
-      background: colors.card,
-      foreground: palette.foreground,
       level: level,
     );
   }
@@ -154,160 +167,309 @@ class ConnectionStatusIndicators extends StatelessWidget {
   }
 }
 
-class _CapabilityChipData {
-  const _CapabilityChipData({
+class _CapabilityStatusData {
+  const _CapabilityStatusData({
     required this.icon,
     required this.label,
     required this.status,
-    required this.background,
-    required this.foreground,
     required this.level,
   });
 
   final IconData icon;
   final String label;
   final String status;
-  final Color background;
-  final Color foreground;
   final _CapabilityLevel level;
+
+  bool get showsStatus => level != _CapabilityLevel.ready;
+
+  bool showsText(bool showTransportLabel) => showTransportLabel || showsStatus;
 
   String get semanticsLabel => '$label $status';
 }
 
-class _CapabilityChip extends StatelessWidget {
-  const _CapabilityChip({
+class _CapabilityStatus extends StatelessWidget {
+  const _CapabilityStatus({
     required this.data,
-    this.compact = false,
-    this.collapseReadyStatus = false,
+    required this.animationDuration,
+    required this.showTransportLabel,
   });
 
-  final _CapabilityChipData data;
-  final bool compact;
-  final bool collapseReadyStatus;
+  final _CapabilityStatusData data;
+  final Duration animationDuration;
+  final bool showTransportLabel;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final radii = context.radii;
-    final chipPadding = compact
-        ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.xs)
-        : EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s);
-    final labelStyle = context.textTheme.small.copyWith(
-      color: colors.foreground,
-      fontWeight: FontWeight.w600,
-    );
-    final separatorStyle = context.textTheme.small.copyWith(
-      color: colors.mutedForeground,
-      fontWeight: FontWeight.w600,
-    );
-    final statusStyle = context.textTheme.small.copyWith(
-      color: data.foreground,
-      fontWeight: FontWeight.w700,
-    );
-    final maxLines = compact ? 1 : 2;
-    final Widget statusChild = switch (data.level) {
-      _CapabilityLevel.ready when collapseReadyStatus => Container(
-        width: sizing.statusDotSize,
-        height: sizing.statusDotSize,
-        decoration: BoxDecoration(
-          color: data.foreground,
-          shape: BoxShape.circle,
-        ),
-      ),
-      _CapabilityLevel.ready => Flexible(
-        fit: FlexFit.loose,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: data.label, style: labelStyle),
-              TextSpan(text: ' • ', style: separatorStyle),
-              TextSpan(text: data.status, style: statusStyle),
-            ],
-          ),
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      _CapabilityLevel.syncing => Flexible(
-        fit: FlexFit.loose,
-        child: Text(
-          data.status,
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-          style: statusStyle,
-        ),
-      ),
-      _ => Flexible(
-        fit: FlexFit.loose,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: data.label, style: labelStyle),
-              TextSpan(text: ' • ', style: separatorStyle),
-              TextSpan(text: data.status, style: statusStyle),
-            ],
-          ),
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    };
+    final fill = _fillForLevel(data.level, context.colorScheme);
     return Semantics(
       container: true,
       label: data.semanticsLabel,
       child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: data.background,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(radii.squircleSm),
-              side: context.borderSide,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _StatusDot(
+              color: fill,
+              icon: data.icon,
+              pulsing:
+                  data.level == _CapabilityLevel.ready &&
+                  animationDuration != Duration.zero,
+              transitionDuration: animationDuration,
+              pulseDuration: context.motion.statusPulseDuration,
+              pulsePauseDuration: context.motion.statusPulsePauseDuration,
+              haloOpacity: context.motion.statusPulseHaloOpacity,
+              maxScale: context.motion.statusPulseMaxScale,
             ),
-          ),
-          child: Padding(
-            padding: chipPadding,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  data.icon,
-                  size: sizing.menuItemIconSize,
-                  color: colors.foreground,
+            AnimatedSwitcher(
+              duration: animationDuration,
+              reverseDuration: animationDuration,
+              switchInCurve: Curves.easeInOutCubic,
+              switchOutCurve: Curves.easeInOutCubic,
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [...previousChildren, ?currentChild],
+              ),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  axis: Axis.horizontal,
+                  alignment: AlignmentDirectional.centerStart,
+                  sizeFactor: animation,
+                  child: child,
                 ),
-                SizedBox(width: spacing.xs),
-                statusChild,
-              ],
+              ),
+              child: data.showsText(showTransportLabel)
+                  ? _CapabilityStatusText(
+                      key: ValueKey<(bool, String, String)>((
+                        showTransportLabel,
+                        showTransportLabel ? data.label : '',
+                        data.showsStatus ? data.status : '',
+                      )),
+                      data: data,
+                      showTransportLabel: showTransportLabel,
+                    )
+                  : const SizedBox.shrink(
+                      key: ValueKey<String>('connection-status-text-hidden'),
+                    ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CapabilityPalette {
-  const _CapabilityPalette({required this.foreground});
+class _CapabilityStatusText extends StatelessWidget {
+  const _CapabilityStatusText({
+    super.key,
+    required this.data,
+    required this.showTransportLabel,
+  });
 
-  final Color foreground;
+  final _CapabilityStatusData data;
+  final bool showTransportLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: spacing.xxs),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(width: spacing.xs),
+          if (showTransportLabel)
+            Text(
+              data.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small.strong,
+            ),
+          if (showTransportLabel && data.showsStatus)
+            SizedBox(width: spacing.xxs),
+          if (data.showsStatus)
+            Text(
+              data.status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small.strong.copyWith(
+                color: _statusTextColorForLevel(
+                  data.level,
+                  context.colorScheme,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatefulWidget {
+  const _StatusDot({
+    required this.color,
+    required this.icon,
+    required this.pulsing,
+    required this.transitionDuration,
+    required this.pulseDuration,
+    required this.pulsePauseDuration,
+    required this.haloOpacity,
+    required this.maxScale,
+  });
+
+  final Color color;
+  final IconData icon;
+  final bool pulsing;
+  final Duration transitionDuration;
+  final Duration pulseDuration;
+  final Duration pulsePauseDuration;
+  final double haloOpacity;
+  final double maxScale;
+
+  @override
+  State<_StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<_StatusDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.pulseDuration + widget.pulsePauseDuration,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pulseDuration != widget.pulseDuration ||
+        oldWidget.pulsePauseDuration != widget.pulsePauseDuration) {
+      _controller.duration = widget.pulseDuration + widget.pulsePauseDuration;
+    }
+    if (oldWidget.pulsing != widget.pulsing ||
+        oldWidget.pulseDuration != widget.pulseDuration ||
+        oldWidget.pulsePauseDuration != widget.pulsePauseDuration) {
+      _syncAnimation();
+    }
+  }
+
+  void _syncAnimation() {
+    if (widget.pulsing) {
+      _controller.repeat();
+      return;
+    }
+    _controller
+      ..stop()
+      ..value = 0;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizing = context.sizing;
+    final colors = context.colorScheme;
+    final iconColor =
+        ThemeData.estimateBrightnessForColor(colors.background) ==
+            Brightness.dark
+        ? colors.background
+        : colors.foreground;
+    return SizedBox.square(
+      dimension: sizing.statusDotPulseExtent,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final totalMicroseconds =
+              widget.pulseDuration.inMicroseconds +
+              widget.pulsePauseDuration.inMicroseconds;
+          final activeFraction =
+              widget.pulseDuration.inMicroseconds / totalMicroseconds;
+          final progress = Curves.easeOut.transform(
+            (_controller.value / activeFraction).clamp(0.0, 1.0),
+          );
+          final haloOpacity =
+              widget.pulsing && _controller.value <= activeFraction
+              ? widget.haloOpacity * (1 - progress)
+              : 0.0;
+          final haloScale = 1 + ((widget.maxScale - 1) * progress);
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Opacity(
+                opacity: haloOpacity,
+                child: Transform.scale(
+                  scale: haloScale,
+                  child: SizedBox.square(
+                    dimension: sizing.statusDotSize,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: widget.color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              AnimatedContainer(
+                duration: widget.transitionDuration,
+                curve: Curves.easeInOutCubic,
+                width: sizing.statusDotSize,
+                height: sizing.statusDotSize,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  widget.icon,
+                  size: sizing.statusDotIconSize,
+                  color: iconColor,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 enum _CapabilityLevel { ready, syncing, offline, error, disabled }
 
-_CapabilityPalette _paletteForLevel(
-  _CapabilityLevel level,
-  ShadColorScheme colors,
-) {
+Color _fillForLevel(_CapabilityLevel level, ShadColorScheme colors) {
   switch (level) {
     case _CapabilityLevel.ready:
-      return const _CapabilityPalette(foreground: axiGreen);
+      return colors.green;
     case _CapabilityLevel.syncing:
-      return _CapabilityPalette(foreground: colors.primary);
+      return colors.yellow;
+    case _CapabilityLevel.offline:
+    case _CapabilityLevel.error:
+      return colors.red;
+    case _CapabilityLevel.disabled:
+      return colors.mutedForeground;
+  }
+}
+
+Color _statusTextColorForLevel(_CapabilityLevel level, ShadColorScheme colors) {
+  switch (level) {
+    case _CapabilityLevel.ready:
+      return colors.green;
+    case _CapabilityLevel.syncing:
+      return colors.warning;
     case _CapabilityLevel.offline:
     case _CapabilityLevel.disabled:
-      return _CapabilityPalette(foreground: colors.mutedForeground);
+      return colors.mutedForeground;
     case _CapabilityLevel.error:
-      return _CapabilityPalette(foreground: colors.destructive);
+      return colors.destructive;
   }
 }

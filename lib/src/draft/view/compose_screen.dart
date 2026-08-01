@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -11,6 +12,7 @@ import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -67,6 +69,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           fit: StackFit.expand,
           children: [
             Scaffold(
+              resizeToAvoidBottomInset: false,
               backgroundColor: colors.background,
               appBar: AppBar(
                 backgroundColor: colors.background,
@@ -99,19 +102,33 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   style: context.modalHeaderTextStyle,
                 ),
               ),
-              body: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: sizing.composeWindowExpandedWidth,
-                  ),
-                  child: ComposeDraftContent(
-                    seed: widget.seed,
-                    draftFormKey: _draftFormKey,
-                    onClosed: _popScreen,
-                    onDiscarded: _popScreen,
-                  ),
-                ),
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final mediaQuery = MediaQuery.of(context);
+                  final minimumContentHeight = defaultTargetPlatform.isMobile
+                      ? math.max(
+                          0.0,
+                          constraints.maxHeight -
+                              mediaQuery.viewPadding.bottom -
+                              spacing.l,
+                        )
+                      : null;
+                  return Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: sizing.composeWindowExpandedWidth,
+                      ),
+                      child: ComposeDraftContent(
+                        seed: widget.seed,
+                        draftFormKey: _draftFormKey,
+                        onClosed: _popScreen,
+                        onDiscarded: _popScreen,
+                        minimumContentHeight: minimumContentHeight,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
             const Material(

@@ -1175,6 +1175,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               uiState: uiState,
                               trailing: trailing,
                               requiresLongPress: requiresLongPress,
+                              compact: true,
+                              inlineTitleEditing: true,
                             ),
                       );
                     }
@@ -2687,6 +2689,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
     context.read<B>().add(
       CalendarEvent.taskCompleted(taskId: task.baseId, completed: completed),
+    );
+  }
+
+  void _updateSidebarTaskTitle(CalendarTask task, String title) {
+    context.read<B>().add(
+      CalendarEvent.taskUpdated(task: task.copyWith(title: title)),
     );
   }
 
@@ -5043,26 +5051,20 @@ class _TaskSectionsPanel extends StatelessWidget {
           onTaskDropped: onTaskDropped,
           onTaskPayloadDropped: onTaskPayloadDropped,
           collapsedChild: _CollapsedTaskPreview(tasks: unscheduledTasks),
-          expandedChild: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.s,
-              vertical: context.spacing.xs,
-            ),
-            child: _SidebarTaskList(
-              tasks: unscheduledTasks,
-              dragTipLocation: CalendarTaskDragTipLocation.unscheduled,
-              emptyLabel: context.l10n.calendarUnscheduledEmptyLabel,
-              emptyHint: context.l10n.calendarUnscheduledEmptyHint,
-              onDragHover: onTaskListHover,
-              onDragLeave: onTaskListLeave,
-              onDrop: onTaskListDrop,
-              reorderable: taskListSortMode.allowsManualReorder,
-              onReorder: onUnscheduledReorder,
-              requiresLongPressForReorder: requiresLongPressForReorder,
-              showDragTipCandidates:
-                  uiState.expandedSection == CalendarSidebarSection.unscheduled,
-              taskTileBuilder: taskTileBuilder,
-            ),
+          expandedChild: _SidebarTaskList(
+            tasks: unscheduledTasks,
+            dragTipLocation: CalendarTaskDragTipLocation.unscheduled,
+            emptyLabel: context.l10n.calendarUnscheduledEmptyLabel,
+            emptyHint: context.l10n.calendarUnscheduledEmptyHint,
+            onDragHover: onTaskListHover,
+            onDragLeave: onTaskListLeave,
+            onDrop: onTaskListDrop,
+            reorderable: taskListSortMode.allowsManualReorder,
+            onReorder: onUnscheduledReorder,
+            requiresLongPressForReorder: requiresLongPressForReorder,
+            showDragTipCandidates:
+                uiState.expandedSection == CalendarSidebarSection.unscheduled,
+            taskTileBuilder: taskTileBuilder,
           ),
         ),
         SizedBox(height: context.spacing.xs),
@@ -5083,26 +5085,20 @@ class _TaskSectionsPanel extends StatelessWidget {
           onTaskDropped: onTaskDropped,
           onTaskPayloadDropped: onTaskPayloadDropped,
           collapsedChild: _CollapsedTaskPreview(tasks: reminderTasks),
-          expandedChild: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.s,
-              vertical: context.spacing.xs,
-            ),
-            child: _SidebarTaskList(
-              tasks: reminderTasks,
-              dragTipLocation: CalendarTaskDragTipLocation.reminders,
-              emptyLabel: context.l10n.calendarRemindersEmptyLabel,
-              emptyHint: context.l10n.calendarRemindersEmptyHint,
-              onDragHover: onTaskListHover,
-              onDragLeave: onTaskListLeave,
-              onDrop: onTaskListDrop,
-              reorderable: taskListSortMode.allowsManualReorder,
-              onReorder: onReminderReorder,
-              requiresLongPressForReorder: requiresLongPressForReorder,
-              showDragTipCandidates:
-                  uiState.expandedSection == CalendarSidebarSection.reminders,
-              taskTileBuilder: taskTileBuilder,
-            ),
+          expandedChild: _SidebarTaskList(
+            tasks: reminderTasks,
+            dragTipLocation: CalendarTaskDragTipLocation.reminders,
+            emptyLabel: context.l10n.calendarRemindersEmptyLabel,
+            emptyHint: context.l10n.calendarRemindersEmptyHint,
+            onDragHover: onTaskListHover,
+            onDragLeave: onTaskListLeave,
+            onDrop: onTaskListDrop,
+            reorderable: taskListSortMode.allowsManualReorder,
+            onReorder: onReminderReorder,
+            requiresLongPressForReorder: requiresLongPressForReorder,
+            showDragTipCandidates:
+                uiState.expandedSection == CalendarSidebarSection.reminders,
+            taskTileBuilder: taskTileBuilder,
           ),
         ),
       ],
@@ -5291,12 +5287,7 @@ class _SidebarAccordionSection extends StatelessWidget {
                   duration: calendarSidebarAdvancedAnimationDuration,
                   firstChild: const SizedBox.shrink(),
                   secondChild: Container(
-                    padding: EdgeInsets.fromLTRB(
-                      context.spacing.m,
-                      context.spacing.s,
-                      context.spacing.m,
-                      context.spacing.s,
-                    ),
+                    padding: EdgeInsets.symmetric(vertical: context.spacing.xs),
                     child: expandedChild,
                   ),
                   crossFadeState: isExpanded
@@ -5734,6 +5725,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
     this.onTapOverride,
     this.allowContextMenu = true,
     this.onDragStart,
+    this.compact = false,
+    this.inlineTitleEditing = false,
   });
 
   final TaskSidebarState<B> host;
@@ -5746,6 +5739,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
   final VoidCallback? onTapOverride;
   final bool allowContextMenu;
   final VoidCallback? onDragStart;
+  final bool compact;
+  final bool inlineTitleEditing;
 
   @override
   Widget build(BuildContext context) {
@@ -5758,6 +5753,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
       enableInteraction: enableInteraction,
       onTapOverride: onTapOverride,
       allowContextMenu: allowContextMenu,
+      compact: compact,
+      inlineTitleEditing: inlineTitleEditing,
       onToggleCompletion: (completed) =>
           host._toggleSidebarTaskCompletion(task, completed),
     );
@@ -5771,6 +5768,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
         trailing: trailing,
         enableInteraction: false,
         allowContextMenu: allowContextMenu,
+        compact: compact,
+        inlineTitleEditing: inlineTitleEditing,
         onToggleCompletion: (completed) =>
             host._toggleSidebarTaskCompletion(task, completed),
       ),
@@ -5789,6 +5788,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
             trailing: trailing,
             enableInteraction: false,
             allowContextMenu: allowContextMenu,
+            compact: compact,
+            inlineTitleEditing: inlineTitleEditing,
             onToggleCompletion: (completed) =>
                 host._toggleSidebarTaskCompletion(task, completed),
           ),
@@ -5824,6 +5825,55 @@ class _SidebarContextMenuWrapper extends StatelessWidget {
   }
 }
 
+class _SidebarTaskTileSurface extends StatelessWidget {
+  const _SidebarTaskTileSurface({
+    required this.task,
+    required this.decoration,
+    required this.leadingStripeColor,
+    required this.compact,
+    this.metadata,
+    this.trailing,
+    this.onToggleCompletion,
+    this.onTitleSubmitted,
+    this.onTap,
+  });
+
+  final CalendarTask task;
+  final BoxDecoration decoration;
+  final Color leadingStripeColor;
+  final bool compact;
+  final Widget? metadata;
+  final Widget? trailing;
+  final ValueChanged<bool>? onToggleCompletion;
+  final ValueChanged<String>? onTitleSubmitted;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget tile = CalendarTaskListTile(
+      task: task,
+      metadata: metadata,
+      trailing: trailing,
+      onToggleCompletion: onToggleCompletion,
+      onTitleSubmitted: onTitleSubmitted,
+      compact: compact,
+    );
+    return TaskTileSurface(
+      margin: EdgeInsets.only(
+        bottom: compact ? context.spacing.xs : context.spacing.s,
+      ),
+      decoration: decoration,
+      leadingStripeColor: leadingStripeColor,
+      leadingStripeWidth: context.spacing.xs,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.only(left: context.spacing.xs),
+        child: tile,
+      ),
+    );
+  }
+}
+
 class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
   const _SidebarTaskTile({
     required this.host,
@@ -5835,6 +5885,8 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onToggleCompletion,
     this.onTapOverride,
     this.allowContextMenu = true,
+    this.compact = false,
+    this.inlineTitleEditing = false,
   });
 
   final TaskSidebarState<B> host;
@@ -5846,6 +5898,8 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
   final ValueChanged<bool>? onToggleCompletion;
   final VoidCallback? onTapOverride;
   final bool allowContextMenu;
+  final bool compact;
+  final bool inlineTitleEditing;
 
   @override
   State<_SidebarTaskTile<B>> createState() => _SidebarTaskTileState<B>();
@@ -5890,49 +5944,60 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
     final ValueChanged<bool>? onToggleCompletion = widget.onToggleCompletion;
     final VoidCallback? onTapOverride = widget.onTapOverride;
     final bool allowContextMenu = widget.allowContextMenu;
+    final bool compact = widget.compact;
     final BorderSide borderSide = context.borderSide;
-    final double stripWidth = context.spacing.xs;
 
     final borderColor = task.priorityColor;
     final bool isActive = uiState.activePopoverAnchorToken == _anchorToken;
+    final ValueChanged<String>? onTitleSubmitted =
+        enableInteraction && widget.inlineTitleEditing
+        ? (title) => host._updateSidebarTaskTitle(task, title)
+        : null;
 
     final BoxDecoration tileDecoration = BoxDecoration(
       color: isActive ? calendarSidebarBackgroundColor : calendarContainerColor,
       border: Border.all(color: calendarBorderColor, width: borderSide.width),
     );
 
-    Widget buildListTile({VoidCallback? onTap}) {
-      return TaskTileSurface(
-        margin: EdgeInsets.only(bottom: context.spacing.s),
-        decoration: tileDecoration,
-        leadingStripeColor: borderColor,
-        leadingStripeWidth: stripWidth,
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.only(left: context.spacing.xs),
-          child: CalendarTaskListTile(
-            task: task,
-            metadata: metadata,
-            trailing: trailing,
-            onToggleCompletion: onToggleCompletion,
-          ),
-        ),
-      );
-    }
-
     Widget tile;
     if (!enableInteraction) {
-      tile = buildListTile();
+      tile = _SidebarTaskTileSurface(
+        task: task,
+        decoration: tileDecoration,
+        leadingStripeColor: borderColor,
+        compact: compact,
+        metadata: metadata,
+        trailing: trailing,
+        onToggleCompletion: onToggleCompletion,
+      );
     } else {
       tile = Builder(
         builder: (tileContext) {
           final VoidCallback? customTap = onTapOverride;
           if (customTap != null) {
-            return buildListTile(onTap: customTap);
+            return _SidebarTaskTileSurface(
+              task: task,
+              decoration: tileDecoration,
+              leadingStripeColor: borderColor,
+              compact: compact,
+              metadata: metadata,
+              trailing: trailing,
+              onToggleCompletion: onToggleCompletion,
+              onTitleSubmitted: onTitleSubmitted,
+              onTap: customTap,
+            );
           }
 
           if (host._shouldUseSheetMenus(tileContext)) {
-            return buildListTile(
+            return _SidebarTaskTileSurface(
+              task: task,
+              decoration: tileDecoration,
+              leadingStripeColor: borderColor,
+              compact: compact,
+              metadata: metadata,
+              trailing: trailing,
+              onToggleCompletion: onToggleCompletion,
+              onTitleSubmitted: onTitleSubmitted,
               onTap: () => host._showTaskEditSheet(tileContext, task),
             );
           }
@@ -5942,7 +6007,15 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
             task.id,
           );
           final scaffoldMessenger = ScaffoldMessenger.maybeOf(tileContext);
-          final Widget tileChild = buildListTile(
+          final Widget tileChild = _SidebarTaskTileSurface(
+            task: task,
+            decoration: tileDecoration,
+            leadingStripeColor: borderColor,
+            compact: compact,
+            metadata: metadata,
+            trailing: trailing,
+            onToggleCompletion: onToggleCompletion,
+            onTitleSubmitted: onTitleSubmitted,
             onTap: () => host._toggleTaskPopover(
               taskId: task.id,
               anchorToken: _anchorToken,

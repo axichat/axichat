@@ -1280,9 +1280,9 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
             elevation: calendarZoomControlsElevation,
             borderRadius: BorderRadius.circular(context.radii.container),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxHeight: calendarWeekHeaderHeight * 6,
-                minWidth: calendarSidebarMinWidth,
+              constraints: BoxConstraints(
+                maxHeight: context.sizing.calendarWeekHeaderHeight * 6,
+                minWidth: context.sizing.calendarSidebarMinWidth,
               ),
               child: ListView.separated(
                 padding: EdgeInsets.zero,

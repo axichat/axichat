@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
@@ -19,8 +20,21 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+enum DraftComposerPresentation {
+  embedded,
+  standalone,
+  standaloneMobile;
+
+  bool get compact => this != embedded;
+
+  bool get fillsViewport => this == standaloneMobile;
+
+  int get bodyMinLines => fillsViewport ? 1 : 7;
+}
 
 class DraftComposerView extends StatelessWidget {
   const DraftComposerView({
@@ -80,7 +94,13 @@ class DraftComposerView extends StatelessWidget {
     this.disabledSendReason,
     this.onTaskDropped,
     this.onAttachmentsDropped,
-  });
+    this.presentation = DraftComposerPresentation.embedded,
+    this.minimumContentHeight,
+  }) : assert(
+         presentation != DraftComposerPresentation.standaloneMobile ||
+             minimumContentHeight != null,
+         'Standalone mobile composers require a minimum content height.',
+       );
 
   final bool enabled;
   final bool showValidationMessages;
@@ -138,6 +158,8 @@ class DraftComposerView extends StatelessWidget {
   final VoidCallback? onSavePressed;
   final ValueChanged<CalendarDragPayload>? onTaskDropped;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
+  final DraftComposerPresentation presentation;
+  final double? minimumContentHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -145,225 +167,266 @@ class DraftComposerView extends StatelessWidget {
     final colors = context.colorScheme;
     final textTheme = context.textTheme;
     final spacing = context.spacing;
-    final horizontalPadding = EdgeInsets.symmetric(horizontal: spacing.m);
-    final sectionSpacing = spacing.m;
-    final smallGap = spacing.s;
+    final horizontalPadding = EdgeInsets.symmetric(
+      horizontal: presentation.compact ? spacing.s : spacing.m,
+    );
+    final sectionSpacing = presentation.compact ? spacing.s : spacing.m;
+    final smallGap = presentation.compact ? spacing.xs : spacing.s;
+    final fieldPadding = presentation.compact
+        ? EdgeInsets.symmetric(horizontal: spacing.s, vertical: spacing.s)
+        : null;
     final onAutosaveChanged = this.onAutosaveChanged;
 
-    final content = _DraftTaskDropRegion(
-      onTaskDropped: enabled ? onTaskDropped : null,
-      child: Column(
+    final prefix = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FormField<void>(
+          validator: (_) => recipients.includedRecipients.isNotEmpty
+              ? null
+              : l10n.draftNoRecipients,
+          builder: (field) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RecipientChipsBar(
+                  recipients: recipients,
+                  availableChats: availableChats,
+                  rosterItems: rosterItems,
+                  databaseSuggestionAddresses: databaseSuggestionAddresses,
+                  selfJid: selfJid,
+                  selfIdentity: selfIdentity,
+                  recipientAddError: recipientAddError,
+                  onRecipientAdded: (target) async {
+                    final added = await onRecipientAdded(target);
+                    if (!added) {
+                      return false;
+                    }
+                    if (field.mounted) {
+                      field.didChange(null);
+                    }
+                    return true;
+                  },
+                  onRecipientRemoved: (key) {
+                    onRecipientRemoved(key);
+                    if (field.mounted) {
+                      field.didChange(null);
+                    }
+                  },
+                  latestStatuses: latestStatuses,
+                  collapsedByDefault: collapsedRecipientsByDefault,
+                  suggestionAddresses: suggestionAddresses,
+                  suggestionDomains: suggestionDomains,
+                  horizontalPadding: presentation.compact
+                      ? spacing.s
+                      : spacing.m,
+                  visibilityLabel: visibilityLabel,
+                  tapRegionGroup: tapRegionGroup,
+                ),
+                if (showValidationMessages && field.hasError)
+                  Padding(
+                    padding: EdgeInsets.only(top: spacing.s),
+                    child: Text(
+                      field.errorText ?? '',
+                      style: textTheme.small.copyWith(
+                        color: colors.destructive,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (banner case final Widget banner) ...[
+          SizedBox(height: sectionSpacing),
+          Padding(padding: horizontalPadding, child: banner),
+        ],
+        SizedBox(height: sectionSpacing),
+        Padding(
+          padding: horizontalPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      label: l10n.draftSubjectSemantics,
+                      textField: true,
+                      child: AxiTextFormField(
+                        controller: subjectController,
+                        focusNode: subjectFocusNode,
+                        enabled: enabled,
+                        maxLines: 1,
+                        padding: fieldPadding,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => onSubjectSubmitted(),
+                        leading: Text(
+                          '${l10n.chatSubjectHint}: ',
+                          style: textTheme.small.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                        trailing: subjectTrailing,
+                        groupId: tapRegionGroup,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: sectionSpacing),
+                  _DraftSendIconButton(
+                    readyToSend: readyToSend,
+                    sending: sending,
+                    disabledReason: disabledSendReason,
+                    onPressed: sending ? null : onSendPressed,
+                    onLongPressed: sending ? null : onSendLongPressed,
+                  ),
+                ],
+              ),
+              if (showSendBlockerMessage && sendBlockerMessage != null)
+                Padding(
+                  padding: EdgeInsets.only(top: spacing.s),
+                  child: Text(
+                    sendBlockerMessage!,
+                    style: textTheme.small.copyWith(color: colors.destructive),
+                  ),
+                ),
+              if (sendErrorMessage case final String message)
+                Padding(
+                  padding: EdgeInsets.only(top: spacing.s),
+                  child: Text(
+                    message,
+                    style: textTheme.small.copyWith(color: colors.destructive),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: sectionSpacing),
+        Padding(
+          padding: horizontalPadding,
+          child: _DraftAttachmentsSection(
+            enabled: enabled,
+            loading: loadingAttachments,
+            attachments: attachments,
+            addingAttachment: addingAttachment,
+            onAddAttachment: onAddAttachment,
+            onRetry: onAttachmentRetry,
+            onRemove: onAttachmentRemove,
+            onAttachmentPressed: onAttachmentPressed,
+            onAttachmentLongPressed: onAttachmentLongPressed,
+            onPreview: onAttachmentPreview,
+            contextMenuBuilder: pendingAttachmentMenuBuilder,
+          ),
+        ),
+        SizedBox(height: sectionSpacing),
+      ],
+    );
+    final body = Padding(
+      padding: horizontalPadding,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inputConstraints = presentation.fillsViewport
+              ? BoxConstraints(
+                  minHeight: constraints.deflate(fieldPadding!).minHeight,
+                )
+              : null;
+          return Semantics(
+            label: l10n.draftMessageSemantics,
+            textField: true,
+            child: AxiTextFormField(
+              controller: bodyController,
+              focusNode: bodyFocusNode,
+              enabled: enabled,
+              minLines: presentation.bodyMinLines,
+              maxLines: null,
+              padding: fieldPadding,
+              constraints: inputConstraints,
+              scrollPhysics: presentation.fillsViewport
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              textInputAction: TextInputAction.newline,
+              placeholder: Text(l10n.draftMessageHint),
+              groupId: tapRegionGroup,
+            ),
+          );
+        },
+      ),
+    );
+    final suffix = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (forwardedPreview case final Widget preview) ...[
+          SizedBox(height: sectionSpacing),
+          Padding(padding: horizontalPadding, child: preview),
+        ],
+        SizedBox(height: sectionSpacing),
+        Padding(
+          padding: horizontalPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showSendingStatus)
+                Padding(
+                  padding: EdgeInsets.only(bottom: spacing.s),
+                  child: Row(
+                    children: [
+                      AxiProgressIndicator(color: colors.primary),
+                      SizedBox(width: smallGap),
+                      Text(l10n.draftSendingStatus, style: textTheme.muted),
+                    ],
+                  ),
+                ),
+              if (onAutosaveChanged != null)
+                Padding(
+                  padding: EdgeInsets.only(bottom: spacing.s),
+                  child: _DraftAutosaveControl(
+                    enabled: enabled,
+                    autosaveEnabled: autosaveEnabled,
+                    autosaveSaving: autosaveSaving,
+                    autosaveSaved: showAutosaveHint,
+                    autosaveUpdating: autosaveUpdating,
+                    onChanged: onAutosaveChanged,
+                  ),
+                ),
+              Row(
+                children: [
+                  AxiButton.destructive(
+                    onPressed: canDiscard ? onDiscardPressed : null,
+                    child: Text(l10n.draftDiscard),
+                  ),
+                  const Spacer(),
+                  AxiButton.outline(
+                    onPressed: canSave ? onSavePressed : null,
+                    child: Text(l10n.draftSave),
+                  ),
+                ],
+              ),
+              SizedBox(height: sectionSpacing),
+            ],
+          ),
+        ),
+      ],
+    );
+    final Widget composer;
+    if (presentation.fillsViewport) {
+      composer = _DraftComposerFillLayout(
+        minimumHeight: minimumContentHeight!,
+        prefix: prefix,
+        body: body,
+        suffix: suffix,
+      );
+    } else {
+      composer = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FormField<void>(
-            validator: (_) => recipients.includedRecipients.isNotEmpty
-                ? null
-                : l10n.draftNoRecipients,
-            builder: (field) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RecipientChipsBar(
-                    recipients: recipients,
-                    availableChats: availableChats,
-                    rosterItems: rosterItems,
-                    databaseSuggestionAddresses: databaseSuggestionAddresses,
-                    selfJid: selfJid,
-                    selfIdentity: selfIdentity,
-                    recipientAddError: recipientAddError,
-                    onRecipientAdded: (target) async {
-                      final added = await onRecipientAdded(target);
-                      if (!added) {
-                        return false;
-                      }
-                      if (field.mounted) {
-                        field.didChange(null);
-                      }
-                      return true;
-                    },
-                    onRecipientRemoved: (key) {
-                      onRecipientRemoved(key);
-                      if (field.mounted) {
-                        field.didChange(null);
-                      }
-                    },
-                    latestStatuses: latestStatuses,
-                    collapsedByDefault: collapsedRecipientsByDefault,
-                    suggestionAddresses: suggestionAddresses,
-                    suggestionDomains: suggestionDomains,
-                    visibilityLabel: visibilityLabel,
-                    tapRegionGroup: tapRegionGroup,
-                  ),
-                  if (showValidationMessages && field.hasError)
-                    Padding(
-                      padding: EdgeInsets.only(top: spacing.s),
-                      child: Text(
-                        field.errorText ?? '',
-                        style: textTheme.small.copyWith(
-                          color: colors.destructive,
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          if (banner case final Widget banner) ...[
-            SizedBox(height: sectionSpacing),
-            Padding(padding: horizontalPadding, child: banner),
-          ],
-          SizedBox(height: sectionSpacing),
-          Padding(
-            padding: horizontalPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        label: l10n.draftSubjectSemantics,
-                        textField: true,
-                        child: AxiTextFormField(
-                          controller: subjectController,
-                          focusNode: subjectFocusNode,
-                          enabled: enabled,
-                          maxLines: 1,
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: (_) => onSubjectSubmitted(),
-                          leading: Text(
-                            '${l10n.chatSubjectHint}: ',
-                            style: textTheme.small.copyWith(
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                          trailing: subjectTrailing,
-                          groupId: tapRegionGroup,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: sectionSpacing),
-                    _DraftSendIconButton(
-                      readyToSend: readyToSend,
-                      sending: sending,
-                      disabledReason: disabledSendReason,
-                      onPressed: sending ? null : onSendPressed,
-                      onLongPressed: sending ? null : onSendLongPressed,
-                    ),
-                  ],
-                ),
-                if (showSendBlockerMessage && sendBlockerMessage != null)
-                  Padding(
-                    padding: EdgeInsets.only(top: spacing.s),
-                    child: Text(
-                      sendBlockerMessage!,
-                      style: textTheme.small.copyWith(
-                        color: colors.destructive,
-                      ),
-                    ),
-                  ),
-                if (sendErrorMessage case final String message)
-                  Padding(
-                    padding: EdgeInsets.only(top: spacing.s),
-                    child: Text(
-                      message,
-                      style: textTheme.small.copyWith(
-                        color: colors.destructive,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(height: sectionSpacing),
-          Padding(
-            padding: horizontalPadding,
-            child: _DraftAttachmentsSection(
-              enabled: enabled,
-              loading: loadingAttachments,
-              attachments: attachments,
-              addingAttachment: addingAttachment,
-              onAddAttachment: onAddAttachment,
-              onRetry: onAttachmentRetry,
-              onRemove: onAttachmentRemove,
-              onAttachmentPressed: onAttachmentPressed,
-              onAttachmentLongPressed: onAttachmentLongPressed,
-              onPreview: onAttachmentPreview,
-              contextMenuBuilder: pendingAttachmentMenuBuilder,
-            ),
-          ),
-          SizedBox(height: sectionSpacing),
-          Padding(
-            padding: horizontalPadding,
-            child: Semantics(
-              label: l10n.draftMessageSemantics,
-              textField: true,
-              child: AxiTextFormField(
-                controller: bodyController,
-                focusNode: bodyFocusNode,
-                enabled: enabled,
-                minLines: 7,
-                maxLines: null,
-                textInputAction: TextInputAction.newline,
-                placeholder: Text(l10n.draftMessageHint),
-                groupId: tapRegionGroup,
-              ),
-            ),
-          ),
-          if (forwardedPreview case final Widget preview) ...[
-            SizedBox(height: sectionSpacing),
-            Padding(padding: horizontalPadding, child: preview),
-          ],
-          SizedBox(height: sectionSpacing),
-          Padding(
-            padding: horizontalPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (showSendingStatus)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: spacing.s),
-                    child: Row(
-                      children: [
-                        AxiProgressIndicator(color: colors.primary),
-                        SizedBox(width: smallGap),
-                        Text(l10n.draftSendingStatus, style: textTheme.muted),
-                      ],
-                    ),
-                  ),
-                if (onAutosaveChanged != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: spacing.s),
-                    child: _DraftAutosaveControl(
-                      enabled: enabled,
-                      autosaveEnabled: autosaveEnabled,
-                      autosaveSaving: autosaveSaving,
-                      autosaveSaved: showAutosaveHint,
-                      autosaveUpdating: autosaveUpdating,
-                      onChanged: onAutosaveChanged,
-                    ),
-                  ),
-                Row(
-                  children: [
-                    AxiButton.destructive(
-                      onPressed: canDiscard ? onDiscardPressed : null,
-                      child: Text(l10n.draftDiscard),
-                    ),
-                    const Spacer(),
-                    AxiButton.outline(
-                      onPressed: canSave ? onSavePressed : null,
-                      child: Text(l10n.draftSave),
-                    ),
-                  ],
-                ),
-                SizedBox(height: sectionSpacing),
-              ],
-            ),
-          ),
-        ],
-      ),
+        children: [prefix, body, suffix],
+      );
+    }
+    final content = _DraftTaskDropRegion(
+      onTaskDropped: enabled ? onTaskDropped : null,
+      child: composer,
     );
     return AxiAttachmentDropTarget(
       enabled:
@@ -375,6 +438,161 @@ class DraftComposerView extends StatelessWidget {
       onDropped: onAttachmentsDropped,
       child: content,
     );
+  }
+}
+
+class _DraftComposerFillLayout extends MultiChildRenderObjectWidget {
+  _DraftComposerFillLayout({
+    required double minimumHeight,
+    required Widget prefix,
+    required Widget body,
+    required Widget suffix,
+  }) : minimumHeight = minimumHeight,
+       assert(minimumHeight >= 0),
+       super(children: <Widget>[prefix, body, suffix]);
+
+  final double minimumHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderDraftComposerFillLayout(minimumHeight: minimumHeight);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderDraftComposerFillLayout renderObject,
+  ) {
+    renderObject.minimumHeight = minimumHeight;
+  }
+}
+
+class _DraftComposerFillParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderDraftComposerFillLayout extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _DraftComposerFillParentData>,
+        RenderBoxContainerDefaultsMixin<
+          RenderBox,
+          _DraftComposerFillParentData
+        > {
+  _RenderDraftComposerFillLayout({required double minimumHeight})
+    : _minimumHeight = minimumHeight;
+
+  double _minimumHeight;
+
+  double get minimumHeight => _minimumHeight;
+
+  set minimumHeight(double value) {
+    if (_minimumHeight == value) {
+      return;
+    }
+    _minimumHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _DraftComposerFillParentData) {
+      child.parentData = _DraftComposerFillParentData();
+    }
+  }
+
+  BoxConstraints _constraintsForChild(
+    BoxConstraints constraints, {
+    double minHeight = 0,
+  }) {
+    return BoxConstraints(
+      minWidth: constraints.minWidth,
+      maxWidth: constraints.maxWidth,
+      minHeight: minHeight,
+      maxHeight: double.infinity,
+    );
+  }
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final prefix = firstChild;
+    final suffix = lastChild;
+    if (prefix == null || suffix == null || identical(prefix, suffix)) {
+      return constraints.constrain(Size.zero);
+    }
+    final body = childAfter(prefix);
+    if (body == null || identical(body, suffix) || childAfter(body) != suffix) {
+      return constraints.constrain(Size.zero);
+    }
+    final childConstraints = _constraintsForChild(constraints);
+    final prefixSize = prefix.getDryLayout(childConstraints);
+    final suffixSize = suffix.getDryLayout(childConstraints);
+    final targetHeight = math.max(minimumHeight, constraints.minHeight);
+    final bodyMinimumHeight = math.max(
+      0.0,
+      targetHeight - prefixSize.height - suffixSize.height,
+    );
+    final bodySize = body.getDryLayout(
+      _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
+    );
+    return constraints.constrain(
+      Size(
+        math.max(prefixSize.width, math.max(bodySize.width, suffixSize.width)),
+        prefixSize.height + bodySize.height + suffixSize.height,
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final prefix = firstChild;
+    final suffix = lastChild;
+    assert(prefix != null && suffix != null && !identical(prefix, suffix));
+    final body = prefix == null ? null : childAfter(prefix);
+    assert(
+      body != null &&
+          suffix != null &&
+          !identical(body, suffix) &&
+          childAfter(body) == suffix,
+    );
+    if (prefix == null || body == null || suffix == null) {
+      size = constraints.constrain(Size.zero);
+      return;
+    }
+    final childConstraints = _constraintsForChild(constraints);
+    prefix.layout(childConstraints, parentUsesSize: true);
+    suffix.layout(childConstraints, parentUsesSize: true);
+    final targetHeight = math.max(minimumHeight, constraints.minHeight);
+    final bodyMinimumHeight = math.max(
+      0.0,
+      targetHeight - prefix.size.height - suffix.size.height,
+    );
+    body.layout(
+      _constraintsForChild(constraints, minHeight: bodyMinimumHeight),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(
+      Size(
+        math.max(
+          prefix.size.width,
+          math.max(body.size.width, suffix.size.width),
+        ),
+        prefix.size.height + body.size.height + suffix.size.height,
+      ),
+    );
+    final prefixParentData = prefix.parentData! as _DraftComposerFillParentData;
+    final bodyParentData = body.parentData! as _DraftComposerFillParentData;
+    final suffixParentData = suffix.parentData! as _DraftComposerFillParentData;
+    prefixParentData.offset = Offset.zero;
+    bodyParentData.offset = Offset(0, prefix.size.height);
+    suffixParentData.offset = Offset(0, prefix.size.height + body.size.height);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }
 
@@ -865,14 +1083,12 @@ class _DraftAttachmentsSection extends StatelessWidget {
       return [AxiMenu(actions: actions)];
     }
 
-    Widget body;
+    Widget? body;
     if (loading) {
       body = Center(
         child: AxiProgressIndicator(color: context.colorScheme.foreground),
       );
-    } else if (attachments.isEmpty) {
-      body = Text(l10n.draftNoAttachments, style: context.textTheme.muted);
-    } else {
+    } else if (attachments.isNotEmpty) {
       body = PendingAttachmentList(
         attachments: attachments,
         onRetry: onRetry,
@@ -883,6 +1099,8 @@ class _DraftAttachmentsSection extends StatelessWidget {
             ? contextMenuBuilder ?? defaultMenuItems
             : null,
       );
+    } else {
+      body = null;
     }
 
     return Column(
@@ -890,7 +1108,14 @@ class _DraftAttachmentsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(l10n.draftAttachmentsLabel),
+            Text(l10n.draftAttachmentsLabel, style: context.textTheme.p),
+            SizedBox(width: context.spacing.xs),
+            Text(
+              '${l10n.commonBulletSymbol}${attachments.length}',
+              style: context.textTheme.p.copyWith(
+                color: context.colorScheme.mutedForeground,
+              ),
+            ),
             const Spacer(),
             _DraftComposerIconButton(
               tooltip: l10n.draftAddAttachment,
@@ -899,8 +1124,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
             ),
           ],
         ),
-        SizedBox(height: context.spacing.s),
-        body,
+        if (body != null) ...[SizedBox(height: context.spacing.s), body],
       ],
     );
   }

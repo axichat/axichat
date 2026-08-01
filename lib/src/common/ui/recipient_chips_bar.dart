@@ -234,11 +234,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     const double autocompleteFieldInnerPadding = 12.0;
     final spacing = context.spacing;
     final headerPadding = EdgeInsets.symmetric(
-      horizontal: spacing.m,
+      horizontal: widget.horizontalPadding,
       vertical: spacing.s,
     );
     final contentPadding = EdgeInsets.symmetric(
-      horizontal: spacing.m,
+      horizontal: widget.horizontalPadding,
       vertical: spacing.s,
     );
     final headerStyle = chipsBarHeaderTextStyle(context);

@@ -45,9 +45,12 @@ class CalendarResponsiveSpec {
     return withinMin && withinMax;
   }
 
-  CalendarSidebarDimensions resolveSidebarDimensions(double screenWidth) {
+  CalendarSidebarDimensions resolveSidebarDimensions(
+    double screenWidth, {
+    required double minimumWidth,
+  }) {
     final double minWidth = (screenWidth * sidebarMinWidthFraction)
-        .clamp(calendarSidebarMinWidth, screenWidth)
+        .clamp(minimumWidth, screenWidth)
         .toDouble();
     final double maxWidth = (screenWidth * sidebarMaxWidthFraction)
         .clamp(minWidth, screenWidth)
@@ -196,13 +199,19 @@ class ResponsiveHelper {
   static CalendarSidebarDimensions sidebarDimensions(BuildContext context) {
     final spec = ResponsiveHelper.spec(context);
     final double width = MediaQuery.of(context).size.width;
-    return spec.resolveSidebarDimensions(width);
+    return spec.resolveSidebarDimensions(
+      width,
+      minimumWidth: context.sizing.calendarSidebarMinWidth,
+    );
   }
 
   static CalendarSidebarDimensions sidebarDimensionsForWidth(
     double width,
     AxiSpacing spacing,
-  ) => specForWidth(width, spacing).resolveSidebarDimensions(width);
+  ) => specForWidth(
+    width,
+    spacing,
+  ).resolveSidebarDimensions(width, minimumWidth: calendarSidebarMinWidth);
 
   static double dayColumnWidth(
     BuildContext context, {

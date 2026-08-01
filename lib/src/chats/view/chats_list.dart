@@ -412,7 +412,18 @@ class _ChatTileSlot extends StatelessWidget {
     return ValueListenableBuilder<DateTime>(
       valueListenable: timestampNowListenable,
       builder: (context, timestampNow, _) {
+        final spacing = context.spacing;
+        final horizontalPadding =
+            EnvScope.of(context).formFactor == FormFactor.handset
+            ? spacing.s
+            : spacing.xs;
         return ListItemPadding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            spacing.xs,
+            horizontalPadding,
+            spacing.xs + spacing.xxs,
+          ),
           child: ChatListTile(
             item: chat,
             contactsByAddressKey: contactsByAddressKey,
@@ -971,8 +982,9 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final topSpacer = spacing.m;
-    final bottomSentinelInset = spacing.xxl;
+    final topSpacer = spacing.xs;
+    final bottomSentinelInset =
+        context.sizing.buttonHeightRegular + (spacing.m * 2);
     final scrollbarInset = spacing.xxs;
     final scrollbarThickness = spacing.xs;
     final slivers = <Widget>[
@@ -1128,7 +1140,7 @@ class _ChatListTileState extends State<ChatListTile> {
             item.lastChangeTimestamp,
           );
     final timestampCutoutSideGap = spacing.xs;
-    final timestampOffset = spacing.xxs;
+    final timestampOffset = spacing.xs;
     final timestampSize = timestampLabel == null
         ? null
         : _resolveTimestampSize(context, timestampLabel);

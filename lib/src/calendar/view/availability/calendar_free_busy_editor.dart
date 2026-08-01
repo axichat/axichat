@@ -186,11 +186,11 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
         final double viewportHeight = maxHeight.isFinite
             ? math.min(widget.viewportHeight, maxHeight)
             : widget.viewportHeight;
-        const double headerHeight = calendarWeekHeaderHeight;
+        final double headerHeight = context.sizing.calendarWeekHeaderHeight;
         final double bodyHeight = math.max(0, viewportHeight - headerHeight);
         final CalendarLayoutMetrics metrics = resolveCalendarLayoutMetrics(
           theme: layoutTheme,
-          zoomLevels: kCalendarZoomLevels,
+          zoomLevels: calendarZoomLevelsFromContext(context),
           zoomIndex: _freeBusyZoomIndex,
           isDayView: false,
           availableHeight: bodyHeight,
@@ -849,7 +849,7 @@ class _FreeBusyGridHeaderRow extends StatelessWidget {
     );
 
     return Container(
-      height: calendarWeekHeaderHeight,
+      height: context.sizing.calendarWeekHeaderHeight,
       decoration: BoxDecoration(
         color: calendarBackgroundColor,
         border: Border(bottom: bottom),
@@ -980,6 +980,7 @@ class _FreeBusyGridSurface extends StatelessWidget {
                           startHour: _freeBusyStartHour,
                           endHour: _freeBusyEndHour,
                           zoomIndex: _freeBusyZoomIndex,
+                          zoomLevels: calendarZoomLevelsFromContext(context),
                           allowDayViewZoom: false,
                           weekStartDate: weekStart,
                           weekEndDate: weekEnd,

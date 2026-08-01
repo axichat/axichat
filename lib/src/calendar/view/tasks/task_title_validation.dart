@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:characters/characters.dart';
+import 'package:flutter/services.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -28,4 +29,7 @@ class TaskTitleValidation {
   static int characterCount(String raw) {
     return raw.characters.length;
   }
+
+  static TextInputFormatter get inputFormatter =>
+      LengthLimitingTextInputFormatter(calendarTaskTitleMaxLength);
 }

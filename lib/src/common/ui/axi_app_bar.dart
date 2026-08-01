@@ -22,6 +22,7 @@ class AxiAppBar extends StatelessWidget {
     final hasLeading = leading != null;
     final hasTitle = showTitle;
     final spacing = context.spacing;
+    final borderSide = context.borderSide;
     final double titleGap = spacing.s;
     final titleStyle = context.textTheme.h4.copyWith(
       color: context.colorScheme.foreground,
@@ -32,8 +33,13 @@ class AxiAppBar extends StatelessWidget {
         : Align(alignment: Alignment.centerRight, child: trailing);
     return Container(
       height: context.sizing.appBarHeight,
-      padding: EdgeInsets.symmetric(vertical: spacing.s, horizontal: spacing.m),
-      decoration: BoxDecoration(border: Border(bottom: context.borderSide)),
+      padding: EdgeInsets.only(
+        top: spacing.s + borderSide.width,
+        right: spacing.m,
+        bottom: spacing.s,
+        left: spacing.m,
+      ),
+      decoration: BoxDecoration(border: Border(bottom: borderSide)),
       child: hasTitle
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.center,

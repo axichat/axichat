@@ -193,7 +193,7 @@ class _WeekdayHeaderRow extends StatelessWidget {
     );
     final Color divider = colors.border.withValues(alpha: 0.35);
     return SizedBox(
-      height: calendarWeekHeaderHeight,
+      height: context.sizing.calendarWeekHeaderHeight,
       child: Row(
         children: labels
             .asMap()
@@ -344,8 +344,8 @@ class _MonthDayTile extends StatelessWidget {
               },
               onLongPress: () => onSelected(date),
               child: Container(
-                constraints: const BoxConstraints(
-                  minHeight: calendarMonthCellMinHeight,
+                constraints: BoxConstraints(
+                  minHeight: context.sizing.calendarMonthCellMinHeight,
                 ),
                 decoration: BoxDecoration(
                   color: background,

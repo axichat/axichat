@@ -70,6 +70,7 @@ class DraftForm extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.minimumContentHeight,
   });
 
   final int? id;
@@ -93,6 +94,7 @@ class DraftForm extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final ValueChanged<int>? onDraftSaved;
+  final double? minimumContentHeight;
 
   @override
   State<DraftForm> createState() => DraftFormState();
@@ -707,9 +709,16 @@ class DraftFormState extends State<DraftForm> {
                     ? AutovalidateMode.always
                     : AutovalidateMode.disabled;
                 return SingleChildScrollView(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewPaddingOf(context).bottom,
-                  ),
+                  padding: widget.minimumContentHeight == null
+                      ? EdgeInsets.only(
+                          bottom: MediaQuery.viewPaddingOf(context).bottom,
+                        )
+                      : EdgeInsets.only(
+                          bottom:
+                              MediaQuery.viewPaddingOf(context).bottom +
+                              MediaQuery.viewInsetsOf(context).bottom +
+                              context.spacing.l,
+                        ),
                   child: Form(
                     key: _formKey,
                     autovalidateMode: autovalidateMode,
@@ -831,6 +840,10 @@ class DraftFormState extends State<DraftForm> {
                             _lastAutosaveAt != null &&
                             _lastSavedSignature == _currentDraftSignature();
                         return DraftComposerView(
+                          presentation: widget.minimumContentHeight == null
+                              ? DraftComposerPresentation.standalone
+                              : DraftComposerPresentation.standaloneMobile,
+                          minimumContentHeight: widget.minimumContentHeight,
                           enabled: enabled,
                           showValidationMessages: _showValidationMessages,
                           recipients: _recipients,

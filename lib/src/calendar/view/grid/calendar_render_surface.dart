@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -213,6 +214,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
     required this.startHour,
     required this.endHour,
     required this.zoomIndex,
+    required this.zoomLevels,
     required this.allowDayViewZoom,
     required this.weekStartDate,
     required this.weekEndDate,
@@ -240,6 +242,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
   final int startHour;
   final int endHour;
   final int zoomIndex;
+  final List<CalendarZoomLevel> zoomLevels;
   final bool allowDayViewZoom;
   final DateTime weekStartDate;
   final DateTime weekEndDate;
@@ -269,6 +272,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       startHour: startHour,
       endHour: endHour,
       zoomIndex: zoomIndex,
+      zoomLevels: zoomLevels,
       allowDayViewZoom: allowDayViewZoom,
       weekStartDate: weekStartDate,
       weekEndDate: weekEndDate,
@@ -304,6 +308,7 @@ class CalendarRenderSurface extends MultiChildRenderObjectWidget {
       ..startHour = startHour
       ..endHour = endHour
       ..zoomIndex = zoomIndex
+      ..zoomLevels = zoomLevels
       ..allowDayViewZoom = allowDayViewZoom
       ..weekStartDate = weekStartDate
       ..weekEndDate = weekEndDate
@@ -420,6 +425,7 @@ class RenderCalendarSurface extends RenderBox
     required int startHour,
     required int endHour,
     required int zoomIndex,
+    required List<CalendarZoomLevel> zoomLevels,
     required bool allowDayViewZoom,
     required DateTime weekStartDate,
     required DateTime weekEndDate,
@@ -446,6 +452,7 @@ class RenderCalendarSurface extends RenderBox
        _startHour = startHour,
        _endHour = endHour,
        _zoomIndex = zoomIndex,
+       _zoomLevels = zoomLevels,
        _allowDayViewZoom = allowDayViewZoom,
        _weekStartDate = weekStartDate,
        _weekEndDate = weekEndDate,
@@ -493,6 +500,14 @@ class RenderCalendarSurface extends RenderBox
   set zoomIndex(int value) {
     if (_zoomIndex == value) return;
     _zoomIndex = value;
+    markNeedsLayout();
+  }
+
+  List<CalendarZoomLevel> get zoomLevels => _zoomLevels;
+  List<CalendarZoomLevel> _zoomLevels;
+  set zoomLevels(List<CalendarZoomLevel> value) {
+    if (listEquals(_zoomLevels, value)) return;
+    _zoomLevels = value;
     markNeedsLayout();
   }
 
@@ -1328,7 +1343,7 @@ class RenderCalendarSurface extends RenderBox
         : double.infinity;
     final CalendarLayoutMetrics resolvedMetrics = resolveCalendarLayoutMetrics(
       theme: layoutTheme,
-      zoomLevels: kCalendarZoomLevels,
+      zoomLevels: zoomLevels,
       zoomIndex: zoomIndex,
       isDayView: isDayView,
       availableHeight: availableHeight,

@@ -52,7 +52,7 @@ import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
         CalendarLayoutMetrics,
         CalendarLayoutTheme,
         CalendarZoomLevel,
-        kCalendarZoomLevels,
+        calendarZoomLevelsFromContext,
         resolveCalendarLayoutMetrics;
 import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
 import 'package:axichat/src/calendar/view/tasks/task_edit_session_tracker.dart';
@@ -68,7 +68,6 @@ import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 export 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
     show OverlapInfo, calculateOverlapColumns;
 
-const double _headerNavButtonExtent = 44.0;
 const String _taskPopoverCloseReasonMissingTask = 'missing-task';
 const String _taskPopoverCloseReasonSwitchTarget = 'switch-target';
 const String _taskPopoverCloseReasonTaskDeleted = 'task-deleted';
@@ -188,7 +187,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   static const int _defaultZoomIndex = 1;
   static const double _mobileCompactHourHeight = 60;
   static const int _resizeStepMinutes = 15;
-  static const List<CalendarZoomLevel> _zoomLevels = kCalendarZoomLevels;
+  List<CalendarZoomLevel> get _zoomLevels =>
+      calendarZoomLevelsFromContext(context);
   final CalendarTransferService _transferService =
       const CalendarTransferService();
 
@@ -1693,7 +1693,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }) {
     var metrics = resolveCalendarLayoutMetrics(
       theme: layoutTheme,
-      zoomLevels: kCalendarZoomLevels,
+      zoomLevels: _zoomLevels,
       zoomIndex: _zoomIndex,
       isDayView: isDayView,
       availableHeight: availableHeight,
@@ -3558,7 +3558,7 @@ class _CalendarWeekView extends StatelessWidget {
                       sidebarVisible: !compact,
                     );
                 final double navControlsWidth = showHeaderNavigation
-                    ? _headerNavButtonExtent * 2
+                    ? context.sizing.iconButtonTapTarget * 2
                     : 0;
                 double? compactWeekDayWidth = (compact && isWeekView)
                     ? ResponsiveHelper.dayColumnWidth(
@@ -4108,6 +4108,7 @@ class _CalendarGridContent extends StatelessWidget {
           startHour: _CalendarGridState.startHour,
           endHour: _CalendarGridState.endHour,
           zoomIndex: gridState._zoomIndex,
+          zoomLevels: gridState._zoomLevels,
           allowDayViewZoom: gridState._shouldUseCompactZoom,
           weekStartDate: weekStartDate,
           weekEndDate: weekEndDate,
@@ -4471,7 +4472,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
           ),
         if (trailingNav != null)
           Container(
-            width: _headerNavButtonExtent,
+            width: context.sizing.iconButtonTapTarget,
             height: double.infinity,
             decoration: BoxDecoration(
               color: calendarBackgroundColor,
@@ -4487,7 +4488,7 @@ class _CalendarDayHeaderRow extends StatelessWidget {
       ],
     );
     return Container(
-      height: calendarWeekHeaderHeight,
+      height: context.sizing.calendarWeekHeaderHeight,
       decoration: BoxDecoration(
         color: calendarBackgroundColor,
         border: Border(
@@ -4529,8 +4530,8 @@ class _HeaderNavButton extends StatelessWidget {
     );
 
     return SizedBox(
-      width: _headerNavButtonExtent,
-      height: calendarWeekHeaderHeight,
+      width: context.sizing.iconButtonTapTarget,
+      height: context.sizing.calendarWeekHeaderHeight,
       child: Center(child: button),
     );
   }

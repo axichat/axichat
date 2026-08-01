@@ -40,115 +40,108 @@ class _HomeBottomTabBar extends StatelessWidget {
     final int safeSelectedIndex = selectedIndex
         .clamp(0, tabs.length - 1)
         .toInt();
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(spacing.m, 0, spacing.m, 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.card,
-          border: Border.all(
-            color: colors.border,
-            width: context.borderSide.width,
-          ),
-          borderRadius: BorderRadius.circular(context.radii.container),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(context.radii.container),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final tabWidth = tabs.isEmpty
-                  ? 0.0
-                  : constraints.maxWidth / tabs.length;
-              final horizontalIndicatorInset = spacing.xs;
-              final verticalIndicatorInset = spacing.xs;
-              final indicatorWidth = math.max(
-                0.0,
-                tabWidth - (horizontalIndicatorInset * 2),
-              );
-              return Stack(
-                children: [
-                  AnimatedPositionedDirectional(
-                    duration: animationDuration,
-                    curve: Curves.easeInOutCubic,
-                    start:
-                        (tabWidth * safeSelectedIndex) +
-                        horizontalIndicatorInset,
-                    top: verticalIndicatorInset,
-                    bottom: verticalIndicatorInset,
-                    width: indicatorWidth,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary.withValues(
-                          alpha: motion.tapSplashAlpha,
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          context.radii.container,
-                        ),
+    return DecoratedBox(
+      key: const ValueKey<String>('home-nexus-tabs-surface'),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(bottom: context.borderSide),
+      ),
+      child: SizedBox(
+        height: sizing.iconButtonSize,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final tabWidth = constraints.maxWidth / tabs.length;
+            final horizontalIndicatorInset = spacing.xs;
+            final topIndicatorInset = spacing.xs;
+            final bottomIndicatorInset = spacing.xs + context.borderSide.width;
+            final indicatorWidth = math.max(
+              0.0,
+              tabWidth - (horizontalIndicatorInset * 2),
+            );
+            return Stack(
+              children: [
+                AnimatedPositionedDirectional(
+                  duration: animationDuration,
+                  curve: Curves.easeInOutCubic,
+                  start:
+                      (tabWidth * safeSelectedIndex) + horizontalIndicatorInset,
+                  top: topIndicatorInset,
+                  bottom: bottomIndicatorInset,
+                  width: indicatorWidth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(
+                        alpha: motion.tapSplashAlpha,
+                      ),
+                      borderRadius: BorderRadius.circular(
+                        context.radii.container,
                       ),
                     ),
                   ),
-                  ShadTheme(
-                    data: shadTheme.copyWith(
-                      tabsTheme: shadTheme.tabsTheme.copyWith(
-                        tabDecoration: tabDecoration,
-                        tabSelectedDecoration: tabDecoration,
-                        tabBackgroundColor: Colors.transparent,
-                        tabSelectedBackgroundColor: Colors.transparent,
-                        tabHoverBackgroundColor: Colors.transparent,
-                        tabSelectedHoverBackgroundColor: Colors.transparent,
-                        tabShadows: const <BoxShadow>[],
-                        tabSelectedShadows: const <BoxShadow>[],
-                      ),
-                    ),
-                    child: ShadTabs<int>(
-                      value: safeSelectedIndex,
-                      scrollable: false,
-                      tabsGap: 0,
-                      gap: 0,
-                      padding: EdgeInsets.zero,
-                      decoration: const ShadDecoration(
-                        color: Colors.transparent,
-                        border: ShadBorder.none,
-                        secondaryBorder: ShadBorder.none,
-                        secondaryFocusedBorder: ShadBorder.none,
-                        focusedBorder: ShadBorder.none,
-                        errorBorder: ShadBorder.none,
-                        secondaryErrorBorder: ShadBorder.none,
-                        disableSecondaryBorder: true,
-                      ),
-                      onChanged: (value) {
-                        if (value != safeSelectedIndex) {
-                          onTabSelected(value);
-                        }
-                      },
-                      tabs: List<ShadTab<int>>.generate(tabs.length, (index) {
-                        final tab = tabs[index];
-                        return ShadTab<int>(
-                          value: index,
-                          height: sizing.iconButtonSize,
-                          decoration: tabDecoration,
-                          backgroundColor: Colors.transparent,
-                          selectedBackgroundColor: Colors.transparent,
-                          hoverBackgroundColor: Colors.transparent,
-                          selectedHoverBackgroundColor: Colors.transparent,
-                          pressedBackgroundColor: Colors.transparent,
-                          shadows: const <BoxShadow>[],
-                          selectedShadows: const <BoxShadow>[],
-                          foregroundColor: colors.foreground,
-                          selectedForegroundColor: colors.foreground,
-                          child: _HomeBottomTabItem(
-                            tab: tab.id,
-                            label: tab.label,
-                            badgeCount: badgeCounts[tab.id] ?? 0,
-                            selected: index == safeSelectedIndex,
-                          ),
-                        );
-                      }),
+                ),
+                ShadTheme(
+                  data: shadTheme.copyWith(
+                    tabsTheme: shadTheme.tabsTheme.copyWith(
+                      tabDecoration: tabDecoration,
+                      tabSelectedDecoration: tabDecoration,
+                      tabBackgroundColor: Colors.transparent,
+                      tabSelectedBackgroundColor: Colors.transparent,
+                      tabHoverBackgroundColor: Colors.transparent,
+                      tabSelectedHoverBackgroundColor: Colors.transparent,
+                      tabShadows: const <BoxShadow>[],
+                      tabSelectedShadows: const <BoxShadow>[],
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                  child: ShadTabs<int>(
+                    value: safeSelectedIndex,
+                    scrollable: false,
+                    tabsGap: 0,
+                    gap: 0,
+                    padding: EdgeInsets.zero,
+                    decoration: const ShadDecoration(
+                      color: Colors.transparent,
+                      border: ShadBorder.none,
+                      secondaryBorder: ShadBorder.none,
+                      secondaryFocusedBorder: ShadBorder.none,
+                      focusedBorder: ShadBorder.none,
+                      errorBorder: ShadBorder.none,
+                      secondaryErrorBorder: ShadBorder.none,
+                      disableSecondaryBorder: true,
+                    ),
+                    onChanged: (value) {
+                      if (value != safeSelectedIndex) {
+                        onTabSelected(value);
+                      }
+                    },
+                    tabs: List<ShadTab<int>>.generate(tabs.length, (index) {
+                      final tab = tabs[index];
+                      return ShadTab<int>(
+                        value: index,
+                        height: sizing.iconButtonSize,
+                        padding: EdgeInsets.zero,
+                        decoration: tabDecoration,
+                        backgroundColor: Colors.transparent,
+                        selectedBackgroundColor: Colors.transparent,
+                        hoverBackgroundColor: Colors.transparent,
+                        selectedHoverBackgroundColor: Colors.transparent,
+                        pressedBackgroundColor: Colors.transparent,
+                        shadows: const <BoxShadow>[],
+                        selectedShadows: const <BoxShadow>[],
+                        foregroundColor: colors.foreground,
+                        selectedForegroundColor: colors.foreground,
+                        child: _HomeBottomTabItem(
+                          tab: tab.id,
+                          label: tab.label,
+                          badgeCount: badgeCounts[tab.id] ?? 0,
+                          selected: index == safeSelectedIndex,
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -172,9 +165,6 @@ class _HomeBottomTabItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final Duration animationDuration = context
-        .watch<SettingsCubit>()
-        .animationDuration;
     final badgeDiameter = sizing.iconButtonIconSize;
     final endPadding = badgeCount > 0 ? spacing.s : spacing.xs;
     return SizedBox(
@@ -183,22 +173,17 @@ class _HomeBottomTabItem extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Center(
-            child: AnimatedScale(
-              duration: animationDuration,
-              curve: Curves.easeInOutCubic,
-              scale: selected ? 1.04 : 1,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(
-                  start: spacing.xs,
-                  end: endPadding,
-                ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: context.textTheme.small.strongIf(selected),
-                ),
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: spacing.xs,
+                end: endPadding,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: context.textTheme.small.strongIf(selected),
               ),
             ),
           ),

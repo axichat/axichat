@@ -8,13 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiListTile extends StatelessWidget {
-  static const EdgeInsets _defaultContentPadding = EdgeInsets.symmetric(
-    horizontal: 16,
-    vertical: 8,
-  );
-  static const double _defaultMinTileHeight = 72.0;
-  static const double _compactMinTileHeight = 56.0;
-
   const AxiListTile({
     super.key,
     this.leading,
@@ -62,9 +55,11 @@ class AxiListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final spacing = context.spacing;
+    final sizing = context.sizing;
     final env = EnvScope.maybeOf(context);
     final isDesktop = env?.isDesktopPlatform ?? false;
-    final brightness = Theme.of(context).brightness;
+    final brightness = context.brightness;
     final selectionOverlay = colors.primary.withValues(
       alpha: brightness == Brightness.dark ? 0.12 : 0.06,
     );
@@ -87,13 +82,15 @@ class AxiListTile extends StatelessWidget {
     final resolvedMinTileHeight =
         minTileHeight ??
         (subtitle == null && subtitlePlaceholder == null
-            ? _compactMinTileHeight
-            : _defaultMinTileHeight);
+            ? sizing.listTileOneLineMinHeight
+            : sizing.listTileTwoLineMinHeight);
 
     Widget child = ListTile(
       titleAlignment: ListTileTitleAlignment.center,
       horizontalTitleGap: horizontalTitleGap ?? context.spacing.m,
-      contentPadding: contentPadding ?? _defaultContentPadding,
+      contentPadding:
+          contentPadding ??
+          EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
       minTileHeight: resolvedMinTileHeight,
       selected: selected,
       selectedTileColor: Colors.transparent,
@@ -107,7 +104,10 @@ class AxiListTile extends StatelessWidget {
           : ConstrainedBox(
               constraints:
                   leadingConstraints ??
-                  const BoxConstraints(maxHeight: 40.0, maxWidth: 40.0),
+                  BoxConstraints(
+                    maxWidth: sizing.iconButtonSize,
+                    maxHeight: sizing.iconButtonSize,
+                  ),
               child: leading,
             ),
       title:
@@ -156,7 +156,7 @@ class AxiListTile extends StatelessWidget {
     );
     if (isDesktop) {
       child = Theme(
-        data: Theme.of(context).copyWith(
+        data: context.materialTheme.copyWith(
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: selectionOverlay,

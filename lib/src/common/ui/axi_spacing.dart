@@ -60,6 +60,16 @@ const AxiSpacing axiSpacing = AxiSpacing(
   xxl: 128,
 );
 
+const AxiSpacing axiCompactSpacing = AxiSpacing(
+  xxs: 2,
+  xs: 4,
+  s: 8,
+  m: 12,
+  l: 24,
+  xl: 48,
+  xxl: 96,
+);
+
 const double axiSpaceXxs = 2;
 const double axiSpaceXs = 4;
 const double axiSpaceS = 8;

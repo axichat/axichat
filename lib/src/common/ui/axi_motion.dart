@@ -28,6 +28,10 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.endpointBorderShineDuration,
     required this.endpointBorderShinePauseDuration,
     required this.compactPaneSwipeScrimOpacityFactor,
+    required this.statusPulseDuration,
+    required this.statusPulsePauseDuration,
+    required this.statusPulseHaloOpacity,
+    required this.statusPulseMaxScale,
   });
 
   final double buttonBounceScale;
@@ -53,6 +57,10 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Duration endpointBorderShineDuration;
   final Duration endpointBorderShinePauseDuration;
   final double compactPaneSwipeScrimOpacityFactor;
+  final Duration statusPulseDuration;
+  final Duration statusPulsePauseDuration;
+  final double statusPulseHaloOpacity;
+  final double statusPulseMaxScale;
 
   @override
   AxiMotion copyWith({
@@ -79,6 +87,10 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Duration? endpointBorderShineDuration,
     Duration? endpointBorderShinePauseDuration,
     double? compactPaneSwipeScrimOpacityFactor,
+    Duration? statusPulseDuration,
+    Duration? statusPulsePauseDuration,
+    double? statusPulseHaloOpacity,
+    double? statusPulseMaxScale,
   }) {
     return AxiMotion(
       buttonBounceScale: buttonBounceScale ?? this.buttonBounceScale,
@@ -125,6 +137,12 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       compactPaneSwipeScrimOpacityFactor:
           compactPaneSwipeScrimOpacityFactor ??
           this.compactPaneSwipeScrimOpacityFactor,
+      statusPulseDuration: statusPulseDuration ?? this.statusPulseDuration,
+      statusPulsePauseDuration:
+          statusPulsePauseDuration ?? this.statusPulsePauseDuration,
+      statusPulseHaloOpacity:
+          statusPulseHaloOpacity ?? this.statusPulseHaloOpacity,
+      statusPulseMaxScale: statusPulseMaxScale ?? this.statusPulseMaxScale,
     );
   }
 
@@ -159,4 +177,8 @@ const AxiMotion axiMotion = AxiMotion(
   endpointBorderShineDuration: Duration(milliseconds: 1800),
   endpointBorderShinePauseDuration: Duration(seconds: 5),
   compactPaneSwipeScrimOpacityFactor: 0.15,
+  statusPulseDuration: Duration(milliseconds: 800),
+  statusPulsePauseDuration: Duration(milliseconds: 3200),
+  statusPulseHaloOpacity: 0.64,
+  statusPulseMaxScale: 1.7,
 );

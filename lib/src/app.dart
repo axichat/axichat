@@ -682,6 +682,16 @@ class _MaterialAxichatState extends State<MaterialAxichat>
           darkTheme: darkTheme,
           themeMode: state.themeMode,
           materialThemeBuilder: (context, theme) {
+            final env = Env(
+              size: MediaQuery.sizeOf(context),
+              platform: theme.platform,
+            );
+            final spacing = env.formFactor == FormFactor.handset
+                ? axiSpacing
+                : axiCompactSpacing;
+            final sizing = env.formFactor == FormFactor.handset
+                ? axiSizing
+                : axiCompactSizing;
             final bool useAppleSystemTypography = theme.platform.isApple;
             final shadTheme = theme.brightness == Brightness.light
                 ? lightTheme
@@ -756,8 +766,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
               appBarTheme: theme.appBarTheme.copyWith(
                 titleTextStyle: appBarTitleStyle,
                 toolbarTextStyle: appBarTitleStyle,
-                elevation: axiSizing.appBarElevation,
-                scrolledUnderElevation: axiSizing.appBarScrolledUnderElevation,
+                toolbarHeight: sizing.appBarHeight,
+                elevation: sizing.appBarElevation,
+                scrolledUnderElevation: sizing.appBarScrolledUnderElevation,
               ),
               scaffoldBackgroundColor: materialColors.background,
               dividerColor: materialColors.border,
@@ -788,9 +799,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 focusedBorder: focusedInputBorder,
                 errorBorder: errorBorder,
                 focusedErrorBorder: errorBorder,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: axiSpaceM,
-                  vertical: axiSpaceS,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: spacing.m,
+                  vertical: spacing.s,
                 ),
               ),
               filledButtonTheme: FilledButtonThemeData(
@@ -799,9 +810,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                   backgroundColor: materialColors.primary,
                   foregroundColor: materialColors.primaryForeground,
                   shape: buttonShape,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: axiSpaceM,
-                    vertical: axiSpaceS,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.m,
+                    vertical: spacing.s,
                   ),
                 ),
               ),
@@ -815,9 +826,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     color: materialColors.border,
                     width: axiBorders.width,
                   ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: axiSpaceM,
-                    vertical: axiSpaceS,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.m,
+                    vertical: spacing.s,
                   ),
                 ),
               ),
@@ -825,9 +836,9 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 style: TextButton.styleFrom(
                   foregroundColor: materialColors.foreground,
                   shape: buttonShape,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: axiSpaceS,
-                    vertical: axiSpaceXs,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.s,
+                    vertical: spacing.xs,
                   ),
                 ),
               ),
@@ -860,8 +871,8 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 chatTokens,
                 axiBorders,
                 axiRadii,
-                axiSpacing,
-                axiSizing,
+                spacing,
+                sizing,
                 axiMotion,
               ],
             );
@@ -1415,6 +1426,8 @@ class _MaterialAxichatState extends State<MaterialAxichat>
 }
 
 extension ThemeExtension on BuildContext {
+  ThemeData get materialTheme => Theme.of(this);
+
   ShadColorScheme get colorScheme => ShadTheme.of(this).colorScheme;
 
   ShadTextTheme get textTheme => ShadTheme.of(this).textTheme;

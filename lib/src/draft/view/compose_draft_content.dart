@@ -29,6 +29,7 @@ class ComposeDraftContent extends StatelessWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.minimumContentHeight,
   });
 
   final ComposeDraftSeed seed;
@@ -38,6 +39,7 @@ class ComposeDraftContent extends StatelessWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final ValueChanged<int>? onDraftSaved;
+  final double? minimumContentHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +51,7 @@ class ComposeDraftContent extends StatelessWidget {
       onClosed: onClosed,
       onDiscarded: onDiscarded,
       onDraftSaved: onDraftSaved,
+      minimumContentHeight: minimumContentHeight,
       showQuoteBanner: true,
     );
   }
@@ -64,6 +67,7 @@ class _ComposeDraftFormContent extends StatefulWidget {
     this.onClosed,
     this.onDiscarded,
     this.onDraftSaved,
+    this.minimumContentHeight,
   });
 
   final ComposeDraftSeed seed;
@@ -74,6 +78,7 @@ class _ComposeDraftFormContent extends StatefulWidget {
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
   final ValueChanged<int>? onDraftSaved;
+  final double? minimumContentHeight;
 
   @override
   State<_ComposeDraftFormContent> createState() =>
@@ -164,6 +169,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       onClosed: widget.onClosed,
       onDiscarded: widget.onDiscarded,
       onDraftSaved: widget.onDraftSaved,
+      minimumContentHeight: widget.minimumContentHeight,
     );
   }
 

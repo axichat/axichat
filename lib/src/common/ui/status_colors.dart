@@ -6,9 +6,15 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 const axiGreen = Color(0xFF00C853);
 const axiWarning = Color(0xFFFD7E14);
+const axiYellow = Color(0xFFFBBF24);
+const axiRed = Color(0xFFF43F5E);
 
 extension AxiStatusColors on ShadColorScheme {
   Color get green => axiGreen;
 
   Color get warning => axiWarning;
+
+  Color get yellow => axiYellow;
+
+  Color get red => axiRed;
 }

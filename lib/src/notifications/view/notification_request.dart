@@ -3,11 +3,13 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/notifications/view/notification_dialog.dart';
-import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -91,21 +93,32 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
         }
         final canToggle =
             !state.isBusy && !_backgroundMessagingActionInProgress;
-        return ShadSwitch(
-          enabled: canToggle,
-          label: Text(l10n.notificationsMessageToggle),
-          sublabel: statusSublabel == null ? null : Text(statusSublabel),
-          value: backgroundMessagingEnabled,
-          onChanged: canToggle
-              ? (enabled) {
-                  unawaited(
-                    _handleBackgroundMessagingChanged(
-                      enabled,
-                      state.hasPermissions == true,
-                    ),
-                  );
-                }
-              : null,
+        return AxiListTile(
+          paintSurface: false,
+          tapBounce: false,
+          minTileHeight: context.sizing.listButtonHeight,
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: context.spacing.m,
+            vertical: context.spacing.s,
+          ),
+          title: l10n.notificationsMessageToggle,
+          subtitle: statusSublabel,
+          actions: [
+            ShadSwitch(
+              enabled: canToggle,
+              value: backgroundMessagingEnabled,
+              onChanged: canToggle
+                  ? (enabled) {
+                      unawaited(
+                        _handleBackgroundMessagingChanged(
+                          enabled,
+                          state.hasPermissions == true,
+                        ),
+                      );
+                    }
+                  : null,
+            ),
+          ],
         );
       },
     );

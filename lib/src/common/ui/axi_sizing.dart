@@ -18,6 +18,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.menuMaxWidth,
     required this.menuMaxHeight,
     required this.listButtonHeight,
+    required this.listTileOneLineMinHeight,
+    required this.listTileTwoLineMinHeight,
     required this.chatTileMinHeight,
     required this.attachmentPreviewExtent,
     required this.attachmentGalleryTileMaxCrossAxisExtent,
@@ -46,6 +48,18 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.progressIndicatorStrokeWidth,
     required this.progressIndicatorBarHeight,
     required this.statusDotSize,
+    required this.statusDotIconSize,
+    required this.statusDotPulseExtent,
+    required this.statusIndicatorMinHeight,
+    required this.navigationRailCollapsedWidth,
+    required this.navigationRailExpandedWidth,
+    required this.calendarZoomCompactHourHeight,
+    required this.calendarZoomComfortHourHeight,
+    required this.calendarZoomExpandedHourHeight,
+    required this.calendarDayViewHourHeight,
+    required this.calendarWeekHeaderHeight,
+    required this.calendarMonthCellMinHeight,
+    required this.calendarSidebarMinWidth,
     required this.compactPaneEdgeSwipeWidth,
     required this.profileCompactMaxWidth,
     required this.profileWideSidebarMinWidth,
@@ -67,6 +81,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double menuMaxWidth;
   final double menuMaxHeight;
   final double listButtonHeight;
+  final double listTileOneLineMinHeight;
+  final double listTileTwoLineMinHeight;
   final double chatTileMinHeight;
   final double attachmentPreviewExtent;
   final double attachmentGalleryTileMaxCrossAxisExtent;
@@ -95,6 +111,18 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double progressIndicatorStrokeWidth;
   final double progressIndicatorBarHeight;
   final double statusDotSize;
+  final double statusDotIconSize;
+  final double statusDotPulseExtent;
+  final double statusIndicatorMinHeight;
+  final double navigationRailCollapsedWidth;
+  final double navigationRailExpandedWidth;
+  final double calendarZoomCompactHourHeight;
+  final double calendarZoomComfortHourHeight;
+  final double calendarZoomExpandedHourHeight;
+  final double calendarDayViewHourHeight;
+  final double calendarWeekHeaderHeight;
+  final double calendarMonthCellMinHeight;
+  final double calendarSidebarMinWidth;
   final double compactPaneEdgeSwipeWidth;
   final double profileCompactMaxWidth;
   final double profileWideSidebarMinWidth;
@@ -117,6 +145,8 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? menuMaxWidth,
     double? menuMaxHeight,
     double? listButtonHeight,
+    double? listTileOneLineMinHeight,
+    double? listTileTwoLineMinHeight,
     double? chatTileMinHeight,
     double? attachmentPreviewExtent,
     double? attachmentGalleryTileMaxCrossAxisExtent,
@@ -145,6 +175,18 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? progressIndicatorStrokeWidth,
     double? progressIndicatorBarHeight,
     double? statusDotSize,
+    double? statusDotIconSize,
+    double? statusDotPulseExtent,
+    double? statusIndicatorMinHeight,
+    double? navigationRailCollapsedWidth,
+    double? navigationRailExpandedWidth,
+    double? calendarZoomCompactHourHeight,
+    double? calendarZoomComfortHourHeight,
+    double? calendarZoomExpandedHourHeight,
+    double? calendarDayViewHourHeight,
+    double? calendarWeekHeaderHeight,
+    double? calendarMonthCellMinHeight,
+    double? calendarSidebarMinWidth,
     double? compactPaneEdgeSwipeWidth,
     double? profileCompactMaxWidth,
     double? profileWideSidebarMinWidth,
@@ -166,6 +208,10 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       menuMaxWidth: menuMaxWidth ?? this.menuMaxWidth,
       menuMaxHeight: menuMaxHeight ?? this.menuMaxHeight,
       listButtonHeight: listButtonHeight ?? this.listButtonHeight,
+      listTileOneLineMinHeight:
+          listTileOneLineMinHeight ?? this.listTileOneLineMinHeight,
+      listTileTwoLineMinHeight:
+          listTileTwoLineMinHeight ?? this.listTileTwoLineMinHeight,
       chatTileMinHeight: chatTileMinHeight ?? this.chatTileMinHeight,
       attachmentPreviewExtent:
           attachmentPreviewExtent ?? this.attachmentPreviewExtent,
@@ -211,6 +257,28 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       progressIndicatorBarHeight:
           progressIndicatorBarHeight ?? this.progressIndicatorBarHeight,
       statusDotSize: statusDotSize ?? this.statusDotSize,
+      statusDotIconSize: statusDotIconSize ?? this.statusDotIconSize,
+      statusDotPulseExtent: statusDotPulseExtent ?? this.statusDotPulseExtent,
+      statusIndicatorMinHeight:
+          statusIndicatorMinHeight ?? this.statusIndicatorMinHeight,
+      navigationRailCollapsedWidth:
+          navigationRailCollapsedWidth ?? this.navigationRailCollapsedWidth,
+      navigationRailExpandedWidth:
+          navigationRailExpandedWidth ?? this.navigationRailExpandedWidth,
+      calendarZoomCompactHourHeight:
+          calendarZoomCompactHourHeight ?? this.calendarZoomCompactHourHeight,
+      calendarZoomComfortHourHeight:
+          calendarZoomComfortHourHeight ?? this.calendarZoomComfortHourHeight,
+      calendarZoomExpandedHourHeight:
+          calendarZoomExpandedHourHeight ?? this.calendarZoomExpandedHourHeight,
+      calendarDayViewHourHeight:
+          calendarDayViewHourHeight ?? this.calendarDayViewHourHeight,
+      calendarWeekHeaderHeight:
+          calendarWeekHeaderHeight ?? this.calendarWeekHeaderHeight,
+      calendarMonthCellMinHeight:
+          calendarMonthCellMinHeight ?? this.calendarMonthCellMinHeight,
+      calendarSidebarMinWidth:
+          calendarSidebarMinWidth ?? this.calendarSidebarMinWidth,
       compactPaneEdgeSwipeWidth:
           compactPaneEdgeSwipeWidth ?? this.compactPaneEdgeSwipeWidth,
       profileCompactMaxWidth:
@@ -248,6 +316,8 @@ const AxiSizing axiSizing = AxiSizing(
   menuMaxWidth: 320,
   menuMaxHeight: 320,
   listButtonHeight: 48,
+  listTileOneLineMinHeight: 56,
+  listTileTwoLineMinHeight: 72,
   chatTileMinHeight: 60,
   attachmentPreviewExtent: 72,
   attachmentGalleryTileMaxCrossAxisExtent: 224,
@@ -275,7 +345,83 @@ const AxiSizing axiSizing = AxiSizing(
   progressIndicatorSize: 16,
   progressIndicatorStrokeWidth: 2,
   progressIndicatorBarHeight: 8,
-  statusDotSize: 8,
+  statusDotSize: 20,
+  statusDotIconSize: 11,
+  statusDotPulseExtent: 20,
+  statusIndicatorMinHeight: 24,
+  navigationRailCollapsedWidth: 72,
+  navigationRailExpandedWidth: 216,
+  calendarZoomCompactHourHeight: 64,
+  calendarZoomComfortHourHeight: 120,
+  calendarZoomExpandedHourHeight: 184,
+  calendarDayViewHourHeight: 192,
+  calendarWeekHeaderHeight: 40,
+  calendarMonthCellMinHeight: 120,
+  calendarSidebarMinWidth: 220,
+  compactPaneEdgeSwipeWidth: 20,
+  profileCompactMaxWidth: 500,
+  profileWideSidebarMinWidth: 340,
+  profileWideSidebarMaxWidth: 460,
+  profileWideSettingsMinWidth: 300,
+  profileHeaderCompactMaxWidth: 320,
+  profileHeaderWideMaxWidth: 420,
+);
+
+const AxiSizing axiCompactSizing = AxiSizing(
+  iconButtonSize: 36,
+  iconButtonTapTarget: 44,
+  iconButtonIconSize: 20,
+  buttonHeightSm: 24,
+  buttonHeightRegular: 40,
+  buttonHeightLg: 48,
+  menuItemHeight: 32,
+  menuItemIconSize: 16,
+  menuMinWidth: 0,
+  menuMaxWidth: 320,
+  menuMaxHeight: 320,
+  listButtonHeight: 44,
+  listTileOneLineMinHeight: 48,
+  listTileTwoLineMinHeight: 60,
+  chatTileMinHeight: 52,
+  attachmentPreviewExtent: 64,
+  attachmentGalleryTileMaxCrossAxisExtent: 192,
+  attachmentGalleryTileAspectRatio: 1,
+  appBarHeight: 48,
+  appBarElevation: 0,
+  appBarScrolledUnderElevation: 0,
+  dialogMaxWidth: 640,
+  dialogMaxHeightFraction: 0.9,
+  composeWindowWidth: axiSpaceXxl * 4,
+  composeWindowExpandedWidth: 720,
+  composeWindowHeight: 576,
+  composeWindowExpandedHeight: 640,
+  composeWindowMinWidth: 360,
+  composeWindowMinHeight: 260,
+  composeWindowPadding: 12,
+  composeWindowStackOffset: 20,
+  mediaPreviewMaxScale: 4,
+  inputSuffixButtonSize: 24,
+  inputSuffixIconSize: 16,
+  sheetDragHandleWidth: 32,
+  sheetDragHandleHeight: 4,
+  modalShadowBlur: 32,
+  modalShadowOffsetY: 16,
+  progressIndicatorSize: 16,
+  progressIndicatorStrokeWidth: 2,
+  progressIndicatorBarHeight: 8,
+  statusDotSize: 20,
+  statusDotIconSize: 11,
+  statusDotPulseExtent: 20,
+  statusIndicatorMinHeight: 24,
+  navigationRailCollapsedWidth: 56,
+  navigationRailExpandedWidth: 176,
+  calendarZoomCompactHourHeight: 52,
+  calendarZoomComfortHourHeight: 96,
+  calendarZoomExpandedHourHeight: 148,
+  calendarDayViewHourHeight: 156,
+  calendarWeekHeaderHeight: 32,
+  calendarMonthCellMinHeight: 96,
+  calendarSidebarMinWidth: 192,
   compactPaneEdgeSwipeWidth: 20,
   profileCompactMaxWidth: 500,
   profileWideSidebarMinWidth: 340,

@@ -165,7 +165,7 @@ class SettingsControls extends StatelessWidget {
         );
         final switchPadding = EdgeInsets.symmetric(
           horizontal: spacing.m,
-          vertical: spacing.m,
+          vertical: spacing.s,
         );
         final exportState = context
             .select<ProfileExportCubit, ProfileExportState>(
@@ -237,11 +237,7 @@ class SettingsControls extends StatelessWidget {
                         padding: sectionHeaderPadding,
                       ),
                     ),
-            if (showImportantSection)
-              Padding(
-                padding: switchPadding,
-                child: const NotificationRequest(),
-              ),
+            if (showImportantSection) const NotificationRequest(),
             anchors?.accountKey == null
                 ? _SettingsSectionHeader(
                     label: context.l10n.settingsSectionAccount,
@@ -1534,42 +1530,41 @@ class _SettingsControlRow extends StatelessWidget {
         ? const <Chat>[]
         : _chatOverridesFor(chatSettingId, chats);
     final statusKind = _settingsStatusKind(state, settingId);
-    return ListItemPadding(
-      child: AxiListTile(
-        titleWidget: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: _SettingsControlText(
-                    title: title,
-                    titleChipLabel: titleChipLabel,
-                    titleChipTone: titleChipTone,
-                    subtitle: subtitle,
-                    statusKind: statusKind,
-                  ),
+    return AxiListTile(
+      paintSurface: false,
+      titleWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: _SettingsControlText(
+                  title: title,
+                  titleChipLabel: titleChipLabel,
+                  titleChipTone: titleChipTone,
+                  subtitle: subtitle,
+                  statusKind: statusKind,
                 ),
-                SizedBox(width: spacing.m),
-                _SettingsTrailingControl(
-                  loading: state.isGlobalSettingLoading(settingId),
-                  child: trailing,
-                ),
-              ],
-            ),
-            if (overrideChats.isNotEmpty) ...[
-              SizedBox(height: spacing.s),
-              _SettingsOverrideSummary(
-                chats: overrideChats,
-                resetSettingId: chatSettingId,
+              ),
+              SizedBox(width: spacing.m),
+              _SettingsTrailingControl(
+                loading: state.isGlobalSettingLoading(settingId),
+                child: trailing,
               ),
             ],
+          ),
+          if (overrideChats.isNotEmpty) ...[
+            SizedBox(height: spacing.s),
+            _SettingsOverrideSummary(
+              chats: overrideChats,
+              resetSettingId: chatSettingId,
+            ),
           ],
-        ),
-        minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
-        contentPadding: contentPadding,
+        ],
       ),
+      minTileHeight: minTileHeight ?? context.sizing.listButtonHeight,
+      contentPadding: contentPadding,
     );
   }
 }
@@ -1761,25 +1756,24 @@ class _SettingsShortcutSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListItemPadding(
-      child: AxiListTile(
-        titleWidget: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: _SettingsControlText(
-                title: title,
-                subtitle: subtitle,
-                statusKind: statusKind,
-              ),
+    return AxiListTile(
+      paintSurface: false,
+      titleWidget: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: _SettingsControlText(
+              title: title,
+              subtitle: subtitle,
+              statusKind: statusKind,
             ),
-            SizedBox(width: context.spacing.m),
-            ShadSwitch(value: value, onChanged: onChanged),
-          ],
-        ),
-        minTileHeight: context.sizing.listButtonHeight,
-        contentPadding: contentPadding,
+          ),
+          SizedBox(width: context.spacing.m),
+          ShadSwitch(value: value, onChanged: onChanged),
+        ],
       ),
+      minTileHeight: context.sizing.listButtonHeight,
+      contentPadding: contentPadding,
     );
   }
 }
@@ -2353,7 +2347,6 @@ class _SettingsActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
     final sizing = context.sizing;
     final Widget? resolvedLeading =
         leading ??
@@ -2373,10 +2366,7 @@ class _SettingsActionButton extends StatelessWidget {
             loading: loading,
             child: Text(label),
           );
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: spacing.xs),
-      child: button,
-    );
+    return button;
   }
 }
 

@@ -41,6 +41,8 @@ class AxiTextFormField extends StatelessWidget {
     this.padding,
     this.groupId,
     this.autofillHints,
+    this.scrollController,
+    this.scrollPhysics,
   });
 
   final TextEditingController? controller;
@@ -74,6 +76,8 @@ class AxiTextFormField extends StatelessWidget {
   final EdgeInsets? padding;
   final Object? groupId;
   final Iterable<String>? autofillHints;
+  final ScrollController? scrollController;
+  final ScrollPhysics? scrollPhysics;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +113,8 @@ class AxiTextFormField extends StatelessWidget {
       padding: padding,
       groupId: groupId,
       autofillHints: autofillHints,
+      scrollController: scrollController,
+      scrollPhysics: scrollPhysics,
     );
   }
 }

@@ -191,16 +191,14 @@ class _NexusScaffold extends StatelessWidget {
     final tabContent = _NexusPullToRefresh(
       navPlacement: navPlacement,
       activeTab: activeTab,
-      child: Column(
-        children: [
-          topTabs,
-          Expanded(child: tabViews),
-        ],
-      ),
+      child: tabViews,
     );
     final column = Column(
       children: [
         header,
+        topTabs,
+        const _EmailHistoryImportBannerHost(),
+        _HomeSearchPanel(tabs: tabs),
         Expanded(child: tabContent),
         bottomArea,
       ],
@@ -253,7 +251,6 @@ class _NexusHeader extends StatelessWidget {
     final foldersSection = _HomeShellScope.maybeOf(context)?.foldersSection;
     if (foldersSection == null) {
       return _NexusHeaderBody(
-        tabs: tabs,
         headerActions: _createNexusHeaderActions(
           context,
           tabs: tabs,
@@ -268,7 +265,6 @@ class _NexusHeader extends StatelessWidget {
       valueListenable: foldersSection,
       builder: (context, _, _) {
         return _NexusHeaderBody(
-          tabs: tabs,
           headerActions: _createNexusHeaderActions(
             context,
             tabs: tabs,
@@ -337,29 +333,21 @@ List<AppBarActionItem> _createNexusHeaderActions(
 }
 
 class _NexusHeaderBody extends StatelessWidget {
-  const _NexusHeaderBody({required this.tabs, required this.headerActions});
+  const _NexusHeaderBody({required this.headerActions});
 
-  final List<HomeTabEntry> tabs;
   final List<AppBarActionItem> headerActions;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AxiAppBar(
-          showTitle: false,
-          leading: const _TransportStatusChips(),
-          trailing: AppBarActions(
-            actions: headerActions,
-            spacing: spacing.s,
-            forceCollapsed: false,
-          ),
-        ),
-        const _EmailHistoryImportBannerHost(),
-        _HomeSearchPanel(tabs: tabs),
-      ],
+    return AxiAppBar(
+      showTitle: false,
+      leading: const _TransportStatusChips(),
+      trailing: AppBarActions(
+        actions: headerActions,
+        spacing: spacing.s,
+        forceCollapsed: false,
+      ),
     );
   }
 }
@@ -621,7 +609,6 @@ class _TransportStatusChips extends StatelessWidget {
             emailEnabled: emailEnabled,
             networkUnavailable: connectivityState.isNetworkUnavailable,
             compact: true,
-            collapseReadyStatus: true,
           ),
         );
       },
@@ -731,24 +718,21 @@ class _NexusTopTabs extends StatelessWidget {
       if (controller == null) {
         return const SizedBox.shrink();
       }
-      return Padding(
-        padding: EdgeInsets.only(top: context.spacing.s),
-        child: AnimatedBuilder(
-          animation: controller,
-          builder: (context, _) {
-            return _HomeBottomTabBar(
-              tabs: tabs,
-              badgeCounts: badgeCounts,
-              selectedIndex: controller.index,
-              onTabSelected: (index) {
-                if (index == controller.index || controller.indexIsChanging) {
-                  return;
-                }
-                controller.animateTo(index);
-              },
-            );
-          },
-        ),
+      return AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          return _HomeBottomTabBar(
+            tabs: tabs,
+            badgeCounts: badgeCounts,
+            selectedIndex: controller.index,
+            onTabSelected: (index) {
+              if (index == controller.index || controller.indexIsChanging) {
+                return;
+              }
+              controller.animateTo(index);
+            },
+          );
+        },
       );
     }
     return const SizedBox.shrink();

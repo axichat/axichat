@@ -87,9 +87,12 @@ class CalendarLayoutTheme {
 
   static CalendarLayoutTheme fromContext(BuildContext context) {
     final spacing = context.spacing;
+    final sizing = context.sizing;
     return CalendarLayoutTheme(
       eventHorizontalInset: spacing.s,
       eventColumnGap: 0,
+      dayViewHourHeight: sizing.calendarDayViewHourHeight,
+      sidebarMinWidth: sizing.calendarSidebarMinWidth,
       zoomControlsPaddingHorizontal: spacing.s,
       zoomControlsPaddingVertical: spacing.xxs,
       zoomControlsLabelPaddingHorizontal: spacing.s,
@@ -134,6 +137,27 @@ const List<CalendarZoomLevel> kCalendarZoomLevels = <CalendarZoomLevel>[
     label: _calendarZoomLabelExpanded,
   ),
 ];
+
+List<CalendarZoomLevel> calendarZoomLevelsFromContext(BuildContext context) {
+  final sizing = context.sizing;
+  return <CalendarZoomLevel>[
+    CalendarZoomLevel(
+      hourHeight: sizing.calendarZoomCompactHourHeight,
+      daySubdivisions: 4,
+      label: _calendarZoomLabelCompact,
+    ),
+    CalendarZoomLevel(
+      hourHeight: sizing.calendarZoomComfortHourHeight,
+      daySubdivisions: 4,
+      label: _calendarZoomLabelComfort,
+    ),
+    CalendarZoomLevel(
+      hourHeight: sizing.calendarZoomExpandedHourHeight,
+      daySubdivisions: 4,
+      label: _calendarZoomLabelExpanded,
+    ),
+  ];
+}
 
 const String _calendarZoomLabelCompact = 'compact';
 const String _calendarZoomLabelComfort = 'comfort';

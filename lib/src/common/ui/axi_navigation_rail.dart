@@ -8,8 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-const double _railHeaderHorizontalPaddingCollapsed = 12.0;
-const double _railHeaderHorizontalPaddingExpanded = 18.0;
 const FontWeight _railTitleFontWeight = FontWeight.w500;
 
 class AxiRailDestination {
@@ -71,14 +69,14 @@ class AxiNavigationRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final brightness = context.brightness;
+    final spacing = context.spacing;
+    final sizing = context.sizing;
     final selectionOverlay = colors.primary.withValues(
       alpha: brightness == Brightness.dark ? 0.12 : 0.08,
     );
-    // Fixed width keeps labels readable and avoids the vertical text shown by
-    // the stock rail when space is tight.
-    const double expandedWidth = 216;
-    const double collapsedWidth = 72;
-    final double railWidth = collapsed ? collapsedWidth : expandedWidth;
+    final double railWidth = collapsed
+        ? sizing.navigationRailCollapsedWidth
+        : sizing.navigationRailExpandedWidth;
     assert(
       selectedIndex >= 0 && selectedIndex < destinations.length,
       'selectedIndex must be within destinations bounds',
@@ -100,7 +98,7 @@ class AxiNavigationRail extends StatelessWidget {
       duration: context.watch<SettingsCubit>().animationDuration,
       curve: Curves.easeInOutCubic,
       width: railWidth,
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.only(bottom: spacing.m),
       decoration: BoxDecoration(
         color: surfaceColor,
         border: Border(
@@ -121,19 +119,16 @@ class AxiNavigationRail extends StatelessWidget {
                 ),
               ),
               child: SizedBox(
-                height: kToolbarHeight,
+                height: sizing.appBarHeight,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: collapsed
-                        ? _railHeaderHorizontalPaddingCollapsed
-                        : _railHeaderHorizontalPaddingExpanded,
-                  ),
+                  padding: EdgeInsets.symmetric(horizontal: spacing.m),
                   child: collapsed
                       ? Center(child: toggleButton ?? const SizedBox.shrink())
                       : Row(
                           children: [
                             ?toggleButton,
-                            if (toggleButton != null) const SizedBox(width: 12),
+                            if (toggleButton != null)
+                              SizedBox(width: spacing.s),
                             if (showTitle)
                               Expanded(
                                 child: Text(
@@ -150,13 +145,16 @@ class AxiNavigationRail extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: spacing.m),
           ],
           ...List.generate(destinations.length, (index) {
             final destination = destinations[index];
             final selected = showSelection && index == selectedIndex;
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.xs,
+              ),
               child: _AxiNavigationRailItem(
                 destination: destination,
                 selected: selected,
@@ -170,7 +168,10 @@ class AxiNavigationRail extends StatelessWidget {
           if (footer != null) ...[
             const Spacer(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.m,
+              ),
               child: footer!,
             ),
           ],
@@ -200,18 +201,24 @@ class _AxiNavigationRailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final spacing = context.spacing;
+    final sizing = context.sizing;
     final bool isCollapsed = collapsed;
     final Color iconColor = selected ? colors.primary : colors.foreground;
     final Widget? badge = destination.badgeCount > 0
         ? _RailBadge(count: destination.badgeCount)
         : null;
-    const iconSize = 20.0;
     final Widget collapsedIcon = Stack(
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        Icon(destination.icon, color: iconColor, size: iconSize),
-        if (badge != null) Positioned(top: -6, right: -8, child: badge),
+        Icon(
+          destination.icon,
+          color: iconColor,
+          size: sizing.iconButtonIconSize,
+        ),
+        if (badge != null)
+          Positioned(top: -spacing.s, right: -spacing.s, child: badge),
       ],
     );
     final Color? backgroundColor = selected
@@ -228,7 +235,7 @@ class _AxiNavigationRailItem extends StatelessWidget {
       collapsedForegroundColor: selected ? iconColor : null,
       collapsedBackgroundColor: isCollapsed ? backgroundColor : null,
       variant: AxiButtonVariant.ghost,
-      leading: Icon(destination.icon, size: iconSize),
+      leading: Icon(destination.icon, size: sizing.iconButtonIconSize),
       trailing: badge,
       backgroundColor: backgroundColor,
       textStyle: context.textTheme.small,
