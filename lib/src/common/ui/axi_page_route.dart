@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:animations/animations.dart';
+import 'package:axichat/src/app.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
@@ -19,8 +19,7 @@ class AxiPageTransition extends StatelessWidget {
     required this.animation,
     required this.secondaryAnimation,
     required this.child,
-    this.fillColor,
-  }) : _transitionType = SharedAxisTransitionType.horizontal;
+  }) : _axis = Axis.horizontal;
 
   const AxiPageTransition.vertical({
     super.key,
@@ -28,15 +27,13 @@ class AxiPageTransition extends StatelessWidget {
     required this.animation,
     required this.secondaryAnimation,
     required this.child,
-    this.fillColor,
-  }) : _transitionType = SharedAxisTransitionType.vertical;
+  }) : _axis = Axis.vertical;
 
   final TargetPlatform platform;
   final Animation<double> animation;
   final Animation<double> secondaryAnimation;
   final Widget child;
-  final Color? fillColor;
-  final SharedAxisTransitionType _transitionType;
+  final Axis _axis;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +43,7 @@ class AxiPageTransition extends StatelessWidget {
       return child;
     }
     if (platform == TargetPlatform.iOS) {
-      if (_transitionType == SharedAxisTransitionType.vertical) {
+      if (_axis == Axis.vertical) {
         return CupertinoFullscreenDialogTransition(
           primaryRouteAnimation: animation,
           secondaryRouteAnimation: secondaryAnimation,
@@ -61,12 +58,20 @@ class AxiPageTransition extends StatelessWidget {
         child: child,
       );
     }
-    return SharedAxisTransition(
-      animation: animation,
-      secondaryAnimation: secondaryAnimation,
-      transitionType: _transitionType,
-      fillColor: fillColor,
-      child: child,
+    final curvedAnimation = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final begin = _axis == Axis.horizontal
+        ? context.motion.pageHorizontalSlideOffset
+        : context.motion.pageVerticalSlideOffset;
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: begin,
+        end: Offset.zero,
+      ).animate(curvedAnimation),
+      child: FadeTransition(opacity: curvedAnimation, child: child),
     );
   }
 }

@@ -174,7 +174,7 @@ class _ChatIndexedHeader extends StatelessWidget {
       child: SizedBox(
         height: context.sizing.appBarHeight,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: spacing.s),
+          padding: EdgeInsets.symmetric(horizontal: spacing.m),
           child: Row(
             children: [
               AxiIconButton.ghost(
@@ -822,7 +822,6 @@ class _ChatRouteOverlayTransition extends StatelessWidget {
         platform: platform,
         animation: primaryAnimation,
         secondaryAnimation: secondaryAnimation,
-        fillColor: Colors.transparent,
         child: child,
       );
       return IgnorePointer(
@@ -860,7 +859,7 @@ class _ChatRouteOverlayTransition extends StatelessWidget {
   }
 
   bool _usesPlatformPageTransition() {
-    if (isOverlaySwap || isCalendarEnter) {
+    if (isCalendarEnter) {
       return false;
     }
     return childRoute.isDismissibleSubroute;

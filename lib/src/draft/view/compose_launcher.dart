@@ -35,7 +35,6 @@ void openComposeDraft(
   List<String> forwardedSourceAttachmentMetadataIds = const <String>[],
   Map<String, MessageTransport> recipientTransportOverrides = const {},
   bool autosaveEnabled = false,
-  bool scaleFromBottom = false,
 }) {
   final env = EnvScope.maybeOf(context);
   final platform = env?.platform ?? defaultTargetPlatform;
@@ -97,9 +96,6 @@ void openComposeDraft(
   );
   final settingsCubit = context.read<SettingsCubit>();
   const animationDuration = baseAnimationDuration;
-  final pageTransitionDuration = axiMobilePageMotionEnabled(platform: platform)
-      ? animationDuration
-      : Duration.zero;
   final profileCubit = context.read<ProfileCubit>();
   final rosterCubit = context.read<RosterCubit>();
   final chatsCubit = context.read<ChatsCubit>();
@@ -108,19 +104,6 @@ void openComposeDraft(
   final offGridDragController = context
       .read<CalendarTaskOffGridDragController>();
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
-
-  Widget providedComposeScreen() {
-    return _ComposeRouteProviders(
-      settingsCubit: settingsCubit,
-      profileCubit: profileCubit,
-      rosterCubit: rosterCubit,
-      chatsCubit: chatsCubit,
-      draftCubit: draftCubit,
-      xmppActivityCubit: xmppActivityCubit,
-      offGridDragController: offGridDragController,
-      child: ComposeScreen(seed: seed),
-    );
-  }
 
   void trackComposeRoute(Future<void> routeFuture) {
     composeScreenRouteDepth.value = composeScreenRouteDepth.value + 1;
@@ -134,51 +117,22 @@ void openComposeDraft(
     });
   }
 
-  if (scaleFromBottom) {
-    trackComposeRoute(
-      navigatorState.push<void>(
-        PageRouteBuilder<void>(
-          opaque: composeRouteOpaque,
-          transitionDuration: pageTransitionDuration,
-          reverseTransitionDuration: pageTransitionDuration,
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              providedComposeScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
-            final slide = Tween<Offset>(
-              begin: const Offset(0, 0.04),
-              end: Offset.zero,
-            ).animate(curved);
-            final scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: slide,
-                child: ScaleTransition(
-                  alignment: Alignment.bottomCenter,
-                  scale: scale,
-                  child: child,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-    return;
-  }
-
   trackComposeRoute(
     navigatorState.push<void>(
       AxiPageRoute<void>.vertical(
         platform: platform,
         duration: animationDuration,
         opaque: composeRouteOpaque,
-        builder: (_) => providedComposeScreen(),
+        builder: (_) => _ComposeRouteProviders(
+          settingsCubit: settingsCubit,
+          profileCubit: profileCubit,
+          rosterCubit: rosterCubit,
+          chatsCubit: chatsCubit,
+          draftCubit: draftCubit,
+          xmppActivityCubit: xmppActivityCubit,
+          offGridDragController: offGridDragController,
+          child: ComposeScreen(seed: seed),
+        ),
       ),
     ),
   );

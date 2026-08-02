@@ -32,6 +32,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.statusPulsePauseDuration,
     required this.statusPulseHaloOpacity,
     required this.statusPulseMaxScale,
+    required this.pageHorizontalSlideOffset,
+    required this.pageVerticalSlideOffset,
   });
 
   final double buttonBounceScale;
@@ -61,6 +63,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Duration statusPulsePauseDuration;
   final double statusPulseHaloOpacity;
   final double statusPulseMaxScale;
+  final Offset pageHorizontalSlideOffset;
+  final Offset pageVerticalSlideOffset;
 
   @override
   AxiMotion copyWith({
@@ -91,6 +95,8 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Duration? statusPulsePauseDuration,
     double? statusPulseHaloOpacity,
     double? statusPulseMaxScale,
+    Offset? pageHorizontalSlideOffset,
+    Offset? pageVerticalSlideOffset,
   }) {
     return AxiMotion(
       buttonBounceScale: buttonBounceScale ?? this.buttonBounceScale,
@@ -143,6 +149,10 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       statusPulseHaloOpacity:
           statusPulseHaloOpacity ?? this.statusPulseHaloOpacity,
       statusPulseMaxScale: statusPulseMaxScale ?? this.statusPulseMaxScale,
+      pageHorizontalSlideOffset:
+          pageHorizontalSlideOffset ?? this.pageHorizontalSlideOffset,
+      pageVerticalSlideOffset:
+          pageVerticalSlideOffset ?? this.pageVerticalSlideOffset,
     );
   }
 
@@ -181,4 +191,6 @@ const AxiMotion axiMotion = AxiMotion(
   statusPulsePauseDuration: Duration(milliseconds: 3200),
   statusPulseHaloOpacity: 0.64,
   statusPulseMaxScale: 1.7,
+  pageHorizontalSlideOffset: Offset(1, 0),
+  pageVerticalSlideOffset: Offset(0, 1),
 );
