@@ -178,7 +178,6 @@ final class UpdateService {
   final ShorebirdPatchBackend _shorebirdBackend;
 
   PackageInfo? _packageInfo;
-
   Future<UpdateCheckResult> checkForUpdates() async {
     final targetPlatform = _targetPlatformResolver();
     final channel = await resolveUpdateChannel(

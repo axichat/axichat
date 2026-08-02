@@ -2,12 +2,14 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/view/change_password_form.dart';
 import 'package:axichat/src/authentication/view/unregister_form.dart';
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
@@ -30,6 +32,7 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -120,6 +123,9 @@ class _ProfileBody extends StatefulWidget {
 
 class _ProfileBodyState extends State<_ProfileBody> {
   String? _applicationVersion;
+  int? _githubStarCount;
+  Future<int?>? _githubStarsFuture;
+  Timer? _githubStarsRefreshTimer;
 
   var _profileRoute = _ProfileRoute.main;
   final ScrollController _profileScrollController = ScrollController();
@@ -145,6 +151,13 @@ class _ProfileBodyState extends State<_ProfileBody> {
       _profileRoute = _ProfileRoute.accountRecovery;
     }
     _getApplicationVersion();
+    if (_githubStarsEligible) {
+      _githubStarsFuture = _requestGithubStars();
+      _githubStarsRefreshTimer = Timer.periodic(
+        const Duration(hours: 1),
+        (_) => _refreshGithubStars(),
+      );
+    }
   }
 
   @override
@@ -176,8 +189,70 @@ class _ProfileBodyState extends State<_ProfileBody> {
     });
   }
 
+  bool get _githubStarsEligible {
+    return isAxiJid(widget.locate<ProfileCubit>().state.jid);
+  }
+
+  void _refreshGithubStars() {
+    if (!mounted || !_githubStarsEligible) {
+      return;
+    }
+    setState(() {
+      _githubStarsFuture = _requestGithubStars();
+    });
+  }
+
+  Future<int?> _requestGithubStars() async {
+    while (mounted && _githubStarsEligible) {
+      late final http.Response response;
+      try {
+        response = await widget
+            .locate<http.Client>()
+            .get(
+              Uri.parse('$websiteBackendBaseUrl/api/github/stars'),
+              headers: const {'Accept': 'application/json'},
+            )
+            .timeout(const Duration(seconds: 15));
+      } on TimeoutException {
+        return _githubStarCount;
+      } on http.ClientException {
+        return _githubStarCount;
+      }
+      if (response.statusCode == 503) {
+        final retryAfterSeconds = int.tryParse(
+          response.headers['retry-after'] ?? '',
+        );
+        if (retryAfterSeconds == null || retryAfterSeconds <= 0) {
+          return _githubStarCount;
+        }
+        await Future<void>.delayed(Duration(seconds: retryAfterSeconds));
+        continue;
+      }
+      if (response.statusCode != 200) {
+        return _githubStarCount;
+      }
+      late final Object? decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } on FormatException {
+        return _githubStarCount;
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return _githubStarCount;
+      }
+      final stars = decoded['stars'];
+      if (stars is! int || stars < 0) {
+        return _githubStarCount;
+      }
+      _githubStarCount = stars;
+      return stars;
+    }
+    return _githubStarCount;
+  }
+
   @override
   void dispose() {
+    _githubStarsRefreshTimer?.cancel();
     _settingsScrollController.dispose();
     _profileScrollController.dispose();
     _settingsScrollOffset.dispose();
@@ -186,113 +261,126 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ConnectivityCubit, ConnectivityState>(
-      builder: (context, connectivityState) {
-        final l10n = context.l10n;
-        final colors = context.colorScheme;
-        final spacing = context.spacing;
-        final sizing = context.sizing;
-        final demoOffline = connectivityState.demoOffline;
-        final profileSidebarColor = colors.background;
-        final showingProfileSubpage = _profileRoute != _ProfileRoute.main;
-        return PopScope(
-          canPop: !showingProfileSubpage,
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop || !showingProfileSubpage) {
-              return;
-            }
-            _setRoute(_ProfileRoute.main);
-          },
-          child: Scaffold(
-            appBar: AppBar(
-              automaticallyImplyLeading: false,
-              leadingWidth: showingProfileSubpage
-                  ? sizing.iconButtonTapTarget + spacing.m
-                  : null,
-              leading: showingProfileSubpage
-                  ? Padding(
-                      padding: EdgeInsets.only(left: spacing.m),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          width: sizing.iconButtonSize,
-                          height: sizing.iconButtonSize,
-                          child: AxiIconButton.ghost(
-                            iconData: LucideIcons.arrowLeft,
-                            tooltip: l10n.commonBack,
-                            onPressed: () => _setRoute(_ProfileRoute.main),
+    return FutureBuilder<int?>(
+      future: _githubStarsFuture,
+      initialData: _githubStarCount,
+      builder: (context, githubStarsSnapshot) {
+        return BlocBuilder<ConnectivityCubit, ConnectivityState>(
+          builder: (context, connectivityState) {
+            final l10n = context.l10n;
+            final colors = context.colorScheme;
+            final spacing = context.spacing;
+            final sizing = context.sizing;
+            final demoOffline = connectivityState.demoOffline;
+            final profileSidebarColor = colors.background;
+            final showingProfileSubpage = _profileRoute != _ProfileRoute.main;
+            return PopScope(
+              canPop: !showingProfileSubpage,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop || !showingProfileSubpage) {
+                  return;
+                }
+                _setRoute(_ProfileRoute.main);
+              },
+              child: Scaffold(
+                appBar: AppBar(
+                  automaticallyImplyLeading: false,
+                  leadingWidth: showingProfileSubpage
+                      ? sizing.iconButtonTapTarget + spacing.m
+                      : null,
+                  leading: showingProfileSubpage
+                      ? Padding(
+                          padding: EdgeInsets.only(left: spacing.m),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              width: sizing.iconButtonSize,
+                              height: sizing.iconButtonSize,
+                              child: AxiIconButton.ghost(
+                                iconData: LucideIcons.arrowLeft,
+                                tooltip: l10n.commonBack,
+                                onPressed: () => _setRoute(_ProfileRoute.main),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    )
-                  : null,
-              title: Text(l10n.profileTitle, style: context.pageTitleTextStyle),
-              centerTitle: false,
-              backgroundColor: profileSidebarColor,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              shape: Border(bottom: context.borderSide),
-              actions: [
-                if (kEnableDemoChats && demoOffline)
-                  Padding(
-                    padding: EdgeInsets.only(right: spacing.m),
-                    child: AxiIconButton.ghost(
-                      iconData: LucideIcons.refreshCcw,
-                      tooltip: l10n.commonRetry,
-                      onPressed: () async => await context
-                          .read<ConnectivityCubit>()
-                          .resetDemoInteractivePhase(),
-                    ),
+                        )
+                      : null,
+                  title: Text(
+                    l10n.profileTitle,
+                    style: context.pageTitleTextStyle,
                   ),
-              ],
-            ),
-            body: SafeArea(
-              top: false,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final profileWideLayoutMinWidth =
-                      sizing.profileWideSidebarMaxWidth +
-                      sizing.profileWideSettingsMinWidth +
-                      spacing.m +
-                      (spacing.l * 2);
-                  final isWideLayout =
-                      constraints.maxWidth >= profileWideLayoutMinWidth;
-                  final Duration animationDuration = context
-                      .watch<SettingsCubit>()
-                      .animationDuration;
-                  return AxiFadeIndexedStack(
-                    index: _profileRoute.index,
-                    duration: animationDuration,
-                    curve: _profileFadeCurve,
-                    children: [
-                      _ProfileMainView(
-                        isWideLayout: isWideLayout,
-                        connectivityState: connectivityState,
-                        demoOffline: demoOffline,
-                        applicationVersion: _applicationVersion,
-                        sidebarColor: profileSidebarColor,
-                        settingsAnchors: _settingsAnchors,
-                        settingsScrollController: _settingsScrollController,
-                        profileScrollController: _profileScrollController,
-                        settingsScrollOffset: _settingsScrollOffset,
-                        locate: widget.locate,
-                        onNavigate: _setRoute,
-                      ),
-                      _ProfileFormPage(
-                        child: AccountRecoverySettingsPage(
-                          active:
-                              _profileRoute == _ProfileRoute.accountRecovery,
+                  centerTitle: false,
+                  backgroundColor: profileSidebarColor,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  shape: Border(bottom: context.borderSide),
+                  actions: [
+                    if (kEnableDemoChats && demoOffline)
+                      Padding(
+                        padding: EdgeInsets.only(right: spacing.m),
+                        child: AxiIconButton.ghost(
+                          iconData: LucideIcons.refreshCcw,
+                          tooltip: l10n.commonRetry,
+                          onPressed: () async => await context
+                              .read<ConnectivityCubit>()
+                              .resetDemoInteractivePhase(),
                         ),
                       ),
-                      const _ProfileFormPage(child: ChangePasswordForm()),
-                      const _ProfileFormPage(child: UnregisterForm()),
-                    ],
-                  );
-                },
+                  ],
+                ),
+                body: SafeArea(
+                  top: false,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final profileWideLayoutMinWidth =
+                          sizing.profileWideSidebarMaxWidth +
+                          sizing.profileWideSettingsMinWidth +
+                          spacing.m +
+                          (spacing.l * 2);
+                      final isWideLayout =
+                          constraints.maxWidth >= profileWideLayoutMinWidth;
+                      final Duration animationDuration = context
+                          .watch<SettingsCubit>()
+                          .animationDuration;
+                      return AxiFadeIndexedStack(
+                        index: _profileRoute.index,
+                        duration: animationDuration,
+                        curve: _profileFadeCurve,
+                        children: [
+                          _ProfileMainView(
+                            isWideLayout: isWideLayout,
+                            connectivityState: connectivityState,
+                            demoOffline: demoOffline,
+                            applicationVersion: _applicationVersion,
+                            githubStarCount: _githubStarsEligible
+                                ? githubStarsSnapshot.data ?? _githubStarCount
+                                : null,
+                            sidebarColor: profileSidebarColor,
+                            settingsAnchors: _settingsAnchors,
+                            settingsScrollController: _settingsScrollController,
+                            profileScrollController: _profileScrollController,
+                            settingsScrollOffset: _settingsScrollOffset,
+                            locate: widget.locate,
+                            onNavigate: _setRoute,
+                          ),
+                          _ProfileFormPage(
+                            child: AccountRecoverySettingsPage(
+                              active:
+                                  _profileRoute ==
+                                  _ProfileRoute.accountRecovery,
+                            ),
+                          ),
+                          const _ProfileFormPage(child: ChangePasswordForm()),
+                          const _ProfileFormPage(child: UnregisterForm()),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -305,6 +393,7 @@ class _ProfileMainView extends StatelessWidget {
     required this.connectivityState,
     required this.demoOffline,
     required this.applicationVersion,
+    required this.githubStarCount,
     required this.sidebarColor,
     required this.settingsAnchors,
     required this.settingsScrollController,
@@ -318,6 +407,7 @@ class _ProfileMainView extends StatelessWidget {
   final ConnectivityState connectivityState;
   final bool demoOffline;
   final String? applicationVersion;
+  final int? githubStarCount;
   final Color sidebarColor;
   final SettingsSectionAnchors settingsAnchors;
   final ScrollController settingsScrollController;
@@ -346,6 +436,7 @@ class _ProfileMainView extends StatelessWidget {
       showTopDivider: !isWideLayout,
       isWideLayout: isWideLayout,
       applicationVersion: applicationVersion,
+      githubStarCount: githubStarCount,
       anchors: settingsAnchors,
       locate: locate,
       onNavigate: onNavigate,
@@ -743,6 +834,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.showTopDivider,
     required this.isWideLayout,
     required this.applicationVersion,
+    required this.githubStarCount,
     required this.anchors,
     required this.locate,
     required this.onNavigate,
@@ -751,6 +843,7 @@ class _SettingsPanel extends StatelessWidget {
   final bool showTopDivider;
   final bool isWideLayout;
   final String? applicationVersion;
+  final int? githubStarCount;
   final SettingsSectionAnchors anchors;
   final T Function<T>() locate;
   final ValueChanged<_ProfileRoute> onNavigate;
@@ -769,6 +862,7 @@ class _SettingsPanel extends StatelessWidget {
           onChangePassword: () => onNavigate(_ProfileRoute.changePassword),
           onDeleteAccount: () => onNavigate(_ProfileRoute.delete),
           applicationVersion: applicationVersion,
+          githubStarCount: githubStarCount,
         ),
       ],
     );

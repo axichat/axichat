@@ -132,6 +132,7 @@ class SettingsControls extends StatelessWidget {
     required this.onChangePassword,
     required this.onDeleteAccount,
     required this.applicationVersion,
+    this.githubStarCount,
   });
 
   final bool showDivider;
@@ -142,6 +143,7 @@ class SettingsControls extends StatelessWidget {
   final VoidCallback onChangePassword;
   final VoidCallback onDeleteAccount;
   final String? applicationVersion;
+  final int? githubStarCount;
 
   @override
   Widget build(BuildContext context) {
@@ -842,6 +844,10 @@ class SettingsControls extends StatelessWidget {
               label: context.l10n.settingsGithubLabel,
               link: githubUrl,
               faIconData: FontAwesomeIcons.github,
+              trailing: switch (githubStarCount) {
+                final count? => _GithubStarCount(count: count),
+                null => null,
+              },
             ),
             _SettingsLinkButton(
               label: context.l10n.settingsMastodonLabel,
@@ -2362,6 +2368,7 @@ class _SettingsActionButton extends StatelessWidget {
     this.iconData,
     this.destructive = false,
     this.loading = false,
+    this.trailing,
   });
 
   final String label;
@@ -2370,6 +2377,7 @@ class _SettingsActionButton extends StatelessWidget {
   final IconData? iconData;
   final bool destructive;
   final bool loading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -2382,12 +2390,14 @@ class _SettingsActionButton extends StatelessWidget {
     final button = destructive
         ? AxiListButton.destructiveGhost(
             leading: resolvedLeading,
+            trailing: trailing,
             onPressed: onPressed,
             loading: loading,
             child: Text(label),
           )
         : AxiListButton(
             leading: resolvedLeading,
+            trailing: trailing,
             onPressed: onPressed,
             loading: loading,
             child: Text(label),
@@ -2402,12 +2412,14 @@ class _SettingsLinkButton extends StatelessWidget {
     required this.link,
     this.iconData,
     this.faIconData,
+    this.trailing,
   });
 
   final String label;
   final String link;
   final IconData? iconData;
   final FaIconData? faIconData;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -2421,7 +2433,33 @@ class _SettingsLinkButton extends StatelessWidget {
             : FaIcon(faIconData, size: sizing.menuItemIconSize),
         iconData: iconData,
         onPressed: followLink,
+        trailing: trailing,
       ),
+    );
+  }
+}
+
+class _GithubStarCount extends StatelessWidget {
+  const _GithubStarCount({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final formattedCount = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(count);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          LucideIcons.star,
+          size: context.sizing.menuItemIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+        SizedBox(width: context.spacing.xs),
+        Text(formattedCount, style: context.textTheme.muted),
+      ],
     );
   }
 }
