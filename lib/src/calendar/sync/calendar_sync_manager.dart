@@ -54,10 +54,10 @@ enum CalendarSnapshotSyncOrigin {
   bool get emitsOperationEvents => this == background;
 
   CalendarSnapshotSyncOrigin merge(CalendarSnapshotSyncOrigin other) {
-    if (this == userInteraction || other == userInteraction) {
-      return userInteraction;
+    if (this == background || other == background) {
+      return background;
     }
-    return background;
+    return userInteraction;
   }
 }
 
