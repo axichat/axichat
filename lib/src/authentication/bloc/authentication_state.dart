@@ -35,14 +35,16 @@ abstract final class AuthenticationInProgress extends AuthenticationState {
 }
 
 enum AuthenticationLoginPhase {
+  recovering,
   preNetwork,
+  cancelling,
   finalizing,
   network;
 
   bool get canCancel => this == preNetwork;
 
   bool get isStoredCredentialStartup => switch (this) {
-    preNetwork || finalizing => true,
+    recovering || preNetwork || cancelling || finalizing => true,
     network => false,
   };
 }
@@ -186,6 +188,14 @@ final class AuthenticationFailure extends AuthenticationState {
 
   @override
   List<Object?> get props => [config, message];
+}
+
+final class AuthenticationSessionFailure extends AuthenticationFailure {
+  const AuthenticationSessionFailure(super.message, {super.config});
+
+  @override
+  AuthenticationSessionFailure copyWithConfig(EndpointConfig config) =>
+      AuthenticationSessionFailure(message, config: config);
 }
 
 final class AuthenticationSignupFailure extends AuthenticationState {

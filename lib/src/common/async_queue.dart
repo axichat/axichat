@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
 import 'dart:async';
 
-final class EmailAsyncQueue {
+final class AsyncQueue {
   Future<void> _tail = Future<void>.value();
 
   Future<void> get pending => _tail;

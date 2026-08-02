@@ -1009,7 +1009,8 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     final authCompletionDuration =
                         settingsCubit.authCompletionDuration;
                     _syncSystemShareTargets(context, state);
-                    if (state is AuthenticationNone) {
+                    if (state is AuthenticationNone ||
+                        state is AuthenticationSessionFailure) {
                       _pendingAuthNavigation?.cancel();
                       _pendingAuthNavigation = null;
                       profileCubit.clearSessionIdentity();
@@ -1082,6 +1083,11 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                           locate<XmppService>().myJid,
                         );
                         if (!context.mounted) {
+                          return;
+                        }
+                        if (locate<AuthenticationCubit>().state
+                            is! AuthenticationComplete) {
+                          await settingsCubit.activateAccountSettings(null);
                           return;
                         }
                         await _restoreForegroundRuntimeIfPreferredForContext(

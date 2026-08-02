@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'package:archive/archive_io.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -47,7 +48,6 @@ import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
-import 'package:axichat/src/email/util/async_queue.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -1238,7 +1238,7 @@ class EmailService {
   DateTime? _lastConnectivityDetailLoggedAt;
   Future<int?>? _connectivityRefreshTask;
   int _suppressedConnectivityChangedEvents = 0;
-  final EmailAsyncQueue _channelOverflowRecoveryQueue = EmailAsyncQueue();
+  final AsyncQueue _channelOverflowRecoveryQueue = AsyncQueue();
   EmailImapCapabilities _imapCapabilities = const EmailImapCapabilities(
     idleSupported: false,
     connectionLimit: _imapConnectionLimitSingle,
@@ -1267,14 +1267,14 @@ class EmailService {
 
   Timer? _imapSyncTimer;
   Object? _imapSyncLoopToken;
-  final EmailAsyncQueue _imapSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _networkSignalQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _networkTransitionQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _reconnectCatchUpQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _reconnectRestartQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _contactsSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _chatlistSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _emailBlocklistCoreStateQueue = EmailAsyncQueue();
+  final AsyncQueue _imapSyncQueue = AsyncQueue();
+  final AsyncQueue _networkSignalQueue = AsyncQueue();
+  final AsyncQueue _networkTransitionQueue = AsyncQueue();
+  final AsyncQueue _reconnectCatchUpQueue = AsyncQueue();
+  final AsyncQueue _reconnectRestartQueue = AsyncQueue();
+  final AsyncQueue _contactsSyncQueue = AsyncQueue();
+  final AsyncQueue _chatlistSyncQueue = AsyncQueue();
+  final AsyncQueue _emailBlocklistCoreStateQueue = AsyncQueue();
   final Map<String, bool> _emailBlocklistCoreRepairTargets = <String, bool>{};
   Future<void>? _chatlistRefreshTask;
   DateTime? _lastChatlistRefreshCompletedAt;
@@ -1319,11 +1319,11 @@ class EmailService {
   _emailContentRetryDeferrals =
       <EmailContentJobKey, _EmailContentRetryDeferral>{};
   Timer? _emailContentRetryTimer;
-  final EmailAsyncQueue _readStateQueue = EmailAsyncQueue();
+  final AsyncQueue _readStateQueue = AsyncQueue();
   final Map<_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>
   _noticeSyncInFlight =
       <_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>{};
-  final EmailAsyncQueue _mdnConfigQueue = EmailAsyncQueue();
+  final AsyncQueue _mdnConfigQueue = AsyncQueue();
   _EmailNetworkTransition? _pendingNetworkTransition;
   _EmailNetworkTransition? _activeNetworkTransition;
   final Set<Future<void>> _activeAppDatabaseOperations = <Future<void>>{};
