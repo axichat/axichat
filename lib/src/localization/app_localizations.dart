@@ -13695,6 +13695,28 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'5th last'**
   String get calendarRecurrenceOrdinalFifthLast;
+
+  String get serviceAdvisoryIncidentTitle;
+
+  String get serviceAdvisoryMaintenanceTitle;
+
+  String get serviceAdvisoryIncidentLabel;
+
+  String get serviceAdvisoryMaintenanceLabel;
+
+  String serviceAdvisoryKindTiming(String kind, String timing);
+
+  String serviceAdvisoryScheduledFor(String time);
+
+  String serviceAdvisoryActiveUntil(String time);
+
+  String serviceAdvisoryActiveSince(String time);
+
+  String serviceAdvisoryUpdated(String time);
+
+  String get serviceAdvisoryViewStatus;
+
+  String get serviceAdvisoryDismiss;
 }
 
 class _AppLocalizationsDelegate

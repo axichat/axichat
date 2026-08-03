@@ -7,6 +7,7 @@ const String websiteBackendBaseUrl = 'https://axi.chat';
 const String axichatHomeUrl = websiteBackendBaseUrl;
 const String feedbackEmail = 'feedback@axi.chat';
 const String registerUrl = 'https://axi.chat/register';
+const String statusUrl = 'https://status.axi.chat';
 const String termsUrl = 'https://axi.chat/axichat_terms.pdf';
 const String privacyUrl = 'https://axi.chat/axichat_privacy.pdf';
 const String licenseUrl = 'https://axi.chat/license.txt';

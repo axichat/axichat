@@ -8082,4 +8082,47 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarRecurrenceOrdinalFifthLast => '5. letzte/r';
+
+  @override
+  String get serviceAdvisoryIncidentTitle => 'axi.im-Dienststörung';
+
+  @override
+  String get serviceAdvisoryMaintenanceTitle => 'Geplante axi.im-Wartung';
+
+  @override
+  String get serviceAdvisoryIncidentLabel => 'Dienststörung';
+
+  @override
+  String get serviceAdvisoryMaintenanceLabel => 'Geplante Wartung';
+
+  @override
+  String serviceAdvisoryKindTiming(String kind, String timing) {
+    return '$kind · $timing';
+  }
+
+  @override
+  String serviceAdvisoryScheduledFor(String time) {
+    return 'Geplant für $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveUntil(String time) {
+    return 'Aktiv bis $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveSince(String time) {
+    return 'Aktiv seit $time';
+  }
+
+  @override
+  String serviceAdvisoryUpdated(String time) {
+    return 'Aktualisiert $time';
+  }
+
+  @override
+  String get serviceAdvisoryViewStatus => 'Status anzeigen';
+
+  @override
+  String get serviceAdvisoryDismiss => 'Statushinweis schließen';
 }

@@ -9,6 +9,7 @@ import 'package:axichat/src/authentication/view/endpoint_config_sheet.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -17,11 +18,13 @@ class LoginForm extends StatefulWidget {
   const LoginForm({
     super.key,
     this.onSubmitStart,
+    this.onTargetChanged,
     this.busy = false,
     this.enabled = true,
   });
 
   final VoidCallback? onSubmitStart;
+  final ValueChanged<EndpointConfig?>? onTargetChanged;
   final bool busy;
   final bool enabled;
 
@@ -44,6 +47,7 @@ class _LoginFormState extends State<LoginForm> {
   void initState() {
     super.initState();
     _jidTextController = TextEditingController();
+    _jidTextController.addListener(_notifyTargetChanged);
     _passwordTextController = TextEditingController();
     _restoreRememberMePreference();
   }
@@ -59,9 +63,22 @@ class _LoginFormState extends State<LoginForm> {
     _rememberMeFieldKey.currentState?.didChange(preference);
   }
 
+  void _notifyTargetChanged() {
+    final endpointConfig = context.read<AuthenticationCubit>().state.config;
+    final normalized = normalizeAddress(_jidTextController.text);
+    final effectiveConfig = normalized == null || !normalized.contains('@')
+        ? endpointConfig
+        : _loginTargetForInput(
+            _jidTextController.text,
+            endpointConfig,
+          )?.endpointConfig;
+    widget.onTargetChanged?.call(effectiveConfig);
+  }
+
   @override
   void dispose() {
     _passwordFocusNode.dispose();
+    _jidTextController.removeListener(_notifyTargetChanged);
     _jidTextController.dispose();
     _passwordTextController.dispose();
     super.dispose();
@@ -74,21 +91,24 @@ class _LoginFormState extends State<LoginForm> {
       return;
     }
     widget.onSubmitStart?.call();
-    final settingsCubit = context.read<SettingsCubit>();
+    final authenticationCubit = context.read<AuthenticationCubit>();
     final loginTarget = _loginTargetForInput(
       _jidTextController.value.text,
-      settingsCubit.state.endpointConfig,
+      authenticationCubit.state.config,
     );
     if (loginTarget == null) {
       return;
     }
     if (loginTarget.fullAddress) {
+      _jidTextController.removeListener(_notifyTargetChanged);
       _jidTextController.value = TextEditingValue(
         text: loginTarget.username,
         selection: TextSelection.collapsed(offset: loginTarget.username.length),
       );
+      _jidTextController.addListener(_notifyTargetChanged);
     }
-    await context.read<AuthenticationCubit>().login(
+    widget.onTargetChanged?.call(loginTarget.endpointConfig);
+    await authenticationCubit.login(
       username: loginTarget.username,
       password: _passwordTextController.value.text,
       rememberMe: rememberMe,
@@ -158,7 +178,9 @@ class _LoginFormState extends State<LoginForm> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<AuthenticationCubit, AuthenticationState>(
+    return BlocConsumer<AuthenticationCubit, AuthenticationState>(
+      listenWhen: (previous, current) => previous.config != current.config,
+      listener: (context, state) => _notifyTargetChanged(),
       builder: (context, state) {
         final loading =
             state is AuthenticationInProgress ||
@@ -197,6 +219,10 @@ class _LoginFormState extends State<LoginForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Padding(
+                      padding: horizontalPadding,
+                      child: const ServiceAdvisoryNotice.login(),
+                    ),
                     Padding(
                       padding: errorPadding,
                       child: Text(
@@ -243,9 +269,9 @@ class _LoginFormState extends State<LoginForm> {
                             if (_loginTargetForInput(
                                   text,
                                   context
-                                      .read<SettingsCubit>()
+                                      .read<AuthenticationCubit>()
                                       .state
-                                      .endpointConfig,
+                                      .config,
                                 ) ==
                                 null) {
                               return context.l10n.jidInputInvalid;

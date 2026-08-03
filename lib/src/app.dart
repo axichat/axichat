@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
@@ -37,6 +38,9 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
+import 'package:axichat/src/service_advisory/service_advisory_service.dart';
+import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
@@ -242,6 +246,19 @@ class _AxichatState extends State<Axichat> {
                           httpClient: context.read<http.Client>(),
                         ),
                       )..initialize(),
+                    ),
+                    BlocProvider(
+                      create: (context) => ServiceAdvisoryCubit(
+                        initialActivity:
+                            WidgetsBinding.instance.lifecycleState ==
+                                AppLifecycleState.resumed
+                            ? ServiceAdvisoryActivity.foreground
+                            : ServiceAdvisoryActivity.background,
+                        service: ServiceAdvisoryService(
+                          httpClient: context.read<http.Client>(),
+                          resourcePublicName: EndpointConfig.axiImDomain,
+                        ),
+                      ),
                     ),
                     BlocProvider(
                       create: (context) => NotificationRequestCubit(
@@ -541,6 +558,7 @@ class _MaterialAxichatState extends State<MaterialAxichat>
   String? _pendingNotificationChatJid;
   bool _checkedInitialNotificationLaunchDetails = false;
   late final AppLifecycleListener _lifecycleListener = AppLifecycleListener(
+    onStateChange: _handleLifecycleStateChange,
     onResume: _handleLifecycleResume,
     onShow: _handleLifecycleResume,
     onRestart: _handleLifecycleResume,
@@ -947,6 +965,23 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 ),
                 BlocListener<ConnectivityCubit, ConnectivityState>(
                   listenWhen: (previous, current) =>
+                      previous is ConnectivityConnected &&
+                      (current is ConnectivityNotConnected ||
+                          current is ConnectivityError),
+                  listener: (context, state) {
+                    final xmppService = context.read<XmppService>();
+                    if (state.demoOffline ||
+                        state.networkAvailability.isUnavailable ||
+                        !isAxiJid(xmppService.myJid) ||
+                        context.read<AuthenticationCubit>().state
+                            is! AuthenticationComplete) {
+                      return;
+                    }
+                    context.read<ServiceAdvisoryCubit>().connectionFailed();
+                  },
+                ),
+                BlocListener<ConnectivityCubit, ConnectivityState>(
+                  listenWhen: (previous, current) =>
                       previous.networkAvailability !=
                       current.networkAvailability,
                   listener: (context, state) {
@@ -988,6 +1023,20 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     final settingsCubit = locate<SettingsCubit>();
                     final previousAuthState = _lastAuthState;
                     _lastAuthState = state;
+                    final xmppService = locate<XmppService>();
+                    if (state is AuthenticationComplete) {
+                      locate<ServiceAdvisoryCubit>().setPlacement(
+                        !xmppService.demoOfflineMode &&
+                                isAxiJid(xmppService.myJid)
+                            ? ServiceAdvisoryPlacement.app
+                            : ServiceAdvisoryPlacement.hidden,
+                      );
+                    } else if (previousAuthState is AuthenticationComplete ||
+                        state is AuthenticationSessionFailure) {
+                      locate<ServiceAdvisoryCubit>().setPlacement(
+                        ServiceAdvisoryPlacement.hidden,
+                      );
+                    }
                     final currentLocation =
                         _router.routeInformationProvider.value.uri.path;
                     final matchList =
@@ -1080,7 +1129,7 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                           showCompletionNotice();
                         }
                         await settingsCubit.activateAccountSettings(
-                          locate<XmppService>().myJid,
+                          xmppService.myJid,
                         );
                         if (!context.mounted) {
                           return;
@@ -1135,6 +1184,7 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 ),
               ),
             );
+            content = ServiceAdvisoryAppFrame(child: content);
             content = UpdatePromptOverlay(
               canPresentPrompt: _canPresentUpdatePrompt(
                 authComplete: authComplete,
@@ -1166,6 +1216,14 @@ class _MaterialAxichatState extends State<MaterialAxichat>
     _syncSystemShareTargets(context, null);
     _handleNotificationIntent();
     _handleShareIntent();
+  }
+
+  void _handleLifecycleStateChange(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      context.read<ServiceAdvisoryCubit>().foregrounded();
+      return;
+    }
+    context.read<ServiceAdvisoryCubit>().backgrounded();
   }
 
   // Desktop exit requests do not wait for normal widget disposal. Use the
@@ -1428,6 +1486,17 @@ class _MaterialAxichatState extends State<MaterialAxichat>
 
   void _handleRouteChange() {
     if (!mounted) return;
+    final currentLocation = _router.routeInformationProvider.value.uri.path;
+    final matchedLocation = _router.state.matchedLocation;
+    final loginLocation = const LoginRoute().location;
+    if (currentLocation != loginLocation && matchedLocation != loginLocation) {
+      if (context.read<ServiceAdvisoryCubit>().state.placement ==
+          ServiceAdvisoryPlacement.login) {
+        context.read<ServiceAdvisoryCubit>().setPlacement(
+          ServiceAdvisoryPlacement.hidden,
+        );
+      }
+    }
     if (_notificationIntentAwaitingRoute && _isOnHomeRoute()) {
       if (_notificationIntentHandling) {
         return;

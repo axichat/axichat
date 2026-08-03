@@ -7536,6 +7536,49 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarRecurrenceOrdinalFifthLast => '倒数第 5 个';
+
+  @override
+  String get serviceAdvisoryIncidentTitle => 'axi.im 服务事件';
+
+  @override
+  String get serviceAdvisoryMaintenanceTitle => 'axi.im 计划维护';
+
+  @override
+  String get serviceAdvisoryIncidentLabel => '服务事件';
+
+  @override
+  String get serviceAdvisoryMaintenanceLabel => '计划维护';
+
+  @override
+  String serviceAdvisoryKindTiming(String kind, String timing) {
+    return '$kind · $timing';
+  }
+
+  @override
+  String serviceAdvisoryScheduledFor(String time) {
+    return '计划于 $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveUntil(String time) {
+    return '持续至 $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveSince(String time) {
+    return '开始于 $time';
+  }
+
+  @override
+  String serviceAdvisoryUpdated(String time) {
+    return '更新于 $time';
+  }
+
+  @override
+  String get serviceAdvisoryViewStatus => '查看状态';
+
+  @override
+  String get serviceAdvisoryDismiss => '关闭状态通知';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -15072,4 +15115,47 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarRecurrenceOrdinalFifthLast => '倒數第 5 個';
+
+  @override
+  String get serviceAdvisoryIncidentTitle => 'axi.im 服務事故';
+
+  @override
+  String get serviceAdvisoryMaintenanceTitle => 'axi.im 計劃維護';
+
+  @override
+  String get serviceAdvisoryIncidentLabel => '服務事故';
+
+  @override
+  String get serviceAdvisoryMaintenanceLabel => '計劃維護';
+
+  @override
+  String serviceAdvisoryKindTiming(String kind, String timing) {
+    return '$kind · $timing';
+  }
+
+  @override
+  String serviceAdvisoryScheduledFor(String time) {
+    return '計劃於 $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveUntil(String time) {
+    return '持續至 $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveSince(String time) {
+    return '開始於 $time';
+  }
+
+  @override
+  String serviceAdvisoryUpdated(String time) {
+    return '更新於 $time';
+  }
+
+  @override
+  String get serviceAdvisoryViewStatus => '查看狀態';
+
+  @override
+  String get serviceAdvisoryDismiss => '關閉狀態通知';
 }

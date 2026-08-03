@@ -8103,4 +8103,48 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get calendarRecurrenceOrdinalFifthLast => '5e depuis la fin';
+
+  @override
+  String get serviceAdvisoryIncidentTitle => 'Incident du service axi.im';
+
+  @override
+  String get serviceAdvisoryMaintenanceTitle =>
+      'Maintenance planifiée d’axi.im';
+
+  @override
+  String get serviceAdvisoryIncidentLabel => 'Incident de service';
+
+  @override
+  String get serviceAdvisoryMaintenanceLabel => 'Maintenance planifiée';
+
+  @override
+  String serviceAdvisoryKindTiming(String kind, String timing) {
+    return '$kind · $timing';
+  }
+
+  @override
+  String serviceAdvisoryScheduledFor(String time) {
+    return 'Prévue pour $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveUntil(String time) {
+    return 'Active jusqu’à $time';
+  }
+
+  @override
+  String serviceAdvisoryActiveSince(String time) {
+    return 'Active depuis $time';
+  }
+
+  @override
+  String serviceAdvisoryUpdated(String time) {
+    return 'Mis à jour $time';
+  }
+
+  @override
+  String get serviceAdvisoryViewStatus => 'Voir l’état';
+
+  @override
+  String get serviceAdvisoryDismiss => 'Masquer l’avis d’état';
 }

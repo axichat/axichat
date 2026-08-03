@@ -3700,5 +3700,21 @@
   "calendarRecurrenceOrdinalSecondLast": "2nd last",
   "calendarRecurrenceOrdinalThirdLast": "3rd last",
   "calendarRecurrenceOrdinalFourthLast": "4th last",
-  "calendarRecurrenceOrdinalFifthLast": "5th last"
+  "calendarRecurrenceOrdinalFifthLast": "5th last",
+  "serviceAdvisoryIncidentTitle": "axi.im service incident",
+  "serviceAdvisoryMaintenanceTitle": "axi.im scheduled maintenance",
+  "serviceAdvisoryIncidentLabel": "Service incident",
+  "serviceAdvisoryMaintenanceLabel": "Scheduled maintenance",
+  "serviceAdvisoryKindTiming": "{kind} · {timing}",
+  "@serviceAdvisoryKindTiming": {"placeholders": {"kind": {"type": "String"}, "timing": {"type": "String"}}},
+  "serviceAdvisoryScheduledFor": "Scheduled for {time}",
+  "@serviceAdvisoryScheduledFor": {"placeholders": {"time": {"type": "String"}}},
+  "serviceAdvisoryActiveUntil": "Active until {time}",
+  "@serviceAdvisoryActiveUntil": {"placeholders": {"time": {"type": "String"}}},
+  "serviceAdvisoryActiveSince": "Active since {time}",
+  "@serviceAdvisoryActiveSince": {"placeholders": {"time": {"type": "String"}}},
+  "serviceAdvisoryUpdated": "Updated {time}",
+  "@serviceAdvisoryUpdated": {"placeholders": {"time": {"type": "String"}}},
+  "serviceAdvisoryViewStatus": "View status",
+  "serviceAdvisoryDismiss": "Dismiss status notice"
 }

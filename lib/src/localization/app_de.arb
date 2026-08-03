@@ -3570,5 +3570,16 @@
   "calendarRecurrenceOrdinalSecondLast": "2. letzte/r",
   "calendarRecurrenceOrdinalThirdLast": "3. letzte/r",
   "calendarRecurrenceOrdinalFourthLast": "4. letzte/r",
-  "calendarRecurrenceOrdinalFifthLast": "5. letzte/r"
+  "calendarRecurrenceOrdinalFifthLast": "5. letzte/r",
+  "serviceAdvisoryIncidentTitle": "axi.im-Dienststörung",
+  "serviceAdvisoryMaintenanceTitle": "Geplante axi.im-Wartung",
+  "serviceAdvisoryIncidentLabel": "Dienststörung",
+  "serviceAdvisoryMaintenanceLabel": "Geplante Wartung",
+  "serviceAdvisoryKindTiming": "{kind} · {timing}",
+  "serviceAdvisoryScheduledFor": "Geplant für {time}",
+  "serviceAdvisoryActiveUntil": "Aktiv bis {time}",
+  "serviceAdvisoryActiveSince": "Aktiv seit {time}",
+  "serviceAdvisoryUpdated": "Aktualisiert {time}",
+  "serviceAdvisoryViewStatus": "Status anzeigen",
+  "serviceAdvisoryDismiss": "Statushinweis schließen"
 }

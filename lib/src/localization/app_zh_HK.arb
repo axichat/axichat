@@ -3570,5 +3570,16 @@
   "calendarRecurrenceOrdinalSecondLast": "倒數第 2 個",
   "calendarRecurrenceOrdinalThirdLast": "倒數第 3 個",
   "calendarRecurrenceOrdinalFourthLast": "倒數第 4 個",
-  "calendarRecurrenceOrdinalFifthLast": "倒數第 5 個"
+  "calendarRecurrenceOrdinalFifthLast": "倒數第 5 個",
+  "serviceAdvisoryIncidentTitle": "axi.im 服務事故",
+  "serviceAdvisoryMaintenanceTitle": "axi.im 計劃維護",
+  "serviceAdvisoryIncidentLabel": "服務事故",
+  "serviceAdvisoryMaintenanceLabel": "計劃維護",
+  "serviceAdvisoryKindTiming": "{kind} · {timing}",
+  "serviceAdvisoryScheduledFor": "計劃於 {time}",
+  "serviceAdvisoryActiveUntil": "持續至 {time}",
+  "serviceAdvisoryActiveSince": "開始於 {time}",
+  "serviceAdvisoryUpdated": "更新於 {time}",
+  "serviceAdvisoryViewStatus": "查看狀態",
+  "serviceAdvisoryDismiss": "關閉狀態通知"
 }

@@ -13,11 +13,13 @@ import 'package:axichat/src/authentication/view/signup_form.dart';
 import 'package:axichat/src/avatar/bloc/signup_avatar_cubit.dart';
 import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
 import 'package:axichat/src/avatar/app_icon_provider.dart';
+import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,12 +47,15 @@ class _LoginScreenState extends State<LoginScreen>
   bool _cancelLoginInProgress = false;
   bool _showLoginCancel = false;
   bool _checkingStoredLogin = false;
+  late EndpointConfig? _loginTargetConfig;
   Timer? _loginCancelRevealTimer;
 
   @override
   void initState() {
     super.initState();
     _authProgressController = AuthProgressController(vsync: this);
+    _loginTargetConfig = context.read<AuthenticationCubit>().state.config;
+    _syncServiceAdvisoryPlacement();
     context.read<AuthenticationCubit>().beginPendingLogoutRecovery();
     unawaited(_maybeAutoLogin());
   }
@@ -130,14 +135,31 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   void _handleSubmissionRequested(_AuthFlow flow) {
-    if (_selectedFlow == flow) {
-      _completionHandled = false;
-      return;
-    }
+    _selectFlow(flow);
+    _completionHandled = false;
+  }
+
+  void _selectFlow(_AuthFlow flow) {
+    if (_selectedFlow == flow) return;
     setState(() {
       _selectedFlow = flow;
     });
-    _completionHandled = false;
+    _syncServiceAdvisoryPlacement();
+  }
+
+  void _handleLoginTargetChanged(EndpointConfig? config) {
+    if (_loginTargetConfig == config) return;
+    _loginTargetConfig = config;
+    _syncServiceAdvisoryPlacement();
+  }
+
+  void _syncServiceAdvisoryPlacement() {
+    context.read<ServiceAdvisoryCubit>().setPlacement(
+      _selectedFlow == _AuthFlow.login &&
+              (_loginTargetConfig?.isAxiImDomain ?? false)
+          ? ServiceAdvisoryPlacement.login
+          : ServiceAdvisoryPlacement.hidden,
+    );
   }
 
   Future<void> _showRecoveryDialog() async {
@@ -210,11 +232,7 @@ class _LoginScreenState extends State<LoginScreen>
     }
     if (state is AuthenticationSignUpInProgress) {
       _completionHandled = false;
-      if (_selectedFlow != _AuthFlow.signup) {
-        setState(() {
-          _selectedFlow = _AuthFlow.signup;
-        });
-      }
+      _selectFlow(_AuthFlow.signup);
       _startAuthProgress(
         label: context.l10n.authCreatingAccount,
         rampDuration: _progressRampDuration(state),
@@ -224,21 +242,13 @@ class _LoginScreenState extends State<LoginScreen>
     if (state is AuthenticationLogInInProgress) {
       _completionHandled = false;
       if (state.fromSignup) {
-        if (_selectedFlow != _AuthFlow.signup) {
-          setState(() {
-            _selectedFlow = _AuthFlow.signup;
-          });
-        }
+        _selectFlow(_AuthFlow.signup);
         _startAuthProgress(
           label: context.l10n.authSecuringLogin,
           rampDuration: _progressRampDuration(state),
         );
       } else {
-        if (_selectedFlow != _AuthFlow.login) {
-          setState(() {
-            _selectedFlow = _AuthFlow.login;
-          });
-        }
+        _selectFlow(_AuthFlow.login);
         _startAuthProgress(
           label: context.l10n.authLoggingIn,
           rampDuration: _progressRampDuration(state),
@@ -442,6 +452,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                                     showProgressBar,
                                                                 enabled:
                                                                     !_checkingStoredLogin,
+                                                                onTargetChanged:
+                                                                    _handleLoginTargetChanged,
                                                                 onSubmitStart: () =>
                                                                     _handleSubmissionRequested(
                                                                       _AuthFlow
@@ -641,10 +653,9 @@ class _LoginScreenState extends State<LoginScreen>
                                                                                 _AuthFlow.login
                                                                             ? _AuthFlow.signup
                                                                             : _AuthFlow.login;
-                                                                        setState(() {
-                                                                          _selectedFlow =
-                                                                              nextLogin;
-                                                                        });
+                                                                        _selectFlow(
+                                                                          nextLogin,
+                                                                        );
                                                                       },
                                                                 child: Text(
                                                                   _selectedFlow ==
