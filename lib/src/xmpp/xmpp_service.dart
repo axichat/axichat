@@ -1563,7 +1563,6 @@ class XmppService extends XmppBase
       _stateStore.isCompleted && _database.isCompleted;
 
   bool get hasInMemoryReconnectContext =>
-      _sessionReconnectEnabled &&
       !_reconnectBlocked &&
       _synchronousConnection.isCompleted &&
       hasConnectionSettings &&
@@ -2314,12 +2313,8 @@ class XmppService extends XmppBase
       );
       await _attachMessageNotificationSubscription();
       scheduleForegroundNotificationSnapshotPublish();
-      _sessionReconnectEnabled = true;
     }
     _setConnectionState(ConnectionState.notConnected);
-    if (_sessionReconnectEnabled) {
-      _ensureNetworkAvailabilityListener();
-    }
     await _seedDemoChatsIfNeeded();
   }
 
@@ -3520,7 +3515,6 @@ class XmppService extends XmppBase
     _networkAvailabilitySubscription = networkAvailabilityService.stream.listen(
       handleAvailability,
     );
-    handleAvailability(networkAvailabilityService.current);
     fireAndForget(
       networkAvailabilityService.start,
       operationName: 'XmppService.startNetworkAvailabilityListener',
@@ -3805,16 +3799,26 @@ class XmppService extends XmppBase
       _xmppLogger.info('Reconnect request ignored: connect already in flight.');
       return true;
     }
-    if (!_sessionReconnectEnabled) {
-      _xmppLogger.info(
-        'Reconnect request ignored: session reconnect disabled.',
-      );
-      return false;
-    }
     if (_reconnectBlocked) {
       _xmppLogger.info('Reconnect request ignored: reconnect blocked.');
       return false;
     }
+    if (!_sessionReconnectEnabled) {
+      if (trigger != ReconnectTrigger.resume || !databasesInitialized) {
+        _xmppLogger.info(
+          'Reconnect request ignored: session reconnect disabled.',
+        );
+        return false;
+      }
+      if (!await _enableReconnectIfNeeded()) {
+        _xmppLogger.info(
+          'Reconnect request failed while enabling restored session.',
+        );
+        return false;
+      }
+      _sessionReconnectEnabled = true;
+    }
+    _ensureNetworkAvailabilityListener();
     if (connected) {
       _xmppLogger.info('Reconnect request ignored: already connected.');
       return true;

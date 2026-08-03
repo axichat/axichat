@@ -280,13 +280,14 @@ class _AxichatState extends State<Axichat> {
                             .state
                             .endpointConfig,
                         beforeStickyReconnect: () async {
+                          final settingsCubit = context.read<SettingsCubit>();
                           await context
                               .read<ForegroundRuntimeController>()
                               .restoreIfPreferred(
-                                desired: context
-                                    .read<SettingsCubit>()
-                                    .state
-                                    .backgroundMessagingEnabled,
+                                desired: await settingsCubit
+                                    .backgroundMessagingEnabledForAccount(
+                                      context.read<XmppService>().myJid,
+                                    ),
                               );
                         },
                         beforeXmppConnect: (accountJid) async {
@@ -1058,17 +1059,23 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     final authCompletionDuration =
                         settingsCubit.authCompletionDuration;
                     _syncSystemShareTargets(context, state);
-                    if (state is AuthenticationNone ||
+                    if (state is AuthenticationSessionEnding) {
+                      _pendingAuthNavigation?.cancel();
+                      _pendingAuthNavigation = null;
+                      if (!onLoginRoute && authRequired) {
+                        _router.go(const LoginRoute().location);
+                      }
+                    } else if (state is AuthenticationNone ||
                         state is AuthenticationSessionFailure) {
                       _pendingAuthNavigation?.cancel();
                       _pendingAuthNavigation = null;
+                      if (!onLoginRoute && authRequired) {
+                        _router.go(const LoginRoute().location);
+                      }
                       profileCubit.clearSessionIdentity();
                       await settingsCubit.activateAccountSettings(null);
                       if (!context.mounted) {
                         return;
-                      }
-                      if (!onLoginRoute && authRequired) {
-                        _router.go(const LoginRoute().location);
                       }
                     } else {
                       if (state is AuthenticationComplete &&

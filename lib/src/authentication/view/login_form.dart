@@ -84,17 +84,16 @@ class _LoginFormState extends State<LoginForm> {
     super.dispose();
   }
 
-  void _onPressed() async {
+  void _onPressed() {
     FocusManager.instance.primaryFocus?.unfocus();
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
       return;
     }
     widget.onSubmitStart?.call();
-    final authenticationCubit = context.read<AuthenticationCubit>();
     final loginTarget = _loginTargetForInput(
       _jidTextController.value.text,
-      authenticationCubit.state.config,
+      context.read<AuthenticationCubit>().state.config,
     );
     if (loginTarget == null) {
       return;
@@ -108,7 +107,7 @@ class _LoginFormState extends State<LoginForm> {
       _jidTextController.addListener(_notifyTargetChanged);
     }
     widget.onTargetChanged?.call(loginTarget.endpointConfig);
-    await authenticationCubit.login(
+    context.read<AuthenticationCubit>().login(
       username: loginTarget.username,
       password: _passwordTextController.value.text,
       rememberMe: rememberMe,

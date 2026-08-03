@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-final class AsyncQueue {
+final class EmailAsyncQueue {
   Future<void> _tail = Future<void>.value();
 
   Future<void> get pending => _tail;

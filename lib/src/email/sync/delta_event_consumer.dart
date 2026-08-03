@@ -8,7 +8,6 @@ import 'dart:ui';
 
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
-import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
@@ -18,6 +17,7 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
+import 'package:axichat/src/email/util/async_queue.dart';
 import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart'
     as email_headers;
@@ -859,8 +859,8 @@ class DeltaEventConsumer {
   Future<Set<int>>? _archivedChatlistInFlight;
   DateTime? _archivedChatlistFetchedAt;
   final Set<int> _archivedChatIds = <int>{};
-  final AsyncQueue _eventQueue = AsyncQueue();
-  final AsyncQueue _originIdHydrationQueue = AsyncQueue();
+  final EmailAsyncQueue _eventQueue = EmailAsyncQueue();
+  final EmailAsyncQueue _originIdHydrationQueue = EmailAsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
   final Set<int> _originIdHydrationExhausted = <int>{};
   final Map<int, bool> _deltaSystemChatCoreCache = <int, bool>{};

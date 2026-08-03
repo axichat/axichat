@@ -48,7 +48,7 @@ Future<void> main(List<String> args) async {
     capability: capability,
     policy: policy,
   );
-  final Future<bool> storedCredentialsFuture = resolveHasStoredLoginCredentials(
+  final Future<AuthBootstrap> authBootstrapFuture = resolveAuthBootstrap(
     credentialStore,
   );
 
@@ -88,10 +88,7 @@ Future<void> main(List<String> args) async {
 
   await notificationInitFuture;
 
-  final bool hasStoredLoginCredentials = await storedCredentialsFuture;
-  final AuthBootstrap authBootstrap = AuthBootstrap(
-    hasStoredLoginCredentials: hasStoredLoginCredentials,
-  );
+  final AuthBootstrap authBootstrap = await authBootstrapFuture;
   final Widget app = _PhoneOrientationPolicy(
     child: capability.usesPlatformForegroundService
         ? WithForegroundTask(

@@ -216,7 +216,7 @@ class _SignupFormState extends State<SignupForm>
     );
   }
 
-  void _onPressed(BuildContext context) async {
+  void _onPressed(BuildContext context) {
     if (context.read<SignupAvatarCubit>().state.processing) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (!_signupEndpointConfigured) {
@@ -242,17 +242,13 @@ class _SignupFormState extends State<SignupForm>
       return;
     }
     context.read<SignupAvatarCubit>().pauseCarousel();
-    final avatarPayload = await context
+    final avatarPayload = context
         .read<SignupAvatarCubit>()
-        .buildSelectedAvatarPayload();
-    if (!context.mounted) return;
-    await context.read<SettingsCubit>().updateEndpointConfig(
-      signupEndpointConfig,
-    );
-    if (!context.mounted) return;
+        .selectedAvatarPayload();
+    context.read<SettingsCubit>().updateEndpointConfig(signupEndpointConfig);
     widget.onSubmitStart?.call();
     final effectiveRememberMe = _passwordWasSkipped ? true : rememberMe;
-    await context.read<AuthenticationCubit>().signup(
+    context.read<AuthenticationCubit>().signup(
       endpointConfigOverride: signupEndpointConfig,
       username: _jidTextController.value.text,
       password: _passwordTextController.value.text,
@@ -566,10 +562,6 @@ class _SignupFormState extends State<SignupForm>
       _passwordRiskResetTick++;
     });
     _rememberMeFieldKey.currentState?.didChange(true);
-    await context.read<AuthenticationCubit>().persistRememberMeChoice(true);
-    if (!context.mounted) {
-      return;
-    }
     _goToNextSignupStep();
   }
 

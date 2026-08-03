@@ -3,47 +3,51 @@
 
 import 'package:axichat/src/storage/credential_store.dart';
 
-class AuthBootstrap {
-  const AuthBootstrap({required this.hasStoredLoginCredentials});
+enum AuthBootstrapAction { recoverPendingLogout, attemptStoredLogin }
 
-  final bool hasStoredLoginCredentials;
+final class AuthBootstrap {
+  AuthBootstrap({required AuthBootstrapAction? pendingAction})
+    : _pendingAction = pendingAction;
+
+  AuthBootstrapAction? _pendingAction;
+
+  AuthBootstrapAction? takePendingAction() {
+    final action = _pendingAction;
+    _pendingAction = null;
+    return action;
+  }
 }
 
-const _rememberMeChoiceKeyName = 'remember_me_choice';
-const _jidKeyName = 'jid';
-const _passwordKeyName = 'password';
-const _passwordPreHashedKeyName = 'password_prehashed_v1';
-const _pendingLogoutKeyName = 'logout_in_progress_v1';
-const bool _defaultRememberMeChoice = true;
-
-Future<bool> resolveHasStoredLoginCredentials(
+Future<AuthBootstrap> resolveAuthBootstrap(
   CredentialStore credentialStore,
 ) async {
   final RegisteredCredentialKey rememberMeChoiceKey =
-      CredentialStore.registerKey(_rememberMeChoiceKeyName);
+      CredentialStore.registerKey('remember_me_choice');
   final Future<String?> rememberMeFuture = credentialStore.read(
     key: rememberMeChoiceKey,
   );
-  final String? rememberMeRaw = await rememberMeFuture;
-  final bool rememberMe =
-      _parseBoolOrNull(rememberMeRaw) ?? _defaultRememberMeChoice;
-  if (!rememberMe) return false;
-
   final RegisteredCredentialKey pendingLogoutKey = CredentialStore.registerKey(
-    _pendingLogoutKeyName,
+    'logout_in_progress_v1',
   );
-  if (await credentialStore.read(key: pendingLogoutKey) != null) {
-    return false;
+  final Future<String?> pendingLogoutFuture = credentialStore.read(
+    key: pendingLogoutKey,
+  );
+  final String? rememberMeRaw = await rememberMeFuture;
+  final bool hasPendingLogout = await pendingLogoutFuture != null;
+  if (hasPendingLogout) {
+    return AuthBootstrap(
+      pendingAction: AuthBootstrapAction.recoverPendingLogout,
+    );
   }
+  final bool rememberMe = _parseBoolOrNull(rememberMeRaw) ?? true;
+  if (!rememberMe) return AuthBootstrap(pendingAction: null);
 
-  final RegisteredCredentialKey jidKey = CredentialStore.registerKey(
-    _jidKeyName,
-  );
+  final RegisteredCredentialKey jidKey = CredentialStore.registerKey('jid');
   final RegisteredCredentialKey passwordKey = CredentialStore.registerKey(
-    _passwordKeyName,
+    'password',
   );
   final RegisteredCredentialKey passwordPreHashedKey =
-      CredentialStore.registerKey(_passwordPreHashedKeyName);
+      CredentialStore.registerKey('password_prehashed_v1');
 
   final Future<String?> storedJidFuture = credentialStore.read(key: jidKey);
   final Future<String?> storedPasswordFuture = credentialStore.read(
@@ -61,9 +65,14 @@ Future<bool> resolveHasStoredLoginCredentials(
     storedPasswordPreHashedRaw,
   );
 
-  return storedJid != null &&
-      storedPassword != null &&
-      storedPasswordPreHashed != null;
+  return AuthBootstrap(
+    pendingAction:
+        storedJid != null &&
+            storedPassword != null &&
+            storedPasswordPreHashed != null
+        ? AuthBootstrapAction.attemptStoredLogin
+        : null,
+  );
 }
 
 bool? _parseBoolOrNull(String? raw) {

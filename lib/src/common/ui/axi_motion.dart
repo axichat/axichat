@@ -24,7 +24,6 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.statusBannerSlideOffset,
     required this.statusBannerSuccessDuration,
     required this.longSnackBarDuration,
-    required this.authLoginCancelRevealDelay,
     required this.endpointBorderShineDuration,
     required this.endpointBorderShinePauseDuration,
     required this.compactPaneSwipeScrimOpacityFactor,
@@ -55,7 +54,6 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Offset statusBannerSlideOffset;
   final Duration statusBannerSuccessDuration;
   final Duration longSnackBarDuration;
-  final Duration authLoginCancelRevealDelay;
   final Duration endpointBorderShineDuration;
   final Duration endpointBorderShinePauseDuration;
   final double compactPaneSwipeScrimOpacityFactor;
@@ -87,7 +85,6 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Offset? statusBannerSlideOffset,
     Duration? statusBannerSuccessDuration,
     Duration? longSnackBarDuration,
-    Duration? authLoginCancelRevealDelay,
     Duration? endpointBorderShineDuration,
     Duration? endpointBorderShinePauseDuration,
     double? compactPaneSwipeScrimOpacityFactor,
@@ -133,8 +130,6 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       statusBannerSuccessDuration:
           statusBannerSuccessDuration ?? this.statusBannerSuccessDuration,
       longSnackBarDuration: longSnackBarDuration ?? this.longSnackBarDuration,
-      authLoginCancelRevealDelay:
-          authLoginCancelRevealDelay ?? this.authLoginCancelRevealDelay,
       endpointBorderShineDuration:
           endpointBorderShineDuration ?? this.endpointBorderShineDuration,
       endpointBorderShinePauseDuration:
@@ -183,7 +178,6 @@ const AxiMotion axiMotion = AxiMotion(
   statusBannerSlideOffset: Offset(0.0, -(1 / 12)),
   statusBannerSuccessDuration: Duration(milliseconds: 900),
   longSnackBarDuration: Duration(seconds: 8),
-  authLoginCancelRevealDelay: Duration(seconds: 2),
   endpointBorderShineDuration: Duration(milliseconds: 1800),
   endpointBorderShinePauseDuration: Duration(seconds: 5),
   compactPaneSwipeScrimOpacityFactor: 0.15,

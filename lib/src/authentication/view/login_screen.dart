@@ -44,11 +44,7 @@ class _LoginScreenState extends State<LoginScreen>
   bool _didSeedAuthState = false;
   bool _didPrecacheAxichatAppIcon = false;
   bool _completionHandled = false;
-  bool _cancelLoginInProgress = false;
-  bool _showLoginCancel = false;
-  bool _checkingStoredLogin = false;
   late EndpointConfig? _loginTargetConfig;
-  Timer? _loginCancelRevealTimer;
 
   @override
   void initState() {
@@ -56,8 +52,20 @@ class _LoginScreenState extends State<LoginScreen>
     _authProgressController = AuthProgressController(vsync: this);
     _loginTargetConfig = context.read<AuthenticationCubit>().state.config;
     _syncServiceAdvisoryPlacement();
-    context.read<AuthenticationCubit>().beginPendingLogoutRecovery();
-    unawaited(_maybeAutoLogin());
+    final authBootstrapAction = context
+        .read<AuthBootstrap>()
+        .takePendingAction();
+    if (context.read<AuthenticationCubit>().state is! AuthenticationNone) {
+      return;
+    }
+    switch (authBootstrapAction) {
+      case AuthBootstrapAction.recoverPendingLogout:
+        context.read<AuthenticationCubit>().beginPendingLogoutRecovery();
+      case AuthBootstrapAction.attemptStoredLogin:
+        context.read<AuthenticationCubit>().login();
+      case null:
+        break;
+    }
   }
 
   @override
@@ -74,47 +82,9 @@ class _LoginScreenState extends State<LoginScreen>
     _handleAuthState(context.read<AuthenticationCubit>().state);
   }
 
-  Future<void> _maybeAutoLogin() async {
-    if (context.read<AuthenticationCubit>().state is! AuthenticationNone) {
-      return;
-    }
-    if (context.read<AuthBootstrap>().hasStoredLoginCredentials) {
-      await context.read<AuthenticationCubit>().login();
-      return;
-    }
-
-    _checkingStoredLogin = true;
-    try {
-      await context.read<AuthenticationCubit>().recoverPendingLogoutBarrier();
-      if (!mounted ||
-          context.read<AuthenticationCubit>().state is! AuthenticationNone) {
-        return;
-      }
-      if (!await context
-          .read<AuthenticationCubit>()
-          .hasStoredLoginCredentials()) {
-        return;
-      }
-      if (!mounted ||
-          context.read<AuthenticationCubit>().state is! AuthenticationNone) {
-        return;
-      }
-      await context.read<AuthenticationCubit>().login();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _checkingStoredLogin = false;
-        });
-      }
-    }
-  }
-
   Duration _progressRampDuration(AuthenticationState state) {
-    if (context.read<SettingsCubit>().animationDuration == Duration.zero) {
-      return Duration.zero;
-    }
     if (state is AuthenticationLogInInProgress &&
-        state.phase.isStoredCredentialStartup) {
+        state.usingStoredCredentials) {
       return context.read<SettingsCubit>().authCompletionDuration;
     }
     return authProgressRampDuration;
@@ -166,66 +136,7 @@ class _LoginScreenState extends State<LoginScreen>
     await showAccountRecoveryDialog(context);
   }
 
-  Future<void> _handleCancelLoginPressed() async {
-    setState(() {
-      _cancelLoginInProgress = true;
-    });
-    try {
-      await context.read<AuthenticationCubit>().cancelLogin();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _cancelLoginInProgress = false;
-        });
-      }
-    }
-  }
-
-  void _syncLoginCancelReveal(AuthenticationState state) {
-    if (state is AuthenticationLogInInProgress && state.phase.canCancel) {
-      _scheduleLoginCancelReveal();
-      return;
-    }
-    _loginCancelRevealTimer?.cancel();
-    _loginCancelRevealTimer = null;
-    if (_showLoginCancel &&
-        (state is AuthenticationLogInInProgress ||
-            state is AuthenticationComplete)) {
-      return;
-    }
-    if (!_showLoginCancel) {
-      return;
-    }
-    setState(() {
-      _showLoginCancel = false;
-    });
-  }
-
-  void _scheduleLoginCancelReveal() {
-    if (_showLoginCancel || _loginCancelRevealTimer != null) {
-      return;
-    }
-    _loginCancelRevealTimer = Timer(
-      context.motion.authLoginCancelRevealDelay,
-      () {
-        _loginCancelRevealTimer = null;
-        if (!mounted) {
-          return;
-        }
-        final stateSnapshot = context.read<AuthenticationCubit>().state;
-        if (stateSnapshot is! AuthenticationLogInInProgress ||
-            !stateSnapshot.phase.canCancel) {
-          return;
-        }
-        setState(() {
-          _showLoginCancel = true;
-        });
-      },
-    );
-  }
-
   Future<void> _handleAuthState(AuthenticationState state) async {
-    _syncLoginCancelReveal(state);
     if (state is AuthenticationSignUpInProgress && !state.fromSubmission) {
       _completionHandled = false;
       return;
@@ -254,6 +165,14 @@ class _LoginScreenState extends State<LoginScreen>
           rampDuration: _progressRampDuration(state),
         );
       }
+      return;
+    }
+    if (state is AuthenticationSessionEnding) {
+      _completionHandled = false;
+      _startAuthProgress(
+        label: context.l10n.authLogoutInProgressDescription,
+        rampDuration: authProgressRampDuration,
+      );
       return;
     }
     if (state is AuthenticationFailure ||
@@ -287,7 +206,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
-    _loginCancelRevealTimer?.cancel();
     _authProgressController.dispose();
     super.dispose();
   }
@@ -311,7 +229,7 @@ class _LoginScreenState extends State<LoginScreen>
         valueListenable: _authProgressController.listenable,
         builder: (context, progress, _) {
           final showProgressBar = progress.isVisible;
-          final formsDisabled = showProgressBar || _checkingStoredLogin;
+          final formsDisabled = showProgressBar;
           final showGuestCalendarShortcut =
               !allowSplitView && !keyboardVisible && !showProgressBar;
           return Scaffold(
@@ -450,8 +368,6 @@ class _LoginScreenState extends State<LoginScreen>
                                                                     _loginFormKey,
                                                                 busy:
                                                                     showProgressBar,
-                                                                enabled:
-                                                                    !_checkingStoredLogin,
                                                                 onTargetChanged:
                                                                     _handleLoginTargetChanged,
                                                                 onSubmitStart: () =>
@@ -482,8 +398,6 @@ class _LoginScreenState extends State<LoginScreen>
                                                                         .signup,
                                                                 busy:
                                                                     showProgressBar,
-                                                                enabled:
-                                                                    !_checkingStoredLogin,
                                                                 onSubmitStart: () =>
                                                                     _handleSubmissionRequested(
                                                                       _AuthFlow
@@ -582,49 +496,6 @@ class _LoginScreenState extends State<LoginScreen>
                                                                         SettingsCubit
                                                                       >()
                                                                       .animationDuration,
-                                                                ),
-                                                                BlocSelector<
-                                                                  AuthenticationCubit,
-                                                                  AuthenticationState,
-                                                                  bool
-                                                                >(
-                                                                  selector: (state) =>
-                                                                      state
-                                                                          is AuthenticationLogInInProgress &&
-                                                                      state
-                                                                          .phase
-                                                                          .canCancel,
-                                                                  builder:
-                                                                      (
-                                                                        context,
-                                                                        loginCanBeCancelled,
-                                                                      ) {
-                                                                        if (!_showLoginCancel) {
-                                                                          return const SizedBox.shrink();
-                                                                        }
-                                                                        return Column(
-                                                                          mainAxisSize:
-                                                                              MainAxisSize.min,
-                                                                          children: [
-                                                                            SizedBox(
-                                                                              height: spacing.m,
-                                                                            ),
-                                                                            AxiButton.outline(
-                                                                              key: const ValueKey(
-                                                                                'login-cancel-button',
-                                                                              ),
-                                                                              onPressed:
-                                                                                  _cancelLoginInProgress ||
-                                                                                      !loginCanBeCancelled
-                                                                                  ? null
-                                                                                  : _handleCancelLoginPressed,
-                                                                              child: Text(
-                                                                                l10n.commonCancel,
-                                                                              ),
-                                                                            ),
-                                                                          ],
-                                                                        );
-                                                                      },
                                                                 ),
                                                               ],
                                                             ),

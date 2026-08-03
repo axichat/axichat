@@ -34,41 +34,34 @@ abstract final class AuthenticationInProgress extends AuthenticationState {
   AuthenticationInProgress copyWithConfig(EndpointConfig config);
 }
 
-enum AuthenticationLoginPhase {
-  recovering,
-  preNetwork,
-  cancelling,
-  finalizing,
-  network;
+final class AuthenticationSessionEnding extends AuthenticationInProgress {
+  const AuthenticationSessionEnding({super.config});
 
-  bool get canCancel => this == preNetwork;
-
-  bool get isStoredCredentialStartup => switch (this) {
-    recovering || preNetwork || cancelling || finalizing => true,
-    network => false,
-  };
+  @override
+  AuthenticationSessionEnding copyWithConfig(EndpointConfig config) =>
+      AuthenticationSessionEnding(config: config);
 }
 
 final class AuthenticationLogInInProgress extends AuthenticationInProgress {
   const AuthenticationLogInInProgress({
     this.fromSignup = false,
-    this.phase = AuthenticationLoginPhase.network,
+    this.usingStoredCredentials = false,
     super.config,
   });
 
   final bool fromSignup;
-  final AuthenticationLoginPhase phase;
+  final bool usingStoredCredentials;
 
   @override
   AuthenticationLogInInProgress copyWithConfig(EndpointConfig config) =>
       AuthenticationLogInInProgress(
         fromSignup: fromSignup,
-        phase: phase,
+        usingStoredCredentials: usingStoredCredentials,
         config: config,
       );
 
   @override
-  List<Object?> get props => [config, fromSignup, phase];
+  List<Object?> get props => [config, fromSignup, usingStoredCredentials];
 }
 
 final class AuthenticationSignUpInProgress extends AuthenticationInProgress {

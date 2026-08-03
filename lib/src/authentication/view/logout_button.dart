@@ -23,10 +23,9 @@ class LogoutButton extends StatelessWidget {
       onPressed: () {
         showFadeScaleDialog<void>(
           context: context,
-          builder: (dialogContext) => _LogoutDialog(
-            onLogout: () => locate<AuthenticationCubit>().logout(
-              severity: LogoutSeverity.normal,
-            ),
+          builder: (dialogContext) => BlocProvider.value(
+            value: locate<AuthenticationCubit>(),
+            child: const _LogoutDialog(),
           ),
         );
       },
@@ -34,51 +33,31 @@ class LogoutButton extends StatelessWidget {
   }
 }
 
-class _LogoutDialog extends StatefulWidget {
-  const _LogoutDialog({required this.onLogout});
-
-  final Future<void> Function() onLogout;
-
-  @override
-  State<_LogoutDialog> createState() => _LogoutDialogState();
-}
-
-class _LogoutDialogState extends State<_LogoutDialog> {
-  var _loading = false;
-
-  Future<void> _handleLogout() async {
-    if (_loading) {
-      return;
-    }
-    setState(() {
-      _loading = true;
-    });
-    try {
-      await widget.onLogout();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
-    }
-  }
+class _LogoutDialog extends StatelessWidget {
+  const _LogoutDialog();
 
   @override
   Widget build(BuildContext context) {
-    return AxiInputDialog(
-      title: Text(LogoutButton.title(context.l10n)),
-      content: Text(
-        _loading
-            ? context.l10n.authLogoutInProgressDescription
-            : context.l10n.authLogoutNormalDescription,
-        style: context.textTheme.small,
-      ),
-      callbackText: context.l10n.authLogoutTitle,
-      callback: _handleLogout,
-      loading: _loading,
-      canPop: !_loading,
-      showCloseButton: !_loading,
+    return BlocBuilder<AuthenticationCubit, AuthenticationState>(
+      builder: (context, state) {
+        final loading = state is AuthenticationSessionEnding;
+        return AxiInputDialog(
+          title: Text(LogoutButton.title(context.l10n)),
+          content: Text(
+            loading
+                ? context.l10n.authLogoutInProgressDescription
+                : context.l10n.authLogoutNormalDescription,
+            style: context.textTheme.small,
+          ),
+          callbackText: context.l10n.authLogoutTitle,
+          callback: () => context.read<AuthenticationCubit>().logout(
+            severity: LogoutSeverity.normal,
+          ),
+          loading: loading,
+          canPop: !loading,
+          showCloseButton: !loading,
+        );
+      },
     );
   }
 }
