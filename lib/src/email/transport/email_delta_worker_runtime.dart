@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -333,6 +334,7 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       'downloadState': value.downloadState,
       'error': value.error,
       'showPadlock': value.showPadlock,
+      'senderAddress': value.senderAddress,
     };
   }
   if (value is DeltaMessageStatus) {
@@ -352,6 +354,17 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       _emailDeltaRpcTypeKey: 'DeltaMessageRfc822Body',
       'plainText': value.plainText,
       'htmlBody': value.htmlBody,
+    };
+  }
+  if (value is DeltaMessageCalendarPart) {
+    return {
+      _emailDeltaRpcTypeKey: 'DeltaMessageCalendarPart',
+      'body': value.body,
+      'partIndex': value.partIndex,
+      'mimeMethod': value.mimeMethod,
+      'charset': value.charset,
+      'fileName': value.fileName,
+      'source': value.source.name,
     };
   }
   if (value is DeltaQuotedMessage) {
@@ -501,6 +514,7 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
       downloadState: _nullableIntValue(map['downloadState']),
       error: _nullableStringValue(map['error']),
       showPadlock: map['showPadlock'] == true,
+      senderAddress: _nullableStringValue(map['senderAddress']),
     ),
     'DeltaMessageStatus' => DeltaMessageStatus(
       id: _intValue(map['id']),
@@ -514,6 +528,17 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
     'DeltaMessageRfc822Body' => DeltaMessageRfc822Body(
       plainText: _nullableStringValue(map['plainText']),
       htmlBody: _nullableStringValue(map['htmlBody']),
+    ),
+    'DeltaMessageCalendarPart' => DeltaMessageCalendarPart(
+      body: _nullableStringValue(map['body']) ?? '',
+      partIndex: _intValue(map['partIndex']),
+      source: DeltaCalendarPartSource.values.byName(
+        _nullableStringValue(map['source']) ??
+            DeltaCalendarPartSource.rawMime.name,
+      ),
+      mimeMethod: _nullableStringValue(map['mimeMethod']),
+      charset: _nullableStringValue(map['charset']),
+      fileName: _nullableStringValue(map['fileName']),
     ),
     'DeltaQuotedMessage' => DeltaQuotedMessage(
       id: _nullableIntValue(map['id']),
@@ -1644,6 +1669,33 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
+  Future<int> sendCalendarAttachment({
+    required int chatId,
+    required EmailAttachment attachment,
+    required CalendarMethod method,
+    String? subject,
+    String? captionOverride,
+    String? htmlCaption,
+    String? quotingStanzaId,
+    int? quotedMessageId,
+    int? accountId,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+  }) => _invoke<int>('sendCalendarAttachment', {
+    'chatId': chatId,
+    'attachment': attachment,
+    'method': method.icsValue,
+    'subject': subject,
+    'captionOverride': captionOverride,
+    'htmlCaption': htmlCaption,
+    'quotingStanzaId': quotingStanzaId,
+    'quotedMessageId': quotedMessageId,
+    'accountId': accountId,
+    'forcePlaintext': forcePlaintext,
+    'skipAutocrypt': skipAutocrypt,
+  });
+
+  @override
   Future<int> ensureChatForAddress({
     required String address,
     String? displayName,
@@ -1929,6 +1981,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     int messageId, {
     int? accountId,
   }) => _invoke<DeltaMessageRfc822Body?>('getMessageRfc822Body', {
+    'messageId': messageId,
+    'accountId': accountId,
+  });
+
+  @override
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
+    int messageId, {
+    int? accountId,
+  }) => _invoke<List<DeltaMessageCalendarPart>>('getMessageCalendarParts', {
     'messageId': messageId,
     'accountId': accountId,
   });
@@ -2369,6 +2430,26 @@ final class _EmailDeltaWorkerServer {
           forcePlaintext: payload['forcePlaintext'] as bool,
           skipAutocrypt: payload['skipAutocrypt'] as bool,
         );
+      case 'sendCalendarAttachment':
+        final method = CalendarMethod.fromIcsValue(
+          payload['method'] as String?,
+        );
+        if (method == null) {
+          throw const FormatException('Missing calendar METHOD');
+        }
+        return _transport.sendCalendarAttachment(
+          chatId: payload['chatId'] as int,
+          attachment: payload['attachment'] as EmailAttachment,
+          method: method,
+          subject: payload['subject'] as String?,
+          captionOverride: payload['captionOverride'] as String?,
+          htmlCaption: payload['htmlCaption'] as String?,
+          quotingStanzaId: payload['quotingStanzaId'] as String?,
+          quotedMessageId: payload['quotedMessageId'] as int?,
+          accountId: payload['accountId'] as int?,
+          forcePlaintext: payload['forcePlaintext'] as bool,
+          skipAutocrypt: payload['skipAutocrypt'] as bool,
+        );
       case 'ensureChatForAddress':
         return _transport.ensureChatForAddress(
           address: payload['address'] as String,
@@ -2542,6 +2623,11 @@ final class _EmailDeltaWorkerServer {
         );
       case 'getMessageRfc822Body':
         return _transport.getMessageRfc822Body(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int?,
+        );
+      case 'getMessageCalendarParts':
+        return _transport.getMessageCalendarParts(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );

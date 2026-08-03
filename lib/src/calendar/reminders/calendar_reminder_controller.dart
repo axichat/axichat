@@ -558,6 +558,9 @@ class CalendarReminderController {
     DateTime now,
     AppLocalizations l10n,
   ) {
+    if (task.icsMeta?.status?.isCancelled == true) {
+      return const <_ScheduledReminder>[];
+    }
     final ReminderPreferences prefs =
         taskReminderPreferencesForSelectionAnchors(
           task.effectiveReminders,
@@ -636,6 +639,9 @@ class CalendarReminderController {
     DateTime now,
     AppLocalizations l10n,
   ) {
+    if (event.icsMeta?.status?.isCancelled == true) {
+      return const <_ScheduledReminder>[];
+    }
     final ReminderPreferences prefs = event.effectiveReminders;
     if (!prefs.isEnabled || prefs.startOffsets.isEmpty) {
       return const <_ScheduledReminder>[];

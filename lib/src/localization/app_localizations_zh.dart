@@ -7218,6 +7218,126 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => '请求状态';
 
   @override
+  String get meetingInvitationsTitle => '会议邀请';
+
+  @override
+  String get meetingInvitationsTooltip => '打开会议邀请';
+
+  @override
+  String get meetingInvitationsEmpty => '没有会议邀请';
+
+  @override
+  String meetingOrganizerLabel(String address) {
+    return '组织者：$address';
+  }
+
+  @override
+  String meetingLocationLabel(String location) {
+    return '地点：$location';
+  }
+
+  @override
+  String get meetingAcceptAction => '接受';
+
+  @override
+  String get meetingTentativeAction => '暂定';
+
+  @override
+  String get meetingDeclineAction => '拒绝';
+
+  @override
+  String get meetingStatusDraft => '草稿';
+
+  @override
+  String get meetingStatusNeedsAction => '需要回复';
+
+  @override
+  String get meetingStatusAccepted => '已接受';
+
+  @override
+  String get meetingStatusTentative => '暂定';
+
+  @override
+  String get meetingStatusDeclined => '已拒绝';
+
+  @override
+  String get meetingStatusCancelled => '已取消';
+
+  @override
+  String get meetingStatusInvalid => '无效邀请';
+
+  @override
+  String meetingResponseSubject(String title) {
+    return '回复：$title';
+  }
+
+  @override
+  String meetingResponseAcceptedBody(String title) {
+    return '已接受：$title';
+  }
+
+  @override
+  String meetingResponseTentativeBody(String title) {
+    return '暂定接受：$title';
+  }
+
+  @override
+  String meetingResponseDeclinedBody(String title) {
+    return '已拒绝：$title';
+  }
+
+  @override
+  String get meetingSendFailed => '无法发送会议消息。您的日历未更改。';
+
+  @override
+  String get meetingInvitationUnsupported => '无法安全处理此邀请。';
+
+  @override
+  String get meetingSendInvitationAction => '发送邀请';
+
+  @override
+  String meetingRequestSubject(String title) {
+    return '邀请：$title';
+  }
+
+  @override
+  String meetingAttendeesLabel(String addresses) {
+    return '参与者：$addresses';
+  }
+
+  @override
+  String get meetingSendUpdateAction => '发送更新';
+
+  @override
+  String get meetingCancelAction => '取消会议';
+
+  @override
+  String meetingUpdateSubject(String title) {
+    return '已更新：$title';
+  }
+
+  @override
+  String meetingUpdateBody(String title) {
+    return '会议已更新：$title';
+  }
+
+  @override
+  String meetingCancelSubject(String title) {
+    return '已取消：$title';
+  }
+
+  @override
+  String meetingCancelBody(String title) {
+    return '会议已取消：$title';
+  }
+
+  @override
+  String get meetingScheduleRequired => '请先安排该项目，再发送会议邀请。';
+
+  @override
+  String get meetingUnsupportedDraftContent => '发送此邀请前，请移除其他附件、引用和转发内容。';
+
+  @override
   String get calendarMethodPublish => '发布';
 
   @override
@@ -14701,6 +14821,126 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarInvitationRequestStatusLabel => '請求狀態';
+
+  @override
+  String get meetingInvitationsTitle => '會議邀請';
+
+  @override
+  String get meetingInvitationsTooltip => '開啟會議邀請';
+
+  @override
+  String get meetingInvitationsEmpty => '沒有會議邀請';
+
+  @override
+  String meetingOrganizerLabel(String address) {
+    return '主辦者：$address';
+  }
+
+  @override
+  String meetingLocationLabel(String location) {
+    return '地點：$location';
+  }
+
+  @override
+  String get meetingAcceptAction => '接受';
+
+  @override
+  String get meetingTentativeAction => '暫定';
+
+  @override
+  String get meetingDeclineAction => '拒絕';
+
+  @override
+  String get meetingStatusDraft => '草稿';
+
+  @override
+  String get meetingStatusNeedsAction => '需要回覆';
+
+  @override
+  String get meetingStatusAccepted => '已接受';
+
+  @override
+  String get meetingStatusTentative => '暫定';
+
+  @override
+  String get meetingStatusDeclined => '已拒絕';
+
+  @override
+  String get meetingStatusCancelled => '已取消';
+
+  @override
+  String get meetingStatusInvalid => '無效邀請';
+
+  @override
+  String meetingResponseSubject(String title) {
+    return '回覆：$title';
+  }
+
+  @override
+  String meetingResponseAcceptedBody(String title) {
+    return '已接受：$title';
+  }
+
+  @override
+  String meetingResponseTentativeBody(String title) {
+    return '暫定接受：$title';
+  }
+
+  @override
+  String meetingResponseDeclinedBody(String title) {
+    return '已拒絕：$title';
+  }
+
+  @override
+  String get meetingSendFailed => '無法傳送會議訊息。您的日曆沒有變更。';
+
+  @override
+  String get meetingInvitationUnsupported => '無法安全處理此邀請。';
+
+  @override
+  String get meetingSendInvitationAction => '傳送邀請';
+
+  @override
+  String meetingRequestSubject(String title) {
+    return '邀請：$title';
+  }
+
+  @override
+  String meetingAttendeesLabel(String addresses) {
+    return '參加者：$addresses';
+  }
+
+  @override
+  String get meetingSendUpdateAction => '傳送更新';
+
+  @override
+  String get meetingCancelAction => '取消會議';
+
+  @override
+  String meetingUpdateSubject(String title) {
+    return '已更新：$title';
+  }
+
+  @override
+  String meetingUpdateBody(String title) {
+    return '會議已更新：$title';
+  }
+
+  @override
+  String meetingCancelSubject(String title) {
+    return '已取消：$title';
+  }
+
+  @override
+  String meetingCancelBody(String title) {
+    return '會議已取消：$title';
+  }
+
+  @override
+  String get meetingScheduleRequired => '請先安排該項目，再傳送會議邀請。';
+
+  @override
+  String get meetingUnsupportedDraftContent => '傳送此邀請前，請移除其他附件、引用和轉傳內容。';
 
   @override
   String get calendarMethodPublish => '發佈';

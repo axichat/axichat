@@ -9,6 +9,7 @@ import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_address.dart';
@@ -309,6 +310,19 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
+  Future<int> sendCalendarAttachment({
+    required int chatId,
+    required EmailAttachment attachment,
+    required CalendarMethod method,
+    String? subject,
+    String? captionOverride,
+    String? htmlCaption,
+    String? quotingStanzaId,
+    int? quotedMessageId,
+    int? accountId,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+  });
   Future<bool> blockContact(String address, {int? accountId});
   Future<bool> unblockContact(String address, {int? accountId});
   Future<bool> markNoticedChat(int chatId, {int? accountId});
@@ -380,6 +394,10 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<String?> getMessageDebugInfo(int messageId, {int? accountId});
   Future<String?> getMessageFullHtml(int messageId, {int? accountId});
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(
+    int messageId, {
+    int? accountId,
+  });
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
     int messageId, {
     int? accountId,
   });
@@ -2418,6 +2436,65 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
+  }) => _sendAttachment(
+    chatId: chatId,
+    attachment: attachment,
+    subject: subject,
+    shareId: shareId,
+    captionOverride: captionOverride,
+    htmlCaption: htmlCaption,
+    quotingStanzaId: quotingStanzaId,
+    accountId: accountId,
+    forcePlaintext: forcePlaintext,
+    skipAutocrypt: skipAutocrypt,
+  );
+
+  @override
+  Future<int> sendCalendarAttachment({
+    required int chatId,
+    required EmailAttachment attachment,
+    required CalendarMethod method,
+    String? subject,
+    String? captionOverride,
+    String? htmlCaption,
+    String? quotingStanzaId,
+    int? quotedMessageId,
+    int? accountId,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+  }) {
+    if (!method.isRequest && !method.isReply && !method.isCancel) {
+      throw ArgumentError.value(method, 'method', 'Unsupported iTIP method');
+    }
+    return _sendAttachment(
+      chatId: chatId,
+      attachment: attachment,
+      subject: subject,
+      captionOverride: captionOverride,
+      htmlCaption: htmlCaption,
+      quotingStanzaId: quotingStanzaId,
+      quotedMessageId: quotedMessageId,
+      accountId: accountId,
+      forcePlaintext: forcePlaintext,
+      skipAutocrypt: skipAutocrypt,
+      trustedMimeType:
+          'text/calendar; method=${method.icsValue}; charset=UTF-8; component=VEVENT',
+    );
+  }
+
+  Future<int> _sendAttachment({
+    required int chatId,
+    required EmailAttachment attachment,
+    String? subject,
+    String? shareId,
+    String? captionOverride,
+    String? htmlCaption,
+    String? quotingStanzaId,
+    int? quotedMessageId,
+    int? accountId,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+    String? trustedMimeType,
   }) async {
     final session = await _ensureSession(accountId: accountId);
     if (session == null) {
@@ -2431,7 +2508,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       attachment.fileName,
       fallbackPath: attachment.path,
     );
-    final sanitizedMimeType = sanitizeEmailMimeType(attachment.mimeType);
+    final String? sanitizedMimeType =
+        trustedMimeType ?? sanitizeEmailMimeType(attachment.mimeType);
     if (!_persistEvents) {
       return context.sendFileMessage(
         chatId: chatId,
@@ -2442,6 +2520,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         text: attachment.caption,
         subject: coreSubject,
         html: htmlCaption,
+        quotedMessageId: quotedMessageId,
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       );
@@ -2465,6 +2544,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         text: attachment.caption,
         subject: coreSubject,
         html: htmlCaption,
+        quotedMessageId: quotedMessageId,
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
@@ -3515,6 +3595,23 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session?.context;
     if (context == null) return null;
     return context.getMessageRfc822Body(messageId);
+  }
+
+  @override
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
+    int messageId, {
+    int? accountId,
+  }) async {
+    if (messageId <= _deltaMessageIdUnset) {
+      return const <DeltaMessageCalendarPart>[];
+    }
+    await _ensureContextReady();
+    final session = await _ensureSession(accountId: accountId);
+    final context = session?.context;
+    if (context == null) {
+      return const <DeltaMessageCalendarPart>[];
+    }
+    return context.getMessageCalendarParts(messageId);
   }
 
   /// Gets contact IDs from core.

@@ -152,6 +152,7 @@ enum CalendarIcsStatus {
   bool get isInProcess => this == CalendarIcsStatus.inProcess;
   bool get isDraft => this == CalendarIcsStatus.draft;
   bool get isFinalState => this == CalendarIcsStatus.finalState;
+  bool get isEventStatus => isTentative || isConfirmed || isCancelled;
 
   String get icsValue => switch (this) {
     CalendarIcsStatus.tentative => _calendarIcsStatusTentativeIcs,

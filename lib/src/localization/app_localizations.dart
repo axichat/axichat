@@ -13037,6 +13037,70 @@ abstract class AppLocalizations {
   /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
+  String get meetingInvitationsTitle;
+
+  String get meetingInvitationsTooltip;
+
+  String get meetingInvitationsEmpty;
+
+  String meetingOrganizerLabel(String address);
+
+  String meetingLocationLabel(String location);
+
+  String get meetingAcceptAction;
+
+  String get meetingTentativeAction;
+
+  String get meetingDeclineAction;
+
+  String get meetingStatusDraft;
+
+  String get meetingStatusNeedsAction;
+
+  String get meetingStatusAccepted;
+
+  String get meetingStatusTentative;
+
+  String get meetingStatusDeclined;
+
+  String get meetingStatusCancelled;
+
+  String get meetingStatusInvalid;
+
+  String meetingResponseSubject(String title);
+
+  String meetingResponseAcceptedBody(String title);
+
+  String meetingResponseTentativeBody(String title);
+
+  String meetingResponseDeclinedBody(String title);
+
+  String get meetingSendFailed;
+
+  String get meetingInvitationUnsupported;
+
+  String get meetingSendInvitationAction;
+
+  String meetingRequestSubject(String title);
+
+  String meetingAttendeesLabel(String addresses);
+
+  String get meetingSendUpdateAction;
+
+  String get meetingCancelAction;
+
+  String meetingUpdateSubject(String title);
+
+  String meetingUpdateBody(String title);
+
+  String meetingCancelSubject(String title);
+
+  String meetingCancelBody(String title);
+
+  String get meetingScheduleRequired;
+
+  String get meetingUnsupportedDraftContent;
+
   /// No description provided for @calendarMethodPublish.
   ///
   /// In en, this message translates to:

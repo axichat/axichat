@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -327,6 +328,7 @@ abstract interface class DeltaEventCore {
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId);
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(int messageId);
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId);
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
     required String address,
@@ -444,6 +446,11 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
       _context.getMessageRfc822Body(messageId);
+
+  @override
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
+    int messageId,
+  ) => _context.getMessageCalendarParts(messageId);
 
   @override
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
@@ -808,6 +815,11 @@ typedef DeltaProjectionDeferralPredicate =
     bool Function(DeltaEventType eventType);
 typedef DeltaProjectionDeferredCallback =
     void Function(DeltaEventType eventType);
+typedef DeltaCalendarSchedulingMessageCallback =
+    Future<void> Function(
+      Message message,
+      List<DeltaMessageCalendarPart> calendarParts,
+    );
 
 class DeltaEventConsumer {
   static const Duration _deltaProfileTraceSlowThreshold = Duration(
@@ -828,6 +840,7 @@ class DeltaEventConsumer {
     emailEncryptionBetaEnabledForAddress,
     DeltaProjectionDeferralPredicate? shouldDeferProjectionForEvent,
     DeltaProjectionDeferredCallback? onProjectionDeferred,
+    DeltaCalendarSchedulingMessageCallback? onCalendarSchedulingMessage,
     Logger? logger,
     Future<T> Function<T>(Future<T> Function() operation)?
     databaseOperationTracker,
@@ -840,6 +853,7 @@ class DeltaEventConsumer {
            emailEncryptionBetaEnabledForAddress,
        _shouldDeferProjectionForEvent = shouldDeferProjectionForEvent,
        _onProjectionDeferred = onProjectionDeferred,
+       _onCalendarSchedulingMessage = onCalendarSchedulingMessage,
        _databaseOperationTracker = databaseOperationTracker,
        _log = logger ?? Logger('DeltaEventConsumer');
 
@@ -854,6 +868,7 @@ class DeltaEventConsumer {
   _emailEncryptionBetaEnabledForAddress;
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
+  final DeltaCalendarSchedulingMessageCallback? _onCalendarSchedulingMessage;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
   Future<Set<int>>? _archivedChatlistInFlight;
@@ -2284,7 +2299,7 @@ class DeltaEventConsumer {
             chatJid: resolvedChat.jid,
             senderJid: msg.isOutgoing
                 ? _resolveOutgoingSenderJid(resolvedChat)
-                : resolvedChat.jid,
+                : msg.senderAddress ?? resolvedChat.jid,
             selfJid: _xmppSelfJid,
             emailSelfJid: _selfJid,
           ),
@@ -2339,6 +2354,9 @@ class DeltaEventConsumer {
             (elapsedMs) => timing.existingAutocryptMs += elapsedMs,
           );
         }
+        if (!statusOnly) {
+          await _processCalendarSchedulingMessage(existing, msg);
+        }
         result = repairedUnread ? 'existingRepairedUnread' : 'existingUpdated';
         unreadStateResolved = true;
         return outcome(
@@ -2357,7 +2375,7 @@ class DeltaEventConsumer {
       final isOutgoing = msg.isOutgoing;
       final senderJid = isOutgoing
           ? _resolveOutgoingSenderJid(resolvedChat)
-          : resolvedChat.jid;
+          : msg.senderAddress ?? resolvedChat.jid;
       final emailAddress = resolvedChat.emailAddress?.toLowerCase();
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
@@ -2461,6 +2479,7 @@ class DeltaEventConsumer {
         () => _storeMessage(db: db, message: message),
         (elapsedMs) => timing.storeMs += elapsedMs,
       );
+      await _processCalendarSchedulingMessage(message, msg);
       unreadStateResolved = true;
       await _timedDeltaTraceStep(
         () => _ensureEmailEncryptionStatusMarkerForMessage(
@@ -4559,6 +4578,42 @@ class DeltaEventConsumer {
     return db.saveMessageWithResult(message, selfJid: _selfJid);
   }
 
+  Future<void> _processCalendarSchedulingMessage(
+    Message message,
+    DeltaMessage delta,
+  ) async {
+    final handler = _onCalendarSchedulingMessage;
+    final deltaMsgId = message.deltaMsgId;
+    if (handler == null || deltaMsgId == null || deltaMsgId <= 0) {
+      return;
+    }
+    final calendarParts = <DeltaMessageCalendarPart>[
+      ...await _core.getMessageCalendarParts(deltaMsgId),
+    ];
+    final attachmentPart = await declaredCalendarAttachmentPart(
+      delta,
+      partIndex: calendarParts.length,
+    );
+    if (attachmentPart != null &&
+        !calendarParts.any(
+          (part) =>
+              part.body == attachmentPart.body &&
+              part.mimeMethod == attachmentPart.mimeMethod,
+        )) {
+      calendarParts.add(attachmentPart);
+    }
+    if (calendarParts.isEmpty) {
+      return;
+    }
+    final senderAddress = delta.senderAddress?.trim();
+    await handler(
+      senderAddress == null || senderAddress.isEmpty
+          ? message
+          : message.copyWith(senderJid: senderAddress),
+      calendarParts,
+    );
+  }
+
   Future<void> _ensureEmailEncryptionStatusMarkerForMessage({
     required XmppDatabase db,
     required Message message,
@@ -4817,6 +4872,60 @@ class DeltaEventConsumer {
     final normalized = _normalizedAddress(remote?.contactAddress, chatId);
     return normalized == fallbackEmailAddressForChat(chatId);
   }
+}
+
+Future<DeltaMessageCalendarPart?> declaredCalendarAttachmentPart(
+  DeltaMessage delta, {
+  required int partIndex,
+}) async {
+  final rawMimeType = delta.fileMime?.trim();
+  final path = delta.filePath?.trim();
+  if (rawMimeType == null ||
+      rawMimeType.isEmpty ||
+      path == null ||
+      path.isEmpty ||
+      delta.needsDownload) {
+    return null;
+  }
+  final ContentType contentType;
+  try {
+    contentType = ContentType.parse(rawMimeType);
+  } on FormatException {
+    return null;
+  }
+  if (contentType.mimeType.toLowerCase() != 'text/calendar') {
+    return null;
+  }
+  final file = File(path);
+  final int fileLength;
+  try {
+    fileLength = await file.length();
+  } on FileSystemException {
+    return null;
+  }
+  if (fileLength <= 0 || fileLength > maxMessageTextBytes) {
+    return null;
+  }
+  final List<int> bytes;
+  try {
+    bytes = await file.readAsBytes();
+  } on FileSystemException {
+    return null;
+  }
+  final String body;
+  try {
+    body = utf8.decode(bytes);
+  } on FormatException {
+    return null;
+  }
+  return DeltaMessageCalendarPart(
+    body: body,
+    partIndex: partIndex,
+    source: DeltaCalendarPartSource.attachment,
+    mimeMethod: contentType.parameters['method'],
+    charset: contentType.charset,
+    fileName: delta.fileName,
+  );
 }
 
 String _normalizedAddress(String? address, int chatId) {

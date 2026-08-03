@@ -152,6 +152,7 @@ enum CalendarParticipantStatus {
   bool get isDelegated => this == CalendarParticipantStatus.delegated;
   bool get isCompleted => this == CalendarParticipantStatus.completed;
   bool get isInProcess => this == CalendarParticipantStatus.inProcess;
+  bool get isEventStatus => !isCompleted && !isInProcess;
 
   String get icsValue => switch (this) {
     CalendarParticipantStatus.needsAction => _participantStatusNeedsActionIcs,

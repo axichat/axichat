@@ -7750,6 +7750,131 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => 'Statut de la demande';
 
   @override
+  String get meetingInvitationsTitle => 'Invitations à des réunions';
+
+  @override
+  String get meetingInvitationsTooltip =>
+      'Ouvrir les invitations à des réunions';
+
+  @override
+  String get meetingInvitationsEmpty => 'Aucune invitation à une réunion';
+
+  @override
+  String meetingOrganizerLabel(String address) {
+    return 'Organisateur : $address';
+  }
+
+  @override
+  String meetingLocationLabel(String location) {
+    return 'Lieu : $location';
+  }
+
+  @override
+  String get meetingAcceptAction => 'Accepter';
+
+  @override
+  String get meetingTentativeAction => 'Provisoire';
+
+  @override
+  String get meetingDeclineAction => 'Refuser';
+
+  @override
+  String get meetingStatusDraft => 'Brouillon';
+
+  @override
+  String get meetingStatusNeedsAction => 'Réponse requise';
+
+  @override
+  String get meetingStatusAccepted => 'Acceptée';
+
+  @override
+  String get meetingStatusTentative => 'Provisoire';
+
+  @override
+  String get meetingStatusDeclined => 'Refusée';
+
+  @override
+  String get meetingStatusCancelled => 'Annulée';
+
+  @override
+  String get meetingStatusInvalid => 'Invitation non valide';
+
+  @override
+  String meetingResponseSubject(String title) {
+    return 'Re : $title';
+  }
+
+  @override
+  String meetingResponseAcceptedBody(String title) {
+    return 'Acceptée : $title';
+  }
+
+  @override
+  String meetingResponseTentativeBody(String title) {
+    return 'Acceptée provisoirement : $title';
+  }
+
+  @override
+  String meetingResponseDeclinedBody(String title) {
+    return 'Refusée : $title';
+  }
+
+  @override
+  String get meetingSendFailed =>
+      'Le message de réunion n’a pas pu être envoyé. Votre calendrier n’a pas été modifié.';
+
+  @override
+  String get meetingInvitationUnsupported =>
+      'Cette invitation ne peut pas être traitée en toute sécurité.';
+
+  @override
+  String get meetingSendInvitationAction => 'Envoyer l’invitation';
+
+  @override
+  String meetingRequestSubject(String title) {
+    return 'Invitation : $title';
+  }
+
+  @override
+  String meetingAttendeesLabel(String addresses) {
+    return 'Participants : $addresses';
+  }
+
+  @override
+  String get meetingSendUpdateAction => 'Envoyer la mise à jour';
+
+  @override
+  String get meetingCancelAction => 'Annuler la réunion';
+
+  @override
+  String meetingUpdateSubject(String title) {
+    return 'Mise à jour : $title';
+  }
+
+  @override
+  String meetingUpdateBody(String title) {
+    return 'Réunion mise à jour : $title';
+  }
+
+  @override
+  String meetingCancelSubject(String title) {
+    return 'Annulée : $title';
+  }
+
+  @override
+  String meetingCancelBody(String title) {
+    return 'Réunion annulée : $title';
+  }
+
+  @override
+  String get meetingScheduleRequired =>
+      'Planifiez l’élément avant d’envoyer une invitation à une réunion.';
+
+  @override
+  String get meetingUnsupportedDraftContent =>
+      'Supprimez les autres pièces jointes, citations et contenus transférés avant d’envoyer cette invitation.';
+
+  @override
   String get calendarMethodPublish => 'Publier';
 
   @override

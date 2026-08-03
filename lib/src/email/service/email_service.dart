@@ -8,6 +8,8 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:archive/archive_io.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -625,6 +627,12 @@ final class EmailConnectionConfigBuilder {
       _builder(address, config);
 }
 
+typedef EmailCalendarSchedulingMessageHandler =
+    Future<void> Function(
+      Message message,
+      List<CalendarSchedulingMimePart> calendarParts,
+    );
+
 final class _EmailAccountBinding {
   const _EmailAccountBinding({
     required this.address,
@@ -752,6 +760,11 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
       _transport.getMessageRfc822Body(messageId, accountId: _accountId);
+
+  @override
+  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
+    int messageId,
+  ) => _transport.getMessageCalendarParts(messageId, accountId: _accountId);
 
   @override
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
@@ -1185,6 +1198,8 @@ class EmailService {
   final String? Function()? _xmppSelfJidProvider;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
+  ({Object registration, EmailCalendarSchedulingMessageHandler handler})?
+  _calendarSchedulingMessageHandler;
   StreamSubscription<Object?>? _mailPushHintSubscription;
   AppLocalizations? _localizations;
   final _EmailCredentialRuntimeSession _credentialSession =
@@ -1198,6 +1213,32 @@ class EmailService {
   void updateLocalizations(AppLocalizations localizations) {
     _localizations = localizations;
   }
+
+  Object registerCalendarSchedulingMessageHandler(
+    EmailCalendarSchedulingMessageHandler handler,
+  ) {
+    final registration = Object();
+    _calendarSchedulingMessageHandler = (
+      registration: registration,
+      handler: handler,
+    );
+    return registration;
+  }
+
+  void unregisterCalendarSchedulingMessageHandler(Object registration) {
+    if (identical(
+      _calendarSchedulingMessageHandler?.registration,
+      registration,
+    )) {
+      _calendarSchedulingMessageHandler = null;
+    }
+  }
+
+  String? addressForDeltaAccount(int deltaAccountId) =>
+      _transport.selfJidForAccount(deltaAccountId);
+
+  int? get activeDeltaAccountId =>
+      activeAccount == null ? null : _transport.activeAccountId;
 
   late final EmailBlockingService blocking;
   late final EmailSpamService spam;
@@ -3710,6 +3751,7 @@ class EmailService {
   }
 
   Future<void> close() async {
+    _calendarSchedulingMessageHandler = null;
     await _mailPushHintSubscription?.cancel();
     _mailPushHintSubscription = null;
     await shutdown();
@@ -4555,6 +4597,8 @@ class EmailService {
     String? shareId,
     String? subject,
     String? quotedStanzaId,
+    CalendarMethod? calendarMethod,
+    int? quotedDeltaMsgId,
   }) async {
     if (kEnableDemoChats) {
       return _fanOutSendDemo(
@@ -4573,6 +4617,33 @@ class EmailService {
     }
     if (targets.length > composeRecipientLimit) {
       throw const FanOutTooManyRecipientsException(composeRecipientLimit);
+    }
+    if (calendarMethod != null) {
+      if (!calendarMethod.isRequest &&
+          !calendarMethod.isReply &&
+          !calendarMethod.isCancel) {
+        throw ArgumentError.value(
+          calendarMethod,
+          'calendarMethod',
+          'Unsupported iTIP method',
+        );
+      }
+      if (attachment == null) {
+        throw ArgumentError.notNull('attachment');
+      }
+      final List<String> normalizedSenderAddresses = targets
+          .map((target) => normalizedAddressKey(target.fromAddress ?? ''))
+          .whereType<String>()
+          .where((address) => address.isNotEmpty)
+          .toList(growable: false);
+      if (normalizedSenderAddresses.length != targets.length ||
+          normalizedSenderAddresses.toSet().length != 1) {
+        throw ArgumentError.value(
+          targets,
+          'targets',
+          'Calendar recipients must use one visible sender account',
+        );
+      }
     }
     final normalizedSubject = _normalizeSubject(subject);
     final hasSubject = normalizedSubject != null;
@@ -4630,8 +4701,12 @@ class EmailService {
       tokenAsSignature: tokenAsSignature,
     );
     final captionPayload = _outgoingTextPayload(
-      body: attachment?.caption,
-      htmlBody: htmlCaption,
+      body: calendarMethod == null
+          ? attachment?.caption
+          : effectiveBodyPayload.displayText,
+      htmlBody: calendarMethod == null
+          ? htmlCaption
+          : effectiveBodyPayload.htmlBody,
       subject: effectiveSubject,
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
@@ -4685,18 +4760,32 @@ class EmailService {
           );
           msgId = await _guardDeltaOperation(
             operation: 'fan-out attachment',
-            body: () => _transport.sendAttachment(
-              chatId: chatId,
-              attachment: updatedAttachment,
-              subject: effectiveSubject,
-              shareId: effectiveShareId,
-              captionOverride: captionPayload.displayText,
-              htmlCaption: captionPayload.htmlBody,
-              quotingStanzaId: quotedStanzaId,
-              accountId: binding.deltaAccountId,
-              forcePlaintext: mode.forcePlaintext,
-              skipAutocrypt: mode.skipAutocrypt,
-            ),
+            body: () => calendarMethod == null
+                ? _transport.sendAttachment(
+                    chatId: chatId,
+                    attachment: updatedAttachment,
+                    subject: effectiveSubject,
+                    shareId: effectiveShareId,
+                    captionOverride: captionPayload.displayText,
+                    htmlCaption: captionPayload.htmlBody,
+                    quotingStanzaId: quotedStanzaId,
+                    accountId: binding.deltaAccountId,
+                    forcePlaintext: mode.forcePlaintext,
+                    skipAutocrypt: mode.skipAutocrypt,
+                  )
+                : _transport.sendCalendarAttachment(
+                    chatId: chatId,
+                    attachment: updatedAttachment,
+                    method: calendarMethod,
+                    subject: effectiveSubject,
+                    captionOverride: captionPayload.displayText,
+                    htmlCaption: captionPayload.htmlBody,
+                    quotingStanzaId: quotedStanzaId,
+                    quotedMessageId: quotedDeltaMsgId,
+                    accountId: binding.deltaAccountId,
+                    forcePlaintext: mode.forcePlaintext,
+                    skipAutocrypt: mode.skipAutocrypt,
+                  ),
           );
         } else {
           msgId = await _guardDeltaOperation(
@@ -4813,6 +4902,28 @@ class EmailService {
     );
   }
 
+  Future<FanOutSendReport> sendCalendarSchedulingMessage({
+    required List<EmailRecipientIntent> targets,
+    required EmailAttachment attachment,
+    required CalendarMethod method,
+    required String subject,
+    required String body,
+    String? htmlBody,
+    String? quotedStanzaId,
+    int? quotedDeltaMsgId,
+  }) => fanOutSend(
+    targets: targets,
+    attachment: attachment,
+    htmlCaption: htmlBody,
+    useSubjectToken: false,
+    tokenAsSignature: false,
+    subject: subject,
+    body: body,
+    quotedStanzaId: quotedStanzaId,
+    calendarMethod: method,
+    quotedDeltaMsgId: quotedDeltaMsgId,
+  );
+
   Future<FanOutSendReport> _fanOutSendDemo({
     required List<EmailRecipientIntent> targets,
     String? body,
@@ -4855,7 +4966,7 @@ class EmailService {
       try {
         if (attachment != null) {
           final captionedAttachment = attachment.copyWith(
-            caption: htmlCaption ?? body,
+            caption: body ?? attachment.caption,
           );
           await _sendDemoEmailAttachment(
             chat: chat,
@@ -7274,6 +7385,32 @@ class EmailService {
         shouldDeferProjectionForEvent:
             _shouldDeferExistingHistoryImportDeltaProjection,
         onProjectionDeferred: _markExistingHistoryImportProjectionDeferred,
+        onCalendarSchedulingMessage: (message, calendarParts) async {
+          final registration = _calendarSchedulingMessageHandler;
+          if (registration == null) {
+            return;
+          }
+          await registration.handler(
+            message,
+            calendarParts
+                .map(
+                  (part) => CalendarSchedulingMimePart(
+                    body: part.body,
+                    partIndex: part.partIndex,
+                    source: CalendarSchedulingSource.values.byName(
+                      part.source.name,
+                    ),
+                    mimeMethod: CalendarMethod.fromIcsValue(
+                      part.mimeMethod?.trim().toUpperCase(),
+                    ),
+                    rawMimeMethod: part.mimeMethod,
+                    charset: part.charset,
+                    fileName: part.fileName,
+                  ),
+                )
+                .toList(growable: false),
+          );
+        },
         logger: _log,
         databaseOperationTracker: _trackAppDatabaseOperation,
       ),
@@ -14524,6 +14661,90 @@ class EmailService {
       return null;
     }
     return _transport.getMessageRfc822Body(deltaId, accountId: accountId);
+  }
+
+  Future<List<CalendarSchedulingMimePart>> getMessageCalendarParts(
+    Message message,
+  ) async {
+    final int? deltaId = message.deltaMsgId;
+    if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
+      return const <CalendarSchedulingMimePart>[];
+    }
+    await _ensureReady();
+    final int? accountId = await _storedDeltaAccountIdForBodyHydration(message);
+    if (accountId == null) {
+      return const <CalendarSchedulingMimePart>[];
+    }
+    final parts = <DeltaMessageCalendarPart>[
+      ...await _transport.getMessageCalendarParts(
+        deltaId,
+        accountId: accountId,
+      ),
+    ];
+    final deltaMessage = await _loadDeltaMessageForStoredLocator(
+      message: message,
+      deltaAccountId: accountId,
+    );
+    if (deltaMessage != null &&
+        _deltaMessageMatchesStoredChat(
+          message: message,
+          deltaMessage: deltaMessage,
+        )) {
+      final attachmentPart = await declaredCalendarAttachmentPart(
+        deltaMessage,
+        partIndex: parts.length,
+      );
+      if (attachmentPart != null &&
+          !parts.any(
+            (part) =>
+                part.body == attachmentPart.body &&
+                part.mimeMethod == attachmentPart.mimeMethod,
+          )) {
+        parts.add(attachmentPart);
+      }
+    }
+    return parts
+        .map(
+          (part) => CalendarSchedulingMimePart(
+            body: part.body,
+            partIndex: part.partIndex,
+            source: CalendarSchedulingSource.values.byName(part.source.name),
+            mimeMethod: CalendarMethod.fromIcsValue(
+              part.mimeMethod?.trim().toUpperCase(),
+            ),
+            rawMimeMethod: part.mimeMethod,
+            charset: part.charset,
+            fileName: part.fileName,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<String?> getMessageSenderAddress(Message message) async {
+    final int? deltaId = message.deltaMsgId;
+    if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
+      return null;
+    }
+    await _ensureReady();
+    final int? accountId = await _storedDeltaAccountIdForBodyHydration(message);
+    if (accountId == null) {
+      return null;
+    }
+    final deltaMessage = await _loadDeltaMessageForStoredLocator(
+      message: message,
+      deltaAccountId: accountId,
+    );
+    if (deltaMessage == null ||
+        !_deltaMessageMatchesStoredChat(
+          message: message,
+          deltaMessage: deltaMessage,
+        )) {
+      return null;
+    }
+    final senderAddress = deltaMessage.senderAddress?.trim();
+    return senderAddress == null || senderAddress.isEmpty
+        ? null
+        : senderAddress;
   }
 
   Future<({String? html, bool settled, bool timedOut})>
