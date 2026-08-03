@@ -16,12 +16,12 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/util/async_queue.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:crypto/crypto.dart';
@@ -90,7 +90,7 @@ final class MeetingSchedulingService {
   final DateTime Function() _now;
   final Future<Directory> Function(String operationId) _tempDirectoryBuilder;
   final Logger _log;
-  final EmailAsyncQueue _ingestQueue = EmailAsyncQueue();
+  final AsyncQueue _ingestQueue = AsyncQueue();
   Object? _calendarSchedulingHandlerRegistration;
 
   int? get activeDeltaAccountId => _emailService.activeDeltaAccountId;
