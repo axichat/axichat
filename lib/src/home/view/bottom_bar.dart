@@ -134,6 +134,7 @@ class _HomeBottomTabBar extends StatelessWidget {
                           label: tab.label,
                           badgeCount: badgeCounts[tab.id] ?? 0,
                           selected: index == safeSelectedIndex,
+                          width: tabWidth,
                         ),
                       );
                     }),
@@ -154,30 +155,37 @@ class _HomeBottomTabItem extends StatelessWidget {
     required this.label,
     required this.badgeCount,
     required this.selected,
+    required this.width,
   });
 
   final HomeTab tab;
   final String label;
   final int badgeCount;
   final bool selected;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final badgeDiameter = sizing.iconButtonIconSize;
-    final endPadding = badgeCount > 0 ? spacing.s : spacing.xs;
+    final badgeMetrics = badgeCount > 0
+        ? AxiCountBadgeMetrics.resolve(
+            context,
+            count: badgeCount,
+            minimumDiameter: sizing.iconButtonIconSize,
+          )
+        : null;
     return SizedBox(
+      width: width,
       height: sizing.iconButtonSize,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Center(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: spacing.xs,
-                end: endPadding,
-              ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
               child: Text(
                 label,
                 maxLines: 1,
@@ -186,18 +194,16 @@ class _HomeBottomTabItem extends StatelessWidget {
                 style: context.textTheme.small.strongIf(selected),
               ),
             ),
-          ),
-          if (badgeCount > 0)
-            PositionedDirectional(
-              top: -spacing.xs,
-              end: -spacing.xs,
-              child: AxiCountBadge(
+            if (badgeMetrics != null) ...[
+              SizedBox(width: spacing.xxs),
+              AxiCountBadge(
                 key: ValueKey<String>('home-tab-badge-${tab.name}'),
                 count: badgeCount,
-                diameter: badgeDiameter,
+                metrics: badgeMetrics,
               ),
-            ),
-        ],
+            ],
+          ],
+        ),
       ),
     );
   }

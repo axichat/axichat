@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/status_colors.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:flutter/material.dart';
 
 enum AxiStatusChipTone { info, success, warning, neutral }
 
@@ -56,6 +59,51 @@ class AxiStatusChip extends StatelessWidget {
   }
 }
 
+@immutable
+class AxiCountBadgeMetrics {
+  const AxiCountBadgeMetrics({
+    required this.count,
+    required this.displayText,
+    required this.size,
+  });
+
+  final int count;
+  final String displayText;
+  final Size size;
+
+  static AxiCountBadgeMetrics resolve(
+    BuildContext context, {
+    required int count,
+    double? minimumDiameter,
+  }) {
+    final spacing = context.spacing;
+    final displayText = count > 99
+        ? context.l10n.commonBadgeOverflowLabel
+        : count.toString();
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: displayText,
+        style: context.textTheme.small.copyWith(fontWeight: FontWeight.w700),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final textSize = textPainter.size;
+    textPainter.dispose();
+    final resolvedMinimumDiameter =
+        minimumDiameter ?? context.sizing.iconButtonIconSize;
+    return AxiCountBadgeMetrics(
+      count: count,
+      displayText: displayText,
+      size: Size(
+        math.max(resolvedMinimumDiameter, textSize.width + (spacing.xs * 2)),
+        math.max(resolvedMinimumDiameter, textSize.height + (spacing.xxs * 2)),
+      ),
+    );
+  }
+}
+
 class AxiCountBadge extends StatelessWidget {
   const AxiCountBadge({
     super.key,
@@ -65,7 +113,8 @@ class AxiCountBadge extends StatelessWidget {
     this.textColor,
     this.diameter,
     this.cornerRadius,
-  });
+    this.metrics,
+  }) : assert(metrics == null || diameter == null);
 
   final int count;
   final Color? backgroundColor;
@@ -73,20 +122,27 @@ class AxiCountBadge extends StatelessWidget {
   final Color? textColor;
   final double? diameter;
   final double? cornerRadius;
+  final AxiCountBadgeMetrics? metrics;
 
   @override
   Widget build(BuildContext context) {
+    assert(metrics == null || metrics!.count == count);
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final sizing = context.sizing;
-    final text = count > 99 ? '99+' : '$count';
-    final resolvedDiameter = diameter ?? sizing.iconButtonIconSize;
-    return IntrinsicWidth(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: resolvedDiameter,
-          minHeight: resolvedDiameter,
-        ),
+    final resolvedMetrics =
+        metrics ??
+        AxiCountBadgeMetrics.resolve(
+          context,
+          count: count,
+          minimumDiameter: diameter,
+        );
+    return Semantics(
+      container: true,
+      label: count.toString(),
+      excludeSemantics: true,
+      child: SizedBox(
+        width: resolvedMetrics.size.width,
+        height: resolvedMetrics.size.height,
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: backgroundColor ?? colors.destructive,
@@ -105,7 +161,7 @@ class AxiCountBadge extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                text,
+                resolvedMetrics.displayText,
                 maxLines: 1,
                 textAlign: TextAlign.center,
                 style: context.textTheme.small.copyWith(

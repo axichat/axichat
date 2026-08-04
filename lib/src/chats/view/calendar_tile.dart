@@ -34,18 +34,20 @@ class _CalendarTileState extends State<CalendarTile> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final showBadge = widget.dueReminderCount > 0;
-    final badgeDiameter = _resolveBadgeDiameter(context);
+    final AxiCountBadgeMetrics? badgeMetrics = showBadge
+        ? AxiCountBadgeMetrics.resolve(context, count: widget.dueReminderCount)
+        : null;
     final cutouts = <CutoutSpec>[
       if (showBadge)
         CutoutSpec(
           edge: CutoutEdge.top,
           alignment: const Alignment(0.86, -1),
-          depth: (badgeDiameter / 2) + spacing.s,
-          thickness: badgeDiameter + (spacing.xs * 2),
+          depth: (badgeMetrics!.size.height / 2) + spacing.s,
+          thickness: badgeMetrics.size.width + (spacing.xs * 2),
           cornerRadius: context.radii.squircle,
           child: _ReminderBadge(
             count: widget.dueReminderCount,
-            diameter: badgeDiameter,
+            metrics: badgeMetrics,
           ),
         ),
     ];
@@ -89,16 +91,6 @@ class _CalendarTileState extends State<CalendarTile> {
       child: tile,
     ).withTapBounce();
   }
-
-  double _resolveBadgeDiameter(BuildContext context) {
-    final textScaler = MediaQuery.of(context).textScaler;
-    final baseDiameter = context.sizing.iconButtonIconSize;
-    final scaledDiameter = textScaler.scale(baseDiameter);
-    if (!scaledDiameter.isFinite || scaledDiameter <= 0) {
-      return baseDiameter;
-    }
-    return scaledDiameter;
-  }
 }
 
 class _CalendarAvatar extends StatelessWidget {
@@ -140,17 +132,17 @@ class _CalendarAvatar extends StatelessWidget {
 }
 
 class _ReminderBadge extends StatelessWidget {
-  const _ReminderBadge({required this.count, required this.diameter});
+  const _ReminderBadge({required this.count, required this.metrics});
 
   final int count;
-  final double diameter;
+  final AxiCountBadgeMetrics metrics;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     return AxiCountBadge(
       count: count,
-      diameter: diameter,
+      metrics: metrics,
       borderColor: colors.card,
     );
   }

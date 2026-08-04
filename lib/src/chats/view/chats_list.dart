@@ -1112,15 +1112,16 @@ class _ChatListTileState extends State<ChatListTile> {
           );
     final int unreadCount = math.max(0, item.unreadCount);
     final bool showUnreadBadge = unreadCount > 0;
-    final double unreadDiameter = showUnreadBadge
-        ? _resolveUnreadDiameter(context)
-        : 0.0;
+    final AxiCountBadgeMetrics? unreadBadgeMetrics = showUnreadBadge
+        ? AxiCountBadgeMetrics.resolve(context, count: unreadCount)
+        : null;
     final unreadCutoutVerticalClearance = spacing.xs;
     final unreadMinDepth = spacing.m;
     final double unreadDepth = showUnreadBadge
         ? math.max(
             unreadMinDepth,
-            (unreadDiameter / 2) + unreadCutoutVerticalClearance,
+            (unreadBadgeMetrics!.size.height / 2) +
+                unreadCutoutVerticalClearance,
           )
         : 0.0;
     final subtitleText = isCalendarFirstRoom
@@ -1258,12 +1259,12 @@ class _ChatListTileState extends State<ChatListTile> {
           edge: CutoutEdge.top,
           alignment: const Alignment(0.8, -1),
           depth: unreadDepth + spacing.xxs,
-          thickness: unreadDiameter + (spacing.xxs * 2),
+          thickness: unreadBadgeMetrics!.size.width + (spacing.xxs * 2),
           cornerRadius: context.radii.squircle,
           child: _UnreadBadge(
             count: unreadCount,
             highlight: showUnreadBadge,
-            diameter: unreadDiameter,
+            metrics: unreadBadgeMetrics,
           ),
         ),
       CutoutSpec(
@@ -1418,16 +1419,6 @@ class _ChatListTileState extends State<ChatListTile> {
     _cachedTimestampLabel = label;
     _cachedTimestampSize = painter.size;
     return painter.size;
-  }
-
-  double _resolveUnreadDiameter(BuildContext context) {
-    final textScaler = MediaQuery.of(context).textScaler;
-    final baseDiameter = context.sizing.iconButtonIconSize;
-    final scaledDiameter = textScaler.scale(baseDiameter);
-    if (!scaledDiameter.isFinite || scaledDiameter <= 0) {
-      return baseDiameter;
-    }
-    return scaledDiameter;
   }
 
   String? _calendarRoomTimestampLabel(DateTime? startTime) {
@@ -2050,12 +2041,12 @@ class _UnreadBadge extends StatelessWidget {
   const _UnreadBadge({
     required this.count,
     required this.highlight,
-    required this.diameter,
+    required this.metrics,
   });
 
   final int count;
   final bool highlight;
-  final double diameter;
+  final AxiCountBadgeMetrics metrics;
 
   @override
   Widget build(BuildContext context) {
@@ -2069,9 +2060,10 @@ class _UnreadBadge extends StatelessWidget {
     return Semantics(
       container: true,
       label: context.l10n.chatsUnreadLabel(count),
+      excludeSemantics: true,
       child: AxiCountBadge(
         count: count,
-        diameter: diameter,
+        metrics: metrics,
         backgroundColor: background,
         borderColor: borderColor,
         textColor: textColor,
