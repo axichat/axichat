@@ -229,31 +229,24 @@ class _ChatsListBody extends StatelessWidget {
                       context,
                     ).getScrollPhysics(context),
                   );
+                  final animationDuration = context
+                      .watch<SettingsCubit>()
+                      .animationDuration;
                   body = ColoredBox(
                     color: context.colorScheme.background,
-                    child: AxiNowTicker(
-                      now: kEnableDemoChats ? demoNow : DateTime.now,
-                      builder: (context, nowListenable) {
-                        final animationDuration = context
-                            .watch<SettingsCubit>()
-                            .animationDuration;
-                        return AnimatedChatsListView(
-                          items: visibleItems,
-                          contactsByAddressKey: contactsByAddressKey,
-                          animationDuration: animationDuration == Duration.zero
-                              ? Duration.zero
-                              : animationDuration * 2,
-                          scrollPhysics: scrollPhysics,
-                          selectedJids: state.selectedJids,
-                          openJid: state.openJid,
-                          timestampNowListenable: nowListenable,
-                          calendarStorage: calendarStorage,
-                          selfIdentity: selfIdentity,
-                          onNearEnd: () => unawaited(
-                            context.read<ChatsCubit>().loadMoreChats(),
-                          ),
-                        );
-                      },
+                    child: AnimatedChatsListView(
+                      items: visibleItems,
+                      contactsByAddressKey: contactsByAddressKey,
+                      animationDuration: animationDuration == Duration.zero
+                          ? Duration.zero
+                          : animationDuration * 2,
+                      scrollPhysics: scrollPhysics,
+                      selectedJids: state.selectedJids,
+                      openJid: state.openJid,
+                      calendarStorage: calendarStorage,
+                      selfIdentity: selfIdentity,
+                      onNearEnd: () =>
+                          unawaited(context.read<ChatsCubit>().loadMoreChats()),
                     ),
                   );
                 }
@@ -308,7 +301,6 @@ class _AnimatedChatTile extends StatelessWidget {
     required this.selectionActive,
     required this.isSelected,
     required this.isOpen,
-    required this.timestampNowListenable,
     required this.calendarStorage,
     required this.selfIdentity,
   });
@@ -322,7 +314,6 @@ class _AnimatedChatTile extends StatelessWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final ValueListenable<DateTime> timestampNowListenable;
   final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
 
@@ -336,7 +327,6 @@ class _AnimatedChatTile extends StatelessWidget {
       selectionActive: selectionActive,
       isSelected: isSelected,
       isOpen: isOpen,
-      timestampNowListenable: timestampNowListenable,
       calendarStorage: calendarStorage,
       selfIdentity: selfIdentity,
     );
@@ -378,7 +368,6 @@ class _ChatTileSlot extends StatelessWidget {
     required this.selectionActive,
     required this.isSelected,
     required this.isOpen,
-    required this.timestampNowListenable,
     required this.calendarStorage,
     required this.selfIdentity,
   });
@@ -390,7 +379,6 @@ class _ChatTileSlot extends StatelessWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final ValueListenable<DateTime> timestampNowListenable;
   final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
 
@@ -409,35 +397,29 @@ class _ChatTileSlot extends StatelessWidget {
         const <BlocklistEntry>[];
     final blocked =
         blocklistEntryForChat(chat: chat, entries: blocklistEntries) != null;
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: timestampNowListenable,
-      builder: (context, timestampNow, _) {
-        final spacing = context.spacing;
-        final horizontalPadding = EnvScope.of(context).isDesktopPlatform
-            ? spacing.xs
-            : spacing.s;
-        return ListItemPadding(
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            spacing.xs,
-            horizontalPadding,
-            spacing.xs + spacing.xxs,
-          ),
-          child: ChatListTile(
-            item: chat,
-            contactsByAddressKey: contactsByAddressKey,
-            archivedContext: archivedContext,
-            onArchivedTap: onArchivedTap,
-            selectionActive: selectionActive,
-            isSelected: isSelected,
-            isOpen: isOpen,
-            timestampNow: timestampNow,
-            calendarStorage: calendarStorage,
-            selfIdentity: selfIdentity,
-            isBlocked: blocked,
-          ),
-        );
-      },
+    final spacing = context.spacing;
+    final horizontalPadding = EnvScope.of(context).isDesktopPlatform
+        ? spacing.xs
+        : spacing.s;
+    return ListItemPadding(
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        spacing.xs,
+        horizontalPadding,
+        spacing.xs + spacing.xxs,
+      ),
+      child: ChatListTile(
+        item: chat,
+        contactsByAddressKey: contactsByAddressKey,
+        archivedContext: archivedContext,
+        onArchivedTap: onArchivedTap,
+        selectionActive: selectionActive,
+        isSelected: isSelected,
+        isOpen: isOpen,
+        calendarStorage: calendarStorage,
+        selfIdentity: selfIdentity,
+        isBlocked: blocked,
+      ),
     );
   }
 }
@@ -489,6 +471,27 @@ CalendarTask? _nextCalendarRoomTask(CalendarState state, DateTime now) {
           .toList(growable: false)
         ..sort((a, b) => a.scheduledTime!.compareTo(b.scheduledTime!));
   return upcomingTasks.isEmpty ? null : upcomingTasks.first;
+}
+
+String _chatListTimestampLabel(
+  BuildContext context,
+  DateTime timestamp,
+  DateTime now,
+) {
+  final localTimestamp = timestamp.toLocal();
+  final localNow = now.toLocal();
+  final material = MaterialLocalizations.of(context);
+  if (localTimestamp.year == localNow.year &&
+      localTimestamp.month == localNow.month &&
+      localTimestamp.day == localNow.day) {
+    return material.formatTimeOfDay(
+      TimeOfDay.fromDateTime(localTimestamp),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+  return localTimestamp.year == localNow.year
+      ? material.formatShortMonthDay(localTimestamp)
+      : material.formatShortDate(localTimestamp);
 }
 
 class _CalendarRoomTitle extends StatelessWidget {
@@ -684,7 +687,6 @@ class ChatListTile extends StatefulWidget {
     required this.selectionActive,
     required this.isSelected,
     required this.isOpen,
-    required this.timestampNow,
     required this.selfIdentity,
     this.contactsByAddressKey = const <String, ContactDirectoryEntry>{},
     this.calendarStorage,
@@ -701,7 +703,6 @@ class ChatListTile extends StatefulWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final DateTime timestampNow;
   final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
   final bool archivedContext;
@@ -724,7 +725,6 @@ class AnimatedChatsListView extends StatefulWidget {
     required this.scrollPhysics,
     required this.selectedJids,
     required this.openJid,
-    required this.timestampNowListenable,
     required this.calendarStorage,
     required this.selfIdentity,
     this.onNearEnd,
@@ -736,7 +736,6 @@ class AnimatedChatsListView extends StatefulWidget {
   final ScrollPhysics scrollPhysics;
   final Set<String> selectedJids;
   final String? openJid;
-  final ValueListenable<DateTime> timestampNowListenable;
   final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
   final VoidCallback? onNearEnd;
@@ -800,7 +799,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         selectionActive: widget.selectedJids.isNotEmpty,
         isSelected: widget.selectedJids.contains(removedChat.jid),
         isOpen: widget.openJid == removedChat.jid,
-        timestampNowListenable: widget.timestampNowListenable,
         calendarStorage: widget.calendarStorage,
         selfIdentity: widget.selfIdentity,
       );
@@ -1004,7 +1002,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
             selectionActive: widget.selectedJids.isNotEmpty,
             isSelected: widget.selectedJids.contains(chat.jid),
             isOpen: widget.openJid == chat.jid,
-            timestampNowListenable: widget.timestampNowListenable,
             calendarStorage: widget.calendarStorage,
             selfIdentity: widget.selfIdentity,
           );
@@ -1037,7 +1034,6 @@ class _ChatListTileState extends State<ChatListTile> {
   late final FocusNode _focusNode;
   String? _cachedTimestampLabel;
   Size? _cachedTimestampSize;
-  double _textScaleFactor = 1;
 
   @override
   void initState() {
@@ -1049,6 +1045,13 @@ class _ChatListTileState extends State<ChatListTile> {
   void dispose() {
     _focusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cachedTimestampLabel = null;
+    _cachedTimestampSize = null;
   }
 
   @override
@@ -1076,6 +1079,7 @@ class _ChatListTileState extends State<ChatListTile> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final motion = context.motion;
+    final now = kEnableDemoChats ? demoNow() : DateTime.now();
     double scaled(double value) {
       if (!value.isFinite) {
         return value;
@@ -1087,19 +1091,12 @@ class _ChatListTileState extends State<ChatListTile> {
       return scaledValue;
     }
 
-    final scaleFactor = textScaler.scale(1);
-    if (_textScaleFactor != scaleFactor) {
-      _textScaleFactor = scaleFactor;
-      _cachedTimestampLabel = null;
-      _cachedTimestampSize = null;
-    }
-
     final displayName = item.displayName;
     final calendarSummary = _calendarRoomTileSummary(
       context: context,
       chat: item,
       storage: widget.calendarStorage,
-      now: widget.timestampNow,
+      now: now,
     );
     final isCalendarFirstRoom = item.isCalendarFirstRoom;
     final isEmailChatRow =
@@ -1134,11 +1131,7 @@ class _ChatListTileState extends State<ChatListTile> {
         ? null
         : item.lastMessage == null
         ? null
-        : formatTimeSinceLabel(
-            l10n,
-            widget.timestampNow,
-            item.lastChangeTimestamp,
-          );
+        : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
     final timestampCutoutSideGap = spacing.xs;
     final timestampOffset = spacing.xs;
     final timestampSize = timestampLabel == null

@@ -6,7 +6,6 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/view/chats_list.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -126,33 +125,24 @@ class _SpamListBody extends StatelessWidget {
       );
     }
 
-    return AxiNowTicker(
-      now: kEnableDemoChats ? demoNow : DateTime.now,
-      builder: (context, nowListenable) => ValueListenableBuilder<DateTime>(
-        valueListenable: nowListenable,
-        builder: (context, timestampNow, _) {
-          return ColoredBox(
-            color: context.colorScheme.background,
-            child: ListView.builder(
-              padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final chat = items[index];
-                final isUpdating = updatingJids.contains(chat.jid);
-                return ListItemPadding(
-                  child: ChatListTile(
-                    item: chat,
-                    selectionActive: false,
-                    isSelected: false,
-                    isOpen: false,
-                    timestampNow: timestampNow,
-                    selfIdentity: selfIdentity,
-                    spamContext: true,
-                    spamUpdating: isUpdating,
-                    onMoveToInbox: () => _moveToInbox(context, chat),
-                  ),
-                );
-              },
+    return ColoredBox(
+      color: context.colorScheme.background,
+      child: ListView.builder(
+        padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final chat = items[index];
+          final isUpdating = updatingJids.contains(chat.jid);
+          return ListItemPadding(
+            child: ChatListTile(
+              item: chat,
+              selectionActive: false,
+              isSelected: false,
+              isOpen: false,
+              selfIdentity: selfIdentity,
+              spamContext: true,
+              spamUpdating: isUpdating,
+              onMoveToInbox: () => _moveToInbox(context, chat),
             ),
           );
         },

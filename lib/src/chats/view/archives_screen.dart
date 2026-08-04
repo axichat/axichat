@@ -92,38 +92,25 @@ class _ArchivesView extends StatelessWidget {
                         style: context.textTheme.muted,
                       ),
                     )
-                  : AxiNowTicker(
-                      builder: (context, nowListenable) =>
-                          ValueListenableBuilder<DateTime>(
-                            valueListenable: nowListenable,
-                            builder: (context, timestampNow, _) {
-                              return ListView.builder(
-                                itemCount: archivedItems.length,
-                                itemBuilder: (context, index) =>
-                                    ListItemPadding(
-                                      child: ChatListTile(
-                                        item: archivedItems[index],
-                                        selectionActive: selectionActive,
-                                        isSelected: chatsState.selectedJids
-                                            .contains(archivedItems[index].jid),
-                                        isOpen:
-                                            chatsState.openJid ==
-                                            archivedItems[index].jid,
-                                        timestampNow: timestampNow,
-                                        selfIdentity: selfIdentity,
-                                        archivedContext: true,
-                                        onArchivedTap: (chat) =>
-                                            GoRouter.of(context).push(
-                                              ArchivedChatRoute(
-                                                jid: chat.jid,
-                                              ).location,
-                                              extra: locate,
-                                            ),
-                                      ),
-                                    ),
-                              );
-                            },
+                  : ListView.builder(
+                      itemCount: archivedItems.length,
+                      itemBuilder: (context, index) => ListItemPadding(
+                        child: ChatListTile(
+                          item: archivedItems[index],
+                          selectionActive: selectionActive,
+                          isSelected: chatsState.selectedJids.contains(
+                            archivedItems[index].jid,
                           ),
+                          isOpen:
+                              chatsState.openJid == archivedItems[index].jid,
+                          selfIdentity: selfIdentity,
+                          archivedContext: true,
+                          onArchivedTap: (chat) => GoRouter.of(context).push(
+                            ArchivedChatRoute(jid: chat.jid).location,
+                            extra: locate,
+                          ),
+                        ),
+                      ),
                     ),
               bottomNavigationBar: selectionActive
                   ? ChatSelectionActionBar(selectedChats: selectedChats)
