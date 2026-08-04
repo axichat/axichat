@@ -4,9 +4,8 @@
 import 'dart:async';
 import 'package:async/async.dart';
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
-import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
@@ -37,6 +36,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -58,7 +58,6 @@ class DraftForm extends StatefulWidget {
     this.calendarTaskIcsMessage,
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
-    this.recipientTransportOverrides = const <String, MessageTransport>{},
     this.autosaveEnabled = false,
     required this.initialRecipients,
     this.suggestionAddresses = const <String>{},
@@ -82,7 +81,6 @@ class DraftForm extends StatefulWidget {
   final CalendarTaskIcsMessage? calendarTaskIcsMessage;
   final List<DraftForwardedBlock> forwardedBlocks;
   final List<String> forwardedSourceAttachmentMetadataIds;
-  final Map<String, MessageTransport> recipientTransportOverrides;
   final bool autosaveEnabled;
   final List<ComposerRecipient> initialRecipients;
   final Set<String> suggestionAddresses;
@@ -102,7 +100,35 @@ class DraftForm extends StatefulWidget {
 
 enum _DraftFormCloseAction { save, discard, cancel }
 
+enum _DraftDiscardScope { entireDraft, unsavedChanges }
+
 enum _DraftSendAction { sendAsEmail }
+
+enum _DraftSaveReason { manual, autosave, minimize }
+
+enum DraftAttachmentHydrationException implements Exception { incomplete }
+
+final class _DraftAttachmentRelease {
+  const _DraftAttachmentRelease({
+    required this.draftPersistenceOperation,
+    required this.pendingAttachments,
+    required this.seedAttachmentMetadataIds,
+    required this.retainedAttachmentMetadataIds,
+  });
+
+  final ({Future<void> completion, Future<Draft?> persistedDraft})?
+  draftPersistenceOperation;
+  final List<PendingAttachment> pendingAttachments;
+  final List<String> seedAttachmentMetadataIds;
+  final List<String> retainedAttachmentMetadataIds;
+
+  Future<Draft?> get persistedDraft async {
+    final operation = draftPersistenceOperation;
+    if (operation == null) return null;
+    await operation.completion;
+    return operation.persistedDraft;
+  }
+}
 
 final class _ConvertedForwardRange {
   const _ConvertedForwardRange({required this.start, required this.end});
@@ -132,6 +158,7 @@ class DraftFormState extends State<DraftForm> {
   late List<PendingAttachment> _pendingAttachments;
   late List<DraftForwardedBlock> _forwardedBlocks;
   late List<String> _seedAttachmentMetadataIds;
+  late List<String> _persistedAttachmentMetadataIds;
   late String _lastBodyText;
   late String _lastSubjectText;
   Map<ComposerRecipientKey, FanOutRecipientState>
@@ -144,6 +171,7 @@ class DraftFormState extends State<DraftForm> {
   final Map<String, bool> _forwardPreviewUnblockedOriginal = <String, bool>{};
   bool _hydrationScheduled = false;
   bool _forwardAttachmentCloneScheduled = false;
+  late bool _attachmentHydrationComplete;
 
   late var id = widget.id;
   bool _loadingAttachments = false;
@@ -162,7 +190,9 @@ class DraftFormState extends State<DraftForm> {
   int? _lastSavedSignature;
   DateTime? _lastAutosaveAt;
   bool _autosaveInFlight = false;
-  Future<void>? _autosaveOperation;
+  ({Future<void> completion, Future<Draft?> persistedDraft})?
+  _draftPersistenceOperation;
+  Future<void>? _autosavePreferenceOperation;
   Future<void>? _attachmentHydrationOperation;
   Future<void>? _attachmentPreparationOperation;
   CancelableCompleter<void>? _attachmentHydrationCancellation;
@@ -170,6 +200,39 @@ class DraftFormState extends State<DraftForm> {
   Future<void> Function(String)? _deleteDraftAttachmentMetadata;
   late final String _draftComposerStagingSessionId = const Uuid().v4();
   int _saveEpoch = 0;
+  bool _attachmentReleaseClaimed = false;
+
+  Future<int?> persistForMinimize() async {
+    if (_savingDraft ||
+        _discardingDraft ||
+        context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+      return null;
+    }
+    var persisted = false;
+    setState(() => _savingDraft = true);
+    _autosaveTimer?.cancel();
+    try {
+      await _awaitDraftPersistenceReadiness();
+      if (!mounted ||
+          _discardingDraft ||
+          context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+        return null;
+      }
+      final draft = await _saveDraft(reason: _DraftSaveReason.minimize);
+      if (draft == null || !mounted) {
+        return null;
+      }
+      persisted = true;
+      return draft.id;
+    } finally {
+      if (mounted) {
+        setState(() => _savingDraft = false);
+        if (!persisted) {
+          _scheduleAutosave();
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -182,6 +245,14 @@ class DraftFormState extends State<DraftForm> {
       widget.attachmentMetadataIds,
       growable: false,
     );
+    _persistedAttachmentMetadataIds = widget.id == null
+        ? const <String>[]
+        : _normalizedMetadataIds(widget.attachmentMetadataIds);
+    _attachmentHydrationComplete =
+        _normalizedMetadataIds(_seedAttachmentMetadataIds).isEmpty &&
+        _normalizedMetadataIds(
+          widget.forwardedSourceAttachmentMetadataIds,
+        ).isEmpty;
     final initialBodyText = _initialBodyTextWithConvertedForwards(
       _initialBodyTextWithPlainForwards(widget.body),
     );
@@ -242,23 +313,19 @@ class DraftFormState extends State<DraftForm> {
   @override
   void dispose() {
     final deleteDraftAttachmentMetadata = _deleteDraftAttachmentMetadata;
-    final autosaveOperation = _autosaveOperation;
-    final pendingAttachments = _unsubmittedDraftPendingAttachments();
-    if (deleteDraftAttachmentMetadata != null) {
+    final attachmentRelease = deleteDraftAttachmentMetadata == null
+        ? null
+        : _claimDraftAttachmentRelease();
+    if (deleteDraftAttachmentMetadata != null && attachmentRelease != null) {
       unawaited(
-        _releaseDraftComposerAttachmentsAfterAutosave(
-          autosaveOperation: autosaveOperation,
+        _releaseDraftComposerAttachmentsAfterPersistence(
+          attachmentRelease: attachmentRelease,
           deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
-          pendingAttachments: pendingAttachments,
         ),
       );
+    } else {
+      _stopDraftWork();
     }
-    _autosaveTimer?.cancel();
-    _autosaveSavedIndicatorTimer?.cancel();
-    _invalidatePendingSaves();
-    _invalidateAttachmentWork();
-    _autosaveOperation = null;
-    _autosaveInFlight = false;
     _bodyTextController.removeListener(_bodyListener);
     _bodyTextController.dispose();
     _subjectTextController.removeListener(_subjectListener);
@@ -267,11 +334,6 @@ class DraftFormState extends State<DraftForm> {
     _subjectFocusNode.dispose();
     super.dispose();
   }
-
-  bool get _shouldCleanupSeedAttachments =>
-      !_seedAttachmentCleanupHandled &&
-      id == null &&
-      _seedAttachmentMetadataIds.isNotEmpty;
 
   String _initialBodyTextWithConvertedForwards(String introText) {
     var bodyText = introText;
@@ -443,31 +505,19 @@ class DraftFormState extends State<DraftForm> {
     _scheduleAutosave();
   }
 
-  void _appendTaskShareText(CalendarTask task) {
-    final String shareText = task.toShareText(context.l10n);
-    final String existing = _bodyTextController.text;
-    final String separator = existing.trim().isEmpty ? '' : '\n\n';
-    final String nextText = '$existing$separator$shareText';
-    _bodyTextController.value = _bodyTextController.value.copyWith(
-      text: nextText,
-      selection: TextSelection.collapsed(offset: nextText.length),
-      composing: TextRange.empty,
-    );
-    _bodyFocusNode.requestFocus();
+  void _handleTaskDrop(CalendarDragPayload payload) {
+    unawaited(_addCalendarTaskAttachment(payload));
   }
 
-  void _handleTaskDrop(CalendarDragPayload payload) {
-    setState(() {
-      _latestEmailRecipientStatuses = const {};
-      _partialSendNoticeVisible = false;
-      _clearRetryForceEmail();
-      _pendingCalendarTaskIcsMessage = CalendarTaskIcsMessage(
-        task: payload.snapshot,
+  Future<void> _addCalendarTaskAttachment(CalendarDragPayload payload) =>
+      _handleAttachmentsDropped(
+        DroppedAttachmentSourceResult(
+          sources: <AttachmentImportSource>[
+            CalendarTaskAttachmentImportSource(task: payload.snapshot),
+          ],
+          skippedCount: 0,
+        ),
       );
-    });
-    _appendTaskShareText(payload.snapshot);
-    _scheduleAutosave();
-  }
 
   Widget? _composerBanner(Widget? baseBanner) {
     final banners = <Widget>[
@@ -493,6 +543,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleCalendarTaskRemoved() {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     setState(() {
       _latestEmailRecipientStatuses = const {};
       _partialSendNoticeVisible = false;
@@ -529,12 +582,18 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleForwardShowImages(String blockId) {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     setState(() {
       _forwardPreviewShowImages[blockId] = true;
     });
   }
 
   Future<void> _handleForwardUnblockOriginal(String blockId) async {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final l10n = context.l10n;
     final confirmed = await confirm(
       context,
@@ -543,7 +602,7 @@ class DraftFormState extends State<DraftForm> {
       confirmLabel: l10n.chatEmailViewOriginalButton,
       destructiveConfirm: false,
     );
-    if (!mounted || confirmed != true) {
+    if (!mounted || confirmed != true || _savingDraft || _discardingDraft) {
       return;
     }
     setState(() {
@@ -552,7 +611,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleForwardConvert(DraftForwardedBlock block) {
-    if (block.isConverted) {
+    if (_savingDraft || _discardingDraft || block.isConverted) {
       return;
     }
     final text = DraftForwardedContent.plainForwardedBlock(block);
@@ -575,7 +634,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleForwardRestore(DraftForwardedBlock block) async {
-    if (!block.isConverted) {
+    if (_savingDraft || _discardingDraft || !block.isConverted) {
       return;
     }
     final restore = await showFadeScaleDialog<bool>(
@@ -605,7 +664,7 @@ class DraftFormState extends State<DraftForm> {
         );
       },
     );
-    if (!mounted || restore != true) {
+    if (!mounted || restore != true || _savingDraft || _discardingDraft) {
       return;
     }
     _removeConvertedForwardText(block.blockId);
@@ -764,7 +823,6 @@ class DraftFormState extends State<DraftForm> {
                         final sendFlowActive = state.isSendingOwner(
                           _sendOwnerId,
                         );
-                        final isSending = sendFlowActive;
                         final enabled =
                             !sendFlowActive &&
                             !_savingDraft &&
@@ -824,8 +882,8 @@ class DraftFormState extends State<DraftForm> {
                             sendBlocker != l10n.draftNoRecipients;
                         final String? sendErrorMessage = _sendErrorMessage;
                         final readyToSend =
+                            enabled &&
                             sendBlocker == null &&
-                            !sendFlowActive &&
                             !_addingAttachment &&
                             !_loadingAttachments &&
                             !hasPreparingAttachments;
@@ -839,89 +897,99 @@ class DraftFormState extends State<DraftForm> {
                             _autosaveEnabled &&
                             _lastAutosaveAt != null &&
                             _lastSavedSignature == _currentDraftSignature();
-                        return DraftComposerView(
-                          presentation: widget.minimumContentHeight == null
-                              ? DraftComposerPresentation.standalone
-                              : DraftComposerPresentation.standaloneMobile,
-                          minimumContentHeight: widget.minimumContentHeight,
-                          enabled: enabled,
-                          showValidationMessages: _showValidationMessages,
-                          recipients: _recipients,
-                          availableChats: chats,
-                          rosterItems: rosterItems,
-                          databaseSuggestionAddresses:
-                              chatsState.recipientAddressSuggestions,
-                          selfJid: selfJid,
-                          selfIdentity: selfIdentity,
-                          latestStatuses: _latestEmailRecipientStatuses,
-                          collapsedRecipientsByDefault: false,
-                          suggestionAddresses: widget.suggestionAddresses,
-                          suggestionDomains: widget.suggestionDomains,
-                          recipientAddError: _recipientAddError,
-                          onRecipientAdded: _handleRecipientAdded,
-                          onRecipientRemoved: _handleRecipientRemoved,
-                          subjectController: _subjectTextController,
-                          subjectFocusNode: _subjectFocusNode,
-                          bodyController: _bodyTextController,
-                          bodyFocusNode: _bodyFocusNode,
-                          onSubjectSubmitted: _bodyFocusNode.requestFocus,
-                          forwardedPreview: _forwardedPreview(
-                            settingsState.messageTextSize.fontSize,
+                        return AbsorbPointer(
+                          absorbing: !enabled,
+                          child: DraftComposerView(
+                            presentation: widget.minimumContentHeight == null
+                                ? DraftComposerPresentation.standalone
+                                : DraftComposerPresentation.standaloneMobile,
+                            minimumContentHeight: widget.minimumContentHeight,
+                            enabled: enabled,
+                            showValidationMessages: _showValidationMessages,
+                            recipients: _recipients,
+                            availableChats: chats,
+                            rosterItems: rosterItems,
+                            databaseSuggestionAddresses:
+                                chatsState.recipientAddressSuggestions,
+                            selfJid: selfJid,
+                            selfIdentity: selfIdentity,
+                            latestStatuses: _latestEmailRecipientStatuses,
+                            collapsedRecipientsByDefault: false,
+                            suggestionAddresses: widget.suggestionAddresses,
+                            suggestionDomains: widget.suggestionDomains,
+                            recipientAddError: _recipientAddError,
+                            onRecipientAdded: _handleRecipientAdded,
+                            onRecipientRemoved: _handleRecipientRemoved,
+                            subjectController: _subjectTextController,
+                            subjectFocusNode: _subjectFocusNode,
+                            bodyController: _bodyTextController,
+                            bodyFocusNode: _bodyFocusNode,
+                            onSubjectSubmitted: _bodyFocusNode.requestFocus,
+                            forwardedPreview: _forwardedPreview(
+                              settingsState.messageTextSize.fontSize,
+                            ),
+                            banner: _composerBanner(widget.banner),
+                            subjectTrailing: widget.subjectTrailing,
+                            loadingAttachments: _loadingAttachments,
+                            attachments: _pendingAttachments,
+                            addingAttachment: _addingAttachment,
+                            onAddAttachment: _handleAttachmentAdded,
+                            onAttachmentsDropped:
+                                enabled &&
+                                    !_addingAttachment &&
+                                    !_loadingAttachments &&
+                                    !hasPreparingAttachments
+                                ? _handleAttachmentsDropped
+                                : null,
+                            onAttachmentRetry: _handlePendingAttachmentRetry,
+                            onAttachmentRemove: _handlePendingAttachmentRemoved,
+                            onAttachmentPressed:
+                                _handlePendingAttachmentPressed,
+                            onAttachmentLongPressed:
+                                _handlePendingAttachmentLongPressed,
+                            onAttachmentPreview: _showAttachmentPreview,
+                            readyToSend: readyToSend,
+                            sending: sendFlowActive,
+                            disabledSendReason: sendBlocker,
+                            onSendPressed:
+                                !enabled ||
+                                    _addingAttachment ||
+                                    _loadingAttachments ||
+                                    hasPreparingAttachments
+                                ? null
+                                : _handleSendDraft,
+                            onSendLongPressed:
+                                !enabled ||
+                                    _addingAttachment ||
+                                    _loadingAttachments ||
+                                    hasPreparingAttachments ||
+                                    !canSendAsEmail
+                                ? null
+                                : _handleSendButtonLongPress,
+                            showSendBlockerMessage: showSendBlockerMessage,
+                            sendBlockerMessage: sendBlocker,
+                            sendErrorMessage: sendBlocker == null
+                                ? sendErrorMessage
+                                : null,
+                            showSendingStatus: sendFlowActive,
+                            showAutosaveHint: showAutosaveHint,
+                            autosaveEnabled: _autosaveEnabled,
+                            autosaveSaving: _autosaveInFlight,
+                            autosaveUpdating: _updatingAutosavePreference,
+                            onAutosaveChanged: _handleAutosaveEnabledChanged,
+                            canDiscard: canDiscard,
+                            canSave: canSave,
+                            onDiscardPressed: _handleDiscard,
+                            onSavePressed: _handleSaveDraft,
+                            onTaskDropped:
+                                enabled &&
+                                    !_addingAttachment &&
+                                    !_loadingAttachments &&
+                                    !hasPreparingAttachments
+                                ? _handleTaskDrop
+                                : null,
+                            tapRegionGroup: _recipientTextInputTapRegionGroup,
                           ),
-                          banner: _composerBanner(widget.banner),
-                          subjectTrailing: widget.subjectTrailing,
-                          loadingAttachments: _loadingAttachments,
-                          attachments: _pendingAttachments,
-                          addingAttachment: _addingAttachment,
-                          onAddAttachment: _handleAttachmentAdded,
-                          onAttachmentsDropped:
-                              enabled &&
-                                  !_addingAttachment &&
-                                  !_loadingAttachments &&
-                                  !hasPreparingAttachments
-                              ? _handleAttachmentsDropped
-                              : null,
-                          onAttachmentRetry: _handlePendingAttachmentRetry,
-                          onAttachmentRemove: _handlePendingAttachmentRemoved,
-                          onAttachmentPressed: _handlePendingAttachmentPressed,
-                          onAttachmentLongPressed:
-                              _handlePendingAttachmentLongPressed,
-                          onAttachmentPreview: _showAttachmentPreview,
-                          readyToSend: readyToSend,
-                          sending: isSending,
-                          disabledSendReason: sendBlocker,
-                          onSendPressed:
-                              sendFlowActive ||
-                                  _addingAttachment ||
-                                  _loadingAttachments ||
-                                  hasPreparingAttachments
-                              ? null
-                              : _handleSendDraft,
-                          onSendLongPressed:
-                              sendFlowActive ||
-                                  _addingAttachment ||
-                                  _loadingAttachments ||
-                                  hasPreparingAttachments ||
-                                  !canSendAsEmail
-                              ? null
-                              : _handleSendButtonLongPress,
-                          showSendBlockerMessage: showSendBlockerMessage,
-                          sendBlockerMessage: sendBlocker,
-                          sendErrorMessage: sendBlocker == null
-                              ? sendErrorMessage
-                              : null,
-                          showSendingStatus: isSending,
-                          showAutosaveHint: showAutosaveHint,
-                          autosaveEnabled: _autosaveEnabled,
-                          autosaveSaving: _autosaveInFlight,
-                          autosaveUpdating: _updatingAutosavePreference,
-                          onAutosaveChanged: _handleAutosaveEnabledChanged,
-                          canDiscard: canDiscard,
-                          canSave: canSave,
-                          onDiscardPressed: _handleDiscard,
-                          onSavePressed: _handleSaveDraft,
-                          onTaskDropped: _handleTaskDrop,
-                          tapRegionGroup: _recipientTextInputTapRegionGroup,
                         );
                       },
                     ),
@@ -967,6 +1035,7 @@ class DraftFormState extends State<DraftForm> {
       return;
     }
     try {
+      var forwardAttachmentsComplete = true;
       if (!_forwardAttachmentCloneScheduled &&
           widget.forwardedSourceAttachmentMetadataIds.isNotEmpty) {
         _forwardAttachmentCloneScheduled = true;
@@ -984,16 +1053,29 @@ class DraftFormState extends State<DraftForm> {
           ..._seedAttachmentMetadataIds,
           ...clonedIds,
         ];
-      }
-      if (_seedAttachmentMetadataIds.isEmpty) {
-        return;
+        forwardAttachmentsComplete =
+            _normalizedMetadataIds(clonedIds).length ==
+            _normalizedMetadataIds(
+              widget.forwardedSourceAttachmentMetadataIds,
+            ).length;
       }
       final pending = await _pendingAttachmentsFromMetadata(
         _seedAttachmentMetadataIds,
         draftCubit,
       );
       if (!mounted || cancellation.isCanceled) return;
-      setState(() => _pendingAttachments = pending);
+      final hydratedMetadataIds = _normalizedMetadataIds(
+        pending.map((attachment) => attachment.attachment.metadataId),
+      ).toSet();
+      final seedMetadataIds = _normalizedMetadataIds(
+        _seedAttachmentMetadataIds,
+      );
+      setState(() {
+        _pendingAttachments = pending;
+        _attachmentHydrationComplete =
+            forwardAttachmentsComplete &&
+            seedMetadataIds.every(hydratedMetadataIds.contains);
+      });
     } finally {
       if (mounted &&
           identical(_attachmentHydrationCancellation, cancellation)) {
@@ -1042,7 +1124,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> _handleRecipientAdded(Contact target) async {
-    if (isAxiImServerAnnouncementRecipientTarget(target)) {
+    if (_savingDraft ||
+        _discardingDraft ||
+        isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
     final address = target.resolvedAddress;
@@ -1050,7 +1134,9 @@ class DraftFormState extends State<DraftForm> {
         address != null &&
         address.isNotEmpty) {
       final transport = await _resolveAddressTransport(address);
-      if (!mounted || transport == null) return false;
+      if (!mounted || transport == null || _savingDraft || _discardingDraft) {
+        return false;
+      }
       return _applyRecipient(target.withTransport(transport));
     }
     return _applyRecipient(target);
@@ -1104,7 +1190,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _applyRecipient(Contact target) {
-    if (isAxiImServerAnnouncementRecipientTarget(target)) {
+    if (_savingDraft ||
+        _discardingDraft ||
+        isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
     }
     final addError = _recipientAddError(target);
@@ -1144,6 +1232,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleRecipientRemoved(String key) {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     setState(() {
       _sendErrorMessage = null;
       _latestEmailRecipientStatuses = const {};
@@ -1170,6 +1261,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleAttachmentAdded() async {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final cancellation = CancelableCompleter<void>();
     final operation = _performAttachmentAdded(cancellation: cancellation);
     _attachmentPreparationCancellation = cancellation;
@@ -1192,7 +1286,9 @@ class DraftFormState extends State<DraftForm> {
   Future<void> _handleAttachmentsDropped(
     DroppedAttachmentSourceResult result,
   ) async {
-    if (_addingAttachment) return;
+    if (_savingDraft || _discardingDraft || _addingAttachment) {
+      return;
+    }
     if (result.hasSkippedItems) {
       _showToast(context.l10n.draftAttachmentInaccessible);
     }
@@ -1506,12 +1602,24 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handlePendingAttachmentRemoved(String id) {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final removed = _pendingAttachments
         .where((pending) => pending.id == id)
         .toList(growable: false);
     final deleteDraftAttachmentMetadata = context
         .read<DraftCubit>()
         .deleteDraftAttachmentMetadata;
+    final attachmentRelease = _DraftAttachmentRelease(
+      draftPersistenceOperation: _draftPersistenceOperation,
+      pendingAttachments: removed,
+      seedAttachmentMetadataIds: const <String>[],
+      retainedAttachmentMetadataIds: List<String>.from(
+        _seedAttachmentMetadataIds,
+        growable: false,
+      ),
+    );
     setState(() {
       _latestEmailRecipientStatuses = const {};
       _partialSendNoticeVisible = false;
@@ -1521,24 +1629,34 @@ class DraftFormState extends State<DraftForm> {
           .toList();
     });
     unawaited(
-      _releaseDraftComposerPendingAttachments(
-        removed,
-        deleteDraftAttachmentMetadata,
+      _releaseDraftComposerAttachmentsAfterPersistence(
+        attachmentRelease: attachmentRelease,
+        deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
       ),
     );
     _scheduleAutosave();
   }
 
   Future<void> _handleSaveDraft() async {
-    if (_savingDraft) return;
-    await _awaitAttachmentWorkIfNeeded();
-    await _awaitAutosaveIfNeeded();
-    if (!mounted || _savingDraft) {
+    if (_savingDraft || _discardingDraft || _attachmentReleaseClaimed) {
       return;
     }
+    final saveEpoch = _saveEpoch;
     setState(() => _savingDraft = true);
+    _autosaveTimer?.cancel();
     try {
-      await _saveDraft(autoSave: false);
+      await _awaitDraftPersistenceReadiness();
+      if (!mounted ||
+          _discardingDraft ||
+          _attachmentReleaseClaimed ||
+          saveEpoch != _saveEpoch) {
+        return;
+      }
+      await _saveDraft(reason: _DraftSaveReason.manual);
+    } on DraftAttachmentHydrationException {
+      if (mounted) {
+        _showToast(context.l10n.draftAttachmentFailed);
+      }
     } finally {
       if (mounted) {
         setState(() => _savingDraft = false);
@@ -1547,7 +1665,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleAutosaveEnabledChanged(bool enabled) async {
-    if (_autosaveEnabled == enabled ||
+    if (_savingDraft ||
+        _discardingDraft ||
+        _autosaveEnabled == enabled ||
         _updatingAutosavePreference ||
         _autosaveInFlight) {
       return;
@@ -1572,12 +1692,30 @@ class DraftFormState extends State<DraftForm> {
     if (draftId == null) {
       return;
     }
+    final operation = _updateAutosavePreference(
+      draftId: draftId,
+      enabled: enabled,
+      previous: previous,
+    );
+    _autosavePreferenceOperation = operation;
+    try {
+      await operation;
+    } finally {
+      _autosavePreferenceOperation = null;
+    }
+  }
+
+  Future<void> _updateAutosavePreference({
+    required int draftId,
+    required bool enabled,
+    required bool previous,
+  }) async {
     try {
       await context.read<DraftCubit>().updateDraftAutosaveEnabled(
         id: draftId,
         enabled: enabled,
       );
-    } on Exception {
+    } on XmppException {
       if (!mounted) return;
       setState(() => _autosaveEnabled = previous);
       _autosaveTimer?.cancel();
@@ -1591,7 +1729,44 @@ class DraftFormState extends State<DraftForm> {
     }
   }
 
-  Future<void> _saveDraft({required bool autoSave}) async {
+  Future<Draft?> _saveDraft({required _DraftSaveReason reason}) async {
+    final persistedDraft = Completer<Draft?>();
+    final completion = Completer<void>();
+    final completionFuture = completion.future;
+    final operation = (
+      completion: completionFuture,
+      persistedDraft: persistedDraft.future,
+    );
+    _draftPersistenceOperation = operation;
+    try {
+      return await _performDraftSave(
+        reason: reason,
+        onDraftPersisted: persistedDraft.complete,
+      );
+    } finally {
+      if (!persistedDraft.isCompleted) {
+        persistedDraft.complete(null);
+      }
+      completion.complete();
+      if (identical(_draftPersistenceOperation?.completion, completionFuture)) {
+        _draftPersistenceOperation = null;
+      }
+    }
+  }
+
+  Future<Draft?> _performDraftSave({
+    required _DraftSaveReason reason,
+    required void Function(Draft) onDraftPersisted,
+  }) async {
+    final autosavePreferenceOperation = _autosavePreferenceOperation;
+    if (autosavePreferenceOperation != null) {
+      await autosavePreferenceOperation;
+      if (!mounted) {
+        return null;
+      }
+    }
+    _ensureAttachmentHydrationComplete();
+    final autoSave = reason == _DraftSaveReason.autosave;
     final int saveEpoch = _saveEpoch;
     final bool wasNewDraft = id == null;
     final List<PendingAttachment> pendingAttachments = List.of(
@@ -1601,6 +1776,8 @@ class DraftFormState extends State<DraftForm> {
         .map((pending) => pending.id)
         .toList();
     final List<String> recipients = _recipientStrings();
+    final recipientTransports = _recipients.includedRecipients
+        .recipientTransports();
     _syncConvertedForwardBlocksFromBody();
     final String body = _draftIntroText();
     final String subject = _subjectTextController.text;
@@ -1610,6 +1787,7 @@ class DraftFormState extends State<DraftForm> {
         .toList();
     final int signature = _draftSignature(
       recipients: recipients,
+      recipientTransports: recipientTransports,
       body: body,
       subject: subject,
       quoteTarget: quoteTarget,
@@ -1621,27 +1799,24 @@ class DraftFormState extends State<DraftForm> {
     final draft = await draftCubit.saveDraft(
       id: id,
       jids: recipients,
+      recipientTransports: recipientTransports,
       body: body,
       subject: subject,
       quoteTarget: quoteTarget,
       attachments: attachments,
       calendarTaskIcsMessage: _pendingCalendarTaskIcsMessage,
       forwardedBlocks: _forwardedBlocks,
-      autoSave: autoSave,
+      autoSave: reason != _DraftSaveReason.manual,
       autosaveEnabled: _autosaveEnabled,
     );
-    if (!mounted || saveEpoch != _saveEpoch) return;
+    onDraftPersisted(draft);
+    if (!mounted || saveEpoch != _saveEpoch) return draft;
     await _applySavedDraftAttachmentMetadata(
       draft: draft,
       draftCubit: draftCubit,
-      cleanupStaleSeedAttachments: wasNewDraft,
       saveEpoch: saveEpoch,
     );
-    if (!mounted || saveEpoch != _saveEpoch) return;
-    final draftCount = !autoSave && wasNewDraft
-        ? await draftCubit.countDrafts()
-        : null;
-    if (!mounted || saveEpoch != _saveEpoch) return;
+    if (!mounted || saveEpoch != _saveEpoch) return draft;
     setState(() {
       id = draft.id;
       _lastSavedSignature = signature;
@@ -1654,7 +1829,16 @@ class DraftFormState extends State<DraftForm> {
       _autosaveSavedIndicatorTimer = null;
     }
     widget.onDraftSaved?.call(draft.id);
-    if (!autoSave &&
+    if (!mounted || saveEpoch != _saveEpoch) return draft;
+    int? draftCount;
+    if (reason == _DraftSaveReason.manual && wasNewDraft) {
+      try {
+        draftCount = await draftCubit.countDrafts();
+      } on XmppException {
+      }
+    }
+    if (!mounted || saveEpoch != _saveEpoch) return draft;
+    if (reason == _DraftSaveReason.manual &&
         wasNewDraft &&
         draftCount != null &&
         draftCount >= draftSyncWarningThreshold) {
@@ -1672,13 +1856,12 @@ class DraftFormState extends State<DraftForm> {
       expectedAttachmentIds: attachmentIds,
       saveEpoch: saveEpoch,
     );
-    if (!mounted) return;
+    return draft;
   }
 
   Future<void> _applySavedDraftAttachmentMetadata({
     required Draft draft,
     required DraftCubit draftCubit,
-    required bool cleanupStaleSeedAttachments,
     required int saveEpoch,
   }) async {
     if (!mounted || saveEpoch != _saveEpoch) {
@@ -1687,24 +1870,25 @@ class DraftFormState extends State<DraftForm> {
     final previousSeedMetadataIds = _normalizedMetadataIds(
       _seedAttachmentMetadataIds,
     );
+    final previousPersistedMetadataIds = _normalizedMetadataIds(
+      _persistedAttachmentMetadataIds,
+    ).toSet();
     final savedMetadataIds = _normalizedMetadataIds(
       draft.attachmentMetadata.values,
     );
     _seedAttachmentMetadataIds = savedMetadataIds;
-    if (!cleanupStaleSeedAttachments) {
-      return;
-    }
+    _persistedAttachmentMetadataIds = savedMetadataIds;
+    _attachmentHydrationComplete = true;
     _seedAttachmentCleanupHandled = true;
     final retainedMetadataIds = savedMetadataIds.toSet();
     await _deleteAttachmentMetadataIds(
       draftCubit.deleteDraftAttachmentMetadata,
       previousSeedMetadataIds.where(
-        (metadataId) => !retainedMetadataIds.contains(metadataId),
+        (metadataId) =>
+            !retainedMetadataIds.contains(metadataId) &&
+            !previousPersistedMetadataIds.contains(metadataId),
       ),
     );
-    if (!mounted || saveEpoch != _saveEpoch) {
-      return;
-    }
   }
 
   List<String> _normalizedMetadataIds(Iterable<String?> metadataIds) {
@@ -1720,6 +1904,12 @@ class DraftFormState extends State<DraftForm> {
     return normalized;
   }
 
+  void _ensureAttachmentHydrationComplete() {
+    if (!_attachmentHydrationComplete) {
+      throw DraftAttachmentHydrationException.incomplete;
+    }
+  }
+
   void _scheduleAutosave() {
     if (!mounted) {
       return;
@@ -1731,7 +1921,7 @@ class DraftFormState extends State<DraftForm> {
     if (context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    if (_savingDraft || _discardingDraft) {
+    if (_savingDraft || _discardingDraft || _attachmentReleaseClaimed) {
       return;
     }
     if (_addingAttachment) {
@@ -1783,6 +1973,8 @@ class DraftFormState extends State<DraftForm> {
     }
     final recipients =
         widget.initialRecipients.includedRecipients.recipientAddresses;
+    final recipientTransports = widget.initialRecipients.includedRecipients
+        .recipientTransports();
     final attachmentIds = _seedAttachmentMetadataIds
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
@@ -1792,45 +1984,152 @@ class DraftFormState extends State<DraftForm> {
       widget.subject,
       widget.quoteTarget?.stanzaId,
       ...recipients,
+      ..._recipientTransportSignature(recipientTransports),
       ...attachmentIds,
       _calendarTaskSignature(widget.calendarTaskIcsMessage),
       _forwardedBlocksSignature(_forwardedBlocks),
     ]);
   }
 
-  Future<void> _awaitAutosaveIfNeeded() async {
-    final operation = _autosaveOperation;
+  Future<void> _awaitDraftPersistenceIfNeeded() async {
+    final operation = _draftPersistenceOperation;
     if (operation == null) {
       return;
     }
-    try {
-      await operation;
-    } on Exception {
-      // Best-effort wait for any in-flight autosave before closing/discarding.
-    }
+    await operation.completion;
   }
 
-  Future<void> _drainDiscardedAutosave(Future<void> operation) async {
-    try {
-      await operation;
-    } on Exception {
-      // Autosave failures remain best-effort after the composer is closed.
-    }
+  Future<void> _awaitDraftPersistenceReadiness() async {
+    await _awaitAttachmentWorkIfNeeded();
+    await _awaitDraftPersistenceIfNeeded();
   }
 
-  Future<void> _releaseDraftComposerAttachmentsAfterAutosave({
-    required Future<void>? autosaveOperation,
+  _DraftAttachmentRelease? _claimDraftAttachmentRelease() {
+    if (_attachmentReleaseClaimed) {
+      _stopDraftWork();
+      return null;
+    }
+    final attachmentRelease = _DraftAttachmentRelease(
+      draftPersistenceOperation: _draftPersistenceOperation,
+      pendingAttachments: _unsubmittedDraftPendingAttachments(),
+      seedAttachmentMetadataIds: _seedAttachmentMetadataIdsForRelease(),
+      retainedAttachmentMetadataIds: List<String>.from(
+        _persistedAttachmentMetadataIds,
+        growable: false,
+      ),
+    );
+    _attachmentReleaseClaimed = true;
+    _stopDraftWork();
+    return attachmentRelease;
+  }
+
+  void _stopDraftWork() {
+    _autosaveTimer?.cancel();
+    _invalidatePendingSaves();
+    _invalidateAttachmentWork();
+    _draftPersistenceOperation = null;
+    _autosaveInFlight = false;
+  }
+
+  Future<void> _releaseDraftComposerAttachmentsAfterPersistence({
+    required _DraftAttachmentRelease attachmentRelease,
+    required Future<void> Function(String) deleteDraftAttachmentMetadata,
+  }) async {
+    final persistedDraft = await attachmentRelease.persistedDraft;
+    final attachmentMetadataIds = <String?>[
+      ...attachmentRelease.pendingAttachments.map(
+        (pending) => pending.attachment.metadataId,
+      ),
+      ...attachmentRelease.seedAttachmentMetadataIds,
+    ];
+    final retainedMetadataIds = _normalizedMetadataIds(<String?>[
+      ...attachmentRelease.retainedAttachmentMetadataIds,
+      ...?persistedDraft?.attachmentMetadata.values,
+    ]);
+    await _releaseDraftComposerAttachments(
+      deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
+      pendingAttachments: attachmentRelease.pendingAttachments,
+      seedAttachmentMetadataIds: attachmentRelease.seedAttachmentMetadataIds,
+      excludedAttachmentMetadataIds:
+          attachmentRelease.draftPersistenceOperation != null &&
+              persistedDraft == null
+          ? attachmentMetadataIds
+          : retainedMetadataIds,
+    );
+  }
+
+  Future<void> _releaseDraftComposerAttachments({
     required Future<void> Function(String) deleteDraftAttachmentMetadata,
     required List<PendingAttachment> pendingAttachments,
+    required List<String> seedAttachmentMetadataIds,
+    required Iterable<String?> excludedAttachmentMetadataIds,
   }) async {
-    if (autosaveOperation != null) {
-      await _drainDiscardedAutosave(autosaveOperation);
-    }
-    await _releaseDraftComposerPendingAttachments(
-      pendingAttachments,
+    await _deleteDraftStagedAttachments(pendingAttachments);
+    final excludedMetadataIds = _normalizedMetadataIds(
+      excludedAttachmentMetadataIds,
+    ).toSet();
+    await _deleteAttachmentMetadataIds(
       deleteDraftAttachmentMetadata,
+      <String?>[
+        ...pendingAttachments.map((pending) => pending.attachment.metadataId),
+        ...seedAttachmentMetadataIds,
+      ].where(
+        (metadataId) => !excludedMetadataIds.contains(metadataId?.trim()),
+      ),
     );
-    await _cleanupSeedAttachmentMetadata(deleteDraftAttachmentMetadata);
+  }
+
+  Future<void> _deleteDiscardedDraftAndReleaseAttachments({
+    required DraftCubit draftCubit,
+    required int? draftId,
+    required _DraftAttachmentRelease attachmentRelease,
+  }) async {
+    final persistedDraft = await attachmentRelease.persistedDraft;
+    final draftPersistenceOutcomeUnknown =
+        attachmentRelease.draftPersistenceOperation != null &&
+        persistedDraft == null;
+    final discardedDraftId = persistedDraft?.id ?? draftId;
+    var draftDeleteFailed = false;
+    if (discardedDraftId != null) {
+      try {
+        await draftCubit.deleteDraft(id: discardedDraftId);
+      } on XmppException {
+        draftDeleteFailed = true;
+      }
+    }
+    final retainedMetadataIds = <String?>[
+      ...attachmentRelease.retainedAttachmentMetadataIds,
+      ...?persistedDraft?.attachmentMetadata.values,
+    ];
+    final attachmentMetadataIds = <String?>[
+      ...attachmentRelease.pendingAttachments.map(
+        (pending) => pending.attachment.metadataId,
+      ),
+      ...attachmentRelease.seedAttachmentMetadataIds,
+    ];
+    final Iterable<String?> excludedAttachmentMetadataIds;
+    if (draftPersistenceOutcomeUnknown &&
+        (discardedDraftId == null || draftDeleteFailed)) {
+      excludedAttachmentMetadataIds = attachmentMetadataIds;
+    } else if (discardedDraftId != null) {
+      excludedAttachmentMetadataIds = retainedMetadataIds;
+    } else {
+      excludedAttachmentMetadataIds = const <String>[];
+    }
+    await _releaseDraftComposerAttachments(
+      deleteDraftAttachmentMetadata: draftCubit.deleteDraftAttachmentMetadata,
+      pendingAttachments: attachmentRelease.pendingAttachments,
+      seedAttachmentMetadataIds: attachmentRelease.seedAttachmentMetadataIds,
+      excludedAttachmentMetadataIds: excludedAttachmentMetadataIds,
+    );
+  }
+
+  List<String> _seedAttachmentMetadataIdsForRelease() {
+    if (_seedAttachmentCleanupHandled) {
+      return const <String>[];
+    }
+    _seedAttachmentCleanupHandled = true;
+    return List<String>.from(_seedAttachmentMetadataIds, growable: false);
   }
 
   Future<void> _awaitAttachmentWorkIfNeeded({bool bestEffort = true}) async {
@@ -1863,7 +2162,11 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleAutosaveTick() async {
-    if (!mounted || _autosaveInFlight) {
+    if (!mounted ||
+        _autosaveInFlight ||
+        _savingDraft ||
+        _discardingDraft ||
+        _attachmentReleaseClaimed) {
       return;
     }
     if (!_autosaveEnabled) {
@@ -1872,10 +2175,8 @@ class DraftFormState extends State<DraftForm> {
     if (context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return;
     }
-    if (!_hasDraftableContent()) {
-      return;
-    }
-    if (!_shouldAutosave()) {
+    if (_pendingAttachments.any((pending) => pending.isPreparing) ||
+        !_hasDraftableContent()) {
       return;
     }
     final int signature = _currentDraftSignature();
@@ -1885,24 +2186,15 @@ class DraftFormState extends State<DraftForm> {
     setState(() => _autosaveInFlight = true);
     final int attemptedSaveEpoch = _saveEpoch;
     final int attemptedSignature = signature;
-    final operation = _saveDraft(autoSave: true);
-    _autosaveOperation = operation;
+    final operation = _saveDraft(reason: _DraftSaveReason.autosave);
     try {
       await operation;
     } on Exception {
       // Best-effort autosave should not block composition.
     } finally {
       if (mounted) {
-        setState(() {
-          if (_autosaveOperation == operation) {
-            _autosaveOperation = null;
-          }
-          _autosaveInFlight = false;
-        });
+        setState(() => _autosaveInFlight = false);
       } else {
-        if (_autosaveOperation == operation) {
-          _autosaveOperation = null;
-        }
         _autosaveInFlight = false;
       }
     }
@@ -1911,16 +2203,6 @@ class DraftFormState extends State<DraftForm> {
         _currentDraftSignature() != attemptedSignature) {
       _scheduleAutosave();
     }
-  }
-
-  bool _shouldAutosave() {
-    if (!_autosaveEnabled) {
-      return false;
-    }
-    if (_pendingAttachments.any((pending) => pending.isPreparing)) {
-      return false;
-    }
-    return _hasDraftableContent();
   }
 
   bool _hasDraftableContent() {
@@ -1945,9 +2227,12 @@ class DraftFormState extends State<DraftForm> {
 
   int _currentDraftSignature() {
     final recipients = _recipientStrings();
+    final recipientTransports = _recipients.includedRecipients
+        .recipientTransports();
     _syncConvertedForwardBlocksFromBody();
     return _draftSignature(
       recipients: recipients,
+      recipientTransports: recipientTransports,
       body: _draftIntroText(),
       subject: _subjectTextController.text,
       quoteTarget: widget.quoteTarget,
@@ -2000,6 +2285,7 @@ class DraftFormState extends State<DraftForm> {
 
   int _draftSignature({
     required List<String> recipients,
+    required Map<String, MessageTransport> recipientTransports,
     required String body,
     required String subject,
     required DraftQuoteTarget? quoteTarget,
@@ -2012,6 +2298,7 @@ class DraftFormState extends State<DraftForm> {
       subject,
       quoteTarget?.stanzaId,
       ...recipients,
+      ..._recipientTransportSignature(recipientTransports),
       ...pendingAttachments.map(
         (pending) => _attachmentSignature(pending.attachment),
       ),
@@ -2021,11 +2308,21 @@ class DraftFormState extends State<DraftForm> {
     return Object.hashAll(values);
   }
 
+  List<String> _recipientTransportSignature(
+    Map<String, MessageTransport> recipientTransports,
+  ) {
+    final entries = recipientTransports.entries.toList(growable: false)
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return entries
+        .map((entry) => '${entry.key}:${entry.value.wireValue}')
+        .toList(growable: false);
+  }
+
   Object? _calendarTaskSignature(CalendarTaskIcsMessage? message) {
     if (message == null) {
       return null;
     }
-    return Object.hash(message.task, message.readOnly);
+    return message.task.hashCode;
   }
 
   Object _forwardedBlocksSignature(List<DraftForwardedBlock> blocks) {
@@ -2092,19 +2389,14 @@ class DraftFormState extends State<DraftForm> {
     );
   }
 
-  Future<void> _handleDiscard() async {
+  Future<void> _handleDiscard() =>
+      _discardAndClose(_DraftDiscardScope.entireDraft);
+
+  Future<void> _discardAndClose(_DraftDiscardScope scope) async {
+    if (_discardingDraft) return;
     final draftCubit = context.read<DraftCubit>();
     final draftId = id;
-    if (_discardingDraft) return;
-    final autosaveOperation = _autosaveOperation;
-    final pendingAttachments = List<PendingAttachment>.from(
-      _pendingAttachments,
-    );
-    _autosaveTimer?.cancel();
-    _invalidatePendingSaves();
-    _invalidateAttachmentWork();
-    _autosaveOperation = null;
-    _autosaveInFlight = false;
+    final attachmentRelease = _claimDraftAttachmentRelease();
     setState(() => _discardingDraft = true);
     final onDiscarded = widget.onDiscarded;
     if (onDiscarded != null) {
@@ -2112,53 +2404,26 @@ class DraftFormState extends State<DraftForm> {
     } else {
       _closeComposer();
     }
-    if (draftId != null) {
-      try {
-        await draftCubit.deleteDraft(id: draftId);
-      } on Exception {
-        // Best-effort after local close; the discarded form should stay closed.
+    if (attachmentRelease != null) {
+      unawaited(switch (scope) {
+        _DraftDiscardScope.entireDraft =>
+          _deleteDiscardedDraftAndReleaseAttachments(
+            draftCubit: draftCubit,
+            draftId: draftId,
+            attachmentRelease: attachmentRelease,
+          ),
+        _DraftDiscardScope.unsavedChanges =>
+          _releaseDraftComposerAttachmentsAfterPersistence(
+            attachmentRelease: attachmentRelease,
+            deleteDraftAttachmentMetadata:
+                draftCubit.deleteDraftAttachmentMetadata,
+          ),
+      });
+    }
+    if (mounted) {
+      if (scope == _DraftDiscardScope.entireDraft) {
+        _showToast(context.l10n.draftDiscarded);
       }
-    }
-    unawaited(
-      _releaseDraftComposerAttachmentsAfterAutosave(
-        autosaveOperation: autosaveOperation,
-        deleteDraftAttachmentMetadata: draftCubit.deleteDraftAttachmentMetadata,
-        pendingAttachments: pendingAttachments,
-      ),
-    );
-    if (mounted) {
-      _showToast(context.l10n.draftDiscarded);
-      setState(() => _discardingDraft = false);
-    }
-  }
-
-  Future<void> _discardUnsavedChangesAndClose() async {
-    final draftCubit = context.read<DraftCubit>();
-    if (_discardingDraft) return;
-    final autosaveOperation = _autosaveOperation;
-    final pendingAttachments = List<PendingAttachment>.from(
-      _pendingAttachments,
-    );
-    _autosaveTimer?.cancel();
-    _invalidatePendingSaves();
-    _invalidateAttachmentWork();
-    _autosaveOperation = null;
-    _autosaveInFlight = false;
-    setState(() => _discardingDraft = true);
-    final onDiscarded = widget.onDiscarded;
-    if (onDiscarded != null) {
-      onDiscarded();
-    } else {
-      _closeComposer();
-    }
-    unawaited(
-      _releaseDraftComposerAttachmentsAfterAutosave(
-        autosaveOperation: autosaveOperation,
-        deleteDraftAttachmentMetadata: draftCubit.deleteDraftAttachmentMetadata,
-        pendingAttachments: pendingAttachments,
-      ),
-    );
-    if (mounted) {
       setState(() => _discardingDraft = false);
     }
   }
@@ -2171,13 +2436,17 @@ class DraftFormState extends State<DraftForm> {
     }
     _autosaveTimer?.cancel();
     if (!_shouldPromptBeforeClose()) {
-      final autosaveOperation = _autosaveOperation;
-      _invalidatePendingSaves();
-      _autosaveOperation = null;
-      _autosaveInFlight = false;
+      final draftCubit = context.read<DraftCubit>();
+      final attachmentRelease = _claimDraftAttachmentRelease();
       _closeComposer();
-      if (autosaveOperation != null) {
-        unawaited(_drainDiscardedAutosave(autosaveOperation));
+      if (attachmentRelease != null) {
+        unawaited(
+          _releaseDraftComposerAttachmentsAfterPersistence(
+            attachmentRelease: attachmentRelease,
+            deleteDraftAttachmentMetadata:
+                draftCubit.deleteDraftAttachmentMetadata,
+          ),
+        );
       }
       return true;
     }
@@ -2187,7 +2456,7 @@ class DraftFormState extends State<DraftForm> {
       return false;
     }
     if (action == _DraftFormCloseAction.discard) {
-      await _discardUnsavedChangesAndClose();
+      await _discardAndClose(_DraftDiscardScope.unsavedChanges);
       return true;
     }
     final closed = await _saveDraftAndClose();
@@ -2248,12 +2517,11 @@ class DraftFormState extends State<DraftForm> {
     }
     setState(() => _savingDraft = true);
     try {
-      await _awaitAttachmentWorkIfNeeded();
-      await _awaitAutosaveIfNeeded();
+      await _awaitDraftPersistenceReadiness();
       if (!mounted) {
         return false;
       }
-      await _saveDraft(autoSave: false);
+      await _saveDraft(reason: _DraftSaveReason.manual);
     } on Exception {
       if (mounted) {
         _showToast(context.l10n.chatDraftSaveFailed);
@@ -2280,23 +2548,6 @@ class DraftFormState extends State<DraftForm> {
     if (Navigator.of(context).canPop()) {
       context.pop();
     }
-  }
-
-  Future<void> _cleanupSeedAttachmentMetadata(
-    Future<void> Function(String) deleteDraftAttachmentMetadata,
-  ) async {
-    if (!_shouldCleanupSeedAttachments) {
-      return;
-    }
-    _seedAttachmentCleanupHandled = true;
-    final List<String> metadataIds = _seedAttachmentMetadataIds;
-    if (metadataIds.isEmpty) {
-      return;
-    }
-    await _deleteAttachmentMetadataIds(
-      deleteDraftAttachmentMetadata,
-      metadataIds,
-    );
   }
 
   Future<void> _deleteAttachmentMetadataIds(
@@ -2350,6 +2601,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSendButtonLongPress() async {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final action = await showAdaptiveBottomSheet<_DraftSendAction>(
       context: context,
       preferDialogOnMobile: true,
@@ -2372,7 +2626,7 @@ class DraftFormState extends State<DraftForm> {
         );
       },
     );
-    if (!mounted) {
+    if (!mounted || _savingDraft || _discardingDraft) {
       return;
     }
     _bodyFocusNode.requestFocus();
@@ -2382,6 +2636,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSendDraft({bool forceEmail = false}) async {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final draftCubit = context.read<DraftCubit>();
     if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
       return;
@@ -2397,7 +2654,8 @@ class DraftFormState extends State<DraftForm> {
     });
     try {
       await _awaitAttachmentWorkIfNeeded(bestEffort: false);
-      await _awaitAutosaveIfNeeded();
+      await _awaitDraftPersistenceIfNeeded();
+      _ensureAttachmentHydrationComplete();
     } on Exception {
       draftCubit.cancelSendPreparation(_sendOwnerId);
       if (!mounted) return;
@@ -2529,9 +2787,9 @@ class DraftFormState extends State<DraftForm> {
       _releaseDraftAttachmentsSubmittedForSend(submittedAttachments);
     }
     if (!mounted) {
-      await _releaseDraftComposerPendingAttachments(
-        submittedAttachments,
-        draftCubit.deleteDraftAttachmentMetadata,
+      await _releaseUnmountedSendAttachments(
+        draftCubit: draftCubit,
+        pendingAttachments: submittedAttachments,
       );
       return;
     }
@@ -2548,9 +2806,9 @@ class DraftFormState extends State<DraftForm> {
         draftCubit,
       );
       if (!mounted) {
-        await _releaseDraftComposerPendingAttachments(
-          pendingAttachments,
-          draftCubit.deleteDraftAttachmentMetadata,
+        await _releaseUnmountedSendAttachments(
+          draftCubit: draftCubit,
+          pendingAttachments: pendingAttachments,
         );
         return;
       }
@@ -2586,6 +2844,18 @@ class DraftFormState extends State<DraftForm> {
         .read<DraftCubit>()
         .deleteDraftAttachmentMetadata;
     final sentAttachments = List<PendingAttachment>.from(_pendingAttachments);
+    final persistedAttachmentMetadataIds = _normalizedMetadataIds(
+      _persistedAttachmentMetadataIds,
+    );
+    final persistedAttachmentMetadataIdSet = persistedAttachmentMetadataIds
+        .toSet();
+    final unownedSeedAttachmentMetadataIds =
+        _normalizedMetadataIds(_seedAttachmentMetadataIds)
+            .where(
+              (metadataId) =>
+                  !persistedAttachmentMetadataIdSet.contains(metadataId),
+            )
+            .toList(growable: false);
     setState(() {
       _retryForceEmail = false;
       _pendingAttachments = const [];
@@ -2595,9 +2865,11 @@ class DraftFormState extends State<DraftForm> {
       _lastSavedSignature = null;
       _seedAttachmentCleanupHandled = true;
     });
-    await _releaseDraftComposerPendingAttachments(
-      sentAttachments,
-      deleteDraftAttachmentMetadata,
+    await _releaseDraftComposerAttachments(
+      deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
+      pendingAttachments: sentAttachments,
+      seedAttachmentMetadataIds: unownedSeedAttachmentMetadataIds,
+      excludedAttachmentMetadataIds: persistedAttachmentMetadataIds,
     );
     if (!mounted) {
       return;
@@ -2624,15 +2896,15 @@ class DraftFormState extends State<DraftForm> {
     }
   }
 
-  Future<void> _releaseDraftComposerPendingAttachments(
-    Iterable<PendingAttachment> pendingAttachments,
-    Future<void> Function(String) deleteDraftAttachmentMetadata,
-  ) async {
-    final pendingList = pendingAttachments.toList(growable: false);
-    await _deleteDraftStagedAttachments(pendingList);
-    await _deleteAttachmentMetadataIds(
-      deleteDraftAttachmentMetadata,
-      pendingList.map((pending) => pending.attachment.metadataId),
+  Future<void> _releaseUnmountedSendAttachments({
+    required DraftCubit draftCubit,
+    required List<PendingAttachment> pendingAttachments,
+  }) {
+    return _releaseDraftComposerAttachments(
+      deleteDraftAttachmentMetadata: draftCubit.deleteDraftAttachmentMetadata,
+      pendingAttachments: pendingAttachments,
+      seedAttachmentMetadataIds: const <String>[],
+      excludedAttachmentMetadataIds: _persistedAttachmentMetadataIds,
     );
   }
 
@@ -2907,6 +3179,9 @@ class DraftFormState extends State<DraftForm> {
   void _handlePendingAttachmentRetry(PendingAttachment pending) {}
 
   void _handlePendingAttachmentPressed(PendingAttachment pending) {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     final commandSurface =
         EnvScope.maybeOf(context)?.commandSurface ?? CommandSurface.sheet;
     if (commandSurface == CommandSurface.menu) {
@@ -2917,11 +3192,14 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handlePendingAttachmentLongPressed(PendingAttachment pending) {
+    if (_savingDraft || _discardingDraft) {
+      return;
+    }
     _showPendingAttachmentActions(pending);
   }
 
   Future<void> _showAttachmentPreview(PendingAttachment pending) async {
-    if (!mounted) return;
+    if (!mounted || _savingDraft || _discardingDraft) return;
     final l10n = context.l10n;
     await showPendingAttachmentPreview(
       context: context,
@@ -2933,7 +3211,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _showPendingAttachmentActions(PendingAttachment pending) async {
-    if (!mounted) return;
+    if (!mounted || _savingDraft || _discardingDraft) return;
     await showAdaptiveBottomSheet<void>(
       context: context,
       showDragHandle: true,

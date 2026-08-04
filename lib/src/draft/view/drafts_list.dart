@@ -5,15 +5,18 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DraftsList extends StatefulWidget {
   const DraftsList({super.key});
@@ -23,6 +26,8 @@ class DraftsList extends StatefulWidget {
 }
 
 class _DraftsListState extends State<DraftsList> {
+  final Set<int> _openingDraftIds = <int>{};
+
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
     final query = searchState.active ? tabState.query.trim().toLowerCase() : '';
@@ -39,6 +44,38 @@ class _DraftsListState extends State<DraftsList> {
         sortOrder: sortOrder,
       ),
     );
+  }
+
+  Future<void> _openDraft(int draftId) async {
+    if (_openingDraftIds.contains(draftId)) {
+      return;
+    }
+    setState(() => _openingDraftIds.add(draftId));
+    try {
+      final draft = await context.read<DraftCubit>().loadDraft(draftId);
+      if (!mounted) {
+        return;
+      }
+      if (draft == null) {
+        _showDraftUnavailable();
+        return;
+      }
+      openComposeDraft(context, seed: ComposeDraftSeed.fromDraft(draft));
+    } on XmppException {
+      if (mounted) {
+        _showDraftUnavailable();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openingDraftIds.remove(draftId));
+      }
+    }
+  }
+
+  void _showDraftUnavailable() {
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.chatDraftUnavailable));
   }
 
   @override
@@ -83,6 +120,8 @@ class _DraftsListState extends State<DraftsList> {
                 items: state.visibleItems ?? cachedVisibleItems ?? items,
                 l10n: l10n,
                 avatarByJid: avatarByJid,
+                openingDraftIds: _openingDraftIds,
+                onOpenDraft: _openDraft,
               );
             },
           );
@@ -97,11 +136,15 @@ class _DraftsListBody extends StatelessWidget {
     required this.items,
     required this.l10n,
     required this.avatarByJid,
+    required this.openingDraftIds,
+    required this.onOpenDraft,
   });
 
   final List<Draft> items;
   final AppLocalizations l10n;
   final Map<String, String?> avatarByJid;
+  final Set<int> openingDraftIds;
+  final ValueChanged<int> onOpenDraft;
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +163,7 @@ class _DraftsListBody extends StatelessWidget {
         itemCount: items.length,
         itemBuilder: (context, index) {
           final item = items[index];
+          final opening = openingDraftIds.contains(item.id);
           final recipients = item.jids.length;
           final Widget leadingAvatar;
           if (recipients == 1) {
@@ -148,32 +192,23 @@ class _DraftsListBody extends StatelessWidget {
           return ListItemPadding(
             child: AxiListTile(
               key: Key(item.id.toString()),
-              onTap: () => openComposeDraft(
-                context,
-                id: item.id,
-                jids: item.jids,
-                body: item.body ?? '',
-                subject: item.subject ?? '',
-                quoteTarget: item.quoteTarget,
-                attachmentMetadataIds: item.attachmentMetadataIds,
-                calendarTaskIcsMessage: item.calendarTaskIcsMessage,
-                forwardedBlocks: item.forwardedBlocks,
-                autosaveEnabled: item.autosaveEnabled,
-              ),
-              menuItems: [
-                AxiDeleteMenuItem(
-                  onPressed: () async {
-                    if (await confirm(
-                              context,
-                              text: l10n.draftsDeleteConfirm,
-                            ) ==
-                            true &&
-                        context.mounted) {
-                      context.read<DraftCubit>().deleteDraft(id: item.id);
-                    }
-                  },
-                ),
-              ],
+              onTap: opening ? null : () => onOpenDraft(item.id),
+              menuItems: opening
+                  ? null
+                  : [
+                      AxiDeleteMenuItem(
+                        onPressed: () async {
+                          if (await confirm(
+                                    context,
+                                    text: l10n.draftsDeleteConfirm,
+                                  ) ==
+                                  true &&
+                              context.mounted) {
+                            context.read<DraftCubit>().deleteDraft(id: item.id);
+                          }
+                        },
+                      ),
+                    ],
               contentPadding: EdgeInsetsDirectional.only(
                 start: spacing.s,
                 end: spacing.s,

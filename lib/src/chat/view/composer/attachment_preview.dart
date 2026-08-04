@@ -530,6 +530,10 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                 initialData: cachedHasLocalFile ?? true,
                 builder: (context, existsSnapshot) {
                   final hasLocalFile = existsSnapshot.data ?? true;
+                  final localFileConfirmed =
+                      cachedHasLocalFile == true ||
+                      (existsSnapshot.connectionState == ConnectionState.done &&
+                          existsSnapshot.data == true);
                   if (hasLocalFile != true) {
                     _clearTypeReportCache();
                   }
@@ -562,8 +566,37 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                             resolvedReport.isDetectedVideo ||
                             (useDeclaredFallback &&
                                 resolvedReport.isDeclaredVideo);
+                        final Widget preview;
                         if (isImage) {
-                          return _ImageAttachment(
+                          preview = _ImageAttachment(
+                            metadata: metadata,
+                            stanzaId: stanzaId,
+                            hasLocalFile: true,
+                            downloadDelegate: downloadDelegate,
+                            metadataReloadDelegate:
+                                widget.metadataReloadDelegate,
+                            typeReport: resolvedReport,
+                            galleryTapMode: widget.galleryTapMode,
+                            messageDetails: widget.messageDetails,
+                            detailOpticalOffsetFactors:
+                                widget.detailOpticalOffsetFactors,
+                          );
+                        } else if (isVideo) {
+                          preview = _VideoAttachment(
+                            metadata: metadata,
+                            stanzaId: stanzaId,
+                            hasLocalFile: true,
+                            downloadDelegate: downloadDelegate,
+                            metadataReloadDelegate:
+                                widget.metadataReloadDelegate,
+                            typeReport: resolvedReport,
+                            galleryTapMode: widget.galleryTapMode,
+                            messageDetails: widget.messageDetails,
+                            detailOpticalOffsetFactors:
+                                widget.detailOpticalOffsetFactors,
+                          );
+                        } else {
+                          preview = _FileAttachment(
                             metadata: metadata,
                             stanzaId: stanzaId,
                             hasLocalFile: true,
@@ -577,32 +610,13 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                                 widget.detailOpticalOffsetFactors,
                           );
                         }
-                        if (isVideo) {
-                          return _VideoAttachment(
-                            metadata: metadata,
-                            stanzaId: stanzaId,
-                            hasLocalFile: true,
-                            downloadDelegate: downloadDelegate,
-                            metadataReloadDelegate:
-                                widget.metadataReloadDelegate,
-                            typeReport: resolvedReport,
-                            galleryTapMode: widget.galleryTapMode,
-                            messageDetails: widget.messageDetails,
-                            detailOpticalOffsetFactors:
-                                widget.detailOpticalOffsetFactors,
-                          );
+                        if (!allowed || !localFileConfirmed) {
+                          return preview;
                         }
-                        return _FileAttachment(
-                          metadata: metadata,
-                          stanzaId: stanzaId,
-                          hasLocalFile: true,
-                          downloadDelegate: downloadDelegate,
-                          metadataReloadDelegate: widget.metadataReloadDelegate,
-                          typeReport: resolvedReport,
-                          galleryTapMode: widget.galleryTapMode,
-                          messageDetails: widget.messageDetails,
-                          detailOpticalOffsetFactors:
-                              widget.detailOpticalOffsetFactors,
+                        return ComposerAttachmentDragSource(
+                          metadataId: metadata.id,
+                          fileName: metadata.filename,
+                          child: preview,
                         );
                       },
                     );

@@ -1556,6 +1556,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<Draft> saveDraft({
     int? id,
     required List<String> jids,
+    Map<String, MessageTransport> recipientTransports = const {},
     required String body,
     String? subject,
     String? quotingStanzaId,
@@ -1585,12 +1586,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 sourceId: await _ensureDraftSourceId(),
                 createId: uuid.v4,
               );
-      final draftRecipients = DraftRecipients(
+      final resolvedDraftRecipients = DraftRecipients(
         jids: jids,
         storedRecipients:
             existingDraft?.recipients.storedRecipients ??
             const <DraftRecipientData>[],
       ).resolvedStoredRecipients();
+      final draftRecipients = resolvedDraftRecipients
+          .map((recipient) {
+            final key = normalizedAddressKey(recipient.jid);
+            return recipient.withTransport(
+              key == null ? null : recipientTransports[key],
+            );
+          })
+          .toList(growable: false);
       final quoteTarget = DraftQuoteTarget.fromDraft(
         stanzaId: quotingStanzaId,
         originId: quotingOriginId,
@@ -1700,6 +1709,63 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  Future<Draft?> appendDraftAttachment({
+    required int draftId,
+    required Attachment attachment,
+  }) async {
+    emitXmppOperation(_draftSaveStartEvent);
+    final committedAttachments = <ComposerAttachmentCommit>[];
+    var draftPersisted = false;
+    var operationSucceeded = false;
+    try {
+      final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData>(
+        (db) => _draftAttachmentMetadataDataInDb(
+          db,
+          attachment,
+          committedAttachments: committedAttachments,
+        ),
+      );
+      final draftUpdatedAt = DateTime.timestamp().toUtc();
+      final draftSourceId = await _ensureDraftSourceId();
+      final draft = await _dbOpReturning<XmppDatabase, Draft?>((db) async {
+        final updated = await db.appendDraftAttachmentMetadata(
+          id: draftId,
+          attachmentMetadata: metadata,
+          draftSyncId: uuid.v4(),
+          draftUpdatedAt: draftUpdatedAt,
+          draftSourceId: draftSourceId,
+        );
+        draftPersisted = updated != null;
+        return updated;
+      });
+      if (draft == null) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+        return null;
+      }
+      await _deleteCommittedComposerStaging(committedAttachments);
+      await publishDraftSync(draft);
+      operationSucceeded = true;
+      return draft;
+    } on XmppException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on ComposerAttachmentStagingException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    } on FileSystemException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } finally {
+      emitXmppOperation(
+        operationSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
+      );
+    }
+  }
+
   Future<void> updateDraftAutosaveEnabled({
     required int id,
     required bool enabled,
@@ -1769,19 +1835,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return attachments;
   }
 
-  Future<void> deleteDraft({required int id}) async {
+  Future<Draft?> deleteDraft({required int id}) async {
     final draft = await _dbOpReturning<XmppDatabase, Draft?>(
-      (db) => db.getDraft(id),
+      (db) => db.removeDraft(id),
     );
     final metadataIds = draft?.attachmentMetadata.values ?? const <String>[];
     final syncId = draft?.syncMetadata.normalizedId ?? '';
-    await _dbOp<XmppDatabase>((db) => db.removeDraft(id));
     if (metadataIds.isNotEmpty) {
       await _deleteDraftAttachmentMetadata(metadataIds);
     }
     if (syncId.trim().isNotEmpty) {
       await retractDraftSync(syncId);
     }
+    return draft;
   }
 
   Future<bool> syncDraftsSnapshot() async {
@@ -2209,9 +2275,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (existing == null) {
       return;
     }
-    final metadataIds = existing.attachmentMetadata.values;
-    await _dbOp<XmppDatabase>((db) => db.removeDraft(existing.id));
-    await _deleteDraftAttachmentMetadata(metadataIds);
+    final removed = await _dbOpReturning<XmppDatabase, Draft?>(
+      (db) => db.removeDraft(existing.id),
+    );
+    if (removed != null) {
+      await _deleteDraftAttachmentMetadata(removed.attachmentMetadata.values);
+    }
   }
 
   _DraftSyncDecision _resolveDraftSyncDecision({
@@ -2332,8 +2401,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (recipients.isEmpty) return const <DraftRecipientData>[];
     final mapped = recipients
         .map(
-          (recipient) =>
-              DraftRecipientData(jid: recipient.jid, role: recipient.role),
+          (recipient) => DraftRecipientData(
+            jid: recipient.jid,
+            role: recipient.role,
+            transport: recipient.transport,
+          ),
         )
         .toList(growable: false);
     return List<DraftRecipientData>.unmodifiable(mapped);
@@ -2343,8 +2415,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (recipients.isEmpty) return const <DraftRecipient>[];
     final mapped = recipients
         .map(
-          (recipient) =>
-              DraftRecipient(jid: recipient.jid, role: recipient.role),
+          (recipient) => DraftRecipient(
+            jid: recipient.jid,
+            role: recipient.role,
+            transport: recipient.transport,
+          ),
         )
         .toList(growable: false);
     return List<DraftRecipient>.unmodifiable(mapped);

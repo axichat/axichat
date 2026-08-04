@@ -1,29 +1,89 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
+import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
-import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_screen.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:provider/provider.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
-final ValueNotifier<int> composeScreenRouteDepth = ValueNotifier<int>(0);
+part 'mobile_minimized_compose.dart';
+
+class ComposeIntent extends Intent {
+  const ComposeIntent();
+}
+
+class MobileComposeDraftHostScope extends InheritedWidget {
+  MobileComposeDraftHostScope({
+    super.key,
+    required this.onDraftOpened,
+    required this.onDraftMinimized,
+    required Widget child,
+  }) : super(child: _MobileComposeDraftActions(child: child));
+
+  final ValueChanged<int> onDraftOpened;
+  final ValueChanged<int> onDraftMinimized;
+
+  static MobileComposeDraftHostScope? maybeOf(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<MobileComposeDraftHostScope>();
+  }
+
+  static MobileComposeDraftHostScope of(BuildContext context) {
+    final scope = maybeOf(context);
+    assert(scope != null, 'No mobile compose draft host is available.');
+    return scope!;
+  }
+
+  @override
+  bool updateShouldNotify(MobileComposeDraftHostScope oldWidget) {
+    return onDraftOpened != oldWidget.onDraftOpened ||
+        onDraftMinimized != oldWidget.onDraftMinimized;
+  }
+}
+
+class _MobileComposeDraftActions extends StatelessWidget {
+  const _MobileComposeDraftActions({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Actions(
+      actions: {
+        ComposeIntent: CallbackAction<ComposeIntent>(
+          onInvoke: (_) {
+            openComposeDraft(context, attachmentMetadataIds: const <String>[]);
+            return null;
+          },
+        ),
+      },
+      child: child,
+    );
+  }
+}
 
 void openComposeDraft(
   BuildContext context, {
+  ComposeDraftSeed? seed,
   int? id,
   List<String> jids = const [''],
   String body = '',
@@ -45,135 +105,79 @@ void openComposeDraft(
           platform == TargetPlatform.windows);
   if (isDesktopPlatform ||
       resolveCommandSurface(context) != CommandSurface.sheet) {
+    final desktopSeed = seed;
     context.read<ComposeWindowCubit>().openDraft(
-      id: id,
-      jids: jids,
-      body: body,
-      subject: subject,
-      quoteTarget: quoteTarget,
-      attachmentMetadataIds: attachmentMetadataIds,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
+      id: desktopSeed?.id ?? id,
+      jids: desktopSeed?.jids ?? jids,
+      body: desktopSeed?.body ?? body,
+      subject: desktopSeed?.subject ?? subject,
+      quoteTarget: desktopSeed?.quoteTarget ?? quoteTarget,
+      attachmentMetadataIds:
+          desktopSeed?.attachmentMetadataIds ?? attachmentMetadataIds,
+      calendarTaskIcsMessage:
+          desktopSeed?.calendarTaskIcsMessage ?? calendarTaskIcsMessage,
+      forwardedBlocks: desktopSeed?.forwardedBlocks ?? forwardedBlocks,
       forwardedSourceAttachmentMetadataIds:
+          desktopSeed?.forwardedSourceAttachmentMetadataIds ??
           forwardedSourceAttachmentMetadataIds,
-      recipientTransportOverrides: recipientTransportOverrides,
-      autosaveEnabled: autosaveEnabled,
+      recipientTransportOverrides:
+          desktopSeed?.recipientTransportOverrides ??
+          recipientTransportOverrides,
+      autosaveEnabled: desktopSeed?.autosaveEnabled ?? autosaveEnabled,
     );
     return;
   }
 
-  final navigatorState = Navigator.maybeOf(context);
-  if (navigatorState == null) {
-    context.read<ComposeWindowCubit>().openDraft(
-      id: id,
-      jids: jids,
-      body: body,
-      subject: subject,
-      quoteTarget: quoteTarget,
-      attachmentMetadataIds: attachmentMetadataIds,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
-      forwardedSourceAttachmentMetadataIds:
-          forwardedSourceAttachmentMetadataIds,
-      recipientTransportOverrides: recipientTransportOverrides,
-      autosaveEnabled: autosaveEnabled,
-    );
+  final resolvedSeed =
+      seed ??
+      ComposeDraftSeed(
+        id: id,
+        jids: jids,
+        body: body,
+        subject: subject,
+        quoteTarget: quoteTarget,
+        attachmentMetadataIds: attachmentMetadataIds,
+        calendarTaskIcsMessage: calendarTaskIcsMessage,
+        forwardedBlocks: forwardedBlocks,
+        forwardedSourceAttachmentMetadataIds:
+            forwardedSourceAttachmentMetadataIds,
+        recipientTransportOverrides: recipientTransportOverrides,
+        autosaveEnabled: autosaveEnabled,
+      );
+  final navigator = Navigator.maybeOf(context, rootNavigator: true);
+  if (navigator == null) {
     return;
   }
-
-  final seed = ComposeDraftSeed(
-    id: id,
-    jids: jids,
-    body: body,
-    subject: subject,
-    quoteTarget: quoteTarget,
-    attachmentMetadataIds: attachmentMetadataIds,
-    calendarTaskIcsMessage: calendarTaskIcsMessage,
-    forwardedBlocks: forwardedBlocks,
-    forwardedSourceAttachmentMetadataIds: forwardedSourceAttachmentMetadataIds,
-    recipientTransportOverrides: recipientTransportOverrides,
-    autosaveEnabled: autosaveEnabled,
-  );
-  final settingsCubit = context.read<SettingsCubit>();
-  const animationDuration = baseAnimationDuration;
-  final profileCubit = context.read<ProfileCubit>();
-  final rosterCubit = context.read<RosterCubit>();
-  final chatsCubit = context.read<ChatsCubit>();
-  final draftCubit = context.read<DraftCubit>();
-  final xmppActivityCubit = context.read<XmppActivityCubit>();
-  final offGridDragController = context
-      .read<CalendarTaskOffGridDragController>();
+  final hostScope = MobileComposeDraftHostScope.of(context);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
-
-  void trackComposeRoute(Future<void> routeFuture) {
-    composeScreenRouteDepth.value = composeScreenRouteDepth.value + 1;
-    routeFuture.whenComplete(() {
-      final currentDepth = composeScreenRouteDepth.value;
-      if (currentDepth <= 0) {
-        composeScreenRouteDepth.value = 0;
-        return;
-      }
-      composeScreenRouteDepth.value = currentDepth - 1;
-    });
+  final draftId = resolvedSeed.id;
+  final route = AxiPageRoute<int>.vertical(
+    platform: platform,
+    duration: baseAnimationDuration,
+    opaque: composeRouteOpaque,
+    builder: (_) => ComposeScreen(seed: resolvedSeed),
+  );
+  final popped = navigator.push<int>(route);
+  if (draftId != null) {
+    hostScope.onDraftOpened(draftId);
   }
-
-  trackComposeRoute(
-    navigatorState.push<void>(
-      AxiPageRoute<void>.vertical(
-        platform: platform,
-        duration: animationDuration,
-        opaque: composeRouteOpaque,
-        builder: (_) => _ComposeRouteProviders(
-          settingsCubit: settingsCubit,
-          profileCubit: profileCubit,
-          rosterCubit: rosterCubit,
-          chatsCubit: chatsCubit,
-          draftCubit: draftCubit,
-          xmppActivityCubit: xmppActivityCubit,
-          offGridDragController: offGridDragController,
-          child: ComposeScreen(seed: seed),
-        ),
-      ),
+  unawaited(
+    _completeComposeRoute(
+      popped: popped,
+      route: route,
+      onDraftMinimized: hostScope.onDraftMinimized,
     ),
   );
 }
 
-class _ComposeRouteProviders extends StatelessWidget {
-  const _ComposeRouteProviders({
-    required this.settingsCubit,
-    required this.profileCubit,
-    required this.rosterCubit,
-    required this.chatsCubit,
-    required this.draftCubit,
-    required this.xmppActivityCubit,
-    required this.offGridDragController,
-    required this.child,
-  });
-
-  final SettingsCubit settingsCubit;
-  final ProfileCubit profileCubit;
-  final RosterCubit rosterCubit;
-  final ChatsCubit chatsCubit;
-  final DraftCubit draftCubit;
-  final XmppActivityCubit xmppActivityCubit;
-  final CalendarTaskOffGridDragController offGridDragController;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider<CalendarTaskOffGridDragController>.value(
-      value: offGridDragController,
-      child: MultiBlocProvider(
-        providers: [
-          BlocProvider<SettingsCubit>.value(value: settingsCubit),
-          BlocProvider<ProfileCubit>.value(value: profileCubit),
-          BlocProvider<RosterCubit>.value(value: rosterCubit),
-          BlocProvider<ChatsCubit>.value(value: chatsCubit),
-          BlocProvider<DraftCubit>.value(value: draftCubit),
-          BlocProvider<XmppActivityCubit>.value(value: xmppActivityCubit),
-        ],
-        child: child,
-      ),
-    );
+Future<void> _completeComposeRoute({
+  required Future<int?> popped,
+  required TransitionRoute<int> route,
+  required ValueChanged<int> onDraftMinimized,
+}) async {
+  final minimizedDraftId = await popped;
+  await route.completed;
+  if (minimizedDraftId != null) {
+    onDraftMinimized(minimizedDraftId);
   }
 }

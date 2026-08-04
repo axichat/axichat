@@ -800,6 +800,14 @@ abstract interface class XmppDatabase implements Database {
     bool autosaveEnabled = false,
   });
 
+  Future<Draft?> appendDraftAttachmentMetadata({
+    required int id,
+    required FileMetadataData attachmentMetadata,
+    required String draftSyncId,
+    required DateTime draftUpdatedAt,
+    required String draftSourceId,
+  });
+
   Future<void> updateDraftSyncMetadata({
     required int id,
     required String draftSyncId,
@@ -829,7 +837,7 @@ abstract interface class XmppDatabase implements Database {
     List<DraftForwardedBlock> forwardedBlocks = const [],
   });
 
-  Future<void> removeDraft(int id);
+  Future<Draft?> removeDraft(int id);
 
   Future<OmemoDevice?> getOmemoDevice(String jid);
 
@@ -7508,6 +7516,50 @@ WHERE stanza_i_d = ?
   }
 
   @override
+  Future<Draft?> appendDraftAttachmentMetadata({
+    required int id,
+    required FileMetadataData attachmentMetadata,
+    required String draftSyncId,
+    required DateTime draftUpdatedAt,
+    required String draftSourceId,
+  }) {
+    return transaction(() async {
+      final existing = await getDraft(id);
+      if (existing == null) {
+        return null;
+      }
+      final metadata = _normalizedFileMetadataData(attachmentMetadata);
+      final attachmentMetadataIds = _normalizedFileMetadataIds(<String>[
+        ...existing.attachmentMetadata.values,
+        metadata.id,
+      ]);
+      final syncMetadata = existing.syncMetadata.resolved(
+        updatedAt: draftUpdatedAt,
+        sourceId: draftSourceId,
+        createId: () => draftSyncId,
+      );
+      await saveFileMetadata(metadata);
+      await draftsAccessor.updateOne(
+        DraftsCompanion(
+          id: Value(id),
+          draftSyncId: Value(syncMetadata.id),
+          draftUpdatedAt: Value(syncMetadata.updatedAt),
+          draftSourceId: Value(syncMetadata.sourceId),
+          attachmentMetadataIds: Value(attachmentMetadataIds),
+        ),
+      );
+      await into(draftAttachmentRefs).insert(
+        DraftAttachmentRefsCompanion.insert(
+          draftId: id,
+          fileMetadataId: metadata.id,
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+      return getDraft(id);
+    });
+  }
+
+  @override
   Future<void> updateDraftSyncMetadata({
     required int id,
     required String draftSyncId,
@@ -7625,12 +7677,17 @@ WHERE stanza_i_d = ?
   }
 
   @override
-  Future<void> removeDraft(int id) async {
-    await transaction(() async {
+  Future<Draft?> removeDraft(int id) {
+    return transaction(() async {
+      final draft = await getDraft(id);
+      if (draft == null) {
+        return null;
+      }
       await (delete(
         draftAttachmentRefs,
       )..where((tbl) => tbl.draftId.equals(id))).go();
       await draftsAccessor.deleteOne(id);
+      return draft;
     });
   }
 

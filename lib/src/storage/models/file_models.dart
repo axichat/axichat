@@ -4,6 +4,8 @@
 import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models/chat_models.dart';
 import 'package:axichat/src/storage/models/database_converters.dart';
@@ -19,29 +21,52 @@ final class DraftDefaults {
 }
 
 final class DraftRecipientData {
-  const DraftRecipientData({required this.jid, required this.role});
+  const DraftRecipientData({
+    required this.jid,
+    required this.role,
+    this.transport,
+  });
 
   static const String _jidKey = 'jid';
   static const String _roleKey = 'role';
+  static const String _transportKey = 'transport';
   static const String _roleFallback = 'to';
 
   final String jid;
   final String role;
+  final MessageTransport? transport;
 
   static DraftRecipientData normalized({
     required String jid,
     String role = _roleFallback,
+    MessageTransport? transport,
   }) {
     final normalizedJid = jid.trim();
     final normalizedRole = role.trim().isNotEmpty ? role.trim() : _roleFallback;
-    return DraftRecipientData(jid: normalizedJid, role: normalizedRole);
+    return DraftRecipientData(
+      jid: normalizedJid,
+      role: normalizedRole,
+      transport: transport,
+    );
   }
 
   DraftRecipientData copyWith({String? jid, String? role}) {
-    return DraftRecipientData(jid: jid ?? this.jid, role: role ?? this.role);
+    return DraftRecipientData(
+      jid: jid ?? this.jid,
+      role: role ?? this.role,
+      transport: transport,
+    );
   }
 
-  Map<String, dynamic> toJson() => {_jidKey: jid, _roleKey: role};
+  DraftRecipientData withTransport(MessageTransport? transport) {
+    return DraftRecipientData(jid: jid, role: role, transport: transport);
+  }
+
+  Map<String, dynamic> toJson() => {
+    _jidKey: jid,
+    _roleKey: role,
+    _transportKey: ?transport?.wireValue,
+  };
 
   static DraftRecipientData? fromJson(Map<String, dynamic>? json) {
     if (json == null) return null;
@@ -53,7 +78,11 @@ final class DraftRecipientData {
     final role = rawRole is String && rawRole.trim().isNotEmpty
         ? rawRole.trim()
         : _roleFallback;
-    return DraftRecipientData.normalized(jid: trimmedJid, role: role);
+    return DraftRecipientData.normalized(
+      jid: trimmedJid,
+      role: role,
+      transport: MessageTransportCodec.tryFromWireValue(json[_transportKey]),
+    );
   }
 }
 
@@ -276,25 +305,25 @@ final class DraftRecipients {
     }
     final existingByJid = <String, DraftRecipientData>{};
     for (final recipient in _storedRecipients) {
-      final normalized = recipient.jid.trim();
-      if (normalized.isEmpty) {
+      final normalized = normalizedAddressKey(recipient.jid);
+      if (normalized == null) {
         continue;
       }
-      existingByJid[normalized] = recipient.copyWith(jid: normalized);
+      existingByJid[normalized] = recipient;
     }
     final resolved = <DraftRecipientData>[];
     final seen = <String>{};
     for (final jid in _jids) {
-      final normalized = jid.trim();
-      if (normalized.isEmpty || !seen.add(normalized)) {
+      final normalized = normalizedAddressKey(jid);
+      if (normalized == null || !seen.add(normalized)) {
         continue;
       }
       final existing = existingByJid[normalized];
       if (existing != null) {
-        resolved.add(existing);
+        resolved.add(existing.copyWith(jid: jid.trim()));
         continue;
       }
-      resolved.add(DraftRecipientData.normalized(jid: normalized));
+      resolved.add(DraftRecipientData.normalized(jid: jid));
     }
     return List<DraftRecipientData>.unmodifiable(resolved);
   }

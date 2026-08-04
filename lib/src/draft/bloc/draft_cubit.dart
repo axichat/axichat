@@ -3,16 +3,18 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
+import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/bloc_cache.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart'
     as composer_attachment_staging;
 import 'package:axichat/src/common/draft_forwarded_content.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -48,6 +50,11 @@ class DraftSearchSnapshot extends Equatable {
 }
 
 enum DraftSendFailureType { noRecipients, noContent, sendFailed }
+
+enum DraftAttachmentAppendException implements Exception {
+  draftUnavailable,
+  sourceAttachmentUnavailable,
+}
 
 final class DraftSendOutcome {
   DraftSendOutcome._({
@@ -189,6 +196,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   EmailService? _emailService;
   List<Draft>? _items;
   final Set<String> _sendingOwnerIds = <String>{};
+  final Map<int, Future<void>> _draftMutationTails = <int, Future<void>>{};
   DraftSearchSnapshot _searchSnapshot = const DraftSearchSnapshot(
     query: '',
     filterAttachmentsOnly: false,
@@ -243,6 +251,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   @override
   Future<void> close() async {
+    await Future.wait(_draftMutationTails.values);
     await _draftsSubscription.cancel();
     return super.close();
   }
@@ -286,6 +295,67 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   ) {
     return _messageService.cloneDraftAttachmentMetadata(sourceMetadataIds);
   }
+
+  Future<Draft?> loadDraft(int id) => _serializeDraftMutation(
+    draftId: id,
+    operation: () => _messageService.loadDraft(id),
+  );
+
+  Future<Draft> appendClonedAttachmentToDraft({
+    required int draftId,
+    required String sourceMetadataId,
+  }) => _serializeDraftMutation(
+    draftId: draftId,
+    operation: () async {
+      final clonedMetadataIds = await cloneDraftAttachmentMetadata(<String>[
+        sourceMetadataId,
+      ]);
+      var ownsClonedMetadata = true;
+      try {
+        if (clonedMetadataIds.length != 1) {
+          throw DraftAttachmentAppendException.sourceAttachmentUnavailable;
+        }
+        final clonedAttachments = await loadDraftAttachments(clonedMetadataIds);
+        if (clonedAttachments.length != clonedMetadataIds.length) {
+          throw DraftAttachmentAppendException.sourceAttachmentUnavailable;
+        }
+        final updated = await _appendAttachmentToDraft(
+          draftId: draftId,
+          attachment: clonedAttachments.single,
+        );
+        ownsClonedMetadata = false;
+        return updated;
+      } finally {
+        if (ownsClonedMetadata) {
+          await _deleteDraftAttachmentMetadataIds(clonedMetadataIds);
+        }
+      }
+    },
+  );
+
+  Future<Draft> appendAttachmentSourceToDraft({
+    required int draftId,
+    required AttachmentImportSource source,
+  }) => _serializeDraftMutation(
+    draftId: draftId,
+    operation: () async {
+      final staged = await stageComposerAttachment(
+        source: source,
+        sessionId: uuid.v4(),
+        fallbackId: uuid.v4(),
+      );
+      try {
+        return await _appendAttachmentToDraft(
+          draftId: draftId,
+          attachment: staged.attachment,
+        );
+      } finally {
+        await composer_attachment_staging.deleteComposerStagedAttachment(
+          staged.staged,
+        );
+      }
+    },
+  );
 
   Future<Message?> loadMessageByReferenceId(
     String messageId, {
@@ -578,6 +648,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   Future<Draft> saveDraft({
     required int? id,
     required List<String> jids,
+    Map<String, MessageTransport> recipientTransports = const {},
     required String body,
     String? subject,
     DraftQuoteTarget? quoteTarget,
@@ -586,48 +657,35 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autoSave = false,
     bool autosaveEnabled = false,
-  }) async {
-    final draft = await _messageService.saveDraft(
-      id: id,
-      jids: jids,
-      body: body,
-      subject: subject,
-      quotingStanzaId: quoteTarget?.stanzaId,
-      quotingOriginId: quoteTarget?.originId,
-      quotingMucStanzaId: quoteTarget?.mucStanzaId,
-      attachments: attachments,
-      calendarTaskIcsMessage: calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks,
-      autosaveEnabled: autosaveEnabled,
-    );
-    try {
-      final fallbackAttachments = draft.attachmentMetadata.values.isEmpty
-          ? const <Attachment>[]
-          : await _messageService.loadDraftAttachments(
-              draft.attachmentMetadata.values,
-            );
-      await _emailService?.mirrorDraftForFallback(
+  }) => _serializeDraftMutation(
+    draftId: id,
+    operation: () async {
+      final draft = await _messageService.saveDraft(
+        id: id,
         jids: jids,
-        text: DraftForwardedContent.compose(
-          introText: body,
-          forwardedBlocks: forwardedBlocks,
-        ).plainText,
+        recipientTransports: recipientTransports,
+        body: body,
         subject: subject,
-        attachments: fallbackAttachments,
+        quotingStanzaId: quoteTarget?.stanzaId,
+        quotingOriginId: quoteTarget?.originId,
+        quotingMucStanzaId: quoteTarget?.mucStanzaId,
+        attachments: attachments,
+        calendarTaskIcsMessage: calendarTaskIcsMessage,
+        forwardedBlocks: forwardedBlocks,
+        autosaveEnabled: autosaveEnabled,
       );
-    } on Exception {
-      // Best-effort: fallback mirroring should not fail local draft saves.
-    }
-    emit(
-      DraftSaveComplete(
-        items: _items,
-        visibleItems: _visibleItems,
-        sendingOwnerIds: _sendingOwnerSnapshot,
-        autoSaved: autoSave,
-      ),
-    );
-    return draft;
-  }
+      await _mirrorDraftForFallback(draft);
+      emit(
+        DraftSaveComplete(
+          items: _items,
+          visibleItems: _visibleItems,
+          sendingOwnerIds: _sendingOwnerSnapshot,
+          autoSaved: autoSave,
+        ),
+      );
+      return draft;
+    },
+  );
 
   Future<void> updateDraftAutosaveEnabled({
     required int id,
@@ -636,24 +694,92 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _messageService.updateDraftAutosaveEnabled(id: id, enabled: enabled);
   }
 
-  Future<void> deleteDraft({required int id}) async {
-    final draft = await _loadDraft(id);
-    await _messageService.deleteDraft(id: id);
-    try {
-      await _emailService?.clearMirroredDraftForFallback(
-        draft?.jids ?? const [],
-      );
-    } on Exception {
-      // Best-effort: core draft syncing should not block local deletes.
-    }
-  }
-
-  Future<Draft?> _loadDraft(int id) async {
-    return _messageService.loadDraft(id);
-  }
+  Future<void> deleteDraft({required int id}) => _serializeDraftMutation(
+    draftId: id,
+    operation: () async {
+      final draft = await _messageService.deleteDraft(id: id);
+      try {
+        await _emailService?.clearMirroredDraftForFallback(
+          draft?.jids ?? const [],
+        );
+      } on Exception {}
+    },
+  );
 
   Future<int> countDrafts() async {
     return _messageService.countDrafts();
+  }
+
+  Future<Draft> _appendAttachmentToDraft({
+    required int draftId,
+    required Attachment attachment,
+  }) async {
+    final updated = await _messageService.appendDraftAttachment(
+      draftId: draftId,
+      attachment: attachment,
+    );
+    if (updated == null) {
+      throw DraftAttachmentAppendException.draftUnavailable;
+    }
+    await _mirrorDraftForFallback(updated);
+    return updated;
+  }
+
+  Future<T> _serializeDraftMutation<T>({
+    required int? draftId,
+    required Future<T> Function() operation,
+  }) async {
+    if (draftId == null) {
+      return operation();
+    }
+    final previous = _draftMutationTails[draftId];
+    final completion = Completer<void>();
+    final tail = completion.future;
+    _draftMutationTails[draftId] = tail;
+    try {
+      if (previous != null) {
+        await previous;
+      }
+      return await operation();
+    } finally {
+      completion.complete();
+      if (identical(_draftMutationTails[draftId], tail)) {
+        _draftMutationTails.remove(draftId);
+      }
+    }
+  }
+
+  Future<void> _mirrorDraftForFallback(Draft draft) async {
+    final emailService = _emailService;
+    if (emailService == null) {
+      return;
+    }
+    try {
+      final fallbackAttachments = draft.attachmentMetadata.values.isEmpty
+          ? const <Attachment>[]
+          : await _messageService.loadDraftAttachments(
+              draft.attachmentMetadata.values,
+            );
+      await emailService.mirrorDraftForFallback(
+        jids: draft.jids,
+        text: DraftForwardedContent.compose(
+          introText: draft.body ?? '',
+          forwardedBlocks: draft.forwardedBlocks,
+        ).plainText,
+        subject: draft.subject,
+        attachments: fallbackAttachments,
+      );
+    } on Exception {
+      // Best-effort: fallback mirroring should not fail local draft saves.
+    }
+  }
+
+  Future<void> _deleteDraftAttachmentMetadataIds(
+    Iterable<String> metadataIds,
+  ) async {
+    for (final metadataId in metadataIds) {
+      await deleteDraftAttachmentMetadata(metadataId);
+    }
   }
 
   bool _isSafeDraftFailedOnlyRetry({
@@ -835,8 +961,15 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     ).trim();
     final htmlBody = assembled.htmlBody;
     final hasBody = trimmedBody.isNotEmpty;
-    final hasAttachments = attachments.isNotEmpty;
     final hasCalendarTask = calendarTaskIcsMessage != null;
+    final Attachment? calendarTaskAttachment = calendarTaskIcsMessage == null
+        ? null
+        : await _buildCalendarTaskEmailAttachment(calendarTaskIcsMessage);
+    final List<Attachment> attachmentsForSend = <Attachment>[
+      ...attachments,
+      ?calendarTaskAttachment,
+    ];
+    final hasAttachments = attachmentsForSend.isNotEmpty;
     if (!hasBody && !hasAttachments && !hasCalendarTask) {
       throw const DraftSendNoContentException();
     }
@@ -844,14 +977,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       throw const DraftSendNoRecipientsException();
     }
     final quotedReferenceId = quoteTarget?.referenceId;
-    final attachmentGroupId = hasAttachments && attachments.length > 1
+    final attachmentGroupId = hasAttachments && attachmentsForSend.length > 1
         ? uuid.v4()
         : null;
-    final groupQuotedStanzaId = attachmentGroupId == null || hasCalendarTask
+    final groupQuotedStanzaId = attachmentGroupId == null
         ? null
         : quotedReferenceId;
     final uploads = List<XmppAttachmentUpload?>.filled(
-      attachments.length,
+      attachmentsForSend.length,
       null,
     );
 
@@ -862,7 +995,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
       final jid = target.jid;
       final encryption = target.encryptionProtocol;
       final chatType = target.chatType;
-      if (!hasAttachments || hasCalendarTask) {
+      if (!hasAttachments) {
         await _messageService.sendMessage(
           jid: jid,
           text: trimmedBody,
@@ -870,19 +1003,13 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           encryptionProtocol: encryption,
           quotedStanzaId: quotedReferenceId,
           chatType: chatType,
-          calendarTaskIcs: calendarTaskIcsMessage?.task,
-          calendarTaskIcsReadOnly: CalendarTaskIcsMessage.defaultReadOnly,
         );
-        if (!hasAttachments) {
-          return;
-        }
+        return;
       }
-      for (var index = 0; index < attachments.length; index += 1) {
-        final attachment = attachments[index];
-        final shouldApplyCaption = hasBody && !hasCalendarTask && index == 0;
-        final quotedStanzaId = !hasCalendarTask && index == 0
-            ? quotedReferenceId
-            : null;
+      for (var index = 0; index < attachmentsForSend.length; index += 1) {
+        final attachment = attachmentsForSend[index];
+        final shouldApplyCaption = hasBody && index == 0;
+        final quotedStanzaId = index == 0 ? quotedReferenceId : null;
         final resolvedAttachment = shouldApplyCaption
             ? attachment.copyWith(caption: trimmedBody)
             : attachment;

@@ -33,6 +33,7 @@ import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/chat_calendar_sync_coordinator.dart';
 import 'package:axichat/src/calendar/interop/calendar_fragment_formatter.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/interop/chat_calendar_support.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
@@ -1425,41 +1426,18 @@ class _ChatState extends State<Chat> {
     _inlineComposerController.requestTextFocus();
   }
 
-  void _appendTaskShareText(CalendarTask task, {String? shareText}) {
-    _appendInlineComposerText(shareText ?? task.toShareText(context.l10n));
-  }
-
-  _CalendarTaskShare? _resolveCalendarTaskShare(CalendarTask task) {
-    final String shareText = task.toShareText(context.l10n).trim();
-    return _CalendarTaskShare(task: task, text: shareText);
-  }
-
   void _handleTaskDrop(CalendarDragPayload payload) {
-    final share = _resolveCalendarTaskShare(payload.snapshot);
-    if (share == null) {
-      return;
-    }
-    if (share.task == null) {
-      if (_pendingCalendarTaskIcs != null || _pendingCalendarSeedText != null) {
-        if (!mounted) return;
-        setState(() {
-          _pendingCalendarTaskIcs = null;
-          _pendingCalendarTaskIcsReadOnly = _calendarTaskIcsReadOnlyFallback;
-          _pendingCalendarSeedText = null;
-          _clearInlineRetryTransportOverride();
-        });
-      }
-      _appendTaskShareText(payload.snapshot, shareText: share.text);
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _pendingCalendarTaskIcs = share.task;
-      _pendingCalendarTaskIcsReadOnly = _calendarTaskIcsReadOnlyFallback;
-      _pendingCalendarSeedText = share.text;
-      _clearInlineRetryTransportOverride();
-    });
-    _appendTaskShareText(payload.snapshot, shareText: share.text);
+    unawaited(
+      _handleAttachmentsDropped(
+        context.read<ChatBloc>().state,
+        DroppedAttachmentSourceResult(
+          sources: <AttachmentImportSource>[
+            CalendarTaskAttachmentImportSource(task: payload.snapshot),
+          ],
+          skippedCount: 0,
+        ),
+      ),
+    );
   }
 
   void _queueShareComposerSeedConsumption() {

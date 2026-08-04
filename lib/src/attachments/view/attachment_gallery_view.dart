@@ -695,6 +695,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
   final ShadPopoverController _actionsController = ShadPopoverController();
   _FileTileAction? _activeAction;
   String? _downloadedLocalPath;
+  String? _localPathExistencePath;
+  Future<bool>? _localPathExistenceFuture;
 
   bool get _busy => _activeAction != null;
 
@@ -716,7 +718,20 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     if (oldWidget.metadata.id != widget.metadata.id ||
         oldWidget.metadata.path != widget.metadata.path) {
       _downloadedLocalPath = null;
+      _localPathExistencePath = null;
+      _localPathExistenceFuture = null;
     }
+  }
+
+  Future<bool> _localPathExists(String path) {
+    final existing = _localPathExistenceFuture;
+    if (_localPathExistencePath == path && existing != null) {
+      return existing;
+    }
+    final operation = File(path).exists();
+    _localPathExistencePath = path;
+    _localPathExistenceFuture = operation;
+    return operation;
   }
 
   @override
@@ -880,9 +895,25 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
       ),
     );
 
-    return _AttachmentGalleryTileTapTarget(
+    final Widget tapTarget = _AttachmentGalleryTileTapTarget(
       onTap: widget.metadataPending ? null : _handleTileTap,
       child: tile,
+    );
+    if (!ComposerAttachmentDragScope.enabledOf(context) ||
+        !widget.allowed ||
+        localPath == null) {
+      return tapTarget;
+    }
+    return FutureBuilder<bool>(
+      future: _localPathExists(localPath),
+      initialData: false,
+      builder: (context, snapshot) => snapshot.data == true
+          ? ComposerAttachmentDragSource(
+              metadataId: metadata.id,
+              fileName: metadata.filename,
+              child: tapTarget,
+            )
+          : tapTarget,
     );
   }
 
@@ -1019,7 +1050,11 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     final path = _effectiveLocalPath;
     if (path != null && path.isNotEmpty) {
       final file = File(path);
-      if (await file.exists()) return file;
+      if (await file.exists()) {
+        _localPathExistencePath = file.path;
+        _localPathExistenceFuture = Future<bool>.value(true);
+        return file;
+      }
     }
     if (!mounted) return null;
     final l10n = context.l10n;
@@ -1061,6 +1096,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     final file = File(refreshedPath);
     if (await file.exists()) {
       _downloadedLocalPath = file.path;
+      _localPathExistencePath = file.path;
+      _localPathExistenceFuture = Future<bool>.value(true);
       return file;
     }
     if (mounted) {

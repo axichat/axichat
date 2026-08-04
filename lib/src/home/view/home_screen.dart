@@ -57,6 +57,7 @@ import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
@@ -1166,13 +1167,26 @@ class HomeShellBranchTransitionContainer extends StatelessWidget {
   }
 }
 
-class _HomeShellConnectivityFrame extends StatelessWidget {
-  const _HomeShellConnectivityFrame({required this.child});
+class _HomeShellTopFrame extends StatelessWidget {
+  const _HomeShellTopFrame({
+    required this.draftIds,
+    required this.showMinimizedDrafts,
+    required this.onDismissDraft,
+    required this.onPruneDrafts,
+    required this.child,
+  });
 
+  final List<int> draftIds;
+  final bool showMinimizedDrafts;
+  final ValueChanged<int> onDismissDraft;
+  final ValueChanged<Set<int>> onPruneDrafts;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final minimizedDraftsVisible =
+        EnvScope.of(context).commandSurface == CommandSurface.sheet &&
+        showMinimizedDrafts;
     return ColoredBox(
       color: context.colorScheme.background,
       child: Column(
@@ -1180,11 +1194,22 @@ class _HomeShellConnectivityFrame extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ConnectivityIndicator(reserveTopInsetWhenHidden: true),
+          const ServiceAdvisoryNotice.app(),
+          if (minimizedDraftsVisible)
+            MobileMinimizedComposeStack(
+              draftIds: draftIds,
+              onRestore: (seed) => openComposeDraft(context, seed: seed),
+              onDismiss: onDismissDraft,
+              onPrune: onPruneDrafts,
+            ),
           Expanded(
             child: MediaQuery.removePadding(
               context: context,
               removeTop: true,
-              child: child,
+              child: ComposerAttachmentDragScope(
+                enabled: minimizedDraftsVisible && draftIds.isNotEmpty,
+                child: child,
+              ),
             ),
           ),
         ],
@@ -1213,6 +1238,7 @@ class _HomeShellState extends State<HomeShell> {
       ValueNotifier<FolderHomeSection?>(null);
   final ValueNotifier<int> _homeTabIndex = ValueNotifier<int>(0);
   final ValueNotifier<int> _selectedBottomIndex = ValueNotifier<int>(0);
+  final List<int> _mobileMinimizedDraftIds = <int>[];
   bool _railCollapsed = true;
 
   @override
@@ -1302,6 +1328,38 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     _homeTabIndex.value = safeIndex;
+  }
+
+  void _dismissMobileDraft(int draftId) {
+    if (!_mobileMinimizedDraftIds.contains(draftId)) {
+      return;
+    }
+    setState(() => _mobileMinimizedDraftIds.remove(draftId));
+  }
+
+  void _pruneMobileDrafts(Set<int> existingDraftIds) {
+    final retained = _mobileMinimizedDraftIds
+        .where(existingDraftIds.contains)
+        .toList(growable: false);
+    if (listEquals(retained, _mobileMinimizedDraftIds)) {
+      return;
+    }
+    setState(() {
+      _mobileMinimizedDraftIds
+        ..clear()
+        ..addAll(retained);
+    });
+  }
+
+  void _recordMobileDraft(int draftId) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _mobileMinimizedDraftIds
+        ..remove(draftId)
+        ..add(draftId);
+    });
   }
 
   void _onBottomNavSelected(int index) {
@@ -1429,7 +1487,7 @@ class _HomeShellState extends State<HomeShell> {
     }
 
     if (navPlacement != NavPlacement.bottom) {
-      return buildShellChild(
+      final child = buildShellChild(
         (context, badgeCounts) => ValueListenableBuilder<int>(
           valueListenable: _bottomNavIndex,
           builder: (context, homeBottomIndex, _) {
@@ -1451,73 +1509,90 @@ class _HomeShellState extends State<HomeShell> {
                   _railCollapsed = value;
                 });
               },
-              child: _HomeShellConnectivityFrame(child: widget.navigationShell),
+              child: _HomeShellTopFrame(
+                draftIds: _mobileMinimizedDraftIds,
+                showMinimizedDrafts:
+                    widget.navigationShell.currentIndex == _homeBranchIndex,
+                onDismissDraft: _dismissMobileDraft,
+                onPruneDrafts: _pruneMobileDrafts,
+                child: widget.navigationShell,
+              ),
             );
           },
         ),
       );
+      if (EnvScope.of(context).commandSurface != CommandSurface.sheet) {
+        return child;
+      }
+      return MobileComposeDraftHostScope(
+        onDraftOpened: _dismissMobileDraft,
+        onDraftMinimized: _recordMobileDraft,
+        child: child,
+      );
     }
 
-    return buildShellChild(
-      (context, badgeCounts) => ValueListenableBuilder<int>(
-        valueListenable: _bottomNavIndex,
-        builder: (context, homeBottomIndex, _) {
-          return ValueListenableBuilder<int>(
-            valueListenable: composeScreenRouteDepth,
-            builder: (context, composeRouteDepth, _) {
-              final safeSelectedBottomIndex = _selectedBottomNavIndex(
-                homeBottomIndex,
-              );
-              final hideBottomBarForChat =
-                  isChatOpen &&
-                  safeSelectedBottomIndex == 0 &&
-                  !isChatCalendarRoute;
-              final keyboardVisible =
-                  MediaQuery.viewInsetsOf(context).bottom > 0;
-              final composeRouteVisible = composeRouteDepth > 0;
-              final bottomBarLayout = _resolveHomeBottomBarLayout(
-                hideBottomBarForChat: hideBottomBarForChat,
-                keyboardVisible: keyboardVisible,
-                composeRouteVisible: composeRouteVisible,
-              );
-              final mountBottomBar = bottomBarLayout.mountBottomBar;
-              final showBottomBar = bottomBarLayout.showBottomBar;
-              final removeBranchBottomPadding =
-                  bottomBarLayout.removeBranchBottomPadding;
-              return Column(
-                children: [
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final mediaQuery = MediaQuery.of(context);
-                        return MediaQuery(
-                          data: mediaQuery.removePadding(
-                            removeBottom: removeBranchBottomPadding,
-                          ),
-                          child: _HomeShellConnectivityFrame(
-                            child: widget.navigationShell,
-                          ),
-                        );
-                      },
+    return MobileComposeDraftHostScope(
+      onDraftOpened: _dismissMobileDraft,
+      onDraftMinimized: _recordMobileDraft,
+      child: buildShellChild(
+        (context, badgeCounts) => ValueListenableBuilder<int>(
+          valueListenable: _bottomNavIndex,
+          builder: (context, homeBottomIndex, _) {
+            final safeSelectedBottomIndex = _selectedBottomNavIndex(
+              homeBottomIndex,
+            );
+            final hideBottomBarForChat =
+                isChatOpen &&
+                safeSelectedBottomIndex == 0 &&
+                !isChatCalendarRoute;
+            final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+            final bottomBarLayout = _resolveHomeBottomBarLayout(
+              hideBottomBarForChat: hideBottomBarForChat,
+              keyboardVisible: keyboardVisible,
+            );
+            final mountBottomBar = bottomBarLayout.mountBottomBar;
+            final showBottomBar = bottomBarLayout.showBottomBar;
+            final removeBranchBottomPadding =
+                bottomBarLayout.removeBranchBottomPadding;
+            return Column(
+              children: [
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final mediaQuery = MediaQuery.of(context);
+                      return MediaQuery(
+                        data: mediaQuery.removePadding(
+                          removeBottom: removeBranchBottomPadding,
+                        ),
+                        child: _HomeShellTopFrame(
+                          draftIds: _mobileMinimizedDraftIds,
+                          showMinimizedDrafts:
+                              widget.navigationShell.currentIndex ==
+                              _homeBranchIndex,
+                          onDismissDraft: _dismissMobileDraft,
+                          onPruneDrafts: _pruneMobileDrafts,
+                          child: widget.navigationShell,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (mountBottomBar)
+                  Visibility(
+                    visible: showBottomBar,
+                    maintainState: true,
+                    child: _HomeShellBottomBar(
+                      calendarBottomDragSession: _calendarBottomDragSession,
+                      homeBadgeCount: badgeCounts.home,
+                      selectedBottomIndex: safeSelectedBottomIndex,
+                      onBottomNavSelected: _onBottomNavSelected,
+                      calendarAvailable: calendarAvailable,
                     ),
                   ),
-                  if (mountBottomBar)
-                    Visibility(
-                      visible: showBottomBar,
-                      maintainState: true,
-                      child: _HomeShellBottomBar(
-                        calendarBottomDragSession: _calendarBottomDragSession,
-                        homeBadgeCount: badgeCounts.home,
-                        selectedBottomIndex: safeSelectedBottomIndex,
-                        onBottomNavSelected: _onBottomNavSelected,
-                        calendarAvailable: calendarAvailable,
-                      ),
-                    ),
-                ],
-              );
-            },
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -1528,12 +1603,10 @@ class _HomeShellState extends State<HomeShell> {
 resolveHomeBottomBarLayoutForTesting({
   required bool hideBottomBarForChat,
   required bool keyboardVisible,
-  required bool composeRouteVisible,
 }) {
   return _resolveHomeBottomBarLayout(
     hideBottomBarForChat: hideBottomBarForChat,
     keyboardVisible: keyboardVisible,
-    composeRouteVisible: composeRouteVisible,
   );
 }
 
@@ -1541,12 +1614,10 @@ resolveHomeBottomBarLayoutForTesting({
 _resolveHomeBottomBarLayout({
   required bool hideBottomBarForChat,
   required bool keyboardVisible,
-  required bool composeRouteVisible,
 }) {
-  final hiddenByRoute = hideBottomBarForChat || composeRouteVisible;
-  final showBottomBar = !hiddenByRoute && !keyboardVisible;
+  final showBottomBar = !hideBottomBarForChat && !keyboardVisible;
   return (
-    mountBottomBar: !hiddenByRoute,
+    mountBottomBar: !hideBottomBarForChat,
     showBottomBar: showBottomBar,
     removeBranchBottomPadding: showBottomBar || keyboardVisible,
   );

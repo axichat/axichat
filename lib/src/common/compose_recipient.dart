@@ -473,6 +473,29 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
     return resolved;
   }
 
+  Map<String, MessageTransport> recipientTransports({
+    String? fallbackAddress,
+    MessageTransport? fallbackTransport,
+  }) {
+    final transports = <String, MessageTransport>{};
+    for (final recipient in where((recipient) => recipient.included)) {
+      final address =
+          recipient.target.chatJid ??
+          recipient.target.normalizedOrResolvedAddress;
+      final key = normalizedAddressKey(address);
+      final transport = recipient.target.configuredTransport;
+      if (key == null || transport == null) {
+        continue;
+      }
+      transports[key] = transport;
+    }
+    final fallbackKey = normalizedAddressKey(fallbackAddress);
+    if (fallbackKey != null && fallbackTransport != null) {
+      transports.putIfAbsent(fallbackKey, () => fallbackTransport);
+    }
+    return Map<String, MessageTransport>.unmodifiable(transports);
+  }
+
   List<String> recipientIds({String? fallbackJid}) {
     final resolved = <String>{};
     for (final recipient in this) {

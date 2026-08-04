@@ -18,6 +18,7 @@ export 'axi_radii.dart';
 export 'app_bar_actions.dart';
 export 'axi_attachment_drop_target.dart';
 export 'button_spinner_slot.dart';
+export 'composer_attachment_drag.dart';
 export 'composer_quote_banner.dart';
 export 'axi_checkbox_form_field.dart';
 export 'axi_confirm.dart';

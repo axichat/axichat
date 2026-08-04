@@ -424,17 +424,18 @@ class DraftComposerView extends StatelessWidget {
         children: [prefix, body, suffix],
       );
     }
+    final attachmentDropEnabled =
+        enabled &&
+        !sending &&
+        !addingAttachment &&
+        !loadingAttachments &&
+        !attachments.any((attachment) => attachment.isPreparing);
     final content = _DraftTaskDropRegion(
-      onTaskDropped: enabled ? onTaskDropped : null,
+      onTaskDropped: attachmentDropEnabled ? onTaskDropped : null,
       child: composer,
     );
     return AxiAttachmentDropTarget(
-      enabled:
-          enabled &&
-          !sending &&
-          !addingAttachment &&
-          !loadingAttachments &&
-          !attachments.any((attachment) => attachment.isPreparing),
+      enabled: attachmentDropEnabled,
       onDropped: onAttachmentsDropped,
       child: content,
     );
@@ -1090,6 +1091,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
       );
     } else if (attachments.isNotEmpty) {
       body = PendingAttachmentList(
+        enabled: enabled,
         attachments: attachments,
         onRetry: onRetry,
         onRemove: onRemove,

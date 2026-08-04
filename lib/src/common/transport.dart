@@ -35,6 +35,17 @@ extension MessageTransportCodec on MessageTransport {
       _ => MessageTransport.xmpp,
     };
   }
+
+  static MessageTransport? tryFromWireValue(Object? value) {
+    if (value is! String) {
+      return null;
+    }
+    return switch (value.trim().toLowerCase()) {
+      _messageTransportXmppWireValue => MessageTransport.xmpp,
+      _messageTransportEmailWireValue => MessageTransport.email,
+      _ => null,
+    };
+  }
 }
 
 const Set<String> _emailDomainHints = <String>{

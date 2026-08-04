@@ -9,6 +9,7 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models/file_models.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
@@ -27,6 +28,7 @@ const String _recipientsTag = 'recipients';
 const String _recipientTag = 'recipient';
 const String _recipientJidAttr = 'jid';
 const String _recipientRoleAttr = 'role';
+const String _recipientTransportAttr = 'transport';
 const String _recipientRoleDefault = 'to';
 const String _subjectTag = 'subject';
 const String _bodyTag = 'body';
@@ -71,13 +73,18 @@ const String _draftsPubSubRefreshOperationName =
     'DraftsPubSubManager.refreshFromServer';
 
 final class DraftRecipient {
-  const DraftRecipient({required this.jid, required this.role});
+  const DraftRecipient({required this.jid, required this.role, this.transport});
 
   final String jid;
   final String role;
+  final MessageTransport? transport;
 
   DraftRecipient copyWith({String? jid, String? role}) {
-    return DraftRecipient(jid: jid ?? this.jid, role: role ?? this.role);
+    return DraftRecipient(
+      jid: jid ?? this.jid,
+      role: role ?? this.role,
+      transport: transport,
+    );
   }
 
   static DraftRecipient? fromXml(mox.XMLNode node) {
@@ -96,7 +103,13 @@ final class DraftRecipient {
     final resolvedRole = draftSyncAllowedRecipientRoles.contains(normalizedRole)
         ? normalizedRole!
         : _recipientRoleDefault;
-    return DraftRecipient(jid: normalizedJid, role: resolvedRole);
+    return DraftRecipient(
+      jid: normalizedJid,
+      role: resolvedRole,
+      transport: MessageTransportCodec.tryFromWireValue(
+        node.attributes[_recipientTransportAttr],
+      ),
+    );
   }
 
   mox.XMLNode toXml() {
@@ -106,7 +119,11 @@ final class DraftRecipient {
         : _recipientRoleDefault;
     return mox.XMLNode(
       tag: _recipientTag,
-      attributes: {_recipientJidAttr: jid, _recipientRoleAttr: resolvedRole},
+      attributes: {
+        _recipientJidAttr: jid,
+        _recipientRoleAttr: resolvedRole,
+        _recipientTransportAttr: ?transport?.wireValue,
+      },
     );
   }
 }

@@ -144,7 +144,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
         shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
         recipientTransportOverrides: widget.seed.recipientTransportOverrides,
       ),
-      recipientTransportOverrides: widget.seed.recipientTransportOverrides,
       body: widget.seed.body,
       subject: widget.seed.subject,
       quoteTarget: _effectiveQuoteTarget,
@@ -272,12 +271,13 @@ List<ComposerRecipient> _initialRecipients({
         recipientTransportOverrides[contactDirectoryAddressKey(trimmed)];
     Chat? match;
     for (final chat in chats) {
-      if (chat.jid == trimmed) {
+      if (sameBareAddress(chat.jid, trimmed)) {
         match = chat;
         break;
       }
     }
-    if (transportOverride != null) {
+    if (transportOverride != null &&
+        transportOverride != match?.defaultTransport) {
       recipients.add(
         ComposerRecipient(
           target: Contact.address(

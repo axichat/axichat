@@ -40,7 +40,6 @@ import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:axichat/src/service_advisory/service_advisory_service.dart';
-import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
@@ -1191,7 +1190,6 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                 ),
               ),
             );
-            content = ServiceAdvisoryAppFrame(child: content);
             content = UpdatePromptOverlay(
               canPresentPrompt: _canPresentUpdatePrompt(
                 authComplete: authComplete,
@@ -1561,10 +1559,6 @@ extension TargetPlatformExtension on TargetPlatform {
       this == TargetPlatform.android || this == TargetPlatform.iOS;
 }
 
-class ComposeIntent extends Intent {
-  const ComposeIntent();
-}
-
 class ToggleSearchIntent extends Intent {
   const ToggleSearchIntent();
 }
@@ -1589,17 +1583,22 @@ class _ShortcutBindings extends StatelessWidget {
       return child;
     }
     final env = EnvScope.of(context);
-    final routedChild = Actions(
-      actions: {
-        ComposeIntent: CallbackAction<ComposeIntent>(
-          onInvoke: (_) {
-            openComposeDraft(context, attachmentMetadataIds: const <String>[]);
-            return null;
-          },
-        ),
-      },
-      child: child,
-    );
+    final routedChild = resolveCommandSurface(context) == CommandSurface.sheet
+        ? child
+        : Actions(
+            actions: {
+              ComposeIntent: CallbackAction<ComposeIntent>(
+                onInvoke: (_) {
+                  openComposeDraft(
+                    context,
+                    attachmentMetadataIds: const <String>[],
+                  );
+                  return null;
+                },
+              ),
+            },
+            child: child,
+          );
     final shortcuts = <ShortcutActivator, Intent>{
       _composeActivator(env.platform): const ComposeIntent(),
     };

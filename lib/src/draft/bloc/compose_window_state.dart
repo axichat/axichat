@@ -21,6 +21,31 @@ class ComposeDraftSeed extends Equatable {
     this.autosaveEnabled = false,
   });
 
+  factory ComposeDraftSeed.fromDraft(Draft draft) {
+    final recipientTransportOverrides = <String, MessageTransport>{};
+    for (final recipient in draft.recipients.resolvedStoredRecipients()) {
+      final transport = recipient.transport;
+      final key = contactDirectoryAddressKey(recipient.jid);
+      if (transport != null && key.isNotEmpty) {
+        recipientTransportOverrides[key] = transport;
+      }
+    }
+    return ComposeDraftSeed(
+      id: draft.id,
+      jids: draft.jids,
+      body: draft.body ?? '',
+      subject: draft.subject ?? '',
+      quoteTarget: draft.quoteTarget,
+      attachmentMetadataIds: draft.attachmentMetadataIds,
+      calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
+      forwardedBlocks: draft.forwardedBlocks,
+      recipientTransportOverrides: Map.unmodifiable(
+        recipientTransportOverrides,
+      ),
+      autosaveEnabled: draft.autosaveEnabled,
+    );
+  }
+
   final int? id;
   final List<String> jids;
   final String body;

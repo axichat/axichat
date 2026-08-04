@@ -20,6 +20,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 class PendingAttachmentList extends StatelessWidget {
   const PendingAttachmentList({
     super.key,
+    this.enabled = true,
     required this.attachments,
     required this.onRetry,
     required this.onRemove,
@@ -28,6 +29,7 @@ class PendingAttachmentList extends StatelessWidget {
     this.contextMenuBuilder,
   });
 
+  final bool enabled;
   final List<PendingAttachment> attachments;
   final ValueChanged<PendingAttachment> onRetry;
   final ValueChanged<String> onRemove;
@@ -38,6 +40,8 @@ class PendingAttachmentList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final onPressed = this.onPressed;
+    final onLongPress = this.onLongPress;
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
@@ -47,13 +51,15 @@ class PendingAttachmentList extends StatelessWidget {
             .map(
               (pending) => _PendingAttachmentPreview(
                 pending: pending,
-                onRetry: () => onRetry(pending),
-                onRemove: () => onRemove(pending.id),
-                onPressed: onPressed == null ? null : () => onPressed!(pending),
-                onLongPress: onLongPress == null
+                onRetry: enabled ? () => onRetry(pending) : null,
+                onRemove: enabled ? () => onRemove(pending.id) : null,
+                onPressed: !enabled || onPressed == null
                     ? null
-                    : () => onLongPress!(pending),
-                contextMenuBuilder: contextMenuBuilder,
+                    : () => onPressed(pending),
+                onLongPress: !enabled || onLongPress == null
+                    ? null
+                    : () => onLongPress(pending),
+                contextMenuBuilder: enabled ? contextMenuBuilder : null,
               ),
             )
             .toList(),
@@ -73,8 +79,8 @@ class _PendingAttachmentPreview extends StatefulWidget {
   });
 
   final PendingAttachment pending;
-  final VoidCallback onRetry;
-  final VoidCallback onRemove;
+  final VoidCallback? onRetry;
+  final VoidCallback? onRemove;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
   final List<Widget> Function(PendingAttachment pending)? contextMenuBuilder;
@@ -270,8 +276,8 @@ class _PendingImageAttachment extends StatelessWidget {
   });
 
   final PendingAttachment pending;
-  final VoidCallback onRetry;
-  final VoidCallback onRemove;
+  final VoidCallback? onRetry;
+  final VoidCallback? onRemove;
   final FileTypeReport? typeReport;
 
   @override
@@ -594,8 +600,8 @@ class _PendingAttachmentErrorOverlay extends StatelessWidget {
   final OutlinedBorder shape;
   final String fileName;
   final String? message;
-  final VoidCallback onRetry;
-  final VoidCallback onRemove;
+  final VoidCallback? onRetry;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -675,7 +681,7 @@ class _PendingAttachmentOverlayAction extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

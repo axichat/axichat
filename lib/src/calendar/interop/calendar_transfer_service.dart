@@ -119,6 +119,9 @@ class CalendarTransferService {
     );
   }
 
+  String encodeTaskIcs({required CalendarTask task}) =>
+      _icsCodec.encode(_modelFromTasks(<CalendarTask>[task]));
+
   Future<File> exportDayEventIcs({
     required DayEvent event,
     String? fileNamePrefix,

@@ -2,9 +2,11 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
@@ -12,6 +14,7 @@ import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -28,6 +31,7 @@ class ComposeScreen extends StatefulWidget {
 class _ComposeScreenState extends State<ComposeScreen> {
   final GlobalKey<DraftFormState> _draftFormKey = GlobalKey<DraftFormState>();
   var _allowPop = false;
+  var _minimizing = false;
 
   Future<bool> _requestClose() async {
     final draftFormState = _draftFormKey.currentState;
@@ -37,15 +41,54 @@ class _ComposeScreenState extends State<ComposeScreen> {
     return draftFormState.handleCloseRequest();
   }
 
-  bool _popScreen() {
+  bool _popScreen([int? minimizedDraftId]) {
     if (!mounted) {
       return false;
     }
     setState(() {
       _allowPop = true;
     });
-    Navigator.of(context).pop();
+    Navigator.of(context).pop<int>(minimizedDraftId);
     return true;
+  }
+
+  Future<void> _minimize() async {
+    if (_minimizing) {
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final draftFormState = _draftFormKey.currentState;
+    if (draftFormState == null) {
+      return;
+    }
+    setState(() => _minimizing = true);
+    try {
+      final minimizedDraftId = await draftFormState.persistForMinimize();
+      if (minimizedDraftId != null && mounted) {
+        _popScreen(minimizedDraftId);
+      }
+    } on XmppException {
+      _showMinimizeFailure();
+    } on DraftAttachmentHydrationException {
+      _showMinimizeFailure();
+    } on ComposerAttachmentStagingException {
+      _showMinimizeFailure();
+    } on FileSystemException {
+      _showMinimizeFailure();
+    } finally {
+      if (mounted) {
+        setState(() => _minimizing = false);
+      }
+    }
+  }
+
+  void _showMinimizeFailure() {
+    if (!mounted) {
+      return;
+    }
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.chatDraftSaveFailed));
   }
 
   @override
@@ -77,23 +120,27 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 scrolledUnderElevation: 0,
                 forceMaterialTransparency: true,
                 shape: Border(bottom: context.borderSide),
-                leadingWidth: sizing.iconButtonTapTarget + spacing.m,
+                leadingWidth: (sizing.iconButtonTapTarget * 2) + spacing.m,
                 leading: Navigator.canPop(context)
                     ? Padding(
                         padding: EdgeInsets.only(left: spacing.m),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: SizedBox(
-                            width: sizing.iconButtonSize,
-                            height: sizing.iconButtonSize,
-                            child: AxiIconButton.ghost(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AxiIconButton.ghost(
                               iconData: LucideIcons.arrowLeft,
                               tooltip: l10n.commonBack,
                               onPressed: () {
                                 unawaited(_requestClose());
                               },
                             ),
-                          ),
+                            AxiIconButton.ghost(
+                              iconData: LucideIcons.panelBottomClose,
+                              tooltip: l10n.draftMinimize,
+                              loading: _minimizing,
+                              onPressed: _minimizing ? null : _minimize,
+                            ),
+                          ],
                         ),
                       )
                     : null,
