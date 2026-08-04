@@ -167,14 +167,6 @@ class _LoginScreenState extends State<LoginScreen>
       }
       return;
     }
-    if (state is AuthenticationSessionEnding) {
-      _completionHandled = false;
-      _startAuthProgress(
-        label: context.l10n.authLogoutInProgressDescription,
-        rampDuration: authProgressRampDuration,
-      );
-      return;
-    }
     if (state is AuthenticationFailure ||
         state is AuthenticationSignupFailure) {
       _completionHandled = false;
@@ -223,13 +215,15 @@ class _LoginScreenState extends State<LoginScreen>
         size.shortestSide >= compactDeviceBreakpoint &&
         size.width >= smallScreen &&
         size.width > size.height;
-    return BlocListener<AuthenticationCubit, AuthenticationState>(
+    return BlocConsumer<AuthenticationCubit, AuthenticationState>(
       listener: (context, state) => _handleAuthState(state),
-      child: ValueListenableBuilder<AuthProgressSnapshot>(
+      builder: (context, authenticationState) => ValueListenableBuilder<AuthProgressSnapshot>(
         valueListenable: _authProgressController.listenable,
         builder: (context, progress, _) {
           final showProgressBar = progress.isVisible;
-          final formsDisabled = showProgressBar;
+          final formsDisabled =
+              showProgressBar ||
+              authenticationState is AuthenticationSessionEnding;
           final showGuestCalendarShortcut =
               !allowSplitView && !keyboardVisible && !showProgressBar;
           return Scaffold(
@@ -368,6 +362,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                                     _loginFormKey,
                                                                 busy:
                                                                     showProgressBar,
+                                                                enabled:
+                                                                    !formsDisabled,
                                                                 onTargetChanged:
                                                                     _handleLoginTargetChanged,
                                                                 onSubmitStart: () =>
@@ -398,6 +394,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                                         .signup,
                                                                 busy:
                                                                     showProgressBar,
+                                                                enabled:
+                                                                    !formsDisabled,
                                                                 onSubmitStart: () =>
                                                                     _handleSubmissionRequested(
                                                                       _AuthFlow

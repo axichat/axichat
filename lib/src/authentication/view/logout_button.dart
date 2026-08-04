@@ -18,15 +18,23 @@ class LogoutButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
-    return AxiIconButton(
-      iconData: LucideIcons.logOut,
-      onPressed: () {
-        showFadeScaleDialog<void>(
-          context: context,
-          builder: (dialogContext) => BlocProvider.value(
-            value: locate<AuthenticationCubit>(),
-            child: const _LogoutDialog(),
-          ),
+    return BlocBuilder<AuthenticationCubit, AuthenticationState>(
+      builder: (context, state) {
+        return AxiIconButton(
+          iconData: LucideIcons.logOut,
+          onPressed:
+              state is AuthenticationPasswordChangeInProgress ||
+                  state is AuthenticationUnregisterInProgress
+              ? null
+              : () {
+                  showFadeScaleDialog<void>(
+                    context: context,
+                    builder: (dialogContext) => BlocProvider.value(
+                      value: locate<AuthenticationCubit>(),
+                      child: const _LogoutDialog(),
+                    ),
+                  );
+                },
         );
       },
     );
@@ -50,9 +58,13 @@ class _LogoutDialog extends StatelessWidget {
             style: context.textTheme.small,
           ),
           callbackText: context.l10n.authLogoutTitle,
-          callback: () => context.read<AuthenticationCubit>().logout(
-            severity: LogoutSeverity.normal,
-          ),
+          callback:
+              state is AuthenticationPasswordChangeInProgress ||
+                  state is AuthenticationUnregisterInProgress
+              ? null
+              : () => context.read<AuthenticationCubit>().logout(
+                  severity: LogoutSeverity.normal,
+                ),
           loading: loading,
           canPop: !loading,
           showCloseButton: !loading,

@@ -182,7 +182,8 @@ class _LoginFormState extends State<LoginForm> {
       listener: (context, state) => _notifyTargetChanged(),
       builder: (context, state) {
         final loading =
-            state is AuthenticationInProgress ||
+            state is AuthenticationInProgress &&
+                state is! AuthenticationSessionEnding ||
             state is AuthenticationComplete;
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;

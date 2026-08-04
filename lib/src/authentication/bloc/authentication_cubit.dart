@@ -2204,10 +2204,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       if (terminalState != null) {
         _emit(terminalState, config: terminalState.config);
-        if (terminalState is AuthenticationComplete) {
-          await _resumeStickySession(
+        if (terminalState is AuthenticationComplete &&
+            terminalState.config.xmppEnabled &&
+            !_xmppService.connected) {
+          await _reconnectXmppForStickySession(
             source: 'authentication complete',
-            emailRecovery: _EmailReconnectRecovery.normal,
           );
         }
       }
@@ -3739,10 +3740,16 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     AuthMessage? failureMessage,
   }) async {
     assert(reason.isFailure == (failureMessage != null));
+    if (state is AuthenticationPasswordChangeInProgress ||
+        state is AuthenticationUnregisterInProgress) {
+      await stream.firstWhere(
+        (state) =>
+            state is! AuthenticationPasswordChangeInProgress &&
+            state is! AuthenticationUnregisterInProgress,
+      );
+    }
     final stateSnapshot = state;
-    if (stateSnapshot is! AuthenticationComplete ||
-        stateSnapshot is AuthenticationPasswordChangeInProgress ||
-        stateSnapshot is AuthenticationUnregisterInProgress) {
+    if (stateSnapshot is! AuthenticationComplete) {
       return;
     }
     if (expectedJid != null &&
