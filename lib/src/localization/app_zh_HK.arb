@@ -3226,6 +3226,7 @@
   "authMissingDatabaseSecrets": "此帳號缺少本機資料庫密鑰。Axichat 無法開啟你現有的聊天。請還原原始安裝或重設本機資料後繼續。",
   "authInvalidCredentials": "使用者名稱或密碼錯誤",
   "authGenericError": "發生錯誤。請稍後再試。",
+  "authConnectionUnavailable": "無法連線。請檢查互聯網連線後再試。",
   "authStorageLocked": "儲存空間被另一個 Axichat 實例鎖定。請關閉其他視窗或程序後再試。",
   "authLoginCredentialsStorageFailed": "此裝置無法儲存登入憑證。下次開啟應用程式時，你可能需要重新登入。",
   "authEmailServerUnreachable": "無法連線到電郵伺服器。請再試一次。",

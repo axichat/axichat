@@ -6706,6 +6706,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authGenericError => '发生错误。请稍后重试。';
 
   @override
+  String get authConnectionUnavailable => '无法连接。请检查互联网连接后重试。';
+
+  @override
   String get authStorageLocked => '存储被另一个 Axichat 实例锁定。请关闭其他窗口或进程后重试。';
 
   @override
@@ -14284,6 +14287,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authGenericError => '發生錯誤。請稍後再試。';
+
+  @override
+  String get authConnectionUnavailable => '無法連線。請檢查互聯網連線後再試。';
 
   @override
   String get authStorageLocked => '儲存空間被另一個 Axichat 實例鎖定。請關閉其他視窗或程序後再試。';

@@ -76,6 +76,7 @@ enum AuthMessageKey {
   missingDatabaseSecrets,
   invalidCredentials,
   genericError,
+  connectionUnavailable,
   storageLocked,
   emailServerUnreachable,
   emailSetupFailed,
@@ -125,6 +126,7 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.missingDatabaseSecrets => l10n.authMissingDatabaseSecrets,
     AuthMessageKey.invalidCredentials => l10n.authInvalidCredentials,
     AuthMessageKey.genericError => l10n.authGenericError,
+    AuthMessageKey.connectionUnavailable => l10n.authConnectionUnavailable,
     AuthMessageKey.storageLocked => l10n.authStorageLocked,
     AuthMessageKey.emailServerUnreachable => l10n.authEmailServerUnreachable,
     AuthMessageKey.emailSetupFailed => l10n.authEmailSetupFailed,
@@ -737,8 +739,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthMessage _signupFailureMessageForProvisioningError(
     provisioning.EmailProvisioningApiException error,
   ) {
-    if (error is provisioning.EmailProvisioningApiNetworkException ||
-        error is provisioning.EmailProvisioningApiUnavailableException) {
+    if (_looksLikeConnectivityError(error)) {
+      return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
+    }
+    if (error is provisioning.EmailProvisioningApiUnavailableException) {
       return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
     }
     if (error
@@ -777,8 +781,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     provisioning.EmailProvisioningApiException error, {
     required AuthMessageKey fallback,
   }) {
-    if (error is provisioning.EmailProvisioningApiNetworkException ||
-        error is provisioning.EmailProvisioningApiUnavailableException) {
+    if (_looksLikeConnectivityError(error)) {
+      return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
+    }
+    if (error is provisioning.EmailProvisioningApiUnavailableException) {
       return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
     }
     if (error is provisioning.EmailProvisioningApiRejectedException) {
@@ -2509,7 +2515,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           _log.warning('Network/XMPP error during login', error);
           await _xmppService.disconnect();
           return AuthenticationFailure(
-            const AuthKeyMessage(AuthMessageKey.genericError),
+            const AuthKeyMessage(AuthMessageKey.connectionUnavailable),
             config: currentConfig,
           );
         } on XmppAlreadyConnectedException catch (_) {
@@ -2568,7 +2574,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           _log.severe(error);
           await _xmppService.disconnect();
           return AuthenticationFailure(
-            const AuthKeyMessage(AuthMessageKey.genericError),
+            AuthKeyMessage(
+              _looksLikeConnectivityError(error)
+                  ? AuthMessageKey.connectionUnavailable
+                  : AuthMessageKey.genericError,
+            ),
             config: currentConfig,
           );
         }
@@ -3048,7 +3058,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             : _ProvisioningStatus.blockedTransient;
       }
       _log.warning('Email provisioning pending: $error');
-      _lastEmailProvisioningError = null;
+      _lastEmailProvisioningError = error;
       return _ProvisioningStatus.pendingRecoverable;
     } on EmailServiceException catch (error, stackTrace) {
       _log.warning('Email provisioning failed', error, stackTrace);
@@ -3084,8 +3094,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     EmailProvisioningMissingPasswordException() =>
       AuthMessageKey.emailPasswordMissing,
     EmailProvisioningNetworkUnavailableException() ||
-    EmailProvisioningTimeoutException() =>
-      AuthMessageKey.emailServerUnreachable,
+    EmailProvisioningTimeoutException() => AuthMessageKey.connectionUnavailable,
     EmailProvisioningAuthenticationFailedException() =>
       AuthMessageKey.emailAuthFailed,
     EmailProvisioningMissingAddressException() ||
@@ -3331,7 +3340,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   bool _looksLikeConnectivityError(Object error) {
-    if (error is SocketException ||
+    if (error is XmppNetworkException ||
+        error is provisioning.EmailProvisioningApiNetworkException ||
+        error is EmailProvisioningNetworkUnavailableException ||
+        error is EmailProvisioningTimeoutException ||
+        error is SocketException ||
         error is TimeoutException ||
         error is HttpException ||
         error is http.ClientException) {
@@ -3513,8 +3526,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     } on Exception catch (error, stackTrace) {
       _log.warning('Signup failed', error, stackTrace);
-      terminalState = const AuthenticationSignupFailure(
-        AuthKeyMessage(AuthMessageKey.signupFailedTryAgain),
+      terminalState = AuthenticationSignupFailure(
+        AuthKeyMessage(
+          _looksLikeConnectivityError(error)
+              ? AuthMessageKey.connectionUnavailable
+              : AuthMessageKey.signupFailedTryAgain,
+        ),
       );
     } finally {
       _activeSignupCredentialKey = null;
@@ -4310,8 +4327,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } on Exception catch (error, stackTrace) {
       _log.warning('Password change failed', error, stackTrace);
       _emit(
-        const AuthenticationPasswordChangeFailure(
-          AuthKeyMessage(AuthMessageKey.passwordChangeFailed),
+        AuthenticationPasswordChangeFailure(
+          AuthKeyMessage(
+            _looksLikeConnectivityError(error)
+                ? AuthMessageKey.connectionUnavailable
+                : AuthMessageKey.passwordChangeFailed,
+          ),
         ),
       );
     }
@@ -4338,8 +4359,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           is provisioning.EmailProvisioningApiAuthenticationFailedException) {
         return const AuthKeyMessage(AuthMessageKey.passwordIncorrect);
       }
-      if (error is provisioning.EmailProvisioningApiNetworkException ||
-          error is provisioning.EmailProvisioningApiUnavailableException) {
+      if (_looksLikeConnectivityError(error)) {
+        return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
+      }
+      if (error is provisioning.EmailProvisioningApiUnavailableException) {
         return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
       }
       if (error
@@ -4408,7 +4431,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } on Exception catch (error, stackTrace) {
       _log.warning('Hosted password change failed', error, stackTrace);
       _clearHostedPasswordChangeIdempotency();
-      return const AuthKeyMessage(AuthMessageKey.passwordChangeFailed);
+      return AuthKeyMessage(
+        _looksLikeConnectivityError(error)
+            ? AuthMessageKey.connectionUnavailable
+            : AuthMessageKey.passwordChangeFailed,
+      );
     }
   }
 
@@ -4438,26 +4465,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
-  Future<http.Response?> _requestAccountDeletion({
+  Future<http.Response> _requestAccountDeletion({
     required String username,
     required String host,
     required String password,
-    required String logContext,
   }) async {
-    try {
-      return await _postRegisterForm(
-        primary: _buildDeleteAccountUrl(),
-        fallback: _buildDeleteAccountLegacyUrl(),
-        body: {
-          _registerBodyKeyUsername: username,
-          _registerBodyKeyHost: host,
-          _registerBodyKeyPassword: password,
-        },
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Failed to delete account $logContext', error, stackTrace);
-      return null;
-    }
+    return _postRegisterForm(
+      primary: _buildDeleteAccountUrl(),
+      fallback: _buildDeleteAccountLegacyUrl(),
+      body: {
+        _registerBodyKeyUsername: username,
+        _registerBodyKeyHost: host,
+        _registerBodyKeyPassword: password,
+      },
+    );
   }
 
   String _idempotencyKeyForHostedDelete(_AxiV1DeleteRequest request) {
@@ -4527,9 +4548,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } on Exception catch (error, stackTrace) {
       _log.warning('Hosted account deletion failed', error, stackTrace);
       _clearHostedDeleteIdempotency();
-      return const _AccountDeletionResult(
+      return _AccountDeletionResult(
         _AccountDeletionOutcome.transientFailure,
-        AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+        AuthKeyMessage(
+          _looksLikeConnectivityError(error)
+              ? AuthMessageKey.connectionUnavailable
+              : AuthMessageKey.accountDeletionFailed,
+        ),
       );
     }
   }
@@ -4639,16 +4664,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         username: normalizedUsername,
         host: effectiveHost,
         password: effectivePassword,
-        logContext: 'during unregister',
       );
-      if (response == null) {
-        await _failUnregister(
-          message: const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
-          phase: phase,
-          jid: accountJid,
-        );
-        return;
-      }
       if (response.statusCode == 200) {
         await _finishUnregister(
           jid: accountJid,
@@ -4697,7 +4713,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to delete account', error, stackTrace);
       await _failUnregister(
-        message: const AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+        message: AuthKeyMessage(
+          _looksLikeConnectivityError(error)
+              ? AuthMessageKey.connectionUnavailable
+              : AuthMessageKey.accountDeletionFailed,
+        ),
         phase: phase,
         jid: accountJid,
       );
@@ -4817,8 +4837,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           is provisioning.EmailProvisioningApiAuthenticationFailedException) {
         return const AuthKeyMessage(AuthMessageKey.passwordIncorrect);
       }
-      if (error is provisioning.EmailProvisioningApiNetworkException ||
-          error is provisioning.EmailProvisioningApiUnavailableException) {
+      if (_looksLikeConnectivityError(error)) {
+        return const AuthKeyMessage(AuthMessageKey.connectionUnavailable);
+      }
+      if (error is provisioning.EmailProvisioningApiUnavailableException) {
         return const AuthKeyMessage(AuthMessageKey.emailServerUnreachable);
       }
       if (error
@@ -4947,13 +4969,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!emailDeleted) {
       return false;
     }
-    final response = await _requestAccountDeletion(
-      username: deletion.username,
-      host: deletion.host,
-      password: deletion.password,
-      logContext: 'during rollback',
-    );
-    if (response == null) {
+    http.Response response;
+    try {
+      response = await _requestAccountDeletion(
+        username: deletion.username,
+        host: deletion.host,
+        password: deletion.password,
+      );
+    } on Exception catch (error, stackTrace) {
+      _log.warning(
+        'Failed to delete account during rollback',
+        error,
+        stackTrace,
+      );
       return false;
     }
     if (response.statusCode == 200) {

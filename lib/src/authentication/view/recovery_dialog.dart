@@ -866,7 +866,7 @@ String recoveryErrorText(
   provisioning.EmailProvisioningApiException error,
 ) {
   if (error is provisioning.EmailProvisioningApiNetworkException) {
-    return context.l10n.authEmailServerUnreachable;
+    return context.l10n.authConnectionUnavailable;
   }
   if (error is provisioning.EmailProvisioningApiUnavailableException) {
     return context.l10n.messageErrorServiceUnavailable;

@@ -3233,6 +3233,7 @@
   "authMissingDatabaseSecrets": "Lokale Datenbank-Geheimnisse fehlen für dieses Konto. Axichat kann deine bestehenden Chats nicht öffnen. Stelle die ursprüngliche Installation wieder her oder setze lokale Daten zurück, um fortzufahren.",
   "authInvalidCredentials": "Falscher Benutzername oder falsches Passwort",
   "authGenericError": "Fehler. Bitte später erneut versuchen.",
+  "authConnectionUnavailable": "Verbindung nicht möglich. Überprüfe deine Internetverbindung und versuche es erneut.",
   "authStorageLocked": "Der Speicher ist durch eine andere Axichat-Instanz gesperrt. Schließe andere Fenster oder Prozesse und versuche es erneut.",
   "authLoginCredentialsStorageFailed": "Dieses Gerät konnte die Anmeldedaten nicht speichern. Wenn du die App das nächste Mal öffnest, musst du dich möglicherweise erneut anmelden.",
   "authEmailServerUnreachable": "E-Mail-Server nicht erreichbar. Bitte versuche es erneut.",

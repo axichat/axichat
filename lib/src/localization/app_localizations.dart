@@ -12082,6 +12082,8 @@ abstract class AppLocalizations {
   /// **'Error. Please try again later.'**
   String get authGenericError;
 
+  String get authConnectionUnavailable;
+
   /// No description provided for @authStorageLocked.
   ///
   /// In en, this message translates to:

@@ -7145,6 +7145,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authGenericError => 'Fehler. Bitte später erneut versuchen.';
 
   @override
+  String get authConnectionUnavailable =>
+      'Verbindung nicht möglich. Überprüfe deine Internetverbindung und versuche es erneut.';
+
+  @override
   String get authStorageLocked =>
       'Der Speicher ist durch eine andere Axichat-Instanz gesperrt. Schließe andere Fenster oder Prozesse und versuche es erneut.';
 

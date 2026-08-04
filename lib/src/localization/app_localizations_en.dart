@@ -7027,6 +7027,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authGenericError => 'Error. Please try again later.';
 
   @override
+  String get authConnectionUnavailable =>
+      'Unable to connect. Check your internet connection and try again.';
+
+  @override
   String get authStorageLocked =>
       'Storage is locked by another Axichat instance. Close other windows or processes and try again.';
 
