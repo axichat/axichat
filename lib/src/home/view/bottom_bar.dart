@@ -3,8 +3,8 @@
 
 part of 'package:axichat/src/home/view/home_screen.dart';
 
-class _HomeBottomTabBar extends StatelessWidget {
-  const _HomeBottomTabBar({
+class _NexusTabBar extends StatelessWidget {
+  const _NexusTabBar({
     required this.tabs,
     required this.badgeCounts,
     required this.selectedIndex,
@@ -79,65 +79,67 @@ class _HomeBottomTabBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                ShadTheme(
-                  data: shadTheme.copyWith(
-                    tabsTheme: shadTheme.tabsTheme.copyWith(
-                      tabDecoration: tabDecoration,
-                      tabSelectedDecoration: tabDecoration,
-                      tabBackgroundColor: Colors.transparent,
-                      tabSelectedBackgroundColor: Colors.transparent,
-                      tabHoverBackgroundColor: Colors.transparent,
-                      tabSelectedHoverBackgroundColor: Colors.transparent,
-                      tabShadows: const <BoxShadow>[],
-                      tabSelectedShadows: const <BoxShadow>[],
+                MediaQuery.withNoTextScaling(
+                  child: ShadTheme(
+                    data: shadTheme.copyWith(
+                      tabsTheme: shadTheme.tabsTheme.copyWith(
+                        tabDecoration: tabDecoration,
+                        tabSelectedDecoration: tabDecoration,
+                        tabBackgroundColor: Colors.transparent,
+                        tabSelectedBackgroundColor: Colors.transparent,
+                        tabHoverBackgroundColor: Colors.transparent,
+                        tabSelectedHoverBackgroundColor: Colors.transparent,
+                        tabShadows: const <BoxShadow>[],
+                        tabSelectedShadows: const <BoxShadow>[],
+                      ),
                     ),
-                  ),
-                  child: ShadTabs<int>(
-                    value: safeSelectedIndex,
-                    scrollable: false,
-                    tabsGap: 0,
-                    gap: 0,
-                    padding: EdgeInsets.zero,
-                    decoration: const ShadDecoration(
-                      color: Colors.transparent,
-                      border: ShadBorder.none,
-                      secondaryBorder: ShadBorder.none,
-                      secondaryFocusedBorder: ShadBorder.none,
-                      focusedBorder: ShadBorder.none,
-                      errorBorder: ShadBorder.none,
-                      secondaryErrorBorder: ShadBorder.none,
-                      disableSecondaryBorder: true,
+                    child: ShadTabs<int>(
+                      value: safeSelectedIndex,
+                      scrollable: false,
+                      tabsGap: 0,
+                      gap: 0,
+                      padding: EdgeInsets.zero,
+                      decoration: const ShadDecoration(
+                        color: Colors.transparent,
+                        border: ShadBorder.none,
+                        secondaryBorder: ShadBorder.none,
+                        secondaryFocusedBorder: ShadBorder.none,
+                        focusedBorder: ShadBorder.none,
+                        errorBorder: ShadBorder.none,
+                        secondaryErrorBorder: ShadBorder.none,
+                        disableSecondaryBorder: true,
+                      ),
+                      onChanged: (value) {
+                        if (value != safeSelectedIndex) {
+                          onTabSelected(value);
+                        }
+                      },
+                      tabs: List<ShadTab<int>>.generate(tabs.length, (index) {
+                        final tab = tabs[index];
+                        return ShadTab<int>(
+                          value: index,
+                          height: sizing.iconButtonSize,
+                          padding: EdgeInsets.zero,
+                          decoration: tabDecoration,
+                          backgroundColor: Colors.transparent,
+                          selectedBackgroundColor: Colors.transparent,
+                          hoverBackgroundColor: Colors.transparent,
+                          selectedHoverBackgroundColor: Colors.transparent,
+                          pressedBackgroundColor: Colors.transparent,
+                          shadows: const <BoxShadow>[],
+                          selectedShadows: const <BoxShadow>[],
+                          foregroundColor: colors.foreground,
+                          selectedForegroundColor: colors.foreground,
+                          child: _NexusTabItem(
+                            tab: tab.id,
+                            label: tab.label,
+                            badgeCount: badgeCounts[tab.id] ?? 0,
+                            selected: index == safeSelectedIndex,
+                            width: tabWidth,
+                          ),
+                        );
+                      }),
                     ),
-                    onChanged: (value) {
-                      if (value != safeSelectedIndex) {
-                        onTabSelected(value);
-                      }
-                    },
-                    tabs: List<ShadTab<int>>.generate(tabs.length, (index) {
-                      final tab = tabs[index];
-                      return ShadTab<int>(
-                        value: index,
-                        height: sizing.iconButtonSize,
-                        padding: EdgeInsets.zero,
-                        decoration: tabDecoration,
-                        backgroundColor: Colors.transparent,
-                        selectedBackgroundColor: Colors.transparent,
-                        hoverBackgroundColor: Colors.transparent,
-                        selectedHoverBackgroundColor: Colors.transparent,
-                        pressedBackgroundColor: Colors.transparent,
-                        shadows: const <BoxShadow>[],
-                        selectedShadows: const <BoxShadow>[],
-                        foregroundColor: colors.foreground,
-                        selectedForegroundColor: colors.foreground,
-                        child: _HomeBottomTabItem(
-                          tab: tab.id,
-                          label: tab.label,
-                          badgeCount: badgeCounts[tab.id] ?? 0,
-                          selected: index == safeSelectedIndex,
-                          width: tabWidth,
-                        ),
-                      );
-                    }),
                   ),
                 ),
               ],
@@ -149,8 +151,8 @@ class _HomeBottomTabBar extends StatelessWidget {
   }
 }
 
-class _HomeBottomTabItem extends StatelessWidget {
-  const _HomeBottomTabItem({
+class _NexusTabItem extends StatelessWidget {
+  const _NexusTabItem({
     required this.tab,
     required this.label,
     required this.badgeCount,
@@ -178,14 +180,12 @@ class _HomeBottomTabItem extends StatelessWidget {
     return SizedBox(
       width: width,
       height: sizing.iconButtonSize,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: spacing.xs),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Flexible(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Center(
+            child: Padding(
+              padding: EdgeInsetsDirectional.symmetric(horizontal: spacing.xs),
               child: Text(
                 label,
                 maxLines: 1,
@@ -194,16 +194,18 @@ class _HomeBottomTabItem extends StatelessWidget {
                 style: context.textTheme.small.strongIf(selected),
               ),
             ),
-            if (badgeMetrics != null) ...[
-              SizedBox(width: spacing.xxs),
-              AxiCountBadge(
+          ),
+          if (badgeMetrics != null)
+            PositionedDirectional(
+              top: -spacing.xs,
+              end: -spacing.xs,
+              child: AxiCountBadge(
                 key: ValueKey<String>('home-tab-badge-${tab.name}'),
                 count: badgeCount,
                 metrics: badgeMetrics,
               ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

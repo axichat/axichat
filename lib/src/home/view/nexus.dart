@@ -721,7 +721,7 @@ class _NexusTopTabs extends StatelessWidget {
       return AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
-          return _HomeBottomTabBar(
+          return _NexusTabBar(
             tabs: tabs,
             badgeCounts: badgeCounts,
             selectedIndex: controller.index,
