@@ -3,28 +3,32 @@
 
 part of 'compose_launcher.dart';
 
-class MobileMinimizedComposeStack extends StatelessWidget {
-  const MobileMinimizedComposeStack({
+class MobileMinimizedComposeFrame extends StatelessWidget {
+  const MobileMinimizedComposeFrame({
     super.key,
     required this.draftIds,
     required this.onRestore,
     required this.onDismiss,
-    required this.onPrune,
+    required this.child,
   });
 
   final List<int> draftIds;
   final ValueChanged<ComposeDraftSeed> onRestore;
   final ValueChanged<int> onDismiss;
-  final ValueChanged<Set<int>> onPrune;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<DraftCubit, DraftState>(
       listenWhen: (previous, current) => previous.items != current.items,
       listener: (context, state) {
-        final drafts = state.items;
-        if (drafts != null) {
-          onPrune({for (final draft in drafts) draft.id});
+        final availableDraftIds = <int>{
+          for (final draft in state.items ?? const <Draft>[]) draft.id,
+        };
+        for (final draftId in draftIds) {
+          if (!availableDraftIds.contains(draftId)) {
+            onDismiss(draftId);
+          }
         }
       },
       buildWhen: (previous, current) => previous.items != current.items,
@@ -36,36 +40,47 @@ class MobileMinimizedComposeStack extends StatelessWidget {
           for (final draftId in draftIds) ?draftsById[draftId],
         ];
         final visibleRows = math.min(drafts.length, 3);
-        return AxiAnimatedSize(
-          alignment: Alignment.topCenter,
-          duration: context.watch<SettingsCubit>().animationDuration,
-          curve: Curves.easeOutCubic,
-          child: visibleRows == 0
-              ? const SizedBox.shrink()
-              : SizedBox(
-                  height: context.sizing.appBarHeight * visibleRows,
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    removeBottom: true,
-                    child: ListView.builder(
-                      key: ValueKey<int>(drafts.last.id),
-                      primary: false,
-                      reverse: true,
-                      itemCount: drafts.length,
-                      itemExtent: context.sizing.appBarHeight,
-                      itemBuilder: (context, index) {
-                        final draft = drafts[drafts.length - index - 1];
-                        return _MobileMinimizedDraftRow(
-                          key: ValueKey<int>(draft.id),
-                          draft: draft,
-                          onRestore: onRestore,
-                          onDismiss: onDismiss,
-                        );
-                      },
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiAnimatedSize(
+              alignment: Alignment.topCenter,
+              duration: context.watch<SettingsCubit>().animationDuration,
+              curve: Curves.easeOutCubic,
+              child: visibleRows == 0
+                  ? const SizedBox.shrink()
+                  : SizedBox(
+                      height: context.sizing.appBarHeight * visibleRows,
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeTop: true,
+                        removeBottom: true,
+                        child: ListView.builder(
+                          key: ValueKey<int>(drafts.last.id),
+                          primary: false,
+                          reverse: true,
+                          itemCount: drafts.length,
+                          itemExtent: context.sizing.appBarHeight,
+                          itemBuilder: (context, index) {
+                            final draft = drafts[drafts.length - index - 1];
+                            return _MobileMinimizedDraftRow(
+                              key: ValueKey<int>(draft.id),
+                              draft: draft,
+                              onRestore: onRestore,
+                              onDismiss: onDismiss,
+                            );
+                          },
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+            ),
+            Expanded(
+              child: ComposerAttachmentDragScope(
+                enabled: drafts.isNotEmpty,
+                child: child,
+              ),
+            ),
+          ],
         );
       },
     );

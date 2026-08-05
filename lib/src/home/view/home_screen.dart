@@ -1172,14 +1172,12 @@ class _HomeShellTopFrame extends StatelessWidget {
     required this.draftIds,
     required this.showMinimizedDrafts,
     required this.onDismissDraft,
-    required this.onPruneDrafts,
     required this.child,
   });
 
   final List<int> draftIds;
   final bool showMinimizedDrafts;
   final ValueChanged<int> onDismissDraft;
-  final ValueChanged<Set<int>> onPruneDrafts;
   final Widget child;
 
   @override
@@ -1187,30 +1185,27 @@ class _HomeShellTopFrame extends StatelessWidget {
     final minimizedDraftsVisible =
         EnvScope.of(context).commandSurface == CommandSurface.sheet &&
         showMinimizedDrafts;
+    final routedChild = MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: child,
+    );
     return ColoredBox(
       color: context.colorScheme.background,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ConnectivityIndicator(reserveTopInsetWhenHidden: true),
           const ServiceAdvisoryNotice.app(),
-          if (minimizedDraftsVisible)
-            MobileMinimizedComposeStack(
-              draftIds: draftIds,
-              onRestore: (seed) => openComposeDraft(context, seed: seed),
-              onDismiss: onDismissDraft,
-              onPrune: onPruneDrafts,
-            ),
           Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: ComposerAttachmentDragScope(
-                enabled: minimizedDraftsVisible && draftIds.isNotEmpty,
-                child: child,
-              ),
-            ),
+            child: minimizedDraftsVisible
+                ? MobileMinimizedComposeFrame(
+                    draftIds: draftIds,
+                    onRestore: (seed) => openComposeDraft(context, seed: seed),
+                    onDismiss: onDismissDraft,
+                    child: routedChild,
+                  )
+                : routedChild,
           ),
         ],
       ),
@@ -1335,20 +1330,6 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     setState(() => _mobileMinimizedDraftIds.remove(draftId));
-  }
-
-  void _pruneMobileDrafts(Set<int> existingDraftIds) {
-    final retained = _mobileMinimizedDraftIds
-        .where(existingDraftIds.contains)
-        .toList(growable: false);
-    if (listEquals(retained, _mobileMinimizedDraftIds)) {
-      return;
-    }
-    setState(() {
-      _mobileMinimizedDraftIds
-        ..clear()
-        ..addAll(retained);
-    });
   }
 
   void _recordMobileDraft(int draftId) {
@@ -1514,7 +1495,6 @@ class _HomeShellState extends State<HomeShell> {
                 showMinimizedDrafts:
                     widget.navigationShell.currentIndex == _homeBranchIndex,
                 onDismissDraft: _dismissMobileDraft,
-                onPruneDrafts: _pruneMobileDrafts,
                 child: widget.navigationShell,
               ),
             );
@@ -1570,7 +1550,6 @@ class _HomeShellState extends State<HomeShell> {
                               widget.navigationShell.currentIndex ==
                               _homeBranchIndex,
                           onDismissDraft: _dismissMobileDraft,
-                          onPruneDrafts: _pruneMobileDrafts,
                           child: widget.navigationShell,
                         ),
                       );
