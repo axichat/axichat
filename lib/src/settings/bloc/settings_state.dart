@@ -238,10 +238,6 @@ abstract class SettingsState with _$SettingsState {
     @JsonKey(includeFromJson: false, includeToJson: false)
     @Default(<GlobalSettingId, RequestStatus>{})
     Map<GlobalSettingId, RequestStatus> globalSettingStatuses,
-    // ignore: invalid_annotation_target
-    @JsonKey(includeFromJson: false, includeToJson: false)
-    @Default(false)
-    bool systemReducedMotion,
     @Default(false) bool settingsSyncHasConfirmedSnapshot,
     @Default(<String, dynamic>{})
     Map<String, dynamic> settingsSyncConfirmedJson,
@@ -276,10 +272,6 @@ extension SettingsStateAttachmentDefaults on SettingsState {
 extension SettingsStateNotificationSettings on SettingsState {
   bool get allNotificationsMuted =>
       chatNotificationsMuted && emailNotificationsMuted;
-}
-
-extension SettingsStateMotion on SettingsState {
-  bool get reducedMotion => lowMotion || systemReducedMotion;
 }
 
 extension SettingsStateSync on SettingsState {

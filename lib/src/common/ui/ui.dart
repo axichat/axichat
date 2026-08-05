@@ -170,9 +170,6 @@ const mediumScreen = smallScreen;
 const largeScreen = 1200.0;
 const compactDeviceBreakpoint = 600.0;
 const appBarActionOverflowBreakpoint = compactDeviceBreakpoint;
-const baseAnimationDuration = Duration(milliseconds: 300);
-const authCompletionAnimationDuration = Duration(milliseconds: 300);
-const authProgressRampDuration = Duration(seconds: 3);
 
 /// Duration for cross-fading calendar view transitions.
 const calendarViewTransitionDuration = Duration(milliseconds: 400);

@@ -1,16 +1,15 @@
 part of '../chat.dart';
 
 class _ComposerModeTransition extends StatelessWidget {
-  const _ComposerModeTransition({required this.duration, required this.child});
+  const _ComposerModeTransition({required this.child});
 
-  final Duration duration;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: duration,
-      reverseDuration: duration,
+      duration: baseAnimationDuration,
+      reverseDuration: baseAnimationDuration,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) {
@@ -23,9 +22,6 @@ class _ComposerModeTransition extends StatelessWidget {
         );
       },
       transitionBuilder: (child, animation) {
-        if (duration == Duration.zero) {
-          return child;
-        }
         final curved = CurvedAnimation(
           parent: animation,
           curve: Curves.easeOutCubic,
@@ -965,14 +961,13 @@ class _ComposerTaskDropRegion extends StatelessWidget {
     }
     final colors = context.colorScheme;
     final borderSide = context.borderSide;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     return DragTarget<CalendarDragPayload>(
       onWillAcceptWithDetails: (_) => true,
       onAcceptWithDetails: (details) => onTaskDropped(details.data),
       builder: (context, candidate, rejected) {
         final hovering = candidate.isNotEmpty;
         return AnimatedContainer(
-          duration: animationDuration,
+          duration: baseAnimationDuration,
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             border: Border.all(
@@ -1774,14 +1769,12 @@ class _ComposerBannerVisibility extends StatefulWidget {
   const _ComposerBannerVisibility({
     required this.child,
     required this.visible,
-    required this.animationDuration,
     required this.minimumVisibleDuration,
     required this.slideOffset,
   });
 
   final Widget? child;
   final bool visible;
-  final Duration animationDuration;
   final Duration minimumVisibleDuration;
   final Offset slideOffset;
 
@@ -1872,13 +1865,13 @@ class _ComposerBannerVisibilityState extends State<_ComposerBannerVisibility> {
             child: displayedChild!,
           );
     return AnimatedSize(
-      duration: widget.animationDuration,
+      duration: baseAnimationDuration,
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       clipBehavior: Clip.hardEdge,
       child: AnimatedSwitcher(
-        duration: widget.animationDuration,
-        reverseDuration: widget.animationDuration,
+        duration: baseAnimationDuration,
+        reverseDuration: baseAnimationDuration,
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         layoutBuilder: (currentChild, previousChildren) {
@@ -1917,12 +1910,8 @@ class _ComposerBannerVisibilityState extends State<_ComposerBannerVisibility> {
 }
 
 class _DebugComposerBannerCycle extends StatefulWidget {
-  const _DebugComposerBannerCycle({
-    required this.animationDuration,
-    required this.interval,
-  });
+  const _DebugComposerBannerCycle({required this.interval});
 
-  final Duration animationDuration;
   final Duration interval;
 
   @override
@@ -2043,8 +2032,8 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
     ];
     final banner = banners[currentIndex % banners.length];
     return AnimatedSwitcher(
-      duration: widget.animationDuration,
-      reverseDuration: widget.animationDuration,
+      duration: baseAnimationDuration,
+      reverseDuration: baseAnimationDuration,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) {
@@ -2081,7 +2070,6 @@ class _ComposerBottomOverlay extends StatelessWidget {
     required this.quotedSenderLabel,
     required this.quotedIsSelf,
     required this.onClearQuote,
-    required this.animationDuration,
     this.notices,
     this.banner,
   });
@@ -2090,7 +2078,6 @@ class _ComposerBottomOverlay extends StatelessWidget {
   final String? quotedSenderLabel;
   final bool quotedIsSelf;
   final VoidCallback onClearQuote;
-  final Duration animationDuration;
   final Widget? notices;
   final Widget? banner;
 
@@ -2125,21 +2112,18 @@ class _ComposerBottomOverlay extends StatelessWidget {
       children: [
         _ComposerBannerVisibility(
           visible: quoteSection != null,
-          animationDuration: animationDuration,
           minimumVisibleDuration: motion.composerBannerMinVisibilityDuration,
           slideOffset: motion.composerBannerSlideOffset,
           child: quoteSection,
         ),
         _ComposerBannerVisibility(
           visible: notices != null,
-          animationDuration: animationDuration,
           minimumVisibleDuration: motion.composerBannerMinVisibilityDuration,
           slideOffset: motion.composerBannerSlideOffset,
           child: notices,
         ),
         _ComposerBannerVisibility(
           visible: banner != null,
-          animationDuration: animationDuration,
           minimumVisibleDuration: motion.composerBannerMinVisibilityDuration,
           slideOffset: motion.composerBannerSlideOffset,
           child: banner,

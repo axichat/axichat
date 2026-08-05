@@ -2,9 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:animations/animations.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 const double _fadeScaleAnimationStart = 0.0;
 const double _fadeScaleAnimationEnd = 1.0;
@@ -17,9 +16,10 @@ class InBoundsFadeScale extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Duration resolvedDuration =
-        duration ?? context.watch<SettingsCubit>().animationDuration;
-    return _FadeScaleTransitionPlayer(duration: resolvedDuration, child: child);
+    return _FadeScaleTransitionPlayer(
+      duration: duration ?? baseAnimationDuration,
+      child: child,
+    );
   }
 }
 

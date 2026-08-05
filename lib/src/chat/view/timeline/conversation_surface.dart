@@ -25,7 +25,6 @@ class _ChatTimelineViewport extends StatelessWidget {
     required this.quotedSenderLabel,
     required this.quotedIsSelf,
     required this.onClearQuote,
-    required this.overlayAnimationDuration,
     this.notices,
     this.banner,
   });
@@ -44,7 +43,6 @@ class _ChatTimelineViewport extends StatelessWidget {
   final String? quotedSenderLabel;
   final bool quotedIsSelf;
   final VoidCallback onClearQuote;
-  final Duration overlayAnimationDuration;
   final Widget? notices;
   final Widget? banner;
 
@@ -112,7 +110,6 @@ class _ChatTimelineViewport extends StatelessWidget {
                   onClearQuote: onClearQuote,
                   notices: notices,
                   banner: banner,
-                  animationDuration: overlayAnimationDuration,
                 ),
               ),
             _ChatTimelineLoadingOverlay(
@@ -247,7 +244,6 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.overlayQuotedIsSelf,
     required this.overlayNotices,
     required this.composerOverlayBanner,
-    required this.overlayAnimationDuration,
     required this.bottomPaneMaxHeight,
     required this.onBottomPaneSizeChange,
     required this.bottomContent,
@@ -371,7 +367,6 @@ class _ChatMainConversationSection extends StatelessWidget {
   final bool overlayQuotedIsSelf;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
-  final Duration overlayAnimationDuration;
   final double bottomPaneMaxHeight;
   final ValueChanged<Size> onBottomPaneSizeChange;
   final Widget bottomContent;
@@ -596,7 +591,6 @@ class _ChatMainConversationSection extends StatelessWidget {
       active: active,
       identity: chatEntity?.jid ?? '',
       accountJid: profileJid,
-      lowMotion: context.watch<SettingsCubit>().state.reducedMotion,
       alwaysShow: false,
       builder: (context) => _ChatConversationPane(
         pinnedPanel: _ChatPinnedPanelSection(
@@ -702,7 +696,6 @@ class _ChatMainConversationSection extends StatelessWidget {
             overlayQuotedIsSelf: overlayQuotedIsSelf,
             overlayNotices: overlayNotices,
             composerOverlayBanner: composerOverlayBanner,
-            overlayAnimationDuration: overlayAnimationDuration,
             shareRequestStatus: shareRequestStatus,
             bubbleRegionRegistry: bubbleRegionRegistry,
             bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,
@@ -751,7 +744,6 @@ class _ChatMainConversationSection extends StatelessWidget {
           onClearQuote: onClearQuote,
           notices: overlayNotices,
           banner: composerOverlayBanner,
-          overlayAnimationDuration: overlayAnimationDuration,
         ),
         bottomPane: _ChatComposerBottomPane(
           maxHeight: bottomPaneMaxHeight,
@@ -768,7 +760,6 @@ class _EmailWebViewTipHost extends StatefulWidget {
     required this.active,
     required this.identity,
     required this.accountJid,
-    required this.lowMotion,
     required this.builder,
     this.alwaysShow = false,
   });
@@ -776,7 +767,6 @@ class _EmailWebViewTipHost extends StatefulWidget {
   final bool active;
   final Object identity;
   final String? accountJid;
-  final bool lowMotion;
   final WidgetBuilder builder;
   final bool alwaysShow;
 
@@ -845,7 +835,6 @@ class _EmailWebViewTipHostState extends State<_EmailWebViewTipHost> {
       kind: OnboardingTipKind.emailWebView,
       enabled: _tipPending,
       identity: widget.identity,
-      lowMotion: widget.lowMotion,
       onCompleted: _markTipShown,
       child: Builder(builder: widget.builder),
     );

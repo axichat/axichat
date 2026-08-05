@@ -17,7 +17,6 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp/muc/occupant.dart';
 import 'package:axichat/src/xmpp/muc/room_state.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -123,7 +122,6 @@ class RoomMembersContent extends StatelessWidget {
     final theme = context.textTheme;
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final avatarSectionPadding = EdgeInsets.fromLTRB(
       spacing.m,
       0,
@@ -277,7 +275,6 @@ class RoomMembersContent extends StatelessWidget {
                                     onOpenDirectChat: onOpenDirectChat,
                                     myOccupantJid: roomState.myOccupantJid,
                                     l10n: l10n,
-                                    animationDuration: animationDuration,
                                   );
                                 },
                                 separatorBuilder: (_, _) =>
@@ -603,7 +600,6 @@ class _MemberSection extends StatelessWidget {
     required this.onOpenDirectChat,
     required this.myOccupantJid,
     required this.l10n,
-    required this.animationDuration,
   });
 
   final RoomMemberSectionKind kind;
@@ -617,7 +613,6 @@ class _MemberSection extends StatelessWidget {
   final Future<bool> Function(String jid) onOpenDirectChat;
   final String? myOccupantJid;
   final AppLocalizations l10n;
-  final Duration animationDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -648,7 +643,6 @@ class _MemberSection extends StatelessWidget {
               onOpenDirectChat: onOpenDirectChat,
               isSelf: isSelf,
               l10n: l10n,
-              animationDuration: animationDuration,
             ),
           );
         }),
@@ -696,7 +690,6 @@ class _MemberTile extends StatefulWidget {
     required this.onOpenDirectChat,
     required this.isSelf,
     required this.l10n,
-    required this.animationDuration,
     super.key,
   });
 
@@ -714,7 +707,6 @@ class _MemberTile extends StatefulWidget {
   final Future<bool> Function(String jid) onOpenDirectChat;
   final bool isSelf;
   final AppLocalizations l10n;
-  final Duration animationDuration;
 
   @override
   State<_MemberTile> createState() => _MemberTileState();
@@ -865,10 +857,8 @@ class _MemberTileState extends State<_MemberTile> {
     );
     final Widget actionsPanel = !_hasActionPanel
         ? const SizedBox.shrink()
-        : widget.animationDuration == Duration.zero
-        ? (_showActions ? expandedActionsPanel : const SizedBox.shrink())
         : AnimatedCrossFade(
-            duration: widget.animationDuration,
+            duration: baseAnimationDuration,
             sizeCurve: Curves.easeInOutCubic,
             crossFadeState: _showActions
                 ? CrossFadeState.showSecond
@@ -1123,6 +1113,14 @@ class RoomAvatarEditorSheet extends StatefulWidget {
 }
 
 class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context.read<AvatarEditorCubit>().setCarouselAutoplayEnabled(
+      !context.reduceOrnamentalMotion,
+    );
+  }
+
   Future<void> _handleSave() async {
     if (context.read<AvatarEditorCubit>().state.isBusy) return;
     context.read<AvatarEditorCubit>().pauseCarousel();
@@ -1138,7 +1136,6 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
     final titleStyle = context.modalHeaderTextStyle;
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     return BlocBuilder<AvatarEditorCubit, AvatarEditorState>(
       builder: (context, avatarState) {
         final errorText = avatarState.errorType?.resolve(l10n);
@@ -1171,7 +1168,6 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
                   SignupAvatarEditorPanel(
                     mode: avatarState.editorMode,
                     avatarBytes: avatarState.previewBytes,
-                    animationDuration: animationDuration,
                     showRotationTimer: avatarState.carouselRunning,
                     rotationStartedAt: avatarState.carouselStartedAt,
                     rotationDuration: AvatarEditorCubit.avatarCarouselInterval,

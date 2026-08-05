@@ -725,7 +725,6 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final templates = widget.templates;
     if (templates.isEmpty) return const SizedBox.shrink();
     final canNavigate = templates.length > 1;
@@ -754,7 +753,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
                 tooltip: l10n.commonPrevious,
                 onPressed: canNavigate
                     ? () => _carouselController.previousPage(
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         curve: Curves.easeOutCubic,
                       )
                     : null,
@@ -765,7 +764,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
                 tooltip: l10n.commonNext,
                 onPressed: canNavigate
                     ? () => _carouselController.nextPage(
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         curve: Curves.easeOutCubic,
                       )
                     : null,
@@ -835,7 +834,6 @@ class _TemplatePreviewCard extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final previewBackground = template.hasAlphaBackground
         ? colors.card
         : colors.card;
@@ -874,7 +872,7 @@ class _TemplatePreviewCard extends StatelessWidget {
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
             onTap: onTap,
             child: AnimatedContainer(
-              duration: animationDuration,
+              duration: baseAnimationDuration,
               width: double.infinity,
               decoration: BoxDecoration(
                 color: Colors.transparent,

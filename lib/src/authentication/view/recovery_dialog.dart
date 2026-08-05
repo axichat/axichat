@@ -809,7 +809,6 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -844,7 +843,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
           showBreachWarning: passwordRisk == AuthPasswordRisk.breached,
           showSafetyUnavailableWarning:
               passwordRisk == AuthPasswordRisk.unavailable,
-          animationDuration: animationDuration,
+          animationDuration: baseAnimationDuration,
         ),
         SizedBox(height: context.spacing.s),
         AuthPasswordRiskNotice(
@@ -852,7 +851,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
           allowed: passwordRiskAcknowledged,
           enabled: enabled,
           showError: showPasswordRiskError,
-          animationDuration: animationDuration,
+          animationDuration: baseAnimationDuration,
           resetTick: passwordRiskResetTick,
           onChanged: onPasswordRiskChanged,
         ),

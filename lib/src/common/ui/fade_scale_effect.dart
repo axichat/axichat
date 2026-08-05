@@ -2,25 +2,21 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:animations/animations.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 const double _fadeScaleEffectStart = 0.0;
 const double _fadeScaleEffectEnd = 1.0;
 const Curve _fadeScaleEffectCurve = Curves.linear;
 
 Duration resolveFadeScaleDuration(BuildContext context) {
-  return context.watch<SettingsCubit>().animationDuration;
+  return baseAnimationDuration;
 }
 
 List<Effect<dynamic>> fadeScaleEffectsFor(BuildContext context) {
   final Duration duration = resolveFadeScaleDuration(context);
-  if (duration == Duration.zero) {
-    return const <Effect<dynamic>>[];
-  }
   return <Effect<dynamic>>[FadeScaleTransitionEffect(duration: duration)];
 }
 

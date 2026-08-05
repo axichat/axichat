@@ -133,6 +133,10 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     await _resumeAvatarCarouselIfNeeded();
   }
 
+  void setCarouselAutoplayEnabled(bool enabled) {
+    _carousel.setAutoplayEnabled(enabled);
+  }
+
   void pauseCarousel() {
     _carouselVisibility = _CarouselVisibility.hidden;
     _carousel.stop();
@@ -610,7 +614,6 @@ class SignupAvatarCubit extends Cubit<SignupAvatarState> {
     emit(
       state.copyWith(
         carouselAvatar: avatar,
-        carouselRunning: true,
         carouselStartedAt: frame.startedAt,
         backgroundColor: avatar.template?.hasAlphaBackground == true
             ? avatar.backgroundColor ?? state.backgroundColor

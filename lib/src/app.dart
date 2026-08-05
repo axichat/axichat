@@ -542,8 +542,7 @@ class MaterialAxichat extends StatefulWidget {
   State<MaterialAxichat> createState() => _MaterialAxichatState();
 }
 
-class _MaterialAxichatState extends State<MaterialAxichat>
-    with WidgetsBindingObserver {
+class _MaterialAxichatState extends State<MaterialAxichat> {
   static final Logger _exitLogger = Logger('AppExit');
   static const Duration _exitCleanupTimeout = Duration(seconds: 8);
 
@@ -594,15 +593,8 @@ class _MaterialAxichatState extends State<MaterialAxichat>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _syncSystemReducedMotion();
     _lifecycleListener;
     _router.routerDelegate.addListener(_handleRouteChange);
-  }
-
-  @override
-  void didChangeAccessibilityFeatures() {
-    _syncSystemReducedMotion();
   }
 
   @override
@@ -633,16 +625,7 @@ class _MaterialAxichatState extends State<MaterialAxichat>
     _lifecycleListener.dispose();
     _router.routerDelegate.removeListener(_handleRouteChange);
     _router.dispose();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
-  }
-
-  void _syncSystemReducedMotion() {
-    final features =
-        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
-    context.read<SettingsCubit>().updateSystemReducedMotion(
-      features.disableAnimations,
-    );
   }
 
   Future<void> _restoreForegroundRuntimeIfPreferredForContext(
@@ -1059,8 +1042,6 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                         currentLocation == const LoginRoute().location ||
                         matchedLocation == const LoginRoute().location;
                     final onGuestRoute = onLoginRoute || !authRequired;
-                    final authCompletionDuration =
-                        settingsCubit.authCompletionDuration;
                     _syncSystemShareTargets(context, state);
                     if (state is AuthenticationSessionEnding) {
                       _pendingAuthNavigation?.cancel();
@@ -1127,14 +1108,10 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                             showCompletionNotice();
                           }
 
-                          if (authCompletionDuration == Duration.zero) {
-                            navigateHome();
-                          } else {
-                            _pendingAuthNavigation = Timer(
-                              authCompletionDuration,
-                              navigateHome,
-                            );
-                          }
+                          _pendingAuthNavigation = Timer(
+                            authCompletionAnimationDuration,
+                            navigateHome,
+                          );
                         } else {
                           showCompletionNotice();
                         }
@@ -1198,6 +1175,11 @@ class _MaterialAxichatState extends State<MaterialAxichat>
               canPresentPrompt: _canPresentUpdatePrompt(
                 authComplete: authComplete,
               ),
+              child: content,
+            );
+            content = _AxiMotionPreferenceScope(
+              reduceOrnamentalMotion:
+                  MediaQuery.disableAnimationsOf(context) || state.lowMotion,
               child: content,
             );
             return content;
@@ -1519,6 +1501,27 @@ class _MaterialAxichatState extends State<MaterialAxichat>
   }
 }
 
+class _AxiMotionPreferenceScope extends InheritedWidget {
+  const _AxiMotionPreferenceScope({
+    required this.reduceOrnamentalMotion,
+    required super.child,
+  });
+
+  final bool reduceOrnamentalMotion;
+
+  static bool of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceScope>()
+            ?.reduceOrnamentalMotion ??
+        MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
+  bool updateShouldNotify(_AxiMotionPreferenceScope oldWidget) {
+    return reduceOrnamentalMotion != oldWidget.reduceOrnamentalMotion;
+  }
+}
+
 extension ThemeExtension on BuildContext {
   ThemeData get materialTheme => Theme.of(this);
 
@@ -1542,6 +1545,8 @@ extension ThemeExtension on BuildContext {
   AxiSizing get sizing => Theme.of(this).extension<AxiSizing>() ?? axiSizing;
 
   AxiMotion get motion => Theme.of(this).extension<AxiMotion>() ?? axiMotion;
+
+  bool get reduceOrnamentalMotion => _AxiMotionPreferenceScope.of(this);
 
   Color get dialogBarrierColor =>
       Theme.of(this).dialogTheme.barrierColor ?? defaultDialogBarrierColor;

@@ -165,9 +165,6 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
         final usesStrictPasswordPolicy = context.select<SettingsCubit, bool>(
           (cubit) => cubit.state.endpointConfig.isAxiImDomain,
         );
-        final animationDuration = context.select<SettingsCubit, Duration>(
-          (cubit) => cubit.animationDuration,
-        );
         final passwordRisk = _passwordRisk(
           usesStrictPasswordPolicy: usesStrictPasswordPolicy,
         );
@@ -259,7 +256,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                       visiblePasswordRisk == AuthPasswordRisk.breached,
                   showSafetyUnavailableWarning:
                       visiblePasswordRisk == AuthPasswordRisk.unavailable,
-                  animationDuration: animationDuration,
+                  animationDuration: baseAnimationDuration,
                 ),
               ),
               Padding(
@@ -269,7 +266,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                   allowed: _passwordRiskAcknowledged(visiblePasswordRisk),
                   enabled: !submitting,
                   showError: _showPasswordRiskError,
-                  animationDuration: animationDuration,
+                  animationDuration: baseAnimationDuration,
                   resetTick: _passwordRiskResetTick,
                   onChanged: (value) {
                     setState(() {

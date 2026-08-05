@@ -1488,9 +1488,6 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final bool enabled = widget.onPressed != null;
     final VoidCallback? onTap = enabled
         ? withSelectionHaptic(widget.onPressed)
@@ -1583,17 +1580,16 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
     if (enabled) {
       child = AxiTapBounce(
         controller: _bounceController,
-        enabled: animationDuration != Duration.zero,
         scale: context.motion.buttonCompactBounceScale,
         pressDuration: Duration(
           milliseconds:
-              (animationDuration.inMilliseconds *
+              (baseAnimationDuration.inMilliseconds *
                       context.motion.buttonPressDurationFactor)
                   .round(),
         ),
         releaseDuration: Duration(
           milliseconds:
-              (animationDuration.inMilliseconds *
+              (baseAnimationDuration.inMilliseconds *
                       context.motion.buttonReleaseDurationFactor)
                   .round(),
         ),

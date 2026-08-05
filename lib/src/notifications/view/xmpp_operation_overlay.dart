@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
@@ -458,15 +457,11 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
   }
 
   Duration _resolveMinimumStatusRevealDuration() {
-    final animationDuration = _resolveAnimationDuration();
-    if (animationDuration == Duration.zero) {
-      return Duration.zero;
-    }
-    return Duration(microseconds: animationDuration.inMicroseconds * 2);
+    return baseAnimationDuration * 2;
   }
 
   Duration _resolveAnimationDuration() {
-    return context.read<SettingsCubit>().animationDuration;
+    return baseAnimationDuration;
   }
 
   @override

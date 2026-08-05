@@ -3,6 +3,10 @@
 
 import 'package:flutter/material.dart';
 
+const baseAnimationDuration = Duration(milliseconds: 300);
+const authCompletionAnimationDuration = Duration(milliseconds: 300);
+const authProgressRampDuration = Duration(seconds: 3);
+
 class AxiMotion extends ThemeExtension<AxiMotion> {
   const AxiMotion({
     required this.buttonBounceScale,

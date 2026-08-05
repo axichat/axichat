@@ -150,11 +150,9 @@ class _ConnectivityIndicatorState extends State<ConnectivityIndicator> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = context.watch<SettingsCubit>().animationDuration;
     if (kEnableDemoChats) {
       return _ConnectivityIndicatorContainer(
         presentation: null,
-        duration: duration,
         reserveTopInsetWhenHidden: widget.reserveTopInsetWhenHidden,
       );
     }
@@ -208,7 +206,6 @@ class _ConnectivityIndicatorState extends State<ConnectivityIndicator> {
       listener: (context, state) => _handleConnectivityState(state),
       child: _ConnectivityIndicatorContainer(
         presentation: presentation,
-        duration: duration,
         reserveTopInsetWhenHidden: widget.reserveTopInsetWhenHidden,
       ),
     );
@@ -234,12 +231,10 @@ class _ConnectivityIndicatorPresentation {
 class _ConnectivityIndicatorContainer extends StatelessWidget {
   const _ConnectivityIndicatorContainer({
     required this.presentation,
-    required this.duration,
     required this.reserveTopInsetWhenHidden,
   });
 
   final _ConnectivityIndicatorPresentation? presentation;
-  final Duration duration;
   final bool reserveTopInsetWhenHidden;
 
   @override
@@ -263,15 +258,15 @@ class _ConnectivityIndicatorContainer extends StatelessWidget {
             height: reserveTopInsetWhenHidden ? topInset : 0.0,
           );
     return AnimatedSize(
-      duration: duration,
+      duration: baseAnimationDuration,
       curve: Curves.easeInOutCubic,
       alignment: Alignment.topCenter,
       child: AnimatedSlide(
         offset: hasBanner ? Offset.zero : motion.statusBannerSlideOffset,
-        duration: duration,
+        duration: baseAnimationDuration,
         curve: Curves.easeInOutCubic,
         child: AnimatedSwitcher(
-          duration: duration,
+          duration: baseAnimationDuration,
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           layoutBuilder: (currentChild, previousChildren) => Stack(

@@ -64,7 +64,6 @@ class _ChatMainTimelineList extends StatelessWidget {
     required this.overlayQuotedIsSelf,
     required this.overlayNotices,
     required this.composerOverlayBanner,
-    required this.overlayAnimationDuration,
     required this.shareRequestStatus,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
@@ -144,7 +143,6 @@ class _ChatMainTimelineList extends StatelessWidget {
   final bool overlayQuotedIsSelf;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
-  final Duration overlayAnimationDuration;
   final RequestStatus shareRequestStatus;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
@@ -367,7 +365,6 @@ class _ChatMainTimelineList extends StatelessWidget {
               overlayQuotedIsSelf: overlayQuotedIsSelf,
               overlayNotices: overlayNotices,
               composerOverlayBanner: composerOverlayBanner,
-              overlayAnimationDuration: overlayAnimationDuration,
               shareRequestStatus: shareRequestStatus,
               bubbleRegionRegistry: bubbleRegionRegistry,
               bubbleTopAnchorRegistry: bubbleTopAnchorRegistry,

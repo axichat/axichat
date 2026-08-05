@@ -6,10 +6,8 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ConnectionStatusIndicators extends StatelessWidget {
@@ -35,7 +33,6 @@ class ConnectionStatusIndicators extends StatelessWidget {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final chatStatus = _chatStatusData(l10n);
     final emailStatus = _emailStatusData(l10n);
     final interStatusSpacing =
@@ -52,20 +49,18 @@ class ConnectionStatusIndicators extends StatelessWidget {
           children: [
             _CapabilityStatus(
               data: chatStatus,
-              animationDuration: animationDuration,
               showTransportLabel: showTransportLabels,
             ),
             AnimatedContainer(
               key: const ValueKey<String>(
                 'connection-status-inter-capability-gap',
               ),
-              duration: animationDuration,
+              duration: baseAnimationDuration,
               curve: Curves.easeInOutCubic,
               width: interStatusSpacing,
             ),
             _CapabilityStatus(
               data: emailStatus,
-              animationDuration: animationDuration,
               showTransportLabel: showTransportLabels,
             ),
           ],
@@ -73,7 +68,7 @@ class ConnectionStatusIndicators extends StatelessWidget {
       );
     }
     return TweenAnimationBuilder<double>(
-      duration: animationDuration,
+      duration: baseAnimationDuration,
       curve: Curves.easeInOutCubic,
       tween: Tween<double>(begin: interStatusSpacing, end: interStatusSpacing),
       builder: (context, spacingBetweenStatuses, _) => Wrap(
@@ -86,12 +81,10 @@ class ConnectionStatusIndicators extends StatelessWidget {
         children: [
           _CapabilityStatus(
             data: chatStatus,
-            animationDuration: animationDuration,
             showTransportLabel: showTransportLabels,
           ),
           _CapabilityStatus(
             data: emailStatus,
-            animationDuration: animationDuration,
             showTransportLabel: showTransportLabels,
           ),
         ],
@@ -190,12 +183,10 @@ class _CapabilityStatusData {
 class _CapabilityStatus extends StatelessWidget {
   const _CapabilityStatus({
     required this.data,
-    required this.animationDuration,
     required this.showTransportLabel,
   });
 
   final _CapabilityStatusData data;
-  final Duration animationDuration;
   final bool showTransportLabel;
 
   @override
@@ -214,16 +205,16 @@ class _CapabilityStatus extends StatelessWidget {
               icon: data.icon,
               pulsing:
                   data.level == _CapabilityLevel.ready &&
-                  animationDuration != Duration.zero,
-              transitionDuration: animationDuration,
+                  !context.reduceOrnamentalMotion,
+              transitionDuration: baseAnimationDuration,
               pulseDuration: context.motion.statusPulseDuration,
               pulsePauseDuration: context.motion.statusPulsePauseDuration,
               haloOpacity: context.motion.statusPulseHaloOpacity,
               maxScale: context.motion.statusPulseMaxScale,
             ),
             AnimatedSwitcher(
-              duration: animationDuration,
-              reverseDuration: animationDuration,
+              duration: baseAnimationDuration,
+              reverseDuration: baseAnimationDuration,
               switchInCurve: Curves.easeInOutCubic,
               switchOutCurve: Curves.easeInOutCubic,
               layoutBuilder: (currentChild, previousChildren) => Stack(

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -19,7 +20,6 @@ class SelectionIndicator extends StatelessWidget {
   final VoidCallback? onPressed;
 
   static const double size = 28.0;
-  static const _animationDuration = Duration(milliseconds: 150);
 
   @override
   Widget build(BuildContext context) {
@@ -59,10 +59,10 @@ class SelectionIndicator extends StatelessWidget {
       ).withTapBounce();
     }
     return AnimatedOpacity(
-      duration: _animationDuration,
+      duration: baseAnimationDuration * 0.5,
       opacity: visible ? 1 : 0,
       child: AnimatedScale(
-        duration: _animationDuration,
+        duration: baseAnimationDuration * 0.5,
         scale: visible ? 1 : 0.94,
         curve: Curves.easeInOut,
         child: SizedBox(width: size, height: size, child: child),

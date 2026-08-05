@@ -157,6 +157,10 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
     await _carousel.start(colors);
   }
 
+  void setCarouselAutoplayEnabled(bool enabled) {
+    _carousel.setAutoplayEnabled(enabled);
+  }
+
   void pauseCarousel() {
     _carouselEnabled = false;
     _carousel.stop();
@@ -472,7 +476,6 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
     emit(
       state.copyWith(
         carouselAvatar: avatar,
-        carouselRunning: true,
         carouselStartedAt: frame.startedAt,
         backgroundColor: avatar.backgroundColor ?? state.backgroundColor,
         errorType: null,

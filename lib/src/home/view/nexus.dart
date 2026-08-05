@@ -361,11 +361,8 @@ class _EmailHistoryImportBannerHost extends StatelessWidget {
         .select<ConnectivityCubit, EmailHistoryImportPromptStatus>(
           (cubit) => cubit.state.emailState.historyImportPromptStatus,
         );
-    final animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     return AnimatedSize(
-      duration: animationDuration,
+      duration: baseAnimationDuration,
       curve: Curves.easeInOut,
       alignment: Alignment.topCenter,
       child: status.isVisible

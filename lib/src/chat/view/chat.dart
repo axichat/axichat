@@ -4306,8 +4306,6 @@ class _ChatState extends State<Chat> {
     }
     final navigator = Navigator.of(context);
     final sizing = context.sizing;
-    final Duration animationDuration =
-        locate<SettingsCubit>().animationDuration;
     final colors = context.colorScheme;
     final motion = context.motion;
     final chatBloc = locate<ChatBloc>();
@@ -4324,7 +4322,7 @@ class _ChatState extends State<Chat> {
       barrierDismissible: true,
       barrierLabel: context.l10n.chatRoomMembers,
       barrierColor: scrimColor,
-      transitionDuration: animationDuration,
+      transitionDuration: baseAnimationDuration,
       pageBuilder: (context, animation, secondaryAnimation) {
         return ShadTheme(
           data: shadThemeData,
@@ -4474,9 +4472,6 @@ class _ChatState extends State<Chat> {
         );
       },
       transitionBuilder: (context, animation, secondaryAnimation, child) {
-        if (animationDuration == Duration.zero) {
-          return child;
-        }
         final curved = CurvedAnimation(
           parent: animation,
           curve: Curves.easeOutCubic,
@@ -9454,14 +9449,10 @@ class _ChatState extends State<Chat> {
       FocusScope.of(context).unfocus();
     }
     if (!nextRoute.isDetails) {
-      if (context.read<SettingsCubit>().animationDuration == Duration.zero) {
+      Future.delayed(baseAnimationDuration, () {
+        if (!mounted || _chatRoute.isDetails) return;
         context.read<ChatBloc>().add(const ChatMessageFocused(null));
-      } else {
-        Future.delayed(context.read<SettingsCubit>().animationDuration, () {
-          if (!mounted || _chatRoute.isDetails) return;
-          context.read<ChatBloc>().add(const ChatMessageFocused(null));
-        });
-      }
+      });
     }
     if (!nextRoute.isSearch) {
       context.read<ChatSearchCubit>().setActive(false);

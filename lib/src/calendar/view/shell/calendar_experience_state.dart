@@ -139,6 +139,9 @@ abstract class CalendarExperienceState<
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (context.reduceOrnamentalMotion) {
+      _updateTasksTabPulse(false);
+    }
     final CalendarTaskOffGridDragController offGridDragController = context
         .read<CalendarTaskOffGridDragController>();
     if (_offGridDragController == offGridDragController) {
@@ -627,7 +630,7 @@ abstract class CalendarExperienceState<
   }
 
   void _updateTasksTabPulse(bool shouldPulse) {
-    if (shouldPulse) {
+    if (shouldPulse && !context.reduceOrnamentalMotion) {
       if (!_tasksTabPulseController.isAnimating) {
         _tasksTabPulseController.repeat(reverse: true);
       }

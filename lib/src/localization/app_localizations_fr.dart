@@ -2534,11 +2534,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Génère des couleurs de fond différentes pour chaque avatar.';
 
   @override
-  String get settingsLowMotion => 'Mouvements réduits';
+  String get settingsLowMotion => 'Réduire les mouvements';
 
   @override
   String get settingsLowMotionDescription =>
-      'Désactive la plupart des animations. Mieux pour les appareils lents.';
+      'Met en pause la rotation automatique des avatars, les secousses d’attention, les pulsations, les reflets et la parallaxe. Les autres animations restent actives ; le réglage système de réduction des animations est également respecté.';
 
   @override
   String get settingsSectionChats => 'Préférences de chat';

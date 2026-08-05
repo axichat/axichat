@@ -4,10 +4,8 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum AxiIconButtonVariant { primary, secondary, outline, ghost, destructive }
@@ -249,9 +247,6 @@ class _AxiIconButtonState extends State<AxiIconButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, _) {
@@ -445,19 +440,18 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           final double compactSizeThreshold = context.sizing.iconButtonSize;
           final Duration pressDuration = Duration(
             milliseconds:
-                (animationDuration.inMilliseconds *
+                (baseAnimationDuration.inMilliseconds *
                         context.motion.iconButtonPressDurationFactor)
                     .round(),
           );
           final Duration releaseDuration = Duration(
             milliseconds:
-                (animationDuration.inMilliseconds *
+                (baseAnimationDuration.inMilliseconds *
                         context.motion.iconButtonReleaseDurationFactor)
                     .round(),
           );
           tappable = AxiTapBounce(
             controller: _bounceController,
-            enabled: animationDuration != Duration.zero,
             scale: buttonSize < compactSizeThreshold
                 ? context.motion.iconButtonCompactBounceScale
                 : context.motion.iconButtonBounceScale,

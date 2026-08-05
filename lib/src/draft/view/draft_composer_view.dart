@@ -17,7 +17,6 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -770,7 +769,6 @@ class _ActiveDraftTaskDropRegionState
     final borderRadius = context.radius;
     final borderWidth = context.borderSide.width;
     final hoverAlpha = context.motion.tapHoverAlpha;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     return DragTarget<CalendarDragPayload>(
       hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
@@ -787,7 +785,7 @@ class _ActiveDraftTaskDropRegionState
         final RenderBox? box = _box;
         final Size? regionSize = box?.size;
         final Widget highlight = AnimatedContainer(
-          duration: animationDuration,
+          duration: baseAnimationDuration,
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             border: Border.all(

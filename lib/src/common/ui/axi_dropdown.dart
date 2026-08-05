@@ -3,13 +3,12 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_menu.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_popover.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -210,18 +209,15 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
   }
 
   Widget _buttonTrigger(BuildContext context, Widget selectedChild) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final Duration pressDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonPressDurationFactor)
               .round(),
     );
     final Duration releaseDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonReleaseDurationFactor)
               .round(),
     );
@@ -330,7 +326,6 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
         if (_enabled) {
           trigger = AxiTapBounce(
             controller: _bounceController,
-            enabled: animationDuration != Duration.zero,
             scale: widget.buttonSize == AxiButtonSize.sm
                 ? context.motion.buttonCompactBounceScale
                 : context.motion.buttonBounceScale,
@@ -362,18 +357,15 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
   }
 
   Widget _decoratedTrigger(BuildContext context, Widget selectedChild) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final Duration pressDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonPressDurationFactor)
               .round(),
     );
     final Duration releaseDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonReleaseDurationFactor)
               .round(),
     );
@@ -469,7 +461,6 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
         if (_enabled) {
           trigger = AxiTapBounce(
             controller: _bounceController,
-            enabled: animationDuration != Duration.zero,
             scale: widget.buttonSize == AxiButtonSize.sm
                 ? context.motion.buttonCompactBounceScale
                 : context.motion.buttonBounceScale,

@@ -3,10 +3,9 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_adaptive_sheet.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -246,18 +245,15 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final Duration pressDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonPressDurationFactor)
               .round(),
     );
     final Duration releaseDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   context.motion.buttonReleaseDurationFactor)
               .round(),
     );
@@ -388,7 +384,6 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
         if (enabled) {
           content = AxiTapBounce(
             controller: _bounceController,
-            enabled: animationDuration != Duration.zero,
             scale: context.motion.buttonBounceScale,
             pressDuration: pressDuration,
             releaseDuration: releaseDuration,

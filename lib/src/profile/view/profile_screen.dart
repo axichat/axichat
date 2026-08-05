@@ -826,9 +826,6 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
     final motion = context.motion;
     final sizing = context.sizing;
     final spacing = context.spacing;
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final overlayVisible = _hovered;
     final avatarSize = sizing.iconButtonTapTarget + spacing.s;
     final overlayTint = colors.background.withValues(
@@ -836,13 +833,13 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
     );
     final Duration pressDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   motion.iconButtonPressDurationFactor)
               .round(),
     );
     final Duration releaseDuration = Duration(
       milliseconds:
-          (animationDuration.inMilliseconds *
+          (baseAnimationDuration.inMilliseconds *
                   motion.iconButtonReleaseDurationFactor)
               .round(),
     );
@@ -866,7 +863,6 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
         onTap: widget.onTap,
         child: AxiTapBounce(
           controller: _bounceController,
-          enabled: animationDuration != Duration.zero,
           scale: motion.iconButtonBounceScale,
           hoverScale: motion.iconButtonHoverScale,
           pressDuration: pressDuration,
@@ -878,7 +874,7 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
               children: [
                 SelfAxiAvatar(size: avatarSize),
                 AnimatedSwitcher(
-                  duration: animationDuration,
+                  duration: baseAnimationDuration,
                   switchInCurve: _profileFadeCurve,
                   switchOutCurve: _profileFadeCurve,
                   child: overlayVisible
@@ -1001,9 +997,6 @@ class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context
-        .watch<SettingsCubit>()
-        .animationDuration;
     final sectionKeys = <GlobalKey?>[
       if (widget.showImportantSection) widget.anchors.importantKey,
       widget.anchors.accountKey,
@@ -1045,8 +1038,7 @@ class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
                 for (final entry in sectionLabels.indexed)
                   _SettingsJumpLink(
                     label: entry.$2,
-                    onTap: () async =>
-                        await _jumpTo(sectionKeys[entry.$1], animationDuration),
+                    onTap: () async => await _jumpTo(sectionKeys[entry.$1]),
                     textAlign: widget.textAlign,
                     selected: selectedIndex == entry.$1,
                   ),
@@ -1058,14 +1050,14 @@ class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
     );
   }
 
-  Future<void> _jumpTo(GlobalKey? anchor, Duration animationDuration) async {
+  Future<void> _jumpTo(GlobalKey? anchor) async {
     final BuildContext? targetContext = anchor?.currentContext;
     if (targetContext == null) {
       return;
     }
     await Scrollable.ensureVisible(
       targetContext,
-      duration: animationDuration,
+      duration: baseAnimationDuration,
       curve: _profileFadeCurve,
     );
   }

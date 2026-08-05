@@ -13,7 +13,7 @@ class ChatAlert extends StatelessWidget {
         final sizing = context.sizing;
         final chat = state.chat;
         return AnimatedContainer(
-          duration: context.watch<SettingsCubit>().animationDuration,
+          duration: baseAnimationDuration,
           color: colors.warning,
           alignment: Alignment.center,
           child: !state.showAlert || chat?.alert == null

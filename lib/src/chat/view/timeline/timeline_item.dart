@@ -8,7 +8,6 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
     required this.quotedIsSelf,
     required this.notices,
     required this.banner,
-    required this.animationDuration,
     required this.unreadDividerKey,
   });
 
@@ -18,7 +17,6 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
   final bool quotedIsSelf;
   final Widget? notices;
   final Widget? banner;
-  final Duration animationDuration;
   final GlobalKey unreadDividerKey;
 
   @override
@@ -31,7 +29,6 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
         onClearQuote: () {},
         notices: notices,
         banner: banner,
-        animationDuration: animationDuration,
       ),
     ),
     ChatTimelineUnreadDividerItem(:final label) => Column(
@@ -105,7 +102,6 @@ class _ChatTimelineItemView extends StatelessWidget {
     required this.overlayQuotedIsSelf,
     required this.overlayNotices,
     required this.composerOverlayBanner,
-    required this.overlayAnimationDuration,
     required this.shareRequestStatus,
     required this.bubbleRegionRegistry,
     required this.bubbleTopAnchorRegistry,
@@ -182,7 +178,6 @@ class _ChatTimelineItemView extends StatelessWidget {
   final bool overlayQuotedIsSelf;
   final Widget? overlayNotices;
   final Widget? composerOverlayBanner;
-  final Duration overlayAnimationDuration;
   final RequestStatus shareRequestStatus;
   final _BubbleRegionRegistry bubbleRegionRegistry;
   final _BubbleRegionRegistry bubbleTopAnchorRegistry;
@@ -381,7 +376,6 @@ class _ChatTimelineItemView extends StatelessWidget {
         quotedIsSelf: overlayQuotedIsSelf,
         notices: overlayNotices,
         banner: composerOverlayBanner,
-        animationDuration: overlayAnimationDuration,
         unreadDividerKey: unreadDividerKey,
       );
     }

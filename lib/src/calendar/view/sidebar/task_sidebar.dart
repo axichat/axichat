@@ -555,10 +555,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                     final SettingsCubit settingsCubit = context
                         .watch<SettingsCubit>();
                     final SettingsState settingsState = settingsCubit.state;
-                    final Duration advancedOptionsAnimationDuration =
-                        settingsState.reducedMotion
-                        ? Duration.zero
-                        : calendarSidebarAdvancedAnimationDuration;
                     final CalendarTaskListSortMode taskListSortMode =
                         settingsState.calendarTaskListSortMode;
                     List<CalendarTask> selectionTasks = const [];
@@ -605,9 +601,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                       tasks: state.model.tasks,
                       focusedPathId: state.focusedCriticalPathId,
                       orderingPathId: activeOrderingPathId,
-                      animationDuration: context
-                          .watch<SettingsCubit>()
-                          .animationDuration,
                       onCreatePath: _handleCreateCriticalPath,
                       onRenamePath: _handleRenameCriticalPath,
                       onDeletePath: _handleDeleteCriticalPath,
@@ -855,7 +848,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         isTaskFormActionLocked: _isTaskFormActionLocked,
                         isTaskCreationSubmitting:
                             state.isTaskCreationSubmitting,
-                        animationDuration: advancedOptionsAnimationDuration,
                         onAddToCriticalPath: _queueCriticalPathForDraft,
                         onShowAddTaskSection: _showAddTaskSection,
                         onHideAddTaskSection: _hideAddTaskSection,
@@ -4225,7 +4217,6 @@ class _AddTaskSection extends StatelessWidget {
     required this.addTask,
     required this.isTaskFormActionLocked,
     required this.isTaskCreationSubmitting,
-    required this.animationDuration,
     required this.onAddToCriticalPath,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
@@ -4267,7 +4258,6 @@ class _AddTaskSection extends StatelessWidget {
   final VoidCallback addTask;
   final bool isTaskFormActionLocked;
   final bool isTaskCreationSubmitting;
-  final Duration animationDuration;
   final Future<void> Function() onAddToCriticalPath;
   final ValueChanged<ReminderPreferences> onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
@@ -4283,11 +4273,6 @@ class _AddTaskSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colorScheme;
-    final chevron = Icon(
-      Icons.keyboard_arrow_down,
-      size: context.sizing.menuItemIconSize,
-      color: colors.mutedForeground,
-    );
     return Container(
       decoration: BoxDecoration(
         color: calendarContainerColor,
@@ -4328,10 +4313,10 @@ class _AddTaskSection extends StatelessWidget {
                             child: TaskSectionHeader(
                               title: l10n.calendarAddTaskAction,
                               size: TaskSectionLabelSize.medium,
-                              leading: AnimatedRotation(
-                                turns: -0.5,
-                                duration: baseAnimationDuration,
-                                child: chevron,
+                              leading: Icon(
+                                Icons.keyboard_arrow_up,
+                                size: context.sizing.menuItemIconSize,
+                                color: colors.mutedForeground,
                               ),
                             ),
                           ),
@@ -4409,7 +4394,7 @@ class _AddTaskSection extends StatelessWidget {
               ignoring: isTaskFormActionLocked || !uiState.showAdvancedOptions,
               child: _AdvancedOptionsTransition(
                 visible: uiState.showAdvancedOptions,
-                duration: animationDuration,
+                duration: calendarSidebarAdvancedAnimationDuration,
                 onClosed: onAdvancedOptionsClosed,
                 child: _AdvancedOptions(
                   locationHelper: locationHelper,
@@ -4491,7 +4476,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.onAddTask,
     required this.isTaskFormActionLocked,
     required this.isTaskCreationSubmitting,
-    required this.animationDuration,
     required this.onAddToCriticalPath,
     required this.queuedCriticalPaths,
     required this.onRemoveQueuedCriticalPath,
@@ -4556,7 +4540,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final VoidCallback onAddTask;
   final bool isTaskFormActionLocked;
   final bool isTaskCreationSubmitting;
-  final Duration animationDuration;
   final Future<void> Function() onAddToCriticalPath;
   final List<CalendarCriticalPath> queuedCriticalPaths;
   final ValueChanged<String> onRemoveQueuedCriticalPath;
@@ -4631,7 +4614,6 @@ class _UnscheduledSidebarContent extends StatelessWidget {
             addTask: onAddTask,
             isTaskFormActionLocked: isTaskFormActionLocked,
             isTaskCreationSubmitting: isTaskCreationSubmitting,
-            animationDuration: animationDuration,
             onAddToCriticalPath: onAddToCriticalPath,
             onRemindersChanged: onRemindersChanged,
             onReminderPermissionsRequested: onReminderPermissionsRequested,
@@ -4700,14 +4682,10 @@ class _CollapsedAddTaskSection extends StatelessWidget {
           width: double.infinity,
           child: Row(
             children: [
-              AnimatedRotation(
-                turns: 0,
-                duration: baseAnimationDuration,
-                child: Icon(
-                  Icons.keyboard_arrow_down,
-                  size: context.sizing.menuItemIconSize,
-                  color: colors.mutedForeground,
-                ),
+              Icon(
+                Icons.keyboard_arrow_down,
+                size: context.sizing.menuItemIconSize,
+                color: colors.mutedForeground,
               ),
               SizedBox(width: context.spacing.xxs),
               Text(

@@ -286,28 +286,22 @@ class _CalendarAvailabilityShareScreenState
                     : () => Navigator.of(context).maybePop(),
               ),
               Expanded(
-                child: BlocSelector<SettingsCubit, SettingsState, Duration>(
-                  selector: (settings) => settings.reducedMotion
-                      ? Duration.zero
-                      : baseAnimationDuration,
-                  builder: (context, animationDuration) =>
-                      PageTransitionSwitcher(
-                        duration: animationDuration,
-                        reverse: _stepReversing,
-                        transitionBuilder:
-                            (child, primaryAnimation, secondaryAnimation) =>
-                                SharedAxisTransition(
-                                  animation: primaryAnimation,
-                                  secondaryAnimation: secondaryAnimation,
-                                  transitionType:
-                                      SharedAxisTransitionType.horizontal,
-                                  child: child,
-                                ),
-                        child: KeyedSubtree(
-                          key: ValueKey<_AvailabilityShareStep>(_step),
-                          child: paddedStepChild,
-                        ),
-                      ),
+                child: PageTransitionSwitcher(
+                  duration: baseAnimationDuration,
+                  reverse: _stepReversing,
+                  transitionBuilder:
+                      (child, primaryAnimation, secondaryAnimation) {
+                        return SharedAxisTransition(
+                          animation: primaryAnimation,
+                          secondaryAnimation: secondaryAnimation,
+                          transitionType: SharedAxisTransitionType.horizontal,
+                          child: child,
+                        );
+                      },
+                  child: KeyedSubtree(
+                    key: ValueKey<_AvailabilityShareStep>(_step),
+                    child: paddedStepChild,
+                  ),
                 ),
               ),
             ],

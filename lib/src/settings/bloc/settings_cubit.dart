@@ -9,7 +9,6 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
-import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
@@ -104,8 +103,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       <String, Map<String, dynamic>>{};
   Map<String, dynamic>? _legacyAccountSettingsJson;
   String? _activeAccountKey;
-  bool _systemReducedMotion = false;
-
   bool get canBackgroundMessaging =>
       _capability?.canBackgroundMessaging ?? false;
 
@@ -119,26 +116,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       backgroundMessagingEnabled:
           capability?.defaultsBackgroundMessagingEnabled ?? false,
     );
-  }
-
-  Duration get animationDuration =>
-      state.reducedMotion ? Duration.zero : baseAnimationDuration;
-
-  Duration get authCompletionDuration => state.reducedMotion
-      ? baseAnimationDuration
-      : authCompletionAnimationDuration;
-
-  @override
-  void emit(SettingsState state) {
-    super.emit(state.copyWith(systemReducedMotion: _systemReducedMotion));
-  }
-
-  void updateSystemReducedMotion(bool reduced) {
-    if (_systemReducedMotion == reduced) {
-      return;
-    }
-    _systemReducedMotion = reduced;
-    emit(state);
   }
 
   Future<void> updateLanguage(AppLanguage language) async {

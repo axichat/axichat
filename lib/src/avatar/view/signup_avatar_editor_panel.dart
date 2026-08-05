@@ -20,7 +20,6 @@ class SignupAvatarEditorPanel extends StatefulWidget {
     required this.onShuffle,
     required this.onUpload,
     required this.canShuffleBackground,
-    required this.animationDuration,
     required this.showRotationTimer,
     this.rotationStartedAt,
     required this.rotationDuration,
@@ -41,7 +40,6 @@ class SignupAvatarEditorPanel extends StatefulWidget {
   final Future<void> Function() onShuffle;
   final Future<void> Function() onUpload;
   final bool canShuffleBackground;
-  final Duration animationDuration;
   final bool showRotationTimer;
   final DateTime? rotationStartedAt;
   final Duration rotationDuration;
@@ -136,7 +134,6 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
     final l10n = context.l10n;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final animationDuration = widget.animationDuration;
     final avatarActionSpacing = spacing.s;
     final avatarActionIconSize = sizing.iconButtonIconSize;
     final showCrop = widget.mode == AvatarEditorMode.cropOnly;
@@ -225,7 +222,6 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             bytes: resolvedPreviewBytes,
             displayLabel: 'avatar@axichat',
             size: previewSize,
-            animationDuration: animationDuration,
             rotationDuration: widget.rotationDuration,
             rotationStartedAt: widget.rotationStartedAt,
             showRotationTimer: widget.showRotationTimer,

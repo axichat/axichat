@@ -398,8 +398,7 @@ class _EndpointSuffixShineState extends State<_EndpointSuffixShine>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
-    if (animationDuration == Duration.zero) {
+    if (context.reduceOrnamentalMotion) {
       _controller.stop();
       _controller.value = 0;
       _shineDuration = Duration.zero;

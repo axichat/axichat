@@ -19,7 +19,6 @@ class SignupAvatarPreview extends StatefulWidget {
     required this.bytes,
     required this.displayLabel,
     required this.size,
-    required this.animationDuration,
     required this.rotationDuration,
     required this.rotationStartedAt,
     required this.showRotationTimer,
@@ -29,7 +28,6 @@ class SignupAvatarPreview extends StatefulWidget {
   final Uint8List? bytes;
   final String displayLabel;
   final double size;
-  final Duration animationDuration;
   final Duration rotationDuration;
   final DateTime? rotationStartedAt;
   final bool showRotationTimer;
@@ -50,7 +48,6 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
   @override
   void initState() {
     super.initState();
-    _syncTimer(restart: widget.showRotationTimer);
   }
 
   @override
@@ -70,6 +67,7 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncTimer(restart: true);
     if (_fallbackAvatarPrecached) return;
     _fallbackAvatarPrecached = true;
     precacheImage(const AssetImage(fallbackSignupAvatarAssetPath), context);
@@ -96,7 +94,7 @@ class _SignupAvatarPreviewState extends State<SignupAvatarPreview>
     final hasBytes = resolvedBytes != null && resolvedBytes.isNotEmpty;
     final transitionDuration = widget.showRotationTimer
         ? Duration.zero
-        : widget.animationDuration;
+        : baseAnimationDuration;
 
     return SizedBox.square(
       dimension: widget.size,

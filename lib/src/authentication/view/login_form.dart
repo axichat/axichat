@@ -10,7 +10,6 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/service_advisory/view/service_advisory_notice.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -187,9 +186,6 @@ class _LoginFormState extends State<LoginForm> {
             state is AuthenticationComplete;
         final isBusy = widget.busy || loading;
         final formEnabled = widget.enabled && !isBusy;
-        final animationDuration = context
-            .watch<SettingsCubit>()
-            .animationDuration;
         final spacing = context.spacing;
         final sizing = context.sizing;
         final horizontalPadding = EdgeInsets.symmetric(horizontal: spacing.s);
@@ -315,7 +311,7 @@ class _LoginFormState extends State<LoginForm> {
                     Padding(
                       padding: horizontalPadding,
                       child: AxiAnimatedSize(
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         curve: Curves.easeInOut,
                         alignment: Alignment.centerLeft,
                         child: Align(

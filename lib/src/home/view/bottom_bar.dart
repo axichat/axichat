@@ -36,7 +36,6 @@ class _NexusTabBar extends StatelessWidget {
       secondaryErrorBorder: ShadBorder.none,
       disableSecondaryBorder: true,
     );
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final int safeSelectedIndex = selectedIndex
         .clamp(0, tabs.length - 1)
         .toInt();
@@ -61,7 +60,7 @@ class _NexusTabBar extends StatelessWidget {
             return Stack(
               children: [
                 AnimatedPositionedDirectional(
-                  duration: animationDuration,
+                  duration: baseAnimationDuration,
                   curve: Curves.decelerate,
                   start:
                       (tabWidth * safeSelectedIndex) + horizontalIndicatorInset,
@@ -479,8 +478,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
       return;
     }
     final locate = context.read;
-    final duration = locate<SettingsCubit>().animationDuration;
-    _calendarDragSwitchTimer = Timer(duration, () {
+    _calendarDragSwitchTimer = Timer(calendarDragTabSwitchDelay, () {
       if (!mounted) {
         return;
       }
@@ -581,10 +579,6 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
     final colors = context.colorScheme;
     final chatsState = context.watch<ChatsCubit>().state;
     final homeBadgeCount = widget.homeBadgeCount;
-    final bool reducedMotion = context
-        .watch<SettingsCubit>()
-        .state
-        .reducedMotion;
     return AxiNowTicker(
       interval: calendarClockTickInterval,
       builder: (context, nowListenable) {
@@ -607,9 +601,6 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                   child: ValueListenableBuilder<CalendarBottomDragSession?>(
                     valueListenable: widget.calendarBottomDragSession,
                     builder: (context, dragSession, _) {
-                      final Duration animationDuration = context
-                          .watch<SettingsCubit>()
-                          .animationDuration;
                       final int safeSelectedIndex = _clampBottomNavIndex(
                         widget.selectedBottomIndex,
                       );
@@ -644,7 +635,6 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                           : _normalizeCalendarTabIndex(dragSession.sourceTab) ??
                                 safeCalendarTab;
                       final bool dragHintActive =
-                          !reducedMotion &&
                           widget.calendarAvailable &&
                           (openCalendar || chatCalendarActive) &&
                           dragSourceTab != null;
@@ -658,7 +648,7 @@ class _HomeShellDefaultBarState extends State<_HomeShellDefaultBar> {
                       final Widget navBar = GNav(
                         key: _bottomNavBarKey,
                         selectedIndex: safeSelectedIndex,
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         haptic: true,
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         tabMargin: EdgeInsets.symmetric(

@@ -136,6 +136,9 @@ class _SignupFormState extends State<SignupForm>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    context.read<SignupAvatarCubit>().setCarouselAutoplayEnabled(
+      !context.reduceOrnamentalMotion,
+    );
     context.read<SignupAvatarCubit>().setVisible(
       widget.visible,
       context.colorScheme,
@@ -643,9 +646,6 @@ class _SignupFormState extends State<SignupForm>
             final fieldSpacing = EdgeInsets.symmetric(vertical: spacing.s);
             final captchaWidth = _captchaFrameSize.width;
             final captchaHeight = _captchaFrameSize.height;
-            final animationDuration = context
-                .watch<SettingsCubit>()
-                .animationDuration;
             final usernameDescriptionHeight = _usernameDescriptionHeight;
             final errorText = _errorText?.trim();
             final destructiveTextStyle = context.textTheme.small.copyWith(
@@ -666,7 +666,6 @@ class _SignupFormState extends State<SignupForm>
                         currentStepIndex: _currentIndex,
                         totalSteps: _formKeys.length,
                         currentStepLabel: _currentStepLabel,
-                        animationDuration: animationDuration,
                       ),
                     ),
                     Padding(
@@ -679,7 +678,7 @@ class _SignupFormState extends State<SignupForm>
                     Padding(
                       padding: globalErrorPadding,
                       child: AnimatedSwitcher(
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         child: (errorText?.isNotEmpty ?? false)
                             ? Semantics(
                                 liveRegion: true,
@@ -703,16 +702,12 @@ class _SignupFormState extends State<SignupForm>
                     Padding(
                       padding: horizontalPadding,
                       child: AxiAnimatedSize(
-                        duration: context
-                            .watch<SettingsCubit>()
-                            .animationDuration,
+                        duration: baseAnimationDuration,
                         curve: Curves.easeIn,
                         child: AutofillGroup(
                           onDisposeAction: AutofillContextAction.cancel,
                           child: AnimatedSwitcher(
-                            duration: context
-                                .watch<SettingsCubit>()
-                                .animationDuration,
+                            duration: baseAnimationDuration,
                             switchInCurve: Curves.easeIn,
                             switchOutCurve: Curves.easeOut,
                             transitionBuilder:
@@ -743,8 +738,6 @@ class _SignupFormState extends State<SignupForm>
                                                       .carouselRunning,
                                                   rotationStartedAt: avatarState
                                                       .carouselStartedAt,
-                                                  animationDuration:
-                                                      animationDuration,
                                                   rotationDuration:
                                                       SignupAvatarCubit
                                                           .avatarCarouselInterval,
@@ -768,8 +761,6 @@ class _SignupFormState extends State<SignupForm>
                                                     rotationStartedAt:
                                                         avatarState
                                                             .carouselStartedAt,
-                                                    animationDuration:
-                                                        animationDuration,
                                                     rotationDuration:
                                                         SignupAvatarCubit
                                                             .avatarCarouselInterval,
@@ -877,8 +868,6 @@ class _SignupFormState extends State<SignupForm>
                                                         avatarState.editorMode,
                                                     avatarBytes: avatarState
                                                         .previewBytes,
-                                                    animationDuration:
-                                                        animationDuration,
                                                     showRotationTimer:
                                                         avatarState
                                                             .carouselRunning,
@@ -1031,7 +1020,8 @@ class _SignupFormState extends State<SignupForm>
                                         showSafetyUnavailableWarning:
                                             _visibleSignupPasswordRisk ==
                                             AuthPasswordRisk.unavailable,
-                                        animationDuration: animationDuration,
+                                        animationDuration:
+                                            baseAnimationDuration,
                                       ),
                                     ),
                                     Padding(
@@ -1043,7 +1033,8 @@ class _SignupFormState extends State<SignupForm>
                                             formEnabled &&
                                             !_pwnedCheckInProgress,
                                         showError: _showPasswordRiskError,
-                                        animationDuration: animationDuration,
+                                        animationDuration:
+                                            baseAnimationDuration,
                                         resetTick: _passwordRiskResetTick,
                                         onChanged: (value) {
                                           setState(() {
@@ -1085,14 +1076,9 @@ class _SignupFormState extends State<SignupForm>
                                                 _CaptchaLoadState.loading ||
                                                 _CaptchaLoadState.idle =>
                                                   captchaUrl == null
-                                                      ? _CaptchaSkeleton(
-                                                          animationDuration:
-                                                              animationDuration,
-                                                        )
+                                                      ? const _CaptchaSkeleton()
                                                       : _CaptchaImage(
                                                           url: captchaUrl,
-                                                          animationDuration:
-                                                              animationDuration,
                                                           onLoaded: () =>
                                                               _markCaptchaImageLoaded(
                                                                 captchaUrl,
@@ -1242,7 +1228,7 @@ class _SignupFormState extends State<SignupForm>
                               showNextButton && isPasswordStep;
 
                           final backButton = AxiAnimatedSize(
-                            duration: animationDuration,
+                            duration: baseAnimationDuration,
                             curve: Curves.easeInOut,
                             alignment: Alignment.centerLeft,
                             child: showBackButton
@@ -1359,14 +1345,12 @@ class _SignupProgressMeter extends StatelessWidget {
     required this.currentStepIndex,
     required this.totalSteps,
     required this.currentStepLabel,
-    required this.animationDuration,
   });
 
   final double progressValue;
   final int currentStepIndex;
   final int totalSteps;
   final String currentStepLabel;
-  final Duration animationDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -1377,7 +1361,7 @@ class _SignupProgressMeter extends StatelessWidget {
     final targetPercent = (progressValue * 100).clamp(0.0, 100.0);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: targetPercent),
-      duration: animationDuration,
+      duration: baseAnimationDuration,
       curve: Curves.easeInOut,
       builder: (context, animatedPercent, child) {
         final clampedPercent = animatedPercent.clamp(0.0, 100.0);
@@ -1475,13 +1459,11 @@ class _CaptchaFrame extends StatelessWidget {
 class _CaptchaImage extends StatefulWidget {
   const _CaptchaImage({
     required this.url,
-    required this.animationDuration,
     required this.onLoaded,
     required this.onError,
   });
 
   final String url;
-  final Duration animationDuration;
   final VoidCallback onLoaded;
   final VoidCallback onError;
 
@@ -1534,7 +1516,7 @@ class _CaptchaImageState extends State<_CaptchaImage> {
       },
       errorBuilder: (context, error, stackTrace) {
         widget.onError();
-        return _CaptchaSkeleton(animationDuration: widget.animationDuration);
+        return const _CaptchaSkeleton();
       },
     );
 
@@ -1543,12 +1525,12 @@ class _CaptchaImageState extends State<_CaptchaImage> {
       children: [
         AnimatedOpacity(
           opacity: _isReady ? 0 : 1,
-          duration: widget.animationDuration,
-          child: _CaptchaSkeleton(animationDuration: widget.animationDuration),
+          duration: baseAnimationDuration,
+          child: const _CaptchaSkeleton(),
         ),
         AnimatedOpacity(
           opacity: _isReady ? 1 : 0,
-          duration: widget.animationDuration,
+          duration: baseAnimationDuration,
           child: image,
         ),
       ],
@@ -1557,9 +1539,7 @@ class _CaptchaImageState extends State<_CaptchaImage> {
 }
 
 class _CaptchaSkeleton extends StatefulWidget {
-  const _CaptchaSkeleton({required this.animationDuration});
-
-  final Duration animationDuration;
+  const _CaptchaSkeleton();
 
   @override
   State<_CaptchaSkeleton> createState() => _CaptchaSkeletonState();
@@ -1593,40 +1573,15 @@ class _CaptchaSkeletonState extends State<_CaptchaSkeleton>
     with SingleTickerProviderStateMixin {
   static const Duration _minShimmerDuration = Duration(milliseconds: 1200);
 
-  Duration get _effectiveDuration {
-    if (widget.animationDuration == Duration.zero) {
-      return Duration.zero;
-    }
-    if (widget.animationDuration < _minShimmerDuration) {
-      return _minShimmerDuration;
-    }
-    return widget.animationDuration;
-  }
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _effectiveDuration,
+    duration: _minShimmerDuration,
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (_effectiveDuration != Duration.zero) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _CaptchaSkeleton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animationDuration == widget.animationDuration) {
-      return;
-    }
-    _controller.duration = _effectiveDuration;
-    if (_effectiveDuration == Duration.zero) {
-      _controller.stop();
-      _controller.value = 0;
-    } else {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_controller.isAnimating) {
       _controller.repeat();
     }
   }

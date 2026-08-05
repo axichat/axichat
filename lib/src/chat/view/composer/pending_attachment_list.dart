@@ -11,10 +11,8 @@ import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class PendingAttachmentList extends StatelessWidget {
@@ -296,7 +294,6 @@ class _PendingImageAttachment extends StatelessWidget {
     final previewExtent = sizing.attachmentPreviewExtent;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final cacheExtent = (previewExtent * pixelRatio).round();
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final isFailed = pending.status == PendingAttachmentStatus.failed;
     return SizedBox(
       width: previewExtent,
@@ -320,10 +317,7 @@ class _PendingImageAttachment extends StatelessWidget {
                           if (wasSynchronouslyLoaded || frame != null) {
                             return child;
                           }
-                          return _PendingImageSkeleton(
-                            shape: clipShape,
-                            animationDuration: animationDuration,
-                          );
+                          return _PendingImageSkeleton(shape: clipShape);
                         },
                     errorBuilder: (_, _, _) => ColoredBox(
                       color: colors.card,
@@ -459,15 +453,13 @@ class _PendingAttachmentSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
-    return _PendingImageSkeleton(animationDuration: animationDuration);
+    return const _PendingImageSkeleton();
   }
 }
 
 class _PendingImageSkeleton extends StatelessWidget {
-  const _PendingImageSkeleton({required this.animationDuration, this.shape});
+  const _PendingImageSkeleton({this.shape});
 
-  final Duration animationDuration;
   final OutlinedBorder? shape;
 
   @override
@@ -484,16 +476,14 @@ class _PendingImageSkeleton extends StatelessWidget {
       height: extent,
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: resolvedShape),
-        child: _ShimmerSurface(animationDuration: animationDuration),
+        child: const _ShimmerSurface(),
       ),
     );
   }
 }
 
 class _ShimmerSurface extends StatefulWidget {
-  const _ShimmerSurface({required this.animationDuration});
-
-  final Duration animationDuration;
+  const _ShimmerSurface();
 
   @override
   State<_ShimmerSurface> createState() => _ShimmerSurfaceState();
@@ -503,40 +493,15 @@ class _ShimmerSurfaceState extends State<_ShimmerSurface>
     with SingleTickerProviderStateMixin {
   static const Duration _minShimmerDuration = Duration(milliseconds: 1200);
 
-  Duration get _effectiveDuration {
-    if (widget.animationDuration == Duration.zero) {
-      return Duration.zero;
-    }
-    if (widget.animationDuration < _minShimmerDuration) {
-      return _minShimmerDuration;
-    }
-    return widget.animationDuration;
-  }
-
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _effectiveDuration,
+    duration: _minShimmerDuration,
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (_effectiveDuration != Duration.zero) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _ShimmerSurface oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animationDuration == widget.animationDuration) {
-      return;
-    }
-    _controller.duration = _effectiveDuration;
-    if (_effectiveDuration == Duration.zero) {
-      _controller.stop();
-      _controller.value = 0;
-    } else {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_controller.isAnimating) {
       _controller.repeat();
     }
   }

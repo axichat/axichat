@@ -157,10 +157,10 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
       controller.hoveredTaskId,
       controller.resizeInteraction,
     ]);
-    final bool disableAnimations =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final Duration firstInteractionPulseDuration =
-        _firstInteractionPulseDuration(disableAnimations: disableAnimations);
+        _firstInteractionPulseDuration(
+          reduceOrnamentalMotion: context.reduceOrnamentalMotion,
+        );
     return ValueListenableBuilder<String?>(
       valueListenable: controller.hoveredTaskId,
       builder: (context, hoveredTaskId, _) {
@@ -297,8 +297,10 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
   Offset get debugContextMenuNormalizedPosition =>
       _contextMenuNormalizedPosition;
 
-  Duration _firstInteractionPulseDuration({required bool disableAnimations}) {
-    if (disableAnimations) {
+  Duration _firstInteractionPulseDuration({
+    required bool reduceOrnamentalMotion,
+  }) {
+    if (reduceOrnamentalMotion) {
       return Duration.zero;
     }
     return Duration(microseconds: baseAnimationDuration.inMicroseconds * 6);

@@ -17,7 +17,6 @@ class SignupAvatarSelector extends StatefulWidget {
     required this.processing,
     required this.showRotationTimer,
     this.rotationStartedAt,
-    required this.animationDuration,
     required this.rotationDuration,
     required this.onTap,
   });
@@ -27,7 +26,6 @@ class SignupAvatarSelector extends StatefulWidget {
   final bool processing;
   final bool showRotationTimer;
   final DateTime? rotationStartedAt;
-  final Duration animationDuration;
   final Duration rotationDuration;
   final VoidCallback onTap;
 
@@ -57,7 +55,6 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
     final colors = context.colorScheme;
     final motion = context.motion;
     final sizing = context.sizing;
-    final animationDuration = widget.animationDuration;
     final avatarSize = sizing.iconButtonTapTarget;
     final overlayShape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(
@@ -109,7 +106,6 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
                   bytes: resolvedBytes,
                   displayLabel: displayJid,
                   size: avatarSize,
-                  animationDuration: animationDuration,
                   rotationDuration: widget.rotationDuration,
                   rotationStartedAt: widget.rotationStartedAt,
                   showRotationTimer:
@@ -118,7 +114,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
                 ),
                 AnimatedOpacity(
                   opacity: overlayVisible ? motion.tapFocusAlpha : 0.0,
-                  duration: animationDuration,
+                  duration: baseAnimationDuration,
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
                       color: colors.background.withValues(

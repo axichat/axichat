@@ -26,7 +26,6 @@ import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -197,17 +196,11 @@ class _ChatsListBody extends StatelessWidget {
                       context,
                     ).getScrollPhysics(context),
                   );
-                  final animationDuration = context
-                      .watch<SettingsCubit>()
-                      .animationDuration;
                   body = ColoredBox(
                     color: context.colorScheme.background,
                     child: AnimatedChatsListView(
                       items: visibleItems,
                       contactsByAddressKey: contactsByAddressKey,
-                      animationDuration: animationDuration == Duration.zero
-                          ? Duration.zero
-                          : animationDuration * 2,
                       scrollPhysics: scrollPhysics,
                       selectedJids: state.selectedJids,
                       openJid: state.openJid,
@@ -597,7 +590,6 @@ class AnimatedChatsListView extends StatefulWidget {
     super.key,
     required this.items,
     required this.contactsByAddressKey,
-    required this.animationDuration,
     required this.scrollPhysics,
     required this.selectedJids,
     required this.openJid,
@@ -607,7 +599,6 @@ class AnimatedChatsListView extends StatefulWidget {
 
   final List<Chat> items;
   final Map<String, ContactDirectoryEntry> contactsByAddressKey;
-  final Duration animationDuration;
   final ScrollPhysics scrollPhysics;
   final Set<String> selectedJids;
   final String? openJid;
@@ -623,6 +614,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
       GlobalKey<SliverAnimatedListState>();
   final ScrollController _scrollController = ScrollController();
   late List<Chat> _displayedItems;
+
+  Duration get _animationDuration => baseAnimationDuration * 2;
 
   @override
   void initState() {
@@ -683,10 +676,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     if (listEquals(_displayedItems, newItems)) {
       return;
     }
-    if (widget.animationDuration == Duration.zero) {
-      _resetDisplayedItems(newItems);
-      return;
-    }
     final currentJids = _displayedItems.map((chat) => chat.jid).toSet();
     final Set<String> newJids = newItems.map((chat) => chat.jid).toSet();
     var retainedCount = 0;
@@ -717,7 +706,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         i,
         (context, animation) =>
             removedBuilder(removedChat, animation, moved: false),
-        duration: widget.animationDuration,
+        duration: _animationDuration,
       );
       mutated = true;
     }
@@ -732,7 +721,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         i,
         (context, animation) =>
             removedBuilder(movedChat, animation, moved: true),
-        duration: widget.animationDuration,
+        duration: _animationDuration,
       );
       mutated = true;
     }
@@ -750,7 +739,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
           return;
         }
         _displayedItems.insert(targetIndex, nextChat);
-        listState.insertItem(targetIndex, duration: widget.animationDuration);
+        listState.insertItem(targetIndex, duration: _animationDuration);
         mutated = true;
         continue;
       }

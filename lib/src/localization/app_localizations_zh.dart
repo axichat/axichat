@@ -2378,10 +2378,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsColorfulAvatarsDescription => '为每个头像生成不同的背景颜色。';
 
   @override
-  String get settingsLowMotion => '低动效';
+  String get settingsLowMotion => '减少动态效果';
 
   @override
-  String get settingsLowMotionDescription => '禁用大部分动画，更适合性能较慢的设备。';
+  String get settingsLowMotionDescription =>
+      '暂停头像自动轮换、提示抖动、脉冲、流光和视差效果。其他动画保持开启，同时遵循系统的“减少动态效果”设置。';
 
   @override
   String get settingsSectionChats => '聊天偏好';
@@ -9844,10 +9845,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get settingsColorfulAvatarsDescription => '為每個頭像產生不同的背景顏色。';
 
   @override
-  String get settingsLowMotion => '低動效';
+  String get settingsLowMotion => '減少動態效果';
 
   @override
-  String get settingsLowMotionDescription => '停用大部分動畫，更適合較慢的裝置。';
+  String get settingsLowMotionDescription =>
+      '暫停頭像自動輪換、提示抖動、脈衝、流光及視差效果。其他動畫維持開啟，並同時遵循系統的「減少動態效果」設定。';
 
   @override
   String get settingsSectionChats => '聊天偏好';

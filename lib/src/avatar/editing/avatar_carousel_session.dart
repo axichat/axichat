@@ -65,6 +65,7 @@ class AvatarCarouselSession {
   int _generation = 0;
   ShadColorScheme? _colors;
   EditableAvatar? _currentAvatar;
+  bool _autoplayEnabled = true;
 
   EditableAvatar? get currentAvatar => _currentAvatar;
 
@@ -113,7 +114,9 @@ class AvatarCarouselSession {
     }
 
     if (!_isActive(generation) || !hasVisibleFrame) return;
-    _scheduleTick();
+    if (_autoplayEnabled) {
+      _scheduleTick();
+    }
     _startPrefill(
       generation: generation,
       targetSize: _initialBufferSize,
@@ -123,8 +126,25 @@ class AvatarCarouselSession {
 
   Future<void> resume() async {
     final colors = _colors;
-    if (colors == null || _timer != null || !_canRun()) return;
+    if (colors == null || _timer != null || !_autoplayEnabled || !_canRun()) {
+      return;
+    }
     await start(colors);
+  }
+
+  void setAutoplayEnabled(bool enabled) {
+    if (_autoplayEnabled == enabled) return;
+    _autoplayEnabled = enabled;
+    if (!enabled) {
+      _timer?.cancel();
+      _timer = null;
+      _onRunningChanged(false);
+      return;
+    }
+    final currentAvatar = _currentAvatar;
+    if (currentAvatar == null || !_canRun()) return;
+    _emitPreview(currentAvatar);
+    _scheduleTick();
   }
 
   Future<EditableAvatar?> manualPreview(ShadColorScheme colors) async {
@@ -234,7 +254,7 @@ class AvatarCarouselSession {
   }
 
   void _scheduleTick() {
-    if (_timer != null || !_canRun()) return;
+    if (_timer != null || !_autoplayEnabled || !_canRun()) return;
     final generation = _generation;
     _timer = Timer(_interval, () async {
       await _handleTick(generation);
@@ -245,7 +265,7 @@ class AvatarCarouselSession {
     if (generation == _generation) {
       _timer = null;
     }
-    if (!_isActive(generation)) return;
+    if (!_autoplayEnabled || !_isActive(generation)) return;
     if (_colors == null) {
       stop();
       return;
@@ -255,13 +275,13 @@ class AvatarCarouselSession {
         generation: generation,
         preferAbstract: _preferAbstract(),
       );
-      if (!_isActive(generation)) return;
+      if (!_autoplayEnabled || !_isActive(generation)) return;
       if (!_showNext()) {
         stop();
         return;
       }
     }
-    if (!_isActive(generation)) return;
+    if (!_autoplayEnabled || !_isActive(generation)) return;
     _scheduleTick();
     if (_buffer.length < _sustainBufferSize) {
       _startPrefill(
@@ -283,7 +303,7 @@ class AvatarCarouselSession {
     _onPreviewChanged(
       AvatarCarouselFrame(avatar: avatar, startedAt: DateTime.timestamp()),
     );
-    _onRunningChanged(true);
+    _onRunningChanged(_autoplayEnabled);
   }
 
   Future<EditableAvatar?> _buildNext(ShadColorScheme colors) {

@@ -7,10 +7,8 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
@@ -200,13 +198,6 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final l10n = context.l10n;
-    final bool reducedMotion = context
-        .watch<SettingsCubit>()
-        .state
-        .reducedMotion;
-    final Duration animationDuration = context
-        .watch<SettingsCubit>()
-        .animationDuration;
     final double safeInset = _isAnyDragActive ? 0 : bottomInset;
     final EdgeInsetsDirectional navPadding = EdgeInsetsDirectional.only(
       start: spacing.xs,
@@ -245,7 +236,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
 
         return GNav(
           selectedIndex: displayedIndex,
-          duration: animationDuration,
+          duration: baseAnimationDuration,
           haptic: true,
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           tabMargin: EdgeInsets.symmetric(horizontal: spacing.xxs),
@@ -274,7 +265,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
               icon: LucideIcons.calendarClock,
               text: l10n.homeRailCalendar,
               leading: AxiAttentionShake(
-                enabled: !reducedMotion && scheduleSwitchHintActive,
+                enabled: scheduleSwitchHintActive,
                 child: IconTheme.merge(
                   data: IconThemeData(color: scheduleColor, size: iconSize),
                   child: scheduleTabLabel,
@@ -287,7 +278,7 @@ mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
               icon: LucideIcons.squareCheck,
               text: l10n.calendarFragmentTaskLabel,
               leading: AxiAttentionShake(
-                enabled: !reducedMotion && tasksSwitchHintActive,
+                enabled: tasksSwitchHintActive,
                 child: IconTheme.merge(
                   data: IconThemeData(color: tasksColor, size: iconSize),
                   child: tasksTabLabel,

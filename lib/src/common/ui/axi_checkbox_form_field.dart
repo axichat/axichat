@@ -3,9 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiCheckboxFormField extends FormField<bool> {
@@ -26,9 +24,6 @@ class AxiCheckboxFormField extends FormField<bool> {
            final textTheme = context.textTheme;
            final spacing = context.spacing;
            final sizing = context.sizing;
-           final animationDuration = context.select<SettingsCubit, Duration>(
-             (cubit) => cubit.animationDuration,
-           );
            final value = state.value ?? false;
            final isEnabled = state.widget.enabled;
            final labelStyle = textTheme.small.copyWith(
@@ -52,7 +47,7 @@ class AxiCheckboxFormField extends FormField<bool> {
            }
 
            Widget row = AnimatedContainer(
-             duration: animationDuration,
+             duration: baseAnimationDuration,
              curve: Curves.easeInOut,
              padding: EdgeInsets.symmetric(
                horizontal: spacing.s,
@@ -73,7 +68,7 @@ class AxiCheckboxFormField extends FormField<bool> {
                    child: Center(
                      child: AnimatedScale(
                        scale: value ? 1 : 0.92,
-                       duration: animationDuration,
+                       duration: baseAnimationDuration,
                        curve: Curves.easeOut,
                        child: Checkbox(
                          value: value,

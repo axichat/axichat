@@ -110,7 +110,6 @@ class CriticalPathPanel extends StatelessWidget {
     required this.onSharePath,
     required this.onFocusPath,
     required this.onOpenPath,
-    required this.animationDuration,
     required this.onReorderPath,
     required this.taskTileBuilder,
     required this.isExpanded,
@@ -135,7 +134,6 @@ class CriticalPathPanel extends StatelessWidget {
   onSharePath;
   final void Function(CalendarCriticalPath? path) onFocusPath;
   final void Function(CalendarCriticalPath path) onOpenPath;
-  final Duration animationDuration;
   final void Function(String pathId, List<String> orderedTaskIds) onReorderPath;
   final Widget Function(
     CalendarTask task,
@@ -191,7 +189,7 @@ class CriticalPathPanel extends StatelessWidget {
                     children: [
                       AnimatedRotation(
                         turns: isExpanded ? 0.5 : 0,
-                        duration: animationDuration,
+                        duration: baseAnimationDuration,
                         child: Icon(
                           Icons.expand_more,
                           size: context.sizing.menuItemIconSize,
@@ -274,7 +272,7 @@ class CriticalPathPanel extends StatelessWidget {
           ),
           ClipRect(
             child: AnimatedCrossFade(
-              duration: animationDuration,
+              duration: baseAnimationDuration,
               alignment: Alignment.topCenter,
               crossFadeState: isExpanded
                   ? CrossFadeState.showSecond
@@ -293,7 +291,6 @@ class CriticalPathPanel extends StatelessWidget {
                     for (final CalendarCriticalPath path in visiblePaths) ...[
                       CriticalPathCard(
                         path: path,
-                        animationDuration: animationDuration,
                         isFocused: focusedPathId == path.id,
                         isActive: orderingPathId == path.id,
                         progress: _progressFor(path),
@@ -318,7 +315,6 @@ class CriticalPathPanel extends StatelessWidget {
                       _FocusedPathTasks(
                         path: reorderTarget,
                         tasks: focusedTasks,
-                        animationDuration: animationDuration,
                         taskTileBuilder: taskTileBuilder,
                         requiresLongPressForReorder:
                             requiresLongPressForReorder,
@@ -411,7 +407,6 @@ class CriticalPathCard extends StatelessWidget {
     required this.onRename,
     required this.onDelete,
     required this.onShare,
-    required this.animationDuration,
     this.onAddTask,
     required this.onOpen,
   });
@@ -424,7 +419,6 @@ class CriticalPathCard extends StatelessWidget {
   final VoidCallback onRename;
   final VoidCallback onDelete;
   final VoidCallback onShare;
-  final Duration animationDuration;
   final VoidCallback? onAddTask;
   final VoidCallback onOpen;
 
@@ -498,10 +492,7 @@ class CriticalPathCard extends StatelessWidget {
                         style: context.textTheme.labelSm,
                       ),
                       SizedBox(height: context.spacing.xxs),
-                      _CriticalPathProgressBar(
-                        progressValue: progressValue,
-                        animationDuration: animationDuration,
-                      ),
+                      _CriticalPathProgressBar(progressValue: progressValue),
                     ],
                   ),
                 ),
@@ -515,13 +506,9 @@ class CriticalPathCard extends StatelessWidget {
 }
 
 class _CriticalPathProgressBar extends StatefulWidget {
-  const _CriticalPathProgressBar({
-    required this.progressValue,
-    required this.animationDuration,
-  });
+  const _CriticalPathProgressBar({required this.progressValue});
 
   final double progressValue;
-  final Duration animationDuration;
 
   @override
   State<_CriticalPathProgressBar> createState() =>
@@ -558,7 +545,7 @@ class _CriticalPathProgressBarState extends State<_CriticalPathProgressBar> {
     final l10n = context.l10n;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: _startValue, end: _targetValue),
-      duration: widget.animationDuration,
+      duration: baseAnimationDuration,
       curve: Curves.easeInOut,
       builder: (context, animatedValue, _) {
         final double fill = animatedValue.clamp(0.0, 1.0);
@@ -745,7 +732,6 @@ class _FocusedPathTasks extends StatelessWidget {
   const _FocusedPathTasks({
     required this.path,
     required this.tasks,
-    required this.animationDuration,
     required this.taskTileBuilder,
     required this.requiresLongPressForReorder,
     required this.showDragTipCandidates,
@@ -755,7 +741,6 @@ class _FocusedPathTasks extends StatelessWidget {
 
   final CalendarCriticalPath path;
   final List<CalendarTask> tasks;
-  final Duration animationDuration;
   final Widget Function(
     CalendarTask task,
     Widget? trailing, {

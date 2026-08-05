@@ -4,7 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/material.dart';
 
 class AxiAttentionShake extends StatefulWidget {
@@ -29,6 +29,8 @@ class _AxiAttentionShakeState extends State<AxiAttentionShake>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
+  bool get _shouldAnimate => widget.enabled && !context.reduceOrnamentalMotion;
+
   @override
   void initState() {
     super.initState();
@@ -41,18 +43,24 @@ class _AxiAttentionShakeState extends State<AxiAttentionShake>
                 .round(),
       ),
     );
-    if (widget.enabled) {
-      _controller.repeat();
-    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
   }
 
   @override
   void didUpdateWidget(covariant AxiAttentionShake oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled == oldWidget.enabled) {
-      return;
+    if (widget.enabled != oldWidget.enabled) {
+      _syncAnimation();
     }
-    if (widget.enabled) {
+  }
+
+  void _syncAnimation() {
+    if (_shouldAnimate) {
       _controller.repeat();
       return;
     }
@@ -69,7 +77,7 @@ class _AxiAttentionShakeState extends State<AxiAttentionShake>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) {
+    if (!_shouldAnimate) {
       return widget.child;
     }
     final double maxAngle =

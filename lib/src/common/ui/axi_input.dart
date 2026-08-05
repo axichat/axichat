@@ -5,14 +5,13 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/cupertino.dart' hide SpellCheckConfiguration;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide SpellCheckConfiguration;
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'axi_editable_text.dart' as axi;
 import 'axi_spell_check.dart';
 import 'axi_system_context_menu.dart';
@@ -772,9 +771,8 @@ class AxiInputState extends State<AxiInput>
                                         strutStyle: widget.strutStyle,
                                         cursorColor: transparentCursorColor,
                                         typingCaretColor: resolvedCursorColor,
-                                        typingAnimationDuration: context
-                                            .watch<SettingsCubit>()
-                                            .animationDuration,
+                                        typingAnimationDuration:
+                                            baseAnimationDuration,
                                         backgroundCursorColor:
                                             theme.colorScheme.mutedForeground,
                                         keyboardType: widget.keyboardType,

@@ -3,9 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiListButton extends StatefulWidget {
@@ -154,9 +152,7 @@ class _AxiListButtonState extends State<AxiListButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
+    const Duration animationDuration = baseAnimationDuration;
     final IconData? collapsedIconData = widget.collapsedIconData;
     final bool canCollapse = widget.collapsed && collapsedIconData != null;
     final collapsedButton = canCollapse
@@ -369,17 +365,16 @@ class _AxiListButtonState extends State<AxiListButton> {
         if (enabled) {
           button = AxiTapBounce(
             controller: _bounceController,
-            enabled: animationDuration != Duration.zero,
             scale: context.motion.buttonBounceScale,
             pressDuration: Duration(
               milliseconds:
-                  (animationDuration.inMilliseconds *
+                  (baseAnimationDuration.inMilliseconds *
                           context.motion.buttonPressDurationFactor)
                       .round(),
             ),
             releaseDuration: Duration(
               milliseconds:
-                  (animationDuration.inMilliseconds *
+                  (baseAnimationDuration.inMilliseconds *
                           context.motion.buttonReleaseDurationFactor)
                       .round(),
             ),

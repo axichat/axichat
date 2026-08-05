@@ -69,7 +69,6 @@ class OnboardingTipArena extends StatefulWidget {
     required this.enabled,
     required this.identity,
     this.candidateIdentity,
-    required this.lowMotion,
     required this.onCompleted,
     required this.child,
   });
@@ -78,7 +77,6 @@ class OnboardingTipArena extends StatefulWidget {
   final bool enabled;
   final Object? identity;
   final Object? candidateIdentity;
-  final bool lowMotion;
   final VoidCallback onCompleted;
   final Widget child;
 
@@ -153,17 +151,14 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
       skipIfTargetNotPresent: true,
       disableBarrierInteraction: false,
       scrollDuration: baseAnimationDuration,
-      disableMovingAnimation: widget.lowMotion,
-      disableScaleAnimation: widget.lowMotion,
+      disableMovingAnimation: false,
+      disableScaleAnimation: false,
     );
   }
 
   @override
   void didUpdateWidget(covariant OnboardingTipArena oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _showcaseView
-      ..disableMovingAnimation = widget.lowMotion
-      ..disableScaleAnimation = widget.lowMotion;
     if (oldWidget.kind != widget.kind ||
         oldWidget.identity != widget.identity) {
       _dismissTransient();
@@ -194,7 +189,6 @@ class _OnboardingTipArenaState extends State<OnboardingTipArena> {
           kind: widget.kind,
           enabled: _active,
           showcaseScope: _showcaseScope,
-          lowMotion: widget.lowMotion,
           complete: _complete,
           child: widget.child,
         ),
@@ -356,7 +350,6 @@ class _OnboardingTipArenaScope extends InheritedWidget {
     required this.kind,
     required this.enabled,
     required this.showcaseScope,
-    required this.lowMotion,
     required this.complete,
     required super.child,
   });
@@ -364,7 +357,6 @@ class _OnboardingTipArenaScope extends InheritedWidget {
   final OnboardingTipKind kind;
   final bool enabled;
   final String showcaseScope;
-  final bool lowMotion;
   final VoidCallback complete;
 
   static _OnboardingTipArenaScope? maybeOf(BuildContext context) {
@@ -377,7 +369,6 @@ class _OnboardingTipArenaScope extends InheritedWidget {
     return oldWidget.kind != kind ||
         oldWidget.enabled != enabled ||
         oldWidget.showcaseScope != showcaseScope ||
-        oldWidget.lowMotion != lowMotion ||
         oldWidget.complete != complete;
   }
 }
@@ -470,7 +461,6 @@ class _OnboardingTipTargetState extends State<OnboardingTipTarget> {
             title: widget.title,
             description: widget.description,
             targetPadding: targetPadding,
-            lowMotion: scope.lowMotion,
             disableDefaultTargetGestures: widget.disableDefaultTargetGestures,
             onBarrierTap: scope.complete,
             onTargetTap: widget.onTargetTap == null
@@ -626,7 +616,6 @@ class _OnboardingTipShowcase extends StatelessWidget {
     required this.title,
     required this.description,
     required this.targetPadding,
-    required this.lowMotion,
     required this.disableDefaultTargetGestures,
     required this.onBarrierTap,
     required this.onTargetTap,
@@ -638,7 +627,6 @@ class _OnboardingTipShowcase extends StatelessWidget {
   final String title;
   final String description;
   final EdgeInsets targetPadding;
-  final bool lowMotion;
   final bool disableDefaultTargetGestures;
   final VoidCallback onBarrierTap;
   final VoidCallback? onTargetTap;
@@ -666,8 +654,8 @@ class _OnboardingTipShowcase extends StatelessWidget {
       overlayColor: context.colorScheme.foreground,
       overlayOpacity: motion.tapFocusAlpha + motion.tapHoverAlpha,
       scrollLoadingWidget: const AxiProgressIndicator(),
-      disableMovingAnimation: lowMotion,
-      disableScaleAnimation: lowMotion,
+      disableMovingAnimation: false,
+      disableScaleAnimation: false,
       disposeOnTap: onTargetTap == null ? null : true,
       disableDefaultTargetGestures: disableDefaultTargetGestures,
       enableAutoScroll: false,

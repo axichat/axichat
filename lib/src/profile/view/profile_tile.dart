@@ -7,7 +7,6 @@ import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/routes.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -99,7 +98,6 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final hoverColor = colors.card;
     final backgroundColor = colors.background;
     final surfaceColor = (_hovered || _focused) ? hoverColor : backgroundColor;
@@ -127,7 +125,7 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
               ),
               clipBehavior: Clip.antiAlias,
               child: AnimatedContainer(
-                duration: animationDuration,
+                duration: baseAnimationDuration,
                 color: surfaceColor,
                 child: widget.child,
               ),

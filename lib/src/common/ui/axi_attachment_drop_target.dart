@@ -5,12 +5,11 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/attachment_drop.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:desktop_drop/desktop_drop.dart' as desktop_drop;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 typedef AxiDroppedAttachmentsCallback =
@@ -87,9 +86,6 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
       return widget.child;
     }
     final colors = context.colorScheme;
-    final animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final radius = context.radius;
     final child = Stack(
       fit: StackFit.passthrough,
@@ -98,7 +94,7 @@ class _AxiAttachmentDropTargetState extends State<AxiAttachmentDropTarget> {
         Positioned.fill(
           child: IgnorePointer(
             child: AnimatedOpacity(
-              duration: animationDuration,
+              duration: baseAnimationDuration,
               curve: Curves.easeOutCubic,
               opacity: _dragging ? 1.0 : 0.0,
               child: DecoratedBox(

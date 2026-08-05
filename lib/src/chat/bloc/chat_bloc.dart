@@ -394,7 +394,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required NotificationService notificationService,
     required MucService mucService,
     required ChatSettingsSnapshot settings,
-    Duration initialLoadDelay = Duration.zero,
     EmailService? emailService,
     OmemoService? omemoService,
   }) : _messageService = messageService,
@@ -589,11 +588,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           .listen(
             (transport) => add(_ChatSavedTransportOverrideUpdated(transport)),
           );
-      if (initialLoadDelay == Duration.zero) {
-        add(const _ChatStarted());
-      } else {
-        unawaited(_startChatAfterDelay(initialLoadDelay));
-      }
+      add(const _ChatStarted());
     }
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
       (syncState) => add(_EmailSyncStateChanged(syncState)),
@@ -641,14 +636,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         await _handleLifecycleShown();
       },
     );
-  }
-
-  Future<void> _startChatAfterDelay(Duration delay) async {
-    await Future<void>.delayed(delay);
-    if (_isClosing) {
-      return;
-    }
-    add(const _ChatStarted());
   }
 
   static const messageBatchSize = 50;

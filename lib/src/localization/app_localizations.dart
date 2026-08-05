@@ -4432,13 +4432,11 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLowMotion.
   ///
   /// In en, this message translates to:
-  /// **'Low motion'**
   String get settingsLowMotion;
 
   /// No description provided for @settingsLowMotionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Disables most animations. Better for slow devices.'**
   String get settingsLowMotionDescription;
 
   /// No description provided for @settingsSectionChats.

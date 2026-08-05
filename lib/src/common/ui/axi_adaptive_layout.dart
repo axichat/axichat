@@ -5,10 +5,8 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 class AxiAdaptiveLayout extends StatelessWidget {
   static const Curve _paneResizeCurve = Curves.easeInOutCubic;
@@ -77,7 +75,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
         showPrimary: showPrimary,
         showSecondary: showSecondary,
         invertPriority: invertPriority,
-        duration: context.watch<SettingsCubit>().animationDuration,
+        duration: baseAnimationDuration,
         onCompactSecondaryDismiss: onCompactSecondaryDismiss,
       );
     }
@@ -97,9 +95,6 @@ class AxiAdaptiveLayout extends StatelessWidget {
         final secondaryAlign =
             secondaryAlignment ??
             (centerSecondary ? Alignment.center : Alignment.topLeft);
-        final animationDuration = context
-            .watch<SettingsCubit>()
-            .animationDuration;
         if (!animatePaneChanges && !showPrimaryCollapseToggle) {
           return ConstrainedBox(
             constraints: constraints,
@@ -149,7 +144,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             ? (availableWidth - primaryWidth).clamp(0.0, availableWidth)
             : 0.0;
         final paneAnimationDuration = animatePaneChanges
-            ? animationDuration
+            ? baseAnimationDuration
             : Duration.zero;
         final double collapseHandleStart = collapsePrimary
             ? primaryWidth

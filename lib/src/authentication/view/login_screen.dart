@@ -18,7 +18,6 @@ import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/view/language_selector.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -85,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen>
   Duration _progressRampDuration(AuthenticationState state) {
     if (state is AuthenticationLogInInProgress &&
         state.usingStoredCredentials) {
-      return context.read<SettingsCubit>().authCompletionDuration;
+      return authCompletionAnimationDuration;
     }
     return authProgressRampDuration;
   }
@@ -170,9 +169,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (state is AuthenticationFailure ||
         state is AuthenticationSignupFailure) {
       _completionHandled = false;
-      await _authProgressController.fail(
-        duration: context.read<SettingsCubit>().animationDuration,
-      );
+      await _authProgressController.fail(duration: baseAnimationDuration);
       return;
     }
     if (state is AuthenticationComplete) {
@@ -186,7 +183,7 @@ class _LoginScreenState extends State<LoginScreen>
       _completionHandled = true;
       TextInput.finishAutofillContext();
       await _authProgressController.complete(
-        duration: context.read<SettingsCubit>().authCompletionDuration,
+        duration: authCompletionAnimationDuration,
       );
       return;
     }
@@ -254,9 +251,7 @@ class _LoginScreenState extends State<LoginScreen>
                         child: Column(
                           children: [
                             AxiAnimatedSize(
-                              duration: context
-                                  .watch<SettingsCubit>()
-                                  .animationDuration,
+                              duration: baseAnimationDuration,
                               curve: Curves.easeInOut,
                               child: showGuestCalendarShortcut
                                   ? Column(
@@ -320,11 +315,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                             .center,
                                                     children: [
                                                       AxiAnimatedSize(
-                                                        duration: context
-                                                            .watch<
-                                                              SettingsCubit
-                                                            >()
-                                                            .animationDuration,
+                                                        duration:
+                                                            baseAnimationDuration,
                                                         curve: Curves.easeInOut,
                                                         child: AnimatedCrossFade(
                                                           firstCurve:
@@ -333,11 +325,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                               Curves.easeInOut,
                                                           sizeCurve:
                                                               Curves.easeInOut,
-                                                          duration: context
-                                                              .watch<
-                                                                SettingsCubit
-                                                              >()
-                                                              .animationDuration,
+                                                          duration:
+                                                              baseAnimationDuration,
                                                           crossFadeState:
                                                               _selectedFlow ==
                                                                   _AuthFlow
@@ -456,9 +445,7 @@ class _LoginScreenState extends State<LoginScreen>
                                                   ),
                                                 ),
                                               AnimatedSwitcher(
-                                                duration: context
-                                                    .watch<SettingsCubit>()
-                                                    .animationDuration,
+                                                duration: baseAnimationDuration,
                                                 child: showProgressBar
                                                     ? Center(
                                                         key: const ValueKey(
@@ -489,11 +476,8 @@ class _LoginScreenState extends State<LoginScreen>
                                                                       showProgressBar,
                                                                   label: progress
                                                                       .label,
-                                                                  animationDuration: context
-                                                                      .watch<
-                                                                        SettingsCubit
-                                                                      >()
-                                                                      .animationDuration,
+                                                                  animationDuration:
+                                                                      baseAnimationDuration,
                                                                 ),
                                                               ],
                                                             ),

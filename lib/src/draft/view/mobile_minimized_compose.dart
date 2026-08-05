@@ -45,7 +45,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
           children: [
             AxiAnimatedSize(
               alignment: Alignment.topCenter,
-              duration: context.watch<SettingsCubit>().animationDuration,
+              duration: baseAnimationDuration,
               curve: Curves.easeOutCubic,
               child: visibleRows == 0
                   ? const SizedBox.shrink()
@@ -281,7 +281,7 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         key: ValueKey<String>(
           'mobile-compose-minimized-row-${widget.draft.id}',
         ),
-        duration: context.watch<SettingsCubit>().animationDuration,
+        duration: baseAnimationDuration,
         curve: Curves.easeOutCubic,
         height: sizing.appBarHeight,
         decoration: BoxDecoration(

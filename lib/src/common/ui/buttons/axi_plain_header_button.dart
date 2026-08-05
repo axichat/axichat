@@ -3,9 +3,8 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiPlainHeaderButton extends StatefulWidget {
@@ -55,9 +54,6 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
 
   @override
   Widget build(BuildContext context) {
-    final Duration animationDuration = context.select<SettingsCubit, Duration>(
-      (cubit) => cubit.animationDuration,
-    );
     final enabled = widget.onPressed != null || widget.onLongPress != null;
     final VoidCallback? onTap = enabled
         ? withSelectionHaptic(widget.onPressed)
@@ -99,7 +95,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
       onTap: onTap,
       onLongPress: onLongPress,
       child: AnimatedContainer(
-        duration: animationDuration,
+        duration: baseAnimationDuration,
         curve: Curves.easeInOutCubic,
         color: resolvedBackground,
         child: ShadFocusable(

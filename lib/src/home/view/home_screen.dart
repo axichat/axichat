@@ -748,13 +748,6 @@ class _FoldersListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
-    final bool reducedMotion = context
-        .watch<SettingsCubit>()
-        .state
-        .reducedMotion;
-    final Duration animationDuration = reducedMotion
-        ? Duration.zero
-        : context.watch<SettingsCubit>().animationDuration;
     final shadTheme = ShadTheme.of(context);
     final collectionId = folder.collectionId;
     return OpenContainer<void>(
@@ -764,7 +757,7 @@ class _FoldersListItem extends StatelessWidget {
       closedElevation: 0,
       openElevation: 0,
       tappable: false,
-      transitionDuration: animationDuration,
+      transitionDuration: baseAnimationDuration,
       useRootNavigator: false,
       closedShape: RoundedSuperellipseBorder(borderRadius: context.radius),
       openShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
@@ -950,7 +943,6 @@ class _FolderListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final sizing = context.sizing;
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -976,7 +968,7 @@ class _FolderListRow extends StatelessWidget {
             SizedBox(width: spacing.xs),
             AnimatedRotation(
               turns: expanded ? 0.25 : 0,
-              duration: animationDuration,
+              duration: baseAnimationDuration,
               curve: Curves.easeInOutCubic,
               child: Icon(
                 LucideIcons.chevronRight,
@@ -1143,7 +1135,7 @@ class HomeShellBranchTransitionContainer extends StatelessWidget {
     return AxiDirectionalIndexedStack(
       index: navigationShell.currentIndex,
       duration: navPlacement == NavPlacement.bottom
-          ? context.watch<SettingsCubit>().animationDuration
+          ? baseAnimationDuration
           : Duration.zero,
       animationEnabled: navPlacement == NavPlacement.bottom,
       children: children,
@@ -1637,24 +1629,6 @@ HomeSecondaryPane resolveHomeSecondaryPane({
     return const HomeSecondaryPane.none();
   }
   return HomeSecondaryPane.welcomeFallback(welcomeJid);
-}
-
-@visibleForTesting
-Duration resolveHomeChatInitialLoadDelay({
-  required HomeSecondaryPane? previousPane,
-  required HomeSecondaryPane pane,
-  required bool active,
-  required Duration transitionDuration,
-}) {
-  if (!active ||
-      transitionDuration == Duration.zero ||
-      previousPane == null ||
-      previousPane.hasChatPane ||
-      pane.kind != HomeSecondaryPaneKind.openChat ||
-      !pane.hasChatPane) {
-    return Duration.zero;
-  }
-  return transitionDuration;
 }
 
 class HomeScreen extends StatefulWidget {
@@ -2260,7 +2234,6 @@ class _HomeContentState extends State<_HomeContent> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final settings = context.watch<SettingsCubit>().state;
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     final endpointConfig = settings.endpointConfig;
     final bool emailEnabled = endpointConfig.smtpEnabled;
     final env = EnvScope.of(context);
@@ -2301,74 +2274,66 @@ class _HomeContentState extends State<_HomeContent> {
                   required bool chatCalendarActive,
                 }) {
                   final chatPaneActive = homeBranchActive && !showChatCalendar;
-                  return _HomeChatInitialLoadDelayGate(
-                    pane: pane,
-                    active: chatPaneActive,
-                    transitionDuration: animationDuration,
-                    builder: (context, initialLoadDelay) {
-                      final String? resolvedJid = pane.jid?.trim();
-                      Widget chatPane = Align(
-                        alignment: Alignment.topLeft,
-                        child: _HomeSecondaryChatPane(
-                          pane: pane,
-                          active: chatPaneActive,
-                          chatCalendarActive: chatCalendarActive,
-                          compactExitController: _chatCompactExitController,
-                        ),
-                      );
-                      if (resolvedJid != null && resolvedJid.isNotEmpty) {
-                        final locate = context.read;
-                        chatPane = ChatSessionProviders(
-                          key: _chatSessionKeyFor(pane.scopeKey),
-                          jid: resolvedJid,
-                          settings: settings,
-                          emailService: emailEnabled
-                              ? locate<EmailService>()
-                              : null,
-                          locate: locate,
-                          initialLoadDelay: initialLoadDelay,
-                          child: chatPane,
-                        );
-                      } else {
-                        _chatSessionScopeKey = null;
-                        _chatSessionKey = null;
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: _HomeSplitAdaptiveLayout(
-                              invertPriority: pane.hasChatPane,
-                              showPrimary: !showChatCalendar,
-                              primaryCollapseAvailable:
-                                  navPlacement != NavPlacement.bottom &&
-                                  !showChatCalendar &&
-                                  pane.hasChatPane,
-                              centerSecondary: false,
-                              centerPrimary: false,
-                              animatePaneChanges: true,
-                              primaryAlignment: Alignment.topLeft,
-                              secondaryAlignment: Alignment.topLeft,
-                              onCompactSecondaryDismiss:
-                                  chatRoute.isDismissibleSubroute
-                                  ? null
-                                  : _handleCompactChatPaneDismiss,
-                              primaryChild: Nexus(
-                                key: _nexusKey,
-                                badgeCounts: badgeCounts.tabs,
-                                tabs: tabs,
-                                navPlacement: navPlacement,
-                                showNavigationRail:
-                                    navPlacement != NavPlacement.rail,
-                                navRailCollapsed: railCollapsed,
-                                onToggleNavRail: onToggleNavRail,
-                              ),
-                              secondaryChild: chatPane,
-                            ),
+                  final String? resolvedJid = pane.jid?.trim();
+                  Widget chatPane = Align(
+                    alignment: Alignment.topLeft,
+                    child: _HomeSecondaryChatPane(
+                      pane: pane,
+                      active: chatPaneActive,
+                      chatCalendarActive: chatCalendarActive,
+                      compactExitController: _chatCompactExitController,
+                    ),
+                  );
+                  if (resolvedJid != null && resolvedJid.isNotEmpty) {
+                    final locate = context.read;
+                    chatPane = ChatSessionProviders(
+                      key: _chatSessionKeyFor(pane.scopeKey),
+                      jid: resolvedJid,
+                      settings: settings,
+                      emailService: emailEnabled
+                          ? locate<EmailService>()
+                          : null,
+                      locate: locate,
+                      child: chatPane,
+                    );
+                  } else {
+                    _chatSessionScopeKey = null;
+                    _chatSessionKey = null;
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _HomeSplitAdaptiveLayout(
+                          invertPriority: pane.hasChatPane,
+                          showPrimary: !showChatCalendar,
+                          primaryCollapseAvailable:
+                              navPlacement != NavPlacement.bottom &&
+                              !showChatCalendar &&
+                              pane.hasChatPane,
+                          centerSecondary: false,
+                          centerPrimary: false,
+                          animatePaneChanges: true,
+                          primaryAlignment: Alignment.topLeft,
+                          secondaryAlignment: Alignment.topLeft,
+                          onCompactSecondaryDismiss:
+                              chatRoute.isDismissibleSubroute
+                              ? null
+                              : _handleCompactChatPaneDismiss,
+                          primaryChild: Nexus(
+                            key: _nexusKey,
+                            badgeCounts: badgeCounts.tabs,
+                            tabs: tabs,
+                            navPlacement: navPlacement,
+                            showNavigationRail:
+                                navPlacement != NavPlacement.rail,
+                            navRailCollapsed: railCollapsed,
+                            onToggleNavRail: onToggleNavRail,
                           ),
-                        ],
-                      );
-                    },
+                          secondaryChild: chatPane,
+                        ),
+                      ),
+                    ],
                   );
                 }
 
@@ -2394,7 +2359,7 @@ class _HomeContentState extends State<_HomeContent> {
                             active: homeBranchActive && surfacePopEnabled,
                             mobileTabIndex: calendarTabIndex,
                             animateMobileTabChanges: animateMobileTabChanges,
-                            mobileTabChangeDuration: animationDuration,
+                            mobileTabChangeDuration: baseAnimationDuration,
                             surfacePopEnabled: surfacePopEnabled,
                             onMobileTabIndexChanged: (tabIndex) {
                               final safeTab = tabIndex.clamp(0, 1).toInt();
@@ -2430,7 +2395,7 @@ class _HomeContentState extends State<_HomeContent> {
                     body = AxiDirectionalIndexedStack(
                       index: openCalendar ? 1 : 0,
                       duration: navPlacement == NavPlacement.bottom
-                          ? animationDuration
+                          ? baseAnimationDuration
                           : Duration.zero,
                       animationEnabled:
                           navPlacement == NavPlacement.bottom &&
@@ -2497,7 +2462,7 @@ class _HomeContentState extends State<_HomeContent> {
           resizeToAvoidBottomInset: false,
           body: DefaultTabController(
             length: tabs.length,
-            animationDuration: animationDuration,
+            animationDuration: baseAnimationDuration,
             child: _HomeTabIndexSync(
               child: _HomeCoordinatorBridge(
                 storage: calendarStorage,
@@ -2666,44 +2631,6 @@ class _HomeBlocScope extends StatelessWidget {
       ),
     );
   }
-}
-
-class _HomeChatInitialLoadDelayGate extends StatefulWidget {
-  const _HomeChatInitialLoadDelayGate({
-    required this.pane,
-    required this.active,
-    required this.transitionDuration,
-    required this.builder,
-  });
-
-  final HomeSecondaryPane pane;
-  final bool active;
-  final Duration transitionDuration;
-  final Widget Function(BuildContext, Duration) builder;
-
-  @override
-  State<_HomeChatInitialLoadDelayGate> createState() =>
-      _HomeChatInitialLoadDelayGateState();
-}
-
-class _HomeChatInitialLoadDelayGateState
-    extends State<_HomeChatInitialLoadDelayGate> {
-  var _initialLoadDelay = Duration.zero;
-
-  @override
-  void didUpdateWidget(_HomeChatInitialLoadDelayGate oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _initialLoadDelay = resolveHomeChatInitialLoadDelay(
-      previousPane: oldWidget.pane,
-      pane: widget.pane,
-      active: widget.active,
-      transitionDuration: widget.transitionDuration,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      widget.builder(context, _initialLoadDelay);
 }
 
 class _HomeSecondaryChatPane extends StatelessWidget {

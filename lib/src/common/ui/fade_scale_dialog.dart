@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:animations/animations.dart';
+import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
@@ -29,8 +30,7 @@ Future<T?> showFadeScaleDialog<T>({
   final String resolvedBarrierLabel =
       barrierLabel ??
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  final Duration resolvedDuration =
-      transitionDuration ?? context.read<SettingsCubit>().animationDuration;
+  final Duration resolvedDuration = transitionDuration ?? baseAnimationDuration;
   final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
   final settingsCubit = context.read<SettingsCubit>();
 
@@ -58,9 +58,6 @@ Future<T?> showFadeScaleDialog<T>({
     requestFocus: requestFocus,
     transitionDuration: resolvedDuration,
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      if (resolvedDuration == Duration.zero) {
-        return child;
-      }
       return FadeScaleTransition(animation: animation, child: child);
     },
   );

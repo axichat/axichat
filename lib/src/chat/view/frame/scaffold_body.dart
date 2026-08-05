@@ -16,18 +16,17 @@ class _ChatTopPanelVisibility extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = context.watch<SettingsCubit>().animationDuration;
     final currentChild = visible && child != null
         ? child!
         : const SizedBox.shrink(key: ValueKey<String>('chat-top-panel-hidden'));
     return AxiAnimatedSize(
-      duration: duration,
-      reverseDuration: duration,
+      duration: baseAnimationDuration,
+      reverseDuration: baseAnimationDuration,
       curve: Curves.easeInOutCubic,
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
-        duration: duration,
-        reverseDuration: duration,
+        duration: baseAnimationDuration,
+        reverseDuration: baseAnimationDuration,
         switchInCurve: Curves.easeInOutCubic,
         switchOutCurve: Curves.easeInCubic,
         layoutBuilder: (currentChild, previousChildren) {
@@ -683,9 +682,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                     final composerHintText = isEmailComposer
                         ? context.l10n.chatComposerEmailHint
                         : context.l10n.chatComposerMessageHint;
-                    final overlayAnimationDuration = context
-                        .watch<SettingsCubit>()
-                        .animationDuration;
                     final quotedMessage =
                         owner._quotedDraft ??
                         (_ChatState._debugShowAllComposerBanners &&
@@ -929,7 +925,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                           onTaskDropped: owner._handleTaskDrop,
                         );
                         bottomContent = _ComposerModeTransition(
-                          duration: overlayAnimationDuration,
                           child: composerChild,
                         );
                       } else {
@@ -1031,7 +1026,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                               ),
                         );
                         bottomContent = _ComposerModeTransition(
-                          duration: overlayAnimationDuration,
                           child: composerChild,
                         );
                         if (roomBootstrapInProgress) {
@@ -1061,7 +1055,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                       overlayQuotedIsSelf = false;
                       overlayNotices = null;
                       composerOverlayBanner = _DebugComposerBannerCycle(
-                        animationDuration: overlayAnimationDuration,
                         interval: context.motion.statusBannerSuccessDuration,
                       );
                     }
@@ -1140,7 +1133,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                       overlayQuotedIsSelf: overlayQuotedIsSelf,
                       overlayNotices: overlayNotices,
                       composerOverlayBanner: composerOverlayBanner,
-                      overlayAnimationDuration: overlayAnimationDuration,
                       bottomPaneMaxHeight: constraints.maxHeight,
                       onBottomPaneSizeChange: owner._updateBottomSectionHeight,
                       bottomContent: bottomContent,

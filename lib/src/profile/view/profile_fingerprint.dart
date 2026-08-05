@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -64,7 +63,7 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
                 ],
               ),
               AxiAnimatedSize(
-                duration: context.watch<SettingsCubit>().animationDuration,
+                duration: baseAnimationDuration,
                 child: _showFingerprint
                     ? Padding(
                         padding: EdgeInsets.only(bottom: spacing.s),

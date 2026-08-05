@@ -4,7 +4,6 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/update/bloc/update_cubit.dart';
 import 'package:axichat/src/update/update_service.dart';
 import 'package:flutter/material.dart';
@@ -144,12 +143,11 @@ class UpdateStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final animationDuration = context.watch<SettingsCubit>().animationDuration;
     return BlocBuilder<UpdateCubit, UpdateState>(
       builder: (context, state) {
         final currentOffer = state.currentOffer;
         return AxiAnimatedSize(
-          duration: animationDuration,
+          duration: baseAnimationDuration,
           curve: Curves.easeInOut,
           child: currentOffer == null
               ? const SizedBox.shrink()

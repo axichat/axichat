@@ -170,8 +170,8 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
           crossFadeState: active
               ? CrossFadeState.showSecond
               : CrossFadeState.showFirst,
-          duration: context.watch<SettingsCubit>().animationDuration,
-          reverseDuration: context.watch<SettingsCubit>().animationDuration,
+          duration: baseAnimationDuration,
+          reverseDuration: baseAnimationDuration,
           sizeCurve: Curves.easeInOutCubic,
           firstChild: const SizedBox.shrink(),
           secondChild: Container(

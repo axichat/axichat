@@ -2523,11 +2523,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Genera colores de fondo diferentes para cada avatar.';
 
   @override
-  String get settingsLowMotion => 'Movimiento reducido';
+  String get settingsLowMotion => 'Reducir movimiento';
 
   @override
   String get settingsLowMotionDescription =>
-      'Desactiva la mayoría de las animaciones. Mejor para dispositivos lentos.';
+      'Pausa la rotación automática de avatares, las sacudidas de atención, los pulsos, el brillo y el paralaje. Las demás animaciones permanecen activas; también se respeta la preferencia del sistema para reducir el movimiento.';
 
   @override
   String get settingsSectionChats => 'Preferencias de chat';
