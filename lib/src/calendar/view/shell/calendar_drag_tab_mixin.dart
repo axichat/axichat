@@ -22,7 +22,7 @@ enum _CalendarDragSwitchSource { edge, tabBar }
 
 mixin CalendarDragTabMixin<T extends StatefulWidget> on State<T> {
   double get _leftEdgeHotZoneWidth =>
-      calendarWeekHeaderHeight + context.spacing.l;
+      context.sizing.calendarWeekHeaderHeight + context.spacing.l;
   double get _rightEdgeHotZoneWidth => _leftEdgeHotZoneWidth;
   static const Duration _switchDelay = calendarDragTabSwitchDelay;
   static const Duration _dayShiftDelay = calendarDragTabDayShiftDelay;

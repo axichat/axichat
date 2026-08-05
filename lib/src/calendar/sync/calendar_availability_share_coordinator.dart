@@ -1,120 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
-
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
-import 'package:axichat/src/storage/models/chat_models.dart';
-import 'package:uuid/uuid.dart';
-
-import 'calendar_availability_share_store.dart';
-
-typedef CalendarAvailabilityMessageSender =
-    Future<void> Function({
-      required String jid,
-      required CalendarAvailabilityMessage message,
-      required ChatType chatType,
-    });
-
-const Duration _availabilityDaySpan = Duration(days: 1);
-const bool _availabilityOverlayDefaultRedacted = true;
-const Uuid _availabilityShareIdGenerator = Uuid();
+import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 
 class CalendarAvailabilityShareCoordinator {
   CalendarAvailabilityShareCoordinator({
     required CalendarAvailabilityShareStore store,
-    required CalendarAvailabilityMessageSender sendMessage,
-    DateTime Function()? now,
-  }) : _store = store,
-       _sendMessage = sendMessage,
-       _now = now ?? DateTime.now;
+  }) : _store = store;
 
   final CalendarAvailabilityShareStore _store;
-  final CalendarAvailabilityMessageSender _sendMessage;
-  final DateTime Function() _now;
   Map<String, CalendarAvailabilityShareRecord>? _cache;
-  Future<void> _pendingUpdate = Future.value();
 
   Map<String, CalendarAvailabilityShareRecord> _ensureCache() {
     return _cache ??= _store.readAll();
-  }
-
-  Future<CalendarAvailabilityShareRecord?> createShare({
-    required CalendarAvailabilityShareSource source,
-    required CalendarModel model,
-    required String ownerJid,
-    required String chatJid,
-    required ChatType chatType,
-    required CalendarDateTime rangeStart,
-    required CalendarDateTime rangeEnd,
-    CalendarAvailabilityOverlay? overrideOverlay,
-    bool lockOverlay = false,
-    bool? isRedacted,
-  }) async {
-    if (chatType == ChatType.note) {
-      return null;
-    }
-    if (!rangeEnd.value.isAfter(rangeStart.value)) {
-      return null;
-    }
-    final String id = _availabilityShareIdGenerator.v4();
-    final CalendarAvailabilityOverlay base = CalendarAvailabilityOverlay(
-      owner: ownerJid,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-      isRedacted: isRedacted ?? _availabilityOverlayDefaultRedacted,
-    );
-    final CalendarAvailabilityOverlay overlay = overrideOverlay == null
-        ? deriveAvailabilityOverlay(model: model, base: base)
-        : overrideOverlay.copyWith(
-            owner: ownerJid,
-            rangeStart: rangeStart,
-            rangeEnd: rangeEnd,
-          );
-    final record = CalendarAvailabilityShareRecord(
-      id: id,
-      source: source,
-      chatJid: chatJid,
-      chatType: chatType,
-      overlay: overlay,
-      lockOverlay: lockOverlay || overrideOverlay != null,
-      updatedAt: _now(),
-    );
-    final records = _ensureCache()..[id] = record;
-    await _store.writeAll(records);
-    final share = CalendarAvailabilityShare(id: id, overlay: overlay);
-    final message = CalendarAvailabilityMessage.share(share: share);
-    await _sendMessage(jid: chatJid, message: message, chatType: chatType);
-    return record;
-  }
-
-  Future<void> handleModelChanged({
-    required CalendarAvailabilityShareSource source,
-    required CalendarModel model,
-  }) {
-    _pendingUpdate = _runPendingUpdate(
-      previous: _pendingUpdate,
-      source: source,
-      model: model,
-    );
-    return _pendingUpdate;
-  }
-
-  Future<void> _runPendingUpdate({
-    required Future<void> previous,
-    required CalendarAvailabilityShareSource source,
-    required CalendarModel model,
-  }) async {
-    await previous;
-    await _handleModelChanged(source: source, model: model);
   }
 
   CalendarAvailabilityShareRecord? recordFor(String shareId) {
@@ -126,66 +32,6 @@ class CalendarAvailabilityShareCoordinator {
 
   String? ownerJidForShare(String shareId) {
     return recordFor(shareId)?.overlay.owner;
-  }
-
-  Future<bool> sendRequest({
-    required CalendarAvailabilityRequest request,
-  }) async {
-    final CalendarAvailabilityShareRecord? record = recordFor(request.shareId);
-    if (record == null) {
-      return false;
-    }
-    try {
-      final CalendarAvailabilityMessage message =
-          CalendarAvailabilityMessage.request(request: request);
-      await _sendMessage(
-        jid: record.chatJid,
-        message: message,
-        chatType: record.chatType,
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> _handleModelChanged({
-    required CalendarAvailabilityShareSource source,
-    required CalendarModel model,
-  }) async {
-    final records = _ensureCache();
-    final matches = records.values
-        .where((record) => record.source == source)
-        .toList(growable: false);
-    if (matches.isEmpty) {
-      return;
-    }
-    var didChange = false;
-    for (final record in matches) {
-      if (record.chatType == ChatType.note || record.lockOverlay) {
-        continue;
-      }
-      final CalendarAvailabilityOverlay overlay = deriveAvailabilityOverlay(
-        model: model,
-        base: record.overlay,
-      );
-      if (overlay == record.overlay) {
-        continue;
-      }
-      final updated = record.copyWith(overlay: overlay, updatedAt: _now());
-      records[record.id] = updated;
-      didChange = true;
-      final share = CalendarAvailabilityShare(id: record.id, overlay: overlay);
-      final message = CalendarAvailabilityMessage.share(share: share);
-      await _sendMessage(
-        jid: record.chatJid,
-        message: message,
-        chatType: record.chatType,
-      );
-    }
-    if (didChange) {
-      await _store.writeAll(records);
-    }
   }
 }
 
@@ -267,10 +113,11 @@ List<_TimeRange> _dayEventBusyRanges(
   DateTime rangeStart,
   DateTime rangeEnd,
 ) {
+  const Duration availabilityDaySpan = Duration(days: 1);
   final ranges = <_TimeRange>[];
   for (final DayEvent event in model.dayEvents.values) {
     final DateTime start = event.normalizedStart;
-    final DateTime end = event.normalizedEnd.add(_availabilityDaySpan);
+    final DateTime end = event.normalizedEnd.add(availabilityDaySpan);
     final clipped = _clipRange(
       _TimeRange(start: start, end: end),
       rangeStart,

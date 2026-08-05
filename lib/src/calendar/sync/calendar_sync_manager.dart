@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:collection';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
@@ -18,13 +14,10 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
-import 'package:axichat/src/storage/models/chat_models.dart';
 import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 
-const String _snapshotFallbackName =
-    'calendar_snapshot${CalendarSnapshotCodec.fileExtension}';
 const String _snapshotChecksumMismatchLog =
     'Snapshot checksum mismatch - ignoring snapshot';
 const String _snapshotVersionUnsupportedLogPrefix =
@@ -39,14 +32,6 @@ const String _calendarSyncOperationUpdate = 'update';
 const String _calendarSyncOperationDelete = 'delete';
 const Duration _calendarSyncFutureTimestampTolerance = Duration(minutes: 2);
 
-enum _CalendarOutboundUpdateResult {
-  sentUpdate,
-  coveredBySnapshot,
-  waitingForSnapshot;
-
-  bool get shouldIncrementSnapshotCounter => this == sentUpdate;
-}
-
 enum CalendarSnapshotSyncOrigin {
   userInteraction,
   background;
@@ -54,20 +39,17 @@ enum CalendarSnapshotSyncOrigin {
   bool get emitsOperationEvents => this == background;
 
   CalendarSnapshotSyncOrigin merge(CalendarSnapshotSyncOrigin other) {
-    if (this == background || other == background) {
-      return background;
+    if (this == userInteraction || other == userInteraction) {
+      return userInteraction;
     }
-    return userInteraction;
+    return background;
   }
 }
 
 class CalendarSyncManager {
-  static const int _snapshotThreshold = 100;
-
   CalendarSyncManager({
     required CalendarModel Function() readModel,
     required Future<void> Function(CalendarModel) applyModel,
-    required Future<void> Function(CalendarSyncOutbound) sendCalendarMessage,
     Future<CalendarSnapshotPublishStatus> Function(
       CalendarModel model,
       CalendarSnapshotSyncOrigin origin,
@@ -75,26 +57,20 @@ class CalendarSyncManager {
     publishCalendarSnapshot,
     Future<bool> Function(CalendarSnapshotSyncOrigin origin)?
     refreshCalendarSnapshot,
-    Future<void> Function(ChatPrimaryView primaryView)? applyRoomPrimaryView,
-    Future<CalendarSnapshotUploadResult> Function(File file)? sendSnapshotFile,
     CalendarSyncState Function()? readSyncState,
     Future<void> Function(CalendarSyncState)? writeSyncState,
     Future<void> Function(CalendarSnapshotPublishStatus status)?
     onSnapshotPublishStatusChanged,
   }) : _readModel = readModel,
        _applyModel = applyModel,
-       _sendCalendarMessage = sendCalendarMessage,
        _publishCalendarSnapshot = publishCalendarSnapshot,
        _refreshCalendarSnapshot = refreshCalendarSnapshot,
-       _applyRoomPrimaryView = applyRoomPrimaryView,
-       _sendSnapshotFile = sendSnapshotFile,
        _readSyncState = readSyncState ?? CalendarSyncState.read,
        _writeSyncState = writeSyncState ?? ((s) => s.write()),
        _onSnapshotPublishStatusChanged = onSnapshotPublishStatusChanged;
 
   final CalendarModel Function() _readModel;
   final Future<void> Function(CalendarModel) _applyModel;
-  final Future<void> Function(CalendarSyncOutbound) _sendCalendarMessage;
   final Future<CalendarSnapshotPublishStatus> Function(
     CalendarModel model,
     CalendarSnapshotSyncOrigin origin,
@@ -102,22 +78,10 @@ class CalendarSyncManager {
   _publishCalendarSnapshot;
   final Future<bool> Function(CalendarSnapshotSyncOrigin origin)?
   _refreshCalendarSnapshot;
-  final Future<void> Function(ChatPrimaryView primaryView)?
-  _applyRoomPrimaryView;
-  final Future<CalendarSnapshotUploadResult> Function(File file)?
-  _sendSnapshotFile;
   final CalendarSyncState Function() _readSyncState;
   final Future<void> Function(CalendarSyncState) _writeSyncState;
   final Future<void> Function(CalendarSnapshotPublishStatus status)?
   _onSnapshotPublishStatusChanged;
-  final ListQueue<
-    ({CalendarSyncOutbound outbound, Future<void> Function()? onSent})
-  >
-  _pendingEnvelopes =
-      ListQueue<
-        ({CalendarSyncOutbound outbound, Future<void> Function()? onSent})
-      >();
-  Future<void>? _pendingFlush;
 
   /// Handles an incoming calendar sync message.
   Future<bool> onCalendarMessage(CalendarSyncInbound inbound) async {
@@ -145,10 +109,6 @@ class CalendarSyncManager {
             'Unknown sync message type: ${message.type}',
           );
       }
-      await _publishCurrentSnapshotAfterLegacyInbound(
-        applied: applied,
-        inbound: inbound,
-      );
       return applied;
     } catch (e) {
       SafeLogging.debugLog(
@@ -278,30 +238,8 @@ class CalendarSyncManager {
     CalendarSyncMessage _, {
     required CalendarSyncInbound inbound,
   }) async {
-    try {
-      if (_publishCalendarSnapshot != null) {
-        if (inbound.isFromMam) {
-          await _recordHandledMessage(inbound: inbound);
-          return true;
-        }
-        if (await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.background,
-        )) {
-          await _recordHandledMessage(inbound: inbound);
-          return true;
-        }
-      }
-      await _flushPendingEnvelopes();
-      final sent = await _maybeSendSnapshot();
-      await _recordHandledMessage(inbound: inbound);
-      return sent;
-    } catch (e) {
-      SafeLogging.debugLog(
-        'Error handling request message: $e',
-        name: 'CalendarSyncManager',
-      );
-      throw CalendarSyncException('Failed to send calendar data', e.toString());
-    }
+    await _recordHandledMessage(inbound: inbound);
+    return true;
   }
 
   Future<bool> _handleFullMessage(
@@ -369,9 +307,6 @@ class CalendarSyncManager {
         return false;
       }
       switch (message.entity) {
-        case CalendarSyncMessage.roomPrimaryViewEntity:
-          applied = await _mergeRoomPrimaryView(message, operation);
-          break;
         case _calendarSyncEntityDayEvent:
           final DayEvent? event = await _parseUpdateData<DayEvent>(
             inbound: inbound,
@@ -468,22 +403,6 @@ class CalendarSyncManager {
     }
   }
 
-  Future<bool> _mergeRoomPrimaryView(
-    CalendarSyncMessage message,
-    String operation,
-  ) async {
-    if (operation == _calendarSyncOperationDelete) {
-      return false;
-    }
-    final ChatPrimaryView? primaryView = message.roomPrimaryView;
-    final applyRoomPrimaryView = _applyRoomPrimaryView;
-    if (primaryView == null || applyRoomPrimaryView == null) {
-      return false;
-    }
-    await applyRoomPrimaryView(primaryView);
-    return true;
-  }
-
   /// Records that an archive envelope was deterministically handled.
   Future<void> _recordHandledMessage({
     required CalendarSyncInbound inbound,
@@ -538,162 +457,6 @@ class CalendarSyncManager {
     return _boundSyncInstant(trustedTimestamp);
   }
 
-  /// Increments the update counter and sends a snapshot if threshold reached.
-  Future<void> _incrementCounterAndMaybeSnapshot({
-    required bool allowSnapshot,
-  }) async {
-    if (!allowSnapshot) return;
-    final state = _readSyncState().incrementCounter();
-    await _writeSyncState(state);
-
-    if (state.updatesSinceSnapshot >= _snapshotThreshold) {
-      await _maybeSendSnapshot(allowPendingRetry: false);
-    }
-  }
-
-  /// Sends a snapshot if the calendar has content and snapshot sending is available.
-  Future<bool> _maybeSendSnapshot({bool allowPendingRetry = true}) async {
-    final CalendarModel model = normalizeCalendarModelForSync(_readModel());
-    if (!model.hasCalendarData) {
-      return false;
-    }
-    final currentStatus = _readSyncState().snapshotPublishStatus;
-    if (!allowPendingRetry &&
-        currentStatus != CalendarSnapshotPublishStatus.idle) {
-      return false;
-    }
-    final inlineSnapshot = await _buildInlineSnapshotOutbound(model);
-    final sendSnapshot = _sendSnapshotFile;
-    if (sendSnapshot == null) {
-      if (_canSendInlineEnvelope(inlineSnapshot.outbound)) {
-        return _sendInlineSnapshotOutbound(inlineSnapshot);
-      }
-      await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.pending);
-      return false;
-    }
-
-    File? file;
-    try {
-      final tempDir = await getTemporaryDirectory();
-      file = await CalendarSnapshotCodec.encodeToFile(
-        model,
-        directory: tempDir,
-      );
-      final result = await sendSnapshot(file);
-      if (result.version != CalendarSnapshotCodec.currentVersion ||
-          result.checksum != inlineSnapshot.checksum) {
-        throw const FormatException(
-          'Calendar snapshot upload validation failed.',
-        );
-      }
-      final syncMessage = CalendarSyncMessage.snapshot(
-        snapshotChecksum: result.checksum,
-        snapshotVersion: result.version,
-        snapshotUrl: result.url,
-      );
-      final messageJson = jsonEncode({'calendar_sync': syncMessage.toJson()});
-      try {
-        await _sendEnvelope(
-          CalendarSyncOutbound(
-            envelope: messageJson,
-            attachment: CalendarSyncAttachment(
-              url: result.url,
-              fileName: _snapshotAttachmentName(file),
-              mimeType: CalendarSnapshotCodec.mimeType,
-            ),
-          ),
-          onSent: () => _markSnapshotSent(result.checksum),
-        );
-      } on Exception catch (error) {
-        SafeLogging.debugLog(
-          'Queued calendar snapshot after send error: $error',
-          name: 'CalendarSyncManager',
-        );
-        await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.pending);
-        return false;
-      }
-      SafeLogging.debugLog(
-        'Sent calendar snapshot (checksum: ${result.checksum})',
-        name: 'CalendarSyncManager',
-      );
-      return true;
-    } on CalendarSnapshotTooLargeException catch (e) {
-      if (_canSendInlineEnvelope(inlineSnapshot.outbound)) {
-        return _sendInlineSnapshotOutbound(inlineSnapshot);
-      }
-      SafeLogging.debugLog(
-        'Error sending snapshot: $e',
-        name: 'CalendarSyncManager',
-      );
-      await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.blocked);
-    } on Exception catch (e) {
-      SafeLogging.debugLog(
-        'Error sending snapshot: $e',
-        name: 'CalendarSyncManager',
-      );
-      if (_canSendInlineEnvelope(inlineSnapshot.outbound)) {
-        return _sendInlineSnapshotOutbound(inlineSnapshot);
-      }
-      await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.pending);
-    } finally {
-      if (file != null && await file.exists()) {
-        await file.delete();
-      }
-    }
-    return false;
-  }
-
-  Future<({CalendarSyncOutbound outbound, String checksum})>
-  _buildInlineSnapshotOutbound(CalendarModel model) async {
-    final checksum = await CalendarSnapshotCodec.computeChecksumAsync(model);
-    final syncMessage = CalendarSyncMessage(
-      type: CalendarSyncType.snapshot,
-      timestamp: _syncNowUtc(),
-      data: model.copyWith(checksum: checksum).toJson(),
-      checksum: checksum,
-      isSnapshot: true,
-      snapshotChecksum: checksum,
-      snapshotVersion: CalendarSnapshotCodec.currentVersion,
-    );
-
-    final messageJson = jsonEncode({'calendar_sync': syncMessage.toJson()});
-    return (
-      outbound: CalendarSyncOutbound(envelope: messageJson),
-      checksum: checksum,
-    );
-  }
-
-  Future<bool> _sendInlineSnapshotOutbound(
-    ({CalendarSyncOutbound outbound, String checksum}) snapshot,
-  ) async {
-    try {
-      await _sendEnvelope(
-        snapshot.outbound,
-        onSent: () => _markSnapshotSent(snapshot.checksum),
-      );
-      SafeLogging.debugLog(
-        'Sent inline calendar snapshot (checksum: ${snapshot.checksum})',
-        name: 'CalendarSyncManager',
-      );
-      return true;
-    } on Exception catch (error) {
-      SafeLogging.debugLog(
-        'Queued inline calendar snapshot after send error: $error',
-        name: 'CalendarSyncManager',
-      );
-      await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.pending);
-    }
-    return false;
-  }
-
-  Future<void> _markSnapshotSent(String checksum) async {
-    final state = _readSyncState().resetCounter().markSnapshotPublished(
-      checksum,
-    );
-    await _writeSyncState(state);
-    await _notifySnapshotPublishStatus(CalendarSnapshotPublishStatus.idle);
-  }
-
   Future<void> _markSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
@@ -722,132 +485,22 @@ class CalendarSyncManager {
     await notify(status);
   }
 
-  /// Send task update to other devices
-  Future<void> sendTaskUpdate(CalendarTask task, String operation) async {
-    if (_publishCalendarSnapshot != null &&
-        await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
-    }
-    final CalendarTask normalizedTask = _normalizeTaskForSync(task);
-    final result = await _queueUpdate(
-      payloadId: normalizedTask.id,
-      operation: operation,
-      timestamp: _resolveRemoteModifiedAt(normalizedTask.modifiedAt),
-      data: normalizedTask.toJson(),
-      entity: _calendarSyncEntityTask,
-    );
-    if (result.shouldIncrementSnapshotCounter) {
-      await _incrementCounterAndMaybeSnapshot(allowSnapshot: true);
-    }
-  }
-
-  Future<void> sendDayEventUpdate(DayEvent event, String operation) async {
-    if (_publishCalendarSnapshot != null &&
-        await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
-    }
-    final DayEvent normalizedEvent = _normalizeDayEventForSync(event);
-    final result = await _queueUpdate(
-      payloadId: normalizedEvent.id,
-      operation: operation,
-      timestamp: _resolveRemoteModifiedAt(normalizedEvent.modifiedAt),
-      data: normalizedEvent.toJson(),
-      entity: _calendarSyncEntityDayEvent,
-    );
-    if (result.shouldIncrementSnapshotCounter) {
-      await _incrementCounterAndMaybeSnapshot(allowSnapshot: true);
-    }
-  }
-
-  Future<void> sendJournalUpdate(
-    CalendarJournal journal,
-    String operation,
-  ) async {
-    if (_publishCalendarSnapshot != null &&
-        await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
-    }
-    final CalendarJournal normalizedJournal = _normalizeJournalForSync(journal);
-    final result = await _queueUpdate(
-      payloadId: normalizedJournal.id,
-      operation: operation,
-      timestamp: _resolveRemoteModifiedAt(normalizedJournal.modifiedAt),
-      data: normalizedJournal.toJson(),
-      entity: _calendarSyncEntityJournal,
-    );
-    if (result.shouldIncrementSnapshotCounter) {
-      await _incrementCounterAndMaybeSnapshot(allowSnapshot: true);
-    }
-  }
-
-  /// Send critical path update to other devices
-  Future<void> sendCriticalPathUpdate(
-    CalendarCriticalPath path,
-    String operation,
-  ) async {
-    if (_publishCalendarSnapshot != null &&
-        await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
-    }
-    final CalendarCriticalPath normalizedPath = _normalizePathForSync(path);
-    final result = await _queueUpdate(
-      payloadId: normalizedPath.id,
-      operation: operation,
-      timestamp: _resolveRemoteModifiedAt(normalizedPath.modifiedAt),
-      data: normalizedPath.toJson(),
-      entity: _calendarSyncEntityCriticalPath,
-    );
-    if (result.shouldIncrementSnapshotCounter) {
-      await _incrementCounterAndMaybeSnapshot(allowSnapshot: true);
-    }
-  }
-
   /// Request a calendar snapshot from other devices.
-  Future<void> requestFullSync() async {
+  Future<bool> requestFullSync() async {
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
-    if (refreshCalendarSnapshot != null &&
-        await refreshCalendarSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
+    if (refreshCalendarSnapshot == null) {
+      return false;
     }
-    await _flushPendingEnvelopes();
-    final syncMessage = CalendarSyncMessage.request();
-
-    final messageJson = jsonEncode({'calendar_sync': syncMessage.toJson()});
-    await _sendEnvelope(CalendarSyncOutbound(envelope: messageJson));
+    return refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.userInteraction);
   }
 
-  /// Push a calendar snapshot to other devices.
-  Future<void> pushFullSync() async {
-    if (_publishCalendarSnapshot != null &&
-        await _publishCurrentSnapshot(
-          CalendarSnapshotSyncOrigin.userInteraction,
-        )) {
-      return;
-    }
-    await _flushPendingEnvelopes();
-    await _maybeSendSnapshot();
-  }
+  Future<bool> publishCurrentSnapshot() =>
+      _publishCurrentSnapshot(CalendarSnapshotSyncOrigin.userInteraction);
 
   Future<void> flushPending() async {
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
-    if (refreshCalendarSnapshot != null &&
-        await refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background)) {
-      return;
-    }
-    await _flushPendingEnvelopes();
-    if (_readSyncState().snapshotPublishStatus ==
-        CalendarSnapshotPublishStatus.pending) {
-      await _maybeSendSnapshot();
+    if (refreshCalendarSnapshot != null) {
+      await refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background);
     }
   }
 
@@ -862,55 +515,6 @@ class CalendarSyncManager {
     final status = await publishCalendarSnapshot(model, origin);
     await _markSnapshotPublishStatus(status);
     return status == CalendarSnapshotPublishStatus.idle;
-  }
-
-  Future<void> _publishCurrentSnapshotAfterLegacyInbound({
-    required bool applied,
-    required CalendarSyncInbound inbound,
-  }) async {
-    if (!applied ||
-        inbound.isFromMam ||
-        inbound.message.type == CalendarSyncType.request ||
-        _publishCalendarSnapshot == null) {
-      return;
-    }
-    await _publishCurrentSnapshot(CalendarSnapshotSyncOrigin.background);
-  }
-
-  Future<_CalendarOutboundUpdateResult> _queueUpdate({
-    required String payloadId,
-    required String operation,
-    required DateTime timestamp,
-    required Map<String, dynamic> data,
-    required String entity,
-  }) async {
-    final CalendarSyncMessage syncMessage = CalendarSyncMessage(
-      type: CalendarSyncType.update,
-      timestamp: _normalizeSyncInstant(timestamp),
-      taskId: payloadId,
-      operation: operation,
-      data: data,
-      entity: entity.trim().isEmpty ? _calendarSyncEntityTask : entity,
-    );
-
-    final String messageJson = jsonEncode({
-      'calendar_sync': syncMessage.toJson(),
-    });
-    final outbound = CalendarSyncOutbound(envelope: messageJson);
-    if (!_canSendInlineEnvelope(outbound)) {
-      final sent = await _maybeSendSnapshot();
-      return sent
-          ? _CalendarOutboundUpdateResult.coveredBySnapshot
-          : _CalendarOutboundUpdateResult.waitingForSnapshot;
-    }
-    await _sendEnvelope(outbound);
-    return _CalendarOutboundUpdateResult.sentUpdate;
-  }
-
-  bool _canSendInlineEnvelope(CalendarSyncOutbound outbound) {
-    return utf8.encode(outbound.envelope).length <=
-            CalendarSyncMessage.maxEnvelopeLength &&
-        CalendarSyncMessage.tryParseEnvelope(outbound.envelope) != null;
   }
 
   String _calculateChecksum(Map<String, dynamic> data) {
@@ -1098,72 +702,6 @@ class CalendarSyncManager {
     }
     await _applyModel(mergeResult.model);
     return true;
-  }
-
-  String _snapshotAttachmentName(File file) {
-    final candidate = p.basename(file.path).trim();
-    return candidate.isNotEmpty ? candidate : _snapshotFallbackName;
-  }
-
-  void _queueEnvelope(
-    CalendarSyncOutbound outbound, {
-    Future<void> Function()? onSent,
-  }) {
-    if (_isSnapshotOutbound(outbound)) {
-      final retained = _pendingEnvelopes
-          .where((envelope) => !_isSnapshotOutbound(envelope.outbound))
-          .toList(growable: false);
-      _pendingEnvelopes
-        ..clear()
-        ..addAll(retained);
-    }
-    _pendingEnvelopes.add((outbound: outbound, onSent: onSent));
-  }
-
-  bool _isSnapshotOutbound(CalendarSyncOutbound outbound) {
-    return CalendarSyncMessage.tryParseEnvelope(outbound.envelope)?.type ==
-        CalendarSyncType.snapshot;
-  }
-
-  Future<void> _sendEnvelope(
-    CalendarSyncOutbound outbound, {
-    Future<void> Function()? onSent,
-  }) async {
-    try {
-      await _sendCalendarMessage(outbound);
-    } on Exception {
-      _queueEnvelope(outbound, onSent: onSent);
-      rethrow;
-    }
-    await onSent?.call();
-  }
-
-  Future<void> _flushPendingEnvelopes() async {
-    if (_pendingEnvelopes.isEmpty && _pendingFlush == null) {
-      return;
-    }
-    if (_pendingFlush != null) {
-      await _pendingFlush;
-      if (_pendingEnvelopes.isEmpty) {
-        return;
-      }
-    }
-
-    _pendingFlush = _drainPendingEnvelopes();
-    await _pendingFlush;
-  }
-
-  Future<void> _drainPendingEnvelopes() async {
-    try {
-      while (_pendingEnvelopes.isNotEmpty) {
-        final envelope = _pendingEnvelopes.first;
-        await _sendCalendarMessage(envelope.outbound);
-        await envelope.onSent?.call();
-        _pendingEnvelopes.removeFirst();
-      }
-    } finally {
-      _pendingFlush = null;
-    }
   }
 }
 

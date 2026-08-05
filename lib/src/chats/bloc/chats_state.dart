@@ -82,7 +82,6 @@ final class ChatNavigationSession {
     this.chatCalendarOpen = false,
     this.pendingOpenMessage,
     this.pendingOpenMessageRequestId = 0,
-    this.pendingDefaultRouteJid,
   }) : _stack = stack,
        _forwardStack = forwardStack;
 
@@ -92,7 +91,6 @@ final class ChatNavigationSession {
   final bool chatCalendarOpen;
   final PendingOpenMessageSelection? pendingOpenMessage;
   final int pendingOpenMessageRequestId;
-  final String? pendingDefaultRouteJid;
 
   List<String> get stack => List<String>.unmodifiable(_stack);
 
@@ -111,7 +109,6 @@ final class ChatNavigationSession {
     bool? chatCalendarOpen,
     Object? pendingOpenMessage = _chatNavigationSessionUnset,
     int? pendingOpenMessageRequestId,
-    Object? pendingDefaultRouteJid = _chatNavigationSessionUnset,
   }) {
     return ChatNavigationSession(
       stack: stack ?? _stack,
@@ -123,10 +120,6 @@ final class ChatNavigationSession {
           : pendingOpenMessage as PendingOpenMessageSelection?,
       pendingOpenMessageRequestId:
           pendingOpenMessageRequestId ?? this.pendingOpenMessageRequestId,
-      pendingDefaultRouteJid:
-          pendingDefaultRouteJid == _chatNavigationSessionUnset
-          ? this.pendingDefaultRouteJid
-          : pendingDefaultRouteJid as String?,
     );
   }
 
@@ -135,21 +128,18 @@ final class ChatNavigationSession {
     required List<String> forwardStack,
     required ChatRouteIndex route,
     required bool chatCalendarOpen,
-    required String? pendingDefaultRouteJid,
   }) {
     return copyWith(
       stack: stack,
       forwardStack: forwardStack,
       route: route,
       chatCalendarOpen: chatCalendarOpen,
-      pendingDefaultRouteJid: pendingDefaultRouteJid,
     );
   }
 
   ChatNavigationSession open({
     required String jid,
     required ChatRouteIndex route,
-    required String? pendingDefaultRouteJid,
   }) {
     return copyWith(
       stack: <String>[jid],
@@ -157,7 +147,6 @@ final class ChatNavigationSession {
       route: route,
       chatCalendarOpen: route.isCalendar,
       pendingOpenMessage: null,
-      pendingDefaultRouteJid: pendingDefaultRouteJid,
     );
   }
 
@@ -192,14 +181,10 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: route,
       chatCalendarOpen: route.isCalendar,
-      pendingDefaultRouteJid: null,
     );
   }
 
-  ChatNavigationSession pop({
-    required ChatRouteIndex route,
-    required String? pendingDefaultRouteJid,
-  }) {
+  ChatNavigationSession pop({required ChatRouteIndex route}) {
     if (_stack.isEmpty) {
       return this;
     }
@@ -210,14 +195,12 @@ final class ChatNavigationSession {
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
-      pendingDefaultRouteJid: pendingDefaultRouteJid,
     );
   }
 
   ChatNavigationSession restore({
     required String jid,
     required ChatRouteIndex route,
-    required String? pendingDefaultRouteJid,
   }) {
     final nextForward = List<String>.of(_forwardStack)..removeLast();
     final nextStack =
@@ -227,7 +210,6 @@ final class ChatNavigationSession {
       forwardStack: nextForward,
       route: route,
       chatCalendarOpen: route.isCalendar,
-      pendingDefaultRouteJid: pendingDefaultRouteJid,
     );
   }
 
@@ -237,24 +219,15 @@ final class ChatNavigationSession {
       forwardStack: const <String>[],
       route: ChatRouteIndex.main,
       chatCalendarOpen: false,
-      pendingDefaultRouteJid: null,
     );
-  }
-
-  ChatNavigationSession clearPendingDefaultRoute() {
-    return copyWith(pendingDefaultRouteJid: null);
   }
 
   ChatNavigationSession closeChatCalendarPanel() {
-    return copyWith(chatCalendarOpen: false, pendingDefaultRouteJid: null);
+    return copyWith(chatCalendarOpen: false);
   }
 
   ChatNavigationSession setRoute(ChatRouteIndex route) {
-    return copyWith(
-      route: route,
-      chatCalendarOpen: route.isCalendar,
-      pendingDefaultRouteJid: null,
-    );
+    return copyWith(route: route, chatCalendarOpen: route.isCalendar);
   }
 
   ChatNavigationSession setChatCalendarOpen(bool open) {
@@ -265,7 +238,6 @@ final class ChatNavigationSession {
           : route.isCalendar
           ? ChatRouteIndex.main
           : route,
-      pendingDefaultRouteJid: null,
     );
   }
 
@@ -278,8 +250,7 @@ final class ChatNavigationSession {
             other.route == route &&
             other.chatCalendarOpen == chatCalendarOpen &&
             other.pendingOpenMessage == pendingOpenMessage &&
-            other.pendingOpenMessageRequestId == pendingOpenMessageRequestId &&
-            other.pendingDefaultRouteJid == pendingDefaultRouteJid;
+            other.pendingOpenMessageRequestId == pendingOpenMessageRequestId;
   }
 
   @override
@@ -290,7 +261,6 @@ final class ChatNavigationSession {
     chatCalendarOpen,
     pendingOpenMessage,
     pendingOpenMessageRequestId,
-    pendingDefaultRouteJid,
   );
 }
 

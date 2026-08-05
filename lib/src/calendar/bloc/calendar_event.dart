@@ -1,47 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
-
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
-import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
-import 'package:axichat/src/calendar/models/calendar_fragment.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/storage/models/chat_models.dart';
 
 part 'calendar_event.freezed.dart';
-
-enum CalendarShareFailure {
-  serviceUnavailable,
-  permissionDenied,
-  attachmentFailed,
-  sendFailed,
-}
-
-enum CalendarTaskUpdateOrigin { userInitiated, linkedPropagation }
-
-class CalendarShareResult {
-  const CalendarShareResult.success({this.partialFailure = false, this.record})
-    : failure = null;
-
-  const CalendarShareResult.failure(this.failure)
-    : partialFailure = false,
-      record = null;
-
-  final CalendarShareFailure? failure;
-  final bool partialFailure;
-  final CalendarAvailabilityShareRecord? record;
-
-  bool get isSuccess => failure == null;
-}
 
 @freezed
 abstract class CalendarEvent with _$CalendarEvent {
@@ -68,11 +39,8 @@ abstract class CalendarEvent with _$CalendarEvent {
     CalendarIcsMeta? icsMeta,
   }) = CalendarTaskAdded;
 
-  const factory CalendarEvent.taskUpdated({
-    required CalendarTask task,
-    @Default(CalendarTaskUpdateOrigin.userInitiated)
-    CalendarTaskUpdateOrigin origin,
-  }) = CalendarTaskUpdated;
+  const factory CalendarEvent.taskUpdated({required CalendarTask task}) =
+      CalendarTaskUpdated;
 
   const factory CalendarEvent.taskInteractionAcknowledged({
     required String taskId,
@@ -312,32 +280,6 @@ abstract class CalendarEvent with _$CalendarEvent {
     required String pathId,
     required List<String> orderedTaskIds,
   }) = CalendarCriticalPathReordered;
-
-  const factory CalendarEvent.taskShareRequested({
-    required CalendarTask task,
-    required List<Contact> recipients,
-    required String shareText,
-    required Completer<CalendarShareResult> completer,
-  }) = CalendarTaskShareRequested;
-
-  const factory CalendarEvent.criticalPathShareRequested({
-    required CalendarFragment fragment,
-    required Chat recipient,
-    required String shareText,
-    required Completer<CalendarShareResult> completer,
-  }) = CalendarCriticalPathShareRequested;
-
-  const factory CalendarEvent.availabilityShareRequested({
-    required CalendarAvailabilityShareSource source,
-    required CalendarModel model,
-    required String ownerJid,
-    required List<Chat> recipients,
-    required CalendarDateTime rangeStart,
-    required CalendarDateTime rangeEnd,
-    CalendarAvailabilityOverlay? overrideOverlay,
-    required bool lockOverlay,
-    required Completer<CalendarShareResult> completer,
-  }) = CalendarAvailabilityShareRequested;
 }
 
 enum CalendarView { week, day, month }

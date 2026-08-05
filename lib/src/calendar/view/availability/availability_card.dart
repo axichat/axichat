@@ -15,14 +15,12 @@ const double _availabilityAccentRadius = 14.0;
 const double _availabilityContentSpacing = 6.0;
 const double _availabilitySectionSpacing = 8.0;
 const int _availabilityRequestDescriptionMaxLines = 3;
-const double _availabilityActionSpacing = 8.0;
 
 const EdgeInsets _availabilityCardPadding = EdgeInsets.symmetric(
   horizontal: 12,
   vertical: 10,
 );
 const EdgeInsets _availabilityFooterPadding = EdgeInsets.only(top: 4);
-const EdgeInsets _availabilityActionPadding = EdgeInsets.only(top: 6);
 
 const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];
 
@@ -32,15 +30,11 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
     required this.message,
     this.footerDetails = _emptyInlineSpans,
     this.onOpen,
-    this.onAccept,
-    this.onDecline,
   });
 
   final CalendarAvailabilityMessage message;
   final List<InlineSpan> footerDetails;
   final VoidCallback? onOpen;
-  final VoidCallback? onAccept;
-  final VoidCallback? onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -70,11 +64,8 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
                   message.map(
                     share: (value) =>
                         _AvailabilityShareBody(share: value.share),
-                    request: (value) => _AvailabilityRequestBody(
-                      request: value.request,
-                      onAccept: onAccept,
-                      onDecline: onDecline,
-                    ),
+                    request: (value) =>
+                        _AvailabilityRequestBody(request: value.request),
                     response: (value) =>
                         _AvailabilityResponseBody(response: value.response),
                   ),
@@ -171,15 +162,9 @@ class _AvailabilityShareContent extends StatelessWidget {
 }
 
 class _AvailabilityRequestBody extends StatelessWidget {
-  const _AvailabilityRequestBody({
-    required this.request,
-    this.onAccept,
-    this.onDecline,
-  });
+  const _AvailabilityRequestBody({required this.request});
 
   final CalendarAvailabilityRequest request;
-  final VoidCallback? onAccept;
-  final VoidCallback? onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -190,7 +175,6 @@ class _AvailabilityRequestBody extends StatelessWidget {
     final requestTitle = title?.isNotEmpty == true
         ? title!
         : l10n.calendarAvailabilityRequestTitleFallback;
-    final bool hasActions = onAccept != null || onDecline != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: _availabilitySectionSpacing,
@@ -220,28 +204,6 @@ class _AvailabilityRequestBody extends StatelessWidget {
             ),
             maxLines: _availabilityRequestDescriptionMaxLines,
             overflow: TextOverflow.ellipsis,
-          ),
-        if (hasActions)
-          Padding(
-            padding: _availabilityActionPadding,
-            child: Wrap(
-              spacing: _availabilityActionSpacing,
-              runSpacing: _availabilityActionSpacing,
-              children: [
-                if (onAccept != null)
-                  AxiButton.primary(
-                    size: AxiButtonSize.sm,
-                    onPressed: onAccept,
-                    child: Text(l10n.calendarAvailabilityAcceptAction),
-                  ),
-                if (onDecline != null)
-                  AxiButton.outline(
-                    size: AxiButtonSize.sm,
-                    onPressed: onDecline,
-                    child: Text(l10n.calendarAvailabilityDeclineAction),
-                  ),
-              ],
-            ),
           ),
       ],
     );

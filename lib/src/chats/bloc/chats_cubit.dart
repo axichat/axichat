@@ -595,30 +595,18 @@ class ChatsCubit extends Cubit<ChatsState> {
     final nextOpenJid = seededStack.isEmpty ? null : seededStack.last;
     final shouldKeepChatCalendar =
         navigation.chatCalendarOpen && nextOpenJid != null;
-    final shouldResolvePendingDefaultRoute =
-        nextOpenJid != null &&
-        navigation.pendingDefaultRouteJid == nextOpenJid &&
-        _chatFor(nextOpenJid, items: items) != null;
     final nextChatRoute = nextOpenJid == null
         ? ChatRouteIndex.main
         : shouldKeepChatCalendar
         ? ChatRouteIndex.calendar
-        : shouldResolvePendingDefaultRoute
-        ? _defaultOpenRouteForChat(nextOpenJid, items: items)
         : navigation.route.isCalendar
         ? ChatRouteIndex.main
         : navigation.route;
-    final nextPendingDefaultRouteJid =
-        nextOpenJid != navigation.pendingDefaultRouteJid ||
-            shouldResolvePendingDefaultRoute
-        ? null
-        : navigation.pendingDefaultRouteJid;
     final nextNavigation = navigation.replace(
       stack: seededStack,
       forwardStack: retainedForward,
       route: nextChatRoute,
       chatCalendarOpen: nextChatRoute.isCalendar,
-      pendingDefaultRouteJid: nextPendingDefaultRouteJid,
     );
     final derived = _deriveChatViews(
       items: items,
@@ -657,19 +645,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     return null;
   }
 
-  ChatRouteIndex _defaultOpenRouteForChat(
-    String jid, {
-    ChatRouteIndex? route,
-    List<Chat>? items,
-  }) {
-    if (route != null) {
-      return route;
-    }
-    return _chatFor(jid, items: items)?.opensToCalendar == true
-        ? ChatRouteIndex.calendar
-        : ChatRouteIndex.main;
-  }
-
   void _stageOpenChatUnreadBoundarySeed(String jid) {
     final unreadCount = _chatFor(jid)?.unreadCount ?? 0;
     _chatsService.stageOpenChatUnreadBoundarySeed(
@@ -680,16 +655,10 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<void> openChat({required String jid, ChatRouteIndex? route}) async {
     _stageOpenChatUnreadBoundarySeed(jid);
-    final openRoute = _defaultOpenRouteForChat(jid, route: route);
+    final openRoute = route ?? ChatRouteIndex.main;
     emit(
       state.copyWith(
-        navigation: state.navigation.open(
-          jid: jid,
-          route: openRoute,
-          pendingDefaultRouteJid: route == null && _chatFor(jid) == null
-              ? jid
-              : null,
-        ),
+        navigation: state.navigation.open(jid: jid, route: openRoute),
       ),
     );
     await _chatsService.openChat(jid);
@@ -765,19 +734,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (navigation.stack.isEmpty) return;
     final nextStack = List<String>.of(navigation.stack)..removeLast();
     final nextOpen = nextStack.isEmpty ? null : nextStack.last;
-    final openRoute = nextOpen == null
-        ? ChatRouteIndex.main
-        : _defaultOpenRouteForChat(nextOpen);
-    emit(
-      state.copyWith(
-        navigation: navigation.pop(
-          route: openRoute,
-          pendingDefaultRouteJid: nextOpen != null && _chatFor(nextOpen) == null
-              ? nextOpen
-              : null,
-        ),
-      ),
-    );
+    const openRoute = ChatRouteIndex.main;
+    emit(state.copyWith(navigation: navigation.pop(route: openRoute)));
     if (nextOpen == null) {
       await _chatsService.closeChat();
     } else {
@@ -791,14 +749,10 @@ class ChatsCubit extends Cubit<ChatsState> {
     if (navigation.forwardStack.isEmpty) return;
     final restored = navigation.forwardStack.last;
     _stageOpenChatUnreadBoundarySeed(restored);
-    final openRoute = _defaultOpenRouteForChat(restored);
+    const openRoute = ChatRouteIndex.main;
     emit(
       state.copyWith(
-        navigation: navigation.restore(
-          jid: restored,
-          route: openRoute,
-          pendingDefaultRouteJid: _chatFor(restored) == null ? restored : null,
-        ),
+        navigation: navigation.restore(jid: restored, route: openRoute),
       ),
     );
     await _chatsService.openChat(restored);
@@ -964,7 +918,6 @@ class ChatsCubit extends Cubit<ChatsState> {
     required String title,
     String? nickname,
     AvatarUploadPayload? avatar,
-    ChatPrimaryView primaryView = ChatPrimaryView.chat,
   }) async {
     if (state.creationStatus.isLoading) return;
     emit(
@@ -979,7 +932,6 @@ class ChatsCubit extends Cubit<ChatsState> {
         name: title,
         nickname: nickname,
         avatar: avatar,
-        primaryView: primaryView,
       );
       emit(
         state.copyWith(
@@ -988,12 +940,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         ),
       );
       fireAndForget(
-        () => openChat(
-          jid: roomJid,
-          route: primaryView.isCalendar
-              ? ChatRouteIndex.calendar
-              : ChatRouteIndex.main,
-        ),
+        () => openChat(jid: roomJid),
         operationName: 'ChatsCubit.openCreatedRoom',
       );
     } on XmppMucCreateConflictException {

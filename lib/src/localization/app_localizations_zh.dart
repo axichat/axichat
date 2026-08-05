@@ -1168,15 +1168,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatGuestScriptKeepUpAnswer =>
-      '我们的日历支持自然语言排程、艾森豪威尔矩阵、拖拽和提醒，让你专注重要事项。';
+      '我们的日历支持明确排程、艾森豪威尔矩阵、拖拽和提醒，让你专注重要事项。';
 
   @override
   String get chatGuestScriptBubbleTip => '点按消息气泡可打开转发、回复和表情回应等选项。';
-
-  @override
-  String calendarParserUnavailable(Object errorType) {
-    return '解析不可用（$errorType）';
-  }
 
   @override
   String get calendarAddTaskTitle => '添加任务';
@@ -1752,9 +1747,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarSelectionRemove => '从选择中移除';
-
-  @override
-  String get calendarQuickTaskHint => '快捷任务（例如：“下午2点在101室开会”）';
 
   @override
   String get calendarAdvancedHide => '隐藏高级选项';
@@ -3418,23 +3410,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatsCreateRoomTypeChatTitle => '聊天房间';
-
-  @override
-  String get chatsCreateRoomTypeChatDescription =>
-      '优先打开聊天，对话仍然是主要入口，共享日历仍可在房间中使用。';
-
-  @override
-  String get chatsCreateRoomTypeCalendarTitle => '日历房间';
-
-  @override
-  String get chatsCreateRoomTypeCalendarDescription => '优先打开共享日历，房间聊天仍可从应用栏进入。';
-
-  @override
-  String get chatsCreateRoomTypeHint =>
-      '日历房间适合以共享日历为中心的协作，聊天房间则优先打开对话。两种房间都同时包含聊天和日历功能。';
-
-  @override
   String get chatsArchiveTitle => '存档';
 
   @override
@@ -3842,9 +3817,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareMissingService => '日历分享不可用。';
 
   @override
-  String get calendarCriticalPathShareDenied => '你的角色在此房间中已禁用日历卡片。';
-
-  @override
   String get calendarCriticalPathShareFailed => '分享关键路径失败。';
 
   @override
@@ -4024,12 +3996,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarExportFormatIcsTitle => '导出 .ics';
-
-  @override
-  String get calendarExportFormatJsonSubtitle => '用于备份或脚本';
-
-  @override
-  String get calendarExportFormatJsonTitle => '导出 JSON';
 
   @override
   String calendarRemovePathConfirm(Object name) {
@@ -5007,6 +4973,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarExportCalendar => '导出日历';
 
   @override
+  String get calendarBackupCalendar => '备份日历';
+
+  @override
   String get calendarImportCalendar => '导入日历';
 
   @override
@@ -5422,9 +5391,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get calendarExportChooseFormat => '选择导出格式';
-
-  @override
   String get calendarAvailabilityWindowsTitle => '可用时间窗口';
 
   @override
@@ -5467,28 +5433,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarTaskShareTitle => '分享任务';
 
   @override
-  String get calendarTaskShareSubtitle => '将任务以 .ics 发送到聊天。';
+  String get calendarTaskShareSubtitle => '将此任务发送到聊天。';
 
   @override
   String get calendarTaskShareTarget => '分享给';
-
-  @override
-  String get calendarTaskShareEditAccess => '编辑权限';
-
-  @override
-  String get calendarTaskShareReadOnlyLabel => '只读';
-
-  @override
-  String get calendarTaskShareEditableLabel => '可编辑';
-
-  @override
-  String get calendarTaskShareReadOnlyHint => '收件人可以查看此任务，但只有你可以编辑。';
-
-  @override
-  String get calendarTaskShareEditableHint => '收件人可以编辑此任务，更新会同步回你的日历。';
-
-  @override
-  String get calendarTaskShareReadOnlyDisabledHint => '编辑仅适用于聊天日历。';
 
   @override
   String get calendarTaskShareMissingChats => '没有可用的聊天。';
@@ -5498,9 +5446,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarTaskShareServiceUnavailable => '日历共享不可用。';
-
-  @override
-  String get calendarTaskShareDenied => '该房间中你的角色已禁用日历卡片。';
 
   @override
   String get calendarTaskShareSendFailed => '分享任务失败。';
@@ -5625,10 +5570,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAvailabilityShareRecipientsRequired => '请至少选择一个收件人。';
 
   @override
-  String get calendarAvailabilityShareMissingChats => '没有可用的合格聊天。';
+  String get calendarAvailabilityShareMissingChats => '没有可用的聊天。';
 
   @override
-  String get calendarAvailabilityShareLockedChatUnavailable => '此聊天无法接收可用性分享。';
+  String get calendarAvailabilityShareLockedChatUnavailable => '无法将可用性发送到笔记。';
 
   @override
   String get calendarAvailabilityShareSuccess => '可用性已分享。';
@@ -5704,57 +5649,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String commonLabelValue(String label, String value) {
     return '$label: $value';
   }
-
-  @override
-  String get calendarAvailabilityRequestTitle => '请求时间';
-
-  @override
-  String get calendarAvailabilityRequestSubtitle => '选择一个空闲时段并分享详情。';
-
-  @override
-  String get calendarAvailabilityRequestDetailsLabel => '详情';
-
-  @override
-  String get calendarAvailabilityRequestRangeLabel => '范围';
-
-  @override
-  String get calendarAvailabilityRequestTitleLabel => '标题';
-
-  @override
-  String get calendarAvailabilityRequestTitlePlaceholder => '这是做什么用的？';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionLabel => '描述';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionPlaceholder => '添加上下文（可选）。';
-
-  @override
-  String get calendarAvailabilityRequestSendLabel => '发送请求';
-
-  @override
-  String get calendarAvailabilityRequestInvalidRange => '请选择有效时间范围。';
-
-  @override
-  String get calendarAvailabilityRequestNotFree => '发送前请选择空闲时段。';
-
-  @override
-  String get calendarAvailabilityDecisionTitle => '接受请求';
-
-  @override
-  String get calendarAvailabilityDecisionSubtitle => '选择哪些日历应接收它。';
-
-  @override
-  String get calendarAvailabilityDecisionPersonalLabel => '添加到个人日历';
-
-  @override
-  String get calendarAvailabilityDecisionChatLabel => '添加到聊天日历';
-
-  @override
-  String get calendarAvailabilityDecisionMissingSelection => '请至少选择一个日历。';
-
-  @override
-  String get calendarAvailabilityDecisionSummaryLabel => '已请求';
 
   @override
   String get calendarAvailabilityRequestTitleFallback => '请求的时间';
@@ -5965,7 +5859,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarAlarmActionProcedure => '过程';
 
   @override
-  String get calendarAlarmActionProcedureHelper => '过程闹钟以只读方式导入。';
+  String get calendarAlarmActionProcedureHelper => '不导入过程闹钟操作。';
 
   @override
   String get calendarAlarmTriggerLabel => '触发';
@@ -6266,9 +6160,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarDayEventsLabel => '当天事件';
 
   @override
-  String get calendarShareAsIcsAction => '以 .ics 分享';
-
-  @override
   String get calendarCompletedLabel => '已完成';
 
   @override
@@ -6284,7 +6175,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTaskViewTitle => '任务详情';
 
   @override
-  String get chatTaskViewSubtitle => '只读任务。';
+  String get chatTaskViewSubtitle => '日历附件。';
 
   @override
   String get chatTaskViewPreviewLabel => '预览';
@@ -7158,12 +7049,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarAvailabilityCardShareSubtitle => '点按查看空闲/忙碌。';
-
-  @override
-  String get calendarAvailabilityAcceptAction => '接受';
-
-  @override
-  String get calendarAvailabilityDeclineAction => '拒绝';
 
   @override
   String get calendarAvailabilityViewerSourceLabel => '比较对象';
@@ -8749,15 +8634,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatGuestScriptKeepUpAnswer =>
-      '我們的行事曆支援自然語言排程、艾森豪矩陣、拖放與提醒，讓你專注重要事項。';
+      '我們的行事曆支援明確排程、艾森豪矩陣、拖放與提醒，讓你專注重要事項。';
 
   @override
   String get chatGuestScriptBubbleTip => '點按訊息氣泡可開啟轉發、回覆與表情回應等選項。';
-
-  @override
-  String calendarParserUnavailable(Object errorType) {
-    return '解析器不可用（$errorType）';
-  }
 
   @override
   String get calendarAddTaskTitle => '新增任務';
@@ -9333,9 +9213,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarSelectionRemove => '從選取中移除';
-
-  @override
-  String get calendarQuickTaskHint => '快速任務（例如：「下午2點在101室開會」）';
 
   @override
   String get calendarAdvancedHide => '隱藏進階選項';
@@ -11000,24 +10877,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get chatsCreateRoomTypeChatTitle => '聊天聊天室';
-
-  @override
-  String get chatsCreateRoomTypeChatDescription =>
-      '優先開啟聊天，對話仍然是主要入口，共享日曆仍可在聊天室中使用。';
-
-  @override
-  String get chatsCreateRoomTypeCalendarTitle => '日曆聊天室';
-
-  @override
-  String get chatsCreateRoomTypeCalendarDescription =>
-      '優先開啟共享日曆，聊天室聊天仍可從 App 列進入。';
-
-  @override
-  String get chatsCreateRoomTypeHint =>
-      '日曆聊天室適合以共享日曆為中心的協作，聊天聊天室則優先開啟對話。兩種聊天室都同時包含聊天和日曆功能。';
-
-  @override
   String get chatsArchiveTitle => '封存';
 
   @override
@@ -11425,9 +11284,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareMissingService => '日曆分享不可用。';
 
   @override
-  String get calendarCriticalPathShareDenied => '你的角色在此房間中已停用日曆卡片。';
-
-  @override
   String get calendarCriticalPathShareFailed => '分享關鍵路徑失敗。';
 
   @override
@@ -11607,12 +11463,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarExportFormatIcsTitle => '匯出 .ics';
-
-  @override
-  String get calendarExportFormatJsonSubtitle => '用於備份或腳本';
-
-  @override
-  String get calendarExportFormatJsonTitle => '匯出 JSON';
 
   @override
   String calendarRemovePathConfirm(Object name) {
@@ -12590,6 +12440,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarExportCalendar => '匯出日曆';
 
   @override
+  String get calendarBackupCalendar => '備份日曆';
+
+  @override
   String get calendarImportCalendar => '匯入日曆';
 
   @override
@@ -13005,9 +12858,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get calendarExportChooseFormat => '選擇匯出格式';
-
-  @override
   String get calendarAvailabilityWindowsTitle => '可用時段視窗';
 
   @override
@@ -13050,28 +12900,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarTaskShareTitle => '分享工作';
 
   @override
-  String get calendarTaskShareSubtitle => '將工作以 .ics 傳送到聊天。';
+  String get calendarTaskShareSubtitle => '將此工作傳送到聊天。';
 
   @override
   String get calendarTaskShareTarget => '分享給';
-
-  @override
-  String get calendarTaskShareEditAccess => '編輯權限';
-
-  @override
-  String get calendarTaskShareReadOnlyLabel => '唯讀';
-
-  @override
-  String get calendarTaskShareEditableLabel => '可編輯';
-
-  @override
-  String get calendarTaskShareReadOnlyHint => '收件人可查看此工作，但只有你可以編輯。';
-
-  @override
-  String get calendarTaskShareEditableHint => '收件人可以編輯此工作，更新會同步回你的日曆。';
-
-  @override
-  String get calendarTaskShareReadOnlyDisabledHint => '編輯僅適用於聊天日曆。';
 
   @override
   String get calendarTaskShareMissingChats => '沒有可用的聊天。';
@@ -13081,9 +12913,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarTaskShareServiceUnavailable => '日曆分享不可用。';
-
-  @override
-  String get calendarTaskShareDenied => '此聊天室中你的角色已停用日曆卡片。';
 
   @override
   String get calendarTaskShareSendFailed => '分享工作失敗。';
@@ -13208,10 +13037,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAvailabilityShareRecipientsRequired => '請至少選擇一個收件人。';
 
   @override
-  String get calendarAvailabilityShareMissingChats => '沒有可用的合格聊天。';
+  String get calendarAvailabilityShareMissingChats => '沒有可用的聊天。';
 
   @override
-  String get calendarAvailabilityShareLockedChatUnavailable => '此聊天無法接收可用性分享。';
+  String get calendarAvailabilityShareLockedChatUnavailable => '無法將可用性傳送到筆記。';
 
   @override
   String get calendarAvailabilityShareSuccess => '可用性已分享。';
@@ -13287,57 +13116,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String commonLabelValue(String label, String value) {
     return '$label: $value';
   }
-
-  @override
-  String get calendarAvailabilityRequestTitle => '請求時間';
-
-  @override
-  String get calendarAvailabilityRequestSubtitle => '選擇一個空閒時段並分享詳情。';
-
-  @override
-  String get calendarAvailabilityRequestDetailsLabel => '詳情';
-
-  @override
-  String get calendarAvailabilityRequestRangeLabel => '範圍';
-
-  @override
-  String get calendarAvailabilityRequestTitleLabel => '標題';
-
-  @override
-  String get calendarAvailabilityRequestTitlePlaceholder => '這是做什麼用的？';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionLabel => '描述';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionPlaceholder => '新增背景資訊（可選）。';
-
-  @override
-  String get calendarAvailabilityRequestSendLabel => '傳送請求';
-
-  @override
-  String get calendarAvailabilityRequestInvalidRange => '請選擇有效時間範圍。';
-
-  @override
-  String get calendarAvailabilityRequestNotFree => '傳送前請選擇空閒時段。';
-
-  @override
-  String get calendarAvailabilityDecisionTitle => '接受請求';
-
-  @override
-  String get calendarAvailabilityDecisionSubtitle => '選擇哪些日曆應接收它。';
-
-  @override
-  String get calendarAvailabilityDecisionPersonalLabel => '加入個人日曆';
-
-  @override
-  String get calendarAvailabilityDecisionChatLabel => '加入聊天日曆';
-
-  @override
-  String get calendarAvailabilityDecisionMissingSelection => '請至少選擇一個日曆。';
-
-  @override
-  String get calendarAvailabilityDecisionSummaryLabel => '已請求';
 
   @override
   String get calendarAvailabilityRequestTitleFallback => '請求的時間';
@@ -13548,7 +13326,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarAlarmActionProcedure => '程序';
 
   @override
-  String get calendarAlarmActionProcedureHelper => '程序鬧鐘會以唯讀方式匯入。';
+  String get calendarAlarmActionProcedureHelper => '不會匯入程序鬧鐘操作。';
 
   @override
   String get calendarAlarmTriggerLabel => '觸發';
@@ -13849,9 +13627,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarDayEventsLabel => '當天事件';
 
   @override
-  String get calendarShareAsIcsAction => '以 .ics 分享';
-
-  @override
   String get calendarCompletedLabel => '已完成';
 
   @override
@@ -13867,7 +13642,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatTaskViewTitle => '任務詳情';
 
   @override
-  String get chatTaskViewSubtitle => '唯讀任務。';
+  String get chatTaskViewSubtitle => '日曆附件。';
 
   @override
   String get chatTaskViewPreviewLabel => '預覽';
@@ -14740,12 +14515,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarAvailabilityCardShareSubtitle => '點一下查看空閒/忙碌。';
-
-  @override
-  String get calendarAvailabilityAcceptAction => '接受';
-
-  @override
-  String get calendarAvailabilityDeclineAction => '拒絕';
 
   @override
   String get calendarAvailabilityViewerSourceLabel => '比較對象';

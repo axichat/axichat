@@ -24,17 +24,13 @@ import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
-import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
-import 'package:axichat/src/calendar/sync/chat_calendar_sync_coordinator.dart';
 import 'package:axichat/src/calendar/interop/calendar_fragment_formatter.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
-import 'package:axichat/src/calendar/interop/chat_calendar_support.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
@@ -43,6 +39,7 @@ import 'package:axichat/src/calendar/view/shell/chat_calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
+import 'package:axichat/src/calendar/view/tasks/task_view_sheet.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
 import 'package:axichat/src/chat/models/chat_timeline.dart';
 import 'package:axichat/src/chat/models/chat_message.dart';
@@ -62,11 +59,9 @@ import 'package:axichat/src/chat/view/composer/cutout_composer.dart';
 import 'package:axichat/src/chat/view/timeline/message/text_parser.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/calendar/view/availability/availability_card.dart';
-import 'package:axichat/src/calendar/view/availability/availability_request_sheet.dart';
 import 'package:axichat/src/calendar/view/availability/availability_viewer.dart';
 import 'package:axichat/src/calendar/view/tasks/fragment_card.dart';
 import 'package:axichat/src/calendar/view/chat/chat_critical_path_card.dart';
-import 'package:axichat/src/calendar/view/chat/chat_task_card.dart';
 import 'package:axichat/src/chat/view/timeline/message/email_html_web_view.dart';
 import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -187,9 +182,6 @@ part 'timeline/message/message_body.dart';
 
 const List<BlocklistEntry> _emptyBlocklistEntries = <BlocklistEntry>[];
 const int _chatBaseActionCount = 3;
-const bool _calendarTaskIcsReadOnlyFallback =
-    CalendarTaskIcsMessage.defaultReadOnly;
-const Uuid _availabilityResponseIdGenerator = Uuid();
 const String _composerShareSeparator = '\n\n';
 const String _emptyText = '';
 const List<InlineSpan> _emptyInlineSpans = <InlineSpan>[];
@@ -842,7 +834,6 @@ class _ChatState extends State<Chat> {
   int? _lastSavedInlineDraftSignature;
   bool _savingInlineDraft = false;
   bool _discardingInlineDraft = false;
-  ChatCalendarSyncCoordinator? _fallbackChatCalendarCoordinator;
   final _oneTimeAllowedAttachmentStanzaIds = <String>{};
   final _loadedEmailImageMessageIds = <String>{};
   final _originalEmailContentKeys = <String>{};
@@ -934,8 +925,6 @@ class _ChatState extends State<Chat> {
   late final StreamSubscription<void> _shareComposerSeedConsumptionSubscription;
   RequestStatus _shareRequestStatus = RequestStatus.none;
   CalendarTask? _pendingCalendarTaskIcs;
-  bool _pendingCalendarTaskIcsReadOnly = _calendarTaskIcsReadOnlyFallback;
-  String? _pendingCalendarSeedText;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
   var _replyResolveRequestId = 0;
@@ -1109,7 +1098,6 @@ class _ChatState extends State<Chat> {
     } else {
       _clearInlineRetryTransportOverride();
     }
-    _maybeClearPendingCalendarTaskIcs(text);
     if (!hasText) return;
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null) return;
@@ -1256,23 +1244,6 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  void _maybeClearPendingCalendarTaskIcs(String text) {
-    final seedText = _pendingCalendarSeedText;
-    if (_pendingCalendarTaskIcs == null || seedText == null) {
-      return;
-    }
-    if (text.trim().contains(seedText)) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _pendingCalendarTaskIcs = null;
-      _pendingCalendarTaskIcsReadOnly = _calendarTaskIcsReadOnlyFallback;
-      _pendingCalendarSeedText = null;
-      _clearInlineRetryTransportOverride();
-    });
-  }
-
   void _updateBottomSectionHeight(Size size) {
     final height = size.height;
     if (!mounted || height == _bottomSectionHeight) {
@@ -1357,54 +1328,6 @@ class _ChatState extends State<Chat> {
         .where((jid) => jid.isNotEmpty)
         .toList(growable: false);
     return participants;
-  }
-
-  ChatCalendarSyncCoordinator? _resolveChatCalendarCoordinator({
-    required CalendarStorageManager storageManager,
-  }) {
-    final storage = storageManager.authStorage;
-    if (storage == null) {
-      return null;
-    }
-    final locate = context.read;
-    final coordinator = _readChatCalendarCoordinator(
-      context,
-      calendarAvailable: storageManager.isAuthStorageReady,
-    );
-    if (coordinator != null) {
-      return coordinator;
-    }
-    final fallback = _fallbackChatCalendarCoordinator;
-    if (fallback != null) {
-      return fallback;
-    }
-    return _fallbackChatCalendarCoordinator = ChatCalendarSyncCoordinator(
-      storage: ChatCalendarStorage(storage: storage),
-      sendMessage:
-          ({
-            required String jid,
-            required CalendarSyncOutbound outbound,
-            required ChatType chatType,
-          }) async {
-            await locate<ChatBloc>().sendCalendarSyncMessage(
-              jid: jid,
-              outbound: outbound,
-              chatType: chatType,
-            );
-          },
-      applyPrimaryView:
-          ({
-            required String chatJid,
-            required ChatPrimaryView primaryView,
-          }) async {
-            await locate<XmppService>().applyRoomPrimaryView(
-              roomJid: chatJid,
-              primaryView: primaryView,
-            );
-          },
-      sendSnapshotFile: (file) =>
-          locate<ChatBloc>().uploadCalendarSnapshot(file),
-    );
   }
 
   void _appendInlineComposerText(String text) {
@@ -1593,45 +1516,6 @@ class _ChatState extends State<Chat> {
     return l10n.commonRangeLabel(startText, endText);
   }
 
-  Future<void> _handleAvailabilityRequest(
-    CalendarAvailabilityShare share,
-    String? requesterJid, {
-    DateTime? preferredStart,
-    DateTime? preferredEnd,
-  }) async {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) {
-      return;
-    }
-    if (chat.defaultTransport.isEmail) {
-      _showSnackbar(
-        context.l10n.chatAvailabilityRequestEmailUnsupportedMessage,
-      );
-      return;
-    }
-    final trimmedJid = requesterJid?.trim();
-    if (trimmedJid == null || trimmedJid.isEmpty) {
-      _showSnackbar(context.l10n.chatAvailabilityRequestAccountMissingMessage);
-      return;
-    }
-    final request = await showCalendarAvailabilityRequestSheet(
-      context: context,
-      share: share,
-      requesterJid: trimmedJid,
-      preferredStart: preferredStart,
-      preferredEnd: preferredEnd,
-    );
-    if (!mounted || request == null) {
-      return;
-    }
-    context.read<ChatBloc>().add(
-      ChatAvailabilityMessageSent(
-        chat: chat,
-        message: CalendarAvailabilityMessage.request(request: request),
-      ),
-    );
-  }
-
   Future<void> _openAvailabilityShareViewer({
     required CalendarAvailabilityShare share,
     required bool chatCalendarAvailable,
@@ -1640,184 +1524,15 @@ class _ChatState extends State<Chat> {
     String? ownerLabel,
     String? chatLabel,
   }) async {
-    final String? trimmedJid = requesterJid?.trim();
-    final AvailabilityRequestHandler? onRequest =
-        trimmedJid == null || trimmedJid.isEmpty
-        ? null
-        : (start, end) => _handleAvailabilityRequest(
-            share,
-            trimmedJid,
-            preferredStart: start,
-            preferredEnd: end,
-          );
     await showCalendarAvailabilityShareViewer(
       context: context,
       share: share,
       enableChatCalendar: chatCalendarAvailable,
       locate: locate,
-      onRequest: onRequest,
+      onRequest: null,
       ownerLabel: ownerLabel,
       chatLabel: chatLabel,
     );
-  }
-
-  Future<void> _handleAvailabilityAccept(
-    CalendarAvailabilityRequest request, {
-    required bool canAddToPersonalCalendar,
-    required bool canAddToChatCalendar,
-  }) async {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) {
-      return;
-    }
-    if (chat.defaultTransport.isEmail) {
-      _showSnackbar(
-        context.l10n.chatAvailabilityRequestEmailUnsupportedMessage,
-      );
-      return;
-    }
-    if (!canAddToPersonalCalendar && !canAddToChatCalendar) {
-      _showSnackbar(
-        context.l10n.chatAvailabilityRequestCalendarUnavailableMessage,
-      );
-      return;
-    }
-    final decision = await showCalendarAvailabilityDecisionSheet(
-      context: context,
-      request: request,
-      canAddToPersonal: canAddToPersonalCalendar,
-      canAddToChat: canAddToChatCalendar,
-    );
-    if (!mounted || decision == null) {
-      return;
-    }
-    final availabilityTask = _resolveAvailabilityTaskValues(request);
-    if (availabilityTask == null) {
-      _showSnackbar(context.l10n.chatAvailabilityRequestInvalidRangeMessage);
-      return;
-    }
-    if (decision.addToPersonal) {
-      _addAvailabilityTaskToPersonalCalendar(
-        title: availabilityTask.title,
-        description: availabilityTask.description,
-        start: availabilityTask.start,
-        duration: availabilityTask.duration,
-      );
-    }
-    if (decision.addToChat) {
-      await _addAvailabilityTaskToChatCalendar(
-        title: availabilityTask.title,
-        description: availabilityTask.description,
-        start: availabilityTask.start,
-        duration: availabilityTask.duration,
-      );
-    }
-    if (!mounted) {
-      return;
-    }
-    final response = CalendarAvailabilityResponse(
-      id: _availabilityResponseIdGenerator.v4(),
-      shareId: request.shareId,
-      requestId: request.id,
-      status: CalendarAvailabilityResponseStatus.accepted,
-    );
-    context.read<ChatBloc>().add(
-      ChatAvailabilityMessageSent(
-        chat: chat,
-        message: CalendarAvailabilityMessage.response(response: response),
-      ),
-    );
-  }
-
-  void _handleAvailabilityDecline(CalendarAvailabilityRequest request) {
-    final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) {
-      return;
-    }
-    if (chat.defaultTransport.isEmail) {
-      _showSnackbar(
-        context.l10n.chatAvailabilityRequestEmailUnsupportedMessage,
-      );
-      return;
-    }
-    final response = CalendarAvailabilityResponse(
-      id: _availabilityResponseIdGenerator.v4(),
-      shareId: request.shareId,
-      requestId: request.id,
-      status: CalendarAvailabilityResponseStatus.declined,
-    );
-    context.read<ChatBloc>().add(
-      ChatAvailabilityMessageSent(
-        chat: chat,
-        message: CalendarAvailabilityMessage.response(response: response),
-      ),
-    );
-  }
-
-  void _addAvailabilityTaskToPersonalCalendar({
-    required String title,
-    required String? description,
-    required DateTime start,
-    required Duration duration,
-  }) {
-    final storageManager = context.read<CalendarStorageManager>();
-    if (!storageManager.isAuthStorageReady) {
-      _showSnackbar(
-        context.l10n.chatAvailabilityRequestCalendarUnavailableMessage,
-      );
-      return;
-    }
-    context.read<CalendarBloc>().add(
-      CalendarEvent.taskAdded(
-        title: title,
-        scheduledTime: start,
-        duration: duration,
-        description: description,
-      ),
-    );
-  }
-
-  Future<void> _addAvailabilityTaskToChatCalendar({
-    required String title,
-    required String? description,
-    required DateTime start,
-    required Duration duration,
-  }) async {
-    final l10n = context.l10n;
-    final locate = context.read;
-    final chat = locate<ChatBloc>().state.chat;
-    if (chat == null ||
-        !chat.supportsChatCalendarForAccount(
-          accountJid: locate<XmppService>().myJid,
-        )) {
-      _showSnackbar(l10n.chatAvailabilityRequestChatCalendarUnavailableMessage);
-      return;
-    }
-    final storageManager = locate<CalendarStorageManager>();
-    final coordinator = _readChatCalendarCoordinator(
-      context,
-      calendarAvailable: storageManager.isAuthStorageReady,
-    );
-    if (coordinator == null) {
-      _showSnackbar(l10n.chatAvailabilityRequestChatCalendarUnavailableMessage);
-      return;
-    }
-    final CalendarTask task = CalendarTask.create(
-      title: title,
-      description: description,
-      scheduledTime: start,
-      duration: duration,
-    );
-    try {
-      await coordinator.addTask(
-        chatJid: context.read<ChatBloc>().state.chat!.jid,
-        chatType: context.read<ChatBloc>().state.chat!.type,
-        task: task,
-      );
-    } on Exception {
-      if (!mounted) return;
-      _showSnackbar(l10n.chatAvailabilityRequestChatCalendarUnavailableMessage);
-    }
   }
 
   Future<String?> _copyTaskToPersonalCalendar(CalendarTask task) async {
@@ -1862,6 +1577,27 @@ class _ChatState extends State<Chat> {
       return null;
     }
     return result;
+  }
+
+  Future<void> _openCalendarTaskAttachment(CalendarTask task) async {
+    if (!mounted) {
+      return;
+    }
+    await showAdaptiveBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      dialogMaxWidth: context.sizing.dialogMaxWidth,
+      surfacePadding: EdgeInsets.zero,
+      builder: (sheetContext) => CalendarTaskViewSheet(
+        task: task,
+        onCopyPressed: () async {
+          final String? copiedTaskId = await _copyTaskToPersonalCalendar(task);
+          if (copiedTaskId != null && sheetContext.mounted) {
+            Navigator.of(sheetContext).pop();
+          }
+        },
+      ),
+    );
   }
 
   Future<bool> _copyCriticalPathToPersonalCalendar(
@@ -1927,30 +1663,6 @@ class _ChatState extends State<Chat> {
       return;
     }
     completer.complete(null);
-  }
-
-  ({String title, String? description, DateTime start, Duration duration})?
-  _resolveAvailabilityTaskValues(CalendarAvailabilityRequest request) {
-    final DateTime start = request.start.value;
-    final DateTime end = request.end.value;
-    if (!end.isAfter(start)) {
-      return null;
-    }
-    final Duration duration = end.difference(start);
-    final String? rawTitle = request.title?.trim();
-    final String? rawDescription = request.description?.trim();
-    final String title = rawTitle == null || rawTitle.isEmpty
-        ? context.l10n.chatAvailabilityRequestTaskTitleFallback
-        : rawTitle;
-    final String? description = rawDescription == null || rawDescription.isEmpty
-        ? null
-        : rawDescription;
-    return (
-      title: title,
-      description: description,
-      start: start,
-      duration: duration,
-    );
   }
 
   String get _scrollStorageKey {
@@ -3445,7 +3157,6 @@ class _ChatState extends State<Chat> {
     required bool personalCalendarAvailable,
     required bool chatCalendarAvailable,
     required CalendarTask? calendarTaskIcs,
-    required bool calendarTaskIcsReadOnly,
     required CalendarFragment? displayFragment,
     required CalendarAvailabilityMessage? availabilityMessage,
     required bool isSelfBubble,
@@ -3485,8 +3196,6 @@ class _ChatState extends State<Chat> {
         : _emptyInlineSpans;
     CalendarAvailabilityShare? availabilityShare;
     String? availabilityShareRequesterJid;
-    VoidCallback? availabilityOnAccept;
-    VoidCallback? availabilityOnDecline;
 
     bool availabilityActorMatchesClaimedJid(String claimedJid) {
       final currentActor = availabilityActorId;
@@ -3512,33 +3221,7 @@ class _ChatState extends State<Chat> {
           availabilityShare = value.share;
           availabilityShareRequesterJid = isOwner ? null : availabilityActorId;
         },
-        request: (value) {
-          final requestOwnerJid = value.request.ownerJid?.trim();
-          final ownerJid = requestOwnerJid == null || requestOwnerJid.isEmpty
-              ? availabilityShareOwnersById[value.request.shareId] ??
-                    availabilityCoordinator?.ownerJidForShare(
-                      value.request.shareId,
-                    )
-              : requestOwnerJid;
-          var isOwner = false;
-          if (ownerJid != null && ownerJid.trim().isNotEmpty) {
-            isOwner = availabilityActorMatchesClaimedJid(ownerJid);
-          } else if (chatEntity?.type == ChatType.chat &&
-              availabilityActorId != null) {
-            isOwner = !availabilityActorMatchesClaimedJid(
-              value.request.requesterJid,
-            );
-          }
-          if (isOwner) {
-            availabilityOnAccept = () => _handleAvailabilityAccept(
-              value.request,
-              canAddToPersonalCalendar: personalCalendarAvailable,
-              canAddToChatCalendar: chatCalendarAvailable,
-            );
-            availabilityOnDecline = () =>
-                _handleAvailabilityDecline(value.request);
-          }
-        },
+        request: (_) {},
         response: (_) {},
       );
     }
@@ -3567,8 +3250,6 @@ class _ChatState extends State<Chat> {
               message: availabilityMessage,
               footerDetails: availabilityFooterDetails,
               onOpen: resolvedOnOpen,
-              onAccept: availabilityOnAccept,
-              onDecline: availabilityOnDecline,
             );
           },
         ),
@@ -3577,24 +3258,11 @@ class _ChatState extends State<Chat> {
       );
     } else if (calendarTaskIcs != null) {
       addExtra(
-        !chatCalendarAvailable
-            ? CalendarFragmentCard(
-                fragment: CalendarFragment.task(task: calendarTaskIcs),
-                footerDetails: taskFooterDetails,
-              )
-            : ChatCalendarTaskCard(
-                task: calendarTaskIcs,
-                readOnly: calendarTaskIcsReadOnly && !isSelfBubble,
-                requireImportConfirmation: !isSelfBubble,
-                allowChatCopy: true,
-                canAddToPersonalCalendar: personalCalendarAvailable,
-                onCopyToPersonalCalendar: personalCalendarAvailable
-                    ? _copyTaskToPersonalCalendar
-                    : null,
-                demoQuickAdd: false,
-                footerDetails: taskFooterDetails,
-                isShareFragment: true,
-              ),
+        CalendarFragmentCard(
+          fragment: CalendarFragment.task(task: calendarTaskIcs),
+          footerDetails: taskFooterDetails,
+          onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
+        ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
       );
@@ -3660,7 +3328,6 @@ class _ChatState extends State<Chat> {
     final messageModel = timelineMessageItem.messageModel;
     final displayFragment = timelineMessageItem.calendarFragment;
     final calendarTaskIcs = timelineMessageItem.calendarTaskIcs;
-    final calendarTaskIcsReadOnly = timelineMessageItem.calendarTaskIcsReadOnly;
     final availabilityMessage = timelineMessageItem.availabilityMessage;
     final subjectText = timelineMessageItem.subjectLabel?.trim() ?? _emptyText;
     final showSubjectBanner =
@@ -3736,7 +3403,6 @@ class _ChatState extends State<Chat> {
       personalCalendarAvailable: personalCalendarAvailable,
       chatCalendarAvailable: chatCalendarAvailable,
       calendarTaskIcs: calendarTaskIcs,
-      calendarTaskIcsReadOnly: calendarTaskIcsReadOnly,
       displayFragment: displayFragment,
       availabilityMessage: availabilityMessage,
       isSelfBubble: isSelfBubble,
@@ -5492,10 +5158,7 @@ class _ChatState extends State<Chat> {
         )
         ? _emptyText
         : rawComposerText.trim();
-    final seedText = _pendingCalendarSeedText;
-    final String resolvedText = rawText.isNotEmpty
-        ? rawText
-        : (seedText ?? _emptyText);
+    final String resolvedText = rawText;
     final pendingAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
@@ -5561,7 +5224,6 @@ class _ChatState extends State<Chat> {
     if (!shouldSend || !mounted) {
       return;
     }
-    final calendarTaskShareText = _pendingCalendarTaskIcs?.toShareText(l10n);
     final chatJid = chat.jid;
     final sendRevision = _inlineComposerRevision;
     _markInlineAttachmentsSubmittedForSend(pendingAttachments);
@@ -5579,8 +5241,6 @@ class _ChatState extends State<Chat> {
         quotedDraft: _quotedDraft,
         roomState: chatState.roomState,
         calendarTaskIcs: _pendingCalendarTaskIcs,
-        calendarTaskIcsReadOnly: _pendingCalendarTaskIcsReadOnly,
-        calendarTaskShareText: calendarTaskShareText,
         oneShotTransportOverride: resolvedTransportOverride,
         completer: completer,
       ),
@@ -5782,10 +5442,7 @@ class _ChatState extends State<Chat> {
         attachments: attachments,
         calendarTaskIcsMessage: _pendingCalendarTaskIcs == null
             ? null
-            : CalendarTaskIcsMessage(
-                task: _pendingCalendarTaskIcs!,
-                readOnly: _pendingCalendarTaskIcsReadOnly,
-              ),
+            : CalendarTaskIcsMessage(task: _pendingCalendarTaskIcs!),
       );
       if (!mounted) {
         return false;
@@ -5909,8 +5566,6 @@ class _ChatState extends State<Chat> {
     _pendingAttachments = const [];
     _inlineRetryTransportOverride = null;
     _pendingCalendarTaskIcs = null;
-    _pendingCalendarTaskIcsReadOnly = _calendarTaskIcsReadOnlyFallback;
-    _pendingCalendarSeedText = null;
     _composerExpanded = composerExpandedAfterClear;
     _savingInlineDraft = false;
     _discardingInlineDraft = false;
@@ -5980,12 +5635,7 @@ class _ChatState extends State<Chat> {
       ...visibleRecipients,
       ...resolvedRecipients,
       ...attachments.map(_inlineAttachmentSignature),
-      _pendingCalendarTaskIcs == null
-          ? null
-          : Object.hash(
-              _pendingCalendarTaskIcs,
-              _pendingCalendarTaskIcsReadOnly,
-            ),
+      _pendingCalendarTaskIcs,
     ]);
   }
 
@@ -8837,12 +8487,6 @@ class _ChatState extends State<Chat> {
                 final calendarTaskIcsMessage =
                     state.composerHydrationCalendarTaskIcsMessage;
                 _pendingCalendarTaskIcs = calendarTaskIcsMessage?.task;
-                _pendingCalendarTaskIcsReadOnly =
-                    calendarTaskIcsMessage?.readOnly ??
-                    _calendarTaskIcsReadOnlyFallback;
-                _pendingCalendarSeedText = calendarTaskIcsMessage?.task
-                    .toShareText(context.l10n)
-                    .trim();
                 _syncEmailComposerWatermark(
                   chatState: state,
                   forceInsert: true,
@@ -9012,29 +8656,14 @@ class _ChatState extends State<Chat> {
                 }
 
                 final storageManager = context.watch<CalendarStorageManager>();
-                final chatCalendarCoordinator = _resolveChatCalendarCoordinator(
-                  storageManager: storageManager,
-                );
                 final storage = storageManager.authStorage;
                 final bool personalCalendarAvailable =
                     storageManager.isAuthStorageReady;
-                final bool supportsChatCalendar =
-                    chatEntity?.supportsChatCalendarForAccount(
-                      accountJid: selfXmppJid,
-                    ) ??
-                    false;
-                final bool chatCalendarReady =
-                    storageManager.isAuthStorageReady &&
-                    chatCalendarCoordinator != null;
-                final bool chatCalendarEnabled =
-                    supportsChatCalendar && chatCalendarReady;
-                final ChatCalendarSyncCoordinator?
-                resolvedChatCalendarCoordinator = chatCalendarCoordinator;
                 final bool chatCalendarAvailable =
-                    chatCalendarEnabled &&
-                    resolvedChatCalendarCoordinator != null &&
+                    storageManager.isAuthStorageReady &&
                     storage != null &&
-                    chatEntity != null;
+                    chatEntity != null &&
+                    chatEntity.type != ChatType.note;
                 final retryEntry = _lastReportEntryWhere(
                   fanOutReports.entries,
                   (entry) => entry.value.hasFailures,
@@ -9104,21 +8733,13 @@ class _ChatState extends State<Chat> {
                     chatEntity?.defaultTransport.isEmail ?? false;
                 final canManagePins =
                     !isEmailBacked &&
-                    (!isGroupChat ||
-                        (state.roomState != null &&
-                            !state.roomState!.myRole.isVisitor &&
-                            !state.roomState!.myRole.isNone &&
-                            ((state.roomState?.myRole.isParticipant ?? false) ||
-                                (state.roomState?.myRole.canManagePins ??
-                                    false) ||
-                                (state.roomState?.myAffiliation.isMember ??
-                                    false) ||
-                                (state.roomState?.myAffiliation.canManagePins ??
-                                    false))));
+                    (isGroupChat
+                        ? state.roomState?.canPinMessages ?? false
+                        : isWelcomeChat ||
+                              state.xmppCapabilities?.supportsAxichatPins ==
+                                  true);
                 final canTogglePins = !readOnly && canManagePins;
                 final int pinnedCount = state.pinnedMessages.length;
-                final bool calendarFirstRoom =
-                    chatEntity?.isCalendarFirstRoom ?? false;
                 final bool showingChatCalendar =
                     openChatCalendar || _chatRoute.isCalendar;
                 final mediaQuery = MediaQuery.sizeOf(context);
@@ -9177,7 +8798,6 @@ class _ChatState extends State<Chat> {
                   showCloseButton: showCloseButton,
                   canShowSettings: canShowSettings,
                   isSettingsRoute: isSettingsRoute,
-                  calendarFirstRoom: calendarFirstRoom,
                   showingChatCalendar: showingChatCalendar,
                   calendarSurfaceActive: widget.calendarSurfaceActive,
                   pinnedCount: pinnedCount,
@@ -9240,8 +8860,6 @@ class _ChatState extends State<Chat> {
                 return _ChatContentSurface(
                   chatEntity: chatEntity,
                   calendarAvailable: chatCalendarAvailable,
-                  resolvedChatCalendarCoordinator:
-                      resolvedChatCalendarCoordinator,
                   storage: storage,
                   storageManager: storageManager,
                   child: scaffold,
@@ -9465,6 +9083,11 @@ class _ChatState extends State<Chat> {
     required Message model,
   }) async {
     final l10n = context.l10n;
+    final CalendarTask? calendarTask = model.calendarTaskIcs;
+    if (calendarTask != null) {
+      await _copyTaskToPersonalCalendar(calendarTask);
+      return;
+    }
     final calendarAvailable = context
         .read<CalendarStorageManager>()
         .isAuthStorageReady;
@@ -9663,6 +9286,15 @@ class _ChatState extends State<Chat> {
 
   Future<void> _addSelectedToCalendar(List<Message> messages) async {
     final l10n = context.l10n;
+    if (messages.length == 1 && messages.single.calendarTaskIcs != null) {
+      final String? copiedTaskId = await _copyTaskToPersonalCalendar(
+        messages.single.calendarTaskIcs!,
+      );
+      if (copiedTaskId != null) {
+        _clearMultiSelection();
+      }
+      return;
+    }
     final calendarAvailable = context
         .read<CalendarStorageManager>()
         .isAuthStorageReady;

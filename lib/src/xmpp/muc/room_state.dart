@@ -53,6 +53,18 @@ class RoomState {
     return role ?? OccupantRole.none;
   }
 
+  bool get canPinMessages {
+    if (myRole.isVisitor || myRole.isNone) {
+      return false;
+    }
+    return myRole.isParticipant ||
+        myRole.canManagePins ||
+        myAffiliation.isMember ||
+        myAffiliation.canManagePins;
+  }
+
+  bool get canManagePins => myRole.canManagePins || myAffiliation.canManagePins;
+
   List<Occupant> get owners => _occupantGroups.owners;
   List<Occupant> get admins => _occupantGroups.admins;
   List<Occupant> get moderators => _occupantGroups.moderators;

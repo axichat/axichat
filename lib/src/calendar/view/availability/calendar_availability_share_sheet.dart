@@ -6,14 +6,12 @@ import 'dart:async';
 import 'package:animations/animations.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_preset_store.dart';
-import 'package:axichat/src/calendar/interop/chat_calendar_support.dart';
+import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
+import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
@@ -21,7 +19,10 @@ import 'package:axichat/src/calendar/view/availability/calendar_free_busy_editor
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -54,7 +55,6 @@ const Uuid _availabilityPresetIdGenerator = Uuid();
 
 Future<void> showCalendarAvailabilityShareSheet({
   required BuildContext context,
-  required CalendarAvailabilityShareSource source,
   required CalendarModel model,
   required String ownerJid,
   Chat? initialChat,
@@ -69,18 +69,13 @@ Future<void> showCalendarAvailabilityShareSheet({
   }
   final Chat? lockedChat = lockToChat ? initialChat : null;
   final bool canLockToChat =
-      lockedChat != null &&
-      lockedChat.supportsChatCalendarForAccount(accountJid: ownerJid);
+      lockedChat != null && lockedChat.type != ChatType.note;
   final List<Chat> available = lockToChat
       ? (canLockToChat ? <Chat>[lockedChat] : const <Chat>[])
       : chats
-            .where(
-              (chat) =>
-                  chat.supportsChatCalendarForAccount(accountJid: ownerJid) &&
-                  chat.type != ChatType.note,
-            )
+            .where((chat) => chat.type != ChatType.note)
             .toList(growable: false);
-  if (available.isEmpty) {
+  if (lockToChat && available.isEmpty) {
     FeedbackSystem.showInfo(
       context,
       lockToChat
@@ -89,31 +84,30 @@ Future<void> showCalendarAvailabilityShareSheet({
     );
     return;
   }
-  final record = await Navigator.of(modalContext)
-      .push<CalendarAvailabilityShareRecord>(
-        AxiPageRoute.vertical(
-          platform: defaultTargetPlatform,
-          duration: baseAnimationDuration,
-          builder: (routeContext) => MultiBlocProvider(
-            providers: [
-              BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-              BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-              BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-              BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
-            ],
-            child: CalendarAvailabilityShareScreen(
-              source: source,
-              model: model,
-              ownerJid: ownerJid,
-              availableChats: available,
-              initialChat: initialChat,
-              lockToChat: lockToChat,
-              locate: locate,
-            ),
-          ),
+  final shared = await Navigator.of(modalContext).push<bool>(
+    AxiPageRoute.vertical(
+      platform: defaultTargetPlatform,
+      duration: baseAnimationDuration,
+      builder: (routeContext) => MultiBlocProvider(
+        providers: [
+          BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
+          BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
+          BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
+          BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+          BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
+        ],
+        child: CalendarAvailabilityShareScreen(
+          model: model,
+          ownerJid: ownerJid,
+          availableChats: available,
+          initialChat: initialChat,
+          lockToChat: lockToChat,
+          locate: locate,
         ),
-      );
-  if (record == null || !context.mounted) {
+      ),
+    ),
+  );
+  if (shared != true || !context.mounted) {
     return;
   }
   FeedbackSystem.showSuccess(context, l10n.calendarAvailabilityShareSuccess);
@@ -130,7 +124,6 @@ enum _AvailabilityShareStep {
 class CalendarAvailabilityShareScreen extends StatefulWidget {
   const CalendarAvailabilityShareScreen({
     super.key,
-    required this.source,
     required this.model,
     required this.ownerJid,
     required this.availableChats,
@@ -139,7 +132,6 @@ class CalendarAvailabilityShareScreen extends StatefulWidget {
     this.initialChat,
   });
 
-  final CalendarAvailabilityShareSource source;
   final CalendarModel model;
   final String ownerJid;
   final List<Chat> availableChats;
@@ -162,9 +154,8 @@ class _CalendarAvailabilityShareScreenState
       const <CalendarFreeBusyInterval>[];
   List<CalendarAvailabilityPreset> _presets = <CalendarAvailabilityPreset>[];
   final Object _recipientTextInputTapRegionGroup = Object();
-  Chat? _selectedChat;
   Chat? _lockedChat;
-  bool _isSending = false;
+  final String _sendOwnerId = const Uuid().v4();
   bool _hasCustomDraft = false;
   _AvailabilityShareStep _step = _AvailabilityShareStep.editor;
   bool _stepReversing = false;
@@ -183,9 +174,6 @@ class _CalendarAvailabilityShareScreenState
     _presetStore = CalendarAvailabilityPresetStore();
     _presets = _loadPresets();
     _lockedChat = widget.lockToChat ? widget.initialChat : null;
-    _selectedChat =
-        _lockedChat ??
-        (widget.availableChats.isEmpty ? null : widget.availableChats.first);
   }
 
   @override
@@ -234,6 +222,9 @@ class _CalendarAvailabilityShareScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
+      _sendOwnerId,
+    );
     final String subtitleText = widget.lockToChat
         ? l10n.calendarAvailabilityShareChatSubtitle
         : l10n.calendarAvailabilityShareSubtitle;
@@ -261,7 +252,8 @@ class _CalendarAvailabilityShareScreenState
             rangeLabel: _rangeSummaryLabel(),
             recipients: _recipients,
             availableChats: widget.availableChats,
-            isBusy: _isSending,
+            allowAddressTargets: !widget.lockToChat,
+            isBusy: isSending,
             locate: widget.locate,
             onRecipientAdded: _handleRecipientAdded,
             onRecipientRemoved: _handleRecipientRemoved,
@@ -278,41 +270,48 @@ class _CalendarAvailabilityShareScreenState
             child: stepChild,
           )
         : stepChild;
-    return Scaffold(
-      backgroundColor: _availabilityShareBackgroundColor(context),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _AvailabilityShareHeader(
-              title: l10n.calendarAvailabilityShareTitle,
-              subtitle: subtitleText,
-              onClose: () => Navigator.of(context).maybePop(),
-            ),
-            Expanded(
-              child: BlocSelector<SettingsCubit, SettingsState, Duration>(
-                selector: (settings) => settings.reducedMotion
-                    ? Duration.zero
-                    : baseAnimationDuration,
-                builder: (context, animationDuration) => PageTransitionSwitcher(
-                  duration: animationDuration,
-                  reverse: _stepReversing,
-                  transitionBuilder:
-                      (child, primaryAnimation, secondaryAnimation) =>
-                          SharedAxisTransition(
-                            animation: primaryAnimation,
-                            secondaryAnimation: secondaryAnimation,
-                            transitionType: SharedAxisTransitionType.horizontal,
-                            child: child,
-                          ),
-                  child: KeyedSubtree(
-                    key: ValueKey<_AvailabilityShareStep>(_step),
-                    child: paddedStepChild,
-                  ),
+    return BlocListener<DraftCubit, DraftState>(
+      listener: _handleDraftState,
+      child: Scaffold(
+        backgroundColor: _availabilityShareBackgroundColor(context),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _AvailabilityShareHeader(
+                title: l10n.calendarAvailabilityShareTitle,
+                subtitle: subtitleText,
+                onClose: isSending
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+              ),
+              Expanded(
+                child: BlocSelector<SettingsCubit, SettingsState, Duration>(
+                  selector: (settings) => settings.reducedMotion
+                      ? Duration.zero
+                      : baseAnimationDuration,
+                  builder: (context, animationDuration) =>
+                      PageTransitionSwitcher(
+                        duration: animationDuration,
+                        reverse: _stepReversing,
+                        transitionBuilder:
+                            (child, primaryAnimation, secondaryAnimation) =>
+                                SharedAxisTransition(
+                                  animation: primaryAnimation,
+                                  secondaryAnimation: secondaryAnimation,
+                                  transitionType:
+                                      SharedAxisTransitionType.horizontal,
+                                  child: child,
+                                ),
+                        child: KeyedSubtree(
+                          key: ValueKey<_AvailabilityShareStep>(_step),
+                          child: paddedStepChild,
+                        ),
+                      ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -466,7 +465,7 @@ class _CalendarAvailabilityShareScreenState
 
   bool _handleRecipientAdded(Contact target) {
     final Chat? chat = target.chat;
-    if (chat == null) {
+    if (_lockedChat != null && chat?.jid != _lockedChat!.jid) {
       return false;
     }
     setState(() {
@@ -484,7 +483,6 @@ class _CalendarAvailabilityShareScreenState
           ComposerRecipient(target: target),
         ];
       }
-      _selectedChat ??= chat;
     });
     return true;
   }
@@ -497,24 +495,7 @@ class _CalendarAvailabilityShareScreenState
     });
   }
 
-  List<Chat> _includedRecipientChats() {
-    final List<Chat> chats = <Chat>[];
-    for (final recipient in _recipients) {
-      if (!recipient.included) {
-        continue;
-      }
-      final chat = recipient.target.chat;
-      if (chat != null) {
-        chats.add(chat);
-      }
-    }
-    return chats;
-  }
-
   Future<void> _handleSendPressed() async {
-    if (_isSending) {
-      return;
-    }
     final DateTime? start = _rangeStart;
     final DateTime? end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
@@ -532,9 +513,7 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
-    final List<Chat> recipients = widget.lockToChat
-        ? (_selectedChat == null ? const <Chat>[] : <Chat>[_selectedChat!])
-        : _includedRecipientChats();
+    final recipients = _recipients.includedRecipients;
     if (recipients.isEmpty) {
       FeedbackSystem.showError(
         context,
@@ -542,10 +521,31 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
+    final partition = recipients.sendPartition;
+    if (!partition.isSendable) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarAvailabilityShareFailed,
+      );
+      return;
+    }
+    if (partition.email.length > composeRecipientLimit) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+      );
+      return;
+    }
+    final settingsCubit = context.read<SettingsCubit>();
+    if (partition.email.isNotEmpty &&
+        !settingsCubit.state.endpointConfig.smtpEnabled) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarAvailabilityShareFailed,
+      );
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _isSending = true;
-    });
     final String? tzid = _resolveTimeZone(_localModel);
     final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
@@ -554,58 +554,105 @@ class _CalendarAvailabilityShareScreenState
       ownerJid,
       tzid,
     );
-    try {
-      final completer = Completer<CalendarShareResult>();
-      context.read<CalendarBloc>().add(
-        CalendarEvent.availabilityShareRequested(
-          source: widget.source,
+    final draftCubit = context.read<DraftCubit>();
+    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
+      return;
+    }
+    final releaseIcsAttachment = context
+        .read<CalendarBloc>()
+        .releaseIcsAttachment;
+    final attachment = await context
+        .read<CalendarBloc>()
+        .exportAvailabilityIcsAttachment(
           model: _localModel,
           ownerJid: ownerJid,
-          recipients: recipients,
           rangeStart: CalendarDateTime(value: start, tzid: tzid),
           rangeEnd: CalendarDateTime(value: end, tzid: tzid),
           overrideOverlay: customOverlay,
-          lockOverlay: _hasCustomDraft,
-          completer: completer,
-        ),
-      );
-      final result = await completer.future;
-      if (!mounted) {
-        return;
-      }
-      if (!result.isSuccess) {
+        );
+    if (attachment == null) {
+      draftCubit.cancelSendPreparation(_sendOwnerId);
+      if (mounted) {
         FeedbackSystem.showError(
           context,
           context.l10n.calendarAvailabilityShareFailed,
         );
+      }
+      return;
+    }
+    try {
+      if (!mounted) {
+        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
-      if (result.partialFailure) {
-        FeedbackSystem.showInfo(
+      if (partition.email.isNotEmpty &&
+          settingsCubit.state.emailSendConfirmationEnabled) {
+        final decision = await confirmEmailSend(
           context,
-          context.l10n.calendarAvailabilitySharePartialFailure,
+          recipients: partition.email
+              .map((recipient) => recipient.address)
+              .toList(growable: false),
+          body: '',
+          attachmentNames: <String>[attachment.fileName],
         );
+        if (!mounted || decision == null || !decision.confirmed) {
+          draftCubit.cancelSendPreparation(_sendOwnerId);
+          return;
+        }
+        if (decision.dontShowAgain) {
+          unawaited(
+            fireAndForget(
+              () => settingsCubit.toggleEmailSendConfirmation(false),
+              operationName:
+                  'CalendarAvailabilityShareSheet.'
+                  'disableEmailSendConfirmation',
+            ),
+          );
+        }
       }
       await _saveRecentPreset(recentOverlay);
       if (!mounted) {
+        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
-      Navigator.of(context).pop(result.record);
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareFailed,
+      final DraftSendOutcome outcome = await draftCubit.sendDraft(
+        id: null,
+        xmppTargets: partition.xmpp,
+        emailTargets: partition.email,
+        body: '',
+        shareTokenSignatureEnabled: false,
+        ownerId: _sendOwnerId,
+        attachments: <Attachment>[attachment],
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSending = false;
-        });
+      if (!mounted || !outcome.incomplete) {
+        return;
       }
+      setState(() {
+        _recipients = _recipients
+            .where(
+              (recipient) =>
+                  !recipient.included ||
+                  outcome.incompleteRecipients.contains(recipient.recipientKey),
+            )
+            .toList(growable: false);
+      });
+    } finally {
+      await releaseIcsAttachment(attachment);
     }
+  }
+
+  void _handleDraftState(BuildContext context, DraftState state) {
+    if (state is DraftSendComplete && state.ownerId == _sendOwnerId) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    if (state is! DraftFailure || state.ownerId != _sendOwnerId) {
+      return;
+    }
+    FeedbackSystem.showError(
+      context,
+      context.l10n.calendarAvailabilityShareFailed,
+    );
   }
 
   CalendarAvailabilityOverlay? _buildCustomOverlay(
@@ -941,7 +988,7 @@ class _AvailabilityShareHeader extends StatelessWidget {
 
   final String title;
   final String subtitle;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -989,6 +1036,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     required this.rangeLabel,
     required this.recipients,
     required this.availableChats,
+    required this.allowAddressTargets,
     required this.isBusy,
     required this.locate,
     required this.onRecipientAdded,
@@ -1001,6 +1049,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final String rangeLabel;
   final List<ComposerRecipient> recipients;
   final List<Chat> availableChats;
+  final bool allowAddressTargets;
   final bool isBusy;
   final T Function<T>() locate;
   final bool Function(Contact target) onRecipientAdded;
@@ -1069,7 +1118,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
                   selfIdentity: selfIdentity,
                   latestStatuses: const {},
                   collapsedByDefault: false,
-                  allowAddressTargets: false,
+                  allowAddressTargets: allowAddressTargets,
                   showSuggestionsWhenEmpty: true,
                   horizontalPadding: 0,
                   tapRegionGroup: tapRegionGroup,
@@ -1085,7 +1134,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
           padding: _availabilityRecipientsContentPadding(context),
           child: _AvailabilityActionRow(
             isBusy: isBusy,
-            label: context.l10n.commonSend,
+            label: context.l10n.commonShare,
             onBack: onBack,
             onPressed: onSend,
           ),

@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
@@ -42,6 +44,7 @@ const String _icsPropertyProdId = 'PRODID';
 const String _icsPropertyVersion = 'VERSION';
 const String _icsPropertyCalScale = 'CALSCALE';
 const String _icsPropertyMethod = 'METHOD';
+const String _icsPropertyName = 'NAME';
 const String _icsPropertyUid = 'UID';
 const String _icsPropertyDtStamp = 'DTSTAMP';
 const String _icsPropertyCreated = 'CREATED';
@@ -63,6 +66,7 @@ const String _icsPropertyGeo = 'GEO';
 const String _icsPropertyAttach = 'ATTACH';
 const String _icsPropertyOrganizer = 'ORGANIZER';
 const String _icsPropertyAttendee = 'ATTENDEE';
+const String _icsPropertyPriority = 'PRIORITY';
 const String _icsPropertyPercentComplete = 'PERCENT-COMPLETE';
 const String _icsPropertyCompleted = 'COMPLETED';
 const String _icsPropertyRelatedTo = 'RELATED-TO';
@@ -123,7 +127,7 @@ const String _icsMailtoPrefix = 'mailto:';
 const String _icsValueTrue = 'TRUE';
 const String _icsValueStart = 'START';
 const String _icsValueEnd = 'END';
-const String _icsValueSibling = 'SIBLING';
+const String _icsValueNext = 'NEXT';
 const String _icsValueZ = 'Z';
 const String _icsValueT = 'T';
 const String _icsValueColon = ':';
@@ -204,6 +208,9 @@ class CalendarIcsCodec {
   const CalendarIcsCodec();
 
   String encode(CalendarModel model) {
+    if (model.availabilityOverlays.isNotEmpty) {
+      tz_data.initializeTimeZones();
+    }
     final writer = _IcsWriter(StringBuffer());
     final CalendarCollection? collection = model.collection;
     writer.beginComponent(_icsComponentVcalendar);
@@ -234,7 +241,7 @@ class CalendarIcsCodec {
     }
     final String? calendarName = collection?.name;
     if (calendarName != null && calendarName.isNotEmpty) {
-      writer.writeProperty(_icsPropertyCalendarName, calendarName);
+      writer.writeProperty(_icsPropertyName, calendarName);
     }
     final String? calendarDescription = collection?.description;
     if (calendarDescription != null && calendarDescription.isNotEmpty) {
@@ -258,18 +265,6 @@ class CalendarIcsCodec {
         calendarColor,
         escapeText: false,
       );
-    }
-    final String? calendarId = collection?.id;
-    if (calendarId != null && calendarId.isNotEmpty) {
-      writer.writeProperty(_icsPropertyCalendarId, calendarId);
-    }
-    final String? calendarOwner = collection?.owner;
-    if (calendarOwner != null && calendarOwner.isNotEmpty) {
-      writer.writeProperty(_icsPropertyCalendarOwner, calendarOwner);
-    }
-    final CalendarSharingPolicy? sharingPolicy = collection?.sharingPolicy;
-    if (sharingPolicy != null && sharingPolicy.value.isNotEmpty) {
-      writer.writeProperty(_icsPropertyCalendarSharing, sharingPolicy.value);
     }
     if (collection != null) {
       final rawProperties = collection.rawProperties;
@@ -309,7 +304,12 @@ class CalendarIcsCodec {
     }
     for (final MapEntry<String, CalendarAvailabilityOverlay> entry
         in model.availabilityOverlays.entries) {
-      _writeFreeBusyComponent(writer, entry.value, entry.key);
+      _writeFreeBusyComponent(
+        writer,
+        entry.value,
+        entry.key,
+        model.lastModified,
+      );
     }
     if (collection != null) {
       for (final component in collection.rawComponents) {
@@ -515,9 +515,15 @@ class _CalendarModelParser {
       }
     }
 
-    final Map<String, CalendarCriticalPath> criticalPaths = _buildCriticalPaths(
-      pathEntries,
-    );
+    final Map<String, CalendarCriticalPath> criticalPaths =
+        <String, CalendarCriticalPath>{
+          ..._buildCriticalPaths(pathEntries),
+          ..._buildStandardCriticalPaths(
+            calendar: calendar,
+            tasks: tasks,
+            collection: collection,
+          ),
+        };
 
     final CalendarCollection? enrichedCollection = _appendCollectionComponents(
       collection,
@@ -870,22 +876,36 @@ String _unescapeText(String input) {
 }
 
 List<String> _foldLine(String line) {
-  if (line.length <= _icsFoldLimit) {
+  if (utf8.encode(line).length <= _icsFoldLimit) {
     return <String>[line];
   }
   final List<String> segments = <String>[];
-  var start = 0;
-  while (start < line.length) {
-    final int end = (start + _icsFoldLimit) > line.length
-        ? line.length
-        : start + _icsFoldLimit;
-    final String part = line.substring(start, end);
-    if (start == 0) {
-      segments.add(part);
-    } else {
-      segments.add('$_icsValueSpace$part');
+  var buffer = StringBuffer();
+  var segmentBytes = 0;
+  var firstSegment = true;
+  for (final rune in line.runes) {
+    final String character = String.fromCharCode(rune);
+    final int characterBytes = utf8.encode(character).length;
+    final int contentLimit = firstSegment
+        ? _icsFoldLimit
+        : _icsFoldLimit - utf8.encode(_icsValueSpace).length;
+    if (segmentBytes + characterBytes > contentLimit && buffer.isNotEmpty) {
+      segments.add(
+        firstSegment
+            ? buffer.toString()
+            : '$_icsValueSpace${buffer.toString()}',
+      );
+      firstSegment = false;
+      buffer = StringBuffer();
+      segmentBytes = 0;
     }
-    start = end;
+    buffer.write(character);
+    segmentBytes += characterBytes;
+  }
+  if (buffer.isNotEmpty) {
+    segments.add(
+      firstSegment ? buffer.toString() : '$_icsValueSpace${buffer.toString()}',
+    );
   }
   return segments;
 }
@@ -938,6 +958,7 @@ bool _shouldWriteCollectionRawProperty(String name) {
     case _icsPropertyProdId:
     case _icsPropertyVersion:
     case _icsPropertyCalScale:
+    case _icsPropertyName:
     case _icsPropertyCalendarName:
     case _icsPropertyCalendarDescription:
     case _icsPropertyCalendarTimeZone:
@@ -980,10 +1001,9 @@ CalendarCollection? _appendCollectionComponents(
 
 CalendarCollection _parseCollection(CalendarRawComponent calendar) {
   final List<CalendarRawProperty> properties = calendar.properties;
-  final String? name = _firstPropertyValue(
-    properties,
-    _icsPropertyCalendarName,
-  );
+  final String? name =
+      _firstPropertyValue(properties, _icsPropertyName) ??
+      _firstPropertyValue(properties, _icsPropertyCalendarName);
   final String? description = _firstPropertyValue(
     properties,
     _icsPropertyCalendarDescription,
@@ -1015,6 +1035,7 @@ CalendarCollection _parseCollection(CalendarRawComponent calendar) {
   final List<CalendarTimeZoneDefinition> timeZones = _parseTimeZones(calendar);
 
   final Set<String> handledProperties = <String>{
+    _icsPropertyName,
     _icsPropertyCalendarName,
     _icsPropertyCalendarDescription,
     _icsPropertyCalendarColor,
@@ -1083,6 +1104,18 @@ String _componentUid(CalendarRawComponent component) {
     _axiTaskIdProperty,
   );
   return fallback?.isNotEmpty == true ? fallback! : const Uuid().v4();
+}
+
+String? _calendarModelIdFromUid(String? uid) {
+  final String? trimmed = uid?.trim();
+  if (trimmed == null || trimmed.isEmpty) {
+    return null;
+  }
+  if (trimmed.endsWith(_icsUidSuffix) &&
+      trimmed.length > _icsUidSuffix.length) {
+    return trimmed.substring(0, trimmed.length - _icsUidSuffix.length);
+  }
+  return trimmed;
 }
 
 CalendarIcsComponentType? _componentTypeFromName(String name) {
@@ -1350,7 +1383,7 @@ _ParsedComponent _parseTaskComponent(
   final List<CalendarRawProperty> properties = component.properties;
   final String id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
-      meta.uid ??
+      _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
   final String title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
@@ -1469,7 +1502,7 @@ _ParsedJournal _parseJournalComponent(CalendarRawComponent component) {
   final List<CalendarRawProperty> properties = component.properties;
   final String id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
-      meta.uid ??
+      _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
   final String title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
@@ -1519,7 +1552,7 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
   final List<CalendarRawProperty> properties = component.properties;
   final String id =
       _firstPropertyValue(properties, _axiTaskIdProperty) ??
-      meta.uid ??
+      _calendarModelIdFromUid(meta.uid) ??
       const Uuid().v4();
   final String title =
       _firstPropertyValue(properties, _icsPropertySummary) ??
@@ -1774,9 +1807,9 @@ CalendarIcsMeta _parseMeta(CalendarRawComponent component) {
   final List<CalendarRawComponent> rawComponents = component.components
       .where((child) => child.name != _icsComponentValarm)
       .toList(growable: false);
-  final List<CalendarRawProperty> rawProperties = properties.toList(
-    growable: false,
-  );
+  final List<CalendarRawProperty> rawProperties = properties
+      .where((property) => !_isCriticalPathNextProperty(property))
+      .toList(growable: false);
   return CalendarIcsMeta(
     uid: uid,
     dtStamp: dtStamp,
@@ -2124,6 +2157,25 @@ bool _parseBoolean(String? value) =>
     value != null && value.toUpperCase() == _icsValueTrue;
 
 TaskPriority? _parsePriority(List<CalendarRawProperty> properties) {
+  final String? standardPriority = _firstPropertyValue(
+    properties,
+    _icsPropertyPriority,
+  );
+  final int? priorityValue = standardPriority == null
+      ? null
+      : int.tryParse(standardPriority);
+  if (priorityValue != null) {
+    if (priorityValue <= 2 && priorityValue > 0) {
+      return TaskPriority.critical;
+    }
+    if (priorityValue <= 4 && priorityValue > 0) {
+      return TaskPriority.urgent;
+    }
+    if (priorityValue <= 9 && priorityValue > 0) {
+      return TaskPriority.important;
+    }
+    return TaskPriority.none;
+  }
   final String? priorityName = _firstPropertyValue(
     properties,
     _axiPriorityProperty,
@@ -2700,10 +2752,153 @@ Map<String, CalendarCriticalPath> _buildCriticalPaths(
   return paths;
 }
 
+Map<String, CalendarCriticalPath> _buildStandardCriticalPaths({
+  required CalendarRawComponent calendar,
+  required Map<String, CalendarTask> tasks,
+  required CalendarCollection collection,
+}) {
+  final Map<String, String> taskIdByUid = <String, String>{
+    for (final task in tasks.values)
+      if (task.icsMeta?.uid case final String uid) uid: task.id,
+  };
+  final Map<String, Set<String>> nextTaskIdsByTaskId = <String, Set<String>>{};
+  for (final component in calendar.components) {
+    if (component.name != _icsComponentVtodo &&
+        component.name != _icsComponentVevent) {
+      continue;
+    }
+    if (_firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
+        null) {
+      continue;
+    }
+    final String? sourceUid = _firstPropertyValue(
+      component.properties,
+      _icsPropertyUid,
+    );
+    final String? sourceTaskId = sourceUid == null
+        ? null
+        : taskIdByUid[sourceUid];
+    if (sourceTaskId == null) {
+      continue;
+    }
+    for (final property in _propertiesByName(
+      component.properties,
+      _icsPropertyRelatedTo,
+    )) {
+      if (!_isCriticalPathNextProperty(property)) {
+        continue;
+      }
+      final String? nextTaskId = taskIdByUid[property.value];
+      if (nextTaskId != null && nextTaskId != sourceTaskId) {
+        nextTaskIdsByTaskId
+            .putIfAbsent(sourceTaskId, () => <String>{})
+            .add(nextTaskId);
+      }
+    }
+  }
+  if (nextTaskIdsByTaskId.isEmpty) {
+    return const <String, CalendarCriticalPath>{};
+  }
+
+  final Set<String> targets = nextTaskIdsByTaskId.values
+      .expand((taskIds) => taskIds)
+      .toSet();
+  final List<String> roots =
+      nextTaskIdsByTaskId.keys
+          .where((taskId) => !targets.contains(taskId))
+          .toList(growable: true)
+        ..sort();
+  final Set<(String, String)> remainingEdges = <(String, String)>{
+    for (final entry in nextTaskIdsByTaskId.entries)
+      for (final nextTaskId in entry.value) (entry.key, nextTaskId),
+  };
+  final Map<String, CalendarCriticalPath> paths =
+      <String, CalendarCriticalPath>{};
+  final Map<String, int> pathCountsByRoot = <String, int>{};
+  final DateTime now = DateTime.now();
+
+  void addPath(String root) {
+    final List<String> taskIds = <String>[root];
+    final Set<String> visited = <String>{root};
+    var current = root;
+    while (true) {
+      final List<String> candidates =
+          (nextTaskIdsByTaskId[current] ?? const {})
+              .where(
+                (nextTaskId) =>
+                    !visited.contains(nextTaskId) &&
+                    remainingEdges.contains((current, nextTaskId)),
+              )
+              .toList(growable: false)
+            ..sort();
+      if (candidates.isEmpty) {
+        break;
+      }
+      final String nextTaskId = candidates.first;
+      remainingEdges.remove((current, nextTaskId));
+      taskIds.add(nextTaskId);
+      visited.add(nextTaskId);
+      current = nextTaskId;
+    }
+    if (taskIds.length < 2) {
+      return;
+    }
+    final String idBase = 'related-to:$root';
+    var pathCount = (pathCountsByRoot[root] ?? 0) + 1;
+    var id = pathCount == 1 ? idBase : '$idBase:$pathCount';
+    while (paths.containsKey(id)) {
+      pathCount += 1;
+      id = '$idBase:$pathCount';
+    }
+    pathCountsByRoot[root] = pathCount;
+    paths[id] = CalendarCriticalPath(
+      id: id,
+      name: paths.isEmpty
+          ? collection.name
+          : '${collection.name} ${paths.length + 1}',
+      taskIds: taskIds,
+      isArchived: false,
+      createdAt: now,
+      modifiedAt: now,
+    );
+  }
+
+  for (final root in roots) {
+    while (remainingEdges.any((edge) => edge.$1 == root)) {
+      addPath(root);
+    }
+  }
+  while (remainingEdges.isNotEmpty) {
+    final List<String> candidates =
+        remainingEdges.map((edge) => edge.$1).toSet().toList(growable: false)
+          ..sort();
+    addPath(candidates.first);
+  }
+  return paths;
+}
+
+bool _isCriticalPathNextProperty(CalendarRawProperty property) {
+  if (property.name != _icsPropertyRelatedTo) {
+    return false;
+  }
+  return property.parameters
+          .firstValue(_icsParamRelType)
+          ?.trim()
+          .toUpperCase() ==
+      _icsValueNext;
+}
+
 _FreeBusyParseResult _parseFreeBusyComponent(CalendarRawComponent component) {
   final List<CalendarRawProperty> properties = component.properties;
   final String? uid = _firstPropertyValue(properties, _icsPropertyUid);
   final String resolvedUid = uid ?? const Uuid().v4();
+  final String? organizer = _firstPropertyValue(
+    properties,
+    _icsPropertyOrganizer,
+  );
+  final String normalizedOrganizer = organizer == null
+      ? ''
+      : _normalizeAddress(organizer);
   final CalendarRawProperty? dtStartProp = _firstProperty(
     properties,
     _icsPropertyDtStart,
@@ -2727,7 +2922,7 @@ _FreeBusyParseResult _parseFreeBusyComponent(CalendarRawComponent component) {
     return const _FreeBusyParseResult(overlay: null, uid: null);
   }
   final CalendarAvailabilityOverlay overlay = CalendarAvailabilityOverlay(
-    owner: resolvedUid,
+    owner: normalizedOrganizer.isEmpty ? resolvedUid : normalizedOrganizer,
     rangeStart: resolvedStart,
     rangeEnd: resolvedEnd,
     intervals: intervals,
@@ -2919,7 +3114,7 @@ Map<String, List<CalendarCriticalPathLink>> _buildCriticalPathLinks(
 Map<String, String> _buildTaskUidLookup(CalendarModel model) {
   final Map<String, String> lookup = <String, String>{};
   for (final CalendarTask task in model.tasks.values) {
-    final String uid = task.icsMeta?.uid ?? '${task.id}$_icsUidSuffix';
+    final String uid = task.icsMeta?.uid ?? task.id;
     lookup[task.id] = uid;
   }
   return lookup;
@@ -2953,10 +3148,9 @@ void _writeTaskComponent(
   final String componentName = isEventComponent
       ? _icsComponentVevent
       : _icsComponentVtodo;
-  final String uid = meta?.uid ?? '${task.id}$_icsUidSuffix';
+  final String uid = meta?.uid ?? task.id;
   writer.beginComponent(componentName);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
-  writer.writeProperty(_axiTaskIdProperty, task.id, escapeText: false);
   _writeMeta(
     writer,
     task.modifiedAt,
@@ -3024,32 +3218,23 @@ void _writeTaskComponent(
       }
     } else {
       final bool hasDeadline = task.deadline != null;
-      if (task.endDate != null) {
-        final CalendarRawProperty? rawScheduleEnd = _rawProperty(
-          meta,
-          _axiScheduleEndProperty,
+      final Duration? scheduleDuration = task.endDate == null
+          ? task.duration
+          : task.endDate!.difference(task.scheduledTime!);
+      if (!hasDeadline && scheduleDuration != null) {
+        writer.writeProperty(
+          _icsPropertyDuration,
+          _formatDuration(scheduleDuration),
+          escapeText: false,
         );
-        _writeDateTimeProperty(
-          writer,
-          _axiScheduleEndProperty,
-          task.endDate!,
-          rawProperty: rawScheduleEnd,
-          isAllDay: false,
-        );
-      } else if (task.duration != null) {
-        final String durationValue = _formatDuration(task.duration!);
-        final String propertyName = hasDeadline
-            ? _axiScheduleDurationProperty
-            : _icsPropertyDuration;
-        writer.writeProperty(propertyName, durationValue, escapeText: false);
       }
     }
   }
 
   if (task.priority != null) {
     writer.writeProperty(
-      _axiPriorityProperty,
-      task.priority!.name,
+      _icsPropertyPriority,
+      _formatPriority(task.priority!),
       escapeText: false,
     );
   }
@@ -3077,11 +3262,6 @@ void _writeTaskComponent(
         escapeText: false,
       );
     }
-  }
-
-  final String checklistPayload = _encodeChecklist(task.checklist);
-  if (checklistPayload.isNotEmpty) {
-    writer.writeProperty(_axiChecklistProperty, checklistPayload);
   }
 
   final RecurrenceRule recurrence = task.effectiveRecurrence;
@@ -3122,15 +3302,11 @@ void _writeTaskComponent(
   final List<CalendarCriticalPathLink> links =
       criticalPathLinks[task.id] ?? const <CalendarCriticalPathLink>[];
   for (final CalendarCriticalPathLink link in links) {
-    writer.writeProperty(_axiPathIdProperty, link.pathId, escapeText: false);
-    if (link.order != null) {
-      writer.writeProperty(
-        _axiPathOrderProperty,
-        link.order!.toString(),
-        escapeText: false,
-      );
-    }
-    final String? related = _relatedTaskId(link, criticalPathLinks, taskUids);
+    final String? related = _nextRelatedTaskUid(
+      link,
+      criticalPathLinks,
+      taskUids,
+    );
     if (related != null) {
       writer.writeProperty(
         _icsPropertyRelatedTo,
@@ -3138,7 +3314,7 @@ void _writeTaskComponent(
         parameters: const <CalendarPropertyParameter>[
           CalendarPropertyParameter(
             name: _icsParamRelType,
-            values: <String>[_icsValueSibling],
+            values: <String>[_icsValueNext],
           ),
         ],
         escapeText: false,
@@ -3157,23 +3333,23 @@ void _writeTaskComponent(
   _writeOverrides(writer, task, uid, componentType: componentType);
 }
 
-String? _relatedTaskId(
+String? _nextRelatedTaskUid(
   CalendarCriticalPathLink link,
   Map<String, List<CalendarCriticalPathLink>> links,
   Map<String, String> taskUids,
 ) {
-  if (link.order == null || link.order == 0) {
+  if (link.order == null) {
     return null;
   }
-  final int targetOrder = link.order! - 1;
+  final int targetOrder = link.order! + 1;
   for (final MapEntry<String, List<CalendarCriticalPathLink>> entry
       in links.entries) {
     final CalendarCriticalPathLink? match = entry.value.firstWhereOrNull(
       (item) => item.pathId == link.pathId && item.order == targetOrder,
     );
     if (match != null) {
-      final String prevTaskId = entry.key;
-      return taskUids[prevTaskId] ?? prevTaskId;
+      final String nextTaskId = entry.key;
+      return taskUids[nextTaskId] ?? nextTaskId;
     }
   }
   return null;
@@ -3260,31 +3436,27 @@ void _writeOverrides(
         skip.add(_icsPropertyDuration);
       }
     } else {
-      if (override.endDate != null) {
-        _writeDateTimeProperty(
-          writer,
-          _axiScheduleEndProperty,
-          override.endDate!,
-          rawProperty: null,
-          isAllDay: false,
-        );
-        skip.add(_axiScheduleEndProperty);
-      } else if (override.duration != null) {
+      final Duration? scheduleDuration =
+          override.duration ??
+          (override.endDate == null || override.scheduledTime == null
+              ? null
+              : override.endDate!.difference(override.scheduledTime!));
+      if (scheduleDuration != null) {
         writer.writeProperty(
-          _axiScheduleDurationProperty,
-          _formatDuration(override.duration!),
+          _icsPropertyDuration,
+          _formatDuration(scheduleDuration),
           escapeText: false,
         );
-        skip.add(_axiScheduleDurationProperty);
+        skip.add(_icsPropertyDuration);
       }
     }
     if (override.priority != null) {
       writer.writeProperty(
-        _axiPriorityProperty,
-        override.priority!.name,
+        _icsPropertyPriority,
+        _formatPriority(override.priority!),
         escapeText: false,
       );
-      skip.add(_axiPriorityProperty);
+      skip.add(_icsPropertyPriority);
     }
     if (!isEventComponent && override.isCompleted == true) {
       writer.writeProperty(
@@ -3294,13 +3466,6 @@ void _writeOverrides(
       );
       skip.add(_icsPropertyStatus);
     }
-    if (override.checklist != null && override.checklist!.isNotEmpty) {
-      writer.writeProperty(
-        _axiChecklistProperty,
-        _encodeChecklist(override.checklist!),
-      );
-      skip.add(_axiChecklistProperty);
-    }
     _writeRawProperties(writer, override.rawProperties, skip);
     _writeRawComponents(writer, override.rawComponents);
     writer.endComponent(componentName);
@@ -3309,10 +3474,9 @@ void _writeOverrides(
 
 void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   final CalendarIcsMeta? meta = event.icsMeta;
-  final String uid = meta?.uid ?? '${event.id}$_icsUidSuffix';
+  final String uid = meta?.uid ?? event.id;
   writer.beginComponent(_icsComponentVevent);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
-  writer.writeProperty(_axiTaskIdProperty, event.id, escapeText: false);
   _writeMeta(
     writer,
     event.modifiedAt,
@@ -3367,11 +3531,10 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
 
 void _writeJournalComponent(_IcsWriter writer, CalendarJournal journal) {
   final CalendarIcsMeta? meta = journal.icsMeta;
-  final String uid = meta?.uid ?? '${journal.id}$_icsUidSuffix';
+  final String uid = meta?.uid ?? journal.id;
   writer
     ..beginComponent(_icsComponentVjournal)
-    ..writeProperty(_icsPropertyUid, uid, escapeText: false)
-    ..writeProperty(_axiTaskIdProperty, journal.id, escapeText: false);
+    ..writeProperty(_icsPropertyUid, uid, escapeText: false);
   _writeMeta(
     writer,
     journal.modifiedAt,
@@ -3457,90 +3620,84 @@ void _writeFreeBusyComponent(
   _IcsWriter writer,
   CalendarAvailabilityOverlay overlay,
   String uid,
+  DateTime modifiedAt,
 ) {
   writer.beginComponent(_icsComponentVfreebusy);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
-  _writeCalendarDateTime(writer, _icsPropertyDtStart, overlay.rangeStart);
-  _writeCalendarDateTime(writer, _icsPropertyDtEnd, overlay.rangeEnd);
-  final Map<CalendarFreeBusyType, Map<String?, List<CalendarFreeBusyInterval>>>
-  grouped =
-      <CalendarFreeBusyType, Map<String?, List<CalendarFreeBusyInterval>>>{};
+  writer.writeProperty(
+    _icsPropertyDtStamp,
+    _formatDateTime(modifiedAt, isUtc: true),
+    escapeText: false,
+  );
+  final String owner = overlay.owner.trim();
+  if (owner.isNotEmpty) {
+    writer.writeProperty(
+      _icsPropertyOrganizer,
+      '$_icsMailtoPrefix$owner',
+      escapeText: false,
+    );
+  }
+  writer.writeProperty(
+    _icsPropertyDtStart,
+    _formatFreeBusyDateTime(overlay.rangeStart),
+    escapeText: false,
+  );
+  writer.writeProperty(
+    _icsPropertyDtEnd,
+    _formatFreeBusyDateTime(overlay.rangeEnd),
+    escapeText: false,
+  );
+  final Map<CalendarFreeBusyType, List<CalendarFreeBusyInterval>> grouped =
+      <CalendarFreeBusyType, List<CalendarFreeBusyInterval>>{};
   for (final CalendarFreeBusyInterval interval in overlay.intervals) {
-    final String? tzid = _freeBusyGroupTzid(interval);
     grouped
-        .putIfAbsent(
-          interval.type,
-          () => <String?, List<CalendarFreeBusyInterval>>{},
-        )
-        .putIfAbsent(tzid, () => <CalendarFreeBusyInterval>[])
+        .putIfAbsent(interval.type, () => <CalendarFreeBusyInterval>[])
         .add(interval);
   }
-  for (final MapEntry<
-        CalendarFreeBusyType,
-        Map<String?, List<CalendarFreeBusyInterval>>
-      >
+  for (final MapEntry<CalendarFreeBusyType, List<CalendarFreeBusyInterval>>
       entry
       in grouped.entries) {
-    final CalendarFreeBusyType type = entry.key;
-    final Map<String?, List<CalendarFreeBusyInterval>> intervalsByTzid =
-        entry.value;
-    for (final MapEntry<String?, List<CalendarFreeBusyInterval>> tzidEntry
-        in intervalsByTzid.entries) {
-      final String? tzid = tzidEntry.key;
-      final List<CalendarFreeBusyInterval> intervals = tzidEntry.value;
-      final List<String> ranges = intervals
+    writer.writeProperty(
+      _icsPropertyFreeBusy,
+      entry.value
           .map(
             (interval) =>
-                '${_formatCalendarDateTime(_normalizeFreeBusyDateTime(interval.start, tzid))}/${_formatCalendarDateTime(_normalizeFreeBusyDateTime(interval.end, tzid))}',
+                '${_formatFreeBusyDateTime(interval.start)}/${_formatFreeBusyDateTime(interval.end)}',
           )
-          .toList(growable: false);
-      final List<CalendarPropertyParameter> parameters =
-          <CalendarPropertyParameter>[
-            CalendarPropertyParameter(
-              name: _icsParamFbType,
-              values: <String>[type.icsValue],
-            ),
-            if (tzid != null && tzid.isNotEmpty)
-              CalendarPropertyParameter(
-                name: _icsParamTzid,
-                values: <String>[tzid],
-              ),
-          ];
-      writer.writeProperty(
-        _icsPropertyFreeBusy,
-        ranges.join(_icsValueComma),
-        parameters: parameters,
-        escapeText: false,
-      );
-    }
+          .join(_icsValueComma),
+      parameters: <CalendarPropertyParameter>[
+        CalendarPropertyParameter(
+          name: _icsParamFbType,
+          values: <String>[entry.key.icsValue],
+        ),
+      ],
+      escapeText: false,
+    );
   }
   writer.endComponent(_icsComponentVfreebusy);
 }
 
-String? _freeBusyGroupTzid(CalendarFreeBusyInterval interval) {
-  final CalendarDateTime start = interval.start;
-  final CalendarDateTime end = interval.end;
-  final String? tzid = start.tzid ?? end.tzid;
-  if (tzid == null || tzid.isEmpty) {
-    return null;
+String _formatFreeBusyDateTime(CalendarDateTime value) {
+  final String? tzid = value.tzid?.trim();
+  if (tzid == null || tzid.isEmpty || value.isFloating) {
+    return _formatDateTime(value.value, isUtc: true);
   }
-  if (start.tzid != tzid || end.tzid != tzid) {
-    return null;
+  try {
+    final tz.TZDateTime dateTime = tz.TZDateTime(
+      tz.getLocation(tzid),
+      value.value.year,
+      value.value.month,
+      value.value.day,
+      value.value.hour,
+      value.value.minute,
+      value.value.second,
+      value.value.millisecond,
+      value.value.microsecond,
+    );
+    return _formatDateTime(dateTime, isUtc: true);
+  } on tz.LocationNotFoundException {
+    return _formatDateTime(value.value, isUtc: true);
   }
-  if (start.isFloating || end.isFloating || start.isAllDay || end.isAllDay) {
-    return null;
-  }
-  return tzid;
-}
-
-CalendarDateTime _normalizeFreeBusyDateTime(
-  CalendarDateTime value,
-  String? tzid,
-) {
-  if (tzid == null || tzid.isEmpty) {
-    return value.copyWith(tzid: null);
-  }
-  return value;
 }
 
 void _writeMeta(
@@ -3997,23 +4154,6 @@ List<CalendarPropertyParameter> _mergeDateTimeParameters(
   return merged;
 }
 
-String _encodeChecklist(List<TaskChecklistItem> items) {
-  if (items.isEmpty) {
-    return '';
-  }
-  final List<Map<String, dynamic>> payload = <Map<String, dynamic>>[];
-  for (var i = 0; i < items.length; i++) {
-    final TaskChecklistItem item = items[i];
-    payload.add({
-      _icsChecklistIdKey: item.id,
-      _icsChecklistLabelKey: item.label,
-      _icsChecklistCompleteKey: item.isCompleted,
-      _icsChecklistOrderKey: i,
-    });
-  }
-  return jsonEncode(payload);
-}
-
 int _percentComplete(List<TaskChecklistItem> items) {
   if (items.isEmpty) {
     return 0;
@@ -4022,6 +4162,13 @@ int _percentComplete(List<TaskChecklistItem> items) {
   final int completed = items.where((item) => item.isCompleted).length;
   return ((completed / total) * _percentScale).floor();
 }
+
+String _formatPriority(TaskPriority priority) => switch (priority) {
+  TaskPriority.none => '0',
+  TaskPriority.important => '5',
+  TaskPriority.urgent => '3',
+  TaskPriority.critical => '1',
+};
 
 String _formatRrule(RecurrenceRule rule) {
   final Map<String, String> parts = <String, String>{};
@@ -4405,6 +4552,7 @@ const Set<String> _taskRawPropertySkips = <String>{
   _icsPropertyAttach,
   _icsPropertyOrganizer,
   _icsPropertyAttendee,
+  _icsPropertyPriority,
   _icsPropertySummary,
   _icsPropertyDescription,
   _icsPropertyLocation,
@@ -4441,6 +4589,7 @@ const Set<String> _eventTaskRawPropertySkips = <String>{
   _icsPropertyAttach,
   _icsPropertyOrganizer,
   _icsPropertyAttendee,
+  _icsPropertyPriority,
   _icsPropertySummary,
   _icsPropertyDescription,
   _icsPropertyLocation,

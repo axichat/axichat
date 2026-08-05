@@ -22,14 +22,11 @@ import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
-import 'package:axichat/src/calendar/task/nl_parser_service.dart';
-import 'package:axichat/src/calendar/task/nl_schedule_adapter.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/tasks/task_title_validation.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/task_draft_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
-import 'package:axichat/src/calendar/view/tasks/location_inline_suggestion.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/task_field_character_hint.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -43,9 +40,6 @@ import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 
-const List<String> _emptyCategories = <String>[];
-const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
-const List<CalendarAttendee> _emptyAttendees = <CalendarAttendee>[];
 const bool _calendarUseRootNavigator = false;
 
 enum QuickAddModalSurface { dialog, bottomSheet }
@@ -88,19 +82,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
   String? _initialTitleValidationMessage;
 
   late final TaskDraftController _formController;
-  late final NlScheduleParserService _parserService;
-  Timer? _parserDebounce;
-  int _parserRequestId = 0;
-  String _lastParserInput = '';
-  bool _isApplyingParser = false;
-
-  bool _locationLocked = false;
-  bool _scheduleLocked = false;
-  bool _deadlineLocked = false;
-  bool _recurrenceLocked = false;
-  bool _priorityLocked = false;
-  bool _remindersLocked = false;
-  NlAdapterResult? _lastParserResult;
   String? _formError;
   bool _awaitingTaskCreation = false;
   bool _awaitingCriticalPathCreate = false;
@@ -117,9 +98,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
       initialStart: prefilled,
       initialEnd: prefilled?.add(calendarDefaultTaskDuration),
     );
-    _parserService = NlScheduleParserService();
-    _applyPrefill(prefilled);
-
     final seededText = widget.prefilledText?.trim();
     if (seededText != null && seededText.isNotEmpty) {
       _taskNameController.value = TextEditingValue(
@@ -127,13 +105,11 @@ class _QuickAddModalState extends State<QuickAddModal> {
         selection: TextSelection.collapsed(offset: seededText.length),
       );
       _initialTitleValidationMessage = null;
-      _scheduleParserRun(seededText, clearFieldsWhenEmpty: false);
     }
   }
 
   @override
   void dispose() {
-    _parserDebounce?.cancel();
     _taskNameController.dispose();
     _descriptionController.dispose();
     _locationController.dispose();
@@ -163,7 +139,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
         onTaskSubmit: _submitTask,
         onClose: _requestDismiss,
         onCancel: _requestDismiss,
-        onLocationChanged: _handleLocationEdited,
         onStartChanged: _onUserStartChanged,
         onEndChanged: _onUserEndChanged,
         onScheduleCleared: _onUserScheduleCleared,
@@ -210,230 +185,37 @@ class _QuickAddModalState extends State<QuickAddModal> {
   void _handleTaskNameChanged(String value) {
     _setFormError(null);
     _clearInitialValidationMessage();
-    _scheduleParserRun(value, clearFieldsWhenEmpty: true);
-  }
-
-  void _scheduleParserRun(String value, {required bool clearFieldsWhenEmpty}) {
-    final trimmed = value.trim();
-    _parserDebounce?.cancel();
-    if (trimmed.isEmpty) {
-      if (clearFieldsWhenEmpty) {
-        _clearParserState(clearFields: true);
-      }
-      return;
-    }
-    if (trimmed == _lastParserInput) {
-      return;
-    }
-    _parserDebounce = Timer(calendarQuickAddParserDebounceDelay, () {
-      _runParser(trimmed);
-    });
-  }
-
-  Future<void> _runParser(String input) async {
-    final requestId = ++_parserRequestId;
-    try {
-      final result = await _parserService.parse(input);
-      if (!mounted || requestId != _parserRequestId) {
-        return;
-      }
-      _lastParserInput = input;
-      _lastParserResult = result;
-      _applyParserResult(result);
-      _setFormError(null);
-    } catch (error) {
-      if (!mounted || requestId != _parserRequestId) {
-        return;
-      }
-      _lastParserInput = '';
-      _lastParserResult = null;
-      _clearParserDrivenFields();
-      _setFormError(
-        context.l10n.calendarParserUnavailable(error.runtimeType.toString()),
-      );
-    }
-  }
-
-  void _applyParserResult(NlAdapterResult result) {
-    final CalendarTask task = result.task;
-    _lastParserResult = result;
-    _isApplyingParser = true;
-
-    if (!_scheduleLocked) {
-      final DateTime? start = task.scheduledTime;
-      final DateTime? end =
-          task.endDate ??
-          (start != null && task.duration != null
-              ? start.add(task.duration!)
-              : null);
-      if (start != null) {
-        _formController.updateStart(start);
-        if (end != null) {
-          _formController.updateEnd(end);
-        }
-      } else {
-        _formController.clearSchedule();
-      }
-    }
-
-    if (!_deadlineLocked) {
-      _formController.setDeadline(task.deadline);
-    }
-
-    if (!_recurrenceLocked) {
-      final RecurrenceFormValue value = RecurrenceFormValue.fromRule(
-        task.recurrence,
-      );
-      _formController.setRecurrence(value);
-    }
-
-    if (!_priorityLocked) {
-      final TaskPriority priority = task.priority ?? TaskPriority.none;
-      _formController.setImportant(
-        priority == TaskPriority.important || priority == TaskPriority.critical,
-      );
-      _formController.setUrgent(
-        priority == TaskPriority.urgent || priority == TaskPriority.critical,
-      );
-    }
-
-    if (!_remindersLocked) {
-      _formController.setReminders(task.effectiveReminders);
-    }
-    _clearReminderLockIfUnavailable();
-
-    if (!_locationLocked) {
-      _setLocationField(task.location);
-    }
-
-    _isApplyingParser = false;
-  }
-
-  void _setLocationField(String? value) {
-    final String next = value?.trim() ?? '';
-    if (_locationController.text == next) {
-      return;
-    }
-    final selection = TextSelection.collapsed(offset: next.length);
-    _locationController.value = TextEditingValue(
-      text: next,
-      selection: selection,
-    );
-  }
-
-  String _effectiveParserTitle(String fallback) {
-    final trimmed = fallback.trim();
-    if (_lastParserResult == null) return trimmed;
-    if (_lastParserInput != trimmed) return trimmed;
-    final parserTitle = _lastParserResult!.task.title.trim();
-    return parserTitle.isEmpty ? trimmed : parserTitle;
-  }
-
-  void _clearParserState({bool clearFields = false}) {
-    _parserDebounce?.cancel();
-    _parserRequestId++;
-    _lastParserInput = '';
-    _lastParserResult = null;
-    if (clearFields) {
-      _clearParserDrivenFields();
-      _resetParserLocks();
-    }
-  }
-
-  void _clearParserDrivenFields() {
-    _isApplyingParser = true;
-    if (!_scheduleLocked) {
-      _formController.clearSchedule();
-    }
-    if (!_deadlineLocked) {
-      _formController.setDeadline(null);
-    }
-    if (!_recurrenceLocked) {
-      _formController.setRecurrence(const RecurrenceFormValue());
-    }
-    if (!_priorityLocked) {
-      _formController.setImportant(false);
-      _formController.setUrgent(false);
-    }
-    if (!_remindersLocked) {
-      _formController.setReminders(ReminderPreferences.defaults());
-    }
-    _clearReminderLockIfUnavailable();
-    _formController
-      ..setStatus(null)
-      ..setTransparency(null)
-      ..setCategories(_emptyCategories)
-      ..setUrl(null)
-      ..setGeo(null)
-      ..setAdvancedAlarms(_emptyAdvancedAlarms)
-      ..setOrganizer(null)
-      ..setAttendees(_emptyAttendees);
-    if (!_locationLocked && _locationController.text.isNotEmpty) {
-      _locationController.clear();
-    }
-    _isApplyingParser = false;
-  }
-
-  void _handleLocationEdited(String value) {
-    if (_isApplyingParser) {
-      return;
-    }
-    _locationLocked = value.trim().isNotEmpty;
   }
 
   void _onUserStartChanged(DateTime? value) {
-    _scheduleLocked = value != null || _formController.endTime != null;
     _formController.updateStart(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null && _formController.endTime == null) {
-      _scheduleLocked = false;
-    }
   }
 
   void _onUserEndChanged(DateTime? value) {
-    _scheduleLocked = value != null || _formController.startTime != null;
     _formController.updateEnd(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null && _formController.startTime == null) {
-      _scheduleLocked = false;
-    }
   }
 
   void _onUserScheduleCleared() {
-    _scheduleLocked = false;
     _formController.clearSchedule();
-    _clearReminderLockIfUnavailable();
   }
 
   void _onUserDeadlineChanged(DateTime? value) {
-    _deadlineLocked = value != null;
     _formController.setDeadline(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null) {
-      _deadlineLocked = false;
-    }
   }
 
   void _onUserRecurrenceChanged(RecurrenceFormValue value) {
-    _recurrenceLocked = value.isActive;
     _formController.setRecurrence(value);
-    if (!value.isActive) {
-      _recurrenceLocked = false;
-    }
   }
 
   void _onUserImportantChanged(bool value) {
-    _priorityLocked = true;
     _formController.setImportant(value);
   }
 
   void _onUserUrgentChanged(bool value) {
-    _priorityLocked = true;
     _formController.setUrgent(value);
   }
 
   void _onRemindersChanged(ReminderPreferences value) {
-    _remindersLocked = true;
     _formController.setReminders(value);
   }
 
@@ -441,12 +223,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
     widget.locateCalendarBloc?.call()?.add(
       const CalendarEvent.reminderPermissionsRequested(),
     );
-  }
-
-  void _clearReminderLockIfUnavailable() {
-    if (!_formController.canHaveReminders) {
-      _remindersLocked = false;
-    }
   }
 
   void _onAdvancedAlarmsChanged(List<CalendarAlarm> value) {
@@ -471,22 +247,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
 
   void _onAttendeesChanged(List<CalendarAttendee> value) {
     _formController.setAttendees(value);
-  }
-
-  void _resetParserLocks() {
-    _locationLocked = false;
-    _scheduleLocked = false;
-    _deadlineLocked = false;
-    _recurrenceLocked = false;
-    _priorityLocked = false;
-    _remindersLocked = false;
-  }
-
-  void _applyPrefill(DateTime? prefilled) {
-    _resetParserLocks();
-    if (prefilled != null) {
-      _scheduleLocked = true;
-    }
   }
 
   BaseCalendarBloc? _locateCalendarBloc() {
@@ -625,7 +385,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
     }
 
     final taskName = _taskNameController.text.trim();
-    final taskTitle = _effectiveParserTitle(taskName);
+    final taskTitle = taskName;
     final description = _descriptionController.text.trim();
     final scheduledTime = _formController.startTime;
 
@@ -792,7 +552,6 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.onTaskSubmit,
     required this.onClose,
     required this.onCancel,
-    required this.onLocationChanged,
     required this.onStartChanged,
     required this.onEndChanged,
     required this.onScheduleCleared,
@@ -831,7 +590,6 @@ class _QuickAddModalContent extends StatelessWidget {
   final VoidCallback onTaskSubmit;
   final VoidCallback onClose;
   final VoidCallback onCancel;
-  final ValueChanged<String> onLocationChanged;
   final ValueChanged<DateTime?> onStartChanged;
   final ValueChanged<DateTime?> onEndChanged;
   final VoidCallback onScheduleCleared;
@@ -933,7 +691,6 @@ class _QuickAddModalContent extends StatelessWidget {
                   _QuickAddTaskNameField(
                     controller: taskNameController,
                     focusNode: taskNameFocusNode,
-                    helper: locationHelper,
                     validator: titleValidator,
                     autovalidateMode: titleAutovalidateMode,
                     onChanged: onTaskNameChanged,
@@ -950,7 +707,6 @@ class _QuickAddModalContent extends StatelessWidget {
                   _QuickAddLocationField(
                     controller: locationController,
                     helper: locationHelper,
-                    onChanged: onLocationChanged,
                   ),
                 ],
               ),
@@ -1074,7 +830,6 @@ class _QuickAddTaskNameField extends StatelessWidget {
   const _QuickAddTaskNameField({
     required this.controller,
     required this.focusNode,
-    required this.helper,
     required this.validator,
     required this.autovalidateMode,
     required this.onChanged,
@@ -1082,7 +837,6 @@ class _QuickAddTaskNameField extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final LocationAutocompleteHelper helper;
   final FormFieldValidator<String> validator;
   final AutovalidateMode autovalidateMode;
   final ValueChanged<String> onChanged;
@@ -1090,32 +844,19 @@ class _QuickAddTaskNameField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final padding = EdgeInsets.symmetric(
-      horizontal: context.spacing.m,
-      vertical: context.spacing.s,
-    );
-    final field = TaskTitleField(
-      controller: controller,
-      focusNode: focusNode,
-      autofocus: false,
-      onChanged: onChanged,
-      validator: validator,
-      autovalidateMode: autovalidateMode,
-      hintText: l10n.calendarTaskNameHint,
-      textInputAction: TextInputAction.done,
-    );
-
-    final suggestionField = LocationInlineSuggestion(
-      controller: controller,
-      helper: helper,
-      contentPadding: padding,
-      child: field,
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        suggestionField,
+        TaskTitleField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: false,
+          onChanged: onChanged,
+          validator: validator,
+          autovalidateMode: autovalidateMode,
+          hintText: l10n.calendarTaskNameHint,
+          textInputAction: TextInputAction.done,
+        ),
         TaskFieldCharacterHint(controller: controller),
       ],
     );
@@ -1142,12 +883,10 @@ class _QuickAddLocationField extends StatelessWidget {
   const _QuickAddLocationField({
     required this.controller,
     required this.helper,
-    required this.onChanged,
   });
 
   final TextEditingController controller;
   final LocationAutocompleteHelper helper;
-  final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1156,7 +895,6 @@ class _QuickAddLocationField extends StatelessWidget {
       controller: controller,
       hintText: l10n.calendarLocationHint,
       textCapitalization: TextCapitalization.words,
-      onChanged: onChanged,
       autocomplete: helper,
     );
   }

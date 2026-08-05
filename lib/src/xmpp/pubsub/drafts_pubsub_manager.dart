@@ -531,9 +531,6 @@ final class DraftSyncPayload {
       html,
       maxBytes: draftSyncMaxHtmlBytes,
     );
-    final normalizedCalendarTaskIcs = _calendarTaskIcsJson(
-      calendarTaskIcsMessage,
-    );
     final limitedForwardedBlocks =
         forwardedBlocks.length > _draftSyncMaxForwardedBlocks
         ? forwardedBlocks
@@ -583,8 +580,6 @@ final class DraftSyncPayload {
           mox.XMLNode(tag: _bodyTag, text: value),
         if (normalizedHtml case final value?)
           mox.XMLNode(tag: _htmlTag, text: value),
-        if (normalizedCalendarTaskIcs case final value?)
-          mox.XMLNode(tag: _calendarTaskIcsTag, text: value),
         if (limitedForwardedBlocks.isNotEmpty)
           mox.XMLNode(
             tag: _forwardedBlocksTag,
@@ -816,20 +811,6 @@ final class DraftSyncPayload {
         mox.XMLNode(tag: _forwardedQuotedPlainTextTag, text: plainText),
       ],
     );
-  }
-
-  static String? _calendarTaskIcsJson(CalendarTaskIcsMessage? message) {
-    if (message == null) {
-      return null;
-    }
-    final encoded = jsonEncode(message.toJson());
-    if (!isWithinUtf8ByteLimit(
-      encoded,
-      maxBytes: draftSyncMaxCalendarTaskIcsBytes,
-    )) {
-      return null;
-    }
-    return encoded;
   }
 
   static String? _parseQuoteId(String? value) {

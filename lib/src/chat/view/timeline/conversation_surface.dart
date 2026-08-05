@@ -306,7 +306,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required this.onRecipientTap,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
-    required this.onCopyTaskToPersonalCalendar,
+    required this.onOpenCalendarTask,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.profileJid,
   });
@@ -581,8 +581,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final void Function(chat_models.Chat chat) onRecipientTap;
   final void Function(String messageId, Size size) onBubbleSizeChanged;
   final ValueChanged<String> onBubbleLayoutAnimationEnd;
-  final Future<String?> Function(CalendarTask task)?
-  onCopyTaskToPersonalCalendar;
+  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
   final Future<bool> Function(
     CalendarModel model,
     String pathId,
@@ -612,7 +611,7 @@ class _ChatMainConversationSection extends StatelessWidget {
           canShowCalendarTasks: chatCalendarAvailable,
           canAddToPersonalCalendar: personalCalendarAvailable,
           canAddToChatCalendar: chatCalendarAvailable,
-          onCopyTaskToPersonalCalendar: onCopyTaskToPersonalCalendar,
+          onOpenCalendarTask: onOpenCalendarTask,
           onCopyCriticalPathToPersonalCalendar:
               onCopyCriticalPathToPersonalCalendar,
           roomState: state.roomState,
@@ -917,7 +916,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
     required this.canShowCalendarTasks,
     required this.canAddToPersonalCalendar,
     required this.canAddToChatCalendar,
-    required this.onCopyTaskToPersonalCalendar,
+    required this.onOpenCalendarTask,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.roomState,
     required this.metadataFor,
@@ -970,8 +969,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   final bool canShowCalendarTasks;
   final bool canAddToPersonalCalendar;
   final bool canAddToChatCalendar;
-  final Future<String?> Function(CalendarTask task)?
-  onCopyTaskToPersonalCalendar;
+  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
   final Future<bool> Function(
     CalendarModel model,
     String pathId,
@@ -1061,7 +1059,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
       canShowCalendarTasks: canShowCalendarTasks,
       canAddToPersonalCalendar: canAddToPersonalCalendar,
       canAddToChatCalendar: canAddToChatCalendar,
-      onCopyTaskToPersonalCalendar: onCopyTaskToPersonalCalendar,
+      onOpenCalendarTask: onOpenCalendarTask,
       onCopyCriticalPathToPersonalCalendar:
           onCopyCriticalPathToPersonalCalendar,
       locate: locate,

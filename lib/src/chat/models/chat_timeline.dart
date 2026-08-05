@@ -85,7 +85,6 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
     required this.retracted,
     required this.calendarFragment,
     required this.calendarTaskIcs,
-    required this.calendarTaskIcsReadOnly,
     required this.availabilityMessage,
     required this.quotedMessage,
     required this.reactions,
@@ -131,7 +130,6 @@ final class ChatTimelineMessageItem extends ChatTimelineItem {
   final bool retracted;
   final CalendarFragment? calendarFragment;
   final CalendarTask? calendarTaskIcs;
-  final bool calendarTaskIcsReadOnly;
   final CalendarAvailabilityMessage? availabilityMessage;
   final Message? quotedMessage;
   final List<ReactionPreview> reactions;

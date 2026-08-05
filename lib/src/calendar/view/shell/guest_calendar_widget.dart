@@ -24,7 +24,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_transfer_sheet.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
 import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
@@ -552,6 +551,7 @@ class _GuestTransferMenuState extends State<_GuestTransferMenu> {
       child: CalendarTransferMenuButton(
         hasCalendarData: hasCalendarData,
         onExport: _handleExportAll,
+        onBackup: _handleBackupAll,
         onImport: _handleImportCalendar,
         additionalActions: widget.showViewActions
             ? calendarViewMenuActions(
@@ -610,20 +610,40 @@ class _GuestTransferMenuState extends State<_GuestTransferMenu> {
         FeedbackSystem.showInfo(context, l10n.calendarGuestExportNoData);
         return;
       }
-      final format = await showCalendarExportFormatSheet(
-        context,
-        title: l10n.calendarGuestExportTitle,
+      final File file = await _transferService.exportIcs(
+        model: model,
+        fileNamePrefix: _guestCalendarExportFilePrefix,
       );
-      if (!mounted || format == null) return;
-      final File file = format == CalendarExportFormat.json
-          ? await _transferService.exportModel(
-              model: model,
-              fileNamePrefix: _guestCalendarExportFilePrefix,
-            )
-          : await _transferService.exportIcs(
-              model: model,
-              fileNamePrefix: _guestCalendarExportFilePrefix,
-            );
+      if (!mounted) return;
+      final savePath = await saveCalendarExport(file: file);
+      if (savePath == null || savePath.trim().isEmpty) return;
+      if (!mounted) return;
+      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
+    } catch (error) {
+      if (!mounted) return;
+      FeedbackSystem.showError(
+        context,
+        l10n.calendarGuestExportFailed(error.toString()),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _handleBackupAll() async {
+    if (_exporting || widget.state.isLoading) return;
+    final l10n = context.l10n;
+    setState(() => _exporting = true);
+    try {
+      final model = widget.state.model;
+      if (!model.hasCalendarData) {
+        FeedbackSystem.showInfo(context, l10n.calendarGuestExportNoData);
+        return;
+      }
+      final File file = await _transferService.exportModel(
+        model: model,
+        fileNamePrefix: '${_guestCalendarExportFilePrefix}_full',
+      );
       if (!mounted) return;
       final savePath = await saveCalendarExport(file: file);
       if (savePath == null || savePath.trim().isEmpty) return;

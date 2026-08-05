@@ -530,6 +530,7 @@ mixin PersonalCalendarPubSubService
 
   bool get _canAccessPersonalCalendarSnapshotStateStore => _myJid != null;
 
+  @override
   Future<bool> _isPersonalCalendarPubSubMigrationComplete() async {
     if (!_canAccessPersonalCalendarSnapshotStateStore) {
       return false;

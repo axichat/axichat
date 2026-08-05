@@ -5,16 +5,15 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
-import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/interop/calendar_fragment_formatter.dart';
-import 'package:axichat/src/calendar/interop/chat_calendar_support.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -25,6 +24,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:uuid/uuid.dart';
 
 Future<void> showCalendarCriticalPathShareSheet({
   required BuildContext context,
@@ -38,19 +38,9 @@ Future<void> showCalendarCriticalPathShareSheet({
   if (!context.mounted || !modalContext.mounted) {
     return;
   }
-  final accountJid = locate<ProfileCubit>().state.jid;
   final List<Chat> available = chats
-      .where(
-        (chat) => chat.supportsChatCalendarForAccount(accountJid: accountJid),
-      )
+      .where((chat) => chat.type != ChatType.note)
       .toList(growable: false);
-  if (available.isEmpty) {
-    FeedbackSystem.showInfo(
-      context,
-      context.l10n.calendarCriticalPathShareMissingChats,
-    );
-    return;
-  }
   final result = await showAdaptiveBottomSheet<bool>(
     context: modalContext,
     isScrollControlled: true,
@@ -63,6 +53,7 @@ Future<void> showCalendarCriticalPathShareSheet({
         BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
         BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
         BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+        BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
       ],
       child: CalendarCriticalPathShareSheet(
         path: path,
@@ -106,9 +97,9 @@ class CalendarCriticalPathShareSheet extends StatefulWidget {
 class _CalendarCriticalPathShareSheetState
     extends State<CalendarCriticalPathShareSheet> {
   List<ComposerRecipient> _recipients = <ComposerRecipient>[];
-  bool _isSending = false;
   Chat? _initialChat;
   final Object _recipientTextInputTapRegionGroup = Object();
+  final String _sendOwnerId = const Uuid().v4();
   bool _didInitRecipients = false;
 
   @override
@@ -146,6 +137,9 @@ class _CalendarCriticalPathShareSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
+      _sendOwnerId,
+    );
     final rosterItems =
         context.read<RosterCubit>().state.items ??
         (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
@@ -170,81 +164,72 @@ class _CalendarCriticalPathShareSheetState
       subtitle: Text(l10n.calendarCriticalPathShareSubtitle),
       onClose: () => Navigator.of(context).maybePop(),
     );
-    return AxiSheetScaffold.sections(
-      header: header,
-      footer: AxiSheetActions(
-        children: [
-          AxiButton.outline(
-            onPressed: () => closeSheetWithKeyboardDismiss(
-              context,
-              () => Navigator.of(context).maybePop(),
+    return BlocListener<DraftCubit, DraftState>(
+      listener: _handleDraftState,
+      child: AxiSheetScaffold.sections(
+        header: header,
+        footer: AxiSheetActions(
+          children: [
+            AxiButton.outline(
+              onPressed: isSending
+                  ? null
+                  : () => closeSheetWithKeyboardDismiss(
+                      context,
+                      () => Navigator.of(context).maybePop(),
+                    ),
+              child: Text(l10n.commonCancel),
             ),
-            child: Text(l10n.commonCancel),
+            _CriticalPathShareActionRow(
+              isBusy: isSending,
+              onPressed: _handleSharePressed,
+              label: l10n.commonShare,
+            ),
+          ],
+        ),
+        sections: [
+          AxiSheetSection(
+            child: _CriticalPathShareSectionLabel(
+              text: l10n.calendarCriticalPathShareTargetLabel,
+            ),
           ),
-          _CriticalPathShareActionRow(
-            isBusy: _isSending,
-            onPressed: _handleSharePressed,
-            label: l10n.commonSend,
+          AxiSheetSection.edge(
+            child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
+              bloc: widget.locate<ChatsCubit>(),
+              selector: (state) => state.recipientAddressSuggestions,
+              builder: (context, recipientAddressSuggestions) =>
+                  RecipientChipsBar(
+                    recipients: _recipients,
+                    availableChats: widget.availableChats,
+                    rosterItems: rosterItems,
+                    databaseSuggestionAddresses: recipientAddressSuggestions,
+                    selfJid: chatsSelfJid,
+                    selfIdentity: selfIdentity,
+                    latestStatuses: const {},
+                    collapsedByDefault: false,
+                    allowAddressTargets: true,
+                    showSuggestionsWhenEmpty: true,
+                    horizontalPadding: 0,
+                    tapRegionGroup: _recipientTextInputTapRegionGroup,
+                    onRecipientAdded: _handleRecipientAdded,
+                    onRecipientRemoved: _handleRecipientRemoved,
+                  ),
+            ),
           ),
         ],
       ),
-      sections: [
-        AxiSheetSection(
-          child: _CriticalPathShareSectionLabel(
-            text: l10n.calendarCriticalPathShareTargetLabel,
-          ),
-        ),
-        AxiSheetSection.edge(
-          child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
-            bloc: widget.locate<ChatsCubit>(),
-            selector: (state) => state.recipientAddressSuggestions,
-            builder: (context, recipientAddressSuggestions) =>
-                RecipientChipsBar(
-                  recipients: _recipients,
-                  availableChats: widget.availableChats,
-                  rosterItems: rosterItems,
-                  databaseSuggestionAddresses: recipientAddressSuggestions,
-                  selfJid: chatsSelfJid,
-                  selfIdentity: selfIdentity,
-                  latestStatuses: const {},
-                  collapsedByDefault: false,
-                  allowAddressTargets: false,
-                  showSuggestionsWhenEmpty: true,
-                  horizontalPadding: 0,
-                  tapRegionGroup: _recipientTextInputTapRegionGroup,
-                  onRecipientAdded: _handleRecipientAdded,
-                  onRecipientRemoved: _handleRecipientRemoved,
-                ),
-          ),
-        ),
-      ],
     );
   }
 
-  Chat? get _selectedChat {
-    for (final recipient in _recipients) {
-      final chat = recipient.target.chat;
-      if (recipient.included && chat != null) {
-        return chat;
-      }
-    }
-    return null;
-  }
-
   bool _handleRecipientAdded(Contact target) {
-    final Chat? chat = target.chat;
-    if (chat == null) {
-      FeedbackSystem.showInfo(
-        context,
-        context.l10n.calendarCriticalPathShareMissingRecipient,
-      );
-      return false;
+    if (_recipients.any((recipient) => recipient.key == target.key)) {
+      return true;
     }
     if (!mounted) {
       return false;
     }
     setState(() {
-      _recipients = <ComposerRecipient>[ComposerRecipient(target: target)];
+      _recipients = List<ComposerRecipient>.from(_recipients)
+        ..add(ComposerRecipient(target: target));
     });
     return true;
   }
@@ -259,77 +244,38 @@ class _CalendarCriticalPathShareSheetState
   }
 
   Future<void> _handleSharePressed() async {
-    final selected = _selectedChat;
-    if (selected == null) {
+    final recipients = _recipients.includedRecipients;
+    if (recipients.isEmpty) {
       FeedbackSystem.showInfo(
         context,
         context.l10n.calendarCriticalPathShareMissingRecipient,
       );
       return;
     }
-    if (_isSending) {
+    final partition = recipients.sendPartition;
+    if (!partition.isSendable) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarCriticalPathShareFailed,
+      );
       return;
     }
-    setState(() => _isSending = true);
-    try {
-      final CalendarFragment fragment = _buildFragment();
-      final String shareText = CalendarFragmentFormatter(
-        context.l10n,
-      ).describe(fragment).trim();
-      final completer = Completer<CalendarShareResult>();
-      context.read<CalendarBloc>().add(
-        CalendarEvent.criticalPathShareRequested(
-          fragment: fragment,
-          recipient: selected,
-          shareText: shareText,
-          completer: completer,
-        ),
+    if (partition.email.length > composeRecipientLimit) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
       );
-      final result = await completer.future;
-      if (!mounted) {
-        return;
-      }
-      if (result.isSuccess) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      switch (result.failure) {
-        case CalendarShareFailure.serviceUnavailable:
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.calendarCriticalPathShareMissingService,
-          );
-          break;
-        case CalendarShareFailure.permissionDenied:
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.calendarCriticalPathShareDenied,
-          );
-          break;
-        case CalendarShareFailure.attachmentFailed:
-        case CalendarShareFailure.sendFailed:
-        case null:
-          FeedbackSystem.showError(
-            context,
-            context.l10n.calendarCriticalPathShareFailed,
-          );
-          break;
-      }
-    } catch (_) {
-      if (mounted) {
-        FeedbackSystem.showError(
-          context,
-          context.l10n.calendarCriticalPathShareFailed,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
+      return;
     }
-  }
-
-  CalendarFragment _buildFragment() {
+    final settingsCubit = context.read<SettingsCubit>();
+    if (partition.email.isNotEmpty &&
+        !settingsCubit.state.endpointConfig.smtpEnabled) {
+      FeedbackSystem.showInfo(
+        context,
+        context.l10n.calendarCriticalPathShareMissingService,
+      );
+      return;
+    }
     final Set<String> availableIds = widget.tasks
         .map((task) => task.id)
         .toSet();
@@ -337,7 +283,94 @@ class _CalendarCriticalPathShareSheetState
         .where(availableIds.contains)
         .toList(growable: false);
     final CalendarCriticalPath path = widget.path.copyWith(taskIds: orderedIds);
-    return CalendarFragment.criticalPath(path: path, tasks: widget.tasks);
+    final draftCubit = context.read<DraftCubit>();
+    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
+      return;
+    }
+    final releaseIcsAttachment = context
+        .read<CalendarBloc>()
+        .releaseIcsAttachment;
+    final attachment = await context
+        .read<CalendarBloc>()
+        .exportCriticalPathIcsAttachment(path: path, tasks: widget.tasks);
+    if (attachment == null) {
+      draftCubit.cancelSendPreparation(_sendOwnerId);
+      if (mounted) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.calendarCriticalPathShareFailed,
+        );
+      }
+      return;
+    }
+    try {
+      if (!mounted) {
+        draftCubit.cancelSendPreparation(_sendOwnerId);
+        return;
+      }
+      if (partition.email.isNotEmpty &&
+          settingsCubit.state.emailSendConfirmationEnabled) {
+        final decision = await confirmEmailSend(
+          context,
+          recipients: partition.email
+              .map((recipient) => recipient.address)
+              .toList(growable: false),
+          body: '',
+          attachmentNames: <String>[attachment.fileName],
+        );
+        if (!mounted || decision == null || !decision.confirmed) {
+          draftCubit.cancelSendPreparation(_sendOwnerId);
+          return;
+        }
+        if (decision.dontShowAgain) {
+          unawaited(
+            fireAndForget(
+              () => settingsCubit.toggleEmailSendConfirmation(false),
+              operationName:
+                  'CalendarCriticalPathShareSheet.'
+                  'disableEmailSendConfirmation',
+            ),
+          );
+        }
+      }
+      final DraftSendOutcome outcome = await draftCubit.sendDraft(
+        id: null,
+        xmppTargets: partition.xmpp,
+        emailTargets: partition.email,
+        body: '',
+        shareTokenSignatureEnabled: false,
+        ownerId: _sendOwnerId,
+        attachments: <Attachment>[attachment],
+      );
+      if (!mounted || !outcome.incomplete) {
+        return;
+      }
+      setState(() {
+        _recipients = _recipients
+            .where(
+              (recipient) =>
+                  !recipient.included ||
+                  outcome.incompleteRecipients.contains(recipient.recipientKey),
+            )
+            .toList(growable: false);
+      });
+    } finally {
+      await releaseIcsAttachment(attachment);
+    }
+  }
+
+  void _handleDraftState(BuildContext context, DraftState state) {
+    if (state is DraftSendComplete && state.ownerId == _sendOwnerId) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    if (state is! DraftFailure || state.ownerId != _sendOwnerId) {
+      return;
+    }
+    FeedbackSystem.showError(
+      context,
+      context.l10n.calendarCriticalPathShareFailed,
+    );
   }
 }
 

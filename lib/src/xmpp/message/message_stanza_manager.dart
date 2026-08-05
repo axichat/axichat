@@ -6,19 +6,12 @@ part of 'package:axichat/src/xmpp/xmpp_service.dart';
 const _calendarFragmentXmlns = 'urn:axichat:calendar-fragment:1';
 const _calendarFragmentTag = 'calendar-fragment';
 const _calendarFragmentPayloadTag = 'payload';
-const _calendarFragmentVersionAttr = 'version';
-const _calendarFragmentVersionValue = '1';
 const _calendarTaskIcsXmlns = 'urn:axichat:calendar-task-ics:1';
 const _calendarTaskIcsTag = 'calendar-task-ics';
 const _calendarTaskIcsPayloadTag = 'payload';
-const _calendarTaskIcsVersionAttr = 'version';
-const _calendarTaskIcsVersionValue = '1';
-const bool _calendarTaskIcsReadOnlyDefault = true;
 const _calendarAvailabilityXmlns = 'urn:axichat:calendar-availability:1';
 const _calendarAvailabilityTag = 'calendar-availability';
 const _calendarAvailabilityPayloadTag = 'payload';
-const _calendarAvailabilityVersionAttr = 'version';
-const _calendarAvailabilityVersionValue = '1';
 const _pinMutationXmlns = 'urn:axichat:pins:1';
 const _pinMutationTag = 'pin';
 const _pinMutationVersionAttr = 'version';
@@ -154,7 +147,7 @@ final class AxiMessageRepliesManager extends mox.XmppManagerBase {
   AxiMessageRepliesManager() : super(_messageRepliesManagerId);
 
   @override
-  List<String> getDiscoFeatures() => const [_replyXmlns];
+  List<String> getDiscoFeatures() => const [_replyXmlns, _pinMutationXmlns];
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
@@ -483,24 +476,13 @@ final class InboundGroupchatMucStanzaIdEvent extends mox.XmppEvent {
   final String mucStanzaId;
 }
 
-final class CalendarFragmentPayload implements mox.StanzaHandlerExtension {
-  const CalendarFragmentPayload({required this.fragment});
+final class LegacyInboundCalendarFragmentData
+    implements mox.StanzaHandlerExtension {
+  const LegacyInboundCalendarFragmentData._({required this.fragment});
 
   final CalendarFragment fragment;
 
-  mox.XMLNode toXml() {
-    final payload = jsonEncode(fragment.toJson());
-    return mox.XMLNode.xmlns(
-      tag: _calendarFragmentTag,
-      xmlns: _calendarFragmentXmlns,
-      attributes: const {
-        _calendarFragmentVersionAttr: _calendarFragmentVersionValue,
-      },
-      children: [mox.XMLNode(tag: _calendarFragmentPayloadTag, text: payload)],
-    );
-  }
-
-  static CalendarFragmentPayload? fromStanza(mox.Stanza stanza) {
+  static LegacyInboundCalendarFragmentData? _fromStanza(mox.Stanza stanza) {
     final node = stanza.firstTag(
       _calendarFragmentTag,
       xmlns: _calendarFragmentXmlns,
@@ -521,7 +503,7 @@ final class CalendarFragmentPayload implements mox.StanzaHandlerExtension {
       if (decoded is! Map<String, dynamic>) {
         return null;
       }
-      return CalendarFragmentPayload(
+      return LegacyInboundCalendarFragmentData._(
         fragment: CalendarFragment.fromJson(decoded),
       );
     } catch (_) {
@@ -530,26 +512,13 @@ final class CalendarFragmentPayload implements mox.StanzaHandlerExtension {
   }
 }
 
-final class CalendarTaskIcsPayload implements mox.StanzaHandlerExtension {
-  const CalendarTaskIcsPayload({
-    required this.ics,
-    this.readOnly = _calendarTaskIcsReadOnlyDefault,
-  });
+final class LegacyInboundCalendarTaskIcsData
+    implements mox.StanzaHandlerExtension {
+  const LegacyInboundCalendarTaskIcsData._({required this.ics});
 
   final String ics;
-  final bool readOnly;
 
-  mox.XMLNode toXml() {
-    final payload = ics.trim();
-    return mox.XMLNode.xmlns(
-      tag: _calendarTaskIcsTag,
-      xmlns: _calendarTaskIcsXmlns,
-      attributes: {_calendarTaskIcsVersionAttr: _calendarTaskIcsVersionValue},
-      children: [mox.XMLNode(tag: _calendarTaskIcsPayloadTag, text: payload)],
-    );
-  }
-
-  static CalendarTaskIcsPayload? fromStanza(mox.Stanza stanza) {
+  static LegacyInboundCalendarTaskIcsData? _fromStanza(mox.Stanza stanza) {
     final node = stanza.firstTag(
       _calendarTaskIcsTag,
       xmlns: _calendarTaskIcsXmlns,
@@ -565,34 +534,17 @@ final class CalendarTaskIcsPayload implements mox.StanzaHandlerExtension {
     if (payloadLength > _calendarTaskIcsPayloadMaxLength) {
       return null;
     }
-    return CalendarTaskIcsPayload(
-      ics: payloadText,
-      readOnly: _calendarTaskIcsReadOnlyDefault,
-    );
+    return LegacyInboundCalendarTaskIcsData._(ics: payloadText);
   }
 }
 
-final class CalendarAvailabilityMessagePayload
+final class LegacyInboundCalendarAvailabilityData
     implements mox.StanzaHandlerExtension {
-  const CalendarAvailabilityMessagePayload({required this.message});
+  const LegacyInboundCalendarAvailabilityData._({required this.message});
 
   final CalendarAvailabilityMessage message;
 
-  mox.XMLNode toXml() {
-    final payload = jsonEncode(message.toJson());
-    return mox.XMLNode.xmlns(
-      tag: _calendarAvailabilityTag,
-      xmlns: _calendarAvailabilityXmlns,
-      attributes: const {
-        _calendarAvailabilityVersionAttr: _calendarAvailabilityVersionValue,
-      },
-      children: [
-        mox.XMLNode(tag: _calendarAvailabilityPayloadTag, text: payload),
-      ],
-    );
-  }
-
-  static CalendarAvailabilityMessagePayload? fromStanza(mox.Stanza stanza) {
+  static LegacyInboundCalendarAvailabilityData? _fromStanza(mox.Stanza stanza) {
     final node = stanza.firstTag(
       _calendarAvailabilityTag,
       xmlns: _calendarAvailabilityXmlns,
@@ -613,7 +565,7 @@ final class CalendarAvailabilityMessagePayload
       if (decoded is! Map<String, dynamic>) {
         return null;
       }
-      return CalendarAvailabilityMessagePayload(
+      return LegacyInboundCalendarAvailabilityData._(
         message: CalendarAvailabilityMessage.fromJson(decoded),
       );
     } catch (_) {
@@ -832,18 +784,6 @@ class MessageStanzaManager extends mox.XmppManagerBase {
     if (axiInvite != null) {
       nodes.add(axiInvite.toXml());
     }
-    final fragment = extensions.get<CalendarFragmentPayload>();
-    if (fragment != null) {
-      nodes.add(fragment.toXml());
-    }
-    final taskIcs = extensions.get<CalendarTaskIcsPayload>();
-    if (taskIcs != null) {
-      nodes.add(taskIcs.toXml());
-    }
-    final availability = extensions.get<CalendarAvailabilityMessagePayload>();
-    if (availability != null) {
-      nodes.add(availability.toXml());
-    }
     final pinMutation = extensions.get<PinMessageMutationData>();
     if (pinMutation != null) {
       nodes.add(pinMutation.toXml());
@@ -985,15 +925,17 @@ class MessageStanzaManager extends mox.XmppManagerBase {
       state.extensions.set(axiInvite);
     }
 
-    final fragment = CalendarFragmentPayload.fromStanza(stanza);
+    final fragment = LegacyInboundCalendarFragmentData._fromStanza(stanza);
     if (fragment != null) {
       state.extensions.set(fragment);
     }
-    final taskIcs = CalendarTaskIcsPayload.fromStanza(stanza);
+    final taskIcs = LegacyInboundCalendarTaskIcsData._fromStanza(stanza);
     if (taskIcs != null) {
       state.extensions.set(taskIcs);
     }
-    final availability = CalendarAvailabilityMessagePayload.fromStanza(stanza);
+    final availability = LegacyInboundCalendarAvailabilityData._fromStanza(
+      stanza,
+    );
     if (availability != null) {
       state.extensions.set(availability);
     }

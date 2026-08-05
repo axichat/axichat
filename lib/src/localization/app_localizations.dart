@@ -2272,7 +2272,6 @@ abstract class AppLocalizations {
   /// No description provided for @chatGuestScriptKeepUpAnswer.
   ///
   /// In en, this message translates to:
-  /// **'Our calendar does natural language scheduling, Eisenhower Matrix triage, drag-and-drop, and reminders so you can focus on what matters.'**
   String get chatGuestScriptKeepUpAnswer;
 
   /// No description provided for @chatGuestScriptBubbleTip.
@@ -2280,12 +2279,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Press a message bubble to open options like forwarding, replying, and reacting.'**
   String get chatGuestScriptBubbleTip;
-
-  /// No description provided for @calendarParserUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Parser unavailable ({errorType})'**
-  String calendarParserUnavailable(Object errorType);
 
   /// No description provided for @calendarAddTaskTitle.
   ///
@@ -3365,12 +3358,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove from selection'**
   String get calendarSelectionRemove;
-
-  /// No description provided for @calendarQuickTaskHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick task (e.g., \"Meeting at 2pm in Room 101\")'**
-  String get calendarQuickTaskHint;
 
   /// No description provided for @calendarAdvancedHide.
   ///
@@ -6338,36 +6325,6 @@ abstract class AppLocalizations {
   /// **'Room names cannot contain {character}.'**
   String chatsRoomNameInvalidCharacterError(Object character);
 
-  /// No description provided for @chatsCreateRoomTypeChatTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Chat Room'**
-  String get chatsCreateRoomTypeChatTitle;
-
-  /// No description provided for @chatsCreateRoomTypeChatDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Chat focused. Shared calendar still available via app bar.'**
-  String get chatsCreateRoomTypeChatDescription;
-
-  /// No description provided for @chatsCreateRoomTypeCalendarTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar Room'**
-  String get chatsCreateRoomTypeCalendarTitle;
-
-  /// No description provided for @chatsCreateRoomTypeCalendarDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared calendar focused. Group chat still accessible via app bar.'**
-  String get chatsCreateRoomTypeCalendarDescription;
-
-  /// No description provided for @chatsCreateRoomTypeHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar rooms are calendar-focused shared rooms, and chat rooms are normal conversation-first rooms. Both room types still include both chat and calendar.'**
-  String get chatsCreateRoomTypeHint;
-
   /// No description provided for @chatsArchiveTitle.
   ///
   /// In en, this message translates to:
@@ -7133,7 +7090,6 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareMissingChats.
   ///
   /// In en, this message translates to:
-  /// **'No eligible chats available.'**
   String get calendarCriticalPathShareMissingChats;
 
   /// No description provided for @calendarCriticalPathShareMissingRecipient.
@@ -7147,12 +7103,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Calendar sharing is unavailable.'**
   String get calendarCriticalPathShareMissingService;
-
-  /// No description provided for @calendarCriticalPathShareDenied.
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar cards are disabled for your role in this room.'**
-  String get calendarCriticalPathShareDenied;
 
   /// No description provided for @calendarCriticalPathShareFailed.
   ///
@@ -7399,18 +7349,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export .ics'**
   String get calendarExportFormatIcsTitle;
-
-  /// No description provided for @calendarExportFormatJsonSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Full backup with all task data (Recommended)'**
-  String get calendarExportFormatJsonSubtitle;
-
-  /// No description provided for @calendarExportFormatJsonTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Export JSON'**
-  String get calendarExportFormatJsonTitle;
 
   /// No description provided for @calendarRemovePathConfirm.
   ///
@@ -9164,6 +9102,8 @@ abstract class AppLocalizations {
   /// **'Export calendar'**
   String get calendarExportCalendar;
 
+  String get calendarBackupCalendar;
+
   /// No description provided for @calendarImportCalendar.
   ///
   /// In en, this message translates to:
@@ -9878,12 +9818,6 @@ abstract class AppLocalizations {
   /// **'Import failed: {error}'**
   String calendarTransferImportFailedWithError(String error);
 
-  /// No description provided for @calendarExportChooseFormat.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose export format'**
-  String get calendarExportChooseFormat;
-
   /// No description provided for @calendarAvailabilityWindowsTitle.
   ///
   /// In en, this message translates to:
@@ -9971,7 +9905,6 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskShareSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Send a task to a chat as .ics.'**
   String get calendarTaskShareSubtitle;
 
   /// No description provided for @calendarTaskShareTarget.
@@ -9979,42 +9912,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share with'**
   String get calendarTaskShareTarget;
-
-  /// No description provided for @calendarTaskShareEditAccess.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit access'**
-  String get calendarTaskShareEditAccess;
-
-  /// No description provided for @calendarTaskShareReadOnlyLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Read only'**
-  String get calendarTaskShareReadOnlyLabel;
-
-  /// No description provided for @calendarTaskShareEditableLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Editable'**
-  String get calendarTaskShareEditableLabel;
-
-  /// No description provided for @calendarTaskShareReadOnlyHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Recipients can view this task, but only you can edit it.'**
-  String get calendarTaskShareReadOnlyHint;
-
-  /// No description provided for @calendarTaskShareEditableHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Recipients can edit this task, and updates sync back to your calendar.'**
-  String get calendarTaskShareEditableHint;
-
-  /// No description provided for @calendarTaskShareReadOnlyDisabledHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Editing is only available for chat calendars.'**
-  String get calendarTaskShareReadOnlyDisabledHint;
 
   /// No description provided for @calendarTaskShareMissingChats.
   ///
@@ -10033,12 +9930,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Calendar sharing is unavailable.'**
   String get calendarTaskShareServiceUnavailable;
-
-  /// No description provided for @calendarTaskShareDenied.
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar cards are disabled for your role in this room.'**
-  String get calendarTaskShareDenied;
 
   /// No description provided for @calendarTaskShareSendFailed.
   ///
@@ -10247,13 +10138,11 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilityShareMissingChats.
   ///
   /// In en, this message translates to:
-  /// **'No eligible chats available.'**
   String get calendarAvailabilityShareMissingChats;
 
   /// No description provided for @calendarAvailabilityShareLockedChatUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'This chat cannot receive availability shares.'**
   String get calendarAvailabilityShareLockedChatUnavailable;
 
   /// No description provided for @calendarAvailabilityShareSuccess.
@@ -10375,108 +10264,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{label}: {value}'**
   String commonLabelValue(String label, String value);
-
-  /// No description provided for @calendarAvailabilityRequestTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Request time'**
-  String get calendarAvailabilityRequestTitle;
-
-  /// No description provided for @calendarAvailabilityRequestSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a free slot and share details.'**
-  String get calendarAvailabilityRequestSubtitle;
-
-  /// No description provided for @calendarAvailabilityRequestDetailsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Details'**
-  String get calendarAvailabilityRequestDetailsLabel;
-
-  /// No description provided for @calendarAvailabilityRequestRangeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Range'**
-  String get calendarAvailabilityRequestRangeLabel;
-
-  /// No description provided for @calendarAvailabilityRequestTitleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Title'**
-  String get calendarAvailabilityRequestTitleLabel;
-
-  /// No description provided for @calendarAvailabilityRequestTitlePlaceholder.
-  ///
-  /// In en, this message translates to:
-  /// **'What is this for?'**
-  String get calendarAvailabilityRequestTitlePlaceholder;
-
-  /// No description provided for @calendarAvailabilityRequestDescriptionLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get calendarAvailabilityRequestDescriptionLabel;
-
-  /// No description provided for @calendarAvailabilityRequestDescriptionPlaceholder.
-  ///
-  /// In en, this message translates to:
-  /// **'Add context (optional).'**
-  String get calendarAvailabilityRequestDescriptionPlaceholder;
-
-  /// No description provided for @calendarAvailabilityRequestSendLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Send request'**
-  String get calendarAvailabilityRequestSendLabel;
-
-  /// No description provided for @calendarAvailabilityRequestInvalidRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick a valid time range.'**
-  String get calendarAvailabilityRequestInvalidRange;
-
-  /// No description provided for @calendarAvailabilityRequestNotFree.
-  ///
-  /// In en, this message translates to:
-  /// **'Select a free slot before sending.'**
-  String get calendarAvailabilityRequestNotFree;
-
-  /// No description provided for @calendarAvailabilityDecisionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Accept request'**
-  String get calendarAvailabilityDecisionTitle;
-
-  /// No description provided for @calendarAvailabilityDecisionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose which calendars should receive it.'**
-  String get calendarAvailabilityDecisionSubtitle;
-
-  /// No description provided for @calendarAvailabilityDecisionPersonalLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Add to personal calendar'**
-  String get calendarAvailabilityDecisionPersonalLabel;
-
-  /// No description provided for @calendarAvailabilityDecisionChatLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Add to chat calendar'**
-  String get calendarAvailabilityDecisionChatLabel;
-
-  /// No description provided for @calendarAvailabilityDecisionMissingSelection.
-  ///
-  /// In en, this message translates to:
-  /// **'Select at least one calendar.'**
-  String get calendarAvailabilityDecisionMissingSelection;
-
-  /// No description provided for @calendarAvailabilityDecisionSummaryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested'**
-  String get calendarAvailabilityDecisionSummaryLabel;
 
   /// No description provided for @calendarAvailabilityRequestTitleFallback.
   ///
@@ -10829,7 +10616,6 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAlarmActionProcedureHelper.
   ///
   /// In en, this message translates to:
-  /// **'Procedure alarms are imported read-only.'**
   String get calendarAlarmActionProcedureHelper;
 
   /// No description provided for @calendarAlarmTriggerLabel.
@@ -11248,12 +11034,6 @@ abstract class AppLocalizations {
   /// **'Day events'**
   String get calendarDayEventsLabel;
 
-  /// No description provided for @calendarShareAsIcsAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Share as .ics'**
-  String get calendarShareAsIcsAction;
-
   /// No description provided for @calendarCompletedLabel.
   ///
   /// In en, this message translates to:
@@ -11287,7 +11067,6 @@ abstract class AppLocalizations {
   /// No description provided for @chatTaskViewSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Read-only task.'**
   String get chatTaskViewSubtitle;
 
   /// No description provided for @chatTaskViewPreviewLabel.
@@ -12971,18 +12750,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap to view free/busy.'**
   String get calendarAvailabilityCardShareSubtitle;
-
-  /// No description provided for @calendarAvailabilityAcceptAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Accept'**
-  String get calendarAvailabilityAcceptAction;
-
-  /// No description provided for @calendarAvailabilityDeclineAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get calendarAvailabilityDeclineAction;
 
   /// No description provided for @calendarAvailabilityViewerSourceLabel.
   ///

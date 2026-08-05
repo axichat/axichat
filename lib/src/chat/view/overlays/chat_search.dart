@@ -7,13 +7,6 @@ class _MessageFilterOption {
   final String label;
 }
 
-class _CalendarTaskShare {
-  const _CalendarTaskShare({required this.task, required this.text});
-
-  final CalendarTask? task;
-  final String text;
-}
-
 List<_MessageFilterOption> _messageFilterOptions(AppLocalizations l10n) => [
   _MessageFilterOption(
     MessageTimelineFilter.directOnly,

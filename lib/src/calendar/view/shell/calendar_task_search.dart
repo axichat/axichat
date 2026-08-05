@@ -110,6 +110,8 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
       if (!TaskEditSessionTracker.instance.begin(task.id, resolvedBloc)) {
         return;
       }
+      final AxiSurfaceController? surfaceController =
+          CalendarModalScope.maybeOf(context)?.surfaceController;
       try {
         Navigator.of(context).maybePop();
         await Future<void>.delayed(Duration.zero);
@@ -195,6 +197,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
           },
         );
       } finally {
+        surfaceController?.dismissActiveTextInput();
         TaskEditSessionTracker.instance.end(task.id, resolvedBloc);
       }
     };

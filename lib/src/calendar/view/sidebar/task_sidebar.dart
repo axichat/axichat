@@ -25,8 +25,6 @@ import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
-import 'package:axichat/src/calendar/task/nl_parser_service.dart';
-import 'package:axichat/src/calendar/task/nl_schedule_adapter.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
@@ -49,10 +47,8 @@ import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_participants_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_transfer_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
-import 'package:axichat/src/calendar/view/tasks/location_inline_suggestion.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
@@ -193,22 +189,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   String? _selectionMessage;
   Timer? _selectionMessageTimer;
 
-  late final NlScheduleParserService _nlParserService;
-  Timer? _parserDebounce;
-  int _parserRequestId = 0;
-  String _lastParserInput = '';
-  bool _isApplyingParser = false;
-  NlAdapterResult? _lastParserResult;
-
-  bool _locationLocked = false;
-  bool _scheduleLocked = false;
-  bool _deadlineLocked = false;
-  bool _recurrenceLocked = false;
-  bool _priorityLocked = false;
-  bool _remindersLocked = false;
   String? _quickTaskError;
   bool _hasAttemptedQuickTaskSubmit = false;
-  bool _preserveDraftFieldsOnTitleClear = false;
   bool _awaitingTaskCreation = false;
   bool _awaitingCriticalPathCreate = false;
   _TaskFormResetPhase _taskFormResetPhase = _TaskFormResetPhase.idle;
@@ -371,27 +353,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (validate && _shouldValidateQuickTask) {
       _addTaskFormKey.currentState?.validate();
     }
-    final trimmed = value.trim();
-    _parserDebounce?.cancel();
-    if (trimmed.isEmpty) {
-      final bool preserveDraftFields = _preserveDraftFieldsOnTitleClear;
-      _preserveDraftFieldsOnTitleClear = false;
-      _clearParserState(clearFields: !preserveDraftFields);
-      return;
-    }
-    if (_preserveDraftFieldsOnTitleClear) {
-      _preserveDraftFieldsOnTitleClear = false;
-    }
-    if (trimmed == _lastParserInput) {
-      return;
-    }
-    _parserDebounce = Timer(
-      calendarScrollAnimationDuration +
-          calendarTaskSplitPreviewAnimationDuration,
-      () {
-        _runParser(trimmed);
-      },
-    );
   }
 
   void _handleAdvancedToggle() {
@@ -433,215 +394,36 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     });
   }
 
-  Future<void> _runParser(String input) async {
-    final requestId = ++_parserRequestId;
-    try {
-      final result = await _nlParserService.parse(input);
-      if (!mounted || requestId != _parserRequestId) {
-        return;
-      }
-      _lastParserInput = input;
-      _lastParserResult = result;
-      _applyParserResult(result);
-    } catch (error) {
-      if (!mounted || requestId != _parserRequestId) {
-        return;
-      }
-      _lastParserInput = '';
-      _lastParserResult = null;
-      _clearParserDrivenFields();
-      setState(() {
-        _quickTaskError = context.l10n.calendarParserUnavailable(
-          error.runtimeType,
-        );
-      });
-      _addTaskFormKey.currentState?.validate();
-    }
-  }
-
-  void _applyParserResult(NlAdapterResult result) {
-    final CalendarTask task = result.task;
-    _lastParserResult = result;
-    _isApplyingParser = true;
-
-    if (!_scheduleLocked) {
-      final DateTime? start = task.scheduledTime;
-      final DateTime? end =
-          task.endDate ??
-          (start != null && task.duration != null
-              ? start.add(task.duration!)
-              : null);
-      if (start == null && end == null) {
-        _draftController.clearSchedule();
-      } else {
-        _draftController.updateStart(start);
-        _draftController.updateEnd(end);
-      }
-    }
-
-    if (!_deadlineLocked) {
-      _draftController.setDeadline(task.deadline);
-    }
-
-    if (!_recurrenceLocked) {
-      _draftController.setRecurrence(
-        RecurrenceFormValue.fromRule(task.recurrence),
-      );
-    }
-
-    if (!_priorityLocked) {
-      final TaskPriority priority = task.priority ?? TaskPriority.none;
-      _draftController.setImportant(
-        priority == TaskPriority.important || priority == TaskPriority.critical,
-      );
-      _draftController.setUrgent(
-        priority == TaskPriority.urgent || priority == TaskPriority.critical,
-      );
-    }
-
-    if (!_remindersLocked) {
-      _draftController.setReminders(task.effectiveReminders);
-    }
-    _clearReminderLockIfUnavailable();
-
-    if (!_locationLocked) {
-      _setLocationField(task.location);
-    }
-
-    _isApplyingParser = false;
-  }
-
-  void _setLocationField(String? value) {
-    final String next = value?.trim() ?? '';
-    if (_locationController.text == next) {
-      return;
-    }
-    final selection = TextSelection.collapsed(offset: next.length);
-    _locationController.value = TextEditingValue(
-      text: next,
-      selection: selection,
-    );
-  }
-
-  String _effectiveParserTitle(String fallback) {
-    final trimmed = fallback.trim();
-    if (_lastParserResult == null) return trimmed;
-    if (_lastParserInput != trimmed) return trimmed;
-    final parserTitle = _lastParserResult!.task.title.trim();
-    return parserTitle.isEmpty ? trimmed : parserTitle;
-  }
-
-  void _clearParserState({bool clearFields = false}) {
-    _parserDebounce?.cancel();
-    _parserRequestId++;
-    _lastParserInput = '';
-    _lastParserResult = null;
-    if (clearFields) {
-      _clearParserDrivenFields();
-    }
-  }
-
-  void _clearParserDrivenFields() {
-    _isApplyingParser = true;
-    if (!_scheduleLocked) {
-      _draftController.clearSchedule();
-    }
-    if (!_deadlineLocked) {
-      _draftController.setDeadline(null);
-    }
-    if (!_recurrenceLocked) {
-      _draftController.setRecurrence(const RecurrenceFormValue());
-    }
-    if (!_priorityLocked) {
-      _draftController.setImportant(false);
-      _draftController.setUrgent(false);
-    }
-    if (!_remindersLocked) {
-      _draftController.setReminders(ReminderPreferences.defaults());
-    }
-    _clearReminderLockIfUnavailable();
-    _draftController
-      ..setStatus(null)
-      ..setTransparency(null)
-      ..setCategories(_emptyCategories)
-      ..setUrl(null)
-      ..setGeo(null)
-      ..setAdvancedAlarms(_emptyAdvancedAlarms)
-      ..setOrganizer(null)
-      ..setAttendees(_emptyAttendees);
-    if (!_locationLocked && _locationController.text.isNotEmpty) {
-      _locationController.clear();
-    }
-    _isApplyingParser = false;
-  }
-
-  void _handleLocationEdited() {
-    if (_isApplyingParser) {
-      return;
-    }
-    _locationLocked = _locationController.text.trim().isNotEmpty;
-  }
-
   void _onUserStartChanged(DateTime? value) {
-    _scheduleLocked = value != null || _draftController.endTime != null;
     _draftController.updateStart(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null && _draftController.endTime == null) {
-      _scheduleLocked = false;
-    }
   }
 
   void _onUserEndChanged(DateTime? value) {
-    _scheduleLocked = value != null || _draftController.startTime != null;
     _draftController.updateEnd(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null && _draftController.startTime == null) {
-      _scheduleLocked = false;
-    }
   }
 
   void _onUserScheduleCleared() {
-    _scheduleLocked = false;
     _draftController.clearSchedule();
-    _clearReminderLockIfUnavailable();
   }
 
   void _onUserDeadlineChanged(DateTime? value) {
-    _deadlineLocked = value != null;
     _draftController.setDeadline(value);
-    _clearReminderLockIfUnavailable();
-    if (value == null) {
-      _deadlineLocked = false;
-    }
   }
 
   void _onUserRecurrenceChanged(RecurrenceFormValue value) {
-    _recurrenceLocked = value.isActive;
     _draftController.setRecurrence(value);
-    if (!value.isActive) {
-      _recurrenceLocked = false;
-    }
   }
 
   void _onUserImportantChanged(bool value) {
-    _priorityLocked = true;
     _draftController.setImportant(value);
   }
 
   void _onUserUrgentChanged(bool value) {
-    _priorityLocked = true;
     _draftController.setUrgent(value);
   }
 
   void _onRemindersChanged(ReminderPreferences value) {
-    _remindersLocked = true;
     _draftController.setReminders(value);
-  }
-
-  void _clearReminderLockIfUnavailable() {
-    if (!_draftController.canHaveReminders) {
-      _remindersLocked = false;
-    }
   }
 
   void _onCategoriesChanged(List<String> value) {
@@ -654,15 +436,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   void _onGeoChanged(CalendarGeo? value) {
     _draftController.setGeo(value);
-  }
-
-  void _resetParserLocks() {
-    _locationLocked = false;
-    _scheduleLocked = false;
-    _deadlineLocked = false;
-    _recurrenceLocked = false;
-    _priorityLocked = false;
-    _remindersLocked = false;
   }
 
   void _pruneTaskPopovers(CalendarState state) {
@@ -708,8 +481,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _selectionReminderAnchorNotifier = ValueNotifier<ReminderAnchor>(
       ReminderAnchor.start,
     );
-    _nlParserService = NlScheduleParserService();
-    _locationController.addListener(_handleLocationEdited);
     _selectionChecklistController.addListener(_handleSelectionChecklistChanged);
   }
 
@@ -720,7 +491,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _titleController.dispose();
     _titleFocusNode.dispose();
     _descriptionController.dispose();
-    _locationController.removeListener(_handleLocationEdited);
     _locationController.dispose();
     _checklistController.dispose();
     _fallbackTaskClipboardController.dispose();
@@ -739,7 +509,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _selectionRemindersMixedNotifier.dispose();
     _selectionReminderAnchorNotifier.dispose();
     _sidebarAutoScrollTicker?.dispose();
-    _parserDebounce?.cancel();
     for (final controller in _popoverControllersByAnchor.values.toList(
       growable: false,
     )) {
@@ -1176,7 +945,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                               trailing: trailing,
                               requiresLongPress: requiresLongPress,
                               compact: true,
-                              inlineTitleEditing: true,
                             ),
                       );
                     }
@@ -1245,15 +1013,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       FeedbackSystem.showInfo(context, l10n.calendarSelectionNone);
       return;
     }
-    final format = await showCalendarExportFormatSheet(
-      context,
-      title: l10n.calendarExportSelected,
-    );
-    if (!mounted || format == null) return;
     try {
-      final File file = await _transferService.exportTasks(
+      final File file = await _transferService.exportTasksIcs(
         tasks: tasks,
-        format: format,
         fileNamePrefix: l10n.calendarExportTasksFilePrefix,
       );
       if (!mounted) return;
@@ -2446,7 +2208,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       ),
       TaskContextAction(
         icon: Icons.send,
-        label: context.l10n.calendarShareAsIcsAction,
+        label: context.l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
       TaskContextAction(
@@ -2692,12 +2454,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     );
   }
 
-  void _updateSidebarTaskTitle(CalendarTask task, String title) {
-    context.read<B>().add(
-      CalendarEvent.taskUpdated(task: task.copyWith(title: title)),
-    );
-  }
-
   Future<void> _promptForCriticalPathName({
     required String title,
     String? initialValue,
@@ -2741,7 +2497,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       ShadContextMenuItem(
         leading: const Icon(Icons.send),
         onPressed: () => _shareTaskIcs(task),
-        child: Text(context.l10n.calendarShareAsIcsAction),
+        child: Text(context.l10n.commonShare),
       ),
       ShadContextMenuItem(
         leading: const Icon(Icons.share_outlined),
@@ -2800,6 +2556,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         LocationAutocompleteHelper.fromState(locate<B>().state);
     final CalendarMethod? collectionMethod =
         locate<B>().state.model.collection?.method;
+    final AxiSurfaceController? surfaceController = CalendarModalScope.maybeOf(
+      context,
+    )?.surfaceController;
     try {
       final BuildContext modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
@@ -2884,6 +2643,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         },
       );
     } finally {
+      surfaceController?.dismissActiveTextInput();
       TaskEditSessionTracker.instance.end(task.id, this);
     }
   }
@@ -3222,7 +2982,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       });
       _addTaskFormKey.currentState?.validate();
     }
-    final title = _effectiveParserTitle(rawTitle);
+    final title = rawTitle;
 
     final priority = _currentPriority();
     final hasLocation = _locationController.text.trim().isNotEmpty;
@@ -3341,8 +3101,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _resetForm() {
-    _clearParserState();
-    _resetParserLocks();
     _clearQuickTaskValidationState();
     _clearQueuedCriticalPaths();
     _draftController.reset();
@@ -4436,10 +4194,6 @@ class _SelectionTaskTile extends StatelessWidget {
   }
 }
 
-const List<String> _emptyCategories = <String>[];
-const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
-const List<CalendarAttendee> _emptyAttendees = <CalendarAttendee>[];
-
 class _AddTaskSection extends StatelessWidget {
   const _AddTaskSection({
     required this.uiState,
@@ -4606,7 +4360,6 @@ class _AddTaskSection extends StatelessWidget {
                   _QuickTaskInput(
                     controller: titleController,
                     focusNode: titleFocusNode,
-                    helper: locationHelper,
                     onChanged: onQuickTaskChanged,
                     validator: quickTaskValidator,
                     autovalidateMode: quickTaskAutovalidateMode,
@@ -5726,7 +5479,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
     this.allowContextMenu = true,
     this.onDragStart,
     this.compact = false,
-    this.inlineTitleEditing = false,
   });
 
   final TaskSidebarState<B> host;
@@ -5740,7 +5492,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
   final bool allowContextMenu;
   final VoidCallback? onDragStart;
   final bool compact;
-  final bool inlineTitleEditing;
 
   @override
   Widget build(BuildContext context) {
@@ -5754,7 +5505,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
       onTapOverride: onTapOverride,
       allowContextMenu: allowContextMenu,
       compact: compact,
-      inlineTitleEditing: inlineTitleEditing,
       onToggleCompletion: (completed) =>
           host._toggleSidebarTaskCompletion(task, completed),
     );
@@ -5769,7 +5519,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
         enableInteraction: false,
         allowContextMenu: allowContextMenu,
         compact: compact,
-        inlineTitleEditing: inlineTitleEditing,
         onToggleCompletion: (completed) =>
             host._toggleSidebarTaskCompletion(task, completed),
       ),
@@ -5789,7 +5538,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
             enableInteraction: false,
             allowContextMenu: allowContextMenu,
             compact: compact,
-            inlineTitleEditing: inlineTitleEditing,
             onToggleCompletion: (completed) =>
                 host._toggleSidebarTaskCompletion(task, completed),
           ),
@@ -5834,7 +5582,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
     this.metadata,
     this.trailing,
     this.onToggleCompletion,
-    this.onTitleSubmitted,
     this.onTap,
   });
 
@@ -5845,7 +5592,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
   final Widget? metadata;
   final Widget? trailing;
   final ValueChanged<bool>? onToggleCompletion;
-  final ValueChanged<String>? onTitleSubmitted;
   final VoidCallback? onTap;
 
   @override
@@ -5855,7 +5601,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
       metadata: metadata,
       trailing: trailing,
       onToggleCompletion: onToggleCompletion,
-      onTitleSubmitted: onTitleSubmitted,
       compact: compact,
     );
     return TaskTileSurface(
@@ -5886,7 +5631,6 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onTapOverride,
     this.allowContextMenu = true,
     this.compact = false,
-    this.inlineTitleEditing = false,
   });
 
   final TaskSidebarState<B> host;
@@ -5899,7 +5643,6 @@ class _SidebarTaskTile<B extends BaseCalendarBloc> extends StatefulWidget {
   final VoidCallback? onTapOverride;
   final bool allowContextMenu;
   final bool compact;
-  final bool inlineTitleEditing;
 
   @override
   State<_SidebarTaskTile<B>> createState() => _SidebarTaskTileState<B>();
@@ -5949,10 +5692,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
 
     final borderColor = task.priorityColor;
     final bool isActive = uiState.activePopoverAnchorToken == _anchorToken;
-    final ValueChanged<String>? onTitleSubmitted =
-        enableInteraction && widget.inlineTitleEditing
-        ? (title) => host._updateSidebarTaskTitle(task, title)
-        : null;
 
     final BoxDecoration tileDecoration = BoxDecoration(
       color: isActive ? calendarSidebarBackgroundColor : calendarContainerColor,
@@ -5983,7 +5722,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               metadata: metadata,
               trailing: trailing,
               onToggleCompletion: onToggleCompletion,
-              onTitleSubmitted: onTitleSubmitted,
               onTap: customTap,
             );
           }
@@ -5997,7 +5735,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               metadata: metadata,
               trailing: trailing,
               onToggleCompletion: onToggleCompletion,
-              onTitleSubmitted: onTitleSubmitted,
               onTap: () => host._showTaskEditSheet(tileContext, task),
             );
           }
@@ -6015,7 +5752,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
             metadata: metadata,
             trailing: trailing,
             onToggleCompletion: onToggleCompletion,
-            onTitleSubmitted: onTitleSubmitted,
             onTap: () => host._toggleTaskPopover(
               taskId: task.id,
               anchorToken: _anchorToken,
@@ -6236,7 +5972,6 @@ class _QuickTaskInput extends StatelessWidget {
   const _QuickTaskInput({
     required this.controller,
     required this.focusNode,
-    required this.helper,
     required this.onChanged,
     required this.validator,
     required this.autovalidateMode,
@@ -6244,7 +5979,6 @@ class _QuickTaskInput extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final LocationAutocompleteHelper helper;
   final ValueChanged<String> onChanged;
   final FormFieldValidator<String> validator;
   final AutovalidateMode autovalidateMode;
@@ -6256,30 +5990,21 @@ class _QuickTaskInput extends StatelessWidget {
       horizontal: context.spacing.m,
       vertical: context.spacing.s,
     );
-    final field = TaskTextFormField(
-      controller: controller,
-      focusNode: focusNode,
-      hintText: l10n.calendarQuickTaskHint,
-      textCapitalization: TextCapitalization.sentences,
-      textInputAction: TextInputAction.done,
-      onChanged: onChanged,
-      contentPadding: padding,
-      validator: validator,
-      autovalidateMode: autovalidateMode,
-      variant: AxiInputVariant.ghost,
-    );
-
-    final suggestionField = LocationInlineSuggestion(
-      controller: controller,
-      helper: helper,
-      contentPadding: padding,
-      child: field,
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        suggestionField,
+        TaskTextFormField(
+          controller: controller,
+          focusNode: focusNode,
+          hintText: l10n.calendarTaskTitleHint,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.done,
+          onChanged: onChanged,
+          contentPadding: padding,
+          validator: validator,
+          autovalidateMode: autovalidateMode,
+          variant: AxiInputVariant.ghost,
+        ),
         TaskFieldCharacterHint(controller: controller),
       ],
     );

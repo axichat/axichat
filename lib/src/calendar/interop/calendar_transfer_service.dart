@@ -2,37 +2,23 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:convert';
-import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 
-/// Current version of the full-fidelity JSON export format.
-const int kCalendarJsonExportVersion = 2;
-const String _taskIcsExportPrefix = 'axichat_task';
-const String _dayEventIcsExportPrefix = 'axichat_event';
+const String _taskIcsExportPrefix = 'calendar_task';
+const String _dayEventIcsExportPrefix = 'calendar_event';
+const String _availabilityIcsExportPrefix = 'calendar_availability';
 const int _calendarImportMaxBytes = 20 * 1024 * 1024;
 const String _calendarImportTooLargeError = 'Calendar import file too large.';
-
-enum CalendarExportFormat { ics, json }
-
-extension CalendarExportFormatX on CalendarExportFormat {
-  String get label => switch (this) {
-    CalendarExportFormat.ics => 'ICS (iCalendar)',
-    CalendarExportFormat.json => 'JSON (Axichat)',
-  };
-
-  String get extension => switch (this) {
-    CalendarExportFormat.ics => 'ics',
-    CalendarExportFormat.json => 'json',
-  };
-}
 
 /// Result of importing a calendar file.
 class CalendarImportResult {
@@ -67,12 +53,10 @@ class CalendarTransferService {
 
   final Future<Directory> Function() _tempDirectoryProvider;
   static const CalendarIcsCodec _icsCodec = CalendarIcsCodec();
-  static const Duration _exportCleanupDelay = Duration(hours: 1);
 
   /// Exports tasks only for share flows.
-  Future<File> exportTasks({
+  Future<File> exportTasksIcs({
     required Iterable<CalendarTask> tasks,
-    required CalendarExportFormat format,
     String? fileNamePrefix,
   }) async {
     final Directory directory = await _tempDirectoryProvider();
@@ -82,40 +66,31 @@ class CalendarTransferService {
         .toIso8601String()
         .replaceAll(':', '')
         .replaceAll('-', '');
-    final String path = p.join(
-      directory.path,
-      '$prefix-$timestamp.${format.extension}',
-    );
-    final String contents = switch (format) {
-      CalendarExportFormat.ics => _icsCodec.encode(_modelFromTasks(tasks)),
-      CalendarExportFormat.json => jsonEncode({
-        'version': 1,
-        'generatedAt': DateTime.now().toIso8601String(),
-        'tasks': tasks.map((task) => task.toJson()).toList(),
-      }),
-    };
+    final String path = p.join(directory.path, '$prefix-$timestamp.ics');
+    final String contents = _icsCodec.encode(_modelFromTasks(tasks));
     final file = File(path);
     await file.writeAsString(contents, flush: true);
     return file;
-  }
-
-  static void scheduleCleanup(File file) {
-    if (file.path.trim().isEmpty) {
-      return;
-    }
-    Timer(_exportCleanupDelay, () async {
-      await _cleanupExportFile(file);
-    });
   }
 
   Future<File> exportTaskIcs({
     required CalendarTask task,
     String? fileNamePrefix,
   }) async {
-    return exportTasks(
+    return exportTasksIcs(
       tasks: <CalendarTask>[task],
-      format: CalendarExportFormat.ics,
       fileNamePrefix: fileNamePrefix ?? _taskIcsExportPrefix,
+    );
+  }
+
+  Future<File> exportCriticalPathIcs({
+    required CalendarCriticalPath path,
+    required Iterable<CalendarTask> tasks,
+    String? fileNamePrefix,
+  }) {
+    return exportIcs(
+      model: _modelFromTasks(tasks, criticalPath: path),
+      fileNamePrefix: fileNamePrefix ?? 'calendar_critical_path',
     );
   }
 
@@ -130,6 +105,24 @@ class CalendarTransferService {
     return exportIcs(
       model: model,
       fileNamePrefix: fileNamePrefix ?? _dayEventIcsExportPrefix,
+    );
+  }
+
+  Future<File> exportAvailabilityIcs({
+    required CalendarAvailabilityOverlay overlay,
+    String? fileNamePrefix,
+  }) {
+    final DateTime now = DateTime.now();
+    final CalendarModel model = CalendarModel(
+      availabilityOverlays: <String, CalendarAvailabilityOverlay>{
+        'freebusy-${now.toUtc().microsecondsSinceEpoch}': overlay,
+      },
+      lastModified: now,
+      checksum: '',
+    );
+    return exportIcs(
+      model: model.copyWith(checksum: model.calculateChecksum()),
+      fileNamePrefix: fileNamePrefix ?? _availabilityIcsExportPrefix,
     );
   }
 
@@ -152,14 +145,60 @@ class CalendarTransferService {
     return file;
   }
 
-  CalendarModel _modelFromTasks(Iterable<CalendarTask> tasks) {
+  Future<File> exportModel({
+    required CalendarModel model,
+    String? fileNamePrefix,
+  }) async {
+    final CalendarModel backupModel = model.copyWith(
+      checksum: model.calculateChecksum(),
+    );
+    final Directory directory = await _tempDirectoryProvider();
+    final String prefix = fileNamePrefix ?? 'axichat_calendar_full';
+    final String timestamp = DateTime.now()
+        .toUtc()
+        .toIso8601String()
+        .replaceAll(':', '')
+        .replaceAll('-', '');
+    final String path = p.join(directory.path, '$prefix-$timestamp.json');
+    final String contents = jsonEncode(<String, Object>{
+      'version': 2,
+      'generatedAt': DateTime.now().toUtc().toIso8601String(),
+      'checksum': backupModel.checksum,
+      'calendar_model': backupModel.toJson(),
+    });
+    final file = File(path);
+    await file.writeAsString(contents, flush: true);
+    return file;
+  }
+
+  CalendarModel _modelFromTasks(
+    Iterable<CalendarTask> tasks, {
+    CalendarCriticalPath? criticalPath,
+  }) {
     final Map<String, CalendarTask> mapped =
         Map<String, CalendarTask>.fromEntries(
           tasks.map((task) => MapEntry(task.id, task)),
         );
+    final CalendarCriticalPath? exportedPath = criticalPath == null
+        ? null
+        : criticalPath.copyWith(
+            taskIds: criticalPath.taskIds
+                .where(mapped.containsKey)
+                .toList(growable: false),
+          );
     final DateTime now = DateTime.now();
     final CalendarModel model = CalendarModel(
       tasks: mapped,
+      criticalPaths: exportedPath == null
+          ? const <String, CalendarCriticalPath>{}
+          : <String, CalendarCriticalPath>{exportedPath.id: exportedPath},
+      collection: exportedPath == null
+          ? null
+          : CalendarCollection(
+              id: exportedPath.id,
+              name: exportedPath.name,
+              version: '2.0',
+            ),
       lastModified: now,
       checksum: '',
     );
@@ -177,35 +216,6 @@ class CalendarTransferService {
       checksum: '',
     );
     return model.copyWith(checksum: model.calculateChecksum());
-  }
-
-  /// Exports the full calendar model with all data.
-  ///
-  /// Includes tasks, day events, critical paths, tombstones, and metadata.
-  /// This is the recommended format for full-fidelity backup.
-  Future<File> exportModel({
-    required CalendarModel model,
-    String? fileNamePrefix,
-  }) async {
-    final Directory directory = await _tempDirectoryProvider();
-    final String prefix = fileNamePrefix ?? 'axichat_calendar_full';
-    final String timestamp = DateTime.now()
-        .toUtc()
-        .toIso8601String()
-        .replaceAll(':', '')
-        .replaceAll('-', '');
-    final String path = p.join(directory.path, '$prefix-$timestamp.json');
-
-    final contents = jsonEncode({
-      'version': kCalendarJsonExportVersion,
-      'generatedAt': DateTime.now().toUtc().toIso8601String(),
-      'checksum': model.calculateChecksum(),
-      'calendar_model': model.toJson(),
-    });
-
-    final file = File(path);
-    await file.writeAsString(contents, flush: true);
-    return file;
   }
 
   /// Imports a calendar file.
@@ -294,16 +304,5 @@ class CalendarTransferService {
     }
 
     throw const FormatException('Invalid calendar JSON');
-  }
-
-  static Future<void> _cleanupExportFile(File file) async {
-    await Future<void>.delayed(_exportCleanupDelay);
-    try {
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } on Exception {
-      return;
-    }
   }
 }

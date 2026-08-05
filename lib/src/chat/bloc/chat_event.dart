@@ -487,8 +487,6 @@ final class ChatMessageSent extends ChatEvent {
     this.quotedDraft,
     this.roomState,
     this.calendarTaskIcs,
-    this.calendarTaskIcsReadOnly = CalendarTaskIcsMessage.defaultReadOnly,
-    this.calendarTaskShareText,
     this.oneShotTransportOverride,
     this.completer,
   });
@@ -504,8 +502,6 @@ final class ChatMessageSent extends ChatEvent {
   final Message? quotedDraft;
   final RoomState? roomState;
   final CalendarTask? calendarTaskIcs;
-  final bool calendarTaskIcsReadOnly;
-  final String? calendarTaskShareText;
   final MessageTransport? oneShotTransportOverride;
   final Completer<ChatSendOutcome>? completer;
 
@@ -522,24 +518,9 @@ final class ChatMessageSent extends ChatEvent {
     quotedDraft,
     roomState,
     calendarTaskIcs,
-    calendarTaskIcsReadOnly,
-    calendarTaskShareText,
     oneShotTransportOverride,
     completer,
   ];
-}
-
-final class ChatAvailabilityMessageSent extends ChatEvent {
-  const ChatAvailabilityMessageSent({
-    required this.chat,
-    required this.message,
-  });
-
-  final Chat chat;
-  final CalendarAvailabilityMessage message;
-
-  @override
-  List<Object?> get props => [chat, message];
 }
 
 final class ChatMuted extends ChatEvent {
@@ -813,7 +794,7 @@ final class ChatMessagePinRequested extends ChatEvent {
     required this.message,
     required this.pin,
     required this.chat,
-    required this.roomState,
+    this.roomState,
   });
 
   final Message message;

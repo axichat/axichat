@@ -56,10 +56,10 @@ import 'package:axichat/src/calendar/view/grid/calendar_layout.dart'
         resolveCalendarLayoutMetrics;
 import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
 import 'package:axichat/src/calendar/view/tasks/task_edit_session_tracker.dart';
-import 'calendar_hover_title_bubble.dart';
-import 'calendar_render_surface.dart';
-import 'calendar_surface_drag_target.dart';
-import 'calendar_task_surface.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_hover_title_bubble.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_render_surface.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_surface_drag_target.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_task_surface.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
@@ -1540,6 +1540,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final CalendarMethod? collectionMethod =
         locate<T>().state.model.collection?.method;
     final calendarBloc = locate<T>();
+    final AxiSurfaceController? surfaceController = CalendarModalScope.maybeOf(
+      context,
+    )?.surfaceController;
 
     try {
       final BuildContext modalContext = context.calendarModalContext;
@@ -1618,6 +1621,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         },
       );
     } finally {
+      surfaceController?.dismissActiveTextInput();
       TaskEditSessionTracker.instance.end(task.id, this);
     }
   }
@@ -2975,7 +2979,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       ),
       TaskContextAction(
         icon: Icons.send,
-        label: l10n.calendarShareAsIcsAction,
+        label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
       TaskContextAction(

@@ -5,13 +5,15 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/file_metadata_tools.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -22,6 +24,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
+import 'package:uuid/uuid.dart';
 
 Future<void> showCalendarTaskShareSheet({
   required BuildContext context,
@@ -37,10 +40,6 @@ Future<void> showCalendarTaskShareSheet({
   final List<Chat> available = chats
       .where((chat) => chat.type != ChatType.note)
       .toList(growable: false);
-  if (available.isEmpty) {
-    FeedbackSystem.showInfo(context, l10n.calendarTaskShareMissingChats);
-    return;
-  }
   final result = await showAdaptiveBottomSheet<bool>(
     context: modalContext,
     isScrollControlled: true,
@@ -52,6 +51,7 @@ Future<void> showCalendarTaskShareSheet({
         BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
         BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
         BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+        BlocProvider<DraftCubit>.value(value: locate<DraftCubit>()),
       ],
       child: CalendarTaskShareSheet(
         task: task,
@@ -84,14 +84,9 @@ class CalendarTaskShareSheet extends StatefulWidget {
 
 class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   List<ComposerRecipient> _recipients = <ComposerRecipient>[];
-  bool _isSending = false;
   final TextEditingController _bodyController = TextEditingController();
   final Object _recipientTextInputTapRegionGroup = Object();
-
-  @override
-  void initState() {
-    super.initState();
-  }
+  final String _sendOwnerId = const Uuid().v4();
 
   @override
   void dispose() {
@@ -102,6 +97,9 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
+      _sendOwnerId,
+    );
     final rosterItems =
         context.read<RosterCubit>().state.items ??
         (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
@@ -132,27 +130,20 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       subtitle: Text(l10n.calendarTaskShareSubtitle),
       onClose: () => Navigator.of(context).maybePop(),
     );
-    return AxiSheetScaffold.sections(
-      header: header,
-      footer: widget.availableChats.isEmpty
-          ? null
-          : AxiSheetActions(
-              children: [
-                _TaskShareActionRow(
-                  isBusy: _isSending,
-                  onPressed: _handleSharePressed,
-                  label: l10n.commonSend,
-                ),
-              ],
+    return BlocListener<DraftCubit, DraftState>(
+      listener: _handleDraftState,
+      child: AxiSheetScaffold.sections(
+        header: header,
+        footer: AxiSheetActions(
+          children: [
+            _TaskShareActionRow(
+              isBusy: isSending,
+              onPressed: _handleSharePressed,
+              label: l10n.commonShare,
             ),
-      sections: [
-        if (widget.availableChats.isEmpty)
-          AxiSheetSection(
-            child: _TaskShareEmptyMessage(
-              message: l10n.calendarTaskShareMissingChats,
-            ),
-          )
-        else ...[
+          ],
+        ),
+        sections: [
           AxiSheetSection.edge(
             child: BlocSelector<ChatsCubit, ChatsState, List<String>>(
               bloc: widget.locate<ChatsCubit>(),
@@ -187,7 +178,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 
@@ -225,66 +216,115 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       );
       return;
     }
-    if (_isSending) {
+    final partition = includedRecipients.sendPartition;
+    if (!partition.isSendable) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.calendarTaskShareSendFailed,
+      );
       return;
     }
-    setState(() => _isSending = true);
-    final String shareText = _bodyController.text.trim();
-    final List<Contact> targets = includedRecipients
-        .map((recipient) => recipient.target)
-        .toList(growable: false);
-    final completer = Completer<CalendarShareResult>();
-    context.read<CalendarBloc>().add(
-      CalendarEvent.taskShareRequested(
-        task: widget.task,
-        recipients: targets,
-        shareText: shareText,
-        completer: completer,
-      ),
-    );
-    try {
-      final CalendarShareResult result = await completer.future;
-      if (!mounted) {
-        return;
-      }
-      if (result.isSuccess) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      switch (result.failure) {
-        case CalendarShareFailure.serviceUnavailable:
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.calendarTaskShareServiceUnavailable,
-          );
-          break;
-        case CalendarShareFailure.permissionDenied:
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.calendarTaskShareDenied,
-          );
-          break;
-        case CalendarShareFailure.attachmentFailed:
-        case CalendarShareFailure.sendFailed:
-        case null:
-          FeedbackSystem.showError(
-            context,
-            context.l10n.calendarTaskShareSendFailed,
-          );
-          break;
-      }
-    } catch (_) {
+    if (partition.email.length > composeRecipientLimit) {
+      FeedbackSystem.showError(
+        context,
+        context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
+      );
+      return;
+    }
+    final settingsCubit = context.read<SettingsCubit>();
+    if (partition.email.isNotEmpty &&
+        !settingsCubit.state.endpointConfig.smtpEnabled) {
+      FeedbackSystem.showInfo(
+        context,
+        context.l10n.calendarTaskShareServiceUnavailable,
+      );
+      return;
+    }
+    final String body = _bodyController.text.trim();
+    final draftCubit = context.read<DraftCubit>();
+    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
+      return;
+    }
+    final releaseIcsAttachment = context
+        .read<CalendarBloc>()
+        .releaseIcsAttachment;
+    final attachment = await context
+        .read<CalendarBloc>()
+        .exportTaskIcsAttachment(widget.task);
+    if (attachment == null) {
+      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(
           context,
           context.l10n.calendarTaskShareSendFailed,
         );
       }
-    } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
+      return;
     }
+    try {
+      if (!mounted) {
+        draftCubit.cancelSendPreparation(_sendOwnerId);
+        return;
+      }
+      if (partition.email.isNotEmpty &&
+          settingsCubit.state.emailSendConfirmationEnabled) {
+        final decision = await confirmEmailSend(
+          context,
+          recipients: partition.email
+              .map((recipient) => recipient.address)
+              .toList(growable: false),
+          body: body,
+          attachmentNames: <String>[attachment.fileName],
+        );
+        if (!mounted || decision == null || !decision.confirmed) {
+          draftCubit.cancelSendPreparation(_sendOwnerId);
+          return;
+        }
+        if (decision.dontShowAgain) {
+          unawaited(
+            fireAndForget(
+              () => settingsCubit.toggleEmailSendConfirmation(false),
+              operationName:
+                  'CalendarTaskShareSheet.disableEmailSendConfirmation',
+            ),
+          );
+        }
+      }
+      final DraftSendOutcome outcome = await draftCubit.sendDraft(
+        id: null,
+        xmppTargets: partition.xmpp,
+        emailTargets: partition.email,
+        body: body,
+        shareTokenSignatureEnabled: false,
+        ownerId: _sendOwnerId,
+        attachments: <Attachment>[attachment],
+      );
+      if (!mounted || !outcome.incomplete) {
+        return;
+      }
+      setState(() {
+        _recipients = _recipients
+            .where(
+              (recipient) =>
+                  !recipient.included ||
+                  outcome.incompleteRecipients.contains(recipient.recipientKey),
+            )
+            .toList(growable: false);
+      });
+    } finally {
+      await releaseIcsAttachment(attachment);
+    }
+  }
+
+  void _handleDraftState(BuildContext context, DraftState state) {
+    if (state is DraftSendComplete && state.ownerId == _sendOwnerId) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    if (state is! DraftFailure || state.ownerId != _sendOwnerId) {
+      return;
+    }
+    FeedbackSystem.showError(context, context.l10n.calendarTaskShareSendFailed);
   }
 }
 
@@ -307,25 +347,6 @@ class _TaskShareActionRow extends StatelessWidget {
       widthBehavior: AxiButtonWidth.fit,
       leading: Icon(LucideIcons.send, size: context.sizing.iconButtonIconSize),
       child: Text(label),
-    );
-  }
-}
-
-class _TaskShareEmptyMessage extends StatelessWidget {
-  const _TaskShareEmptyMessage({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.spacing.s),
-      child: Text(
-        message,
-        style: context.textTheme.small.copyWith(
-          color: context.colorScheme.mutedForeground,
-        ),
-      ),
     );
   }
 }

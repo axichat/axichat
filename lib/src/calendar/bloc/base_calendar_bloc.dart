@@ -18,14 +18,11 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
-import 'package:axichat/src/calendar/storage/calendar_linked_task_registry.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
-import 'package:axichat/src/calendar/task/nl_parser_service.dart';
-import 'package:axichat/src/calendar/task/nl_schedule_adapter.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'calendar_event.dart';
-import 'calendar_state.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
+import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 
 class _CalendarUndoSnapshot {
   const _CalendarUndoSnapshot({
@@ -40,8 +37,6 @@ class _CalendarUndoSnapshot {
   final Set<String> selectedTaskIds;
   final String? focusedCriticalPathId;
 }
-
-enum _LinkedTaskOperation { update, delete }
 
 typedef _FutureReminderSignature = ({
   String kind,
@@ -60,18 +55,12 @@ abstract class BaseCalendarBloc
     String storageId = '',
     CalendarReminderController? reminderController,
     DateTime Function()? now,
-    NlScheduleParserService? parserService,
   }) : _reminderController = reminderController,
        _now = now ?? DateTime.now,
        _storagePrefix = storagePrefix,
        _storageId = storageId,
        _storage = storage,
-       _nlParserService = parserService ?? NlScheduleParserService(),
        super(CalendarState.initial()) {
-    _linkedTaskRegistry.registerActiveStorage(id);
-    _linkedTaskSubscription = _linkedTaskRegistry.updates.listen(
-      _handleLinkedTaskUpdate,
-    );
     _assertStorageRegistered();
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
@@ -139,20 +128,12 @@ abstract class BaseCalendarBloc
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
-  final NlScheduleParserService _nlParserService;
   Future<void> _reminderSyncQueue = Future<void>.value();
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
       ListQueue<_CalendarUndoSnapshot>();
   final List<_CalendarUndoSnapshot> _redoStack = <_CalendarUndoSnapshot>[];
   int _focusSequence = 0;
-  static final CalendarLinkedTaskRegistry _linkedTaskRegistry =
-      CalendarLinkedTaskRegistry.instance;
-  static final Map<String, Set<String>> _linkedTaskSuppression =
-      <String, Set<String>>{};
-  late final StreamSubscription<CalendarLinkedTaskUpdate>
-  _linkedTaskSubscription;
-
   @override
   String get id => _storageId;
 
@@ -198,171 +179,12 @@ abstract class BaseCalendarBloc
     }
   }
 
-  bool _consumeLinkedTaskSuppression(String taskId) {
-    final Set<String>? suppressed = _linkedTaskSuppression[taskId];
-    if (suppressed == null) {
-      return false;
-    }
-    final bool removed = suppressed.remove(id);
-    if (suppressed.isEmpty) {
-      _linkedTaskSuppression.remove(taskId);
-    }
-    return removed;
-  }
-
-  void _suppressLinkedTask(String taskId, String storageId) {
-    final Set<String> suppressed = _linkedTaskSuppression.putIfAbsent(
-      taskId,
-      () => <String>{},
-    );
-    suppressed.add(storageId);
-  }
-
   ReminderPermissionRequestMode _userInitiatedReminderPermissionRequestMode(
     bool shouldRequest,
   ) {
     return shouldRequest
         ? ReminderPermissionRequestMode.userInitiated
         : ReminderPermissionRequestMode.none;
-  }
-
-  void _handleLinkedTaskUpdate(CalendarLinkedTaskUpdate update) {
-    if (update.sourceStorageId == id) {
-      return;
-    }
-    if (!update.targetStorageIds.contains(id)) {
-      return;
-    }
-    final CalendarTask task = update.task;
-    final bool hasTask = state.model.tasks.containsKey(task.id);
-    switch (update.operation) {
-      case CalendarLinkedTaskOperation.update:
-        if (hasTask) {
-          add(
-            CalendarEvent.taskUpdated(
-              task: task,
-              origin: CalendarTaskUpdateOrigin.linkedPropagation,
-            ),
-          );
-        }
-      case CalendarLinkedTaskOperation.delete:
-        if (hasTask) {
-          add(CalendarEvent.taskDeleted(taskId: task.id));
-        }
-    }
-  }
-
-  Future<void> _propagateLinkedTask(
-    CalendarTask task,
-    _LinkedTaskOperation operation,
-  ) async {
-    if (_consumeLinkedTaskSuppression(task.id)) {
-      return;
-    }
-    final Set<String> linkedStorageIds = _linkedTaskRegistry.linkedStorageIds(
-      task.id,
-    );
-    if (linkedStorageIds.isEmpty) {
-      return;
-    }
-    final String sourceId = id;
-    final List<String> targets = linkedStorageIds
-        .where((storageId) => storageId != sourceId)
-        .toList(growable: false);
-    if (targets.isEmpty) {
-      return;
-    }
-    for (final storageId in targets) {
-      _suppressLinkedTask(task.id, storageId);
-    }
-    final CalendarLinkedTaskOperation registryOperation = switch (operation) {
-      _LinkedTaskOperation.update => CalendarLinkedTaskOperation.update,
-      _LinkedTaskOperation.delete => CalendarLinkedTaskOperation.delete,
-    };
-    _linkedTaskRegistry.notifyLinkedTaskUpdate(
-      sourceStorageId: sourceId,
-      targetStorageIds: targets,
-      task: task,
-      operation: registryOperation,
-    );
-    final List<String> inactiveTargets = targets
-        .where((storageId) => !_linkedTaskRegistry.isStorageActive(storageId))
-        .toList(growable: false);
-    for (final storageId in inactiveTargets) {
-      await _applyLinkedTaskToStorage(storageId, task, operation);
-    }
-  }
-
-  Future<void> _notifyTaskUpdated(CalendarTask task) async {
-    await onTaskUpdated(task);
-    await _propagateLinkedTask(task, _LinkedTaskOperation.update);
-  }
-
-  Future<void> _notifyTaskDeleted(CalendarTask task) async {
-    await onTaskDeleted(task);
-    await _propagateLinkedTask(task, _LinkedTaskOperation.delete);
-  }
-
-  Future<void> _notifyTaskCompleted(CalendarTask task) async {
-    await onTaskCompleted(task);
-    await _propagateLinkedTask(task, _LinkedTaskOperation.update);
-  }
-
-  @protected
-  Future<void> propagateLinkedTaskUpdate(CalendarTask task) async {
-    await _propagateLinkedTask(task, _LinkedTaskOperation.update);
-  }
-
-  @protected
-  Future<void> propagateLinkedTaskDelete(CalendarTask task) async {
-    await _propagateLinkedTask(task, _LinkedTaskOperation.delete);
-  }
-
-  Future<void> _applyLinkedTaskToStorage(
-    String storageId,
-    CalendarTask task,
-    _LinkedTaskOperation operation,
-  ) async {
-    final CalendarState? stored = _readLinkedState(storageId);
-    if (stored == null) {
-      return;
-    }
-    final CalendarModel model = stored.model;
-    final bool hasTask = model.tasks.containsKey(task.id);
-    final CalendarModel updated = switch (operation) {
-      _LinkedTaskOperation.update => hasTask ? model.updateTask(task) : model,
-      _LinkedTaskOperation.delete =>
-        hasTask ? model.deleteTask(task.id) : model,
-    };
-    if (identical(updated, model) || updated.checksum == model.checksum) {
-      return;
-    }
-    await _writeLinkedState(storageId, stored.copyWith(model: updated));
-  }
-
-  CalendarState? _readLinkedState(String storageId) {
-    final String key = _linkedStorageKey(storageId);
-    final raw = HydratedBloc.storage.read(key);
-    if (raw is! Map) {
-      return null;
-    }
-    return CalendarStateStorageCodec.decode(Map<String, dynamic>.from(raw));
-  }
-
-  Future<void> _writeLinkedState(String storageId, CalendarState state) async {
-    final String key = _linkedStorageKey(storageId);
-    final Map<String, dynamic>? encoded = CalendarStateStorageCodec.encode(
-      state,
-    );
-    if (encoded == null) {
-      return;
-    }
-    await HydratedBloc.storage.write(key, encoded);
-  }
-
-  String _linkedStorageKey(String storageId) {
-    final String trimmed = storageId.trim();
-    return '$storagePrefix$trimmed';
   }
 
   void acknowledgeTaskInteraction(String taskId) {
@@ -601,34 +423,15 @@ abstract class BaseCalendarBloc
 
       _recordUndoSnapshot();
 
-      final NlAdapterResult parsedResult = await _nlParserService.parse(
-        event.title,
-      );
-      final CalendarTask parsed = parsedResult.task;
       final now = _now();
-      final String? description = _resolveParsedText(
-        event.description,
-        parsed.description,
-      );
-      final DateTime? scheduledTime =
-          event.scheduledTime ?? parsed.scheduledTime;
-      final Duration? duration = event.duration ?? parsed.duration;
-      final DateTime? deadline = event.deadline ?? parsed.deadline;
-      final String? location = _resolveParsedText(
-        event.location,
-        parsed.location,
-      );
-      final RecurrenceRule? recurrence = _resolveParsedRecurrence(
-        event.recurrence,
-        parsed.recurrence,
-      );
-      final TaskPriority resolvedPriority = _resolveParsedPriority(
-        event.priority,
-        parsed.priority,
-      );
-      final ReminderPreferences parsedReminders = _resolveParsedReminders(
+      final String? description = _normalizeOptionalText(event.description);
+      final DateTime? scheduledTime = event.scheduledTime;
+      final Duration? duration = event.duration;
+      final DateTime? deadline = event.deadline;
+      final String? location = _normalizeOptionalText(event.location);
+      final RecurrenceRule? recurrence = _normalizeRecurrence(event.recurrence);
+      final ReminderPreferences parsedReminders = _normalizeReminders(
         event.reminders,
-        parsed.reminders,
       );
       final ReminderPreferences resolvedReminders =
           taskReminderPreferencesForAnchors(
@@ -654,7 +457,7 @@ abstract class BaseCalendarBloc
         location: location,
         deadline: deadline,
         endDate: computedEndDate,
-        priority: resolvedPriority,
+        priority: event.priority,
         recurrence: recurrence,
         checklist: checklist,
         reminders: resolvedReminders,
@@ -751,22 +554,19 @@ abstract class BaseCalendarBloc
         event.task.checklist,
       );
 
-      final String? description = _resolveParsedText(
+      final String? description = _normalizeOptionalText(
         event.task.description,
-        null,
       );
       final DateTime? scheduledTime = event.task.scheduledTime;
       final Duration? duration = event.task.duration;
       final DateTime? deadline = event.task.deadline;
-      final String? location = _resolveParsedText(event.task.location, null);
-      final RecurrenceRule? recurrence = _resolveParsedRecurrence(
+      final String? location = _normalizeOptionalText(event.task.location);
+      final RecurrenceRule? recurrence = _normalizeRecurrence(
         event.task.recurrence,
-        null,
       );
       final TaskPriority? priority = _normalizePriority(event.task.priority);
-      final ReminderPreferences parsedReminders = _resolveParsedReminders(
+      final ReminderPreferences parsedReminders = _normalizeReminders(
         event.task.reminders,
-        null,
       );
       final ReminderPreferences reminders = taskReminderPreferencesForAnchors(
         parsedReminders,
@@ -802,16 +602,11 @@ abstract class BaseCalendarBloc
           );
       final ReminderPermissionRequestMode reminderPermissionRequestMode =
           requestReminderSchedulingPermission
-          ? switch (event.origin) {
-              CalendarTaskUpdateOrigin.userInitiated =>
-                ReminderPermissionRequestMode.userInitiated,
-              CalendarTaskUpdateOrigin.linkedPropagation =>
-                ReminderPermissionRequestMode.synced,
-            }
+          ? ReminderPermissionRequestMode.userInitiated
           : ReminderPermissionRequestMode.none;
       emitModel(updatedModel, emit, isLoading: false);
 
-      await _notifyTaskUpdated(updatedTask);
+      await onTaskUpdated(updatedTask);
       await _syncRemindersForModel(
         model: updatedModel,
         emit: emit,
@@ -889,7 +684,7 @@ abstract class BaseCalendarBloc
           selectedTaskIds: remainingSelection,
         );
 
-        await _notifyTaskDeleted(task);
+        await onTaskDeleted(task);
         await _syncRemindersForModel(model: updatedModel, emit: emit);
         return;
       }
@@ -922,7 +717,7 @@ abstract class BaseCalendarBloc
         final updatedModel = state.model.updateTask(updatedTask);
         emitModel(updatedModel, emit, isLoading: false);
 
-        await _notifyTaskUpdated(updatedTask);
+        await onTaskUpdated(updatedTask);
         await _syncRemindersForModel(model: updatedModel, emit: emit);
         return;
       }
@@ -947,7 +742,7 @@ abstract class BaseCalendarBloc
         selectedTaskIds: remainingSelection,
       );
 
-      await _notifyTaskDeleted(deletedTask);
+      await onTaskDeleted(deletedTask);
       await _syncRemindersForModel(model: updatedModel, emit: emit);
     } catch (error) {
       await _handleError(error, 'Failed to delete task', emit);
@@ -984,7 +779,7 @@ abstract class BaseCalendarBloc
           );
       emitModel(updatedModel, emit, isLoading: false);
 
-      await _notifyTaskCompleted(updatedTask);
+      await onTaskCompleted(updatedTask);
       await _syncRemindersForModel(
         model: updatedModel,
         emit: emit,
@@ -1040,7 +835,7 @@ abstract class BaseCalendarBloc
             );
         emitModel(updatedModel, emit);
 
-        await _notifyTaskUpdated(scheduledTask);
+        await onTaskUpdated(scheduledTask);
         await _syncRemindersForModel(
           model: updatedModel,
           emit: emit,
@@ -1073,7 +868,7 @@ abstract class BaseCalendarBloc
           );
       emitModel(updatedModel, emit);
 
-      await _notifyTaskUpdated(updatedTask);
+      await onTaskUpdated(updatedTask);
       await _syncRemindersForModel(
         model: updatedModel,
         emit: emit,
@@ -1141,7 +936,7 @@ abstract class BaseCalendarBloc
           );
       emitModel(updatedModel, emit);
 
-      await _notifyTaskUpdated(updatedTask);
+      await onTaskUpdated(updatedTask);
       await _syncRemindersForModel(
         model: updatedModel,
         emit: emit,
@@ -1220,7 +1015,7 @@ abstract class BaseCalendarBloc
           );
       emitModel(updatedModel, emit);
 
-      await _notifyTaskUpdated(updatedTask);
+      await onTaskUpdated(updatedTask);
       await _syncRemindersForModel(
         model: updatedModel,
         emit: emit,
@@ -1250,7 +1045,7 @@ abstract class BaseCalendarBloc
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit);
 
-      await _notifyTaskUpdated(updatedTask);
+      await onTaskUpdated(updatedTask);
     } catch (error) {
       logError('Failed to change priority', error);
       emit(state.copyWith(error: error.toString()));
@@ -1360,7 +1155,7 @@ abstract class BaseCalendarBloc
               );
           emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
-          await _notifyTaskUpdated(updatedBase);
+          await onTaskUpdated(updatedBase);
           await onTaskAdded(createdTask);
           await _syncRemindersForModel(
             model: model,
@@ -1403,7 +1198,7 @@ abstract class BaseCalendarBloc
             );
         emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
-        await _notifyTaskUpdated(updatedOccurrence);
+        await onTaskUpdated(updatedOccurrence);
         await onTaskAdded(createdTask);
         await _syncRemindersForModel(
           model: model,
@@ -1448,7 +1243,7 @@ abstract class BaseCalendarBloc
           );
       emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
-      await _notifyTaskUpdated(updatedBaseTask);
+      await onTaskUpdated(updatedBaseTask);
       await onTaskAdded(createdTask);
       await _syncRemindersForModel(
         model: model,
@@ -1805,27 +1600,21 @@ abstract class BaseCalendarBloc
 
       _recordUndoSnapshot();
 
-      final NlAdapterResult parsedResult = await _nlParserService.parse(
-        event.text,
-      );
-      final CalendarTask parsed = parsedResult.task;
       final now = _now();
       final ReminderPreferences resolvedReminders =
           taskReminderPreferencesForAnchors(
-            _resolveParsedReminders(event.reminders, parsed.reminders),
-            scheduledTime: parsed.scheduledTime,
-            deadline: event.deadline ?? parsed.deadline,
+            _normalizeReminders(event.reminders),
+            scheduledTime: null,
+            deadline: event.deadline,
           );
-      final task = parsed.copyWith(
-        description: _resolveParsedText(event.description, parsed.description),
-        deadline: event.deadline ?? parsed.deadline,
-        priority: event.priority == TaskPriority.none
-            ? _normalizePriority(parsed.priority)
-            : event.priority,
+      final task = CalendarTask.create(
+        title: event.text.trim(),
+        description: _normalizeOptionalText(event.description),
+        deadline: event.deadline,
+        priority: event.priority,
         checklist: _normalizedChecklist(event.checklist),
-        modifiedAt: now,
         reminders: resolvedReminders,
-      );
+      ).copyWith(modifiedAt: now);
 
       createdTask = task;
       updatedModel = state.model.addTask(task);
@@ -2080,7 +1869,7 @@ abstract class BaseCalendarBloc
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(model: updatedModel, emit: emit);
   }
@@ -2175,7 +1964,7 @@ abstract class BaseCalendarBloc
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(model: updatedModel, emit: emit);
   }
@@ -2267,7 +2056,7 @@ abstract class BaseCalendarBloc
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
   }
 
@@ -2353,7 +2142,7 @@ abstract class BaseCalendarBloc
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
   }
 
@@ -2472,7 +2261,7 @@ abstract class BaseCalendarBloc
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(
       model: updatedModel,
@@ -2541,7 +2330,7 @@ abstract class BaseCalendarBloc
     );
 
     for (final task in updates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(
       model: updatedModel,
@@ -2566,30 +2355,13 @@ abstract class BaseCalendarBloc
     return List<TaskChecklistItem>.unmodifiable(normalized);
   }
 
-  bool _isBlank(String? value) => value == null || value.trim().isEmpty;
-
-  String? _resolveParsedText(String? explicit, String? parsed) {
-    if (!_isBlank(explicit)) {
-      return explicit!.trim();
-    }
-    if (_isBlank(parsed)) {
-      return null;
-    }
-    return parsed!.trim();
+  String? _normalizeOptionalText(String? value) {
+    final String? trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
-  RecurrenceRule? _resolveParsedRecurrence(
-    RecurrenceRule? explicit,
-    RecurrenceRule? parsed,
-  ) {
-    if (explicit != null && !explicit.isNone) {
-      return explicit;
-    }
-    if (parsed == null || parsed.isNone) {
-      return null;
-    }
-    return parsed;
-  }
+  RecurrenceRule? _normalizeRecurrence(RecurrenceRule? value) =>
+      value == null || value.isNone ? null : value;
 
   TaskPriority? _normalizePriority(TaskPriority? value) {
     if (value == null || value == TaskPriority.none) {
@@ -2598,28 +2370,8 @@ abstract class BaseCalendarBloc
     return value;
   }
 
-  TaskPriority _resolveParsedPriority(
-    TaskPriority explicit,
-    TaskPriority? parsed,
-  ) {
-    if (explicit != TaskPriority.none) {
-      return explicit;
-    }
-    final TaskPriority? resolved = _normalizePriority(parsed);
-    return resolved ?? TaskPriority.none;
-  }
-
-  ReminderPreferences _resolveParsedReminders(
-    ReminderPreferences? explicit,
-    ReminderPreferences? parsed,
-  ) {
-    final ReminderPreferences? explicitNormalized = explicit?.normalized();
-    if (explicitNormalized != null) {
-      return explicitNormalized;
-    }
-    final ReminderPreferences? parsedNormalized = parsed?.normalized();
-    return parsedNormalized ?? ReminderPreferences.defaults();
-  }
+  ReminderPreferences _normalizeReminders(ReminderPreferences? value) =>
+      value?.normalized() ?? ReminderPreferences.defaults();
 
   bool _checklistsEqual(List<TaskChecklistItem> a, List<TaskChecklistItem> b) {
     if (identical(a, b)) {
@@ -2786,7 +2538,7 @@ abstract class BaseCalendarBloc
     );
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
   }
 
@@ -3367,7 +3119,7 @@ abstract class BaseCalendarBloc
     );
 
     for (final task in mergedUpdates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(
       model: updatedModel,
@@ -3458,11 +3210,11 @@ abstract class BaseCalendarBloc
     );
 
     for (final task in updatedBases.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
 
     for (final task in baseTasksToDelete) {
-      await _notifyTaskDeleted(task);
+      await onTaskDeleted(task);
     }
     await _syncRemindersForModel(model: model, emit: emit);
   }
@@ -3552,7 +3304,7 @@ abstract class BaseCalendarBloc
     );
 
     for (final task in updates.values) {
-      await _notifyTaskUpdated(task);
+      await onTaskUpdated(task);
     }
     await _syncRemindersForModel(
       model: updatedModel,
@@ -4374,8 +4126,6 @@ abstract class BaseCalendarBloc
   @override
   Future<void> close() async {
     await _reminderSyncQueue;
-    await _linkedTaskSubscription.cancel();
-    _linkedTaskRegistry.unregisterActiveStorage(id);
     return super.close();
   }
 

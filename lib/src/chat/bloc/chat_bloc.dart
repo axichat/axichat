@@ -6,15 +6,13 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:async/async.dart';
+import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
-import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
-import 'package:axichat/src/calendar/sync/calendar_sync_eligibility.dart';
-import 'package:axichat/src/calendar/interop/chat_calendar_support.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
@@ -333,9 +331,6 @@ class ChatSettingsSnapshot extends Equatable {
   ];
 }
 
-const String _availabilitySendFailureLog =
-    'Failed to send availability message';
-
 class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static final Set<String> _seededDemoPendingAttachmentJids = <String>{};
   static const unreadDividerScrollTargetMessageId = '__unread_divider__';
@@ -450,7 +445,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       transformer: restartable(),
     );
     on<_PinnedMessagesLoadFailed>(_onPinnedMessagesLoadFailed);
-    on<_FileMetadataBatchUpdated>(_onFileMetadataBatchUpdated);
+    on<_FileMetadataBatchUpdated>(
+      _onFileMetadataBatchUpdated,
+      transformer: restartable(),
+    );
     on<ChatPinnedMessagesOpened>(
       _onChatPinnedMessagesOpened,
       transformer: sequential(),
@@ -492,7 +490,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatMessageSent,
       transformer: _dedupeConcurrentChatMessageSends(),
     );
-    on<ChatAvailabilityMessageSent>(_onChatAvailabilityMessageSent);
     on<ChatMuted>(_onChatMuted);
     on<ChatNotificationPreviewSettingChanged>(
       _onChatNotificationPreviewSettingChanged,
@@ -658,8 +655,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   static const int _emailMessageBatchSize = 15;
   static const int _emailHydrationResultChunkSize = 4;
   static const int _emptyMessageCount = 0;
-  static const CalendarChatSupport _calendarFragmentPolicy =
-      CalendarChatSupport();
   static const NotificationPayloadCodec _notificationPayloadCodec =
       NotificationPayloadCodec();
 
@@ -716,6 +711,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<MessageTransport?>? _transportPreferenceSubscription;
   StreamSubscription<Map<String, FileMetadataData?>>? _fileMetadataSubscription;
   Set<String> _trackedFileMetadataIds = const <String>{};
+  final Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>
+  _calendarAttachmentProjectionsByMetadataId =
+      <String, ({PseudoMessageType type, Map<String, dynamic> data})>{};
   var _fileMetadataRetryAttempts = _emptyMessageCount;
   var _fileMetadataSubscriptionCancelling = false;
   var _chatStarted = false;
@@ -1201,43 +1199,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   int _messageProbeLimit(int visibleLimit) => visibleLimit + 1;
 
-  Future<void> sendCalendarSyncMessage({
-    required String jid,
-    required CalendarSyncOutbound outbound,
-    required ChatType chatType,
-  }) async {
-    if (isAxichatWelcomeThreadJid(jid) ||
-        state.chat?.isAxichatWelcomeThread == true) {
-      return;
-    }
-    final xmppService = _xmppService;
-    if (xmppService == null) return;
-    await xmppService.sendCalendarSyncMessage(
-      jid: jid,
-      outbound: outbound,
-      chatType: chatType,
-    );
-  }
-
-  Future<CalendarSnapshotUploadResult> uploadCalendarSnapshot(File file) async {
-    if (state.chat?.isAxichatWelcomeThread == true) {
-      final snapshot = await CalendarSnapshotCodec.decodeFile(file);
-      if (snapshot == null) {
-        throw XmppMessageException();
-      }
-      return CalendarSnapshotUploadResult(
-        url: Uri.file(file.path).toString(),
-        checksum: snapshot.checksum,
-        version: snapshot.version,
-      );
-    }
-    final xmppService = _xmppService;
-    if (xmppService == null) {
-      throw XmppMessageException();
-    }
-    return xmppService.uploadCalendarSnapshot(file);
-  }
-
   Message resolveReplyTargetForMessage(Message message) {
     final group = _rfcEmailActionGroupFor(message);
     return _replyTargetForRfcEmailGroup(message: message, group: group);
@@ -1716,16 +1677,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat.type != ChatType.groupChat) {
       return true;
     }
-    if (roomState == null ||
-        roomState.myRole.isVisitor ||
-        roomState.myRole.isNone) {
-      return false;
-    }
-    if (roomState.myRole.canManagePins ||
-        roomState.myAffiliation.canManagePins) {
-      return true;
-    }
-    return roomState.myRole.isParticipant || roomState.myAffiliation.isMember;
+    return roomState?.canPinMessages ?? false;
   }
 
   List<Message> _staleUnackedSendAgainCandidatesForMessages(
@@ -2441,7 +2393,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _launchInitialStaleUnackedVerify(chat);
     }
     if (showXmppCapabilities) {
-      final capabilities = await _resolvePeerCapabilities(chat);
+      final capabilities = await _resolvePeerCapabilities(
+        chat,
+        forceRefresh: chat.type == ChatType.chat,
+      );
       if (_isClosing || emit.isDone) return;
       if (capabilities != null) {
         emit(state.copyWith(xmppCapabilities: capabilities));
@@ -2823,7 +2778,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       sourceItems: event.items,
       loadAttachmentEnrichment: false,
     );
-    var filteredItems = prepared.items;
+    var filteredItems = _messagesWithCalendarAttachmentProjections(
+      messages: prepared.items,
+      attachmentMetadataIdsByMessageId: prepared.attachmentsByMessageId,
+    );
     var hasMoreLocalMessages = prepared.hasMoreLocalMessages;
     var preparedSourceCount = prepared.sourceCount;
     filteredCount = filteredItems.length;
@@ -3063,7 +3021,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (emit.isDone || staleRequest()) {
       return false;
     }
-    final filteredItems = prepared.items;
+    final filteredItems = _messagesWithCalendarAttachmentProjections(
+      messages: prepared.items,
+      attachmentMetadataIdsByMessageId: prepared.attachmentsByMessageId,
+    );
     final referencedQuotes = <String, Message>{};
     final knownMessageIds = <String>{...state.quotedMessagesById.keys};
     for (final message in filteredItems) {
@@ -3573,7 +3534,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             attachmentsByMessageId: attachmentMaps.attachmentsByMessageId,
             groupLeaderByMessageId: attachmentMaps.groupLeaderByMessageId,
           )
-        : _filterBodyInternalMessages(
+        : (
             messages: sourceItems,
             attachmentsByMessageId: attachmentMaps.attachmentsByMessageId,
             groupLeaderByMessageId: attachmentMaps.groupLeaderByMessageId,
@@ -4398,7 +4359,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               pinnedAt: entry.pinnedAt,
               pinCount: entry.pinCount,
               pinnedBySelf: entry.pinnedBySelf,
-              message: message,
+              message: message == null
+                  ? null
+                  : _messageWithCalendarAttachmentProjection(
+                      message: message,
+                      attachmentMetadataIds: attachmentIds,
+                    ),
               attachmentMetadataIds: attachmentIds,
             ),
           );
@@ -4445,22 +4411,249 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  void _onFileMetadataBatchUpdated(
+  Future<void> _onFileMetadataBatchUpdated(
     _FileMetadataBatchUpdated event,
     Emitter<ChatState> emit,
-  ) {
+  ) async {
+    if (event.metadataById.length != _trackedFileMetadataIds.length ||
+        !event.metadataById.keys.every(_trackedFileMetadataIds.contains)) {
+      return;
+    }
     _fileMetadataRetryAttempts = _emptyMessageCount;
     final nextMetadataById = _pruneFileMetadataById(
       metadataIds: _trackedFileMetadataIds,
       existing: event.metadataById,
     );
-    if (nextMetadataById.length == state.fileMetadataById.length &&
-        nextMetadataById.entries.every(
-          (entry) => state.fileMetadataById[entry.key] == entry.value,
-        )) {
+    final projectionUpdates = await _calendarAttachmentProjectionUpdates(
+      metadataById: nextMetadataById,
+    );
+    if (emit.isDone ||
+        event.metadataById.length != _trackedFileMetadataIds.length ||
+        !event.metadataById.keys.every(_trackedFileMetadataIds.contains)) {
       return;
     }
-    emit(state.copyWith(fileMetadataById: nextMetadataById));
+    final evictedProjections =
+        <String, ({PseudoMessageType type, Map<String, dynamic> data})>{};
+    for (final entry in projectionUpdates.entries) {
+      final projection = entry.value;
+      if (projection == null) {
+        final previous = _calendarAttachmentProjectionsByMetadataId[entry.key];
+        if (previous != null) {
+          evictedProjections[entry.key] = previous;
+        }
+        _calendarAttachmentProjectionsByMetadataId.remove(entry.key);
+      } else {
+        _calendarAttachmentProjectionsByMetadataId[entry.key] = projection;
+      }
+    }
+    final projectedItems = _messagesWithCalendarAttachmentProjections(
+      messages: state.items,
+      attachmentMetadataIdsByMessageId: state.attachmentMetadataIdsByMessageId,
+      evictedProjectionsByMetadataId: evictedProjections,
+    );
+    final projectedPinnedMessages =
+        _pinnedMessagesWithCalendarAttachmentProjections(
+          pinnedMessages: state.pinnedMessages,
+          evictedProjectionsByMetadataId: evictedProjections,
+        );
+    if (listEquals(projectedItems, state.items) &&
+        listEquals(projectedPinnedMessages, state.pinnedMessages) &&
+        mapEquals(nextMetadataById, state.fileMetadataById)) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        items: projectedItems,
+        pinnedMessages: projectedPinnedMessages,
+        fileMetadataById: nextMetadataById,
+      ),
+    );
+  }
+
+  Future<Map<String, ({PseudoMessageType type, Map<String, dynamic> data})?>>
+  _calendarAttachmentProjectionUpdates({
+    required Map<String, FileMetadataData?> metadataById,
+  }) async {
+    final updates =
+        <String, ({PseudoMessageType type, Map<String, dynamic> data})?>{};
+    for (final entry in metadataById.entries) {
+      final metadata = entry.value;
+      if (metadata == null || !_isCalendarAttachment(metadata)) {
+        updates[entry.key] = null;
+        continue;
+      }
+      updates[entry.key] = await _calendarProjectionFromAttachment(
+        metadata,
+        metadataId: entry.key,
+      );
+    }
+    return updates;
+  }
+
+  List<Message> _messagesWithCalendarAttachmentProjections({
+    required List<Message> messages,
+    required Map<String, List<String>> attachmentMetadataIdsByMessageId,
+    Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>?
+    evictedProjectionsByMetadataId,
+  }) {
+    return messages
+        .map(
+          (message) => _messageWithCalendarAttachmentProjection(
+            message: message,
+            attachmentMetadataIds: <String>{
+              if (message.fileMetadataID case final String metadataId)
+                metadataId,
+              ...?attachmentMetadataIdsByMessageId[_messageKey(message)],
+              ...?attachmentMetadataIdsByMessageId[message.stanzaID],
+            },
+            evictedProjectionsByMetadataId: evictedProjectionsByMetadataId,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  List<PinnedMessageItem> _pinnedMessagesWithCalendarAttachmentProjections({
+    required List<PinnedMessageItem> pinnedMessages,
+    Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>?
+    evictedProjectionsByMetadataId,
+  }) {
+    return pinnedMessages
+        .map((item) {
+          final message = item.message;
+          if (message == null) {
+            return item;
+          }
+          final projectedMessage = _messageWithCalendarAttachmentProjection(
+            message: message,
+            attachmentMetadataIds: item.attachmentMetadataIds,
+            evictedProjectionsByMetadataId: evictedProjectionsByMetadataId,
+          );
+          if (projectedMessage == message) {
+            return item;
+          }
+          return PinnedMessageItem(
+            messageStanzaId: item.messageStanzaId,
+            chatJid: item.chatJid,
+            pinnedAt: item.pinnedAt,
+            pinCount: item.pinCount,
+            pinnedBySelf: item.pinnedBySelf,
+            message: projectedMessage,
+            attachmentMetadataIds: item.attachmentMetadataIds,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  Message _messageWithCalendarAttachmentProjection({
+    required Message message,
+    required Iterable<String> attachmentMetadataIds,
+    Map<String, ({PseudoMessageType type, Map<String, dynamic> data})>?
+    evictedProjectionsByMetadataId,
+  }) {
+    for (final metadataId in attachmentMetadataIds) {
+      final projection = _calendarAttachmentProjectionsByMetadataId[metadataId];
+      if (projection != null) {
+        return message.copyWith(
+          pseudoMessageType: projection.type,
+          pseudoMessageData: projection.data,
+        );
+      }
+    }
+    for (final metadataId in attachmentMetadataIds) {
+      final projection = evictedProjectionsByMetadataId?[metadataId];
+      if (projection != null &&
+          message.pseudoMessageType == projection.type &&
+          mapEquals(message.pseudoMessageData, projection.data)) {
+        return message.copyWith(
+          pseudoMessageType: null,
+          pseudoMessageData: null,
+        );
+      }
+    }
+    return message;
+  }
+
+  bool _isCalendarAttachment(FileMetadataData metadata) {
+    final mimeType = metadata.mimeType?.split(';').first.trim().toLowerCase();
+    if (mimeType == _calendarTaskIcsAttachmentMimeType) {
+      return true;
+    }
+    final String path = metadata.path?.trim() ?? '';
+    return p.extension(metadata.filename).toLowerCase() == '.ics' ||
+        (path.isNotEmpty && p.extension(path).toLowerCase() == '.ics');
+  }
+
+  Future<({PseudoMessageType type, Map<String, dynamic> data})?>
+  _calendarProjectionFromAttachment(
+    FileMetadataData metadata, {
+    required String metadataId,
+  }) async {
+    final String path = metadata.path?.trim() ?? '';
+    if (path.isEmpty) {
+      return null;
+    }
+    final File file = File(path);
+    try {
+      if (!await file.exists()) {
+        return null;
+      }
+      final CalendarImportResult result = await const CalendarTransferService()
+          .importFromFile(file);
+      final model = result.model;
+      final tasks = model?.tasks.values.toList(growable: false) ?? result.tasks;
+      final criticalPaths =
+          model?.criticalPaths.values.toList(growable: false) ??
+          result.criticalPaths;
+      if (criticalPaths.isNotEmpty) {
+        final path = criticalPaths.first;
+        final pathTaskIds = path.taskIds.toSet();
+        final fragment = CalendarFragment.criticalPath(
+          path: path,
+          tasks: tasks
+              .where((task) => pathTaskIds.contains(task.id))
+              .toList(growable: false),
+        );
+        return (
+          type: PseudoMessageType.calendarFragment,
+          data: fragment.toJson(),
+        );
+      }
+      final List<CalendarAvailabilityOverlay> overlays =
+          model?.availabilityOverlays.values.toList(growable: false) ??
+          const <CalendarAvailabilityOverlay>[];
+      if (overlays.isNotEmpty) {
+        final message = CalendarAvailabilityMessage.share(
+          share: CalendarAvailabilityShare(
+            id: metadataId,
+            overlay: overlays.first,
+          ),
+        );
+        return (
+          type: PseudoMessageType.calendarAvailabilityShare,
+          data: message.toJson(),
+        );
+      }
+      if (tasks.length == 1) {
+        return (
+          type: PseudoMessageType.calendarTaskIcs,
+          data: CalendarTaskIcsMessage(task: tasks.single).toJson(),
+        );
+      }
+      final dayEvents =
+          model?.dayEvents.values.toList(growable: false) ?? result.dayEvents;
+      if (dayEvents.length == 1) {
+        final fragment = CalendarFragment.dayEvent(event: dayEvents.single);
+        return (
+          type: PseudoMessageType.calendarFragment,
+          data: fragment.toJson(),
+        );
+      }
+      return null;
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> _refreshVisibleAttachmentProjection(
@@ -6399,11 +6592,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final storedStanzaIds = <String>{};
     final trimmedText = event.text.trim();
     final CalendarTask? requestedTask = event.calendarTaskIcs;
-    final String? taskSharePreview = _calendarTaskSharePreview(
-      requestedTask,
-      event.calendarTaskShareText,
-    );
-    final bool taskReadOnly = event.calendarTaskIcsReadOnly;
     final queuedAttachments = attachments
         .where(
           (attachment) =>
@@ -6451,22 +6639,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
     final xmppRecipients = split.xmppRecipients;
-    final sendsXmppTaskEnvelope =
-        requestedTask != null &&
-        xmppRecipients.isNotEmpty &&
-        xmppRecipients.every(
-          (recipient) => _canSendCalendarTaskEnvelopeToRecipient(
-            recipient,
-            roomState: event.roomState,
-          ),
-        );
     final sendsXmppTaskAttachment =
-        requestedTask != null &&
-        xmppRecipients.isNotEmpty &&
-        !sendsXmppTaskEnvelope;
-    final CalendarTask? taskForXmpp = sendsXmppTaskEnvelope
-        ? requestedTask
-        : null;
+        requestedTask != null && xmppRecipients.isNotEmpty;
     final rawAttachmentsViaEmail =
         (hasQueuedAttachments || hasCalendarTaskIcs) &&
         emailRecipients.isNotEmpty;
@@ -6481,17 +6655,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final CalendarTaskIcsMessage? emailCalendarTaskMessage =
         requestedTask == null
         ? null
-        : CalendarTaskIcsMessage(task: requestedTask, readOnly: taskReadOnly);
+        : CalendarTaskIcsMessage(task: requestedTask);
     final CalendarTaskIcsMessage? xmppCalendarTaskMessage =
         requestedTask == null
         ? null
-        : CalendarTaskIcsMessage(task: requestedTask, readOnly: taskReadOnly);
-    final String? soleRecipientId = xmppRecipients.length == 1
-        ? xmppRecipients.first.recipientId
-        : null;
-    final CalendarTask? fanOutTask = soleRecipientId == chat.jid
-        ? taskForXmpp
-        : null;
+        : CalendarTaskIcsMessage(task: requestedTask);
     final quoteId = quotedDraft == null ? null : _messageKey(quotedDraft);
     final emailSignature = rawRequiresEmail
         ? _sendSignature(
@@ -6533,18 +6701,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         !xmppAlreadySent &&
         !rawAttachmentsViaXmpp &&
         xmppRecipients.isNotEmpty &&
-        (hasXmppBody || fanOutTask != null);
+        hasXmppBody;
     final shouldAttemptXmppDirect =
         !xmppAlreadySent &&
         !rawAttachmentsViaXmpp &&
         !requiresEmail &&
         xmppRecipients.isEmpty &&
-        (hasXmppBody || taskForXmpp != null);
-    final shouldAttemptXmppCalendarTaskAfterAttachments =
-        !xmppAlreadySent &&
-        rawAttachmentsViaXmpp &&
-        xmppRecipients.isNotEmpty &&
-        taskForXmpp != null;
+        hasXmppBody;
     final hasQueuedEmailAttachments = queuedAttachments.isNotEmpty;
     final shouldSendCalendarTaskAttachment = hasCalendarTaskIcs;
     final shouldBundleEmailAttachments =
@@ -6560,11 +6723,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         (attachmentsViaXmpp
             ? (sendsXmppTaskAttachment ? 1 : 0) + queuedAttachments.length
             : 0) +
-        ((shouldAttemptXmppFanOut ||
-                shouldAttemptXmppDirect ||
-                shouldAttemptXmppCalendarTaskAfterAttachments)
-            ? 1
-            : 0);
+        ((shouldAttemptXmppFanOut || shouldAttemptXmppDirect) ? 1 : 0);
     final safeFailedOnlyRetry =
         !hasCalendarTaskIcs &&
         !(requiresEmail && requiresXmpp) &&
@@ -6663,6 +6822,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     final xmppCompletedRecipientKeys = <ComposerRecipientKey>{};
     String? generatedXmppTaskAttachmentId;
+    ComposerStagedAttachment? generatedXmppTaskStagedAttachment;
     Future<void> saveXmppFanOutDraftForFailures(
       _ChatXmppSendResult result,
     ) async {
@@ -6800,7 +6960,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           final captionForAttachments = emailBodyTrimmed?.isNotEmpty == true
               ? emailBody
               : null;
-          final calendarTaskCaption = captionForAttachments ?? taskSharePreview;
+          final calendarTaskCaption = captionForAttachments;
           var queuedAttachmentsSent = !hasQueuedEmailAttachments;
           if (hasQueuedEmailAttachments) {
             final attachmentsSent = shouldBundleEmailAttachments
@@ -6851,7 +7011,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             }
             final result = await _sendCalendarTaskEmailAttachment(
               task: requestedTask,
-              taskReadOnly: taskReadOnly,
               chat: chat,
               service: emailService,
               recipients: unitRecipients,
@@ -6899,30 +7058,23 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
       }
       var xmppAttachmentsSent = !attachmentsViaXmpp;
-      var xmppBodySent =
-          !(shouldAttemptXmppFanOut ||
-              shouldAttemptXmppDirect ||
-              shouldAttemptXmppCalendarTaskAfterAttachments);
-      var xmppCalendarTaskSent = false;
-      var postAttachmentXmppRecipients = xmppRecipients;
+      var xmppBodySent = !(shouldAttemptXmppFanOut || shouldAttemptXmppDirect);
       if (requiresXmpp) {
         xmppAttempted = true;
       }
       if (attachmentsViaXmpp) {
         final attachmentsForXmpp = <PendingAttachment>[];
         if (sendsXmppTaskAttachment) {
-          final calendarTaskAttachment = await _buildCalendarTaskIcsAttachment(
-            requestedTask,
-          );
+          final calendarTaskAttachmentStage =
+              await _buildCalendarTaskIcsAttachment(requestedTask);
+          generatedXmppTaskStagedAttachment =
+              calendarTaskAttachmentStage.staged;
           generatedXmppTaskAttachmentId =
               'calendar-task-${requestedTask.id}-${DateTime.timestamp().microsecondsSinceEpoch}';
-          final resolvedCalendarTaskAttachment = taskSharePreview == null
-              ? calendarTaskAttachment
-              : calendarTaskAttachment.copyWith(caption: taskSharePreview);
           attachmentsForXmpp.add(
             PendingAttachment(
               id: generatedXmppTaskAttachmentId,
-              attachment: resolvedCalendarTaskAttachment,
+              attachment: calendarTaskAttachmentStage.attachment,
             ),
           );
         }
@@ -6935,22 +7087,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           emit: emit,
           supportsHttpFileUpload: event.supportsHttpFileUpload,
           subject: subject,
-          quotedDraft: shouldAttemptXmppCalendarTaskAfterAttachments
-              ? null
-              : quotedDraft,
-          draftQuotedDraft: shouldAttemptXmppCalendarTaskAfterAttachments
-              ? quotedDraft
-              : null,
-          draftBody: shouldAttemptXmppCalendarTaskAfterAttachments
-              ? xmppBody
-              : _emptySignatureValue,
-          draftCalendarTaskIcsMessage:
-              shouldAttemptXmppCalendarTaskAfterAttachments
-              ? xmppCalendarTaskMessage
-              : null,
-          caption: !shouldAttemptXmppCalendarTaskAfterAttachments
-              ? (hasXmppBody ? xmppBody : taskSharePreview)
-              : null,
+          quotedDraft: quotedDraft,
+          draftQuotedDraft: null,
+          draftBody: _emptySignatureValue,
+          draftCalendarTaskIcsMessage: null,
+          caption: hasXmppBody ? xmppBody : null,
           onLocalMessageStored: storedStanzaIds.add,
         );
         final generatedAttachmentId = generatedXmppTaskAttachmentId;
@@ -6958,18 +7099,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             .where((pending) => pending.id != generatedAttachmentId)
             .toList(growable: false);
         xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
-        if (shouldAttemptXmppCalendarTaskAfterAttachments) {
-          postAttachmentXmppRecipients = xmppRecipients
-              .where(
-                (recipient) => result.completedRecipientKeys.contains(
-                  recipient.recipientKey,
-                ),
-              )
-              .toList(growable: false);
-          if (postAttachmentXmppRecipients.isEmpty) {
-            return;
-          }
-        } else if (result.hasFailures) {
+        if (result.hasFailures) {
           return;
         }
         xmppAttachmentsSent = !result.hasFailures;
@@ -6983,16 +7113,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final result = await _sendXmppFanOut(
           recipients: xmppRecipients,
           body: xmppBody,
-          calendarTaskIcs: fanOutTask,
-          calendarTaskIcsReadOnly: taskReadOnly,
           quotedDraft: quotedDraft,
           onLocalMessageStored: storedStanzaIds.add,
         );
         xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
         xmppBodySent = !result.hasFailures;
-        if (fanOutTask != null) {
-          xmppCalendarTaskSent = !result.hasFailures;
-        }
         if (result.hasFailures) {
           emit(
             state.copyWith(
@@ -7007,13 +7132,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             ? quotedDraft
             : null;
         if (isLocalOnlyChat) {
-          await _messageService.sendLocalOnlyMessage(
+          await _messageService.storeLocalMessage(
             jid: chat.jid,
             text: xmppBody,
             encryptionProtocol: chat.encryptionProtocol,
             quotedMessage: sameChatQuote,
-            calendarTaskIcs: taskForXmpp,
-            calendarTaskIcsReadOnly: taskReadOnly,
             chatType: chat.type,
             onLocalMessageStored: storedStanzaIds.add,
           );
@@ -7023,47 +7146,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             text: xmppBody,
             encryptionProtocol: chat.encryptionProtocol,
             quotedMessage: sameChatQuote,
-            calendarTaskIcs: taskForXmpp,
-            calendarTaskIcsReadOnly: taskReadOnly,
             chatType: chat.type,
             onLocalMessageStored: storedStanzaIds.add,
           );
         }
         xmppBodySent = true;
-        if (taskForXmpp != null) {
-          xmppCalendarTaskSent = true;
-        }
-      }
-      if (shouldAttemptXmppCalendarTaskAfterAttachments) {
-        final result = await _sendXmppFanOut(
-          recipients: postAttachmentXmppRecipients,
-          body: xmppBody,
-          calendarTaskIcs: taskForXmpp,
-          calendarTaskIcsReadOnly: taskReadOnly,
-          quotedDraft: quotedDraft,
-          onLocalMessageStored: storedStanzaIds.add,
-        );
-        xmppCompletedRecipientKeys.addAll(result.completedRecipientKeys);
-        xmppBodySent = !result.hasFailures;
-        xmppCalendarTaskSent = !result.hasFailures;
-        if (result.hasFailures) {
-          emit(
-            state.copyWith(
-              composerError: ChatMessageKey.chatComposerSendFailed,
-            ),
-          );
-          await saveXmppFanOutDraftForFailures(result);
-        }
-      }
-      if (xmppCalendarTaskSent) {
-        _messageService.notifyDemoOutboundAttachmentMessage(chatJid: chat.jid);
-        if (kEnableDemoChats) {
-          final preview = taskSharePreview ?? event.attachmentFallbackLabel;
-          await _messageService.updateDemoChatSummary(
-            chatJid: chat.jid,
-            lastMessage: preview,
-          );
-        }
       }
       xmppSendSucceeded = xmppAttachmentsSent && xmppBodySent;
       if (xmppSendSucceeded && xmppSignature != null) {
@@ -7126,6 +7213,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final taskAttachmentId = generatedXmppTaskAttachmentId;
       if (taskAttachmentId != null) {
         _removePendingAttachmentFromList(attachments, taskAttachmentId);
+      }
+      final taskStagedAttachment = generatedXmppTaskStagedAttachment;
+      if (taskStagedAttachment != null) {
+        await deleteComposerStagedAttachment(taskStagedAttachment);
       }
       if (requiresEmail) {
         if (emailSendSucceeded) {
@@ -7210,42 +7301,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       if (shouldClearComposer && (state.emailSubject?.isNotEmpty ?? false)) {
         _clearEmailSubject(emit);
       }
-    }
-  }
-
-  Future<void> _onChatAvailabilityMessageSent(
-    ChatAvailabilityMessageSent event,
-    Emitter<ChatState> emit,
-  ) async {
-    _stopTyping(chat: event.chat);
-    emit(state.copyWith(typing: false));
-    final chat = event.chat;
-    if (chat.defaultTransport.isEmail || chat.isAxiImServerAnnouncementThread) {
-      return;
-    }
-    if (chat.isAxichatWelcomeThread) {
-      try {
-        await _messageService.sendLocalOnlyAvailabilityMessage(
-          jid: chat.jid,
-          message: event.message,
-          chatType: chat.type,
-        );
-      } catch (error, stackTrace) {
-        _log.warning(_availabilitySendFailureLog, error, stackTrace);
-      }
-      return;
-    }
-    if (chat.type == ChatType.groupChat) {
-      await _ensureMucMembership(chat);
-    }
-    try {
-      await _messageService.sendAvailabilityMessage(
-        jid: chat.jid,
-        message: event.message,
-        chatType: chat.type,
-      );
-    } catch (error, stackTrace) {
-      _log.warning(_availabilitySendFailureLog, error, stackTrace);
     }
   }
 
@@ -7956,22 +8011,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final chat = event.chat;
     final isEmailBacked =
         chat.defaultTransport.isEmail || event.message.isEmailBacked;
-    if (isEmailBacked) {
-      emit(
-        _attachToast(
-          state,
-          const ChatToast(
-            message: ChatMessageKey.chatPinMessageUnavailable,
-            variant: ChatToastVariant.warning,
-          ),
-        ),
-      );
-      return;
-    }
-    final pinReference = event.message.pinId(
-      isGroupChat: chat.type == ChatType.groupChat,
-    );
-    if (pinReference == null) {
+    if (isEmailBacked ||
+        chat.type != ChatType.groupChat &&
+            !chat.isAxichatWelcomeThread &&
+            state.xmppCapabilities?.supportsAxichatPins != true) {
       emit(
         _attachToast(
           state,
@@ -8020,6 +8063,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           state,
           const ChatToast(
             message: ChatMessageKey.chatPinPermissionDenied,
+            variant: ChatToastVariant.warning,
+          ),
+        ),
+      );
+      return;
+    }
+    final pinReference = event.message.pinId(
+      isGroupChat: chat.type == ChatType.groupChat,
+    );
+    if (pinReference == null) {
+      emit(
+        _attachToast(
+          state,
+          const ChatToast(
+            message: ChatMessageKey.chatPinMessageUnavailable,
             variant: ChatToastVariant.warning,
           ),
         ),
@@ -8650,11 +8708,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           message.plainText.isNotEmpty || message.normalizedHtmlBody != null;
       if (!hasBody) return;
       if (isLocalOnlyChat) {
-        final CalendarFragment? fragment = message.calendarFragment;
-        final CalendarTask? taskIcs = message.calendarTaskIcs;
-        final bool taskIcsReadOnly = message.calendarTaskIcsReadOnly;
-        final CalendarAvailabilityMessage? availabilityMessage =
-            message.calendarAvailabilityMessage;
         Message? quoted;
         final storedReplyId = _storedReplyId(message);
         if (storedReplyId != null) {
@@ -8663,16 +8716,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chatJid: message.chatJid,
           );
         }
-        await _messageService.sendLocalOnlyMessage(
+        await _messageService.storeLocalMessage(
           jid: message.chatJid,
           text: message.plainText,
           htmlBody: message.normalizedHtmlBody,
           encryptionProtocol: message.encryptionProtocol,
           quotedMessage: quoted,
-          calendarFragment: fragment,
-          calendarTaskIcs: taskIcs,
-          calendarTaskIcsReadOnly: taskIcsReadOnly,
-          calendarAvailabilityMessage: availabilityMessage,
+          pseudoMessageType: message.pseudoMessageType,
+          pseudoMessageData: message.pseudoMessageData,
           forwarded: message.isForwarded,
           forwardedFromJid: message.forwardedFromJid,
           forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
@@ -9246,23 +9297,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return const _ChatEmailSendUnitResult(succeeded: false);
   }
 
-  Future<Attachment> _buildCalendarTaskIcsAttachment(CalendarTask task) async {
-    const CalendarTransferService transferService = CalendarTransferService();
-    final File file = await transferService.exportTaskIcs(task: task);
-    CalendarTransferService.scheduleCleanup(file);
-    final int sizeBytes = await file.length();
-    final String fileName = p.basename(file.path);
-    return Attachment(
-      path: file.path,
-      fileName: fileName,
-      sizeBytes: sizeBytes,
-      mimeType: _calendarTaskIcsAttachmentMimeType,
+  Future<ComposerAttachmentStage> _buildCalendarTaskIcsAttachment(
+    CalendarTask task,
+  ) {
+    return stageComposerAttachment(
+      source: CalendarTaskAttachmentImportSource(task: task),
+      sessionId: uuid.v4(),
+      fallbackId: uuid.v4(),
     );
   }
 
   Future<_ChatEmailSendUnitResult> _sendCalendarTaskEmailAttachment({
     required CalendarTask task,
-    required bool taskReadOnly,
     required Chat chat,
     required EmailService service,
     required List<ComposerRecipient> recipients,
@@ -9273,113 +9319,65 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     String? caption,
     String? htmlCaption,
   }) async {
-    if (kEnableDemoChats && _messageService.demoOfflineMode) {
-      final sent = await _sendDemoCalendarTaskShare(
-        task: task,
-        taskReadOnly: taskReadOnly,
-        chat: chat,
-        recipients: recipients,
-        caption: caption,
-      );
-      if (!sent) {
-        emit(
-          state.copyWith(
-            composerError: ChatMessageKey.calendarTaskShareSendFailed,
-          ),
+    final ComposerAttachmentStage attachmentStage =
+        await _buildCalendarTaskIcsAttachment(task);
+    final Attachment attachment = attachmentStage.attachment;
+    try {
+      if (_shouldFanOut(recipients, chat)) {
+        final syntheticAttachmentReply = service.syntheticEmailReplyEnvelope(
+          body: caption ?? '',
+          subject: subject,
+          quotedDraft: quotedDraft,
         );
-        return const _ChatEmailSendUnitResult(succeeded: false);
-      }
-      return const _ChatEmailSendUnitResult(succeeded: true);
-    }
-    final Attachment attachment = await _buildCalendarTaskIcsAttachment(task);
-    if (_shouldFanOut(recipients, chat)) {
-      final syntheticAttachmentReply = service.syntheticEmailReplyEnvelope(
-        body: caption ?? '',
-        subject: subject,
-        quotedDraft: quotedDraft,
-      );
-      final Attachment resolvedAttachment = syntheticAttachmentReply == null
-          ? (caption == null
-                ? attachment
-                : attachment.copyWith(caption: caption))
-          : attachment.copyWith(
-              caption: syntheticAttachmentReply.body.isEmpty
-                  ? null
-                  : syntheticAttachmentReply.body,
-            );
-      final effectiveSubject = syntheticAttachmentReply?.subject ?? subject;
-      final effectiveHtmlCaption =
-          syntheticAttachmentReply?.htmlBody ?? htmlCaption;
-      final result = await _sendFanOut(
-        recipients: recipients,
-        attachment: resolvedAttachment,
-        htmlCaption: effectiveHtmlCaption,
-        subject: effectiveSubject,
-        quotedStanzaId: syntheticAttachmentReply?.quotedStanzaId,
-        chat: chat,
-        settings: settings,
-        emit: emit,
-      );
-      if (!result.succeeded) {
+        final Attachment resolvedAttachment = syntheticAttachmentReply == null
+            ? (caption == null
+                  ? attachment
+                  : attachment.copyWith(caption: caption))
+            : attachment.copyWith(
+                caption: syntheticAttachmentReply.body.isEmpty
+                    ? null
+                    : syntheticAttachmentReply.body,
+              );
+        final effectiveSubject = syntheticAttachmentReply?.subject ?? subject;
+        final effectiveHtmlCaption =
+            syntheticAttachmentReply?.htmlBody ?? htmlCaption;
+        final result = await _sendFanOut(
+          recipients: recipients,
+          attachment: resolvedAttachment,
+          htmlCaption: effectiveHtmlCaption,
+          subject: effectiveSubject,
+          quotedStanzaId: syntheticAttachmentReply?.quotedStanzaId,
+          chat: chat,
+          settings: settings,
+          emit: emit,
+        );
         return result;
       }
-      return result;
-    }
-    try {
-      await service.sendAttachment(
-        chat: chat,
-        attachment: caption == null
-            ? attachment
-            : attachment.copyWith(caption: caption),
-        subject: subject,
-        htmlCaption: htmlCaption,
-        quotedDraft: quotedDraft,
-      );
-      return const _ChatEmailSendUnitResult(succeeded: true);
-    } on DeltaChatException catch (error, stackTrace) {
-      _log.warning(
-        _calendarTaskIcsAttachmentSendFailureLogMessage,
-        error,
-        stackTrace,
-      );
-      final mappedError = DeltaErrorMapper.resolve(error.message);
-      final readableMessage = _chatMessageKeyForMessageError(mappedError);
-      emit(state.copyWith(composerError: readableMessage));
-      return const _ChatEmailSendUnitResult(succeeded: false);
-    }
-  }
-
-  Future<bool> _sendDemoCalendarTaskShare({
-    required CalendarTask task,
-    required bool taskReadOnly,
-    required Chat chat,
-    required List<ComposerRecipient> recipients,
-    String? caption,
-  }) async {
-    final resolvedCaption = caption?.trim() ?? '';
-    final processed = <String>{};
-    for (final recipient in recipients) {
-      final targetJid = recipient.recipientId;
-      if (targetJid == null || targetJid.isEmpty) {
-        continue;
+      try {
+        await service.sendAttachment(
+          chat: chat,
+          attachment: caption == null
+              ? attachment
+              : attachment.copyWith(caption: caption),
+          subject: subject,
+          htmlCaption: htmlCaption,
+          quotedDraft: quotedDraft,
+        );
+        return const _ChatEmailSendUnitResult(succeeded: true);
+      } on DeltaChatException catch (error, stackTrace) {
+        _log.warning(
+          _calendarTaskIcsAttachmentSendFailureLogMessage,
+          error,
+          stackTrace,
+        );
+        final mappedError = DeltaErrorMapper.resolve(error.message);
+        final readableMessage = _chatMessageKeyForMessageError(mappedError);
+        emit(state.copyWith(composerError: readableMessage));
+        return const _ChatEmailSendUnitResult(succeeded: false);
       }
-      if (!processed.add(targetJid)) {
-        continue;
-      }
-      await _messageService.sendMessage(
-        jid: targetJid,
-        text: resolvedCaption,
-        encryptionProtocol: recipient.target.hasBackingChat
-            ? recipient.target.encryptionProtocol
-            : chat.encryptionProtocol,
-        calendarTaskIcs: task,
-        calendarTaskIcsReadOnly: taskReadOnly,
-        chatType: recipient.target.hasBackingChat
-            ? recipient.target.chatType
-            : chat.type,
-      );
+    } finally {
+      await deleteComposerStagedAttachment(attachmentStage.staged);
     }
-    return processed.isNotEmpty;
   }
 
   Future<Attachment> _bundlePendingAttachments({
@@ -9656,18 +9654,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     _removePendingAttachmentFromList(pendingAttachments, pending.id);
-  }
-
-  String? _calendarTaskSharePreview(CalendarTask? task, String? shareText) {
-    final trimmedShareText = shareText?.trim();
-    if (trimmedShareText != null && trimmedShareText.isNotEmpty) {
-      return trimmedShareText;
-    }
-    final title = task?.title.trim();
-    if (title == null || title.isEmpty) {
-      return null;
-    }
-    return title;
   }
 
   Future<List<PendingAttachment>> _commitPendingAttachmentsForXmppFanOut({
@@ -10395,58 +10381,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  bool _isCalendarSyncEnvelope(String? body) {
-    final trimmed = body?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return false;
-    }
-    return CalendarSyncMessage.looksLikeEnvelope(trimmed);
-  }
-
-  ({
-    List<Message> messages,
-    Map<String, List<String>> attachmentsByMessageId,
-    Map<String, String> groupLeaderByMessageId,
-  })
-  _filterBodyInternalMessages({
-    required List<Message> messages,
-    required Map<String, List<String>> attachmentsByMessageId,
-    required Map<String, String> groupLeaderByMessageId,
-  }) {
-    if (messages.isEmpty) {
-      return (
-        messages: messages,
-        attachmentsByMessageId: attachmentsByMessageId,
-        groupLeaderByMessageId: groupLeaderByMessageId,
-      );
-    }
-    final retainedMessages = <Message>[];
-    var filtered = false;
-    for (final message in messages) {
-      if (_isCalendarSyncEnvelope(message.body)) {
-        filtered = true;
-        continue;
-      }
-      retainedMessages.add(message);
-    }
-    if (!filtered) {
-      return (
-        messages: messages,
-        attachmentsByMessageId: attachmentsByMessageId,
-        groupLeaderByMessageId: groupLeaderByMessageId,
-      );
-    }
-    final retainedKeys = retainedMessages.map(_messageKey).toSet();
-    return (
-      messages: retainedMessages,
-      attachmentsByMessageId: <String, List<String>>{
-        for (final entry in attachmentsByMessageId.entries)
-          if (retainedKeys.contains(entry.key)) entry.key: entry.value,
-      },
-      groupLeaderByMessageId: const <String, String>{},
-    );
-  }
-
   Future<Set<String>> _snapshotMetadataIdsFor(
     Map<String, List<String>> attachmentsByMessageId,
   ) async {
@@ -10497,12 +10431,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     }
     final filteredMessages = <Message>[];
-    for (final message in messages) {
-      final key = _messageKey(message);
-      if (_isCalendarSyncEnvelope(message.body)) {
-        blockedKeys.add(key);
-      }
-    }
     if (blockedKeys.isNotEmpty) {
       for (final entry in groupLeaderByMessageId.entries) {
         if (blockedKeys.contains(entry.value)) {
@@ -10896,58 +10824,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   String _composeXmppBody({required String body, required String? subject}) =>
       ChatSubjectCodec.composeXmppBody(body: body, subject: subject);
 
-  String? get _calendarEnvelopeAccountJid =>
-      _xmppService?.myJid ?? _chatsService.myJid;
-
-  bool _canSendCalendarTaskEnvelopeToRecipient(
-    ComposerRecipient recipient, {
-    required RoomState? roomState,
-  }) {
-    final targetJid = _resolvedXmppRecipientJid(recipient);
-    if (targetJid == null) {
-      return false;
-    }
-    final targetChat = recipient.target.chat;
-    if (targetChat != null) {
-      final decision = _calendarFragmentPolicy.decisionForChat(
-        chat: targetChat,
-        roomState: _calendarEnvelopeRoomStateFor(
-          chat: targetChat,
-          roomState: roomState,
-        ),
-        accountJid: _calendarEnvelopeAccountJid,
-      );
-      return decision.canWrite;
-    }
-    return isCalendarSyncTargetAllowed(
-      accountJid: _calendarEnvelopeAccountJid,
-      targetJid: targetJid,
-    );
-  }
-
-  RoomState? _calendarEnvelopeRoomStateFor({
-    required Chat chat,
-    required RoomState? roomState,
-  }) {
-    if (chat.type != ChatType.groupChat) {
-      return roomState;
-    }
-    final chatJid = _bareJid(chat.jid);
-    if (chatJid == null) {
-      return null;
-    }
-    final eventRoomJid = _bareJid(roomState?.roomJid);
-    if (eventRoomJid == chatJid) {
-      return roomState;
-    }
-    return _mucService.roomStateFor(chat.jid);
-  }
-
   Future<_ChatXmppSendResult> _sendXmppFanOut({
     required List<ComposerRecipient> recipients,
     required String body,
-    CalendarTask? calendarTaskIcs,
-    bool calendarTaskIcsReadOnly = CalendarTaskIcsMessage.defaultReadOnly,
     required Message? quotedDraft,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
@@ -10975,13 +10854,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           : null;
       try {
         if (_isLocalOnlyXmppTarget(jid: targetJid, target: recipient.target)) {
-          await _messageService.sendLocalOnlyMessage(
+          await _messageService.storeLocalMessage(
             jid: targetJid,
             text: body,
             encryptionProtocol: recipient.target.encryptionProtocol,
             quotedMessage: quote,
-            calendarTaskIcs: calendarTaskIcs,
-            calendarTaskIcsReadOnly: calendarTaskIcsReadOnly,
             chatType: recipient.target.chatType,
             onLocalMessageStored: onLocalMessageStored,
           );
@@ -10991,8 +10868,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             text: body,
             encryptionProtocol: recipient.target.encryptionProtocol,
             quotedMessage: quote,
-            calendarTaskIcs: calendarTaskIcs,
-            calendarTaskIcsReadOnly: calendarTaskIcsReadOnly,
             chatType: recipient.target.chatType,
             onLocalMessageStored: onLocalMessageStored,
           );

@@ -9,11 +9,6 @@ import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
-import 'package:axichat/src/calendar/bloc/calendar_state.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
-import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -38,19 +33,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ChatsList extends StatelessWidget {
-  const ChatsList({
-    super.key,
-    this.showCalendarShortcut = true,
-    this.calendarAvailable = false,
-  });
-
-  final bool showCalendarShortcut;
-  final bool calendarAvailable;
+  const ChatsList({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -68,8 +55,6 @@ class ChatsList extends StatelessWidget {
             return _ChatsListSync(
               searchState: searchState,
               rosterItems: rosterItems,
-              showCalendarShortcut: showCalendarShortcut,
-              calendarAvailable: calendarAvailable,
               isDesktopPlatform: isDesktopPlatform,
             );
           },
@@ -83,15 +68,11 @@ class _ChatsListSync extends StatefulWidget {
   const _ChatsListSync({
     required this.searchState,
     required this.rosterItems,
-    required this.showCalendarShortcut,
-    required this.calendarAvailable,
     required this.isDesktopPlatform,
   });
 
   final HomeState searchState;
   final List<RosterItem> rosterItems;
-  final bool showCalendarShortcut;
-  final bool calendarAvailable;
   final bool isDesktopPlatform;
 
   @override
@@ -135,23 +116,13 @@ class _ChatsListSyncState extends State<_ChatsListSync> {
 
   @override
   Widget build(BuildContext context) {
-    return _ChatsListBody(
-      showCalendarShortcut: widget.showCalendarShortcut,
-      calendarAvailable: widget.calendarAvailable,
-      isDesktopPlatform: widget.isDesktopPlatform,
-    );
+    return _ChatsListBody(isDesktopPlatform: widget.isDesktopPlatform);
   }
 }
 
 class _ChatsListBody extends StatelessWidget {
-  const _ChatsListBody({
-    required this.showCalendarShortcut,
-    required this.calendarAvailable,
-    required this.isDesktopPlatform,
-  });
+  const _ChatsListBody({required this.isDesktopPlatform});
 
-  final bool showCalendarShortcut;
-  final bool calendarAvailable;
   final bool isDesktopPlatform;
 
   @override
@@ -159,9 +130,6 @@ class _ChatsListBody extends StatelessWidget {
     final l10n = context.l10n;
     final showToast = ShadToaster.maybeOf(context)?.show;
     final profileJid = context.watch<ProfileCubit>().state.jid;
-    final calendarStorage = calendarAvailable
-        ? context.watch<CalendarStorageManager>().authStorage
-        : null;
     final resolvedProfileJid = profileJid.trim();
     final String? selfJid = resolvedProfileJid.isNotEmpty
         ? resolvedProfileJid
@@ -243,7 +211,6 @@ class _ChatsListBody extends StatelessWidget {
                       scrollPhysics: scrollPhysics,
                       selectedJids: state.selectedJids,
                       openJid: state.openJid,
-                      calendarStorage: calendarStorage,
                       selfIdentity: selfIdentity,
                       onNearEnd: () =>
                           unawaited(context.read<ChatsCubit>().loadMoreChats()),
@@ -301,7 +268,6 @@ class _AnimatedChatTile extends StatelessWidget {
     required this.selectionActive,
     required this.isSelected,
     required this.isOpen,
-    required this.calendarStorage,
     required this.selfIdentity,
   });
 
@@ -314,7 +280,6 @@ class _AnimatedChatTile extends StatelessWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
 
   @override
@@ -327,7 +292,6 @@ class _AnimatedChatTile extends StatelessWidget {
       selectionActive: selectionActive,
       isSelected: isSelected,
       isOpen: isOpen,
-      calendarStorage: calendarStorage,
       selfIdentity: selfIdentity,
     );
     if (showContent) {
@@ -368,7 +332,6 @@ class _ChatTileSlot extends StatelessWidget {
     required this.selectionActive,
     required this.isSelected,
     required this.isOpen,
-    required this.calendarStorage,
     required this.selfIdentity,
   });
 
@@ -379,7 +342,6 @@ class _ChatTileSlot extends StatelessWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
 
   @override
@@ -416,61 +378,11 @@ class _ChatTileSlot extends StatelessWidget {
         selectionActive: selectionActive,
         isSelected: isSelected,
         isOpen: isOpen,
-        calendarStorage: calendarStorage,
         selfIdentity: selfIdentity,
         isBlocked: blocked,
       ),
     );
   }
-}
-
-@immutable
-class _CalendarRoomTileSummary {
-  const _CalendarRoomTileSummary({required this.subtitle, this.startTime});
-
-  final String subtitle;
-  final DateTime? startTime;
-}
-
-_CalendarRoomTileSummary _calendarRoomTileSummary({
-  required BuildContext context,
-  required Chat chat,
-  required Storage? storage,
-  required DateTime now,
-}) {
-  final l10n = context.l10n;
-  if (!chat.isCalendarFirstRoom || storage == null) {
-    return _CalendarRoomTileSummary(subtitle: l10n.calendarTileNone);
-  }
-  final calendarState =
-      ChatCalendarStorage(storage: storage).readState(chat.jid) ??
-      CalendarState.initial();
-  final currentTask = calendarState.currentTaskAt(now);
-  final nextTask = _nextCalendarRoomTask(calendarState, now);
-  final displayTask = currentTask ?? nextTask;
-  final subtitle = switch ((currentTask, nextTask)) {
-    (final CalendarTask task?, _) => l10n.calendarTileNow(task.title),
-    (_, final CalendarTask task?) => l10n.calendarTileNext(task.title),
-    _ => l10n.calendarTileNone,
-  };
-  return _CalendarRoomTileSummary(
-    subtitle: subtitle,
-    startTime: displayTask?.scheduledTime,
-  );
-}
-
-CalendarTask? _nextCalendarRoomTask(CalendarState state, DateTime now) {
-  final upcomingTasks =
-      state.model.tasks.values
-          .where(
-            (task) =>
-                !task.isCompleted &&
-                task.scheduledTime != null &&
-                task.scheduledTime!.isAfter(now),
-          )
-          .toList(growable: false)
-        ..sort((a, b) => a.scheduledTime!.compareTo(b.scheduledTime!));
-  return upcomingTasks.isEmpty ? null : upcomingTasks.first;
 }
 
 String _chatListTimestampLabel(
@@ -492,40 +404,6 @@ String _chatListTimestampLabel(
   return localTimestamp.year == localNow.year
       ? material.formatShortMonthDay(localTimestamp)
       : material.formatShortDate(localTimestamp);
-}
-
-class _CalendarRoomTitle extends StatelessWidget {
-  const _CalendarRoomTitle({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    return Row(
-      children: [
-        Icon(
-          LucideIcons.calendarClock,
-          size: sizing.menuItemIconSize,
-          color: colors.primary,
-        ),
-        SizedBox(width: spacing.xs),
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small.copyWith(
-              color: colors.foreground,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _GroupChatTitle extends StatelessWidget {
@@ -689,7 +567,6 @@ class ChatListTile extends StatefulWidget {
     required this.isOpen,
     required this.selfIdentity,
     this.contactsByAddressKey = const <String, ContactDirectoryEntry>{},
-    this.calendarStorage,
     this.archivedContext = false,
     this.spamContext = false,
     this.spamUpdating = false,
@@ -703,7 +580,6 @@ class ChatListTile extends StatefulWidget {
   final bool selectionActive;
   final bool isSelected;
   final bool isOpen;
-  final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
   final bool archivedContext;
   final bool spamContext;
@@ -725,7 +601,6 @@ class AnimatedChatsListView extends StatefulWidget {
     required this.scrollPhysics,
     required this.selectedJids,
     required this.openJid,
-    required this.calendarStorage,
     required this.selfIdentity,
     this.onNearEnd,
   });
@@ -736,7 +611,6 @@ class AnimatedChatsListView extends StatefulWidget {
   final ScrollPhysics scrollPhysics;
   final Set<String> selectedJids;
   final String? openJid;
-  final Storage? calendarStorage;
   final SelfAvatar selfIdentity;
   final VoidCallback? onNearEnd;
 
@@ -799,7 +673,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         selectionActive: widget.selectedJids.isNotEmpty,
         isSelected: widget.selectedJids.contains(removedChat.jid),
         isOpen: widget.openJid == removedChat.jid,
-        calendarStorage: widget.calendarStorage,
         selfIdentity: widget.selfIdentity,
       );
     }
@@ -1002,7 +875,6 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
             selectionActive: widget.selectedJids.isNotEmpty,
             isSelected: widget.selectedJids.contains(chat.jid),
             isOpen: widget.openJid == chat.jid,
-            calendarStorage: widget.calendarStorage,
             selfIdentity: widget.selfIdentity,
           );
         },
@@ -1062,8 +934,7 @@ class _ChatListTileState extends State<ChatListTile> {
         _showActions = false;
       });
     }
-    if (oldWidget.item.lastMessage != widget.item.lastMessage ||
-        oldWidget.item.primaryView != widget.item.primaryView) {
+    if (oldWidget.item.lastMessage != widget.item.lastMessage) {
       _cachedTimestampLabel = null;
       _cachedTimestampSize = null;
     }
@@ -1092,15 +963,7 @@ class _ChatListTileState extends State<ChatListTile> {
     }
 
     final displayName = item.displayName;
-    final calendarSummary = _calendarRoomTileSummary(
-      context: context,
-      chat: item,
-      storage: widget.calendarStorage,
-      now: now,
-    );
-    final isCalendarFirstRoom = item.isCalendarFirstRoom;
-    final isEmailChatRow =
-        item.defaultTransport.isEmail && !isCalendarFirstRoom;
+    final isEmailChatRow = item.defaultTransport.isEmail;
     final editContact = widget.archivedContext || widget.spamContext
         ? null
         : _editableContactForChat(
@@ -1121,15 +984,8 @@ class _ChatListTileState extends State<ChatListTile> {
                 unreadCutoutVerticalClearance,
           )
         : 0.0;
-    final subtitleText = isCalendarFirstRoom
-        ? calendarSummary.subtitle
-        : _subtitlePreview(item.lastMessage);
-    final trailingTimestampLabel = isCalendarFirstRoom
-        ? _calendarRoomTimestampLabel(calendarSummary.startTime)
-        : null;
-    final timestampLabel = isCalendarFirstRoom
-        ? null
-        : item.lastMessage == null
+    final subtitleText = _subtitlePreview(item.lastMessage);
+    final timestampLabel = item.lastMessage == null
         ? null
         : _chatListTimestampLabel(context, item.lastChangeTimestamp, now);
     final timestampCutoutSideGap = spacing.xs;
@@ -1174,18 +1030,8 @@ class _ChatListTileState extends State<ChatListTile> {
       top: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
       bottom: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
     );
-    final tileActions = widget.isBlocked || trailingTimestampLabel != null
-        ? <Widget>[
-            if (widget.isBlocked) const _BlockedChatTileIndicator(),
-            if (trailingTimestampLabel != null)
-              Text(
-                trailingTimestampLabel,
-                style: context.textTheme.small.copyWith(
-                  color: colors.mutedForeground,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-          ]
+    final tileActions = widget.isBlocked
+        ? const <Widget>[_BlockedChatTileIndicator()]
         : null;
     final tile = AxiListTile(
       key: Key(item.jid),
@@ -1218,15 +1064,12 @@ class _ChatListTileState extends State<ChatListTile> {
               size: leadingAvatarSize,
             ),
       title:
-          isCalendarFirstRoom ||
-              isEmailChatRow ||
+          isEmailChatRow ||
               item.type == ChatType.groupChat ||
               item.isAxiImServerAnnouncementThread
           ? null
           : displayName,
-      titleWidget: isCalendarFirstRoom
-          ? _CalendarRoomTitle(title: displayName)
-          : isEmailChatRow
+      titleWidget: isEmailChatRow
           ? _EmailChatTitle(
               chat: item,
               selfIdentity: widget.selfIdentity,
@@ -1238,9 +1081,7 @@ class _ChatListTileState extends State<ChatListTile> {
           ? _VerifiedChatTitle(title: displayName)
           : null,
       subtitle: subtitleText,
-      subtitlePlaceholder: isCalendarFirstRoom
-          ? l10n.calendarTileNone
-          : l10n.chatEmptyMessages,
+      subtitlePlaceholder: l10n.chatEmptyMessages,
       actions: tileActions,
     );
 
@@ -1414,19 +1255,9 @@ class _ChatListTileState extends State<ChatListTile> {
     return painter.size;
   }
 
-  String? _calendarRoomTimestampLabel(DateTime? startTime) {
-    if (startTime == null) {
-      return null;
-    }
-    return TimeOfDay.fromDateTime(startTime).format(context);
-  }
-
   String? _subtitlePreview(String? rawMessage) {
     final String? trimmed = rawMessage?.trim();
     if (trimmed == null || trimmed.isEmpty) {
-      return null;
-    }
-    if (CalendarSyncMessage.looksLikeEnvelope(trimmed)) {
       return null;
     }
     if (ChatSubjectCodec.containsInviteEnvelope(trimmed)) {

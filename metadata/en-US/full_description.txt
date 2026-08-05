@@ -20,8 +20,8 @@ Feature highlights:
 - Pinned messages
 - Automatic reconnect to keep messages from dropping
 - Easy drag-and-drop calendar
-- Natural-language scheduling without AI
-- One-tap add-to-calendar from simple text messages
+- Explicit calendar scheduling controls
+- Add shared calendar attachments to your calendar
 - Guest mode for offline planning
 - Works without Google Services, Firebase, or FCM
 - No trackers or ads

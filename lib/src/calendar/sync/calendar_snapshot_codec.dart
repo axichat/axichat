@@ -200,18 +200,6 @@ class CalendarSnapshotResult {
   }
 }
 
-class CalendarSnapshotUploadResult {
-  const CalendarSnapshotUploadResult({
-    required this.url,
-    required this.checksum,
-    required this.version,
-  });
-
-  final String url;
-  final String checksum;
-  final int version;
-}
-
 class CalendarSnapshotTooLargeException implements Exception {
   const CalendarSnapshotTooLargeException(this.message);
 

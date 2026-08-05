@@ -2,11 +2,6 @@ part of '../chat.dart';
 
 const int _pinnedBadgeHiddenCount = 0;
 
-ChatCalendarSyncCoordinator? _readChatCalendarCoordinator(
-  BuildContext context, {
-  required bool calendarAvailable,
-}) => calendarAvailable ? context.read<ChatCalendarSyncCoordinator>() : null;
-
 CalendarAvailabilityShareCoordinator? _readAvailabilityShareCoordinator(
   BuildContext context, {
   required bool calendarAvailable,
@@ -80,10 +75,8 @@ class _ChatCalendarScope extends StatelessWidget {
   const _ChatCalendarScope({
     required this.chat,
     required this.calendarAvailable,
-    required this.coordinator,
     required this.storage,
     required this.xmppService,
-    required this.emailService,
     required this.reminderController,
     required this.availabilityCoordinator,
     required this.child,
@@ -91,10 +84,8 @@ class _ChatCalendarScope extends StatelessWidget {
 
   final chat_models.Chat? chat;
   final bool calendarAvailable;
-  final ChatCalendarSyncCoordinator? coordinator;
   final Storage? storage;
   final XmppService xmppService;
-  final EmailService? emailService;
   final CalendarReminderController reminderController;
   final CalendarAvailabilityShareCoordinator? availabilityCoordinator;
   final Widget child;
@@ -102,40 +93,20 @@ class _ChatCalendarScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final currentChat = chat;
-    final currentCoordinator = coordinator;
     final currentStorage = storage;
-    if (!calendarAvailable ||
-        currentChat == null ||
-        currentCoordinator == null ||
-        currentStorage == null ||
-        !currentChat.supportsChatCalendarForAccount(
-          accountJid: xmppService.myJid,
-        )) {
+    if (!calendarAvailable || currentChat == null || currentStorage == null) {
       return child;
     }
     return BlocProvider<ChatCalendarBloc>(
       key: ValueKey('chat-calendar-${currentChat.jid}'),
       create: (context) => ChatCalendarBloc(
         chatJid: currentChat.jid,
-        chatType: currentChat.type,
-        coordinator: currentCoordinator,
         storage: currentStorage,
         xmppService: xmppService,
-        emailService: emailService,
         reminderController: reminderController,
         availabilityCoordinator: availabilityCoordinator,
       )..add(const CalendarEvent.started()),
-      child: BlocListener<SettingsCubit, SettingsState>(
-        listenWhen: (previous, current) =>
-            previous.endpointConfig != current.endpointConfig,
-        listener: (context, settings) {
-          final locate = context.read;
-          locate<ChatCalendarBloc>().updateEmailService(
-            settings.endpointConfig.smtpEnabled ? locate<EmailService>() : null,
-          );
-        },
-        child: child,
-      ),
+      child: child,
     );
   }
 }
@@ -159,11 +130,7 @@ class _ChatCalendarPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentChat = chat;
     final locate = context.read;
-    if (!calendarAvailable ||
-        currentChat == null ||
-        !currentChat.supportsChatCalendarForAccount(
-          accountJid: locate<XmppService>().myJid,
-        )) {
+    if (!calendarAvailable || currentChat == null) {
       return const SizedBox.shrink();
     }
     return BlocProvider<CalendarBloc>.value(
@@ -183,7 +150,6 @@ class _ChatContentSurface extends StatelessWidget {
   const _ChatContentSurface({
     required this.chatEntity,
     required this.calendarAvailable,
-    required this.resolvedChatCalendarCoordinator,
     required this.storage,
     required this.storageManager,
     required this.child,
@@ -191,7 +157,6 @@ class _ChatContentSurface extends StatelessWidget {
 
   final chat_models.Chat? chatEntity;
   final bool calendarAvailable;
-  final ChatCalendarSyncCoordinator? resolvedChatCalendarCoordinator;
   final Storage? storage;
   final CalendarStorageManager storageManager;
   final Widget child;
@@ -199,17 +164,11 @@ class _ChatContentSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
-    final emailService =
-        context.watch<SettingsCubit>().state.endpointConfig.smtpEnabled
-        ? locate<EmailService>()
-        : null;
     final content = _ChatCalendarScope(
       chat: chatEntity,
       calendarAvailable: calendarAvailable,
-      coordinator: resolvedChatCalendarCoordinator,
       storage: storage,
       xmppService: locate<XmppService>(),
-      emailService: emailService,
       reminderController: locate<CalendarReminderController>(),
       availabilityCoordinator: _readAvailabilityShareCoordinator(
         context,
@@ -244,7 +203,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.showCloseButton,
     required this.canShowSettings,
     required this.isSettingsRoute,
-    required this.calendarFirstRoom,
     required this.showingChatCalendar,
     required this.calendarSurfaceActive,
     required this.pinnedCount,
@@ -311,7 +269,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final bool showCloseButton;
   final bool canShowSettings;
   final bool isSettingsRoute;
-  final bool calendarFirstRoom;
   final bool showingChatCalendar;
   final bool calendarSurfaceActive;
   final int pinnedCount;
@@ -492,7 +449,6 @@ class _ChatScaffoldLayout extends StatelessWidget {
             isEmailBacked: isEmailBacked,
             isChatBlocked: isChatBlocked,
             chatCalendarAvailable: chatCalendarAvailable,
-            calendarFirstRoom: calendarFirstRoom,
             showingChatCalendar: showingChatCalendar,
             canShowSettings: canShowSettings,
             isSettingsRoute: isSettingsRoute,
@@ -593,7 +549,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.isEmailBacked,
     required this.isChatBlocked,
     required this.chatCalendarAvailable,
-    required this.calendarFirstRoom,
     required this.showingChatCalendar,
     required this.canShowSettings,
     required this.isSettingsRoute,
@@ -630,7 +585,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final bool isEmailBacked;
   final bool isChatBlocked;
   final bool chatCalendarAvailable;
-  final bool calendarFirstRoom;
   final bool showingChatCalendar;
   final bool canShowSettings;
   final bool isSettingsRoute;
@@ -866,36 +820,20 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   onPressed: owner._togglePinnedMessages,
                 ),
                 if (chatCalendarAvailable)
-                  calendarFirstRoom
-                      ? AppBarActionItem(
-                          label: showingChatCalendar
-                              ? l10n.sessionCapabilityChat
-                              : l10n.homeRailCalendar,
-                          iconData: showingChatCalendar
-                              ? LucideIcons.messagesSquare
-                              : LucideIcons.calendarClock,
-                          onPressed: () {
-                            if (showingChatCalendar) {
-                              owner._returnToMainRoute();
-                              return;
-                            }
-                            owner._openChatCalendar();
-                          },
-                        )
-                      : AppBarActionItem(
-                          label: showingChatCalendar
-                              ? l10n.commonClose
-                              : l10n.homeRailCalendar,
-                          iconData: LucideIcons.calendarClock,
-                          selected: showingChatCalendar,
-                          onPressed: () {
-                            if (showingChatCalendar) {
-                              owner._closeChatCalendar();
-                              return;
-                            }
-                            owner._openChatCalendar();
-                          },
-                        ),
+                  AppBarActionItem(
+                    label: showingChatCalendar
+                        ? l10n.commonClose
+                        : l10n.homeRailCalendar,
+                    iconData: LucideIcons.calendarClock,
+                    selected: showingChatCalendar,
+                    onPressed: () {
+                      if (showingChatCalendar) {
+                        owner._closeChatCalendar();
+                        return;
+                      }
+                      owner._openChatCalendar();
+                    },
+                  ),
                 if (canShowSettings)
                   AppBarActionItem(
                     label: isSettingsRoute

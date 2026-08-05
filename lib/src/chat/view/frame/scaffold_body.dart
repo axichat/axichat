@@ -547,9 +547,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                         .toSet();
                     final canClearAnyPins =
                         isGroupChat &&
-                        ((state.roomState?.myRole.canManagePins ?? false) ||
-                            (state.roomState?.myAffiliation.canManagePins ??
-                                false));
+                        (state.roomState?.canManagePins ?? false);
                     final importantMessageIds = loadingMessages
                         ? const <String>{}
                         : context.select<FoldersCubit, Set<String>>((cubit) {
@@ -1232,9 +1230,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       onBubbleSizeChanged: owner._updateMessageBubbleWidth,
                       onBubbleLayoutAnimationEnd:
                           owner._handleBubbleLayoutAnimationEnd,
-                      onCopyTaskToPersonalCalendar: personalCalendarAvailable
-                          ? owner._copyTaskToPersonalCalendar
-                          : null,
+                      onOpenCalendarTask: owner._openCalendarTaskAttachment,
                       onCopyCriticalPathToPersonalCalendar:
                           personalCalendarAvailable
                           ? owner._copyCriticalPathToPersonalCalendar

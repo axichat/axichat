@@ -2,9 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:io';
 
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/bloc_cache.dart';
@@ -23,7 +22,6 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:path/path.dart' as p;
 
 part 'draft_state.dart';
 
@@ -179,7 +177,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   static const String itemsCacheKey = 'items';
   static const String visibleItemsCacheKey = 'visibleItems';
   static const int _emailAttachmentBundleMinimumCount = 2;
-  static const String _calendarTaskIcsAttachmentMimeType = 'text/calendar';
 
   DraftCubit({
     required MessageService messageService,
@@ -835,11 +832,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         !hasCalendarTask) {
       throw const DraftSendNoContentException();
     }
-    final calendarTaskAttachment = calendarTaskIcsMessage == null
-        ? null
-        : await _buildCalendarTaskEmailAttachment(calendarTaskIcsMessage);
-    final hasAttachments =
-        attachments.isNotEmpty || calendarTaskAttachment != null;
+    final hasAttachments = attachments.isNotEmpty || hasCalendarTask;
     final htmlBody = assembled.htmlBody;
     final includeSignatureToken =
         shareTokenSignatureEnabled &&
@@ -924,14 +917,25 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         }
       }
     }
-    if (calendarTaskAttachment != null) {
-      final shouldApplyCaption = caption != null && !captionAppliedToAttachment;
-      await sendEmailUnit(
-        attachment: shouldApplyCaption
-            ? calendarTaskAttachment.copyWith(caption: caption)
-            : calendarTaskAttachment,
-        htmlCaption: shouldApplyCaption ? htmlCaption : null,
-      );
+    if (calendarTaskIcsMessage != null) {
+      final calendarTaskAttachmentStage =
+          await _buildCalendarTaskEmailAttachment(calendarTaskIcsMessage);
+      try {
+        final shouldApplyCaption =
+            caption != null && !captionAppliedToAttachment;
+        await sendEmailUnit(
+          attachment: shouldApplyCaption
+              ? calendarTaskAttachmentStage.attachment.copyWith(
+                  caption: caption,
+                )
+              : calendarTaskAttachmentStage.attachment,
+          htmlCaption: shouldApplyCaption ? htmlCaption : null,
+        );
+      } finally {
+        await composer_attachment_staging.deleteComposerStagedAttachment(
+          calendarTaskAttachmentStage.staged,
+        );
+      }
     }
     for (final target in activeTargets) {
       completedRecipientKeys.add(target.recipientKey);
@@ -962,120 +966,131 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     final htmlBody = assembled.htmlBody;
     final hasBody = trimmedBody.isNotEmpty;
     final hasCalendarTask = calendarTaskIcsMessage != null;
-    final Attachment? calendarTaskAttachment = calendarTaskIcsMessage == null
+    final calendarTaskAttachmentStage = calendarTaskIcsMessage == null
         ? null
         : await _buildCalendarTaskEmailAttachment(calendarTaskIcsMessage);
-    final List<Attachment> attachmentsForSend = <Attachment>[
-      ...attachments,
-      ?calendarTaskAttachment,
-    ];
-    final hasAttachments = attachmentsForSend.isNotEmpty;
-    if (!hasBody && !hasAttachments && !hasCalendarTask) {
-      throw const DraftSendNoContentException();
-    }
-    if (targets.isEmpty) {
-      throw const DraftSendNoRecipientsException();
-    }
-    final quotedReferenceId = quoteTarget?.referenceId;
-    final attachmentGroupId = hasAttachments && attachmentsForSend.length > 1
-        ? uuid.v4()
-        : null;
-    final groupQuotedStanzaId = attachmentGroupId == null
-        ? null
-        : quotedReferenceId;
-    final uploads = List<XmppAttachmentUpload?>.filled(
-      attachmentsForSend.length,
-      null,
-    );
-
-    Future<void> sendToTarget(
-      XmppRecipientIntent target, {
-      required bool updateUploads,
-    }) async {
-      final jid = target.jid;
-      final encryption = target.encryptionProtocol;
-      final chatType = target.chatType;
-      if (!hasAttachments) {
-        await _messageService.sendMessage(
-          jid: jid,
-          text: trimmedBody,
-          htmlBody: htmlBody,
-          encryptionProtocol: encryption,
-          quotedStanzaId: quotedReferenceId,
-          chatType: chatType,
-        );
-        return;
+    try {
+      final List<Attachment> attachmentsForSend = <Attachment>[
+        ...attachments,
+        ?calendarTaskAttachmentStage?.attachment,
+      ];
+      final hasAttachments = attachmentsForSend.isNotEmpty;
+      if (!hasBody && !hasAttachments && !hasCalendarTask) {
+        throw const DraftSendNoContentException();
       }
-      for (var index = 0; index < attachmentsForSend.length; index += 1) {
-        final attachment = attachmentsForSend[index];
-        final shouldApplyCaption = hasBody && index == 0;
-        final quotedStanzaId = index == 0 ? quotedReferenceId : null;
-        final resolvedAttachment = shouldApplyCaption
-            ? attachment.copyWith(caption: trimmedBody)
-            : attachment;
-        final upload = uploads[index];
-        final resolvedUpload = await _messageService.sendAttachment(
-          jid: jid,
-          attachment: resolvedAttachment,
-          encryptionProtocol: encryption,
-          chatType: chatType,
-          quotedStanzaId: quotedStanzaId,
-          groupQuotedStanzaId: groupQuotedStanzaId,
-          htmlCaption: shouldApplyCaption ? htmlBody : null,
-          transportGroupId: attachmentGroupId,
-          attachmentOrder: index,
-          upload: upload,
-        );
-        if (updateUploads) {
-          uploads[index] = resolvedUpload;
+      if (targets.isEmpty) {
+        throw const DraftSendNoRecipientsException();
+      }
+      final quotedReferenceId = quoteTarget?.referenceId;
+      final attachmentGroupId = hasAttachments && attachmentsForSend.length > 1
+          ? uuid.v4()
+          : null;
+      final groupQuotedStanzaId = attachmentGroupId == null
+          ? null
+          : quotedReferenceId;
+      final uploads = List<XmppAttachmentUpload?>.filled(
+        attachmentsForSend.length,
+        null,
+      );
+
+      Future<void> sendToTarget(
+        XmppRecipientIntent target, {
+        required bool updateUploads,
+      }) async {
+        final jid = target.jid;
+        final encryption = target.encryptionProtocol;
+        final chatType = target.chatType;
+        if (!hasAttachments) {
+          await _messageService.sendMessage(
+            jid: jid,
+            text: trimmedBody,
+            htmlBody: htmlBody,
+            encryptionProtocol: encryption,
+            quotedStanzaId: quotedReferenceId,
+            chatType: chatType,
+          );
+          return;
+        }
+        for (var index = 0; index < attachmentsForSend.length; index += 1) {
+          final attachment = attachmentsForSend[index];
+          final shouldApplyCaption = hasBody && index == 0;
+          final quotedStanzaId = index == 0 ? quotedReferenceId : null;
+          final resolvedAttachment = shouldApplyCaption
+              ? attachment.copyWith(caption: trimmedBody)
+              : attachment;
+          final upload = uploads[index];
+          final resolvedUpload = await _messageService.sendAttachment(
+            jid: jid,
+            attachment: resolvedAttachment,
+            encryptionProtocol: encryption,
+            chatType: chatType,
+            quotedStanzaId: quotedStanzaId,
+            groupQuotedStanzaId: groupQuotedStanzaId,
+            htmlCaption: shouldApplyCaption ? htmlBody : null,
+            transportGroupId: attachmentGroupId,
+            attachmentOrder: index,
+            upload: upload,
+          );
+          if (updateUploads) {
+            uploads[index] = resolvedUpload;
+          }
         }
       }
-    }
 
-    final completedRecipientKeys = <ComposerRecipientKey>{};
-    var hasFailures = false;
+      final completedRecipientKeys = <ComposerRecipientKey>{};
+      var hasFailures = false;
 
-    Future<bool> trySendToTarget(
-      XmppRecipientIntent target, {
-      required bool updateUploads,
-    }) async {
-      try {
-        await sendToTarget(target, updateUploads: updateUploads);
-        completedRecipientKeys.add(target.recipientKey);
-        return true;
-      } on XmppMessageException {
-        hasFailures = true;
-        return false;
+      Future<bool> trySendToTarget(
+        XmppRecipientIntent target, {
+        required bool updateUploads,
+      }) async {
+        try {
+          await sendToTarget(target, updateUploads: updateUploads);
+          completedRecipientKeys.add(target.recipientKey);
+          return true;
+        } on XmppMessageException {
+          hasFailures = true;
+          return false;
+        }
       }
-    }
 
-    if (!hasAttachments) {
-      await Future.wait(
-        targets.map((target) => trySendToTarget(target, updateUploads: false)),
-      );
+      if (!hasAttachments) {
+        await Future.wait(
+          targets.map(
+            (target) => trySendToTarget(target, updateUploads: false),
+          ),
+        );
+        return _DraftXmppSendResult(
+          completedRecipientKeys: completedRecipientKeys,
+          hasFailures: hasFailures,
+        );
+      }
+
+      final pendingTargets = targets.toList();
+      var uploadsReady = false;
+      while (pendingTargets.isNotEmpty && !uploadsReady) {
+        final target = pendingTargets.removeAt(0);
+        uploadsReady = await trySendToTarget(target, updateUploads: true);
+      }
+      if (pendingTargets.isNotEmpty) {
+        await Future.wait(
+          pendingTargets.map(
+            (target) => trySendToTarget(target, updateUploads: false),
+          ),
+        );
+      }
       return _DraftXmppSendResult(
         completedRecipientKeys: completedRecipientKeys,
         hasFailures: hasFailures,
       );
+    } finally {
+      final staged = calendarTaskAttachmentStage?.staged;
+      if (staged != null) {
+        await composer_attachment_staging.deleteComposerStagedAttachment(
+          staged,
+        );
+      }
     }
-
-    final pendingTargets = targets.toList();
-    var uploadsReady = false;
-    while (pendingTargets.isNotEmpty && !uploadsReady) {
-      final target = pendingTargets.removeAt(0);
-      uploadsReady = await trySendToTarget(target, updateUploads: true);
-    }
-    if (pendingTargets.isNotEmpty) {
-      await Future.wait(
-        pendingTargets.map(
-          (target) => trySendToTarget(target, updateUploads: false),
-        ),
-      );
-    }
-    return _DraftXmppSendResult(
-      completedRecipientKeys: completedRecipientKeys,
-      hasFailures: hasFailures,
-    );
   }
 
   Future<List<Attachment>> _bundleEmailAttachments({
@@ -1092,17 +1107,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return [bundled];
   }
 
-  Future<Attachment> _buildCalendarTaskEmailAttachment(
-    CalendarTaskIcsMessage message,
-  ) async {
-    const transferService = CalendarTransferService();
-    final file = await transferService.exportTaskIcs(task: message.task);
-    CalendarTransferService.scheduleCleanup(file);
-    return Attachment(
-      path: file.path,
-      fileName: p.basename(file.path),
-      sizeBytes: await File(file.path).length(),
-      mimeType: _calendarTaskIcsAttachmentMimeType,
+  Future<composer_attachment_staging.ComposerAttachmentStage>
+  _buildCalendarTaskEmailAttachment(CalendarTaskIcsMessage message) {
+    return composer_attachment_staging.stageComposerAttachment(
+      source: CalendarTaskAttachmentImportSource(task: message.task),
+      sessionId: uuid.v4(),
+      fallbackId: uuid.v4(),
     );
   }
 

@@ -5,17 +5,14 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/view/availability/availability_request_sheet.dart';
 import 'package:axichat/src/calendar/view/availability/calendar_availability_editor_sheet.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_copy_sheet.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_transfer_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/tasks/task_copy_sheet.dart';
@@ -395,10 +392,9 @@ List<_AffectedModalStory> _affectedModalStories() {
         context,
         close,
         title: 'Share task',
-        subtitle:
-            'Recipient chips, read-only toggle, preview, and send action.',
+        subtitle: 'Recipient chips, preview, and send action.',
         fields: const ['Recipients', 'Message'],
-        sections: const ['Task preview', 'Read-only copy'],
+        sections: const ['Task preview', 'Copy action'],
         primaryLabel: 'Share',
       ),
     ),
@@ -406,26 +402,9 @@ List<_AffectedModalStory> _affectedModalStories() {
       group: 'Calendar',
       name: 'Task view',
       contract: 'actual view sheet',
-      summary: 'Read-only task viewer with action list.',
+      summary: 'Calendar attachment viewer with action list.',
       content: (context, close) =>
           CalendarTaskViewSheet(task: _storyTask(), onCopyPressed: () {}),
-    ),
-    _AffectedModalStory(
-      group: 'Calendar',
-      name: 'Transfer/export format',
-      contract: 'actual short format picker',
-      summary: 'Short transfer/export choice sheet remains dialog-preferred.',
-      preferDialogOnMobile: true,
-      actualOpen: (context) => showCalendarExportFormatSheet(context),
-      content: (context, close) => _choiceSheet(
-        context,
-        close,
-        title: 'Choose export format',
-        options: const [
-          _StoryOption('ICS calendar file', LucideIcons.calendarCheck2),
-          _StoryOption('JSON backup', LucideIcons.braces),
-        ],
-      ),
     ),
     _AffectedModalStory(
       group: 'Calendar',
@@ -493,38 +472,6 @@ List<_AffectedModalStory> _affectedModalStories() {
     ),
     _AffectedModalStory(
       group: 'Calendar',
-      name: 'Availability request',
-      contract: 'actual request sheet',
-      summary: 'Request sheet uses a scaffolded editor with fixed footer.',
-      actualOpen: (context) => showCalendarAvailabilityRequestSheet(
-        context: context,
-        share: _storyAvailabilityShare(),
-        requesterJid: 'me@example.com',
-      ),
-      content: (context, close) => CalendarAvailabilityRequestSheet(
-        share: _storyAvailabilityShare(),
-        requesterJid: 'me@example.com',
-      ),
-    ),
-    _AffectedModalStory(
-      group: 'Calendar',
-      name: 'Availability decision',
-      contract: 'actual decision sheet',
-      summary: 'Short decision sheet with shared action footer.',
-      actualOpen: (context) => showCalendarAvailabilityDecisionSheet(
-        context: context,
-        request: _storyAvailabilityRequest(),
-        canAddToPersonal: true,
-        canAddToChat: true,
-      ),
-      content: (context, close) => CalendarAvailabilityDecisionSheet(
-        request: _storyAvailabilityRequest(),
-        canAddToPersonal: true,
-        canAddToChat: true,
-      ),
-    ),
-    _AffectedModalStory(
-      group: 'Calendar',
       name: 'Availability share',
       contract: 'share composer sheet',
       summary: 'Availability share sheet has the same scaffold/action layout.',
@@ -548,7 +495,7 @@ List<_AffectedModalStory> _affectedModalStories() {
         context,
         close,
         title: 'Shared availability',
-        subtitle: 'Read-only free/busy overlay with request action.',
+        subtitle: 'Free/busy overlay with request action.',
         options: const [
           _StoryOption('Available Monday 9-12', LucideIcons.calendarRange),
           _StoryOption('Busy Monday 1-3', LucideIcons.calendarX),
@@ -1361,40 +1308,6 @@ CalendarAvailability _storyAvailability() {
         summary: 'Planning window',
       ),
     ],
-  );
-}
-
-CalendarAvailabilityShare _storyAvailabilityShare() {
-  final DateTime start = _storyDate();
-  final DateTime end = start.add(const Duration(hours: 4));
-  return CalendarAvailabilityShare(
-    id: 'availability-share',
-    overlay: CalendarAvailabilityOverlay(
-      owner: 'alice@example.com',
-      rangeStart: CalendarDateTime(value: start),
-      rangeEnd: CalendarDateTime(value: end),
-      intervals: [
-        CalendarFreeBusyInterval(
-          start: CalendarDateTime(value: start.add(const Duration(hours: 1))),
-          end: CalendarDateTime(value: start.add(const Duration(hours: 2))),
-          type: CalendarFreeBusyType.busy,
-        ),
-      ],
-    ),
-  );
-}
-
-CalendarAvailabilityRequest _storyAvailabilityRequest() {
-  final DateTime start = _storyDate();
-  return CalendarAvailabilityRequest(
-    id: 'availability-request',
-    shareId: 'availability-share',
-    requesterJid: 'me@example.com',
-    ownerJid: 'alice@example.com',
-    start: CalendarDateTime(value: start),
-    end: CalendarDateTime(value: start.add(const Duration(hours: 1))),
-    title: 'Launch review',
-    description: 'Request a shared planning slot.',
   );
 }
 

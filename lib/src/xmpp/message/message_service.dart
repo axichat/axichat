@@ -237,18 +237,8 @@ final class _PendingInboundAcknowledgement {
 }
 
 final RegExp _crlfPattern = RegExp(r'[\r\n]');
-const CalendarTaskIcsCodec _calendarTaskIcsCodec = CalendarTaskIcsCodec();
-const String _calendarSyncOperationUpdate = 'update';
-const String _calendarSyncOperationDelete = 'delete';
-const String _calendarSyncEntityTask = 'task';
-const String _calendarSyncMissingRoleLog =
-    'Rejected calendar sync message; sender role unavailable.';
-const String _calendarSyncUnauthorizedLog =
-    'Rejected calendar sync message; sender role insufficient.';
 const String _calendarSyncAckFailedLog =
     'Failed to acknowledge calendar sync message.';
-const String _calendarSyncReadOnlyRejectedLog =
-    'Rejected calendar sync message targeting read-only task.';
 const String _pinMutationAckFailedLog = 'Failed to acknowledge pin mutation.';
 const String _pinArchiveBootstrapFailedLog =
     'Failed to bootstrap shared pinned messages from archive.';
@@ -621,19 +611,19 @@ extension MessageEvent on mox.MessageEvent {
   }
 }
 
-bool _isOversizedMessage(mox.MessageEvent event, Logger log) {
+bool _hasOversizedMessageBody(mox.MessageEvent event, Logger log) {
   final body = event.extensions.get<mox.MessageBodyData>()?.body;
   if (body != null && !isMessageTextWithinLimit(body)) {
-    final looksLikeCalendarSync = CalendarSyncMessage.looksLikeEnvelope(body);
-    final maxBytes = looksLikeCalendarSync
-        ? CalendarSyncMessage.maxEnvelopeLength
-        : maxMessageTextBytes;
-    if (!isWithinUtf8ByteLimit(body, maxBytes: maxBytes)) {
+    if (!isWithinUtf8ByteLimit(body, maxBytes: maxMessageTextBytes)) {
       final sizeBytes = utf8ByteLength(body);
       log.warning('Dropped message with oversized text payload ($sizeBytes)');
       return true;
     }
   }
+  return false;
+}
+
+bool _hasOversizedMessageHtml(mox.MessageEvent event, Logger log) {
   final htmlBody = event.extensions.get<XhtmlImData>()?.xhtmlBody;
   if (htmlBody != null && !isMessageHtmlWithinLimit(htmlBody)) {
     final sizeBytes = utf8ByteLength(htmlBody);
@@ -954,21 +944,13 @@ final class _CalendarSyncWork {
     required this.syncMessage,
     required this.event,
     required this.chatJid,
-    required this.chatType,
-    required this.senderJid,
-    required this.isSelfCalendar,
-    required this.isSelfSender,
     this.metadata,
   });
 
-  final CalendarSyncMessage? syncMessage;
+  final CalendarSyncMessage syncMessage;
   final mox.MessageEvent event;
   final FileMetadataData? metadata;
   final String chatJid;
-  final ChatType chatType;
-  final String senderJid;
-  final bool isSelfCalendar;
-  final bool isSelfSender;
 }
 
 @visibleForTesting
@@ -1085,17 +1067,12 @@ final _capabilityCacheKey = XmppStateStore.registerKey(
 const String _mamGlobalLastIdKeyName = 'mam_global_last_id';
 const String _mamGlobalLastSyncKeyName = 'mam_global_last_sync';
 const String _mamGlobalDeniedUntilKeyName = 'mam_global_denied_until';
-const String _calendarReadOnlyTaskOwnersKeyName =
-    'calendar_read_only_task_owners_v1';
 final _mamGlobalLastIdKey = XmppStateStore.registerKey(_mamGlobalLastIdKeyName);
 final _mamGlobalLastSyncKey = XmppStateStore.registerKey(
   _mamGlobalLastSyncKeyName,
 );
 final _mamGlobalDeniedUntilKey = XmppStateStore.registerKey(
   _mamGlobalDeniedUntilKeyName,
-);
-final _calendarReadOnlyTaskOwnersKey = XmppStateStore.registerKey(
-  _calendarReadOnlyTaskOwnersKeyName,
 );
 const String _mamGlobalScopeFallback = 'default';
 const String _mamGlobalScopeSeparator = ':';
@@ -1175,22 +1152,12 @@ const int _calendarMamPageSize = mamLoginBackfillMessageLimit;
 const int _calendarSnapshotDownloadMaxBytes =
     CalendarSnapshotCodec.maxCompressedBytes;
 const Duration _calendarSyncDispatchTimeout = Duration(seconds: 30);
-const String _calendarSnapshotDefaultName =
-    'calendar_snapshot${CalendarSnapshotCodec.fileExtension}';
-const String _calendarSnapshotNoJidMessage =
-    'Attempted to upload a snapshot before a JID was bound.';
-const String _calendarSnapshotMissingFileMessage = 'Snapshot missing on disk.';
-const String _calendarSnapshotInvalidFileMessage = 'Snapshot file invalid.';
-const String _calendarSnapshotUploadFailedMessage =
-    'Failed to upload calendar snapshot';
 const String _calendarSnapshotDecodeFailedMessage =
     'Failed to decode snapshot attachment';
 const String _calendarSnapshotChecksumFailedMessage =
     'Snapshot checksum verification failed';
 const String _calendarSnapshotChecksumMismatchMessage =
     'Snapshot checksum mismatch';
-const String _calendarSnapshotFallbackRequestFailedMessage =
-    'Failed to request calendar snapshot fallback';
 const String _calendarSyncWarningStorageKeyName = 'calendar_sync_warning_v1';
 const Set<String> _safeHttpUploadLogHeaders = {
   HttpHeaders.contentLengthHeader,
@@ -1222,6 +1189,9 @@ class XmppPeerCapabilities {
   bool supportsFeature(String feature) {
     return assumeAllFeatures || features.contains(feature);
   }
+
+  bool get supportsAxichatPins =>
+      assumeAllFeatures || features.contains(_pinMutationXmlns);
 }
 
 class _PeerCapabilities {
@@ -1290,6 +1260,7 @@ List<String> _demoXmppFeatures() {
     bookmarksNotifyFeature,
     bookmarksNodeXmlns,
     _reportingFeature,
+    _pinMutationXmlns,
     chatStateFeature,
   };
   return features.toList()..sort();
@@ -1340,8 +1311,6 @@ enum _MessageCollectionSyncDecision { applyRemote, publishLocal, skip }
 
 enum _DraftSyncDecision { applyRemote, publishLocal, skip }
 
-enum _CalendarSyncAuthorizationResult { allowed, rejected, unresolved }
-
 enum _LinkMediaProbeMethod { head, get }
 
 final class _LinkMediaProbeResponse {
@@ -1377,6 +1346,8 @@ final class _ResolvedLinkMedia {
 }
 
 mixin MessageService on XmppBase, BaseStreamService, BlockingService {
+  Future<bool> _isPersonalCalendarPubSubMigrationComplete();
+
   bool _draftSnapshotInFlight = false;
   String? _draftSourceId;
   bool _pendingDraftSyncLoaded = false;
@@ -1701,7 +1672,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       await _deleteCommittedComposerStaging(committedAttachments);
       draftSaveSucceeded = true;
-      return resolvedDraft;
+      if (savedDraft == null) {
+        return resolvedDraft;
+      }
+      return await _dbOpReturning<XmppDatabase, Draft?>(
+            (db) => db.getDraft(savedDraft.id),
+          ) ??
+          resolvedDraft;
     } finally {
       emitXmppOperation(
         draftSaveSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
@@ -2153,18 +2130,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> publishDraftSync(Draft draft) async {
     final sourceId = await _ensureDraftSourceId();
-    final resolvedDraft = await _ensureDraftSyncIdentity(
+    var resolvedDraft = await _ensureDraftSyncIdentity(
       draft: draft,
       sourceId: sourceId,
     );
-    final syncId = resolvedDraft.syncMetadata.normalizedId;
+    var syncId = resolvedDraft.syncMetadata.normalizedId;
     if (syncId.isEmpty) {
       return;
     }
-    if (!_connection.hasConnectionSettings) {
-      return;
-    }
     try {
+      if (resolvedDraft.calendarTaskIcsMessage != null) {
+        final normalizedDraft = await _normalizeLegacyCalendarDraft(
+          draft: resolvedDraft,
+          sourceId: sourceId,
+        );
+        if (normalizedDraft == null) {
+          await _queueDraftPublish(syncId);
+          return;
+        }
+        resolvedDraft = normalizedDraft;
+        syncId = normalizedDraft.syncMetadata.normalizedId;
+      }
+      if (!_connection.hasConnectionSettings) {
+        return;
+      }
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
@@ -2190,7 +2179,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       } else {
         await _queueDraftPublish(syncId);
       }
-    } on Exception {
+    } on XmppException {
+      await _queueDraftPublish(syncId);
+    } on ComposerAttachmentStagingException {
+      await _queueDraftPublish(syncId);
+    } on FileSystemException {
       await _queueDraftPublish(syncId);
     }
   }
@@ -2223,7 +2216,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       } else {
         await _queueDraftRetraction(normalized);
       }
-    } on Exception {
+    } on XmppException {
       await _queueDraftRetraction(normalized);
     }
   }
@@ -2358,6 +2351,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachmentMetadata.values,
     );
     await _deleteDraftAttachmentMetadata(staleMetadataIds);
+    if (payload.calendarTaskIcsMessage != null) {
+      final saved = await _dbOpReturning<XmppDatabase, Draft?>(
+        (db) => db.getDraftBySyncId(payload.syncId),
+      );
+      if (saved != null) {
+        await publishDraftSync(saved);
+      }
+    }
   }
 
   Future<DraftSyncPayload?> _buildDraftPayload(Draft draft) async {
@@ -2382,7 +2383,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         draft.quoteTarget?.mucStanzaId,
       ),
       attachments: attachments,
-      calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
     );
   }
@@ -2833,6 +2833,89 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _persistPendingDraftSync();
   }
 
+  Future<Draft?> _normalizeLegacyCalendarDraft({
+    required Draft draft,
+    required String sourceId,
+  }) async {
+    final calendarTaskIcsMessage = draft.calendarTaskIcsMessage;
+    if (calendarTaskIcsMessage == null) {
+      return draft;
+    }
+    if (draft.attachmentMetadata.values.length >= draftSyncMaxAttachments) {
+      return null;
+    }
+    final stagingDirectory = await appOwnedTemporaryDirectory(
+      composerAttachmentStagingDirectoryName,
+      childDirectoryName: uuid.v4(),
+    );
+    await stagingDirectory.create(recursive: true);
+    final transferService = CalendarTransferService(
+      tempDirectoryProvider: () async => stagingDirectory,
+    );
+    final file = await transferService.exportTaskIcs(
+      task: calendarTaskIcsMessage.task,
+    );
+    final attachment = Attachment(
+      path: file.path,
+      fileName: p.basename(file.path),
+      sizeBytes: await file.length(),
+      mimeType: 'text/calendar',
+    );
+    final committedAttachments = <ComposerAttachmentCommit>[];
+    var draftPersisted = false;
+    try {
+      final normalized = await _dbOpReturning<XmppDatabase, Draft?>((db) async {
+        final metadata = await _draftAttachmentMetadataDataInDb(
+          db,
+          attachment,
+          committedAttachments: committedAttachments,
+        );
+        final syncMetadata = draft.syncMetadata.resolved(
+          updatedAt: DateTime.timestamp().toUtc(),
+          sourceId: sourceId,
+          createId: uuid.v4,
+        );
+        await db.upsertDraftFromSync(
+          draftSyncId: syncMetadata.id,
+          jids: draft.jids,
+          draftUpdatedAt: syncMetadata.updatedAt,
+          draftSourceId: syncMetadata.sourceId,
+          draftRecipients: draft.recipients.resolvedStoredRecipients(),
+          body: draft.body,
+          subject: draft.subject,
+          quotingStanzaId: draft.quotingStanzaId,
+          quotingOriginId: draft.quotingOriginId,
+          quotingMucStanzaId: draft.quotingMucStanzaId,
+          attachmentMetadataIds: <String>[
+            ...draft.attachmentMetadata.values,
+            metadata.id,
+          ],
+          attachmentMetadata: <FileMetadataData>[metadata],
+          calendarTaskIcsMessage: null,
+          forwardedBlocks: draft.forwardedBlocks,
+        );
+        draftPersisted = true;
+        return db.getDraftBySyncId(syncMetadata.id);
+      });
+      return normalized;
+    } on XmppException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on ComposerAttachmentStagingException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    } on FileSystemException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } finally {
+      await deleteComposerStagedAttachmentPath(file.path);
+    }
+  }
+
   Future<Draft> _ensureDraftSyncIdentity({
     required Draft draft,
     required String sourceId,
@@ -3105,18 +3188,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String? get _databasePrefix;
 
-  Future<void> applyRoomPrimaryView({
-    required String roomJid,
-    required ChatPrimaryView primaryView,
-  });
-
   Stream<CalendarSyncDispatch> get calendarSyncDispatchStream {
     scheduleMicrotask(_flushPendingCalendarSyncDispatches);
     return _calendarSyncDispatchController.stream;
   }
-
-  Stream<ChatCalendarSyncDispatch> get chatCalendarSyncDispatchStream =>
-      _chatCalendarSyncDispatchController.stream;
 
   Stream<CalendarSyncWarning> get calendarSyncWarningStream =>
       _calendarSyncWarningController.stream;
@@ -3150,47 +3225,48 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) {
     DateTime? previousEmissionAt;
     return _localMessageStreamForChat(
-          jid: jid,
-          start: start,
-          end: end,
-          filter: filter,
-        )
-        .map((messages) {
-          if (messages.isEmpty) {
-            return messages;
-          }
-          final filtered = <Message>[];
-          for (final message in messages) {
-            if (_isInternalSyncEnvelope(message.body)) {
-              _internalEnvelopeChats.add(jid);
-              continue;
-            }
-            filtered.add(message);
-          }
-          if (!_internalEnvelopeChats.contains(jid)) {
-            return messages;
-          }
-          return List<Message>.unmodifiable(filtered);
-        })
-        .map((messages) {
-          final now = DateTime.timestamp();
-          final previousAt = previousEmissionAt;
-          SafeLogging.profileTrace(
-            'chat.messageStream',
-            'emit',
-            fields: <String, Object?>{
-              'chatHash': SafeLogging.profileFingerprint(jid.trim()),
-              'count': messages.length,
-              'emailBacked': _emailBackedMessageCount(messages),
-              'undisplayed': _undisplayedMessageCount(messages),
-              'sinceLastMs': previousAt == null
-                  ? null
-                  : now.difference(previousAt).inMilliseconds,
-            },
-          );
-          previousEmissionAt = now;
-          return messages;
-        });
+      jid: jid,
+      start: start,
+      end: end,
+      filter: filter,
+    ).map((messages) {
+      final visibleMessages = _withoutLegacyCalendarSyncEnvelopes(messages);
+      final now = DateTime.timestamp();
+      final previousAt = previousEmissionAt;
+      SafeLogging.profileTrace(
+        'chat.messageStream',
+        'emit',
+        fields: <String, Object?>{
+          'chatHash': SafeLogging.profileFingerprint(jid.trim()),
+          'count': visibleMessages.length,
+          'emailBacked': _emailBackedMessageCount(visibleMessages),
+          'undisplayed': _undisplayedMessageCount(visibleMessages),
+          'sinceLastMs': previousAt == null
+              ? null
+              : now.difference(previousAt).inMilliseconds,
+        },
+      );
+      previousEmissionAt = now;
+      return visibleMessages;
+    });
+  }
+
+  List<Message> _withoutLegacyCalendarSyncEnvelopes(List<Message> messages) {
+    List<Message>? visibleMessages;
+    for (var index = 0; index < messages.length; index += 1) {
+      final message = messages[index];
+      final body = message.body?.trim();
+      if (body != null &&
+          body.isNotEmpty &&
+          CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
+        visibleMessages ??= messages.sublist(0, index);
+        continue;
+      }
+      visibleMessages?.add(message);
+    }
+    return visibleMessages == null
+        ? messages
+        : List<Message>.unmodifiable(visibleMessages);
   }
 
   int _emailBackedMessageCount(Iterable<Message> messages) {
@@ -3230,16 +3306,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         limit: limit,
         filter: filter,
       );
-      if (!_internalEnvelopeChats.contains(jid) &&
-          messages.any((message) => _isInternalSyncEnvelope(message.body))) {
-        _internalEnvelopeChats.add(jid);
-      }
-      if (!_internalEnvelopeChats.contains(jid)) {
-        return messages;
-      }
-      return messages
-          .where((message) => !_isInternalSyncEnvelope(message.body))
-          .toList(growable: false);
+      return _withoutLegacyCalendarSyncEnvelopes(messages);
     });
   }
 
@@ -3275,13 +3342,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  bool _isInternalSyncEnvelope(String? body) {
-    final trimmed = body?.trim();
-    if (trimmed == null || trimmed.isEmpty) return false;
-    return CalendarSyncMessage.isCalendarSyncEnvelope(trimmed) ||
-        CalendarSyncMessage.looksLikeEnvelope(trimmed);
-  }
-
   Stream<List<Message>> _localMessageStreamForChat({
     required String jid,
     required int start,
@@ -3302,12 +3362,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           end: end,
           filter: filter,
         );
-        if (!_internalEnvelopeChats.contains(jid) &&
-            initialMessages.any(
-              (message) => _isInternalSyncEnvelope(message.body),
-            )) {
-          _internalEnvelopeChats.add(jid);
-        }
         final initialMessageIds = initialMessages
             .map((message) => message.stanzaID)
             .where((id) => id.isNotEmpty)
@@ -3344,7 +3398,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final shouldSeedConversationIndex =
         resolvedChatType == ChatType.chat &&
-        !_isInternalSyncEnvelope(message.body) &&
         !isMultiDeviceSyncMessage(
           subject: message.subject,
           body: message.body,
@@ -3352,9 +3405,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, bool>(
           (db) async => (await db.getChat(message.chatJid)) == null,
         );
-    if (_isInternalSyncEnvelope(message.body)) {
-      _internalEnvelopeChats.add(message.chatJid);
-    }
     await _dbOp<XmppDatabase>((db) async {
       if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
         await db.markDirectChatXmppCapable(message.chatJid);
@@ -3378,7 +3428,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !message.noStore &&
         message.error == MessageError.none &&
         message.pseudoMessageType == null &&
-        !_isInternalSyncEnvelope(message.body) &&
         !isMultiDeviceSyncMessage(subject: message.subject, body: message.body);
   }
 
@@ -3592,8 +3641,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return mutation;
   }
 
-  bool _canPinInChat({required String chatJid, required ChatType chatType}) =>
-      chatType != ChatType.groupChat;
+  Future<bool> _canPinInChat({
+    required String chatJid,
+    required ChatType chatType,
+  }) async {
+    if (chatType == ChatType.groupChat) {
+      return false;
+    }
+    if (isAxichatWelcomeThreadJid(chatJid)) {
+      return true;
+    }
+    final capabilities = await _capabilitiesFor(chatJid);
+    return capabilities.assumeAllFeatures ||
+        capabilities.features.contains(_pinMutationXmlns);
+  }
 
   bool _canClearAnyPinsForChat({
     required String chatJid,
@@ -3757,17 +3818,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _updateUnsupportedArchiveChats(Set<String> chatJids) {}
-
-  CalendarChatRole? _resolvedCalendarSyncSenderRole(
-    mox.MessageEvent event, {
-    required String chatJid,
-    required ChatType chatType,
-  }) {
-    if (chatType != ChatType.groupChat) {
-      return CalendarChatRole.participant;
-    }
-    return null;
-  }
 
   Future<void> _sendResolvedChatState({
     required String jid,
@@ -4993,7 +5043,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (rawReference == null) {
       return;
     }
-    if (!_canPinInChat(chatJid: normalizedChat, chatType: resolvedChatType)) {
+    if (!await _canPinInChat(
+      chatJid: normalizedChat,
+      chatType: resolvedChatType,
+    )) {
       throw XmppPinPermissionException();
     }
     final reference = await _normalizePinMessageReferenceForChat(
@@ -5066,7 +5119,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (rawReference == null) {
       throw XmppMessageException();
     }
-    if (!_canPinInChat(chatJid: normalizedChat, chatType: resolvedChatType)) {
+    if (!await _canPinInChat(
+      chatJid: normalizedChat,
+      chatType: resolvedChatType,
+    )) {
       throw XmppPinPermissionException();
     }
     final reference = await _normalizePinMessageReferenceForChat(
@@ -5158,6 +5214,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (isAxichatWelcomeThreadJid(normalizedChat)) {
       return;
     }
+    final chat = await _loadPinChat(normalizedChat);
+    final chatType = chat?.type ?? ChatType.chat;
+    if (!await _canPinInChat(chatJid: normalizedChat, chatType: chatType)) {
+      return;
+    }
     if (!_connection.hasConnectionSettings) {
       return;
     }
@@ -5166,7 +5227,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     try {
-      final chat = await _loadPinChat(normalizedChat);
       await database;
       final selfPinnerJid = _selfPinnerJid();
       if (selfPinnerJid != null) {
@@ -5202,14 +5262,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       StreamController<Message>.broadcast();
   StreamController<CalendarSyncDispatch> _calendarSyncDispatchController =
       StreamController<CalendarSyncDispatch>.broadcast();
-  StreamController<ChatCalendarSyncDispatch>
-  _chatCalendarSyncDispatchController =
-      StreamController<ChatCalendarSyncDispatch>.broadcast();
   StreamController<CalendarSyncWarning> _calendarSyncWarningController =
       StreamController<CalendarSyncWarning>.broadcast();
   final Queue<CalendarSyncDispatch> _pendingCalendarSyncDispatches =
       Queue<CalendarSyncDispatch>();
-  ChatCalendarSyncCoordinator? _serviceChatCalendarSyncCoordinator;
 
   final Map<String, _OutboundMessageSummary> _outboundMessageSummaries =
       <String, _OutboundMessageSummary>{};
@@ -5230,7 +5286,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   bool _mamGlobalArchiveReplayInterrupted = false;
   final Map<String, _CalendarMamSession> _calendarMamSessions =
       <String, _CalendarMamSession>{};
-  final Set<String> _mamGlobalCompleteChatCalendarCandidates = <String>{};
   final Set<Future<void> Function()> _calendarSyncFlushCallbacks =
       <Future<void> Function()>{};
   StreamController<_CalendarSyncWork> _calendarSyncQueue =
@@ -5275,10 +5330,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   final Map<String, Future<_PeerCapabilities>> _capabilityRequests = {};
   var _capabilityCacheLoaded = false;
   var _httpUploadSupport = const HttpUploadSupport(supported: false);
-  final Map<String, Map<String, String>> _readOnlyTaskOwnersByChat =
-      <String, Map<String, String>>{};
-  bool _readOnlyTaskOwnersLoaded = false;
-  Future<void>? _readOnlyTaskOwnersLoad;
   final Map<
     ({
       String metadataId,
@@ -5291,7 +5342,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   >
   _inboundAttachmentDownloads = {};
   final Set<String> _suppressedMessageNotificationIds = <String>{};
-  final Set<String> _internalEnvelopeChats = <String>{};
   final Map<String, Map<String, _PendingOutboundMessageStatus>>
   _pendingOutboundMessageStatusesByChat = {};
   final Map<String, Map<String, XmppTransportChatMarkerEvent>>
@@ -5318,9 +5368,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         limit: _linkMediaProbePerChatRateLimit,
         cleanupInterval: _inboundAttachmentAutoDownloadRateLimitCleanupInterval,
       );
-  final WindowRateLimiter _liveRemoteCalendarSyncLimiter = WindowRateLimiter(
-    const WindowRateLimit(maxEvents: 120, window: Duration(seconds: 60)),
-  );
   bool _pendingPinSyncLoaded = false;
   final Map<String, _PinChatSyncSession> _pinChatSyncSessions = {};
   final Set<String> _activePinSyncChats = <String>{};
@@ -6077,7 +6124,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           _failCalendarSyncMamEvent(event, XmppMessageException());
           return;
         }
-        if (_isOversizedMessage(event, _log)) {
+        if (_hasOversizedMessageHtml(event, _log)) {
           _failCalendarSyncMamEvent(event, XmppMessageException());
           return;
         }
@@ -6102,7 +6149,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return;
         }
         final metadata = _extractFileMetadata(event);
-        if (_handleCalendarSync(event, metadata: metadata)) return;
+        if (await _handleCalendarSync(event, metadata: metadata)) return;
+        if (_hasOversizedMessageBody(event, _log)) {
+          _failCalendarSyncMamEvent(event, XmppMessageException());
+          return;
+        }
 
         final accountJidValue = myJid?.toString();
         if (await _isBlockedInboundSender(
@@ -6203,11 +6254,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (await _handleRetraction(event, message.senderJid)) return;
         if (await _handlePinMessageMutation(event)) return;
 
-        if (_isInternalSyncEnvelope(message.body)) {
-          await _acknowledgeMessage(event);
-          return;
-        }
-
         final hasInvite =
             event.get<DirectMucInviteData>() != null ||
             event.get<AxiMucInvitePayload>() != null;
@@ -6271,8 +6317,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             );
           }
         }
-
-        await _rememberReadOnlyTaskShare(message);
 
         if (!message.noStore) {
           await _storeMessage(message, chatType: chatType);
@@ -6435,7 +6479,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _mamGlobalMaxTimestamp = null;
       _mamGlobalCalendarProcessingFailed = false;
       _mamGlobalArchiveReplayInterrupted = false;
-      _mamGlobalCompleteChatCalendarCandidates.clear();
       await _resolveMamSupportForAccount();
       _throwIfMamGlobalSyncOwnerChanged(
         operationEpoch: operationEpoch,
@@ -6560,17 +6603,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           syncOwner: syncOwner,
         );
       }
-      if (!_mamGlobalCalendarProcessingFailed) {
-        await _markMamGlobalChatCalendarCoverageComplete(
-          anchorTimestamp,
-          syncOwner: syncOwner,
-          operationEpoch: operationEpoch,
-        );
-        _throwIfMamGlobalSyncOwnerChanged(
-          operationEpoch: operationEpoch,
-          syncOwner: syncOwner,
-        );
-      }
       if (operationEpoch == lifecycleEpoch) {
         _mamGlobalSyncCompletedSinceConnect =
             !_mamGlobalCalendarProcessingFailed;
@@ -6613,7 +6645,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _mamGlobalSyncOwner = null;
       }
       _mamGlobalSyncInFlight = false;
-      _mamGlobalCompleteChatCalendarCandidates.clear();
       if (started) {
         emitXmppOperation(
           success ? _mamGlobalSuccessEvent : _mamGlobalFailureEvent,
@@ -7138,7 +7169,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return EncryptionProtocol.none;
   }
 
-  Future<void> sendLocalOnlyMessage({
+  Future<void> storeLocalMessage({
     required String jid,
     required String text,
     EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
@@ -7148,35 +7179,100 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? forwardedOriginalSenderLabel,
     Message? quotedMessage,
     String? quotedStanzaId,
-    CalendarFragment? calendarFragment,
-    CalendarTask? calendarTaskIcs,
-    bool calendarTaskIcsReadOnly = CalendarTaskIcsMessage.defaultReadOnly,
-    CalendarAvailabilityMessage? calendarAvailabilityMessage,
-    List<mox.StanzaHandlerExtension> extraExtensions = const [],
+    PseudoMessageType? pseudoMessageType,
+    Map<String, dynamic>? pseudoMessageData,
     ChatType chatType = ChatType.chat,
     void Function(String stanzaId)? onLocalMessageStored,
-  }) {
-    return _sendMessageInternal(
+  }) async {
+    final accountJid = myJid;
+    if (accountJid == null) {
+      _log.warning(
+        'Attempted to store a local message before a JID was bound.',
+      );
+      throw XmppMessageException();
+    }
+    final resolvedChatType = await _resolvePersistedChatType(
       jid: jid,
-      text: text,
-      encryptionProtocol: encryptionProtocol,
-      htmlBody: htmlBody,
-      forwarded: forwarded,
-      forwardedFromJid: forwardedFromJid,
-      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
-      quotedMessage: quotedMessage,
-      quotedStanzaId: quotedStanzaId,
-      calendarFragment: calendarFragment,
-      calendarTaskIcs: calendarTaskIcs,
-      calendarTaskIcsReadOnly: calendarTaskIcsReadOnly,
-      calendarAvailabilityMessage: calendarAvailabilityMessage,
-      storeLocally: true,
-      noStore: false,
-      extraExtensions: extraExtensions,
-      chatType: chatType,
-      onLocalMessageStored: onLocalMessageStored,
-      localOnly: true,
+      requestedChatType: chatType,
     );
+    final senderIdentity = _outboundMessageIdentityForChat(
+      chatJid: jid,
+      accountJid: accountJid,
+      chatType: resolvedChatType,
+    );
+    final normalizedHtml = HtmlContentCodec.normalizeHtml(htmlBody);
+    final messageText = text.isNotEmpty
+        ? text
+        : (normalizedHtml == null
+              ? ''
+              : HtmlContentCodec.toPlainText(normalizedHtml));
+    final resolvedForwardedFrom = forwardedFromJid?.trim();
+    final resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
+    final resolvedPseudoData = forwarded
+        ? <String, dynamic>{
+            ...(pseudoMessageData ?? const <String, dynamic>{}),
+            'forwarded': true,
+            if (resolvedForwardedFrom != null &&
+                resolvedForwardedFrom.isNotEmpty)
+              'forwardedFromJid': resolvedForwardedFrom,
+            if (resolvedOriginalSender != null &&
+                resolvedOriginalSender.isNotEmpty)
+              'forwardedOriginalSenderLabel': resolvedOriginalSender,
+          }
+        : pseudoMessageData;
+    final timestamp = demoOfflineMode
+        ? await _resolveDemoTimestampForChat(jid, demoNow())
+        : DateTime.timestamp();
+    final ({String? stanzaId, String? originId, String? mucStanzaId})
+    resolvedReplyIds = quotedMessage == null
+        ? (
+            stanzaId: _normalizedOutboundQuotedStanzaId(quotedStanzaId),
+            originId: null,
+            mucStanzaId: null,
+          )
+        : _outboundReplyIds(message: quotedMessage, chatType: resolvedChatType);
+    var message = Message(
+      stanzaID: _connection.generateId(),
+      originID: _connection.generateId(),
+      senderJid: senderIdentity.senderJid,
+      senderRealJid: senderIdentity.senderRealJid,
+      chatJid: jid,
+      occupantID: senderIdentity.occupantId,
+      body: messageText,
+      htmlBody: normalizedHtml,
+      encryptionProtocol: encryptionProtocol,
+      noStore: false,
+      replyStanzaId: resolvedReplyIds.stanzaId,
+      replyOriginId: resolvedReplyIds.originId,
+      replyMucStanzaId: resolvedReplyIds.mucStanzaId,
+      timestamp: timestamp,
+      acked: true,
+      received: true,
+      displayed: true,
+      pseudoMessageType: pseudoMessageType,
+      pseudoMessageData: resolvedPseudoData,
+    );
+    _log.info(
+      'Storing local message ${message.stanzaID} '
+      '(length=${messageText.length} chars)',
+    );
+    if (pseudoMessageType == null) {
+      final metadata = _linkMediaFileMetadata(message.body);
+      if (metadata != null) {
+        await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(metadata));
+        message = message.copyWith(fileMetadataID: metadata.id);
+      }
+    }
+    await _storeMessage(message, chatType: resolvedChatType);
+    onLocalMessageStored?.call(message.stanzaID);
+    if (pseudoMessageType == null && message.fileMetadataID == null) {
+      _scheduleStoredLinkMediaResolution(
+        stanzaId: message.stanzaID,
+        chatJid: message.chatJid,
+        body: message.body,
+        rateLimit: false,
+      );
+    }
   }
 
   Future<void> sendMessage({
@@ -7189,17 +7285,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? forwardedOriginalSenderLabel,
     Message? quotedMessage,
     String? quotedStanzaId,
-    CalendarFragment? calendarFragment,
-    CalendarTask? calendarTaskIcs,
-    bool calendarTaskIcsReadOnly = CalendarTaskIcsMessage.defaultReadOnly,
-    CalendarAvailabilityMessage? calendarAvailabilityMessage,
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     ChatType chatType = ChatType.chat,
     void Function(String stanzaId)? onLocalMessageStored,
   }) {
-    return _sendMessageInternal(
+    return _sendOutboundMessage(
       jid: jid,
       text: text,
       encryptionProtocol: encryptionProtocol,
@@ -7209,23 +7301,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
       quotedMessage: quotedMessage,
       quotedStanzaId: quotedStanzaId,
-      calendarFragment: calendarFragment,
-      calendarTaskIcs: calendarTaskIcs,
-      calendarTaskIcsReadOnly: calendarTaskIcsReadOnly,
-      calendarAvailabilityMessage: calendarAvailabilityMessage,
       storeLocally: storeLocally,
       noStore: noStore,
       extraExtensions: extraExtensions,
       chatType: chatType,
       onLocalMessageStored: onLocalMessageStored,
-      localOnly: false,
     );
   }
 
-  Future<void> _sendMessageInternal({
+  Future<void> _sendOutboundMessage({
     required String jid,
     required String text,
-    required bool localOnly,
     EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlBody,
     bool forwarded = false,
@@ -7233,10 +7319,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? forwardedOriginalSenderLabel,
     Message? quotedMessage,
     String? quotedStanzaId,
-    CalendarFragment? calendarFragment,
-    CalendarTask? calendarTaskIcs,
-    bool calendarTaskIcsReadOnly = CalendarTaskIcsMessage.defaultReadOnly,
-    CalendarAvailabilityMessage? calendarAvailabilityMessage,
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
@@ -7269,54 +7351,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : (normalizedHtml == null
               ? ''
               : HtmlContentCodec.toPlainText(normalizedHtml));
-    final CalendarFragmentPayload? fragmentPayload = calendarFragment == null
-        ? null
-        : CalendarFragmentPayload(fragment: calendarFragment);
-    final CalendarTaskIcsPayload? taskIcsPayload = calendarTaskIcs == null
-        ? null
-        : CalendarTaskIcsPayload(
-            ics: _calendarTaskIcsCodec.encode(calendarTaskIcs),
-            readOnly: calendarTaskIcsReadOnly,
-          );
-    final CalendarTaskIcsMessage? taskIcsMessage = calendarTaskIcs == null
-        ? null
-        : CalendarTaskIcsMessage(
-            task: calendarTaskIcs,
-            readOnly: calendarTaskIcsReadOnly,
-          );
-    final CalendarAvailabilityMessagePayload? availabilityPayload =
-        calendarAvailabilityMessage == null
-        ? null
-        : CalendarAvailabilityMessagePayload(
-            message: calendarAvailabilityMessage,
-          );
-    final List<mox.StanzaHandlerExtension> resolvedExtensions =
-        List<mox.StanzaHandlerExtension>.from(extraExtensions);
-    if (fragmentPayload != null) {
-      resolvedExtensions.add(fragmentPayload);
-    }
-    if (taskIcsPayload != null) {
-      resolvedExtensions.add(taskIcsPayload);
-    }
-    if (availabilityPayload != null) {
-      resolvedExtensions.add(availabilityPayload);
-    }
-    final Map<String, dynamic>? fragmentData = calendarFragment?.toJson();
-    final Map<String, dynamic>? taskData = taskIcsMessage?.toJson();
-    final Map<String, dynamic>? availabilityData = calendarAvailabilityMessage
-        ?.toJson();
-    final PseudoMessageType? resolvedPseudoType =
-        _calendarAvailabilityPseudoType(calendarAvailabilityMessage) ??
-        (taskData == null
-            ? (fragmentData == null ? null : PseudoMessageType.calendarFragment)
-            : PseudoMessageType.calendarTaskIcs);
-    final Map<String, dynamic>? pseudoMessageData =
-        availabilityData ?? taskData ?? fragmentData;
     final String? resolvedForwardedFrom = forwardedFromJid?.trim();
     final String? resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
     final Map<String, dynamic>? resolvedPseudoData = forwarded
         ? <String, dynamic>{
-            ...(pseudoMessageData ?? const <String, dynamic>{}),
             'forwarded': true,
             if (resolvedForwardedFrom != null &&
                 resolvedForwardedFrom.isNotEmpty)
@@ -7325,7 +7363,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                 resolvedOriginalSender.isNotEmpty)
               'forwardedOriginalSenderLabel': resolvedOriginalSender,
           }
-        : pseudoMessageData;
+        : null;
     final DateTime timestamp = offlineDemo
         ? await _resolveDemoTimestampForChat(jid, demoNow())
         : DateTime.timestamp();
@@ -7352,17 +7390,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       replyOriginId: resolvedReplyIds.originId,
       replyMucStanzaId: resolvedReplyIds.mucStanzaId,
       timestamp: timestamp,
-      acked: localOnly,
-      received: localOnly,
-      displayed: localOnly,
-      pseudoMessageType: resolvedPseudoType,
+      pseudoMessageType: null,
       pseudoMessageData: resolvedPseudoData,
     );
     _log.info(
       'Sending message ${message.stanzaID} (length=${messageText.length} chars)',
     );
-    await _rememberReadOnlyTaskShare(message);
-    if (shouldStore && resolvedPseudoType == null) {
+    if (shouldStore) {
       final metadata = _linkMediaFileMetadata(message.body);
       if (metadata != null) {
         await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(metadata));
@@ -7372,7 +7406,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (shouldStore) {
       await _storeMessage(message, chatType: resolvedChatType);
       onLocalMessageStored?.call(message.stanzaID);
-      if (resolvedPseudoType == null && message.fileMetadataID == null) {
+      if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
           stanzaId: message.stanzaID,
           chatJid: message.chatJid,
@@ -7380,9 +7414,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           rateLimit: false,
         );
       }
-    }
-    if (localOnly) {
-      return;
     }
     if (resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
         resolvedChatType == ChatType.chat) {
@@ -7404,7 +7435,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           .._scheduleDemoAck(message.stanzaID)
           .._handleDemoOutboundTextMessage(
             message: message,
-            pseudoMessageType: resolvedPseudoType,
+            pseudoMessageType: null,
           );
       }
       return;
@@ -7432,7 +7463,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final mox.MessageEvent stanza = _buildOutgoingMessageEvent(
         message: message,
         quotedMessage: quotedMessage,
-        extraExtensions: resolvedExtensions,
+        extraExtensions: extraExtensions,
         chatType: resolvedChatType,
       );
       if (kDebugMode) {
@@ -7477,31 +7508,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       throw XmppMessageException();
     }
-  }
-
-  PseudoMessageType? _calendarAvailabilityPseudoType(
-    CalendarAvailabilityMessage? message,
-  ) {
-    if (message == null) {
-      return null;
-    }
-    return message.map(
-      share: (_) => PseudoMessageType.calendarAvailabilityShare,
-      request: (_) => PseudoMessageType.calendarAvailabilityRequest,
-      response: (_) => PseudoMessageType.calendarAvailabilityResponse,
-    );
-  }
-
-  String _availabilityFallbackText(CalendarAvailabilityMessage message) {
-    final XmppService service = owner as XmppService;
-    final l10n = service.localizations;
-    return message.map(
-      share: (_) => l10n.calendarAvailabilityShareFallback,
-      request: (_) => l10n.calendarAvailabilityRequestFallback,
-      response: (value) => value.response.status.isAccepted
-          ? l10n.calendarAvailabilityResponseAcceptedFallback
-          : l10n.calendarAvailabilityResponseDeclinedFallback,
-    );
   }
 
   String? _normalizedOutboundQuotedStanzaId(String? value) {
@@ -8091,173 +8097,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  bool canUseCalendarSyncWithJid({
-    required String jid,
-    ChatType chatType = ChatType.chat,
-  }) {
-    return _canUseCalendarSyncWithJid(jid: jid, chatType: chatType);
-  }
-
   bool get canUsePersonalCalendarSync {
     return isPersonalCalendarSyncAccount(myJid);
-  }
-
-  bool _canSendCalendarSyncMessage({
-    required String jid,
-    required ChatType chatType,
-  }) {
-    if (chatType == ChatType.note) {
-      return false;
-    }
-    final accountJid = myJid;
-    if (accountJid == null) {
-      return false;
-    }
-    if (chatType == ChatType.chat && sameBareAddress(jid, accountJid)) {
-      return isPersonalCalendarSyncAccount(accountJid);
-    }
-    return _canUseCalendarSyncWithJid(jid: jid, chatType: chatType);
-  }
-
-  bool _canUseCalendarSyncWithJid({
-    required String jid,
-    required ChatType chatType,
-  }) {
-    if (chatType == ChatType.note) {
-      return false;
-    }
-    return isCalendarSyncChatTargetAllowed(
-      accountJid: myJid,
-      targetJid: jid,
-      isGroupChat: chatType == ChatType.groupChat,
-    );
-  }
-
-  Future<void> sendCalendarSyncMessage({
-    required String jid,
-    required CalendarSyncOutbound outbound,
-    ChatType chatType = ChatType.chat,
-  }) async {
-    if (!_canSendCalendarSyncMessage(jid: jid, chatType: chatType)) {
-      _log.info('Skipping calendar sync send for unsupported target.');
-      return;
-    }
-    const hint = mox.MessageProcessingHintData([
-      mox.MessageProcessingHint.store,
-    ]);
-    final extensions = <mox.StanzaHandlerExtension>[hint];
-    final attachment = outbound.attachment;
-    if (attachment != null) {
-      extensions.add(mox.OOBData(attachment.url, attachment.fileName));
-    }
-    await sendMessage(
-      jid: jid,
-      text: outbound.envelope,
-      encryptionProtocol: EncryptionProtocol.none,
-      storeLocally: false,
-      extraExtensions: extensions,
-      chatType: chatType,
-    );
-  }
-
-  Future<void> sendAvailabilityMessage({
-    required String jid,
-    required CalendarAvailabilityMessage message,
-    ChatType chatType = ChatType.chat,
-  }) async {
-    final fallbackText = _availabilityFallbackText(message);
-    await sendMessage(
-      jid: jid,
-      text: fallbackText,
-      encryptionProtocol: EncryptionProtocol.none,
-      calendarAvailabilityMessage: message,
-      chatType: chatType,
-    );
-  }
-
-  Future<void> sendLocalOnlyAvailabilityMessage({
-    required String jid,
-    required CalendarAvailabilityMessage message,
-    ChatType chatType = ChatType.chat,
-  }) async {
-    final fallbackText = _availabilityFallbackText(message);
-    await sendLocalOnlyMessage(
-      jid: jid,
-      text: fallbackText,
-      encryptionProtocol: EncryptionProtocol.none,
-      calendarAvailabilityMessage: message,
-      chatType: chatType,
-    );
-  }
-
-  Future<CalendarSnapshotUploadResult> uploadCalendarSnapshot(File file) async {
-    final accountJid = myJid;
-    if (accountJid == null) {
-      _log.warning(_calendarSnapshotNoJidMessage);
-      throw XmppMessageException();
-    }
-    final uploadManager = _connection.getManager<mox.HttpFileUploadManager>();
-    if (uploadManager == null) {
-      _log.warning('HTTP upload manager unavailable; ensure it is registered.');
-      throw XmppMessageException();
-    }
-    final decision = await _httpUploadDecision();
-    if (!decision.isAllowed) {
-      if (decision.isError) {
-        throw XmppMessageException();
-      }
-      throw XmppUploadNotSupportedException();
-    }
-    if (!await uploadManager.isSupported()) {
-      _log.warning('Server does not advertise HTTP file upload support.');
-      throw XmppUploadNotSupportedException();
-    }
-    if (!await file.exists()) {
-      _log.warning(_calendarSnapshotMissingFileMessage);
-      throw XmppMessageException();
-    }
-    final size = await file.length();
-    if (size > CalendarSnapshotCodec.maxCompressedBytes) {
-      throw const CalendarSnapshotTooLargeException(
-        'Calendar snapshot upload exceeds the receiver limit.',
-      );
-    }
-    final snapshot = await CalendarSnapshotCodec.decodeFile(file);
-    if (snapshot == null) {
-      _log.warning(_calendarSnapshotInvalidFileMessage);
-      throw XmppMessageException();
-    }
-    final filename = p.basename(file.path).trim().isNotEmpty
-        ? p.basename(file.path)
-        : _calendarSnapshotDefaultName;
-    const contentType = CalendarSnapshotCodec.mimeType;
-    try {
-      final slot = await _requestHttpUploadSlot(
-        filename: filename,
-        sizeBytes: size,
-        contentType: contentType,
-      );
-      await _uploadFileToSlot(
-        slot,
-        file,
-        sizeBytes: size,
-        putUrl: slot.putUrl,
-        contentType: contentType,
-      );
-      return CalendarSnapshotUploadResult(
-        url: slot.getUrl,
-        checksum: snapshot.checksum,
-        version: snapshot.version,
-      );
-    } on XmppFileTooBigException catch (error, stackTrace) {
-      _log.warning(_calendarSnapshotUploadFailedMessage, error, stackTrace);
-      throw const CalendarSnapshotTooLargeException(
-        'Calendar snapshot upload exceeds the server limit.',
-      );
-    } catch (error, stackTrace) {
-      _log.warning(_calendarSnapshotUploadFailedMessage, error, stackTrace);
-      throw XmppMessageException();
-    }
   }
 
   Future<_UploadSlot> _requestUploadSlotViaStanza({
@@ -9388,11 +9229,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (message == null || (messageBody.isEmpty && normalizedHtml == null)) {
       return false;
     }
-    final CalendarFragment? fragment = message.calendarFragment;
-    final CalendarTask? taskIcs = message.calendarTaskIcs;
-    final bool taskIcsReadOnly = message.calendarTaskIcsReadOnly;
-    final CalendarAvailabilityMessage? availabilityMessage =
-        message.calendarAvailabilityMessage;
     final targetChatType =
         chatType ??
         await _dbOpReturning<XmppDatabase, ChatType?>(
@@ -9413,10 +9249,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       htmlBody: normalizedHtml,
       encryptionProtocol: message.encryptionProtocol,
       quotedMessage: quoted,
-      calendarFragment: fragment,
-      calendarTaskIcs: taskIcs,
-      calendarTaskIcsReadOnly: taskIcsReadOnly,
-      calendarAvailabilityMessage: availabilityMessage,
       chatType: targetChatType,
       forwarded: message.isForwarded,
       forwardedFromJid: message.forwardedFromJid,
@@ -10596,10 +10428,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _persistCapabilityCache();
       cached = null;
     }
-    final capabilitiesWithoutDisco = _capabilitiesWithoutDisco(
-      jid,
-      cached: cached,
-    );
+    final capabilitiesWithoutDisco = forceRefresh
+        ? null
+        : _capabilitiesWithoutDisco(jid, cached: cached);
     if (capabilitiesWithoutDisco != null) {
       await _cachePeerCapabilities(
         jid: jid,
@@ -11556,10 +11387,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _mamGlobalDeniedUntilLoaded = false;
     _mamGlobalMaxTimestamp = null;
     _calendarMamSessions.clear();
-    _mamGlobalCompleteChatCalendarCandidates.clear();
-    _readOnlyTaskOwnersByChat.clear();
-    _readOnlyTaskOwnersLoaded = false;
-    _readOnlyTaskOwnersLoad = null;
     _resetStableKeyCache();
     _archiveCursorKeys.clear();
     _capabilityCache.clear();
@@ -11575,12 +11402,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _inboundAttachmentDownloads.clear();
     _inboundAttachmentAutoDownloadGlobalLimiter.reset();
     _inboundAttachmentAutoDownloadChatLimiter.reset();
-    _liveRemoteCalendarSyncLimiter.reset();
     _attachmentDirectory = null;
     _attachmentCacheSessionPrefix = null;
     _attachmentCacheBytes = null;
     _suppressedMessageNotificationIds.clear();
-    _internalEnvelopeChats.clear();
     _pinChatSyncSessions.clear();
     _pendingCalendarSyncDispatches.clear();
     for (final session in _chatMamSessions.values) {
@@ -11601,10 +11426,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (_calendarSyncDispatchController.isClosed) {
       _calendarSyncDispatchController =
           StreamController<CalendarSyncDispatch>.broadcast();
-    }
-    if (_chatCalendarSyncDispatchController.isClosed) {
-      _chatCalendarSyncDispatchController =
-          StreamController<ChatCalendarSyncDispatch>.broadcast();
     }
     if (_calendarSyncWarningController.isClosed) {
       _calendarSyncWarningController =
@@ -11936,6 +11757,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final isGroupChat = event.type == _messageTypeGroupchat;
+    final fromSelf = _isSelfMutationEvent(event);
     final senderJid = isGroupChat
         ? event.from.toString()
         : event.from.toBare().toString();
@@ -11957,7 +11779,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return true;
       }
     }
-    final fromSelf = _isSelfMutationEvent(event);
     final outboundMutation = fromSelf
         ? _takeOutboundPinMutation(event.id)
         : null;
@@ -12511,14 +12332,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _enqueueCalendarSyncWork({
-    required CalendarSyncMessage? syncMessage,
+    required CalendarSyncMessage syncMessage,
     required mox.MessageEvent event,
     required FileMetadataData? metadata,
     required String chatJid,
-    required ChatType chatType,
-    required String senderJid,
-    required bool isSelfCalendar,
-    required bool isSelfSender,
   }) {
     _ensureCalendarSyncQueueWorker();
     _calendarSyncQueue.add(
@@ -12527,10 +12344,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         event: event,
         metadata: metadata,
         chatJid: chatJid,
-        chatType: chatType,
-        senderJid: senderJid,
-        isSelfCalendar: isSelfCalendar,
-        isSelfSender: isSelfSender,
       ),
     );
   }
@@ -12726,7 +12539,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (body == null || body.isEmpty) {
         continue;
       }
-      if (!CalendarSyncMessage.looksLikeEnvelope(body)) {
+      if (!CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
         continue;
       }
       yield (queryId: queryId, mamId: mamId);
@@ -12753,7 +12566,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final key = _calendarSyncMamWorkKeyForEvent(event);
     final body = event.extensions.get<mox.MessageBodyData>()?.body;
     final text = body != null && body.isNotEmpty ? body : event.text;
-    if (key == null || !CalendarSyncMessage.looksLikeEnvelope(text)) {
+    if (key == null || !CalendarSyncMessage.isCalendarSyncEnvelope(text)) {
       return;
     }
     _completeCalendarSyncMamWorkKey(
@@ -12819,13 +12632,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _recordCalendarSyncWorkFailure(_CalendarSyncWork work) async {
     try {
       await _recordCalendarMamEnvelopeFailure(
-        mamSession: _calendarMamSessionFor(
-          chatJid: work.chatJid,
-          isSelfCalendar: work.isSelfCalendar,
-        ),
+        mamSession: _calendarMamSessionFor(work.chatJid),
         event: work.event,
-        isSelfCalendar: work.isSelfCalendar,
-        chatJid: work.chatJid,
       );
     } on XmppAbortedException {
       rethrow;
@@ -12896,17 +12704,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return true;
   }
 
-  bool _handleCalendarSync(
+  Future<bool> _handleCalendarSync(
     mox.MessageEvent event, {
     FileMetadataData? metadata,
-  }) {
-    // Check if this is a calendar sync message by looking at the message body
+  }) async {
     final messageText = event.text;
     if (messageText.isEmpty) return false;
-    final looksLikeCalendarSync = CalendarSyncMessage.looksLikeEnvelope(
-      messageText,
-    );
-    if (!looksLikeCalendarSync) {
+    final syncMessage = CalendarSyncMessage.tryParseEnvelope(messageText);
+    if (syncMessage == null) {
       return false;
     }
     if (!isWithinUtf8ByteLimit(
@@ -12915,6 +12720,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       _log.warning('Dropped calendar sync message exceeding size limits');
       _failCalendarSyncMamEvent(event, XmppMessageException());
+      await _acknowledgeMessage(event);
       return true;
     }
 
@@ -12927,28 +12733,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : bareAddress(rawSenderJid) ?? rawSenderJid;
     final selfJid = bareAddress(myJid) ?? myJid;
     final chatJid = _calendarSyncChatJid(event, selfJid);
-    final chatType = _calendarSyncChatType(event);
-    final bool isSelfSender = _isSelfCalendarSyncSender(
-      event: event,
-      chatJid: chatJid,
-      chatType: chatType,
-      senderJid: senderJid,
-      selfJid: selfJid,
-    );
+    final bool isSelfSender = sameBareAddress(senderJid, selfJid);
     final bool isSelfCalendar = sameBareAddress(chatJid, selfJid);
 
-    var syncMessage = CalendarSyncMessage.tryParseEnvelope(messageText);
-    if (syncMessage == null) {
-      _log.info('Dropped malformed calendar sync envelope');
-      if (!event.isFromMAM) {
-        return true;
+    if (!event.isFromMAM ||
+        !isSelfCalendar ||
+        !isSelfSender ||
+        await _isPersonalCalendarPubSubMigrationComplete()) {
+      final mamWorkKey = _calendarSyncMamWorkKeyForEvent(event);
+      if (mamWorkKey != null) {
+        _completeCalendarSyncMamWorkKey(mamWorkKey);
       }
-    }
-
-    if (_isLiveRemoteCalendarSyncRateLimited(
-      event,
-      isSelfSender: isSelfSender,
-    )) {
+      await _acknowledgeMessage(event);
       return true;
     }
 
@@ -12957,195 +12753,46 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       event: event,
       metadata: metadata,
       chatJid: chatJid,
-      chatType: chatType,
-      senderJid: senderJid,
-      isSelfCalendar: isSelfCalendar,
-      isSelfSender: isSelfSender,
     );
 
     return true; // Handled - don't process as regular chat message
   }
 
-  bool _isSelfCalendarSyncSender({
-    required mox.MessageEvent event,
-    required String chatJid,
-    required ChatType chatType,
-    required String senderJid,
-    required String? selfJid,
-  }) {
-    return sameBareAddress(senderJid, selfJid);
-  }
-
-  bool _isLiveRemoteCalendarSyncRateLimited(
-    mox.MessageEvent event, {
-    required bool isSelfSender,
-  }) {
-    if (event.isFromMAM || isSelfSender) {
-      return false;
-    }
-    if (_liveRemoteCalendarSyncLimiter.allowEvent()) {
-      return false;
-    }
-    _log.warning(
-      'Dropping live remote calendar sync message due to rate limits',
-    );
-    return true;
-  }
-
   Future<void> _processQueuedCalendarSyncWork(_CalendarSyncWork work) async {
-    var syncMessage = work.syncMessage;
-    if (syncMessage == null) {
-      await _recordCalendarSyncWorkFailure(work);
-      return;
-    }
+    final syncMessage = work.syncMessage;
     final event = work.event;
     final chatJid = work.chatJid;
-    final chatType = work.chatType;
-    final senderJid = work.senderJid;
-    final isSelfCalendar = work.isSelfCalendar;
-    final calendarMamSession = _calendarMamSessionFor(
-      chatJid: chatJid,
-      isSelfCalendar: isSelfCalendar,
-    );
+    final calendarMamSession = _calendarMamSessionFor(chatJid);
 
     if (await _isBlockedInboundSender(event, isJidBlocked, myJid?.toString())) {
       if (event.isFromMAM) {
         await _recordRejectedCalendarEnvelope(
           syncMessage: syncMessage,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
         );
         await _recordCalendarMamEnvelopeResult(
           mamSession: calendarMamSession,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
           inbound: _calendarSyncInbound(syncMessage, event, null),
         );
       }
       return;
     }
 
-    if (isSelfCalendar && !work.isSelfSender) {
-      _log.warning('Rejected calendar sync message from unauthorized sender');
-      _trackMamGlobalChatCalendarCoverageCandidate(
-        chatJid: chatJid,
-        chatType: chatType,
-        isSelfCalendar: isSelfCalendar,
-        mamSession: calendarMamSession,
-      );
-      await _recordRejectedCalendarEnvelope(
-        syncMessage: syncMessage,
-        event: event,
-        isSelfCalendar: true,
-        chatJid: chatJid,
-      );
-      await _recordCalendarMamEnvelopeResult(
-        mamSession: calendarMamSession,
-        event: event,
-        isSelfCalendar: true,
-        chatJid: chatJid,
-        inbound: _calendarSyncInbound(syncMessage, event, null),
-      );
-      return;
-    }
-    if (!_canApplyCalendarSyncEnvelope(
-      isSelfCalendar: isSelfCalendar,
-      chatJid: chatJid,
-      chatType: chatType,
-    )) {
+    if (!canUsePersonalCalendarSync) {
       _log.info('Dropped calendar sync envelope for unsupported sync scope');
       if (event.isFromMAM) {
         await _recordRejectedCalendarEnvelope(
           syncMessage: syncMessage,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
         );
         await _recordCalendarMamEnvelopeResult(
           mamSession: calendarMamSession,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
           inbound: _calendarSyncInbound(syncMessage, event, null),
         );
       }
       return;
-    }
-    if (!isSelfCalendar) {
-      final authorization = _chatCalendarSyncAuthorization(
-        syncMessage: syncMessage,
-        event: event,
-        chatJid: chatJid,
-        chatType: chatType,
-      );
-      if (authorization != _CalendarSyncAuthorizationResult.allowed) {
-        if (authorization == _CalendarSyncAuthorizationResult.rejected) {
-          _trackMamGlobalChatCalendarCoverageCandidate(
-            chatJid: chatJid,
-            chatType: chatType,
-            isSelfCalendar: isSelfCalendar,
-            mamSession: calendarMamSession,
-          );
-          await _recordRejectedCalendarEnvelope(
-            syncMessage: syncMessage,
-            event: event,
-            isSelfCalendar: false,
-            chatJid: chatJid,
-          );
-          await _recordCalendarMamEnvelopeResult(
-            mamSession: calendarMamSession,
-            event: event,
-            isSelfCalendar: false,
-            chatJid: chatJid,
-            inbound: _calendarSyncInbound(syncMessage, event, null),
-          );
-        } else {
-          await _recordCalendarMamEnvelopeFailure(
-            mamSession: calendarMamSession,
-            event: event,
-            isSelfCalendar: isSelfCalendar,
-            chatJid: chatJid,
-          );
-        }
-        return;
-      }
-    }
-    if (!isSelfCalendar &&
-        await _isReadOnlyTaskSyncBlocked(
-          syncMessage: syncMessage,
-          event: event,
-          chatJid: chatJid,
-        )) {
-      _log.warning(_calendarSyncReadOnlyRejectedLog);
-      _trackMamGlobalChatCalendarCoverageCandidate(
-        chatJid: chatJid,
-        chatType: chatType,
-        isSelfCalendar: isSelfCalendar,
-        mamSession: calendarMamSession,
-      );
-      await _recordRejectedCalendarEnvelope(
-        syncMessage: syncMessage,
-        event: event,
-        isSelfCalendar: false,
-        chatJid: chatJid,
-      );
-      await _recordCalendarMamEnvelopeResult(
-        mamSession: calendarMamSession,
-        event: event,
-        isSelfCalendar: false,
-        chatJid: chatJid,
-        inbound: _calendarSyncInbound(syncMessage, event, null),
-      );
-      return;
-    }
-    if (!isSelfCalendar) {
-      syncMessage = await _sanitizeChatCalendarSyncMessageForReadOnly(
-        syncMessage: syncMessage,
-        event: event,
-        chatJid: chatJid,
-      );
     }
 
     if (event.isFromMAM) {
@@ -13153,516 +12800,51 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } else {
       _log.info('Received calendar sync message type: ${syncMessage.type}');
     }
-    _trackMamGlobalChatCalendarCoverageCandidate(
-      chatJid: chatJid,
-      chatType: chatType,
-      isSelfCalendar: isSelfCalendar,
-      mamSession: calendarMamSession,
-    );
-
     // Handle snapshot messages by downloading and decoding the file
     if (_isSnapshotCalendarMessage(syncMessage)) {
       final applied = await _handleCalendarSnapshot(
         syncMessage,
         event,
         metadata: work.metadata,
-        isSelfCalendar: isSelfCalendar,
         allowRemoteDownload: true,
-        allowSelfDownloadOverrides: work.isSelfSender,
+        allowSelfDownloadOverrides: true,
         mamSession: calendarMamSession,
         onMessageDecoded: (fullMessage, decodedEvent, snapshotResult) async {
-          if (isSelfCalendar) {
-            final outcome = await _invokeCalendarCallback(
-              fullMessage,
-              decodedEvent,
-              snapshotResult,
-            );
-            return outcome.didApply;
-          }
-          final sanitized = snapshotResult == null
-              ? (
-                  message: await _sanitizeChatCalendarSyncMessageForReadOnly(
-                    syncMessage: fullMessage,
-                    event: decodedEvent,
-                    chatJid: chatJid,
-                  ),
-                  snapshotResult: null,
-                )
-              : await _sanitizeChatCalendarSnapshotForReadOnly(
-                  syncMessage: fullMessage,
-                  snapshotResult: snapshotResult,
-                  event: decodedEvent,
-                  chatJid: chatJid,
-                );
-          return _invokeChatCalendarCallback(
-            sanitized.message,
+          final outcome = await _invokeCalendarCallback(
+            fullMessage,
             decodedEvent,
-            snapshotResult: sanitized.snapshotResult,
-            chatJid: chatJid,
-            chatType: chatType,
-            senderJid: senderJid,
+            snapshotResult,
           );
+          return outcome == true;
         },
       );
       if (event.isFromMAM && !applied) {
         await _recordCalendarMamEnvelopeFailure(
           mamSession: calendarMamSession,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
         );
       } else {
         await _recordCalendarMamEnvelopeResult(
           mamSession: calendarMamSession,
           event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
           inbound: _calendarSyncInbound(syncMessage, event, null),
         );
       }
       return;
     }
 
-    if (isSelfCalendar) {
-      // Route to CalendarSyncManager for processing
-      final outcome = await _invokeCalendarCallback(syncMessage, event, null);
-      if (event.isFromMAM && !outcome.wasHandled) {
-        await _recordCalendarMamEnvelopeFailure(
-          mamSession: calendarMamSession,
-          event: event,
-          isSelfCalendar: isSelfCalendar,
-          chatJid: chatJid,
-        );
-        return;
-      }
-    } else {
-      await _invokeChatCalendarCallback(
-        syncMessage,
-        event,
-        snapshotResult: null,
-        chatJid: chatJid,
-        chatType: chatType,
-        senderJid: senderJid,
+    final outcome = await _invokeCalendarCallback(syncMessage, event, null);
+    if (event.isFromMAM && outcome == null) {
+      await _recordCalendarMamEnvelopeFailure(
+        mamSession: calendarMamSession,
+        event: event,
       );
+      return;
     }
     await _recordCalendarMamEnvelopeResult(
       mamSession: calendarMamSession,
       event: event,
-      isSelfCalendar: isSelfCalendar,
-      chatJid: chatJid,
       inbound: _calendarSyncInbound(syncMessage, event, null),
-    );
-  }
-
-  bool _canApplyCalendarSyncEnvelope({
-    required bool isSelfCalendar,
-    required String chatJid,
-    required ChatType chatType,
-  }) {
-    if (isSelfCalendar) {
-      return canUsePersonalCalendarSync;
-    }
-    return _canUseCalendarSyncWithJid(jid: chatJid, chatType: chatType);
-  }
-
-  _CalendarSyncAuthorizationResult _chatCalendarSyncAuthorization({
-    required CalendarSyncMessage syncMessage,
-    required mox.MessageEvent event,
-    required String chatJid,
-    required ChatType chatType,
-  }) {
-    final CalendarChatAcl acl = chatType.calendarDefaultAcl;
-    final CalendarChatRole requiredRole = _calendarSyncRequiredRole(
-      syncMessage,
-      acl: acl,
-    );
-    final CalendarChatRole? senderRole = _resolvedCalendarSyncSenderRole(
-      event,
-      chatJid: chatJid,
-      chatType: chatType,
-    );
-    if (senderRole == null) {
-      _log.warning(_calendarSyncMissingRoleLog);
-      return _CalendarSyncAuthorizationResult.unresolved;
-    }
-    if (!senderRole.allows(requiredRole)) {
-      _log.warning(_calendarSyncUnauthorizedLog);
-      return _CalendarSyncAuthorizationResult.rejected;
-    }
-    return _CalendarSyncAuthorizationResult.allowed;
-  }
-
-  CalendarChatRole _calendarSyncRequiredRole(
-    CalendarSyncMessage message, {
-    required CalendarChatAcl acl,
-  }) {
-    switch (message.type) {
-      case CalendarSyncType.request:
-        return acl.read;
-      case CalendarSyncType.update:
-        final String operation =
-            message.operation ?? _calendarSyncOperationUpdate;
-        if (operation == _calendarSyncOperationDelete) {
-          return acl.delete;
-        }
-        return acl.write;
-      case CalendarSyncType.full:
-      case CalendarSyncType.snapshot:
-        return acl.write;
-    }
-    return acl.write;
-  }
-
-  Future<bool> _isReadOnlyTaskSyncBlocked({
-    required CalendarSyncMessage syncMessage,
-    required mox.MessageEvent event,
-    required String chatJid,
-  }) async {
-    if (syncMessage.type != CalendarSyncType.update) {
-      return false;
-    }
-    if (syncMessage.entity != _calendarSyncEntityTask) {
-      return false;
-    }
-    final String? taskId = syncMessage.taskId?.trim();
-    if (taskId == null || taskId.isEmpty) {
-      return false;
-    }
-    await _ensureReadOnlyTaskOwnersLoaded();
-    final chatKey = _readOnlyTaskChatKey(chatJid);
-    if (chatKey == null) {
-      return false;
-    }
-    final Map<String, String>? owners = _readOnlyTaskOwnersByChat[chatKey];
-    if (owners == null || owners.isEmpty) {
-      return false;
-    }
-    final String? owner = owners[taskId];
-    if (owner == null || owner.trim().isEmpty) {
-      return false;
-    }
-    return !_calendarReadOnlyOwnerMatchesSender(
-      senderJid: _calendarSyncSenderIdentity(event),
-      ownerJid: owner,
-    );
-  }
-
-  Future<CalendarSyncMessage> _sanitizeChatCalendarSyncMessageForReadOnly({
-    required CalendarSyncMessage syncMessage,
-    required mox.MessageEvent event,
-    required String chatJid,
-  }) async {
-    if (syncMessage.type != CalendarSyncType.full &&
-        syncMessage.type != CalendarSyncType.snapshot) {
-      return syncMessage;
-    }
-    final data = syncMessage.data;
-    if (data == null) {
-      return syncMessage;
-    }
-    await _ensureReadOnlyTaskOwnersLoaded();
-    final chatKey = _readOnlyTaskChatKey(chatJid);
-    if (chatKey == null) {
-      return syncMessage;
-    }
-    final owners = _readOnlyTaskOwnersByChat[chatKey];
-    if (owners == null || owners.isEmpty) {
-      return syncMessage;
-    }
-
-    try {
-      final remoteModel = CalendarModel.fromJson(data);
-      final senderIdentity = _calendarSyncSenderIdentity(event);
-      final blockedTaskIds = <String>{};
-      for (final taskId in remoteModel.tasks.keys) {
-        if (_isReadOnlyTaskOwnerMismatch(
-          owners: owners,
-          taskId: taskId,
-          senderJid: senderIdentity,
-        )) {
-          blockedTaskIds.add(taskId);
-        }
-      }
-      for (final taskId in remoteModel.deletedTaskIds.keys) {
-        if (_isReadOnlyTaskOwnerMismatch(
-          owners: owners,
-          taskId: taskId,
-          senderJid: senderIdentity,
-        )) {
-          blockedTaskIds.add(taskId);
-        }
-      }
-      if (blockedTaskIds.isEmpty) {
-        return syncMessage;
-      }
-
-      final sanitizedTasks = Map<String, CalendarTask>.from(remoteModel.tasks);
-      final sanitizedDeletedTaskIds = Map<String, DateTime>.from(
-        remoteModel.deletedTaskIds,
-      );
-      for (final taskId in blockedTaskIds) {
-        sanitizedTasks.remove(taskId);
-        sanitizedDeletedTaskIds.remove(taskId);
-      }
-      final sanitizedModel = remoteModel.copyWith(
-        tasks: sanitizedTasks,
-        deletedTaskIds: sanitizedDeletedTaskIds,
-      );
-      final checksum = sanitizedModel.calculateChecksum();
-      final checkedModel = sanitizedModel.copyWith(checksum: checksum);
-      _log.warning(
-        'Removed unauthorized read-only task changes from calendar ${syncMessage.type}.',
-      );
-      return syncMessage.copyWith(
-        data: checkedModel.toJson(),
-        checksum: checksum,
-        snapshotChecksum: syncMessage.type == CalendarSyncType.snapshot
-            ? checksum
-            : syncMessage.snapshotChecksum,
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to inspect calendar snapshot for read-only task ownership.',
-        error,
-        stackTrace,
-      );
-      return syncMessage;
-    }
-  }
-
-  Future<
-    ({CalendarSyncMessage message, CalendarSnapshotResult? snapshotResult})
-  >
-  _sanitizeChatCalendarSnapshotForReadOnly({
-    required CalendarSyncMessage syncMessage,
-    required CalendarSnapshotResult snapshotResult,
-    required mox.MessageEvent event,
-    required String chatJid,
-  }) async {
-    await _ensureReadOnlyTaskOwnersLoaded();
-    final chatKey = _readOnlyTaskChatKey(chatJid);
-    if (chatKey == null) {
-      return (message: syncMessage, snapshotResult: snapshotResult);
-    }
-    final owners = _readOnlyTaskOwnersByChat[chatKey];
-    if (owners == null || owners.isEmpty) {
-      return (message: syncMessage, snapshotResult: snapshotResult);
-    }
-
-    final remoteModel = snapshotResult.model;
-    final senderIdentity = _calendarSyncSenderIdentity(event);
-    final blockedTaskIds = <String>{};
-    for (final taskId in remoteModel.tasks.keys) {
-      if (_isReadOnlyTaskOwnerMismatch(
-        owners: owners,
-        taskId: taskId,
-        senderJid: senderIdentity,
-      )) {
-        blockedTaskIds.add(taskId);
-      }
-    }
-    for (final taskId in remoteModel.deletedTaskIds.keys) {
-      if (_isReadOnlyTaskOwnerMismatch(
-        owners: owners,
-        taskId: taskId,
-        senderJid: senderIdentity,
-      )) {
-        blockedTaskIds.add(taskId);
-      }
-    }
-    if (blockedTaskIds.isEmpty) {
-      return (message: syncMessage, snapshotResult: snapshotResult);
-    }
-
-    final sanitizedTasks = Map<String, CalendarTask>.from(remoteModel.tasks);
-    final sanitizedDeletedTaskIds = Map<String, DateTime>.from(
-      remoteModel.deletedTaskIds,
-    );
-    for (final taskId in blockedTaskIds) {
-      sanitizedTasks.remove(taskId);
-      sanitizedDeletedTaskIds.remove(taskId);
-    }
-    final sanitizedModel = remoteModel.copyWith(
-      tasks: sanitizedTasks,
-      deletedTaskIds: sanitizedDeletedTaskIds,
-    );
-    final checksum = sanitizedModel.calculateChecksum();
-    final checkedModel = sanitizedModel.copyWith(checksum: checksum);
-    _log.warning(
-      'Removed unauthorized read-only task changes from calendar snapshot.',
-    );
-    return (
-      message: syncMessage.copyWith(
-        checksum: checksum,
-        snapshotChecksum: checksum,
-      ),
-      snapshotResult: CalendarSnapshotResult(
-        version: snapshotResult.version,
-        generatedAt: snapshotResult.generatedAt,
-        checksum: checksum,
-        model: checkedModel,
-      ),
-    );
-  }
-
-  bool _isReadOnlyTaskOwnerMismatch({
-    required Map<String, String> owners,
-    required String taskId,
-    required String senderJid,
-  }) {
-    final owner = owners[taskId]?.trim();
-    if (owner == null || owner.isEmpty) {
-      return false;
-    }
-    return !_calendarReadOnlyOwnerMatchesSender(
-      senderJid: senderJid,
-      ownerJid: owner,
-    );
-  }
-
-  String _calendarSyncSenderIdentity(mox.MessageEvent event) {
-    if (event.type == _messageTypeGroupchat) {
-      return event.from.toString();
-    }
-    return event.from.toBare().toString();
-  }
-
-  bool _calendarReadOnlyOwnerMatchesSender({
-    required String senderJid,
-    required String ownerJid,
-  }) {
-    final String sender = senderJid.trim();
-    final String owner = ownerJid.trim();
-    if (sender.isEmpty || owner.isEmpty) {
-      return false;
-    }
-    try {
-      final senderParsed = mox.JID.fromString(sender);
-      final ownerParsed = mox.JID.fromString(owner);
-      final String senderBare = senderParsed.toBare().toString().toLowerCase();
-      final String ownerBare = ownerParsed.toBare().toString().toLowerCase();
-      if (senderBare != ownerBare) {
-        return false;
-      }
-      final String senderResource = senderParsed.resource.trim().toLowerCase();
-      final String ownerResource = ownerParsed.resource.trim().toLowerCase();
-      if (senderResource.isEmpty && ownerResource.isEmpty) {
-        return true;
-      }
-      return senderResource == ownerResource;
-    } on Exception {
-      return sender.toLowerCase() == owner.toLowerCase();
-    }
-  }
-
-  Future<void> _rememberReadOnlyTaskShare(Message message) async {
-    final CalendarTask? task = message.calendarTaskIcs;
-    if (task == null) {
-      return;
-    }
-    if (!message.calendarTaskIcsReadOnly) {
-      return;
-    }
-    final String taskId = task.id.trim();
-    if (taskId.isEmpty) {
-      return;
-    }
-    final String? chatKey = _readOnlyTaskChatKey(message.chatJid);
-    if (chatKey == null) {
-      return;
-    }
-    final String owner = message.senderJid.trim();
-    if (owner.isEmpty) {
-      return;
-    }
-    await _ensureReadOnlyTaskOwnersLoaded();
-    final Map<String, String> owners = _readOnlyTaskOwnersByChat.putIfAbsent(
-      chatKey,
-      () => <String, String>{},
-    );
-    if (owners[taskId] == owner) {
-      return;
-    }
-    owners[taskId] = owner;
-    await _writeReadOnlyTaskOwners();
-  }
-
-  String? _readOnlyTaskChatKey(String chatJid) {
-    final normalized = bareAddress(chatJid) ?? chatJid.trim().toLowerCase();
-    return normalized.isEmpty ? null : normalized;
-  }
-
-  Future<void> _ensureReadOnlyTaskOwnersLoaded() async {
-    if (_readOnlyTaskOwnersLoaded) {
-      return;
-    }
-    final pendingLoad = _readOnlyTaskOwnersLoad;
-    if (pendingLoad != null) {
-      await pendingLoad;
-      return;
-    }
-    final load = _loadReadOnlyTaskOwners();
-    _readOnlyTaskOwnersLoad = load;
-    try {
-      await load;
-    } finally {
-      _readOnlyTaskOwnersLoad = null;
-    }
-  }
-
-  Future<void> _loadReadOnlyTaskOwners() async {
-    final raw = await _dbOpReturning<XmppStateStore, String?>(
-      (ss) => ss.read(key: _calendarReadOnlyTaskOwnersKey) as String?,
-    );
-    final trimmed = raw?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(trimmed);
-        if (decoded is Map) {
-          _readOnlyTaskOwnersByChat
-            ..clear()
-            ..addAll(_decodeReadOnlyTaskOwners(decoded));
-        }
-      } on FormatException catch (error, stackTrace) {
-        _log.warning(
-          'Stored read-only task owner map is invalid.',
-          error,
-          stackTrace,
-        );
-      }
-    }
-    _readOnlyTaskOwnersLoaded = true;
-  }
-
-  Map<String, Map<String, String>> _decodeReadOnlyTaskOwners(Map decoded) {
-    final ownersByChat = <String, Map<String, String>>{};
-    for (final chatEntry in decoded.entries) {
-      final chatKey = _readOnlyTaskChatKey(chatEntry.key.toString());
-      final rawTasks = chatEntry.value;
-      if (chatKey == null || rawTasks is! Map) {
-        continue;
-      }
-      final owners = <String, String>{};
-      for (final taskEntry in rawTasks.entries) {
-        final taskId = taskEntry.key.toString().trim();
-        final owner = taskEntry.value.toString().trim();
-        if (taskId.isEmpty || owner.isEmpty) {
-          continue;
-        }
-        owners[taskId] = owner;
-      }
-      if (owners.isNotEmpty) {
-        ownersByChat[chatKey] = owners;
-      }
-    }
-    return ownersByChat;
-  }
-
-  Future<void> _writeReadOnlyTaskOwners() async {
-    final payload = jsonEncode(_readOnlyTaskOwnersByChat);
-    await _dbOp<XmppStateStore>(
-      (ss) => ss.write(key: _calendarReadOnlyTaskOwnersKey, value: payload),
-      awaitDatabase: true,
     );
   }
 
@@ -13684,7 +12866,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     CalendarSyncMessage syncMessage,
     mox.MessageEvent event, {
     FileMetadataData? metadata,
-    required bool isSelfCalendar,
     required bool allowRemoteDownload,
     required bool allowSelfDownloadOverrides,
     required _CalendarMamSession mamSession,
@@ -13720,11 +12901,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (!hasUrl && metadata == null) {
       _log.warning('Snapshot message missing URL');
-      await _maybeNotifySnapshotUnavailable(
-        event,
-        isSelfCalendar: isSelfCalendar,
-        mamSession: mamSession,
-      );
+      await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
       return false;
     }
 
@@ -13741,32 +12918,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       if (decoded == null) {
         _log.warning(_calendarSnapshotDecodeFailedMessage);
-        await _maybeNotifySnapshotUnavailable(
-          event,
-          isSelfCalendar: isSelfCalendar,
-          mamSession: mamSession,
-        );
+        await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
         return false;
       }
 
       if (!await CalendarSnapshotCodec.verifyChecksumAsync(decoded)) {
         _log.warning(_calendarSnapshotChecksumFailedMessage);
-        await _maybeNotifySnapshotUnavailable(
-          event,
-          isSelfCalendar: isSelfCalendar,
-          mamSession: mamSession,
-        );
+        await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
         return false;
       }
 
       final expectedChecksum = syncMessage.snapshotChecksum;
       if (expectedChecksum != null && expectedChecksum != decoded.checksum) {
         _log.warning(_calendarSnapshotChecksumMismatchMessage);
-        await _maybeNotifySnapshotUnavailable(
-          event,
-          isSelfCalendar: isSelfCalendar,
-          mamSession: mamSession,
-        );
+        await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
         return false;
       }
 
@@ -13914,7 +13079,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<CalendarSyncDispatchOutcome> _invokeCalendarCallback(
+  Future<bool?> _invokeCalendarCallback(
     CalendarSyncMessage syncMessage,
     mox.MessageEvent event,
     CalendarSnapshotResult? snapshotResult,
@@ -13929,7 +13094,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         acknowledge: !event.isFromMAM,
       );
       _pendingCalendarSyncDispatches.add(dispatch);
-      return CalendarSyncDispatchOutcome.unavailable;
+      return null;
     }
     _calendarSyncDispatchController.add(dispatch);
     try {
@@ -13947,7 +13112,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       rethrow;
     } on Exception catch (error, stackTrace) {
       _log.warning('Calendar sync handler failed.', error, stackTrace);
-      return CalendarSyncDispatchOutcome.failed;
+      return null;
     }
   }
 
@@ -13958,8 +13123,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) {
     unawaited(() async {
       try {
-        final outcome = await dispatch.result;
-        if (acknowledge && outcome.wasHandled) {
+        await dispatch.result;
+        if (acknowledge) {
           await _acknowledgeMessage(event);
         }
       } on Exception catch (error, stackTrace) {
@@ -13991,12 +13156,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _maybeNotifySnapshotUnavailable(
     mox.MessageEvent event, {
-    required bool isSelfCalendar,
     required _CalendarMamSession mamSession,
   }) async {
-    if (!isSelfCalendar) {
-      return;
-    }
     if (!mamSession.inFlight && !event.isFromMAM) {
       return;
     }
@@ -14133,77 +13294,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await store.write(state);
   }
 
-  CalendarSyncState _readChatCalendarSyncState(String chatJid) {
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid.trim();
-    final store = const ChatCalendarSyncStateStore();
-    final stored = store.readOrNull(normalizedChatJid);
-    if (stored != null) {
-      return stored;
-    }
-    final state = _readDirectChatCalendarStateOrNull(normalizedChatJid);
-    if (state?.model.hasCalendarData != true) {
-      return const CalendarSyncState();
-    }
-    return const LegacyChatCalendarSyncStateStore().read(normalizedChatJid);
-  }
-
-  Future<void> _writeChatCalendarSyncState(
-    String chatJid,
-    CalendarSyncState state,
-  ) async {
-    await const ChatCalendarSyncStateStore().write(chatJid, state);
-  }
-
-  Future<void> _ensureChatCalendarSyncStateStored(
-    String chatJid,
-    CalendarSyncState state,
-  ) async {
-    if (state == const CalendarSyncState()) {
-      return;
-    }
-    final store = const ChatCalendarSyncStateStore();
-    if (store.readOrNull(chatJid) != null) {
-      return;
-    }
-    await store.write(chatJid, state);
-  }
-
-  CalendarState? _readDirectChatCalendarStateOrNull(String chatJid) {
-    try {
-      return ChatCalendarStorage(
-        storage: HydratedBloc.storage,
-      ).readState(chatJid);
-    } on StorageNotFound {
-      return null;
-    }
-  }
-
-  ChatCalendarSyncCoordinator _directChatCalendarSyncCoordinator() {
-    return _serviceChatCalendarSyncCoordinator ??= ChatCalendarSyncCoordinator(
-      storage: ChatCalendarStorage(storage: HydratedBloc.storage),
-      sendMessage:
-          ({
-            required String jid,
-            required CalendarSyncOutbound outbound,
-            required ChatType chatType,
-          }) {
-            return sendCalendarSyncMessage(
-              jid: jid,
-              outbound: outbound,
-              chatType: chatType,
-            );
-          },
-      applyPrimaryView:
-          ({required String chatJid, required ChatPrimaryView primaryView}) {
-            return applyRoomPrimaryView(
-              roomJid: chatJid,
-              primaryView: primaryView,
-            );
-          },
-      sendSnapshotFile: uploadCalendarSnapshot,
-    );
-  }
-
   CalendarSyncInbound _calendarSyncInbound(
     CalendarSyncMessage syncMessage,
     mox.MessageEvent event,
@@ -14218,42 +13308,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<bool> _processChatCalendarSyncDirect(
-    CalendarSyncMessage syncMessage,
-    mox.MessageEvent event, {
-    CalendarSnapshotResult? snapshotResult,
-    required String chatJid,
-    required ChatType chatType,
-    required String senderJid,
-  }) async {
-    try {
-      final envelope = ChatCalendarSyncEnvelope(
-        chatJid: chatJid,
-        chatType: chatType,
-        senderJid: senderJid,
-        inbound: _calendarSyncInbound(syncMessage, event, snapshotResult),
-      );
-      final applied = await _directChatCalendarSyncCoordinator().handleInbound(
-        envelope,
-      );
-      try {
-        await _acknowledgeMessage(event);
-      } catch (error, stackTrace) {
-        _log.fine(_calendarSyncAckFailedLog, error, stackTrace);
-      }
-      return applied;
-    } on StorageNotFound catch (error, stackTrace) {
-      _log.warning(
-        'Chat calendar storage unavailable for sync.',
-        error,
-        stackTrace,
-      );
-    } catch (error, stackTrace) {
-      _log.warning('Chat calendar sync handler failed.', error, stackTrace);
-    }
-    return false;
-  }
-
   Future<void> _flushPendingCalendarSync() async {
     final callbacks = _calendarSyncFlushCallbacks.toList(growable: false);
     for (final callback in callbacks) {
@@ -14263,67 +13317,38 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _log.warning('Pending calendar sync flush failed.', error, stackTrace);
       }
     }
-    final chatCoordinator = _serviceChatCalendarSyncCoordinator;
-    if (chatCoordinator != null) {
-      try {
-        await chatCoordinator.flushPending();
-      } on Exception catch (error, stackTrace) {
-        _log.warning(
-          'Direct chat calendar sync flush failed.',
-          error,
-          stackTrace,
-        );
-      }
-    }
   }
 
   Future<void> _recordRejectedCalendarEnvelope({
     required CalendarSyncMessage syncMessage,
     required mox.MessageEvent event,
-    required bool isSelfCalendar,
-    required String chatJid,
   }) async {
     final inbound = _calendarSyncInbound(syncMessage, event, null);
-    if (isSelfCalendar) {
-      final state = _readPersonalCalendarSyncState().markHandled(inbound);
-      await _writePersonalCalendarSyncState(state);
-      return;
-    }
-    final state = _readChatCalendarSyncState(chatJid).markHandled(inbound);
-    await _writeChatCalendarSyncState(chatJid, state);
+    final state = _readPersonalCalendarSyncState().markHandled(inbound);
+    await _writePersonalCalendarSyncState(state);
   }
 
   Future<void> _recordCalendarMamEnvelopeResult({
     required _CalendarMamSession mamSession,
     required mox.MessageEvent event,
-    required bool isSelfCalendar,
-    required String chatJid,
     required CalendarSyncInbound inbound,
   }) async {
     if (!event.isFromMAM) {
       return;
     }
-    final handled = _calendarSyncStateCoversInbound(
-      inbound: inbound,
-      isSelfCalendar: isSelfCalendar,
-      chatJid: chatJid,
-    );
+    final handled = _calendarSyncStateCoversInbound(inbound: inbound);
     if (handled) {
       return;
     }
     await _recordCalendarMamEnvelopeFailure(
       mamSession: mamSession,
       event: event,
-      isSelfCalendar: isSelfCalendar,
-      chatJid: chatJid,
     );
   }
 
   Future<void> _recordCalendarMamEnvelopeFailure({
     required _CalendarMamSession mamSession,
     required mox.MessageEvent event,
-    required bool isSelfCalendar,
-    required String chatJid,
   }) async {
     if (!event.isFromMAM) {
       return;
@@ -14335,28 +13360,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     _mamGlobalCalendarProcessingFailed = true;
-    if (isSelfCalendar) {
-      await _writePersonalCalendarSyncState(
-        _readPersonalCalendarSyncState().markCoverageIncomplete(),
-      );
-      return;
-    }
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid.trim();
-    _mamGlobalCompleteChatCalendarCandidates.remove(normalizedChatJid);
-    await _writeChatCalendarCoverageState(
-      chatJid: normalizedChatJid,
-      complete: false,
+    await _writePersonalCalendarSyncState(
+      _readPersonalCalendarSyncState().markCoverageIncomplete(),
     );
   }
 
-  bool _calendarSyncStateCoversInbound({
-    required CalendarSyncInbound inbound,
-    required bool isSelfCalendar,
-    required String chatJid,
-  }) {
-    final state = isSelfCalendar
-        ? _readPersonalCalendarSyncState()
-        : _readChatCalendarSyncState(bareAddress(chatJid) ?? chatJid);
+  bool _calendarSyncStateCoversInbound({required CalendarSyncInbound inbound}) {
+    final state = _readPersonalCalendarSyncState();
     final inboundId = inbound.stanzaId?.trim();
     if (inboundId != null &&
         inboundId.isNotEmpty &&
@@ -14378,75 +13388,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         (inboundId == null || inboundId.isEmpty);
   }
 
-  Future<void> _requestCalendarSnapshotFallback(String jid) async {
-    final syncMessage = CalendarSyncMessage.request();
-    final messageJson = jsonEncode({'calendar_sync': syncMessage.toJson()});
-    try {
-      await sendCalendarSyncMessage(
-        jid: jid,
-        outbound: CalendarSyncOutbound(envelope: messageJson),
-      );
-    } catch (e) {
-      _log.warning('$_calendarSnapshotFallbackRequestFailedMessage: $e');
-    }
-  }
-
-  Future<bool> _invokeChatCalendarCallback(
-    CalendarSyncMessage syncMessage,
-    mox.MessageEvent event, {
-    CalendarSnapshotResult? snapshotResult,
-    required String chatJid,
-    required ChatType chatType,
-    required String senderJid,
-  }) async {
-    final inbound = _calendarSyncInbound(syncMessage, event, snapshotResult);
-    if (!_chatCalendarSyncDispatchController.hasListener) {
-      _log.info(
-        'No chat calendar sync listeners registered - applying directly',
-      );
-      return _processChatCalendarSyncDirect(
-        syncMessage,
-        event,
-        snapshotResult: snapshotResult,
-        chatJid: chatJid,
-        chatType: chatType,
-        senderJid: senderJid,
-      );
-    }
-    final envelope = ChatCalendarSyncEnvelope(
-      chatJid: chatJid,
-      chatType: chatType,
-      senderJid: senderJid,
-      inbound: inbound,
-    );
-    final dispatch = ChatCalendarSyncDispatch(envelope: envelope);
-    _chatCalendarSyncDispatchController.add(dispatch);
-    try {
-      final applied = await _awaitCalendarSyncQueueWork(dispatch.result);
-      try {
-        await _acknowledgeMessage(event);
-      } catch (error, stackTrace) {
-        _log.fine(_calendarSyncAckFailedLog, error, stackTrace);
-      }
-      return applied;
-    } on XmppAbortedException {
-      rethrow;
-    } on TimeoutException catch (error, stackTrace) {
-      _log.warning('Chat calendar sync handler timed out.', error, stackTrace);
-      rethrow;
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Chat calendar sync handler failed.', error, stackTrace);
-      return _processChatCalendarSyncDirect(
-        syncMessage,
-        event,
-        snapshotResult: snapshotResult,
-        chatJid: chatJid,
-        chatType: chatType,
-        senderJid: senderJid,
-      );
-    }
-  }
-
   String? _calendarSyncStanzaId(mox.MessageEvent event) {
     final stableIdData = event.extensions.get<mox.StableIdData>();
     final stanzaIds = stableIdData?.stanzaIds;
@@ -14463,68 +13404,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return timestamp?.toUtc();
   }
 
-  _CalendarMamSession _calendarMamSessionFor({
-    required String chatJid,
-    required bool isSelfCalendar,
-  }) {
+  _CalendarMamSession _calendarMamSessionFor(String chatJid) {
     final normalizedJid = bareAddress(chatJid) ?? chatJid.trim();
-    final scope = isSelfCalendar
-        ? 'personal:$normalizedJid'
-        : 'chat:$normalizedJid';
+    final scope = 'personal:$normalizedJid';
     return _calendarMamSessions.putIfAbsent(scope, _CalendarMamSession.new);
-  }
-
-  void _trackMamGlobalChatCalendarCoverageCandidate({
-    required String chatJid,
-    required ChatType chatType,
-    required bool isSelfCalendar,
-    required _CalendarMamSession mamSession,
-  }) {
-    if (!_mamGlobalSyncInFlight || isSelfCalendar) {
-      return;
-    }
-    if (mamSession.inFlight) {
-      return;
-    }
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
-      return;
-    }
-    if (!_canUseCalendarSyncWithJid(
-      jid: normalizedChatJid,
-      chatType: chatType,
-    )) {
-      return;
-    }
-    final state = _readChatCalendarSyncState(normalizedChatJid);
-    if (state.hasCompleteCoverage) {
-      _mamGlobalCompleteChatCalendarCandidates.add(normalizedChatJid);
-    }
-  }
-
-  Future<void> _markMamGlobalChatCalendarCoverageComplete(
-    DateTime completedAt, {
-    Object? syncOwner,
-    int? operationEpoch,
-  }) async {
-    final candidates = _mamGlobalCompleteChatCalendarCandidates.toList(
-      growable: false,
-    );
-    for (final chatJid in candidates) {
-      _throwIfMamGlobalSyncOwnerChanged(
-        operationEpoch: operationEpoch,
-        syncOwner: syncOwner,
-      );
-      await _writeChatCalendarCoverageState(
-        chatJid: chatJid,
-        complete: true,
-        completedAt: completedAt,
-      );
-      _throwIfMamGlobalSyncOwnerChanged(
-        operationEpoch: operationEpoch,
-        syncOwner: syncOwner,
-      );
-    }
   }
 
   String _calendarSyncChatJid(mox.MessageEvent event, String? accountJid) {
@@ -14593,10 +13476,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  ChatType _calendarSyncChatType(mox.MessageEvent event) {
-    return event.type == 'groupchat' ? ChatType.groupChat : ChatType.chat;
-  }
-
   /// Rehydrates calendar data from MAM (Message Archive Management).
   ///
   /// Queries MAM for recent self-messages containing calendar sync data.
@@ -14611,10 +13490,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _emitCalendarArchiveIncompleteWarning();
       return CalendarMamOutcome.skippedUnauthorized;
     }
-    final session = _calendarMamSessionFor(
-      chatJid: selfJid,
-      isSelfCalendar: true,
-    );
+    final session = _calendarMamSessionFor(selfJid);
     if (session.inFlight) {
       return CalendarMamOutcome.skippedInFlight;
     }
@@ -14678,9 +13554,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           archiveJid: selfJid,
         ),
       );
-      if (!session.snapshotSeen && session.snapshotUnavailableNotified) {
-        await _requestCalendarSnapshotFallback(selfJid);
-      }
       final complete = _isPersonalBackfillComplete(
         completed: completed,
         snapshotSeen: session.snapshotSeen,
@@ -14702,98 +13575,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.warning('Calendar rehydration failed: $e');
       await _writePersonalCalendarFailedCoverageState();
       await _emitCalendarArchiveIncompleteWarning();
-      return CalendarMamOutcome.failed;
-    } finally {
-      session.inFlight = false;
-      session.resetRun();
-    }
-  }
-
-  Future<CalendarMamOutcome> rehydrateChatCalendarFromMam({
-    required String chatJid,
-    required ChatType chatType,
-  }) async {
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
-      return CalendarMamOutcome.skippedUnauthorized;
-    }
-    final session = _calendarMamSessionFor(
-      chatJid: normalizedChatJid,
-      isSelfCalendar: false,
-    );
-    if (session.inFlight) {
-      return CalendarMamOutcome.skippedInFlight;
-    }
-
-    try {
-      session.inFlight = true;
-      session.resetRun();
-      final mamSupported = await resolveMamSupport();
-      if (!mamSupported) {
-        return CalendarMamOutcome.skippedUnsupported;
-      }
-      if (!await _canFetchArchiveForChat(
-        chatJid: normalizedChatJid,
-        chatType: chatType,
-      )) {
-        return CalendarMamOutcome.skippedUnauthorized;
-      }
-      if (!_canUseCalendarSyncWithJid(
-        jid: normalizedChatJid,
-        chatType: chatType,
-      )) {
-        return CalendarMamOutcome.skippedUnauthorized;
-      }
-
-      final state = _readChatCalendarSyncState(normalizedChatJid);
-      if (chatType == ChatType.chat &&
-          state.hasCompleteCoverage &&
-          _mamGlobalSyncCompletedSinceConnect &&
-          state.hasVerifiedRecoveryBoundary) {
-        await _ensureChatCalendarSyncStateStored(normalizedChatJid, state);
-        return CalendarMamOutcome.skippedCoveredByGlobal;
-      }
-      final isMuc = chatType == ChatType.groupChat;
-      final recoveryTimestamp = state.recoveryTimestamp;
-      final completed = recoveryTimestamp == null || !state.canUseRecoveryCursor
-          ? await _backfillCalendarFromArchive(
-              jid: normalizedChatJid,
-              isMuc: isMuc,
-              mamSession: session,
-              recordResumeId: (resumeId) =>
-                  _writeChatCalendarArchiveResumeState(
-                    chatJid: normalizedChatJid,
-                    resumeId: resumeId,
-                  ),
-            )
-          : await _catchUpCalendarFromArchive(
-              jid: normalizedChatJid,
-              since: recoveryTimestamp,
-              isMuc: isMuc,
-              after: _calendarMamResumeAfter(
-                state,
-                archiveJid: normalizedChatJid,
-              ),
-              mamSession: session,
-              recordResumeId: (resumeId) =>
-                  _writeChatCalendarArchiveResumeState(
-                    chatJid: normalizedChatJid,
-                    resumeId: resumeId,
-                  ),
-            );
-      await _writeChatCalendarCoverageState(
-        chatJid: normalizedChatJid,
-        complete: completed,
-      );
-      return completed
-          ? CalendarMamOutcome.completed
-          : CalendarMamOutcome.incomplete;
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Chat calendar rehydration failed.', error, stackTrace);
-      await _writeChatCalendarCoverageState(
-        chatJid: normalizedChatJid,
-        complete: false,
-      );
       return CalendarMamOutcome.failed;
     } finally {
       session.inFlight = false;
@@ -14860,31 +13641,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _writePersonalCalendarSyncState(state);
   }
 
-  Future<void> _writeChatCalendarCoverageState({
-    required String chatJid,
-    required bool complete,
-    DateTime? completedAt,
-  }) async {
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid;
-    final current = _readChatCalendarSyncState(normalizedChatJid);
-    CalendarSyncState state;
-    if (complete) {
-      state = current.markCoverageComplete(
-        calendarJid: normalizedChatJid,
-        archiveJid: normalizedChatJid,
-        completedAt: completedAt,
-      );
-      if (!state.hasVerifiedRecoveryBoundary) {
-        state = state.markArchiveCompleteWithoutSnapshot();
-      }
-    } else if (current.hasVerifiedRecoveryBoundary) {
-      state = current.markCoverageIncomplete();
-    } else {
-      state = current.markCoverageIncomplete().markRecoveryCursorUnverified();
-    }
-    await _writeChatCalendarSyncState(normalizedChatJid, state);
-  }
-
   Future<void> _writePersonalCalendarArchiveResumeState({
     required String resumeId,
     required String calendarJid,
@@ -14896,20 +13652,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       archiveJid: bareAddress(archiveJid) ?? archiveJid,
     );
     await _writePersonalCalendarSyncState(state);
-  }
-
-  Future<void> _writeChatCalendarArchiveResumeState({
-    required String chatJid,
-    required String resumeId,
-  }) async {
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid;
-    final state = _readChatCalendarSyncState(normalizedChatJid)
-        .markArchivePageHandled(
-          resumeId: resumeId,
-          calendarJid: normalizedChatJid,
-          archiveJid: normalizedChatJid,
-        );
-    await _writeChatCalendarSyncState(normalizedChatJid, state);
   }
 
   Future<bool> _catchUpCalendarFromArchive({
@@ -17217,6 +15959,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     final chatType = _resolvedChatTypeForPeer(chatJid: chatJid, chat: chat);
+    if (!await _canPinInChat(chatJid: chatJid, chatType: chatType)) {
+      return false;
+    }
     final isGroupChat = chatType == ChatType.groupChat;
     if (isGroupChat) {
       try {

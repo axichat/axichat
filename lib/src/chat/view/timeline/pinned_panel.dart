@@ -16,7 +16,7 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
     required this.canShowCalendarTasks,
     required this.canAddToPersonalCalendar,
     required this.canAddToChatCalendar,
-    required this.onCopyTaskToPersonalCalendar,
+    required this.onOpenCalendarTask,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.locate,
     required this.roomState,
@@ -44,8 +44,7 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
   final bool canShowCalendarTasks;
   final bool canAddToPersonalCalendar;
   final bool canAddToChatCalendar;
-  final Future<String?> Function(CalendarTask task)?
-  onCopyTaskToPersonalCalendar;
+  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
   final Future<bool> Function(
     CalendarModel model,
     String pathId,
@@ -214,7 +213,7 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
               canShowCalendarTasks: widget.canShowCalendarTasks,
               canAddToPersonalCalendar: widget.canAddToPersonalCalendar,
               canAddToChatCalendar: widget.canAddToChatCalendar,
-              onCopyTaskToPersonalCalendar: widget.onCopyTaskToPersonalCalendar,
+              onOpenCalendarTask: widget.onOpenCalendarTask,
               onCopyCriticalPathToPersonalCalendar:
                   widget.onCopyCriticalPathToPersonalCalendar,
               locate: widget.locate,
@@ -276,7 +275,7 @@ class _PinnedMessageTile extends StatelessWidget {
     required this.canShowCalendarTasks,
     required this.canAddToPersonalCalendar,
     required this.canAddToChatCalendar,
-    required this.onCopyTaskToPersonalCalendar,
+    required this.onOpenCalendarTask,
     required this.onCopyCriticalPathToPersonalCalendar,
     required this.locate,
     required this.isHydrating,
@@ -301,8 +300,7 @@ class _PinnedMessageTile extends StatelessWidget {
   final bool canShowCalendarTasks;
   final bool canAddToPersonalCalendar;
   final bool canAddToChatCalendar;
-  final Future<String?> Function(CalendarTask task)?
-  onCopyTaskToPersonalCalendar;
+  final Future<void> Function(CalendarTask task)? onOpenCalendarTask;
   final Future<bool> Function(
     CalendarModel model,
     String pathId,
@@ -558,10 +556,6 @@ class _PinnedMessageTile extends StatelessWidget {
     final calendarTask =
         previewTimelineItem?.calendarTaskIcs ??
         effectiveMessage?.calendarTaskIcs;
-    final bool calendarTaskReadOnly =
-        previewTimelineItem?.calendarTaskIcsReadOnly ??
-        effectiveMessage?.calendarTaskIcsReadOnly ??
-        _calendarTaskIcsReadOnlyFallback;
     final availabilityMessage = previewTimelineItem?.availabilityMessage;
     final CalendarCriticalPathFragment? criticalPathFragment = calendarFragment
         ?.maybeMap(criticalPath: (value) => value, orElse: () => null);
@@ -944,24 +938,13 @@ class _PinnedMessageTile extends StatelessWidget {
       );
     } else if (calendarTask != null) {
       addExtra(
-        canShowCalendarTasks
-            ? ChatCalendarTaskCard(
-                task: calendarTask,
-                readOnly: calendarTaskReadOnly,
-                requireImportConfirmation: !isSelf,
-                canAddToPersonalCalendar: canAddToPersonalCalendar,
-                onCopyToPersonalCalendar: onCopyTaskToPersonalCalendar,
-                demoQuickAdd:
-                    kEnableDemoChats &&
-                    chat.defaultTransport.isEmail &&
-                    !isSelf,
-                footerDetails: taskFooterDetails,
-                isShareFragment: true,
-              )
-            : CalendarFragmentCard(
-                fragment: CalendarFragment.task(task: calendarTask),
-                footerDetails: taskFooterDetails,
-              ),
+        CalendarFragmentCard(
+          fragment: CalendarFragment.task(task: calendarTask),
+          footerDetails: taskFooterDetails,
+          onTap: onOpenCalendarTask == null
+              ? null
+              : () => onOpenCalendarTask!(calendarTask),
+        ),
       );
     }
     if (criticalPathFragment != null) {
@@ -1095,9 +1078,7 @@ class _PinnedMessageTile extends StatelessWidget {
     final Widget? unpinAction =
         canTogglePins &&
             messageForPin != null &&
-            (item.pinnedBySelf ||
-                roomState?.myRole.canManagePins == true ||
-                roomState?.myAffiliation.canManagePins == true) &&
+            (item.pinnedBySelf || roomState?.canManagePins == true) &&
             canTogglePinForMessage(
               chat: chat,
               message: messageForPin,

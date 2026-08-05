@@ -3,43 +3,35 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_share_state.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
+import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
+import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
+import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
-import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_manager.dart';
-import 'package:axichat/src/calendar/sync/calendar_snapshot_codec.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
-import 'package:axichat/src/calendar/sync/chat_calendar_sync_envelope.dart';
-import 'package:axichat/src/calendar/sync/chat_calendar_sync_coordinator.dart';
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
-import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/safe_logging.dart';
+import 'package:axichat/src/calendar/sync/calendar_sync_dispatch.dart';
+import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
-import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/demo/demo_mode.dart';
-import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/storage/models/chat_models.dart';
+import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
-import 'base_calendar_bloc.dart';
-import 'calendar_event.dart';
-import 'calendar_state.dart';
+import 'package:uuid/uuid.dart';
 
 CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
   return CalendarSyncManager(
     readModel: () => owner.currentModel,
     applyModel: owner._applySyncedPersonalCalendarModel,
-    sendCalendarMessage: owner.sendPersonalCalendarSync,
     publishCalendarSnapshot: owner.publishPersonalCalendarSnapshot,
     refreshCalendarSnapshot: owner.syncPersonalCalendarSnapshot,
     onSnapshotPublishStatusChanged: owner._handleSnapshotPublishStatus,
@@ -48,122 +40,55 @@ CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
 
 class CalendarBloc extends BaseCalendarBloc {
   CalendarBloc({
-    required CalendarSyncManager Function(CalendarBloc owner)
-    syncManagerBuilder,
-    required Storage storage,
+    CalendarSyncManager Function(CalendarBloc owner)? syncManagerBuilder,
+    required super.storage,
     super.storageId,
     super.reminderController,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required XmppService xmppService,
-    EmailService? emailService,
-    VoidCallback? onDispose,
-  }) : _syncManagerBuilder = syncManagerBuilder,
-       _availabilityCoordinator = availabilityCoordinator,
+  }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
-       _emailService = emailService,
-       _onDispose = onDispose,
-       super(storage: storage, storagePrefix: authStoragePrefix) {
-    _syncManager = _syncManagerBuilder(this);
-    _calendarSyncFlushCallback = _syncManager.flushPending;
-    _xmppService.registerCalendarSyncFlushCallback(_calendarSyncFlushCallback);
-    _attachCalendarSyncSubscriptions();
-    _configureHomeCoordinators(storage: storage);
+       super(storagePrefix: authStoragePrefix) {
+    _syncManager = syncManagerBuilder?.call(this);
+    final syncManager = _syncManager;
+    if (syncManager != null) {
+      _calendarSyncFlushCallback = syncManager.flushPending;
+      _xmppService.registerCalendarSyncFlushCallback(
+        _calendarSyncFlushCallback!,
+      );
+      _attachCalendarSyncSubscriptions();
+    }
+    _configureHomeCoordinators();
     on<CalendarSyncRequested>(_onCalendarSyncRequested);
     on<CalendarSyncPushed>(_onCalendarSyncPushed);
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
-    on<CalendarTaskShareRequested>(_onCalendarTaskShareRequested);
-    on<CalendarCriticalPathShareRequested>(
-      _onCalendarCriticalPathShareRequested,
-    );
-    on<CalendarAvailabilityShareRequested>(
-      _onCalendarAvailabilityShareRequested,
-    );
   }
 
-  final CalendarSyncManager Function(CalendarBloc owner) _syncManagerBuilder;
-  late final CalendarSyncManager _syncManager;
+  CalendarSyncManager? _syncManager;
   CalendarAvailabilityShareCoordinator? _availabilityCoordinator;
-  ChatCalendarSyncCoordinator? _chatCalendarCoordinator;
-  Storage? _chatCalendarStorage;
-  Future<void> _pendingAvailabilitySync = Future.value();
   final XmppService _xmppService;
-  EmailService? _emailService;
-  final VoidCallback? _onDispose;
   StreamSubscription<CalendarSyncDispatch>? _calendarSyncSubscription;
-  StreamSubscription<ChatCalendarSyncDispatch>? _chatCalendarSyncSubscription;
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
-  Future<void> _pendingChatCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
-  late final Future<void> Function() _calendarSyncFlushCallback;
-
-  void updateEmailService(EmailService? emailService) {
-    _emailService = emailService;
-  }
-
-  @protected
-  CalendarAvailabilityShareSource get availabilityShareSource =>
-      const CalendarAvailabilityShareSource.personal();
-
-  ChatCalendarSyncCoordinator? get chatCalendarCoordinator =>
-      _chatCalendarCoordinator;
+  Future<void> Function()? _calendarSyncFlushCallback;
 
   CalendarAvailabilityShareCoordinator? get availabilityCoordinator =>
       _availabilityCoordinator;
 
   String? get accountJid => _xmppService.myJid;
 
-  void _configureHomeCoordinators({required Storage storage}) {
-    if (_chatCalendarStorage == storage &&
-        _chatCalendarCoordinator != null &&
-        _availabilityCoordinator != null) {
-      _ensureChatCalendarSyncSubscription();
+  void _configureHomeCoordinators() {
+    if (_availabilityCoordinator != null) {
       return;
     }
-    _chatCalendarStorage = storage;
-    _chatCalendarCoordinator = ChatCalendarSyncCoordinator(
-      storage: ChatCalendarStorage(storage: storage),
-      sendMessage:
-          ({
-            required String jid,
-            required CalendarSyncOutbound outbound,
-            required ChatType chatType,
-          }) {
-            return sendCalendarSyncMessage(
-              jid: jid,
-              outbound: outbound,
-              chatType: chatType,
-            );
-          },
-      applyPrimaryView:
-          ({required String chatJid, required ChatPrimaryView primaryView}) {
-            return _xmppService.applyRoomPrimaryView(
-              roomJid: chatJid,
-              primaryView: primaryView,
-            );
-          },
-      sendSnapshotFile: uploadCalendarSnapshot,
-    );
     final availabilityCoordinator = CalendarAvailabilityShareCoordinator(
       store: CalendarAvailabilityShareStore(),
-      sendMessage:
-          ({
-            required String jid,
-            required CalendarAvailabilityMessage message,
-            required ChatType chatType,
-          }) {
-            return sendAvailabilityMessage(
-              jid: jid,
-              message: message,
-              chatType: chatType,
-            );
-          },
     );
     attachAvailabilityCoordinator(availabilityCoordinator);
-    _ensureChatCalendarSyncSubscription();
   }
 
   void attachAvailabilityCoordinator(
@@ -171,32 +96,6 @@ class CalendarBloc extends BaseCalendarBloc {
   ) {
     if (_availabilityCoordinator == coordinator) return;
     _availabilityCoordinator = coordinator;
-    final model = state.model;
-    _queueAvailabilitySync(coordinator, model);
-  }
-
-  Future<void> sendCalendarSyncMessage({
-    required String jid,
-    required CalendarSyncOutbound outbound,
-    required ChatType chatType,
-  }) async {
-    await _xmppService.sendCalendarSyncMessage(
-      jid: jid,
-      outbound: outbound,
-      chatType: chatType,
-    );
-  }
-
-  Future<void> sendPersonalCalendarSync(CalendarSyncOutbound outbound) async {
-    final jid = _xmppService.myJid;
-    if (jid == null) {
-      return;
-    }
-    await sendCalendarSyncMessage(
-      jid: jid,
-      outbound: outbound,
-      chatType: ChatType.chat,
-    );
   }
 
   Future<CalendarSnapshotPublishStatus> publishPersonalCalendarSnapshot(
@@ -250,22 +149,6 @@ class CalendarBloc extends BaseCalendarBloc {
         .timeout(const Duration(seconds: 5));
   }
 
-  Future<void> sendAvailabilityMessage({
-    required String jid,
-    required CalendarAvailabilityMessage message,
-    required ChatType chatType,
-  }) async {
-    await _xmppService.sendAvailabilityMessage(
-      jid: jid,
-      message: message,
-      chatType: chatType,
-    );
-  }
-
-  Future<CalendarSnapshotUploadResult> uploadCalendarSnapshot(File file) {
-    return _xmppService.uploadCalendarSnapshot(file);
-  }
-
   Future<void> _handleSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
@@ -298,6 +181,10 @@ class CalendarBloc extends BaseCalendarBloc {
   }
 
   void _ensureCalendarSyncSubscriptions() {
+    final syncManager = _syncManager;
+    if (syncManager == null) {
+      return;
+    }
     if (_calendarSyncSubscription != null &&
         _personalCalendarSnapshotSubscription != null &&
         _calendarSyncWarningSubscription != null) {
@@ -307,7 +194,7 @@ class CalendarBloc extends BaseCalendarBloc {
         .listen((dispatch) {
           _pendingCalendarDispatch = _pendingCalendarDispatch.then((_) async {
             try {
-              final applied = await _syncManager.onCalendarMessage(
+              final applied = await syncManager.onCalendarMessage(
                 dispatch.inbound,
               );
               dispatch.complete(applied);
@@ -363,32 +250,6 @@ class CalendarBloc extends BaseCalendarBloc {
     };
   }
 
-  void _ensureChatCalendarSyncSubscription() {
-    final coordinator = _chatCalendarCoordinator;
-    if (coordinator == null) {
-      return;
-    }
-    if (_chatCalendarSyncSubscription != null) {
-      return;
-    }
-    _chatCalendarSyncSubscription ??= _xmppService
-        .chatCalendarSyncDispatchStream
-        .listen((dispatch) {
-          _pendingChatCalendarDispatch = _pendingChatCalendarDispatch.then((
-            _,
-          ) async {
-            try {
-              final applied = await coordinator.handleInbound(
-                dispatch.envelope,
-              );
-              dispatch.complete(applied);
-            } catch (error, stackTrace) {
-              dispatch.completeError(error, stackTrace);
-            }
-          });
-        });
-  }
-
   @override
   void emitModel(
     CalendarModel model,
@@ -413,7 +274,6 @@ class CalendarBloc extends BaseCalendarBloc {
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
   }) {
-    final bool modelChanged = model.checksum != state.model.checksum;
     super.emitModel(
       model,
       emit,
@@ -437,36 +297,14 @@ class CalendarBloc extends BaseCalendarBloc {
       lastCriticalPathTaskAddedPathId: lastCriticalPathTaskAddedPathId,
       lastCriticalPathTaskAddedTaskId: lastCriticalPathTaskAddedTaskId,
     );
-    final coordinator = _availabilityCoordinator;
-    if (!modelChanged || coordinator == null) {
-      return;
-    }
-    _queueAvailabilitySync(coordinator, model);
-  }
-
-  void _queueAvailabilitySync(
-    CalendarAvailabilityShareCoordinator coordinator,
-    CalendarModel model,
-  ) {
-    _pendingAvailabilitySync = _pendingAvailabilitySync.then((_) async {
-      try {
-        await coordinator.handleModelChanged(
-          source: availabilityShareSource,
-          model: model,
-        );
-      } catch (error) {
-        SafeLogging.debugLog(
-          'Failed to sync availability share: $error',
-          name: 'CalendarBloc',
-        );
-      }
-    });
   }
 
   @override
   Future<void> onTaskAdded(CalendarTask task) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendTaskUpdate(task, 'add');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync task addition: $error',
@@ -477,8 +315,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onTaskUpdated(CalendarTask task) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendTaskUpdate(task, 'update');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync task update: $error',
@@ -489,8 +329,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onTaskDeleted(CalendarTask task) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendTaskUpdate(task, 'delete');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync task deletion: $error',
@@ -501,8 +343,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onTaskCompleted(CalendarTask task) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendTaskUpdate(task, 'update');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync task completion: $error',
@@ -513,8 +357,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onDayEventAdded(DayEvent event) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendDayEventUpdate(event, 'add');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync day event addition: $error',
@@ -525,8 +371,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onDayEventUpdated(DayEvent event) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendDayEventUpdate(event, 'update');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync day event update: $error',
@@ -537,8 +385,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onDayEventDeleted(DayEvent event) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendDayEventUpdate(event, 'delete');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync day event deletion: $error',
@@ -549,8 +399,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onCriticalPathsChanged(CalendarModel model) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.pushFullSync();
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync critical path change: $error',
@@ -561,8 +413,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onAvailabilityChanged(CalendarModel model) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.pushFullSync();
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync availability change: $error',
@@ -573,8 +427,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onCriticalPathAdded(CalendarCriticalPath path) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendCriticalPathUpdate(path, 'add');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync critical path addition: $error',
@@ -585,8 +441,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onCriticalPathUpdated(CalendarCriticalPath path) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendCriticalPathUpdate(path, 'update');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync critical path update: $error',
@@ -597,8 +455,10 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onCriticalPathDeleted(CalendarCriticalPath path) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.sendCriticalPathUpdate(path, 'delete');
+      await syncManager.publishCurrentSnapshot();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync critical path deletion: $error',
@@ -609,9 +469,12 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> onModelImported(CalendarModel model) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) return;
     try {
-      await _syncManager.pushFullSync();
-      _recordSyncTimestamp();
+      if (await syncManager.publishCurrentSnapshot()) {
+        _recordSyncTimestamp();
+      }
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to sync imported calendar: $error',
@@ -627,12 +490,15 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> close() async {
-    _onDispose?.call();
-    _xmppService.unregisterCalendarSyncFlushCallback(
-      _calendarSyncFlushCallback,
-    );
+    final syncManager = _syncManager;
+    final calendarSyncFlushCallback = _calendarSyncFlushCallback;
+    if (calendarSyncFlushCallback != null) {
+      _xmppService.unregisterCalendarSyncFlushCallback(
+        calendarSyncFlushCallback,
+      );
+    }
     try {
-      await _syncManager.flushPending();
+      await syncManager?.flushPending();
     } catch (error) {
       SafeLogging.debugLog(
         'Failed to flush pending calendar sync before close: $error',
@@ -641,11 +507,9 @@ class CalendarBloc extends BaseCalendarBloc {
     } finally {
       await _calendarSyncSubscription?.cancel();
       await _personalCalendarSnapshotSubscription?.cancel();
-      await _chatCalendarSyncSubscription?.cancel();
       await _calendarSyncWarningSubscription?.cancel();
       await _pendingCalendarDispatch;
       await _pendingPersonalCalendarSnapshotDispatch;
-      await _pendingChatCalendarDispatch;
     }
     return super.close();
   }
@@ -658,10 +522,19 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarSyncRequested event,
     Emitter<CalendarState> emit,
   ) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) {
+      return;
+    }
     try {
       emit(state.copyWith(isSyncing: true, syncError: null));
-      await _syncManager.requestFullSync();
-      emit(state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()));
+      if (await syncManager.requestFullSync()) {
+        emit(
+          state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()),
+        );
+      } else {
+        emit(state.copyWith(isSyncing: false));
+      }
     } catch (error) {
       SafeLogging.debugLog(
         'Error requesting sync: $error',
@@ -680,10 +553,19 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarSyncPushed event,
     Emitter<CalendarState> emit,
   ) async {
+    final syncManager = _syncManager;
+    if (syncManager == null) {
+      return;
+    }
     try {
       emit(state.copyWith(isSyncing: true, syncError: null));
-      await _syncManager.pushFullSync();
-      emit(state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()));
+      if (await syncManager.publishCurrentSnapshot()) {
+        emit(
+          state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()),
+        );
+      } else {
+        emit(state.copyWith(isSyncing: false));
+      }
     } catch (error) {
       SafeLogging.debugLog('Error pushing sync: $error', name: 'CalendarBloc');
       emit(
@@ -730,7 +612,6 @@ class CalendarBloc extends BaseCalendarBloc {
             ? ReminderPermissionRequestMode.synced
             : ReminderPermissionRequestMode.none;
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await propagateLinkedTaskUpdate(event.task);
         await syncRemindersForModel(
           updatedModel,
           emit,
@@ -747,7 +628,6 @@ class CalendarBloc extends BaseCalendarBloc {
             ? ReminderPermissionRequestMode.synced
             : ReminderPermissionRequestMode.none;
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await propagateLinkedTaskUpdate(event.task);
         await syncRemindersForModel(
           updatedModel,
           emit,
@@ -758,7 +638,6 @@ class CalendarBloc extends BaseCalendarBloc {
           event.task.id,
         );
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await propagateLinkedTaskDelete(event.task);
         await syncRemindersForModel(updatedModel, emit);
       default:
         SafeLogging.debugLog(
@@ -769,276 +648,42 @@ class CalendarBloc extends BaseCalendarBloc {
     }
   }
 
-  Future<void> _onCalendarTaskShareRequested(
-    CalendarTaskShareRequested event,
-    Emitter<CalendarState> emit,
-  ) async {
-    final completer = event.completer;
-    if (completer.isCompleted) {
-      return;
-    }
-    try {
-      final recipients = event.recipients;
-      if (recipients.isEmpty) {
-        completer.complete(
-          const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-        );
-        return;
-      }
-      final shareText = _calendarTaskShareText(event.task, event.shareText);
-      final emailTargets = <EmailRecipientIntent>[];
-      final xmppChats = <Chat>[];
-      for (final target in recipients) {
-        final chat = target.chat;
-        if (chat != null && !chat.defaultTransport.isEmail) {
-          xmppChats.add(chat);
-          continue;
-        }
-        final intent = ComposerRecipient(
-          target: target,
-        ).forcedEmailIntent(emailDomain: null);
-        if (intent == null) {
-          completer.complete(
-            const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-          );
-          return;
-        }
-        emailTargets.add(intent);
-      }
-      final emailService = _emailService;
-      final demoOfflineTaskShare =
-          kEnableDemoChats && _xmppService.demoOfflineMode;
-      if (emailTargets.isNotEmpty &&
-          emailService == null &&
-          !demoOfflineTaskShare) {
-        completer.complete(
-          const CalendarShareResult.failure(
-            CalendarShareFailure.serviceUnavailable,
-          ),
-        );
-        return;
-      }
-      if (demoOfflineTaskShare) {
-        await _sendDemoTaskShare(
-          recipients: recipients,
-          task: event.task,
-          shareText: shareText,
-        );
-        completer.complete(const CalendarShareResult.success());
-        return;
-      }
-      final envelopeChats = <Chat>[];
-      final attachmentChats = <Chat>[];
-      for (final chat in xmppChats) {
-        if (!_xmppService.canUseCalendarSyncWithJid(
-          jid: chat.remoteJid,
-          chatType: chat.type,
-        )) {
-          attachmentChats.add(chat);
-          continue;
-        }
-        final decision = _xmppService.calendarFragmentDecisionForChat(chat);
-        if (decision.canWrite) {
-          envelopeChats.add(chat);
-        } else {
-          attachmentChats.add(chat);
-        }
-      }
-      Attachment? attachment;
-      if (emailTargets.isNotEmpty || attachmentChats.isNotEmpty) {
-        attachment = await _buildCalendarTaskAttachment(event.task);
-        if (attachment == null) {
-          completer.complete(
-            const CalendarShareResult.failure(
-              CalendarShareFailure.attachmentFailed,
-            ),
-          );
-          return;
-        }
-        attachment = attachment.copyWith(caption: shareText);
-      }
-      if (emailTargets.isNotEmpty) {
-        final report = await emailService!.fanOutSend(
-          targets: emailTargets,
-          attachment: attachment!,
-        );
-        if (report.hasFailures) {
-          completer.complete(
-            const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-          );
-          return;
-        }
-      }
-      if (xmppChats.isNotEmpty) {
-        for (final chat in envelopeChats) {
-          await _xmppService.sendMessage(
-            jid: chat.jid,
-            text: shareText,
-            encryptionProtocol: chat.encryptionProtocol,
-            calendarTaskIcs: event.task,
-            calendarTaskIcsReadOnly: true,
-            chatType: chat.type,
-          );
-          _xmppService.notifyDemoOutboundAttachmentMessage(chatJid: chat.jid);
-        }
-        for (final chat in attachmentChats) {
-          await _xmppService.sendAttachment(
-            jid: chat.jid,
-            attachment: attachment!,
-            encryptionProtocol: chat.encryptionProtocol,
-            chatType: chat.type,
-          );
-          _xmppService.notifyDemoOutboundAttachmentMessage(chatJid: chat.jid);
-        }
-      }
-      completer.complete(const CalendarShareResult.success());
-    } catch (_) {
-      if (!completer.isCompleted) {
-        completer.complete(
-          const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-        );
-      }
-    }
+  Future<Attachment?> exportTaskIcsAttachment(CalendarTask task) async {
+    return _exportCalendarTasksIcsAttachment(<CalendarTask>[task]);
   }
 
-  Future<void> _onCalendarCriticalPathShareRequested(
-    CalendarCriticalPathShareRequested event,
-    Emitter<CalendarState> emit,
-  ) async {
-    final completer = event.completer;
-    if (completer.isCompleted) {
-      return;
-    }
-    try {
-      final recipient = event.recipient;
-      final decision = _xmppService.calendarFragmentDecisionForChat(recipient);
-      if (!decision.canWrite) {
-        completer.complete(
-          const CalendarShareResult.failure(
-            CalendarShareFailure.permissionDenied,
-          ),
-        );
-        return;
-      }
-      await _xmppService.sendMessage(
-        jid: recipient.jid,
-        text: event.shareText,
-        encryptionProtocol: recipient.encryptionProtocol,
-        calendarFragment: event.fragment,
-        chatType: recipient.type,
-      );
-      completer.complete(const CalendarShareResult.success());
-    } catch (_) {
-      if (!completer.isCompleted) {
-        completer.complete(
-          const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-        );
-      }
-    }
-  }
-
-  Future<void> _onCalendarAvailabilityShareRequested(
-    CalendarAvailabilityShareRequested event,
-    Emitter<CalendarState> emit,
-  ) async {
-    final completer = event.completer;
-    if (completer.isCompleted) {
-      return;
-    }
-    final coordinator = _availabilityCoordinator;
-    if (coordinator == null) {
-      completer.complete(
-        const CalendarShareResult.failure(
-          CalendarShareFailure.serviceUnavailable,
-        ),
-      );
-      return;
-    }
-    var failures = 0;
-    CalendarAvailabilityShareRecord? latestRecord;
-    try {
-      for (final chat in event.recipients) {
-        final resolvedOwner = _resolveAvailabilityOwnerJid(
-          chat: chat,
-          ownerJid: event.ownerJid,
-        );
-        if (resolvedOwner == null || resolvedOwner.isEmpty) {
-          failures += 1;
-          continue;
-        }
-        final record = await coordinator.createShare(
-          source: event.source,
-          model: event.model,
-          ownerJid: resolvedOwner,
-          chatJid: chat.jid,
-          chatType: chat.type,
-          rangeStart: event.rangeStart,
-          rangeEnd: event.rangeEnd,
-          overrideOverlay: event.overrideOverlay,
-          lockOverlay: event.lockOverlay,
-        );
-        if (record == null) {
-          failures += 1;
-          continue;
-        }
-        latestRecord = record;
-      }
-    } catch (_) {
-      if (!completer.isCompleted) {
-        completer.complete(
-          const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-        );
-      }
-      return;
-    }
-    if (latestRecord == null) {
-      completer.complete(
-        const CalendarShareResult.failure(CalendarShareFailure.sendFailed),
-      );
-      return;
-    }
-    completer.complete(
-      CalendarShareResult.success(
-        partialFailure: failures > 0,
-        record: latestRecord,
-      ),
-    );
-  }
-
-  Future<void> _sendDemoTaskShare({
-    required List<Contact> recipients,
-    required CalendarTask task,
-    required String shareText,
+  Future<Attachment?> exportCriticalPathIcsAttachment({
+    required CalendarCriticalPath path,
+    required Iterable<CalendarTask> tasks,
   }) async {
-    final seenJids = <String>{};
-    for (final target in recipients) {
-      final targetJid = target.recipientId?.trim();
-      if (targetJid == null || targetJid.isEmpty) {
-        continue;
-      }
-      if (!seenJids.add(targetJid)) {
-        continue;
-      }
-      await _xmppService.sendMessage(
-        jid: targetJid,
-        text: shareText,
-        encryptionProtocol: target.encryptionProtocol,
-        calendarTaskIcs: task,
-        calendarTaskIcsReadOnly: true,
-        chatType: target.chatType,
-      );
-      _xmppService.notifyDemoOutboundAttachmentMessage(chatJid: targetJid);
+    if (tasks.isEmpty) {
+      return null;
     }
-    if (seenJids.isEmpty) {
-      throw StateError('No recipients resolved for demo task share.');
-    }
+    return _exportCalendarTasksIcsAttachment(tasks, criticalPath: path);
   }
 
-  Future<Attachment?> _buildCalendarTaskAttachment(CalendarTask task) async {
+  Future<Attachment?> _exportCalendarTasksIcsAttachment(
+    Iterable<CalendarTask> tasks, {
+    CalendarCriticalPath? criticalPath,
+  }) async {
     try {
-      const transferService = CalendarTransferService();
-      final File file = await transferService.exportTaskIcs(task: task);
-      CalendarTransferService.scheduleCleanup(file);
+      final Directory stagingDirectory = await appOwnedTemporaryDirectory(
+        composerAttachmentStagingDirectoryName,
+        childDirectoryName: const Uuid().v4(),
+      );
+      await stagingDirectory.create(recursive: true);
+      final transferService = CalendarTransferService(
+        tempDirectoryProvider: () async => stagingDirectory,
+      );
+      final File file = criticalPath == null
+          ? await transferService.exportTasksIcs(
+              tasks: tasks,
+              fileNamePrefix: 'calendar_tasks',
+            )
+          : await transferService.exportCriticalPathIcs(
+              path: criticalPath,
+              tasks: tasks,
+            );
       final int sizeBytes = await file.length();
       const String calendarIcsMimeType = 'text/calendar';
       return Attachment(
@@ -1047,39 +692,59 @@ class CalendarBloc extends BaseCalendarBloc {
         sizeBytes: sizeBytes,
         mimeType: calendarIcsMimeType,
       );
-    } catch (_) {
+    } on FileSystemException {
       return null;
     }
   }
 
-  String _calendarTaskShareText(CalendarTask task, String shareText) {
-    final trimmedShareText = shareText.trim();
-    if (trimmedShareText.isNotEmpty) {
-      return trimmedShareText;
-    }
-    final title = task.title.trim();
-    if (title.isNotEmpty) {
-      return title;
-    }
-    return shareText;
-  }
-
-  String? _resolveAvailabilityOwnerJid({
-    required Chat chat,
+  Future<Attachment?> exportAvailabilityIcsAttachment({
+    required CalendarModel model,
     required String ownerJid,
-  }) {
-    final String trimmedOwner = ownerJid.trim();
+    required CalendarDateTime rangeStart,
+    required CalendarDateTime rangeEnd,
+    CalendarAvailabilityOverlay? overrideOverlay,
+  }) async {
+    final trimmedOwner = ownerJid.trim();
     if (trimmedOwner.isEmpty) {
       return null;
     }
-    if (chat.type != ChatType.groupChat) {
-      return trimmedOwner;
+    final base = CalendarAvailabilityOverlay(
+      owner: trimmedOwner,
+      rangeStart: rangeStart,
+      rangeEnd: rangeEnd,
+    );
+    final overlay = overrideOverlay == null
+        ? deriveAvailabilityOverlay(model: model, base: base)
+        : overrideOverlay.copyWith(
+            owner: trimmedOwner,
+            rangeStart: rangeStart,
+            rangeEnd: rangeEnd,
+          );
+    try {
+      final Directory stagingDirectory = await appOwnedTemporaryDirectory(
+        composerAttachmentStagingDirectoryName,
+        childDirectoryName: const Uuid().v4(),
+      );
+      await stagingDirectory.create(recursive: true);
+      final transferService = CalendarTransferService(
+        tempDirectoryProvider: () async => stagingDirectory,
+      );
+      final File file = await transferService.exportAvailabilityIcs(
+        overlay: overlay,
+      );
+      return Attachment(
+        path: file.path,
+        fileName: file.uri.pathSegments.last,
+        sizeBytes: await file.length(),
+        mimeType: 'text/calendar',
+      );
+    } on FileSystemException {
+      return null;
     }
-    final nickname = chat.myNickname?.trim();
-    if (nickname == null || nickname.isEmpty) {
-      return trimmedOwner;
-    }
-    return '${chat.jid}/$nickname';
+  }
+
+  Future<void> releaseIcsAttachment(Attachment attachment) async {
+    await deleteComposerStagedAttachmentPath(attachment.path);
   }
 
   CalendarModel get currentModel => state.model;

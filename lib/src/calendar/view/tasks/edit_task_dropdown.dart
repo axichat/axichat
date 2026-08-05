@@ -76,25 +76,6 @@ class TaskContextAction {
   final bool destructive;
 }
 
-enum TaskEditMode {
-  full,
-  checklistOnly,
-  readOnly;
-
-  bool get allowsAnyEdits => this != TaskEditMode.readOnly;
-
-  bool get allowsChecklistEdits =>
-      this == TaskEditMode.full || this == TaskEditMode.checklistOnly;
-
-  bool get allowsFullEdits => this == TaskEditMode.full;
-
-  bool get isReadOnly => this == TaskEditMode.readOnly;
-
-  bool get isChecklistOnly => this == TaskEditMode.checklistOnly;
-}
-
-const TaskEditMode _defaultTaskEditMode = TaskEditMode.full;
-
 enum OccurrenceUpdateScope {
   thisInstance,
   thisAndFuture;
@@ -179,7 +160,6 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     this.isSheet = false,
     this.inlineActions = _emptyInlineActions,
     this.collectionMethod,
-    this.editMode = _defaultTaskEditMode,
     required this.locationHelper,
     this.parentScrollController,
     this.closeController,
@@ -202,7 +182,6 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final bool isSheet;
   final List<TaskContextAction> inlineActions;
   final CalendarMethod? collectionMethod;
-  final TaskEditMode editMode;
   final LocationAutocompleteHelper locationHelper;
   final ScrollController? parentScrollController;
   final EditTaskCloseController? closeController;
@@ -379,9 +358,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   void _handleChecklistChanged() {
-    if (!widget.editMode.allowsChecklistEdits) {
-      return;
-    }
     _markTouched(_TaskEditField.checklist);
   }
 
@@ -583,14 +559,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   bool get _hasUnsavedChanges {
-    if (!widget.editMode.allowsAnyEdits) {
-      return false;
-    }
     final CalendarTask baseTask = _resolveLatestTaskSnapshot();
-    if (widget.editMode.isChecklistOnly) {
-      return _checklistController.hasPendingEntry ||
-          !listEquals(_checklistController.items, baseTask.checklist);
-    }
     if (_titleController.text.trim() != baseTask.title) {
       return true;
     }
@@ -679,16 +648,11 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     final bool isSheet = widget.isSheet;
-    final TaskEditMode editMode = widget.editMode;
-    final bool allowsAnyEdits = editMode.allowsAnyEdits;
-    final bool allowsChecklistEdits = editMode.allowsChecklistEdits;
-    final bool allowsFullEdits = editMode.allowsFullEdits;
     final Widget popoverHeader = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
       builder: (context, value, _) {
-        final bool canSave = editMode.isChecklistOnly
-            ? true
-            : TaskTitleValidation.validate(value.text, context.l10n) == null;
+        final bool canSave =
+            TaskTitleValidation.validate(value.text, context.l10n) == null;
         return AxiSheetHeader(
           title: Text(context.l10n.calendarEditTaskTitle),
           onClose: _handleCancel,
@@ -697,7 +661,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             AxiIconButton.outline(
               iconData: Icons.check,
               tooltip: context.l10n.commonSave,
-              onPressed: allowsAnyEdits && canSave ? _handleSave : null,
+              onPressed: canSave ? _handleSave : null,
               color: calendarPrimaryColor,
             ),
             AxiIconButton.outline(
@@ -729,17 +693,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final List<TaskContextAction> inlineActions = widget.inlineActions;
     Widget buildBody({required double keyboardInset}) {
-      final bool footerVisible = allowsAnyEdits;
       final double scrollTopPadding = isSheet
           ? context.spacing.s
           : context.spacing.m;
       final bool showInlineActions = isSheet && inlineActions.isNotEmpty;
       final bool showOccurrenceScope =
           widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
-      Widget? actionRow() {
-        if (!allowsAnyEdits) {
-          return null;
-        }
+      Widget actionRow() {
         return ValueListenableBuilder<TextEditingValue>(
           valueListenable: _titleController,
           builder: (context, value, _) {
@@ -754,13 +714,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               onCancel: _handleCancel,
               onSave: _handleSave,
               canSave: canSave,
-              showDelete: allowsFullEdits,
+              showDelete: true,
             );
           },
         );
       }
 
-      final Widget? footerActionRow = actionRow();
+      final Widget footerActionRow = actionRow();
       if (isSheet) {
         return ShadForm(
           key: _formKey,
@@ -768,7 +728,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           fieldIdSeparator: null,
           child: AxiSheetScaffold.sections(
             header: popoverHeader,
-            footer: footerVisible ? footerActionRow : null,
+            footer: footerActionRow,
             sections: [
               if (showInlineActions)
                 AxiSheetSection.topActions(
@@ -789,13 +749,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       onChanged: _handleTitleChanged,
                       focusNode: _titleFocusNode,
                       autovalidateMode: AutovalidateMode.disabled,
-                      enabled: allowsFullEdits,
+                      enabled: true,
                     ),
                     if (showOccurrenceScope) ...[
                       SizedBox(height: context.spacing.m),
                       _EditTaskOccurrenceScopeSection(
                         scope: _occurrenceScope,
-                        enabled: allowsAnyEdits,
+                        enabled: true,
                         onChanged: (scope) =>
                             setState(() => _occurrenceScope = scope),
                       ),
@@ -804,7 +764,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskPriorityRow(
                         isImportant: _isImportant,
                         isUrgent: _isUrgent,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                         onImportantChanged: (value) => _updateDraft(() {
                           _markTouched(_TaskEditField.priority);
                           _isImportant = value;
@@ -817,7 +777,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       SizedBox(height: context.spacing.s),
                       _EditTaskCompletionToggle(
                         value: _isCompleted,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                         onChanged: (value) => _updateDraft(() {
                           _markTouched(_TaskEditField.completion);
                           _isCompleted = value;
@@ -827,14 +787,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskDescriptionField(
                         controller: _descriptionController,
                         onChanged: _handleDescriptionChanged,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                       ),
                       SizedBox(height: context.spacing.s),
                       _EditTaskLocationField(
                         controller: _locationController,
                         locationHelper: widget.locationHelper,
                         onChanged: _handleLocationChanged,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                       ),
                     ],
                   ],
@@ -848,7 +808,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskPriorityRow(
                         isImportant: _isImportant,
                         isUrgent: _isUrgent,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                         onImportantChanged: (value) => _updateDraft(() {
                           _markTouched(_TaskEditField.priority);
                           _isImportant = value;
@@ -861,7 +821,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       SizedBox(height: context.spacing.s),
                       _EditTaskCompletionToggle(
                         value: _isCompleted,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                         onChanged: (value) => _updateDraft(() {
                           _markTouched(_TaskEditField.completion);
                           _isCompleted = value;
@@ -871,14 +831,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                       _EditTaskDescriptionField(
                         controller: _descriptionController,
                         onChanged: _handleDescriptionChanged,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                       ),
                       SizedBox(height: context.spacing.s),
                       _EditTaskLocationField(
                         controller: _locationController,
                         locationHelper: widget.locationHelper,
                         onChanged: _handleLocationChanged,
-                        enabled: allowsFullEdits,
+                        enabled: true,
                       ),
                     ],
                   ),
@@ -886,7 +846,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               AxiSheetSection(
                 child: TaskChecklist(
                   controller: _checklistController,
-                  enabled: allowsChecklistEdits,
+                  enabled: true,
                   showDivider: false,
                 ),
               ),
@@ -896,14 +856,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   end: _endTime,
                   onStartChanged: _handleStartChanged,
                   onEndChanged: _handleEndChanged,
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               AxiSheetSection(
                 child: _EditTaskDeadlineField(
                   deadline: _deadline,
                   onChanged: _handleDeadlineChanged,
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               if (_canHaveReminders)
@@ -930,7 +890,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     title: context.l10n.calendarRemindersSection,
                     anchor: _reminderAnchor,
                     showBothAnchors: _showBothReminderAnchors,
-                    enabled: allowsFullEdits,
+                    enabled: true,
                   ),
                 ),
               AxiSheetSection(
@@ -947,7 +907,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   advancedSectionSpacing: context.spacing.m,
                   endSpacing: context.spacing.m,
                   fieldGap: context.spacing.m,
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               AxiSheetSection(
@@ -958,7 +918,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     _categories = value;
                   }),
                   surfaceColor: background,
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               AxiSheetSection(
@@ -973,7 +933,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     _markTouched(_TaskEditField.geo);
                     _geo = value;
                   }),
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               AxiSheetSection(
@@ -988,7 +948,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     _markTouched(_TaskEditField.attendees);
                     _attendees = value;
                   }),
-                  enabled: allowsFullEdits,
+                  enabled: true,
                 ),
               ),
               if (showInvitationStatus)
@@ -1008,21 +968,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   child: CalendarIcsDiagnosticsSection(icsMeta: icsMeta),
                 ),
               AxiSheetSection(
-                child: !allowsFullEdits
-                    ? IgnorePointer(
-                        child: _TaskCriticalPathMembership<B>(
-                          task: widget.task,
-                        ),
-                      )
-                    : _TaskCriticalPathMembership<B>(task: widget.task),
+                child: _TaskCriticalPathMembership<B>(task: widget.task),
               ),
             ],
           ),
         );
       }
-      final double scrollBottomPadding = footerVisible
-          ? 0
-          : context.spacing.m + keyboardInset;
       final EdgeInsets bodyHorizontalPadding = EdgeInsets.symmetric(
         horizontal: context.spacing.m,
       );
@@ -1044,10 +995,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     parentScrollController: widget.parentScrollController,
                     child: SingleChildScrollView(
                       controller: _contentScrollController,
-                      padding: EdgeInsets.only(
-                        top: scrollTopPadding,
-                        bottom: scrollBottomPadding,
-                      ),
+                      padding: EdgeInsets.only(top: scrollTopPadding),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.manual,
                       child: Column(
@@ -1077,13 +1025,13 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               onChanged: _handleTitleChanged,
                               focusNode: _titleFocusNode,
                               autovalidateMode: AutovalidateMode.disabled,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             if (showOccurrenceScope) ...[
                               SizedBox(height: context.spacing.m),
                               _EditTaskOccurrenceScopeSection(
                                 scope: _occurrenceScope,
-                                enabled: allowsAnyEdits,
+                                enabled: true,
                                 onChanged: (scope) =>
                                     setState(() => _occurrenceScope = scope),
                               ),
@@ -1095,7 +1043,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             _EditTaskPriorityRow(
                               isImportant: _isImportant,
                               isUrgent: _isUrgent,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                               onImportantChanged: (value) => _updateDraft(() {
                                 _markTouched(_TaskEditField.priority);
                                 _isImportant = value;
@@ -1108,7 +1056,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             SizedBox(height: context.spacing.s),
                             _EditTaskCompletionToggle(
                               value: _isCompleted,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                               onChanged: (value) => _updateDraft(() {
                                 _markTouched(_TaskEditField.completion);
                                 _isCompleted = value;
@@ -1118,21 +1066,21 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             _EditTaskDescriptionField(
                               controller: _descriptionController,
                               onChanged: _handleDescriptionChanged,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.s),
                             _EditTaskLocationField(
                               controller: _locationController,
                               locationHelper: widget.locationHelper,
                               onChanged: _handleLocationChanged,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                             TaskChecklist(
                               controller: _checklistController,
-                              enabled: allowsChecklistEdits,
+                              enabled: true,
                               showDivider: false,
                             ),
                             SizedBox(height: context.spacing.m),
@@ -1143,7 +1091,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               end: _endTime,
                               onStartChanged: _handleStartChanged,
                               onEndChanged: _handleEndChanged,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
@@ -1151,7 +1099,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             _EditTaskDeadlineField(
                               deadline: _deadline,
                               onChanged: _handleDeadlineChanged,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             if (_canHaveReminders) ...[
                               SizedBox(height: context.spacing.m),
@@ -1184,7 +1132,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 title: context.l10n.calendarRemindersSection,
                                 anchor: _reminderAnchor,
                                 showBothAnchors: _showBothReminderAnchors,
-                                enabled: allowsFullEdits,
+                                enabled: true,
                               ),
                             ],
                             SizedBox(height: context.spacing.m),
@@ -1203,7 +1151,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               advancedSectionSpacing: context.spacing.m,
                               endSpacing: context.spacing.m,
                               fieldGap: context.spacing.m,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
@@ -1215,7 +1163,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 _categories = value;
                               }),
                               surfaceColor: background,
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
@@ -1231,7 +1179,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 _markTouched(_TaskEditField.geo);
                                 _geo = value;
                               }),
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
@@ -1247,7 +1195,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 _markTouched(_TaskEditField.attendees);
                                 _attendees = value;
                               }),
-                              enabled: allowsFullEdits,
+                              enabled: true,
                             ),
                             if (showInvitationStatus) ...[
                               SizedBox(height: context.spacing.m),
@@ -1276,14 +1224,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             SizedBox(height: context.spacing.m),
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
-                            if (!allowsFullEdits)
-                              IgnorePointer(
-                                child: _TaskCriticalPathMembership<B>(
-                                  task: widget.task,
-                                ),
-                              )
-                            else
-                              _TaskCriticalPathMembership<B>(task: widget.task),
+                            _TaskCriticalPathMembership<B>(task: widget.task),
                           ])
                             AxiSheetBodyItem(
                               horizontalPadding: bodyHorizontalPadding,
@@ -1296,11 +1237,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                 ),
               ),
             ),
-            if (footerVisible && footerActionRow != null)
-              Padding(
-                padding: EdgeInsets.only(bottom: isSheet ? keyboardInset : 0),
-                child: footerActionRow,
-              ),
+            Padding(
+              padding: EdgeInsets.only(bottom: isSheet ? keyboardInset : 0),
+              child: footerActionRow,
+            ),
           ],
         ),
       );
@@ -1475,50 +1415,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   bool _saveChanges() {
-    final TaskEditMode editMode = widget.editMode;
     _checklistController.commitPendingEntry();
     final bool isOccurrenceEdit =
         widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
-    if (editMode.isChecklistOnly) {
-      final CalendarTask baseTask = _resolveLatestTaskSnapshot();
-      final List<TaskChecklistItem> checklistItems = _checklistController.items
-          .toList();
-      final CalendarTask updatedTask = baseTask.copyWith(
-        checklist: checklistItems,
-      );
-      if (isOccurrenceEdit) {
-        widget.onOccurrenceUpdated!(
-          updatedTask,
-          _occurrenceScope,
-          scheduleTouched: false,
-          checklistTouched: true,
-          completionTouched: false,
-        );
-        final CalendarTask? seriesTask = _resolveLatestSeriesSnapshot();
-        if (seriesTask != null) {
-          final CalendarTask seriesFieldsUpdate = seriesTask.copyWith(
-            checklist: checklistItems,
-          );
-          if (seriesFieldsUpdate != seriesTask) {
-            final CalendarTask seriesUpdate = _withPendingOccurrenceOverride(
-              seriesTask: seriesFieldsUpdate,
-              occurrenceTask: updatedTask,
-              scope: _occurrenceScope,
-              scheduleTouched: false,
-              checklistTouched: true,
-              completionTouched: false,
-            );
-            widget.onTaskUpdated(seriesUpdate);
-          }
-        }
-      } else {
-        widget.onTaskUpdated(updatedTask);
-      }
-      return true;
-    }
-    if (!editMode.allowsAnyEdits) {
-      return false;
-    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       _titleFocusNode.requestFocus();
       return false;

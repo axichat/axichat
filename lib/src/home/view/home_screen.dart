@@ -16,7 +16,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
-import 'package:axichat/src/calendar/sync/chat_calendar_sync_coordinator.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
@@ -1106,13 +1105,8 @@ class HomeRouteHost extends StatelessWidget {
       create: (context) {
         final reminderController = locate<CalendarReminderController>();
         const seedDemoCalendar = kEnableDemoChats;
-        final emailService =
-            locate<SettingsCubit>().state.endpointConfig.smtpEnabled
-            ? locate<EmailService>()
-            : null;
         final calendarBloc = CalendarBloc(
           xmppService: locate<XmppService>(),
-          emailService: emailService,
           reminderController: reminderController,
           syncManagerBuilder: buildPersonalCalendarSyncManager,
           storage: storage,
@@ -1128,17 +1122,7 @@ class HomeRouteHost extends StatelessWidget {
         }
         return calendarBloc..add(const CalendarEvent.started());
       },
-      child: BlocListener<SettingsCubit, SettingsState>(
-        listenWhen: (previous, current) =>
-            previous.endpointConfig != current.endpointConfig,
-        listener: (context, settings) {
-          final config = settings.endpointConfig;
-          locate<CalendarBloc>().updateEmailService(
-            config.smtpEnabled ? locate<EmailService>() : null,
-          );
-        },
-        child: shell,
-      ),
+      child: shell,
     );
   }
 }
@@ -1388,11 +1372,7 @@ class _HomeShellState extends State<HomeShell> {
       HomeTabEntry(
         id: HomeTab.chats,
         label: l10n.homeTabChats,
-        body: ChatsList(
-          key: const PageStorageKey('Chats'),
-          showCalendarShortcut: navPlacement != NavPlacement.rail,
-          calendarAvailable: calendarAvailable,
-        ),
+        body: const ChatsList(key: PageStorageKey('Chats')),
         fab: const _TabActionGroup(includePrimaryActions: true),
         searchFilters: chatsSearchFilters(l10n),
       ),
@@ -2096,20 +2076,12 @@ class _HomeCoordinatorBridge extends StatelessWidget {
     if (storage == null) {
       return child;
     }
-    final chatCoordinator = context
-        .select<CalendarBloc, ChatCalendarSyncCoordinator?>(
-          (stateOwner) => stateOwner.chatCalendarCoordinator,
-        );
     final availabilityCoordinator = context
         .select<CalendarBloc, CalendarAvailabilityShareCoordinator?>(
           (stateOwner) => stateOwner.availabilityCoordinator,
         );
     return MultiRepositoryProvider(
       providers: [
-        if (chatCoordinator != null)
-          RepositoryProvider<ChatCalendarSyncCoordinator>.value(
-            value: chatCoordinator,
-          ),
         if (availabilityCoordinator != null)
           RepositoryProvider<CalendarAvailabilityShareCoordinator>.value(
             value: availabilityCoordinator,

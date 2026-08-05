@@ -161,8 +161,8 @@
 - Stream management with automatic reconnect to keep messages from dropping
 - Import and export contacts and calendars
 - Easy drag-and-drop calendar
-- Natural-language scheduling without AI
-- One-tap add-to-calendar from simple text messages
+- Explicit calendar scheduling controls
+- Add shared calendar attachments to your calendar
 - Tasks, reminders, and calendar in one view
 - Calendar export/import for backups and migrations
 - Critical paths and agenda focus to surface what’s next
@@ -180,7 +180,7 @@
 - [x] 2024: Core XMPP messenger foundation (presence, chat, open-protocol architecture)
 - [x] 2024: First-party notifications and offline-friendly messaging baseline
 - [x] 2025: Cross-platform desktop/mobile support (Android, Linux, Windows)
-- [x] 2025: Calendar + task system foundation (natural-language scheduling and drag/drop planning)
+- [x] 2025: Calendar + task system foundation (explicit scheduling and drag/drop planning)
 - [x] 2025: Unified email integration via DeltaChat Core Rust
 - [x] 2025: Group chats (MUC) and richer conversation UX (receipts/reactions/reply flows)
 - [x] 2025: File attachments and media sharing in chat/email flows
@@ -257,9 +257,7 @@
 
 ### Intuitive calendar:
 
-- Natural language parsing (without any AI) so you can just type in what, when, how long, how often,
-  due by, and more in any way you want and the calendar will automatically schedule it into the grid
-  for you. Don't worry about tweaking 30 different inputs to plan a basic task.
+- Explicit scheduling controls for dates, times, durations, recurrence, deadlines, and reminders.
 - If you don't know when it needs to get done, that's fine; we just put it in the unscheduled list
   so you can quickly and easily dump your stream-of-consciousness.
 - If it has a deadline, we will notify you when it is getting close.
@@ -268,8 +266,7 @@
 - Intuitive UI/UX that works seamlessly on every screen with drag+drop to reschedule, drag to
   resize, copy+paste, batch edit, and much more.
 - Available in Guest Mode so you don't even need an account or internet to use it.
-- Scheduling, task management, and reminders all in one place with natural language processing (no
-  AI) for frictionless use.
+- Scheduling, task management, and reminders in one place.
 
 ## When?
 

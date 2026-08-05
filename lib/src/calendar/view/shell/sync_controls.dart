@@ -21,7 +21,6 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_transfer_sheet.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 
@@ -196,6 +195,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
       child: CalendarTransferMenuButton(
         hasCalendarData: hasCalendarData,
         onExport: _handleExportAll,
+        onBackup: _handleBackupAll,
         onImport: _handleImportCalendar,
         additionalActions: widget.additionalActions,
         busy: disabled,
@@ -244,6 +244,10 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
     await _exportAll();
   }
 
+  Future<void> _handleBackupAll() async {
+    await _backupAll();
+  }
+
   Future<void> _handleImportCalendar() async {
     await _importCalendar();
   }
@@ -256,17 +260,36 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
       return;
     }
     setState(() => _exporting = true);
-    final format = await showCalendarExportFormatSheet(context);
-    if (!mounted || format == null) {
+    try {
+      final file = await _transferService.exportIcs(model: model);
+      if (!mounted) return;
+      final savePath = await saveCalendarExport(file: file);
+      if (savePath == null || savePath.trim().isEmpty) return;
+      if (!mounted) return;
+      FeedbackSystem.showSuccess(context, l10n.calendarTransferExportReady);
+    } catch (error) {
+      if (!mounted) return;
+      FeedbackSystem.showError(
+        context,
+        l10n.calendarTransferExportFailed(error.toString()),
+      );
+    } finally {
       if (mounted) {
         setState(() => _exporting = false);
       }
+    }
+  }
+
+  Future<void> _backupAll() async {
+    final l10n = context.l10n;
+    final model = state.model;
+    if (!model.hasCalendarData) {
+      FeedbackSystem.showInfo(context, l10n.calendarTransferNoDataExport);
       return;
     }
+    setState(() => _exporting = true);
     try {
-      final file = format == CalendarExportFormat.json
-          ? await _transferService.exportModel(model: model)
-          : await _transferService.exportIcs(model: model);
+      final file = await _transferService.exportModel(model: model);
       if (!mounted) return;
       final savePath = await saveCalendarExport(file: file);
       if (savePath == null || savePath.trim().isEmpty) return;
@@ -503,6 +526,7 @@ class CalendarTransferMenuButton extends StatelessWidget {
     super.key,
     required this.hasCalendarData,
     required this.onExport,
+    required this.onBackup,
     required this.onImport,
     this.additionalActions,
     this.busy = false,
@@ -512,6 +536,7 @@ class CalendarTransferMenuButton extends StatelessWidget {
 
   final bool hasCalendarData;
   final VoidCallback onExport;
+  final VoidCallback onBackup;
   final VoidCallback onImport;
   final List<AxiMenuAction>? additionalActions;
   final bool busy;
@@ -531,6 +556,12 @@ class CalendarTransferMenuButton extends StatelessWidget {
           label: l10n.calendarExportCalendar,
           enabled: canExport,
           onPressed: canExport ? onExport : null,
+        ),
+        AxiMenuAction(
+          icon: LucideIcons.archive,
+          label: l10n.calendarBackupCalendar,
+          enabled: canExport,
+          onPressed: canExport ? onBackup : null,
         ),
         AxiMenuAction(
           icon: LucideIcons.download,

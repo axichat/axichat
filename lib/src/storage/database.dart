@@ -6,9 +6,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
+import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
@@ -2402,7 +2401,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 76;
+  int get schemaVersion => 77;
 
   @override
   MigrationStrategy get migration {
@@ -2684,9 +2683,6 @@ WHERE transport IS NULL
           await m.createTable(messageCollectionMemberships);
           await seedSystemMessageCollections();
         }
-        if (from < 37) {
-          await m.addColumn(chats, chats.primaryView);
-        }
         if (from < 38) {
           await m.addColumn(contacts, contacts.displayName);
         }
@@ -2944,6 +2940,12 @@ WHERE transport IS NULL
         }
         if (from < 74) {
           await _createEmailHistoryImportJournalTable();
+        }
+        if (from < 77 &&
+            await _tableHasColumn(chats.actualTableName, 'primary_view')) {
+          await customStatement(
+            'ALTER TABLE ${chats.actualTableName} DROP COLUMN primary_view',
+          );
         }
       },
       beforeOpen: (_) async {
@@ -5535,24 +5537,12 @@ ORDER BY timestamp ASC, rowid ASC
     });
   }
 
-  bool _isInternalSyncEnvelope(String? body) {
-    final trimmed = body?.trim();
-    if (trimmed == null || trimmed.isEmpty) {
-      return false;
-    }
-    return CalendarSyncMessage.isCalendarSyncEnvelope(trimmed) ||
-        CalendarSyncMessage.looksLikeEnvelope(trimmed);
-  }
-
   Future<bool> _isInternalSyncMessage({
     required String? subject,
     required String? body,
     required String? fileMetadataId,
   }) async {
     if (isMultiDeviceSyncMessage(subject: subject, body: body)) {
-      return true;
-    }
-    if (_isInternalSyncEnvelope(body)) {
       return true;
     }
     final String? trimmedMetadataId = fileMetadataId?.trim();

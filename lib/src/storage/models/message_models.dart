@@ -444,34 +444,31 @@ abstract class Message with _$Message implements Insertable<Message> {
                   ? to
                   : from);
     final senderJid = isGroupChat ? event.from.toString() : from;
-    final fragmentPayload = get<CalendarFragmentPayload>();
-    final taskIcsPayload = get<CalendarTaskIcsPayload>();
-    final CalendarTask? calendarTaskIcs = taskIcsPayload == null
+    final legacyFragment = get<LegacyInboundCalendarFragmentData>();
+    final legacyTaskIcs = get<LegacyInboundCalendarTaskIcsData>();
+    final CalendarTask? calendarTaskIcs = legacyTaskIcs == null
         ? null
-        : _decodeCalendarTaskIcsPayload(taskIcsPayload);
+        : _decodeLegacyCalendarTaskIcsData(legacyTaskIcs);
     final CalendarTaskIcsMessage? taskIcsMessage = calendarTaskIcs == null
         ? null
-        : CalendarTaskIcsMessage(
-            task: calendarTaskIcs,
-            readOnly: CalendarTaskIcsMessage.defaultReadOnly,
-          );
-    final availabilityPayload = get<CalendarAvailabilityMessagePayload>();
+        : CalendarTaskIcsMessage(task: calendarTaskIcs);
+    final legacyAvailability = get<LegacyInboundCalendarAvailabilityData>();
     final PseudoMessageType? availabilityType = _availabilityPseudoMessageType(
-      availabilityPayload,
+      legacyAvailability,
     );
     final PseudoMessageType? pseudoMessageType =
         invite?.type ??
         availabilityType ??
         (calendarTaskIcs == null
-            ? (fragmentPayload == null
+            ? (legacyFragment == null
                   ? null
                   : PseudoMessageType.calendarFragment)
             : PseudoMessageType.calendarTaskIcs);
     final Map<String, dynamic>? pseudoMessageData =
         invite?.data ??
-        availabilityPayload?.message.toJson() ??
+        legacyAvailability?.message.toJson() ??
         (taskIcsMessage == null
-            ? fragmentPayload?.fragment.toJson()
+            ? legacyFragment?.fragment.toJson()
             : taskIcsMessage.toJson());
     final htmlData = get<XhtmlImData>();
     final boundedHtml = clampMessageHtml(htmlData?.xhtmlBody);
@@ -1418,10 +1415,6 @@ extension MessageCalendarTaskIcsX on Message {
   }
 
   CalendarTask? get calendarTaskIcs => calendarTaskIcsMessage?.task;
-
-  bool get calendarTaskIcsReadOnly =>
-      calendarTaskIcsMessage?.readOnly ??
-      CalendarTaskIcsMessage.defaultReadOnly;
 }
 
 extension MessageCalendarAvailabilityX on Message {
@@ -1479,8 +1472,10 @@ extension MessageCalendarAvailabilityX on Message {
   }
 }
 
-CalendarTask? _decodeCalendarTaskIcsPayload(CalendarTaskIcsPayload payload) {
-  final raw = payload.ics.trim();
+CalendarTask? _decodeLegacyCalendarTaskIcsData(
+  LegacyInboundCalendarTaskIcsData data,
+) {
+  final raw = data.ics.trim();
   if (raw.isEmpty) return null;
   const maxBytes = maxMessageHtmlBytes;
   if (!isWithinUtf8ByteLimit(raw, maxBytes: maxBytes)) {
@@ -1495,9 +1490,9 @@ CalendarTask? _decodeCalendarTaskIcsPayload(CalendarTaskIcsPayload payload) {
 }
 
 PseudoMessageType? _availabilityPseudoMessageType(
-  CalendarAvailabilityMessagePayload? payload,
+  LegacyInboundCalendarAvailabilityData? data,
 ) {
-  final message = payload?.message;
+  final message = data?.message;
   if (message == null) {
     return null;
   }

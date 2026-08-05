@@ -226,7 +226,7 @@ class AccessibilityChatBloc
       }
       try {
         if (isAxichatWelcomeThreadJid(contact.jid)) {
-          await _messageService.sendLocalOnlyMessage(
+          await _messageService.storeLocalMessage(
             jid: contact.jid,
             text: trimmedMessage,
             encryptionProtocol: contact.encryptionProtocol,

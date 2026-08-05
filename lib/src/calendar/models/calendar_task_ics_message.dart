@@ -4,18 +4,11 @@
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 
 const String _calendarTaskIcsMessageTaskKey = 'task';
-const String _calendarTaskIcsMessageReadOnlyKey = 'readOnly';
 
 class CalendarTaskIcsMessage {
-  const CalendarTaskIcsMessage({
-    required this.task,
-    bool readOnly = defaultReadOnly,
-  }) : readOnly = defaultReadOnly;
-
-  static const bool defaultReadOnly = true;
+  const CalendarTaskIcsMessage({required this.task});
 
   final CalendarTask task;
-  final bool readOnly;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{_calendarTaskIcsMessageTaskKey: task.toJson()};
@@ -31,16 +24,13 @@ class CalendarTaskIcsMessage {
       if (task == null) {
         return null;
       }
-      return CalendarTaskIcsMessage(
-        task: task,
-        readOnly: _parseReadOnly(raw[_calendarTaskIcsMessageReadOnlyKey]),
-      );
+      return CalendarTaskIcsMessage(task: task);
     }
     final CalendarTask? legacyTask = _parseTaskMap(raw);
     if (legacyTask == null) {
       return null;
     }
-    return CalendarTaskIcsMessage(task: legacyTask, readOnly: defaultReadOnly);
+    return CalendarTaskIcsMessage(task: legacyTask);
   }
 
   static CalendarTask? _parseTaskMap(Map<String, dynamic> raw) {
@@ -51,19 +41,11 @@ class CalendarTaskIcsMessage {
     }
   }
 
-  static bool _parseReadOnly(Object? _) {
-    // Editable task shares are no longer supported; legacy false values are
-    // treated as read-only compatibility data.
-    return defaultReadOnly;
-  }
-
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is CalendarTaskIcsMessage &&
-          other.task == task &&
-          other.readOnly == readOnly;
+      other is CalendarTaskIcsMessage && other.task == task;
 
   @override
-  int get hashCode => Object.hash(task, readOnly);
+  int get hashCode => task.hashCode;
 }

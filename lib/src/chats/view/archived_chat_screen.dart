@@ -4,13 +4,9 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
-import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
-import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
-import 'package:axichat/src/calendar/sync/chat_calendar_sync_coordinator.dart';
 import 'package:axichat/src/chat/view/chat.dart';
 import 'package:axichat/src/chat/view/chat_session_providers.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -18,8 +14,6 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
-import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -36,7 +30,6 @@ class ArchivedChatScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final xmppService = locate<XmppService>();
     final endpointConfig = locate<SettingsCubit>().state.endpointConfig;
     final EmailService? emailService = endpointConfig.smtpEnabled
         ? locate<EmailService>()
@@ -44,51 +37,11 @@ class ArchivedChatScreen extends StatelessWidget {
     final settings = locate<SettingsCubit>().state;
     final storageManager = locate<CalendarStorageManager>();
     final storage = storageManager.authStorage;
-    final ChatCalendarSyncCoordinator? chatCalendarCoordinator = storage == null
-        ? null
-        : ChatCalendarSyncCoordinator(
-            storage: ChatCalendarStorage(storage: storage),
-            sendMessage:
-                ({
-                  required String jid,
-                  required CalendarSyncOutbound outbound,
-                  required chat_models.ChatType chatType,
-                }) async {
-                  await xmppService.sendCalendarSyncMessage(
-                    jid: jid,
-                    outbound: outbound,
-                    chatType: chatType,
-                  );
-                },
-            applyPrimaryView:
-                ({
-                  required String chatJid,
-                  required chat_models.ChatPrimaryView primaryView,
-                }) async {
-                  await xmppService.applyRoomPrimaryView(
-                    roomJid: chatJid,
-                    primaryView: primaryView,
-                  );
-                },
-            sendSnapshotFile: xmppService.uploadCalendarSnapshot,
-          );
     final CalendarAvailabilityShareCoordinator? availabilityCoordinator =
         storage == null
         ? null
         : CalendarAvailabilityShareCoordinator(
             store: CalendarAvailabilityShareStore(),
-            sendMessage:
-                ({
-                  required String jid,
-                  required CalendarAvailabilityMessage message,
-                  required chat_models.ChatType chatType,
-                }) async {
-                  await xmppService.sendAvailabilityMessage(
-                    jid: jid,
-                    message: message,
-                    chatType: chatType,
-                  );
-                },
           );
 
     return MultiBlocProvider(
@@ -99,10 +52,6 @@ class ArchivedChatScreen extends StatelessWidget {
       ],
       child: MultiRepositoryProvider(
         providers: [
-          if (chatCalendarCoordinator != null)
-            RepositoryProvider<ChatCalendarSyncCoordinator>.value(
-              value: chatCalendarCoordinator,
-            ),
           if (availabilityCoordinator != null)
             RepositoryProvider<CalendarAvailabilityShareCoordinator>.value(
               value: availabilityCoordinator,

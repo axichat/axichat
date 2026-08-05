@@ -106,8 +106,6 @@ const _mucCreateRoomBookmarkTimeoutLog =
     'Bookmark upsert still running for newly created room.';
 const _mucCreateConflictLog =
     'Rejected room create because the room already exists.';
-const _mucRoomPrimaryViewSyncFailedLog =
-    'Failed to sync calendar room primary view.';
 const _mucBookmarkBaselineUnavailableLog =
     'Bookmark baseline unavailable; skipping metadata-only bookmark upsert.';
 const _mucCreateRollbackFailedLog =
@@ -120,9 +118,6 @@ const Duration _roomAvatarVerificationDelay = Duration(milliseconds: 350);
 const Set<String> _emptyStatusCodes = <String>{};
 const bool _preserveOccupantsDefault = false;
 const bool _preserveOccupantsOnMucError = true;
-const _roomPrimaryViewBookmarkXmlns = 'urn:axichat:bookmark:room:0';
-const _roomPrimaryViewBookmarkTag = 'room';
-const _roomPrimaryViewBookmarkAttr = 'primary-view';
 const _iqTypeAttr = 'type';
 const _iqTypeGet = 'get';
 const _iqTypeSet = 'set';
@@ -1121,36 +1116,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         roomStateFor(normalizedRoom) != null;
   }
 
-  CalendarFragmentShareDecision calendarFragmentDecisionForChat(Chat chat) {
-    return const CalendarChatSupport().decisionForChat(
-      chat: chat,
-      roomState: roomStateFor(chat.jid),
-      accountJid: myJid,
-    );
-  }
-
-  CalendarChatRole? _calendarSyncSenderRole(
-    mox.MessageEvent event, {
-    required String chatJid,
-    required ChatType chatType,
-  }) {
-    if (chatType != ChatType.groupChat) {
-      return CalendarChatRole.participant;
-    }
-    final RoomState? roomState = roomStateFor(chatJid);
-    if (roomState == null) {
-      return null;
-    }
-    final Occupant? occupant = _calendarSyncOccupantForSender(
-      event,
-      roomState: roomState,
-    );
-    if (occupant == null) {
-      return null;
-    }
-    return occupant.role.calendarChatRole;
-  }
-
   @override
   bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
     if (event.type != _messageTypeGroupchat) {
@@ -1234,30 +1199,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  CalendarChatRole? _resolvedCalendarSyncSenderRole(
-    mox.MessageEvent event, {
+  Future<bool> _canPinInChat({
     required String chatJid,
     required ChatType chatType,
-  }) {
-    return _calendarSyncSenderRole(event, chatJid: chatJid, chatType: chatType);
-  }
-
-  @override
-  bool _canPinInChat({required String chatJid, required ChatType chatType}) {
+  }) async {
     if (chatType != ChatType.groupChat) {
       return super._canPinInChat(chatJid: chatJid, chatType: chatType);
     }
-    final roomState = roomStateFor(chatJid);
-    if (roomState == null) {
-      return false;
-    }
-    if (roomState.myRole.isVisitor || roomState.myRole.isNone) {
-      return false;
-    }
-    return roomState.myRole.isParticipant ||
-        roomState.myRole.canManagePins ||
-        roomState.myAffiliation.isMember ||
-        roomState.myAffiliation.canManagePins;
+    return roomStateFor(chatJid)?.canPinMessages ?? false;
   }
 
   @override
@@ -1268,12 +1217,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (chatType != ChatType.groupChat) {
       return false;
     }
-    final roomState = roomStateFor(chatJid);
-    if (roomState == null) {
-      return false;
-    }
-    return roomState.myRole.canManagePins ||
-        roomState.myAffiliation.canManagePins;
+    return roomStateFor(chatJid)?.canManagePins ?? false;
   }
 
   @override
@@ -1427,36 +1371,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return true;
     }
     return _isArchivedOrOfflineMessage(mutation.event);
-  }
-
-  Occupant? _calendarSyncOccupantForSender(
-    mox.MessageEvent event, {
-    required RoomState roomState,
-  }) {
-    return _mucOccupantForSender(event, roomState: roomState);
-  }
-
-  @override
-  bool _isSelfCalendarSyncSender({
-    required mox.MessageEvent event,
-    required String chatJid,
-    required ChatType chatType,
-    required String senderJid,
-    required String? selfJid,
-  }) {
-    if (super._isSelfCalendarSyncSender(
-      event: event,
-      chatJid: chatJid,
-      chatType: chatType,
-      senderJid: senderJid,
-      selfJid: selfJid,
-    )) {
-      return true;
-    }
-    if (chatType != ChatType.groupChat) {
-      return false;
-    }
-    return roomStateFor(chatJid)?.isSelfOccupantId(senderJid) ?? false;
   }
 
   Occupant? _mucOccupantForSender(
@@ -3685,7 +3599,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required String name,
     String? nickname,
     AvatarUploadPayload? avatar,
-    ChatPrimaryView primaryView = ChatPrimaryView.chat,
     int maxHistoryStanzas = 0,
   }) async {
     if (!await _ensureMucSupported(jid: mucServiceHost)) {
@@ -3748,7 +3661,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             jid: roomJid,
             title: title,
             type: ChatType.groupChat,
-            primaryView: primaryView,
             myNickname: nick,
             lastChangeTimestamp: DateTime.timestamp(),
             contactJid: roomJid,
@@ -3776,24 +3688,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             title: title,
             nickname: nick,
             autojoin: true,
-            primaryView: primaryView,
           );
         } finally {
           slowTimer.cancel();
         }
       }, operationName: _mucUpsertBookmarkOperationName);
-      if (primaryView.isCalendar) {
-        try {
-          await _sendRoomPrimaryViewSync(
-            roomJid: roomJid,
-            primaryView: primaryView,
-          );
-        } on XmppAbortedException {
-          // Ignore aborts during shutdown; local persistence already succeeded.
-        } on XmppMessageException {
-          _mucLog.fine(_mucRoomPrimaryViewSyncFailedLog);
-        }
-      }
       if (avatar != null) {
         fireAndForget(
           () => _publishCreatedRoomAvatar(roomJid: roomJid, avatar: avatar),
@@ -5655,8 +5554,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final nickname = trimmedNick?.isNotEmpty == true
           ? trimmedNick!
           : _nickForRoom(null);
-      final primaryView = _primaryViewFromBookmark(bookmark);
-
       try {
         await _dbOp<XmppDatabase>((db) async {
           final existing = await db.getChat(roomJid);
@@ -5666,7 +5563,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
                 jid: roomJid,
                 title: title.isNotEmpty ? title : roomJid,
                 type: ChatType.groupChat,
-                primaryView: primaryView,
                 myNickname: nickname,
                 lastChangeTimestamp: emptyTimestamp,
                 contactJid: roomJid,
@@ -5681,13 +5577,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
               nickname.isNotEmpty &&
               (existing.myNickname ?? '').trim() != nickname;
           final shouldUpdateType = existing.type != ChatType.groupChat;
-          final shouldUpdatePrimaryView = existing.primaryView != primaryView;
           final shouldUpdateContactJid = existing.contactJid != roomJid;
 
           if (!shouldUpdateTitle &&
               !shouldUpdateNickname &&
               !shouldUpdateType &&
-              !shouldUpdatePrimaryView &&
               !shouldUpdateContactJid) {
             return;
           }
@@ -5696,9 +5590,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             existing.copyWith(
               type: ChatType.groupChat,
               title: shouldUpdateTitle ? title : existing.title,
-              primaryView: shouldUpdatePrimaryView
-                  ? primaryView
-                  : existing.primaryView,
               myNickname: shouldUpdateNickname ? nickname : existing.myNickname,
               contactJid: roomJid,
             ),
@@ -5712,137 +5603,12 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     }
   }
 
-  ChatPrimaryView _primaryViewFromBookmark(MucBookmark bookmark) {
-    for (final extension in bookmark.extensions) {
-      if (!_isRoomPrimaryViewBookmarkExtension(extension)) {
-        continue;
-      }
-      final primaryView = ChatPrimaryView.tryParse(
-        extension.attributes[_roomPrimaryViewBookmarkAttr]?.toString(),
-      );
-      if (primaryView != null) {
-        return primaryView;
-      }
-    }
-    return ChatPrimaryView.chat;
-  }
-
-  bool _isRoomPrimaryViewBookmarkExtension(mox.XMLNode extension) {
-    return extension.tag == _roomPrimaryViewBookmarkTag &&
-        extension.attributes['xmlns']?.toString() ==
-            _roomPrimaryViewBookmarkXmlns;
-  }
-
-  List<mox.XMLNode> _extensionsWithPrimaryView({
-    required List<mox.XMLNode> existingExtensions,
-    required ChatPrimaryView primaryView,
-  }) {
-    final extensions = existingExtensions
-        .where((extension) => !_isRoomPrimaryViewBookmarkExtension(extension))
-        .toList(growable: true);
-    if (primaryView.isCalendar) {
-      extensions.add(
-        mox.XMLNode.xmlns(
-          tag: _roomPrimaryViewBookmarkTag,
-          xmlns: _roomPrimaryViewBookmarkXmlns,
-          attributes: {_roomPrimaryViewBookmarkAttr: primaryView.wireValue},
-        ),
-      );
-    }
-    return List<mox.XMLNode>.unmodifiable(extensions);
-  }
-
-  @override
-  Future<void> applyRoomPrimaryView({
-    required String roomJid,
-    required ChatPrimaryView primaryView,
-  }) async {
-    final normalizedRoomJid = _normalizeBareJid(roomJid);
-    if (normalizedRoomJid == null || normalizedRoomJid.isEmpty) {
-      return;
-    }
-    final defaultTitle = mox.JID.fromString(normalizedRoomJid).local;
-    String? title;
-    String? nickname;
-    await _dbOp<XmppDatabase>((db) async {
-      final existing = await db.getChat(normalizedRoomJid);
-      if (existing == null) {
-        await db.createChat(
-          Chat(
-            jid: normalizedRoomJid,
-            title: defaultTitle,
-            type: ChatType.groupChat,
-            primaryView: primaryView,
-            lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
-            contactJid: normalizedRoomJid,
-          ),
-        );
-        return;
-      }
-      title = existing.title;
-      nickname = existing.myNickname;
-      if (existing.type == ChatType.groupChat &&
-          existing.primaryView == primaryView &&
-          existing.contactJid == normalizedRoomJid) {
-        return;
-      }
-      await db.updateChat(
-        existing.copyWith(
-          type: ChatType.groupChat,
-          primaryView: primaryView,
-          contactJid: normalizedRoomJid,
-        ),
-      );
-    }, awaitDatabase: true);
-    await _upsertBookmarkForRoom(
-      roomJid: normalizedRoomJid,
-      title: title?.trim().isNotEmpty == true ? title : null,
-      nickname: nickname,
-      primaryView: primaryView,
-    );
-  }
-
-  Future<void> _sendRoomPrimaryViewSync({
-    required String roomJid,
-    required ChatPrimaryView primaryView,
-  }) async {
-    final message = CalendarSyncMessage.roomPrimaryViewUpdate(
-      primaryView: primaryView,
-    );
-    final envelope = jsonEncode(<String, dynamic>{
-      'calendar_sync': message.toJson(),
-    });
-    final selfJid = _myJid;
-    if (selfJid == null) {
-      throw XmppMessageException();
-    }
-    final sent = await _connection.sendMessage(
-      mox.MessageEvent(
-        selfJid,
-        mox.JID.fromString(roomJid),
-        false,
-        mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
-          mox.MessageBodyData(envelope),
-          const mox.MessageProcessingHintData([
-            mox.MessageProcessingHint.store,
-          ]),
-        ]),
-        id: _connection.generateId(),
-        type: 'groupchat',
-      ),
-    );
-    if (!sent) {
-      throw XmppMessageException();
-    }
-  }
-
   Future<void> _upsertBookmarkForRoom({
     required String roomJid,
     bool? autojoin,
     String? title,
     String? nickname,
     String? password,
-    ChatPrimaryView? primaryView,
   }) async {
     final manager = _connection.getManager<BookmarksManager>();
     if (manager == null) {
@@ -5865,13 +5631,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           ? nickname?.trim()
           : existingBookmark?.nick;
       final resolvedPassword = normalizedPassword ?? existingBookmark?.password;
-      final extensions = primaryView == null
-          ? existingBookmark?.extensions ?? const <mox.XMLNode>[]
-          : _extensionsWithPrimaryView(
-              existingExtensions:
-                  existingBookmark?.extensions ?? const <mox.XMLNode>[],
-              primaryView: primaryView,
-            );
+      final extensions = existingBookmark?.extensions ?? const <mox.XMLNode>[];
       _mucLog.fine('Bookmark upsert start. room=$roomBare');
       await manager.upsertBookmark(
         MucBookmark(

@@ -1250,16 +1250,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get chatGuestScriptKeepUpAnswer =>
-      'Nuestro calendario admite programación en lenguaje natural, matriz de Eisenhower, arrastrar y soltar y recordatorios para que te concentres en lo importante.';
+      'Nuestro calendario ofrece programación explícita, matriz de Eisenhower, arrastrar y soltar y recordatorios para que te concentres en lo importante.';
 
   @override
   String get chatGuestScriptBubbleTip =>
       'Pulsa una burbuja de mensaje para abrir opciones como reenviar, responder y reaccionar.';
-
-  @override
-  String calendarParserUnavailable(Object errorType) {
-    return 'Analizador no disponible ($errorType)';
-  }
 
   @override
   String get calendarAddTaskTitle => 'Agregar tarea';
@@ -1872,10 +1867,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarSelectionRemove => 'Quitar de la selección';
-
-  @override
-  String get calendarQuickTaskHint =>
-      'Tarea rápida (p. ej., \"Reunión a las 2pm en la Sala 101\")';
 
   @override
   String get calendarAdvancedHide => 'Ocultar opciones avanzadas';
@@ -3623,24 +3614,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get chatsCreateRoomTypeChatTitle => 'Sala de chat';
-
-  @override
-  String get chatsCreateRoomTypeChatDescription =>
-      'La conversación se abre primero. El calendario compartido sigue disponible en la sala.';
-
-  @override
-  String get chatsCreateRoomTypeCalendarTitle => 'Sala de calendario';
-
-  @override
-  String get chatsCreateRoomTypeCalendarDescription =>
-      'El calendario compartido se abre primero. El chat de la sala sigue disponible desde la barra superior.';
-
-  @override
-  String get chatsCreateRoomTypeHint =>
-      'Las salas de calendario son salas compartidas centradas en el calendario, y las salas de chat abren primero la conversación. Ambos tipos de sala siguen incluyendo chat y calendario.';
-
-  @override
   String get chatsArchiveTitle => 'Archivo';
 
   @override
@@ -4058,7 +4031,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarCriticalPathShareMissingChats =>
-      'No hay chats aptos disponibles.';
+      'No hay chats disponibles.';
 
   @override
   String get calendarCriticalPathShareMissingRecipient =>
@@ -4067,10 +4040,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get calendarCriticalPathShareMissingService =>
       'El uso compartido del calendario no está disponible.';
-
-  @override
-  String get calendarCriticalPathShareDenied =>
-      'Las tarjetas de calendario están deshabilitadas para tu rol en esta sala.';
 
   @override
   String get calendarCriticalPathShareFailed =>
@@ -4262,13 +4231,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarExportFormatIcsTitle => 'Exportar .ics';
-
-  @override
-  String get calendarExportFormatJsonSubtitle =>
-      'Úsalo para copias de seguridad o scripts';
-
-  @override
-  String get calendarExportFormatJsonTitle => 'Exportar JSON';
 
   @override
   String calendarRemovePathConfirm(Object name) {
@@ -5311,6 +5273,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarExportCalendar => 'Exportar calendario';
 
   @override
+  String get calendarBackupCalendar =>
+      'Crear copia de seguridad del calendario';
+
+  @override
   String get calendarImportCalendar => 'Importar calendario';
 
   @override
@@ -5750,9 +5716,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get calendarExportChooseFormat => 'Elegir formato de exportación';
-
-  @override
   String get calendarAvailabilityWindowsTitle => 'Ventanas de disponibilidad';
 
   @override
@@ -5798,32 +5761,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarTaskShareTitle => 'Compartir tarea';
 
   @override
-  String get calendarTaskShareSubtitle =>
-      'Envía una tarea a un chat como .ics.';
+  String get calendarTaskShareSubtitle => 'Envía esta tarea a un chat.';
 
   @override
   String get calendarTaskShareTarget => 'Compartir con';
-
-  @override
-  String get calendarTaskShareEditAccess => 'Acceso de edición';
-
-  @override
-  String get calendarTaskShareReadOnlyLabel => 'Solo lectura';
-
-  @override
-  String get calendarTaskShareEditableLabel => 'Se puede editar';
-
-  @override
-  String get calendarTaskShareReadOnlyHint =>
-      'Los destinatarios pueden ver esta tarea, pero solo tú puedes editarla.';
-
-  @override
-  String get calendarTaskShareEditableHint =>
-      'Los destinatarios pueden editar esta tarea y las actualizaciones se sincronizan con tu calendario.';
-
-  @override
-  String get calendarTaskShareReadOnlyDisabledHint =>
-      'La edición solo está disponible para calendarios de chat.';
 
   @override
   String get calendarTaskShareMissingChats => 'No hay chats disponibles.';
@@ -5835,10 +5776,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get calendarTaskShareServiceUnavailable =>
       'El uso compartido del calendario no está disponible.';
-
-  @override
-  String get calendarTaskShareDenied =>
-      'Las tarjetas de calendario están deshabilitadas para tu rol en esta sala.';
 
   @override
   String get calendarTaskShareSendFailed => 'No se pudo compartir la tarea.';
@@ -5996,11 +5933,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarAvailabilityShareMissingChats =>
-      'No hay chats elegibles disponibles.';
+      'No hay chats disponibles.';
 
   @override
   String get calendarAvailabilityShareLockedChatUnavailable =>
-      'Este chat no puede recibir disponibilidades.';
+      'La disponibilidad no se puede enviar a Notas.';
 
   @override
   String get calendarAvailabilityShareSuccess => 'Disponibilidad compartida.';
@@ -6082,66 +6019,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String commonLabelValue(String label, String value) {
     return '$label: $value';
   }
-
-  @override
-  String get calendarAvailabilityRequestTitle => 'Solicitar hora';
-
-  @override
-  String get calendarAvailabilityRequestSubtitle =>
-      'Elige un espacio libre y comparte detalles.';
-
-  @override
-  String get calendarAvailabilityRequestDetailsLabel => 'Detalles';
-
-  @override
-  String get calendarAvailabilityRequestRangeLabel => 'Rango';
-
-  @override
-  String get calendarAvailabilityRequestTitleLabel => 'Título';
-
-  @override
-  String get calendarAvailabilityRequestTitlePlaceholder =>
-      '¿Para qué es esto?';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionLabel => 'Descripción';
-
-  @override
-  String get calendarAvailabilityRequestDescriptionPlaceholder =>
-      'Agregar contexto (opcional).';
-
-  @override
-  String get calendarAvailabilityRequestSendLabel => 'Enviar solicitud';
-
-  @override
-  String get calendarAvailabilityRequestInvalidRange =>
-      'Elige un rango de tiempo válido.';
-
-  @override
-  String get calendarAvailabilityRequestNotFree =>
-      'Selecciona un espacio libre antes de enviar.';
-
-  @override
-  String get calendarAvailabilityDecisionTitle => 'Aceptar solicitud';
-
-  @override
-  String get calendarAvailabilityDecisionSubtitle =>
-      'Elige qué calendarios deben recibirlo.';
-
-  @override
-  String get calendarAvailabilityDecisionPersonalLabel =>
-      'Agregar al calendario personal';
-
-  @override
-  String get calendarAvailabilityDecisionChatLabel =>
-      'Agregar al calendario del chat';
-
-  @override
-  String get calendarAvailabilityDecisionMissingSelection =>
-      'Selecciona al menos un calendario.';
-
-  @override
-  String get calendarAvailabilityDecisionSummaryLabel => 'Solicitado';
 
   @override
   String get calendarAvailabilityRequestTitleFallback => 'Hora solicitada';
@@ -6358,7 +6235,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarAlarmActionProcedureHelper =>
-      'Las alarmas de procedimiento se importan en modo solo lectura.';
+      'Las acciones de alarmas de procedimiento no se importan.';
 
   @override
   String get calendarAlarmTriggerLabel => 'Disparador';
@@ -6662,9 +6539,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarDayEventsLabel => 'Eventos del dia';
 
   @override
-  String get calendarShareAsIcsAction => 'Compartir como .ics';
-
-  @override
   String get calendarCompletedLabel => 'Completado';
 
   @override
@@ -6680,7 +6554,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get chatTaskViewTitle => 'Detalles de la tarea';
 
   @override
-  String get chatTaskViewSubtitle => 'Tarea de solo lectura.';
+  String get chatTaskViewSubtitle => 'Archivo adjunto de calendario.';
 
   @override
   String get chatTaskViewPreviewLabel => 'Vista previa';
@@ -7656,12 +7530,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get calendarAvailabilityCardShareSubtitle =>
       'Toca para ver libre/ocupado.';
-
-  @override
-  String get calendarAvailabilityAcceptAction => 'Aceptar';
-
-  @override
-  String get calendarAvailabilityDeclineAction => 'Rechazar';
 
   @override
   String get calendarAvailabilityViewerSourceLabel => 'Comparar con';

@@ -11,7 +11,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'calendar_event.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 
 part 'calendar_state.freezed.dart';
 
@@ -371,6 +371,26 @@ extension CalendarStateExtensions on CalendarState {
       }
     }
     return active;
+  }
+
+  DateTime? nextCurrentTaskBoundaryAfter(DateTime moment) {
+    DateTime? nextBoundary;
+    for (final task in model.tasks.values) {
+      if (task.isCompleted) continue;
+      final start = task.scheduledTime;
+      if (start == null) continue;
+      final end =
+          task.effectiveEndDate ??
+          start.add(task.effectiveDuration ?? const Duration(hours: 1));
+      for (final boundary in <DateTime>[start, end]) {
+        if (!boundary.isAfter(moment) ||
+            (nextBoundary != null && !boundary.isBefore(nextBoundary))) {
+          continue;
+        }
+        nextBoundary = boundary;
+      }
+    }
+    return nextBoundary;
   }
 
   List<CalendarCriticalPath> criticalPathsForTask(CalendarTask task) {

@@ -97,15 +97,7 @@ bool canTogglePinForMessage({
   if (chat.type != ChatType.groupChat) {
     return true;
   }
-  if (roomState == null ||
-      roomState.myRole.isVisitor ||
-      roomState.myRole.isNone) {
-    return false;
-  }
-  if (roomState.myRole.canManagePins || roomState.myAffiliation.canManagePins) {
-    return true;
-  }
-  return roomState.myRole.isParticipant || roomState.myAffiliation.isMember;
+  return roomState?.canPinMessages ?? false;
 }
 
 bool isEmailMessageForBubble({
@@ -1081,7 +1073,6 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     retracted: message.retracted,
     calendarFragment: message.calendarFragment,
     calendarTaskIcs: message.calendarTaskIcs,
-    calendarTaskIcsReadOnly: message.calendarTaskIcsReadOnly,
     availabilityMessage: validatedAvailabilityMessage,
     quotedMessage: quotedMessage,
     reactions: reactionPreviewsForMessage(message),
@@ -1249,7 +1240,6 @@ ChatTimelineMessageItem _copyChatTimelineMessageItem(
     retracted: item.retracted,
     calendarFragment: item.calendarFragment,
     calendarTaskIcs: item.calendarTaskIcs,
-    calendarTaskIcsReadOnly: item.calendarTaskIcsReadOnly,
     availabilityMessage: item.availabilityMessage,
     quotedMessage: item.quotedMessage,
     reactions: item.reactions,
