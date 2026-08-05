@@ -251,12 +251,14 @@ List<ServiceAdvisory>? parseServiceAdvisories(
       targetResourceIds,
     );
     if (targetResources == null || targetResources.isEmpty) continue;
+    final targetStatuses = targetResources.values
+        .whereType<_ServiceAdvisoryStatus>()
+        .toList(growable: false);
     final severity = kind == ServiceAdvisoryKind.maintenance
         ? ServiceAdvisorySeverity.warning
-        : _severityForReport(
-            kind,
-            targetResources.values.whereType<_ServiceAdvisoryStatus>(),
-          );
+        : targetStatuses.isEmpty
+        ? reportStatus?.severityFor(kind)
+        : _severityForReport(kind, targetStatuses);
     if (severity == null) continue;
 
     final reportRelationships = _stringMap(report?['relationships']);

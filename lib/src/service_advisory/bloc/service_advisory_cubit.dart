@@ -60,9 +60,7 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
     emit(
       state.copyWith(
         placement: placement,
-        confirmedAdvisories: placement == ServiceAdvisoryPlacement.hidden
-            ? const <ServiceAdvisory>[]
-            : null,
+        clearConfirmedAdvisory: placement == ServiceAdvisoryPlacement.hidden,
         latestFetchSucceeded: placement == ServiceAdvisoryPlacement.hidden
             ? false
             : null,
@@ -123,13 +121,15 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
         );
         return;
       }
+      final confirmedAdvisory = _selectAdvisory(advisories, evaluatedAt);
       final nextState = state.copyWith(
-        confirmedAdvisories: advisories,
+        confirmedAdvisory: confirmedAdvisory,
+        clearConfirmedAdvisory: confirmedAdvisory == null,
         latestFetchSucceeded: true,
         evaluatedAt: evaluatedAt,
       );
       emit(
-        nextState.visibleAdvisories.isEmpty
+        nextState.visibleAdvisory == null
             ? nextState.copyWith(clearDismissedFingerprint: true)
             : nextState,
       );
@@ -137,6 +137,40 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
       _refreshInFlight = null;
       _scheduleNextRefresh();
     }
+  }
+
+  ServiceAdvisory? _selectAdvisory(
+    List<ServiceAdvisory> advisories,
+    DateTime evaluatedAt,
+  ) {
+    ServiceAdvisory? active;
+    ServiceAdvisory? scheduled;
+    for (final advisory in advisories) {
+      switch (advisory.phaseAt(evaluatedAt)) {
+        case ServiceAdvisoryPhase.active:
+          if (active == null || _compareAdvisories(advisory, active) < 0) {
+            active = advisory;
+          }
+        case ServiceAdvisoryPhase.scheduled
+            when advisory.kind == ServiceAdvisoryKind.maintenance:
+          if (scheduled == null ||
+              _compareAdvisories(advisory, scheduled) < 0) {
+            scheduled = advisory;
+          }
+        case ServiceAdvisoryPhase.scheduled || null:
+          break;
+      }
+    }
+    return active ?? scheduled;
+  }
+
+  int _compareAdvisories(ServiceAdvisory left, ServiceAdvisory right) {
+    final severityComparison = right.severity.index.compareTo(
+      left.severity.index,
+    );
+    if (severityComparison != 0) return severityComparison;
+    final startComparison = left.startsAt.compareTo(right.startsAt);
+    return startComparison != 0 ? startComparison : left.id.compareTo(right.id);
   }
 
   void _scheduleNextRefresh() {
@@ -147,28 +181,18 @@ class ServiceAdvisoryCubit extends Cubit<ServiceAdvisoryState> {
         ? _loginPollInterval
         : _quietPollInterval;
     DateTime? boundary;
-    var hasScheduled = false;
-    var hasActive = false;
-    for (final advisory in state.confirmedAdvisories) {
-      final phase = advisory.phaseAt(now);
-      if (phase == ServiceAdvisoryPhase.active) {
-        hasActive = true;
-        final end = advisory.endsAt;
-        if (end != null && (boundary == null || end.isBefore(boundary))) {
-          boundary = end;
+    final advisory = state.confirmedAdvisory;
+    switch (advisory?.phaseAt(now)) {
+      case ServiceAdvisoryPhase.active:
+        delay = _activePollInterval;
+        boundary = advisory?.endsAt;
+      case ServiceAdvisoryPhase.scheduled:
+        if (state.placement == ServiceAdvisoryPlacement.app) {
+          delay = _scheduledPollInterval;
         }
-      } else if (phase == ServiceAdvisoryPhase.scheduled) {
-        hasScheduled = true;
-        if (boundary == null || advisory.startsAt.isBefore(boundary)) {
-          boundary = advisory.startsAt;
-        }
-      }
-    }
-    if (hasActive) {
-      delay = _activePollInterval;
-    } else if (hasScheduled &&
-        state.placement == ServiceAdvisoryPlacement.app) {
-      delay = _scheduledPollInterval;
+        boundary = advisory?.startsAt;
+      case null:
+        break;
     }
     final boundaryDelay = boundary?.difference(now);
     if (boundaryDelay != null &&

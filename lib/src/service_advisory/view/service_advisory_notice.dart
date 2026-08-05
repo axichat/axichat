@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:math' as math;
-
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -27,61 +25,16 @@ class ServiceAdvisoryNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<ServiceAdvisoryCubit, ServiceAdvisoryState>(
       builder: (context, state) {
-        if (state.placement != _placement ||
-            state.presentedAdvisories.isEmpty) {
+        final presentation = state.presentedAdvisory;
+        if (state.placement != _placement || presentation == null) {
           return const SizedBox.shrink();
         }
-        return _ServiceAdvisorySurface(
-          advisories: state.presentedAdvisories,
-          placement: _placement,
-        );
-      },
-    );
-  }
-}
-
-class ServiceAdvisoryAppFrame extends StatelessWidget {
-  const ServiceAdvisoryAppFrame({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<ServiceAdvisoryCubit, ServiceAdvisoryState>(
-      builder: (context, state) {
-        final hasAdvisory =
-            state.placement == ServiceAdvisoryPlacement.app &&
-            state.presentedAdvisories.isNotEmpty;
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final sizing = context.sizing;
-            final maxAdvisoryHeight = constraints.hasBoundedHeight
-                ? math.min(sizing.menuMaxHeight, constraints.maxHeight)
-                : sizing.menuMaxHeight;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                hasAdvisory
-                    ? ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: maxAdvisoryHeight,
-                        ),
-                        child: const SafeArea(
-                          bottom: false,
-                          child: ServiceAdvisoryNotice.app(),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-                Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: hasAdvisory,
-                    child: child,
-                  ),
-                ),
-              ],
-            );
-          },
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: context.sizing.menuMaxHeight),
+          child: _ServiceAdvisorySurface(
+            presentation: presentation,
+            placement: _placement,
+          ),
         );
       },
     );
@@ -90,25 +43,24 @@ class ServiceAdvisoryAppFrame extends StatelessWidget {
 
 class _ServiceAdvisorySurface extends StatelessWidget {
   const _ServiceAdvisorySurface({
-    required this.advisories,
+    required this.presentation,
     required this.placement,
   });
 
-  final List<ServiceAdvisoryPresentation> advisories;
+  final ServiceAdvisoryPresentation presentation;
   final ServiceAdvisoryPlacement placement;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final hasDowntime = advisories.any(
-      (presentation) =>
-          presentation.advisory.severity == ServiceAdvisorySeverity.downtime,
-    );
     final backgroundColor = placement == ServiceAdvisoryPlacement.app
         ? colors.muted
         : colors.card;
-    final accentColor = hasDowntime ? colors.destructive : colors.warning;
+    final accentColor =
+        presentation.advisory.severity == ServiceAdvisorySeverity.downtime
+        ? colors.destructive
+        : colors.warning;
     final content = Semantics(
       container: true,
       liveRegion: true,
@@ -123,14 +75,14 @@ class _ServiceAdvisorySurface extends StatelessWidget {
               color: accentColor,
             ),
             SizedBox(width: spacing.s),
-            Expanded(child: _ServiceAdvisoryBody(advisories: advisories)),
+            Expanded(child: _ServiceAdvisoryBody(presentation: presentation)),
             SizedBox(width: spacing.xs),
             AxiIconButton.ghost(
               key: const ValueKey<String>('service-advisory-dismiss'),
               iconData: LucideIcons.x,
               tooltip: context.l10n.serviceAdvisoryDismiss,
               semanticLabel: context.l10n.serviceAdvisoryDismiss,
-              onPressed: context.read<ServiceAdvisoryCubit>().dismiss,
+              onPressed: () => context.read<ServiceAdvisoryCubit>().dismiss(),
             ),
           ],
         ),
@@ -154,19 +106,16 @@ class _ServiceAdvisorySurface extends StatelessWidget {
 }
 
 class _ServiceAdvisoryBody extends StatelessWidget {
-  const _ServiceAdvisoryBody({required this.advisories});
+  const _ServiceAdvisoryBody({required this.presentation});
 
-  final List<ServiceAdvisoryPresentation> advisories;
+  final ServiceAdvisoryPresentation presentation;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var index = 0; index < advisories.length; index++) ...[
-          if (index > 0) SizedBox(height: context.spacing.s),
-          _ServiceAdvisoryDetails(presentation: advisories[index]),
-        ],
+        _ServiceAdvisoryDetails(presentation: presentation),
         SizedBox(height: context.spacing.xs),
         const _ServiceStatusButton(),
       ],
@@ -197,20 +146,34 @@ class _ServiceAdvisoryDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(advisory.title ?? fallbackTitle, style: context.textTheme.small),
+        Text(
+          advisory.title ?? fallbackTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.small,
+        ),
         Text(
           context.l10n.serviceAdvisoryKindTiming(kindLabel, timing),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: context.textTheme.small,
         ),
         if (update?.message case final String message) ...[
           SizedBox(height: context.spacing.xs),
-          Text(message, style: context.textTheme.small),
+          Text(
+            message,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.small,
+          ),
         ],
         if (update != null)
           Text(
             context.l10n.serviceAdvisoryUpdated(
               _formatServiceAdvisoryTime(context, update.publishedAt),
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: context.textTheme.small,
           ),
       ],

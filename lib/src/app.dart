@@ -970,11 +970,14 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                           current is ConnectivityError),
                   listener: (context, state) {
                     final xmppService = context.read<XmppService>();
+                    final authenticationState = context
+                        .read<AuthenticationCubit>()
+                        .state;
                     if (state.demoOffline ||
                         state.networkAvailability.isUnavailable ||
                         !isAxiJid(xmppService.myJid) ||
-                        context.read<AuthenticationCubit>().state
-                            is! AuthenticationComplete) {
+                        authenticationState is! AuthenticationComplete ||
+                        !authenticationState.config.isAxiImDomain) {
                       return;
                     }
                     context.read<ServiceAdvisoryCubit>().connectionFailed();
@@ -1027,6 +1030,7 @@ class _MaterialAxichatState extends State<MaterialAxichat>
                     if (state is AuthenticationComplete) {
                       locate<ServiceAdvisoryCubit>().setPlacement(
                         !xmppService.demoOfflineMode &&
+                                state.config.isAxiImDomain &&
                                 isAxiJid(xmppService.myJid)
                             ? ServiceAdvisoryPlacement.app
                             : ServiceAdvisoryPlacement.hidden,

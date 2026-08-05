@@ -34,94 +34,52 @@ final class ServiceAdvisoryState extends Equatable {
     required this.evaluatedAt,
     this.placement = ServiceAdvisoryPlacement.hidden,
     this.activity = ServiceAdvisoryActivity.foreground,
-    this.confirmedAdvisories = const <ServiceAdvisory>[],
+    this.confirmedAdvisory,
     this.latestFetchSucceeded = false,
     this.dismissedFingerprint,
   });
 
   final ServiceAdvisoryPlacement placement;
   final ServiceAdvisoryActivity activity;
-  final List<ServiceAdvisory> confirmedAdvisories;
+  final ServiceAdvisory? confirmedAdvisory;
   final bool latestFetchSucceeded;
   final DateTime evaluatedAt;
   final String? dismissedFingerprint;
 
-  List<ServiceAdvisoryPresentation> get visibleAdvisories {
+  ServiceAdvisoryPresentation? get visibleAdvisory {
     if (placement == ServiceAdvisoryPlacement.hidden || !latestFetchSucceeded) {
-      return const <ServiceAdvisoryPresentation>[];
+      return null;
     }
-    final active = <ServiceAdvisoryPresentation>[];
-    final scheduled = <ServiceAdvisoryPresentation>[];
-    for (final advisory in confirmedAdvisories) {
-      final phase = advisory.phaseAt(evaluatedAt);
-      if (phase == ServiceAdvisoryPhase.active) {
-        active.add(
-          ServiceAdvisoryPresentation(advisory: advisory, phase: phase!),
-        );
-      } else if (phase == ServiceAdvisoryPhase.scheduled &&
-          advisory.kind == ServiceAdvisoryKind.maintenance) {
-        scheduled.add(
-          ServiceAdvisoryPresentation(advisory: advisory, phase: phase!),
-        );
-      }
+    final advisory = confirmedAdvisory;
+    final phase = advisory?.phaseAt(evaluatedAt);
+    if (advisory == null ||
+        phase == null ||
+        (phase == ServiceAdvisoryPhase.scheduled &&
+            !placement.showsScheduledMaintenance)) {
+      return null;
     }
-    active.sort(_comparePresentations);
-    scheduled.sort((left, right) {
-      final startComparison = left.advisory.startsAt.compareTo(
-        right.advisory.startsAt,
-      );
-      return startComparison != 0
-          ? startComparison
-          : left.advisory.id.compareTo(right.advisory.id);
-    });
-    final visible = <ServiceAdvisoryPresentation>[...active];
-    if (placement.showsScheduledMaintenance && scheduled.isNotEmpty) {
-      visible.add(scheduled.first);
-    }
-    return List<ServiceAdvisoryPresentation>.unmodifiable(visible);
+    return ServiceAdvisoryPresentation(advisory: advisory, phase: phase);
   }
 
-  String? get visibleFingerprint => _fingerprint(visibleAdvisories);
-
-  List<ServiceAdvisoryPresentation> get presentedAdvisories {
-    final visible = visibleAdvisories;
-    final fingerprint = _fingerprint(visible);
-    return fingerprint != null && fingerprint == dismissedFingerprint
-        ? const <ServiceAdvisoryPresentation>[]
-        : visible;
+  String? get visibleFingerprint {
+    final visible = visibleAdvisory;
+    return visible == null ? null : jsonEncode(visible.fingerprintData);
   }
 
-  String? _fingerprint(List<ServiceAdvisoryPresentation> visible) {
-    if (visible.isEmpty) return null;
-    final fingerprintItems =
-        visible.map((presentation) => presentation.fingerprintData).toList()
-          ..sort(
-            (left, right) =>
-                (left['id']! as String).compareTo(right['id']! as String),
-          );
-    return jsonEncode(fingerprintItems);
-  }
-
-  int _comparePresentations(
-    ServiceAdvisoryPresentation left,
-    ServiceAdvisoryPresentation right,
-  ) {
-    final severityComparison = right.advisory.severity.index.compareTo(
-      left.advisory.severity.index,
-    );
-    if (severityComparison != 0) return severityComparison;
-    final startComparison = left.advisory.startsAt.compareTo(
-      right.advisory.startsAt,
-    );
-    return startComparison != 0
-        ? startComparison
-        : left.advisory.id.compareTo(right.advisory.id);
+  ServiceAdvisoryPresentation? get presentedAdvisory {
+    final visible = visibleAdvisory;
+    if (visible == null ||
+        jsonEncode(visible.fingerprintData) == dismissedFingerprint) {
+      return null;
+    }
+    return visible;
   }
 
   ServiceAdvisoryState copyWith({
     ServiceAdvisoryPlacement? placement,
     ServiceAdvisoryActivity? activity,
-    List<ServiceAdvisory>? confirmedAdvisories,
+    ServiceAdvisory? confirmedAdvisory,
+    bool clearConfirmedAdvisory = false,
     bool? latestFetchSucceeded,
     DateTime? evaluatedAt,
     String? dismissedFingerprint,
@@ -129,7 +87,9 @@ final class ServiceAdvisoryState extends Equatable {
   }) => ServiceAdvisoryState(
     placement: placement ?? this.placement,
     activity: activity ?? this.activity,
-    confirmedAdvisories: confirmedAdvisories ?? this.confirmedAdvisories,
+    confirmedAdvisory: clearConfirmedAdvisory
+        ? null
+        : confirmedAdvisory ?? this.confirmedAdvisory,
     latestFetchSucceeded: latestFetchSucceeded ?? this.latestFetchSucceeded,
     evaluatedAt: evaluatedAt ?? this.evaluatedAt,
     dismissedFingerprint: clearDismissedFingerprint
@@ -141,7 +101,7 @@ final class ServiceAdvisoryState extends Equatable {
   List<Object?> get props => <Object?>[
     placement,
     activity,
-    confirmedAdvisories,
+    confirmedAdvisory,
     latestFetchSucceeded,
     evaluatedAt,
     dismissedFingerprint,
