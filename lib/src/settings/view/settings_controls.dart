@@ -129,6 +129,7 @@ class SettingsControls extends StatelessWidget {
     this.anchors,
     required this.locate,
     required this.onAccountRecovery,
+    required this.onAttachments,
     required this.onChangePassword,
     required this.onDeleteAccount,
     required this.applicationVersion,
@@ -140,6 +141,7 @@ class SettingsControls extends StatelessWidget {
   final SettingsSectionAnchors? anchors;
   final T Function<T>() locate;
   final VoidCallback onAccountRecovery;
+  final VoidCallback onAttachments;
   final VoidCallback onChangePassword;
   final VoidCallback onDeleteAccount;
   final String? applicationVersion;
@@ -280,10 +282,7 @@ class SettingsControls extends StatelessWidget {
             _SettingsActionButton(
               iconData: LucideIcons.image,
               label: context.l10n.draftAttachmentsLabel,
-              onPressed: () => context.push(
-                const AttachmentGalleryRoute().location,
-                extra: locate,
-              ),
+              onPressed: onAttachments,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userX,
@@ -318,8 +317,7 @@ class SettingsControls extends StatelessWidget {
             _SettingsActionButton(
               iconData: LucideIcons.archive,
               label: context.l10n.profileArchives,
-              onPressed: () =>
-                  context.push(const ArchivesRoute().location, extra: locate),
+              onPressed: () => const ArchivesRoute().push(context),
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userRoundPlus,
@@ -896,6 +894,9 @@ class SettingsControls extends StatelessWidget {
     final String licensesLabel = MaterialLocalizations.of(
       context,
     ).viewLicensesButtonLabel;
+    final String closeLabel = MaterialLocalizations.of(
+      context,
+    ).closeButtonLabel;
     final String? version = applicationVersion?.trim();
     return showFadeScaleDialog<void>(
       context: context,
@@ -910,6 +911,10 @@ class SettingsControls extends StatelessWidget {
               applicationLegalese: legalese,
             ),
             child: Text(licensesLabel),
+          ),
+          AxiButton.ghost(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(closeLabel),
           ),
         ],
         child: Column(

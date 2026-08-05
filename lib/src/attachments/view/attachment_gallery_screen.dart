@@ -15,10 +15,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AttachmentGalleryScreen extends StatelessWidget {
-  const AttachmentGalleryScreen({super.key, required this.locate, this.chat});
+  const AttachmentGalleryScreen({
+    super.key,
+    required this.locate,
+    this.chat,
+    this.onBack,
+  });
 
   final T Function<T>() locate;
   final Chat? chat;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +63,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.arrowLeft,
                 tooltip: context.l10n.commonBack,
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               ),
             ),
           ),

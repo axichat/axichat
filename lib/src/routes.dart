@@ -3,14 +3,11 @@
 
 import 'dart:collection';
 
-import 'package:axichat/src/attachments/view/attachment_gallery_screen.dart';
 import 'package:axichat/src/blocklist/view/blocklist_screen.dart';
 import 'package:axichat/src/calendar/view/shell/guest_calendar_widget.dart';
 import 'package:axichat/src/chats/view/archived_chat_screen.dart';
 import 'package:axichat/src/chats/view/archives_screen.dart';
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/email/demo/email_demo_screen.dart';
 import 'package:axichat/src/authentication/view/login_screen.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
@@ -46,7 +43,6 @@ final routeLocations = UnmodifiableMapView(<String, AuthenticationRouteData>{
   const ProfileRoute().location: const ProfileRoute(),
   const AvatarEditorRoute().location: const AvatarEditorRoute(),
   const ArchivesRoute().location: const ArchivesRoute(),
-  const AttachmentGalleryRoute().location: const AttachmentGalleryRoute(),
   const BlocklistRoute().location: const BlocklistRoute(),
   const GuestCalendarRoute().location: const GuestCalendarRoute(),
   const LoginRoute().location: const LoginRoute(),
@@ -336,80 +332,6 @@ class ArchivesRoute extends TransitionGoRouteData
   @override
   Widget build(BuildContext context, GoRouterState state) =>
       ArchivesScreen(locate: _resolveLocate(context, state));
-}
-
-@TypedGoRoute<AttachmentGalleryRoute>(path: AttachmentGalleryRoute.path)
-class AttachmentGalleryRoute extends TransitionGoRouteData
-    with $AttachmentGalleryRoute, AuthenticationRouteData {
-  const AttachmentGalleryRoute();
-
-  static const path = '/profile/attachments';
-
-  @override
-  AxiRouteMotion get routeMotion => AxiRouteMotion.hierarchical;
-
-  @override
-  bool get authenticationRequired => true;
-
-  @override
-  String get location => GoRouteData.$location(path);
-
-  @override
-  void go(BuildContext context) =>
-      context.go(location, extra: _AttachmentGalleryRouteDependencies(context));
-
-  @override
-  Future<T?> push<T>(BuildContext context) => context.push<T>(
-    location,
-    extra: _AttachmentGalleryRouteDependencies(context),
-  );
-
-  @override
-  void pushReplacement(BuildContext context) => context.pushReplacement(
-    location,
-    extra: _AttachmentGalleryRouteDependencies(context),
-  );
-
-  @override
-  void replace(BuildContext context) => context.replace(
-    location,
-    extra: _AttachmentGalleryRouteDependencies(context),
-  );
-
-  @override
-  Widget build(BuildContext context, GoRouterState state) {
-    final dependencies = state.extra;
-    final screen = AttachmentGalleryScreen(
-      locate: dependencies is _AttachmentGalleryRouteDependencies
-          ? dependencies.locate
-          : _resolveLocate(context, state),
-    );
-    if (dependencies is! _AttachmentGalleryRouteDependencies ||
-        dependencies.onDraftOpened == null ||
-        dependencies.onDraftMinimized == null) {
-      return screen;
-    }
-    return MobileComposeDraftHostScope(
-      onDraftOpened: dependencies.onDraftOpened!,
-      onDraftMinimized: dependencies.onDraftMinimized!,
-      child: screen,
-    );
-  }
-}
-
-final class _AttachmentGalleryRouteDependencies {
-  _AttachmentGalleryRouteDependencies(BuildContext context)
-    : locate = context.read,
-      onDraftOpened = resolveCommandSurface(context) == CommandSurface.sheet
-          ? MobileComposeDraftHostScope.of(context).onDraftOpened
-          : null,
-      onDraftMinimized = resolveCommandSurface(context) == CommandSurface.sheet
-          ? MobileComposeDraftHostScope.of(context).onDraftMinimized
-          : null;
-
-  final ServiceLocator locate;
-  final ValueChanged<int>? onDraftOpened;
-  final ValueChanged<int>? onDraftMinimized;
 }
 
 class BlocklistRoute extends TransitionGoRouteData

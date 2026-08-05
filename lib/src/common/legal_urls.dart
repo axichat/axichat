@@ -15,7 +15,6 @@ const String websiteUrl = websiteBackendBaseUrl;
 const String donateUrl = 'https://axi.chat/donate';
 const String mastodonUrl = 'https://mastodon.social/@axichat';
 const String githubUrl = 'https://github.com/axichat/axichat';
-const String gitlabUrl = 'https://gitlab.com/axichat/axichat';
 
 bool isFeedbackEmailAddress(String? address) {
   return sameBareAddress(address, feedbackEmail);

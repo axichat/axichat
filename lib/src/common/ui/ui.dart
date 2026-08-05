@@ -125,31 +125,18 @@ const interFontFamily = 'Inter';
 const interFontFallback = <String>[dmSansFontFamily, emojiFontFamily];
 
 extension ModalTypography on BuildContext {
-  TextStyle get modalHeaderTextStyle {
-    final ShadTextTheme theme = ShadTheme.of(this).textTheme;
-    final ShadColorScheme colors = ShadTheme.of(this).colorScheme;
-    if (defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS) {
-      return theme.large.copyWith(color: colors.foreground);
-    }
-    return theme.large.copyWith(
-      fontFamily: interFontFamily,
-      fontFamilyFallback: interFontFallback,
-      color: colors.foreground,
-    );
-  }
+  TextStyle get modalHeaderTextStyle => ShadTheme.of(this).textTheme.large;
 
   TextStyle get pageTitleTextStyle {
-    final ShadTextTheme theme = ShadTheme.of(this).textTheme;
-    final ShadColorScheme colors = ShadTheme.of(this).colorScheme;
+    final theme = ShadTheme.of(this);
     if (defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS) {
-      return theme.h4.copyWith(color: colors.foreground);
+      return theme.textTheme.h4.copyWith(color: theme.colorScheme.foreground);
     }
-    return theme.h4.copyWith(
+    return theme.textTheme.h4.copyWith(
       fontFamily: interFontFamily,
       fontFamilyFallback: interFontFallback,
-      color: colors.foreground,
+      color: theme.colorScheme.foreground,
     );
   }
 }

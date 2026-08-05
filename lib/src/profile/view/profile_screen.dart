@@ -8,6 +8,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/view/change_password_form.dart';
 import 'package:axichat/src/authentication/view/unregister_form.dart';
+import 'package:axichat/src/attachments/view/attachment_gallery_screen.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -27,6 +28,7 @@ import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:animations/animations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
@@ -38,7 +40,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/authentication/view/logout_button.dart';
 
-enum _ProfileRoute { main, accountRecovery, changePassword, delete }
+enum _ProfileRoute {
+  main,
+  accountRecovery,
+  attachments,
+  changePassword,
+  delete,
+}
 
 ConnectionState _xmppStateFor(
   ConnectivityState state, {
@@ -267,13 +275,62 @@ class _ProfileBodyState extends State<_ProfileBody> {
       builder: (context, githubStarsSnapshot) {
         return BlocBuilder<ConnectivityCubit, ConnectivityState>(
           builder: (context, connectivityState) {
-            final l10n = context.l10n;
             final colors = context.colorScheme;
             final spacing = context.spacing;
             final sizing = context.sizing;
             final demoOffline = connectivityState.demoOffline;
             final profileSidebarColor = colors.background;
             final showingProfileSubpage = _profileRoute != _ProfileRoute.main;
+            final platform = defaultTargetPlatform;
+            final subpage = switch (_profileRoute) {
+              _ProfileRoute.main => null,
+              _ProfileRoute.accountRecovery => const _ProfileFormPage(
+                child: AccountRecoverySettingsPage(active: true),
+              ),
+              _ProfileRoute.attachments => AttachmentGalleryScreen(
+                locate: widget.locate,
+                onBack: () => _setRoute(_ProfileRoute.main),
+              ),
+              _ProfileRoute.changePassword => const _ProfileFormPage(
+                child: ChangePasswordForm(),
+              ),
+              _ProfileRoute.delete => const _ProfileFormPage(
+                child: UnregisterForm(),
+              ),
+            };
+            final mainPage = _ProfilePageScaffold(
+              demoOffline: demoOffline,
+              backgroundColor: profileSidebarColor,
+              body: SafeArea(
+                top: false,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final profileWideLayoutMinWidth =
+                        sizing.profileWideSidebarMaxWidth +
+                        sizing.profileWideSettingsMinWidth +
+                        spacing.m +
+                        (spacing.l * 2);
+                    return _ProfileMainView(
+                      isWideLayout:
+                          constraints.maxWidth >= profileWideLayoutMinWidth,
+                      connectivityState: connectivityState,
+                      demoOffline: demoOffline,
+                      applicationVersion: _applicationVersion,
+                      githubStarCount: _githubStarsEligible
+                          ? githubStarsSnapshot.data ?? _githubStarCount
+                          : null,
+                      sidebarColor: profileSidebarColor,
+                      settingsAnchors: _settingsAnchors,
+                      settingsScrollController: _settingsScrollController,
+                      profileScrollController: _profileScrollController,
+                      settingsScrollOffset: _settingsScrollOffset,
+                      locate: widget.locate,
+                      onNavigate: _setRoute,
+                    );
+                  },
+                ),
+              ),
+            );
             return PopScope(
               canPop: !showingProfileSubpage,
               onPopInvokedWithResult: (didPop, _) {
@@ -282,107 +339,131 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 }
                 _setRoute(_ProfileRoute.main);
               },
-              child: Scaffold(
-                appBar: AppBar(
-                  automaticallyImplyLeading: false,
-                  leadingWidth: showingProfileSubpage
-                      ? sizing.iconButtonTapTarget + spacing.m
-                      : null,
-                  leading: showingProfileSubpage
-                      ? Padding(
-                          padding: EdgeInsets.only(left: spacing.m),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: SizedBox(
-                              width: sizing.iconButtonSize,
-                              height: sizing.iconButtonSize,
-                              child: AxiIconButton.ghost(
-                                iconData: LucideIcons.arrowLeft,
-                                tooltip: l10n.commonBack,
-                                onPressed: () => _setRoute(_ProfileRoute.main),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    ignoring: showingProfileSubpage,
+                    child: ExcludeSemantics(
+                      excluding: showingProfileSubpage,
+                      child: mainPage,
+                    ),
+                  ),
+                  PageTransitionSwitcher(
+                    reverse: !showingProfileSubpage,
+                    duration: axiMobilePageMotionEnabled(platform: platform)
+                        ? baseAnimationDuration
+                        : Duration.zero,
+                    layoutBuilder: (entries) =>
+                        Stack(fit: StackFit.expand, children: entries),
+                    transitionBuilder:
+                        (child, primaryAnimation, secondaryAnimation) {
+                          final isExiting =
+                              subpage == null ||
+                              child.key !=
+                                  ValueKey<_ProfileRoute>(_profileRoute);
+                          return IgnorePointer(
+                            ignoring: isExiting,
+                            child: ExcludeSemantics(
+                              excluding: isExiting,
+                              child: AxiPageTransition.horizontal(
+                                platform: platform,
+                                animation: primaryAnimation,
+                                secondaryAnimation: secondaryAnimation,
+                                child: child,
                               ),
                             ),
+                          );
+                        },
+                    child: subpage == null
+                        ? null
+                        : KeyedSubtree(
+                            key: ValueKey<_ProfileRoute>(_profileRoute),
+                            child: _profileRoute == _ProfileRoute.attachments
+                                ? subpage
+                                : _ProfilePageScaffold(
+                                    onBack: () => _setRoute(_ProfileRoute.main),
+                                    demoOffline: demoOffline,
+                                    backgroundColor: profileSidebarColor,
+                                    body: SafeArea(top: false, child: subpage),
+                                  ),
                           ),
-                        )
-                      : null,
-                  title: Text(
-                    l10n.profileTitle,
-                    style: context.pageTitleTextStyle,
                   ),
-                  centerTitle: false,
-                  backgroundColor: profileSidebarColor,
-                  surfaceTintColor: Colors.transparent,
-                  elevation: 0,
-                  scrolledUnderElevation: 0,
-                  shape: Border(bottom: context.borderSide),
-                  actions: [
-                    if (kEnableDemoChats && demoOffline)
-                      Padding(
-                        padding: EdgeInsets.only(right: spacing.m),
-                        child: AxiIconButton.ghost(
-                          iconData: LucideIcons.refreshCcw,
-                          tooltip: l10n.commonRetry,
-                          onPressed: () async => await context
-                              .read<ConnectivityCubit>()
-                              .resetDemoInteractivePhase(),
-                        ),
-                      ),
-                  ],
-                ),
-                body: SafeArea(
-                  top: false,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final profileWideLayoutMinWidth =
-                          sizing.profileWideSidebarMaxWidth +
-                          sizing.profileWideSettingsMinWidth +
-                          spacing.m +
-                          (spacing.l * 2);
-                      final isWideLayout =
-                          constraints.maxWidth >= profileWideLayoutMinWidth;
-                      final Duration animationDuration = context
-                          .watch<SettingsCubit>()
-                          .animationDuration;
-                      return AxiFadeIndexedStack(
-                        index: _profileRoute.index,
-                        duration: animationDuration,
-                        curve: _profileFadeCurve,
-                        children: [
-                          _ProfileMainView(
-                            isWideLayout: isWideLayout,
-                            connectivityState: connectivityState,
-                            demoOffline: demoOffline,
-                            applicationVersion: _applicationVersion,
-                            githubStarCount: _githubStarsEligible
-                                ? githubStarsSnapshot.data ?? _githubStarCount
-                                : null,
-                            sidebarColor: profileSidebarColor,
-                            settingsAnchors: _settingsAnchors,
-                            settingsScrollController: _settingsScrollController,
-                            profileScrollController: _profileScrollController,
-                            settingsScrollOffset: _settingsScrollOffset,
-                            locate: widget.locate,
-                            onNavigate: _setRoute,
-                          ),
-                          _ProfileFormPage(
-                            child: AccountRecoverySettingsPage(
-                              active:
-                                  _profileRoute ==
-                                  _ProfileRoute.accountRecovery,
-                            ),
-                          ),
-                          const _ProfileFormPage(child: ChangePasswordForm()),
-                          const _ProfileFormPage(child: UnregisterForm()),
-                        ],
-                      );
-                    },
-                  ),
-                ),
+                ],
               ),
             );
           },
         );
       },
+    );
+  }
+}
+
+class _ProfilePageScaffold extends StatelessWidget {
+  const _ProfilePageScaffold({
+    required this.demoOffline,
+    required this.backgroundColor,
+    required this.body,
+    this.onBack,
+  });
+
+  final bool demoOffline;
+  final Color backgroundColor;
+  final Widget body;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: onBack == null
+            ? null
+            : sizing.iconButtonTapTarget + spacing.m,
+        leading: onBack == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(left: spacing.m),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: sizing.iconButtonSize,
+                    height: sizing.iconButtonSize,
+                    child: AxiIconButton.ghost(
+                      iconData: LucideIcons.arrowLeft,
+                      tooltip: context.l10n.commonBack,
+                      onPressed: onBack,
+                    ),
+                  ),
+                ),
+              ),
+        title: Text(
+          context.l10n.profileTitle,
+          style: context.pageTitleTextStyle,
+        ),
+        centerTitle: false,
+        backgroundColor: backgroundColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        shape: Border(bottom: context.borderSide),
+        actions: [
+          if (kEnableDemoChats && demoOffline)
+            Padding(
+              padding: EdgeInsets.only(right: spacing.m),
+              child: AxiIconButton.ghost(
+                iconData: LucideIcons.refreshCcw,
+                tooltip: context.l10n.commonRetry,
+                onPressed: () async => await context
+                    .read<ConnectivityCubit>()
+                    .resetDemoInteractivePhase(),
+              ),
+            ),
+        ],
+      ),
+      body: body,
     );
   }
 }
@@ -859,6 +940,7 @@ class _SettingsPanel extends StatelessWidget {
           anchors: anchors,
           locate: locate,
           onAccountRecovery: () => onNavigate(_ProfileRoute.accountRecovery),
+          onAttachments: () => onNavigate(_ProfileRoute.attachments),
           onChangePassword: () => onNavigate(_ProfileRoute.changePassword),
           onDeleteAccount: () => onNavigate(_ProfileRoute.delete),
           applicationVersion: applicationVersion,

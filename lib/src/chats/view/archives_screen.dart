@@ -13,7 +13,6 @@ import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ArchivesScreen extends StatelessWidget {
@@ -105,10 +104,8 @@ class _ArchivesView extends StatelessWidget {
                               chatsState.openJid == archivedItems[index].jid,
                           selfIdentity: selfIdentity,
                           archivedContext: true,
-                          onArchivedTap: (chat) => GoRouter.of(context).push(
-                            ArchivedChatRoute(jid: chat.jid).location,
-                            extra: locate,
-                          ),
+                          onArchivedTap: (chat) =>
+                              ArchivedChatRoute(jid: chat.jid).push(context),
                         ),
                       ),
                     ),
