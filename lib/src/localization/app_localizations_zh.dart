@@ -7624,6 +7624,119 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serviceAdvisoryDismiss => '关闭状态通知';
+
+  @override
+  String get linkedXmppAccountsTitle => '已关联的 XMPP 帐户';
+
+  @override
+  String get linkedXmppAccountsDescription =>
+      '从其他 XMPP 帐户接收新的私聊消息和可用的私聊历史记录。群聊不会被导入。此新设备通常无法解密关联前已加密的消息。';
+
+  @override
+  String get linkedXmppAccountsReplyNotice => '回复始终从你的主帐户发送。关联帐户绝不会用于发送消息。';
+
+  @override
+  String get linkedXmppAccountsEmpty => '没有已关联的 XMPP 帐户。';
+
+  @override
+  String get linkedXmppAddAccount => '关联 XMPP 帐户';
+
+  @override
+  String get linkedXmppEditAccount => '关联帐户设置';
+
+  @override
+  String get linkedXmppAccountJidLabel => 'XMPP 地址';
+
+  @override
+  String get linkedXmppPasswordOptionalHint => '密码（留空以保留当前密码）';
+
+  @override
+  String get linkedXmppRememberPasswordLabel => '在此设备上记住该密码';
+
+  @override
+  String get linkedXmppRememberPasswordDescription =>
+      '如果关闭此选项，退出登录或重启 Axichat 后需要重新输入密码。';
+
+  @override
+  String get linkedXmppSessionOnlyPasswordDescription =>
+      '你的主帐户未被记住，因此该密码只会保留到你退出登录或重启 Axichat 为止。';
+
+  @override
+  String get linkedXmppCredentialStorageError =>
+      'Axichat 无法安全地访问、存储或移除已关联的 XMPP 密码。请先检查此设备的安全存储，然后再继续。';
+
+  @override
+  String get linkedXmppAdvancedOptions => '高级服务器选项';
+
+  @override
+  String get linkedXmppHostPlaceholder => 'XMPP 主机（可选）';
+
+  @override
+  String get linkedXmppEndpointSecurityLabel => '连接安全';
+
+  @override
+  String get linkedXmppStartTlsLabel => 'STARTTLS';
+
+  @override
+  String get linkedXmppDirectTlsLabel => '直接 TLS';
+
+  @override
+  String get linkedXmppDiscoveryDescription => '将服务器字段留空以使用帐户域的 DNS 设置。';
+
+  @override
+  String get linkedXmppEnableAccount => '启用帐户';
+
+  @override
+  String get linkedXmppDisableAccount => '停用帐户';
+
+  @override
+  String get linkedXmppStatusDisabled => '已停用';
+
+  @override
+  String get linkedXmppStatusPaused => '已在后台暂停';
+
+  @override
+  String get linkedXmppStatusNeedsPassword => '需要密码';
+
+  @override
+  String get linkedXmppStatusEncryptionUnavailable => '已连接；OMEMO 不可用';
+
+  @override
+  String get linkedXmppRemoveTitle => '移除关联帐户？';
+
+  @override
+  String linkedXmppRemoveMessage(String account) {
+    return 'Axichat 将停止连接 $account。已导入的消息会保留在历史记录中。';
+  }
+
+  @override
+  String get linkedXmppRemoveDeviceWarning =>
+      '该帐户已从 Axichat 中移除，但无法从外部服务器移除其 OMEMO 设备。如果再次关联此帐户，Axichat 将复用该设备，并在下次移除此帐户时再次尝试移除该设备。';
+
+  @override
+  String get linkedXmppPrincipalAccountError => '请关联一个不同于主 Axichat 帐户的帐户。';
+
+  @override
+  String get linkedXmppPortError => '请输入 1 至 65535 之间的端口。';
+
+  @override
+  String get linkedXmppServerFieldsError => '请同时输入 XMPP 主机和端口，或将两者都留空。';
+
+  @override
+  String get chatEncryptionTitle => '消息加密';
+
+  @override
+  String get chatEncryptionOmemoOption => 'OMEMO';
+
+  @override
+  String get chatEncryptionPlaintextOption => '明文';
+
+  @override
+  String get chatEncryptionDescription =>
+      'OMEMO 会加密消息正文和文件，但新设备可能无法解密较早的归档消息。服务器仍可看到回应、回执、回复引用和路由元数据。仅在客户端不支持旧版 OMEMO 时使用明文。';
+
+  @override
+  String get omemoFallbackBody => '我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -15247,4 +15360,117 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get serviceAdvisoryDismiss => '關閉狀態通知';
+
+  @override
+  String get linkedXmppAccountsTitle => '已連結的 XMPP 帳戶';
+
+  @override
+  String get linkedXmppAccountsDescription =>
+      '從其他 XMPP 帳戶接收新的私人聊天訊息和可用的私人聊天記錄。群組聊天不會被匯入。此新裝置通常無法解密連結前已加密的訊息。';
+
+  @override
+  String get linkedXmppAccountsReplyNotice => '回覆始終從你的主帳戶傳送。連結帳戶絕不會用於傳送訊息。';
+
+  @override
+  String get linkedXmppAccountsEmpty => '沒有已連結的 XMPP 帳戶。';
+
+  @override
+  String get linkedXmppAddAccount => '連結 XMPP 帳戶';
+
+  @override
+  String get linkedXmppEditAccount => '連結帳戶設定';
+
+  @override
+  String get linkedXmppAccountJidLabel => 'XMPP 地址';
+
+  @override
+  String get linkedXmppPasswordOptionalHint => '密碼（留空以保留現有密碼）';
+
+  @override
+  String get linkedXmppRememberPasswordLabel => '在此裝置上記住該密碼';
+
+  @override
+  String get linkedXmppRememberPasswordDescription =>
+      '如果關閉此選項，登出或重新啟動 Axichat 後需要再次輸入密碼。';
+
+  @override
+  String get linkedXmppSessionOnlyPasswordDescription =>
+      '你的主要帳戶未被記住，因此此密碼只會保留到你登出或重新啟動 Axichat 為止。';
+
+  @override
+  String get linkedXmppCredentialStorageError =>
+      'Axichat 無法安全地存取、儲存或移除已連結的 XMPP 密碼。請先檢查此裝置的安全儲存空間，然後再繼續。';
+
+  @override
+  String get linkedXmppAdvancedOptions => '進階伺服器選項';
+
+  @override
+  String get linkedXmppHostPlaceholder => 'XMPP 主機（選填）';
+
+  @override
+  String get linkedXmppEndpointSecurityLabel => '連線安全';
+
+  @override
+  String get linkedXmppStartTlsLabel => 'STARTTLS';
+
+  @override
+  String get linkedXmppDirectTlsLabel => '直接 TLS';
+
+  @override
+  String get linkedXmppDiscoveryDescription => '將伺服器欄位留空以使用帳戶網域的 DNS 設定。';
+
+  @override
+  String get linkedXmppEnableAccount => '啟用帳戶';
+
+  @override
+  String get linkedXmppDisableAccount => '停用帳戶';
+
+  @override
+  String get linkedXmppStatusDisabled => '已停用';
+
+  @override
+  String get linkedXmppStatusPaused => '已在背景暫停';
+
+  @override
+  String get linkedXmppStatusNeedsPassword => '需要密碼';
+
+  @override
+  String get linkedXmppStatusEncryptionUnavailable => '已連線；OMEMO 無法使用';
+
+  @override
+  String get linkedXmppRemoveTitle => '移除連結帳戶？';
+
+  @override
+  String linkedXmppRemoveMessage(String account) {
+    return 'Axichat 將停止連線到 $account。已匯入的訊息會保留在記錄中。';
+  }
+
+  @override
+  String get linkedXmppRemoveDeviceWarning =>
+      '此帳戶已從 Axichat 移除，但無法從外部伺服器移除其 OMEMO 裝置。如果再次連結此帳戶，Axichat 會重用該裝置，並在下次移除此帳戶時再次嘗試移除該裝置。';
+
+  @override
+  String get linkedXmppPrincipalAccountError => '請連結一個與主 Axichat 帳戶不同的帳戶。';
+
+  @override
+  String get linkedXmppPortError => '請輸入 1 至 65535 之間的連接埠。';
+
+  @override
+  String get linkedXmppServerFieldsError => '請同時輸入 XMPP 主機和連接埠，或將兩者都留空。';
+
+  @override
+  String get chatEncryptionTitle => '訊息加密';
+
+  @override
+  String get chatEncryptionOmemoOption => 'OMEMO';
+
+  @override
+  String get chatEncryptionPlaintextOption => '純文字';
+
+  @override
+  String get chatEncryptionDescription =>
+      'OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。伺服器仍可看見回應、回條、回覆參照和路由中繼資料。只有在客戶端不支援舊版 OMEMO 時才使用純文字。';
+
+  @override
+  String get omemoFallbackBody => '我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。';
 }

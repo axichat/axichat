@@ -25,6 +25,8 @@ final class OutboundXmlSanitizerManager extends mox.XmppManagerBase {
     mox.StanzaHandlerData state,
   ) async {
     state.stanza = _sanitizeStanzaForMoxWire(state.stanza);
+    state.extensions.get<LegacyOmemoTransmissionData>()?.transmittedStanza =
+        state.stanza;
     return state;
   }
 }

@@ -55,6 +55,7 @@ import 'package:axichat/src/update/bloc/update_cubit.dart';
 import 'package:axichat/src/update/update_service.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:flutter/foundation.dart';
@@ -185,6 +186,16 @@ class _AxichatState extends State<Axichat> {
             policy: context.read<Policy>(),
           ),
         ),
+        RepositoryProvider<LinkedXmppInboxService>(
+          create: (context) => LinkedXmppInboxService(
+            principalService: context.read<XmppService>(),
+            credentialStore: context.read<CredentialStore>(),
+            buildConnection: () => XmppConnection(),
+            buildInboundEncryptionManagers: context
+                .read<XmppService>()
+                .buildLegacyOmemoManagersForAccount,
+          ),
+        ),
         RepositoryProvider<http.Client>(
           create: (context) => http.Client(),
           dispose: (client) => client.close(),
@@ -278,6 +289,8 @@ class _AxichatState extends State<Axichat> {
                       create: (context) => AuthenticationCubit(
                         credentialStore: context.read<CredentialStore>(),
                         xmppService: context.read<XmppService>(),
+                        linkedXmppInboxService: context
+                            .read<LinkedXmppInboxService>(),
                         emailService: context.read<EmailService>(),
                         foregroundRuntimeController: context
                             .read<ForegroundRuntimeController>(),
@@ -356,13 +369,9 @@ class _AxichatState extends State<Axichat> {
                     BlocProvider(
                       create: (context) {
                         final xmppService = context.read<XmppService>();
-                        final OmemoService? omemoService =
-                            xmppService is OmemoService
-                            ? xmppService as OmemoService
-                            : null;
                         return ProfileCubit(
                           xmppService: xmppService,
-                          omemoService: omemoService,
+                          omemoService: xmppService,
                         );
                       },
                     ),
@@ -1281,6 +1290,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
     await _runExitStep('prepare authentication for exit', () {
       return context.read<AuthenticationCubit>().prepareForAppExit();
+    });
+    await _runExitStep('close linked XMPP inbox runtime', () {
+      return context.read<LinkedXmppInboxService>().close();
     });
     await _runExitStep('stop email runtime', () {
       return context.read<EmailService>().close();

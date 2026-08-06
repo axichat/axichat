@@ -24,6 +24,7 @@ import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/hive_extensions.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:crypto/crypto.dart';
@@ -101,6 +102,7 @@ enum AuthMessageKey {
   deviceOnlyPasswordUnavailable,
   demoModeFailed,
   loginCredentialsStorageFailed,
+  linkedXmppCredentialsStorageFailed,
 }
 
 extension AuthMessageLocalization on AuthMessage {
@@ -155,6 +157,8 @@ extension AuthMessageKeyLocalization on AuthMessageKey {
     AuthMessageKey.demoModeFailed => l10n.authDemoModeFailed,
     AuthMessageKey.loginCredentialsStorageFailed =>
       l10n.authLoginCredentialsStorageFailed,
+    AuthMessageKey.linkedXmppCredentialsStorageFailed =>
+      l10n.linkedXmppCredentialStorageError,
   };
 }
 
@@ -232,6 +236,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthenticationCubit({
     required CredentialStore credentialStore,
     required XmppService xmppService,
+    LinkedXmppInboxService? linkedXmppInboxService,
     EmailService? emailService,
     ForegroundRuntimeController? foregroundRuntimeController,
     http.Client? httpClient,
@@ -251,6 +256,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     accountLocalDataCleanup,
   }) : _credentialStore = credentialStore,
        _xmppService = xmppService,
+       _linkedXmppInboxService = linkedXmppInboxService,
        _emailService = emailService,
        _foregroundRuntimeController = foregroundRuntimeController,
        _authRequestTimeout = authRequestTimeout,
@@ -288,6 +294,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           'xmppHasSettings=${_xmppService.hasConnectionSettings} '
           'foregroundActive=${foregroundServiceActive.value} '
           'stickyAuth=${state is AuthenticationComplete}',
+        );
+        await _linkedXmppInboxService?.setForeground(
+          _linkedXmppSessionsShouldRun(lifeCycleState),
         );
         await _xmppService.setClientState(
           lifeCycleState == AppLifecycleState.resumed ||
@@ -357,7 +366,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final skippedPasswordRawStorageKey = CredentialStore.registerKey(
     'skipped_password_raw_v1',
   );
-  final rememberMeChoiceKey = CredentialStore.registerKey('remember_me_choice');
+  final rememberMeChoiceKey = rememberMeChoiceCredentialKey();
   final pendingLogoutStorageKey = CredentialStore.registerKey(
     'logout_in_progress_v1',
   );
@@ -385,6 +394,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   final CredentialStore _credentialStore;
   final XmppService _xmppService;
+  final LinkedXmppInboxService? _linkedXmppInboxService;
   EmailService? _emailService;
   late final http.Client _httpClient;
   late final http.Client? _ownedHttpClient;
@@ -1390,6 +1400,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     };
   }
 
+  bool _linkedXmppSessionsShouldRun(AppLifecycleState? state) =>
+      _isDesktopLifecyclePlatform || !_isXmppReconnectPauseBackground(state);
+
   void _syncXmppReconnectPauseTimer() {
     if (state is! AuthenticationComplete ||
         state is AuthenticationExplicitLogoutInProgress ||
@@ -2180,12 +2193,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
       if (terminalState != null) {
         _emit(terminalState, config: terminalState.config);
-        if (terminalState is AuthenticationComplete &&
-            terminalState.config.xmppEnabled &&
-            !_xmppService.connected) {
-          await _reconnectXmppForStickySession(
-            source: 'authentication complete',
-          );
+        if (terminalState is AuthenticationComplete) {
+          await _activateLinkedXmppInboxes(terminalState);
+          if (terminalState.config.xmppEnabled && !_xmppService.connected) {
+            await _reconnectXmppForStickySession(
+              source: 'authentication complete',
+            );
+          }
         }
       }
     } finally {
@@ -3108,6 +3122,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       databasePassphraseStorageKey: databasePassphraseStorageKey,
       databasePassphrase: databasePassphrase,
     );
+    final linkedXmppCredentialsAvailable =
+        await _linkedXmppInboxService?.configurePrincipalCredentialPersistence(
+          principalJid: jid,
+          persistCredentials: rememberMe,
+        ) ??
+        true;
     if (_activeSignupCredentialKey != null && pendingAvatar != null) {
       await _xmppService.cacheSelfAvatarDraft(
         pendingAvatar,
@@ -3129,10 +3149,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     await _clearPartialUnregisterJidIfMatches(jid);
-    final AuthMessage? notice =
-        rememberMe &&
-            reportRememberMePersistenceFailure &&
-            !coreLoginSecretsPersisted
+    final AuthMessage? notice = !linkedXmppCredentialsAvailable
+        ? const AuthKeyMessage(
+            AuthMessageKey.linkedXmppCredentialsStorageFailed,
+          )
+        : rememberMe &&
+              reportRememberMePersistenceFailure &&
+              !coreLoginSecretsPersisted
         ? const AuthKeyMessage(AuthMessageKey.loginCredentialsStorageFailed)
         : null;
     final AuthenticationComplete completedState = fromSignup
@@ -3155,6 +3178,23 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
     return completedState;
+  }
+
+  Future<void> _activateLinkedXmppInboxes(
+    AuthenticationComplete completedState,
+  ) async {
+    final linkedXmppInboxService = _linkedXmppInboxService;
+    final principalJid = _xmppService.myJid;
+    if (linkedXmppInboxService == null ||
+        principalJid == null ||
+        !completedState.config.xmppEnabled ||
+        _xmppService.demoOfflineMode) {
+      return;
+    }
+    await linkedXmppInboxService.activate(
+      principalJid: principalJid,
+      foreground: _linkedXmppSessionsShouldRun(_effectiveLifecycleState),
+    );
   }
 
   Future<void> syncSignupWelcomeMessage({
@@ -3899,6 +3939,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     } finally {
       try {
+        await _runLoggedLogoutStep(
+          'linked XMPP inbox shutdown',
+          () async => await _linkedXmppInboxService?.deactivate(),
+        );
+      } on Exception catch (error, stackTrace) {
+        runtimeOwnershipReleased = false;
+        _log.warning(
+          'Failed to shut down linked XMPP inboxes during logout.',
+          error,
+          stackTrace,
+        );
+      }
+      try {
         await _runLoggedLogoutStep('xmpp disconnect', _xmppService.disconnect);
       } on Exception catch (error, stackTrace) {
         runtimeOwnershipReleased = false;
@@ -3983,7 +4036,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _foregroundRuntimeController?.refreshAfterSessionEnd();
   }
 
-  Future<bool> _disconnectForDelete({
+  Future<bool> _disconnectPrincipalServicesForDelete({
     required String jid,
     required bool clearEmail,
   }) async {
@@ -4122,7 +4175,24 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<void> _finishAccountLocalDataCleanup({
     required _UnregisterCleanupContext cleanupContext,
   }) async {
-    if (!await _disconnectForDelete(
+    final linkedCredentialCleanupSucceeded = await _runAccountLocalCleanupStep(
+      'linked XMPP credential cleanup',
+      () async => await _linkedXmppInboxService
+          ?.deletePrincipalAccountCredentials(cleanupContext.jid),
+    );
+    final linkedInboxShutdownSucceeded = await _runAccountLocalCleanupStep(
+      'linked XMPP inbox shutdown for account delete',
+      () async => await _linkedXmppInboxService?.deactivate(),
+    );
+    if (!linkedCredentialCleanupSucceeded || !linkedInboxShutdownSucceeded) {
+      _emit(
+        const AuthenticationUnregisterFailure(
+          AuthKeyMessage(AuthMessageKey.accountDeletionFailed),
+        ),
+      );
+      return;
+    }
+    if (!await _disconnectPrincipalServicesForDelete(
       jid: cleanupContext.jid,
       clearEmail: true,
     )) {
@@ -4178,7 +4248,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       jid: jid,
       databasePrefix: cleanupDatabasePrefix,
     );
-    await _disconnectForDelete(jid: jid, clearEmail: true);
+    await _runAccountLocalCleanupStep(
+      'linked XMPP inbox shutdown after partial account delete',
+      () async => await _linkedXmppInboxService?.deactivate(),
+    );
+    await _disconnectPrincipalServicesForDelete(jid: jid, clearEmail: true);
     await _clearStoredSmtpCredentials(jid);
     _emailService?.clearSessionCredentials();
   }

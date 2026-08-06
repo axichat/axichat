@@ -4,7 +4,9 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -85,6 +87,7 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_support.dart';
 import 'package:axichat/src/xmpp/pubsub/settings_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/spam_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
+import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:crypto/crypto.dart' show sha1, sha256;
 import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart';
@@ -97,12 +100,12 @@ import 'package:logging/logging.dart';
 import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 import 'package:moxxmpp_socket_tcp/moxxmpp_socket_tcp.dart' as mox_tcp;
-import 'package:omemo_dart/omemo_dart.dart'
-    show RatchetMapKey, OmemoDataPackage; // For persistence types only
-import 'package:omemo_dart/omemo_dart.dart' as omemo;
+import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+// ignore: depend_on_referenced_packages
+import 'package:pointycastle/export.dart' as pointycastle;
 import 'package:retry/retry.dart' show RetryOptions;
 import 'package:stream_transform/stream_transform.dart';
 import 'package:uuid/uuid.dart';
@@ -138,13 +141,15 @@ part 'message/message_stanza_manager.dart';
 
 part 'message/xhtml_im_manager.dart';
 
-part 'omemo/omemo_service.dart';
+part 'omemo/legacy_omemo_service.dart';
+part 'omemo/legacy_omemo_manager.dart';
 
 part 'presence/presence_service.dart';
 
 part 'roster/roster_service.dart';
 
 part 'connection/xmpp_connection.dart';
+part 'connection/xmpp_endpoint_resolver.dart';
 part 'connection/outbound_xml_sanitizer_manager.dart';
 
 sealed class XmppException implements Exception {
@@ -276,20 +281,34 @@ final class XmppKeepAliveManager extends mox.XmppManagerBase {
 }
 
 final class XmppPingController {
-  XmppPingController({required XmppService owner}) : _owner = owner;
+  XmppPingController({
+    required XmppConnection Function() connection,
+    required bool Function() isConnected,
+    required Future<void> Function() onConnectionFailure,
+    required Logger logger,
+    required String operationNamePrefix,
+  }) : _connection = connection,
+       _isConnected = isConnected,
+       _onConnectionFailure = onConnectionFailure,
+       _log = logger,
+       _operationNamePrefix = operationNamePrefix;
 
   static const Duration _idlePingInterval = Duration(minutes: 2);
   static const Duration _minIdleDelay = Duration(seconds: 10);
   static const Duration _pingTimeout = Duration(seconds: 20);
 
-  final XmppService _owner;
+  final XmppConnection Function() _connection;
+  final bool Function() _isConnected;
+  final Future<void> Function() _onConnectionFailure;
+  final Logger _log;
+  final String _operationNamePrefix;
 
   Timer? _idleTimer;
   Timer? _pingTimeoutTimer;
   DateTime? _lastPingSentAt;
 
-  void handleConnectionState(ConnectionState state) {
-    if (state == ConnectionState.connected) {
+  void setConnected(bool connected) {
+    if (connected) {
       _scheduleIdleCheck();
       return;
     }
@@ -304,11 +323,11 @@ final class XmppPingController {
     _lastPingSentAt = null;
   }
 
-  XmppTrafficTracker _trafficTracker() => _owner._connection.socketWrapper;
+  XmppTrafficTracker _trafficTracker() => _connection().socketWrapper;
 
   void _scheduleIdleCheck() {
     _idleTimer?.cancel();
-    if (_owner.connectionState != ConnectionState.connected) {
+    if (!_isConnected()) {
       return;
     }
     final delay = _nextIdleDelay();
@@ -370,7 +389,7 @@ final class XmppPingController {
 
   void _handleIdleCheck() {
     _idleTimer = null;
-    if (_owner.connectionState != ConnectionState.connected) {
+    if (!_isConnected()) {
       return;
     }
     final now = DateTime.timestamp();
@@ -385,21 +404,20 @@ final class XmppPingController {
       _scheduleIdleCheck();
       return;
     }
-    fireAndForget(_sendPing, operationName: 'XmppService.idlePing');
+    fireAndForget(_sendPing, operationName: '$_operationNamePrefix.idlePing');
   }
 
   Future<void> _sendPing() async {
-    final connectionState = await _owner._connection.getConnectionState();
+    final connection = _connection();
+    final connectionState = await connection.getConnectionState();
     if (connectionState != mox.XmppConnectionState.connected) {
-      _owner._xmppLogger.fine(
-        'Skipping idle ping because the XMPP stream is not connected.',
-      );
-      _owner._setConnectionState(ConnectionState.notConnected);
-      await _owner.requestReconnect(ReconnectTrigger.autoFailure);
+      _log.fine('Skipping idle ping because the XMPP stream is not connected.');
+      stop();
+      await _onConnectionFailure();
       return;
     }
 
-    final manager = _owner._connection.getManager<XmppKeepAliveManager>();
+    final manager = connection.getManager<XmppKeepAliveManager>();
     if (manager == null) {
       _scheduleIdleCheck();
       return;
@@ -423,7 +441,7 @@ final class XmppPingController {
     }
     _pingTimeoutTimer = Timer(_pingTimeout, () {
       _pingTimeoutTimer = null;
-      if (_owner.connectionState != ConnectionState.connected) {
+      if (!_isConnected()) {
         return;
       }
       final tracker = _trafficTracker();
@@ -432,8 +450,8 @@ final class XmppPingController {
         return;
       }
       fireAndForget(
-        () => _owner.requestReconnect(ReconnectTrigger.autoFailure),
-        operationName: 'XmppService.pingTimeoutReconnect',
+        _onConnectionFailure,
+        operationName: '$_operationNamePrefix.pingTimeoutReconnect',
       );
     });
   }
@@ -484,6 +502,8 @@ abstract interface class XmppBase {
   String? get resource;
 
   String? get username;
+
+  AppLocalizations get localizations;
 
   mox.JID? get _myJid;
 
@@ -775,7 +795,7 @@ class XmppService extends XmppBase
         MucService,
         ChatsService,
         DemoScriptService,
-        // OmemoService,
+        OmemoService,
         RosterService,
         ContactDirectoryStorage,
         PresenceService {
@@ -788,7 +808,16 @@ class XmppService extends XmppBase
     this._connectingWatchdogTimeout,
     this._lifecycleStateProvider,
   ) {
-    _pingController = XmppPingController(owner: this);
+    _pingController = XmppPingController(
+      connection: () => _connection,
+      isConnected: () => connectionState == ConnectionState.connected,
+      onConnectionFailure: () async {
+        _setConnectionState(ConnectionState.notConnected);
+        await requestReconnect(ReconnectTrigger.autoFailure);
+      },
+      logger: _xmppLogger,
+      operationNamePrefix: 'XmppService',
+    );
     _foregroundNotificationShownSubscription = foregroundNotificationShownStream
         .listen(_rememberForegroundNotificationDedupeKeys);
   }
@@ -872,6 +901,7 @@ class XmppService extends XmppBase
   final Map<String, DateTime> _foregroundNotificationDedupeKeys =
       <String, DateTime>{};
 
+  @override
   AppLocalizations get localizations =>
       _localizations ?? lookupAppLocalizations(const ui.Locale('en'));
 
@@ -1367,6 +1397,9 @@ class XmppService extends XmppBase
             _connection.connectionSettings = XmppConnectionSettings(
               jid: boundJid,
               password: settings.password,
+              host: settings.host,
+              port: settings.port,
+              endpointSecurity: settings.endpointSecurity,
             );
           }
         }
@@ -1642,7 +1675,7 @@ class XmppService extends XmppBase
     if (withForeground) {
       _scheduleConnectivityNotificationUpdate(state);
     }
-    _pingController.handleConnectionState(state);
+    _pingController.setConnected(state == ConnectionState.connected);
     _emitSelfAvatarHydrating();
   }
 
@@ -2343,6 +2376,9 @@ class XmppService extends XmppBase
 
     _myJid = mox.JID.fromString(jid);
 
+    _xmppLogger.info('Opening databases before connecting...');
+    await _initDatabases(databasePrefix, databasePassphrase);
+
     await _initConnection(
       preHashed: preHashed,
       forceFreshAuthentication: forceFreshAuthentication,
@@ -2390,8 +2426,6 @@ class XmppService extends XmppBase
       _resolveMamSupportForAccount,
       operationName: 'XmppService.resolveMamSupportForAccount',
     );
-    _xmppLogger.info('Login successful. Initializing databases...');
-    await _initDatabases(databasePrefix, databasePassphrase);
     scheduleForegroundNotificationSnapshotPublish();
     fireAndForget(
       _verifyMamSupportOnLogin,
@@ -2455,7 +2489,7 @@ class XmppService extends XmppBase
         ),
         sentAt: message.timestamp,
         isGroupConversation: isGroupConversation,
-        extraConditions: [message.senderJid != myJid],
+        extraConditions: [!message.isFromConversationAccount(myJid)],
         ignoreChannelMute: notificationBehavior?.isAlwaysNotify ?? false,
         payload: threadKey,
         threadKey: threadKey,
@@ -2669,7 +2703,7 @@ class XmppService extends XmppBase
     }
     final featureNegotiators = <mox.XmppFeatureNegotiatorBase>[
       XmppTlsRequirementNegotiator(),
-      mox.StartTlsNegotiator(),
+      XmppStartTlsNegotiator(),
       mox.CSINegotiator(),
       mox.RosterFeatureNegotiator(),
       mox.PresenceNegotiator(),
@@ -2682,6 +2716,10 @@ class XmppService extends XmppBase
     ];
     await _connection.registerFeatureNegotiators(featureNegotiators);
 
+    _prepareLegacyOmemoManager();
+    if (isDatabaseReady) {
+      await _initializePrincipalLegacyOmemo();
+    }
     await _connection.registerManagers(featureManagers);
     _connection
         .getManager<mox.MessageManager>()
@@ -2750,22 +2788,6 @@ class XmppService extends XmppBase
       },
     );
     await _seedDemoChatsIfNeeded();
-
-    // try {
-    //   await _initializeOmemoManagerIfNeeded();
-    // } on mox.OmemoManagerNotInitializedError catch (error, stackTrace) {
-    //   _xmppLogger.severe(
-    //     'OMEMO manager refused to initialize after database unlock.',
-    //     error,
-    //     stackTrace,
-    //   );
-    // } catch (error, stackTrace) {
-    //   _xmppLogger.severe(
-    //     'Failed to initialize OMEMO manager after database unlock.',
-    //     error,
-    //     stackTrace,
-    //   );
-    // }
   }
 
   Future<void> _seedDemoChatsIfNeeded() async {
@@ -3640,7 +3662,7 @@ class XmppService extends XmppBase
     }
     _automaticReconnectPaused = false;
     _ensureNetworkAvailabilityListener();
-    _pingController.handleConnectionState(connectionState);
+    _pingController.setConnected(connectionState == ConnectionState.connected);
     return true;
   }
 
@@ -4802,6 +4824,36 @@ class XmppService extends XmppBase
 
 class XmppClientNegotiator extends mox.ClientToServerNegotiator {
   XmppClientNegotiator() : super();
+
+  void Function()? onEndpointAccepted;
+
+  @override
+  void register(
+    mox.NegotiationsDoneCallback onNegotiationsDone,
+    mox.ErrorCallback handleError,
+    mox.IsAuthenticatedFunction isAuthenticated,
+    mox.SendNonzaFunction sendNonza,
+    mox.GetConnectionSettingsFunction getConnectionSettings,
+    mox.ResetStreamParserFunction resetStreamParser,
+  ) {
+    super.register(
+      () async {
+        onEndpointAccepted?.call();
+        await onNegotiationsDone();
+      },
+      handleError,
+      isAuthenticated,
+      sendNonza,
+      getConnectionSettings,
+      resetStreamParser,
+    );
+  }
+}
+
+class XmppStartTlsNegotiator extends mox.StartTlsNegotiator {
+  @override
+  bool matchesFeature(List<mox.XMLNode> features) =>
+      !attributes.getSocket().isSecure() && super.matchesFeature(features);
 }
 
 class XmppTlsRequirementNegotiator extends mox.XmppFeatureNegotiatorBase {
@@ -5034,7 +5086,126 @@ abstract class XmppTrafficTracker {
 
 /// Stream management negotiator that tolerates missing managers and avoids null
 /// dereferences during feature matching.
-enum _SocketConnectResult { connected, failed, superseded }
+enum _SocketConnectResult { connected, failed, tlsFailed, superseded }
+
+enum _XmppConnectOperationState { active, cancelled, completed }
+
+enum _XmppSocketConnectLifecycle { accepting, quiesced }
+
+final class _XmppConnectOperation {
+  _XmppConnectOperation(this.timeout) {
+    _timer = Timer(timeout, cancel);
+  }
+
+  final Duration timeout;
+  final Stopwatch _elapsed = Stopwatch()..start();
+  late Timer _timer;
+  _XmppConnectOperationState _state = _XmppConnectOperationState.active;
+  ConnectionTask<Socket>? _dialTask;
+  Socket? _pendingSocket;
+
+  Duration get remaining {
+    final value = timeout - _elapsed.elapsed;
+    return value.isNegative ? Duration.zero : value;
+  }
+
+  bool get isActive =>
+      _state == _XmppConnectOperationState.active && remaining > Duration.zero;
+
+  Future<Socket> dial(String host, int port) async {
+    final taskDeadline = _remainingOrThrow();
+    final taskFuture = Socket.startConnect(host, port);
+    final task = await taskFuture.timeout(
+      taskDeadline,
+      onTimeout: () {
+        cancel();
+        fireAndForget(() async {
+          try {
+            final lateTask = await taskFuture;
+            lateTask.cancel();
+          } on SocketException {}
+        }, operationName: 'XmppSocket.cancelLateConnectionTask');
+        throw TimeoutException('XMPP connection deadline elapsed.');
+      },
+    );
+    if (!isActive) {
+      task.cancel();
+      throw TimeoutException('XMPP connection operation was cancelled.');
+    }
+    _dialTask = task;
+    final attemptLimit = remaining < const Duration(seconds: 5)
+        ? remaining
+        : const Duration(seconds: 5);
+    try {
+      final socket = await task.socket.timeout(
+        attemptLimit,
+        onTimeout: () {
+          task.cancel();
+          throw TimeoutException('XMPP endpoint connection timed out.');
+        },
+      );
+      if (!isActive) {
+        socket.destroy();
+        throw TimeoutException('XMPP connection operation was cancelled.');
+      }
+      _pendingSocket = socket;
+      return socket;
+    } finally {
+      if (identical(_dialTask, task)) {
+        _dialTask = null;
+      }
+    }
+  }
+
+  Future<T> waitForTls<T extends Socket>(
+    Socket socket,
+    Future<T> Function() startHandshake,
+  ) {
+    final handshakeTimeout = _remainingOrThrow();
+    return startHandshake().timeout(
+      handshakeTimeout,
+      onTimeout: () {
+        socket.destroy();
+        cancel();
+        throw TimeoutException('XMPP TLS handshake timed out.');
+      },
+    );
+  }
+
+  void release(Socket socket) {
+    if (identical(_pendingSocket, socket)) {
+      _pendingSocket = null;
+    }
+  }
+
+  void complete() {
+    _pendingSocket = null;
+    if (_state != _XmppConnectOperationState.active) return;
+    _state = _XmppConnectOperationState.completed;
+    _timer.cancel();
+    _elapsed.stop();
+  }
+
+  void cancel() {
+    if (_state != _XmppConnectOperationState.active) return;
+    _state = _XmppConnectOperationState.cancelled;
+    _timer.cancel();
+    _elapsed.stop();
+    _dialTask?.cancel();
+    _dialTask = null;
+    _pendingSocket?.destroy();
+    _pendingSocket = null;
+  }
+
+  Duration _remainingOrThrow() {
+    final value = remaining;
+    if (!isActive || value == Duration.zero) {
+      cancel();
+      throw TimeoutException('XMPP connection deadline elapsed.');
+    }
+    return value;
+  }
+}
 
 class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   XmppSocketWrapper();
@@ -5043,6 +5214,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   static const _socketClosedWithErrorLog = 'Socket closed with error.';
   static const TlsProtocolVersion _minTlsProtocolVersion =
       TlsProtocolVersion.tls1_2;
+  static const Duration _connectOperationTimeout = Duration(seconds: 20);
   static const String _xmlDoctypeToken = '<!doctype';
   static const String _xmlEntityToken = '<!entity';
   static const int _xmlTokenCarryLength =
@@ -5077,8 +5249,17 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   FutureOr<void> Function()? _onConnectFailure;
   Socket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
+  _XmppConnectOperation? _connectOperation;
+  final Set<Completer<void>> _connectInvocations = <Completer<void>>{};
   final Set<Socket> _expectedClosures = {};
+  ({String domain, List<XmppEndpoint> remaining})? _activeEndpointAttempt;
+  ({String domain, List<XmppEndpoint> endpoints})? _retryEndpointCandidates;
+  _XmppSocketConnectLifecycle _connectLifecycle =
+      _XmppSocketConnectLifecycle.accepting;
+  int _connectGeneration = 0;
   bool _secure = false;
+  XmppEndpointSecurity? _explicitEndpointSecurity;
+  XmppEndpointSecurity? _connectedEndpointSecurity;
   bool _streamsClosed = false;
   String _xmlTokenCarry = '';
   DateTime? _lastIncomingAt;
@@ -5086,6 +5267,36 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
 
   @override
   bool isSecure() => _secure;
+
+  XmppEndpointSecurity? get connectedEndpointSecurity =>
+      _connectedEndpointSecurity;
+
+  void setExplicitEndpointSecurity(XmppEndpointSecurity? security) {
+    _explicitEndpointSecurity = security;
+  }
+
+  void restoreConnectedEndpointSecurity(XmppEndpointSecurity? security) {
+    _connectedEndpointSecurity = security;
+  }
+
+  List<XmppEndpoint> get remainingEndpointCandidates =>
+      _activeEndpointAttempt?.remaining ?? const <XmppEndpoint>[];
+
+  bool get hasRetryEndpointCandidates =>
+      _retryEndpointCandidates?.endpoints.isNotEmpty ?? false;
+
+  void rejectConnectedEndpointBeforeAuthentication() {
+    final attempt = _activeEndpointAttempt;
+    _activeEndpointAttempt = null;
+    _retryEndpointCandidates = attempt == null || attempt.remaining.isEmpty
+        ? null
+        : (domain: attempt.domain, endpoints: attempt.remaining);
+  }
+
+  void acceptConnectedEndpoint() {
+    _activeEndpointAttempt = null;
+    _retryEndpointCandidates = null;
+  }
 
   @override
   bool managesKeepalives() => false;
@@ -5118,10 +5329,9 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 
   void destroy() {
+    _cancelConnectOperation();
     _cancelSocketSubscription(_socketSubscription);
   }
-
-  bool onBadCertificate(dynamic certificate, String domain) => false;
 
   void _destroySocketQuietly(Socket socket) {
     try {
@@ -5131,79 +5341,246 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
     }
   }
 
-  Future<Socket?> _dialHostPort(String host, int port) async {
-    try {
-      _log.finest('Attempting direct socket connection...');
-      return await Socket.connect(
-        host,
-        port,
-        timeout: const Duration(seconds: 15),
-      );
-    } on SocketException catch (error) {
-      _onConnectError?.call(error);
-      _log.finest('Socket connection failed: $error');
-    } on Exception catch (error) {
-      _log.finest('Socket connection failed: $error');
-    }
-    return null;
-  }
+  SecurityContext _securityContext() => SecurityContext(withTrustedRoots: true)
+    ..minimumTlsProtocolVersion = _minTlsProtocolVersion
+    ..allowLegacyUnsafeRenegotiation = false;
 
-  Future<_SocketConnectResult> _hostPortConnect(String host, int port) async {
+  Future<SecureSocket> _secureXmppSocket(
+    Socket socket,
+    String domain,
+    _XmppConnectOperation operation,
+  ) => operation.waitForTls(
+    socket,
+    () => SecureSocket.secure(
+      socket,
+      host: domain,
+      context: _securityContext(),
+      supportedProtocols: const [mox.xmppClientALPNId],
+    ),
+  );
+
+  Future<({_SocketConnectResult result, SocketException? socketError})>
+  _endpointConnect(
+    String domain,
+    XmppEndpoint endpoint,
+    _XmppConnectOperation operation,
+  ) async {
     final currentSocket = _socket;
-    final connectedSocket = await _dialHostPort(host, port);
-    if (connectedSocket == null) {
-      return _SocketConnectResult.failed;
-    }
-    if (!identical(_socket, currentSocket)) {
-      _log.fine(
-        'Discarding socket connection result because the active socket changed while dialing.',
-      );
-      _destroySocketQuietly(connectedSocket);
-      return _SocketConnectResult.superseded;
-    }
+    Socket? openedSocket;
+    try {
+      openedSocket = await operation.dial(endpoint.host, endpoint.port);
+      late Socket connectedSocket;
+      switch (endpoint.security) {
+        case XmppEndpointSecurity.startTls:
+          connectedSocket = openedSocket;
+        case XmppEndpointSecurity.directTls:
+          connectedSocket = await _secureXmppSocket(
+            openedSocket,
+            domain,
+            operation,
+          );
+      }
+      if (!operation.isActive) {
+        _destroySocketQuietly(connectedSocket);
+        operation.release(openedSocket);
+        return (result: _SocketConnectResult.failed, socketError: null);
+      }
+      if (!identical(_socket, currentSocket)) {
+        _log.fine(
+          'Discarding socket connection result because the active socket changed while dialing.',
+        );
+        _destroySocketQuietly(connectedSocket);
+        operation.release(openedSocket);
+        return (result: _SocketConnectResult.superseded, socketError: null);
+      }
 
-    _socket = connectedSocket;
-    _secure = false;
-    _onConnectSuccess?.call();
-    _log.finest('Success!');
+      _socket = connectedSocket;
+      _secure = endpoint.security == XmppEndpointSecurity.directTls;
+      _connectedEndpointSecurity = endpoint.security;
+      if (endpoint.security == XmppEndpointSecurity.directTls) {
+        operation.complete();
+        _connectOperation = null;
+      }
+      _onConnectSuccess?.call();
+      _log.finest('XMPP endpoint connection succeeded.');
 
-    if (currentSocket != null && !identical(currentSocket, connectedSocket)) {
-      _expectedClosures.add(currentSocket);
-      _destroySocketQuietly(currentSocket);
+      if (currentSocket != null && !identical(currentSocket, connectedSocket)) {
+        _expectedClosures.add(currentSocket);
+        _destroySocketQuietly(currentSocket);
+      }
+      return (result: _SocketConnectResult.connected, socketError: null);
+    } on SocketException catch (error) {
+      if (openedSocket case final socket?) operation.release(socket);
+      openedSocket?.destroy();
+      _log.finest('Socket connection failed: $error');
+      return (result: _SocketConnectResult.failed, socketError: error);
+    } on TlsException catch (error) {
+      if (openedSocket case final socket?) operation.release(socket);
+      openedSocket?.destroy();
+      _log.finest('Direct TLS connection failed: $error');
+      return (result: _SocketConnectResult.tlsFailed, socketError: null);
+    } on Exception catch (error) {
+      if (openedSocket case final socket?) operation.release(socket);
+      openedSocket?.destroy();
+      _log.finest('XMPP endpoint connection failed: $error');
+      return (result: _SocketConnectResult.failed, socketError: null);
     }
-
-    return _SocketConnectResult.connected;
   }
 
   @override
-  Future<bool> connect(String domain, {String? host, int? port}) async {
-    _secure = false;
+  Future<bool> connect(String domain, {String? host, int? port}) =>
+      _trackConnectInvocation(
+        startsConnection: true,
+        run: (generation) async {
+          _secure = false;
+          try {
+            final normalizedDomain = xmppDomainToAscii(domain);
+            if (host == null || host.trim().isEmpty) {
+              final retryEndpoints = _takeRetryEndpointCandidates(
+                normalizedDomain,
+              );
+              if (retryEndpoints != null) {
+                return _connectToResolvedEndpoints(
+                  normalizedDomain,
+                  retryEndpoints,
+                  timeout: _connectOperationTimeout,
+                  generation: generation,
+                );
+              }
+            } else {
+              acceptConnectedEndpoint();
+            }
+            final endpoints = await resolveXmppEndpoints(
+              normalizedDomain,
+              host: host,
+              port: port,
+              explicitEndpointSecurity:
+                  _explicitEndpointSecurity ??
+                  _connectedEndpointSecurity ??
+                  XmppEndpointSecurity.startTls,
+            );
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            return _connectToResolvedEndpoints(
+              normalizedDomain,
+              endpoints,
+              timeout: _connectOperationTimeout,
+              generation: generation,
+            );
+          } on FormatException catch (error) {
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            _log.warning('XMPP endpoint discovery failed: $error');
+            await _onConnectFailure?.call();
+            return false;
+          } on XmppEndpointResolutionException catch (error) {
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            _log.warning('XMPP endpoint discovery failed: $error');
+            await _onConnectFailure?.call();
+            return false;
+          }
+        },
+      );
 
-    final overrideHost = host;
-    final hasHostOverride = overrideHost != null && overrideHost.isNotEmpty;
+  Future<bool> connectToResolvedEndpoints(
+    String domain,
+    List<XmppEndpoint> endpoints, {
+    Duration timeout = _connectOperationTimeout,
+  }) => _trackConnectInvocation(
+    startsConnection: true,
+    run: (generation) {
+      acceptConnectedEndpoint();
+      return _connectToResolvedEndpoints(
+        domain,
+        endpoints,
+        timeout: timeout,
+        generation: generation,
+      );
+    },
+  );
 
-    late final String resolvedHost;
-    late final int resolvedPort;
-    if (hasHostOverride) {
-      resolvedHost = overrideHost;
-      resolvedPort = port ?? 5222;
-    } else {
-      resolvedHost = domain;
-      resolvedPort = port ?? EndpointConfig.defaultXmppPort;
-    }
-
-    _log.fine('Connecting via direct endpoint...');
-
-    final connected = await _hostPortConnect(resolvedHost, resolvedPort);
-    if (connected == _SocketConnectResult.connected) {
-      _setupStreams();
-      return true;
-    }
-    if (connected == _SocketConnectResult.superseded) {
+  Future<bool> _connectToResolvedEndpoints(
+    String domain,
+    List<XmppEndpoint> endpoints, {
+    required Duration timeout,
+    required int generation,
+  }) async {
+    if (!_connectInvocationIsCurrent(generation)) return false;
+    late final String referenceDomain;
+    try {
+      referenceDomain = xmppDomainToAscii(domain);
+    } on FormatException catch (error) {
+      if (!_connectInvocationIsCurrent(generation)) return false;
+      _log.warning('Invalid XMPP domain: $error');
+      await _onConnectFailure?.call();
       return false;
     }
+    _cancelConnectOperation();
+    if (timeout <= Duration.zero) {
+      await _onConnectFailure?.call();
+      return false;
+    }
+    final operation = _XmppConnectOperation(timeout);
+    _connectOperation = operation;
+    var tlsFailed = false;
+    SocketException? lastSocketError;
+    for (
+      var endpointIndex = 0;
+      endpointIndex < endpoints.length;
+      endpointIndex += 1
+    ) {
+      final endpoint = endpoints[endpointIndex];
+      _log.fine(
+        'Connecting to an XMPP ${endpoint.security.wireName} endpoint.',
+      );
+      final attempt = await _endpointConnect(
+        referenceDomain,
+        endpoint,
+        operation,
+      );
+      if (!_connectInvocationIsCurrent(generation)) return false;
+      if (!operation.isActive &&
+          attempt.result != _SocketConnectResult.connected) {
+        break;
+      }
+      if (attempt.socketError case final socketError?) {
+        lastSocketError = socketError;
+      }
+      switch (attempt.result) {
+        case _SocketConnectResult.connected:
+          _activeEndpointAttempt = (
+            domain: referenceDomain,
+            remaining: List<XmppEndpoint>.unmodifiable(
+              endpoints.skip(endpointIndex + 1),
+            ),
+          );
+          _retryEndpointCandidates = null;
+          _setupStreams();
+          return true;
+        case _SocketConnectResult.tlsFailed:
+          tlsFailed = true;
+        case _SocketConnectResult.superseded:
+          return false;
+        case _SocketConnectResult.failed:
+          continue;
+      }
+    }
 
-    _log.warning('Socket connection failed. DNS/SRV fallbacks are disabled.');
+    if (!_connectInvocationIsCurrent(generation)) return false;
+    operation.cancel();
+    if (identical(_connectOperation, operation)) {
+      _connectOperation = null;
+    }
+
+    if (tlsFailed) {
+      _addSocketEvent(mox_tcp.XmppSocketTLSFailedEvent());
+    }
+    if (lastSocketError case final socketError?) {
+      _onConnectError?.call(socketError);
+    }
+    _log.warning(
+      endpoints.isEmpty
+          ? 'XMPP service is explicitly unavailable for this domain.'
+          : 'All discovered XMPP endpoints failed.',
+    );
     await _onConnectFailure?.call();
     return false;
   }
@@ -5343,7 +5720,13 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 
   @override
-  Future<bool> secure(String domain) async {
+  Future<bool> secure(String domain) => _trackConnectInvocation(
+    startsConnection: false,
+    run: (generation) => _secureConnection(domain, generation),
+  );
+
+  Future<bool> _secureConnection(String domain, int generation) async {
+    if (!_connectInvocationIsCurrent(generation)) return false;
     if (_secure) {
       _log.warning('Connection is already marked as secure. Doing nothing');
       return true;
@@ -5355,38 +5738,81 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
       return false;
     }
 
+    late final String referenceDomain;
+    try {
+      referenceDomain = xmppDomainToAscii(domain);
+    } on FormatException catch (error) {
+      _log.severe('Failed to prepare the XMPP TLS identity: $error');
+      return false;
+    }
+    final operation =
+        _connectOperation ?? _XmppConnectOperation(_connectOperationTimeout);
+    _connectOperation = operation;
+
     try {
       _expectedClosures.add(socket);
-      final context = SecurityContext(withTrustedRoots: true)
-        ..minimumTlsProtocolVersion = _minTlsProtocolVersion
-        ..allowLegacyUnsafeRenegotiation = false;
-      final securedSocket = await SecureSocket.secure(
+      final securedSocket = await _secureXmppSocket(
         socket,
-        host: domain,
-        context: context,
-        supportedProtocols: const [mox.xmppClientALPNId],
-        onBadCertificate: (cert) => onBadCertificate(cert, domain),
+        referenceDomain,
+        operation,
       );
-      if (!identical(_socket, socket)) {
+      if (!_connectInvocationIsCurrent(generation)) {
         _destroySocketQuietly(securedSocket);
+        operation.cancel();
+        if (identical(_connectOperation, operation)) {
+          _connectOperation = null;
+        }
+        return false;
+      }
+      if (!operation.isActive || !identical(_socket, socket)) {
+        _destroySocketQuietly(securedSocket);
+        operation.cancel();
+        if (identical(_connectOperation, operation)) {
+          _connectOperation = null;
+        }
+        if (identical(_socket, socket)) {
+          _dropSocket(expectClosure: false);
+        }
         return false;
       }
       _socket = securedSocket;
 
       _secure = true;
+      operation.complete();
+      _connectOperation = null;
       _setupStreams();
       return true;
     } on Exception catch (error) {
+      if (!_connectInvocationIsCurrent(generation)) return false;
       _log.severe('Failed to secure socket: $error');
-      if (error is HandshakeException) {
+      if (error is HandshakeException && identical(_socket, socket)) {
         _addSocketEvent(mox_tcp.XmppSocketTLSFailedEvent());
+      }
+      if (identical(_socket, socket)) {
+        _dropSocket(expectClosure: false);
       }
       return false;
     }
   }
 
+  Future<void> quiesceConnect() async {
+    _connectLifecycle = _XmppSocketConnectLifecycle.quiesced;
+    acceptConnectedEndpoint();
+    await _shutdownSocket();
+    while (true) {
+      _connectGeneration += 1;
+      _cancelConnectOperation();
+      final pending = _connectInvocations
+          .map((invocation) => invocation.future)
+          .toList(growable: false);
+      if (pending.isEmpty) return;
+      await Future.wait(pending);
+    }
+  }
+
   @override
   void close() {
+    _cancelConnectOperation();
     final socket = _socket;
     if (socket == null) {
       _log.warning('Failed to close socket since _socket is null');
@@ -5405,6 +5831,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   Future<void> closeStreams() async {
     if (_streamsClosed) return;
 
+    await quiesceConnect();
     _streamsClosed = true;
     await _shutdownSocket();
     await _dataStream.close();
@@ -5413,6 +5840,10 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
 
   @override
   void write(String data) {
+    XmppReconnectionPolicy.completeCurrentReconnectDispatch();
+    if (_connectLifecycle == _XmppSocketConnectLifecycle.quiesced) {
+      return;
+    }
     final socket = _socket;
     if (socket == null) {
       _log.severe('Failed to write to socket as _socket is null');
@@ -5455,6 +5886,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 
   void _dropSocket({required bool expectClosure}) {
+    _cancelConnectOperation();
     final socket = _socket;
     if (socket == null) return;
     if (expectClosure) {
@@ -5475,6 +5907,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 
   Future<void> _shutdownSocket() async {
+    _cancelConnectOperation();
     final socket = _socket;
     _socket = null;
     _secure = false;
@@ -5518,6 +5951,45 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
     _socket = null;
     _secure = false;
     _socketSubscription = null;
+    _cancelConnectOperation();
+  }
+
+  void _cancelConnectOperation() {
+    _connectOperation?.cancel();
+    _connectOperation = null;
+  }
+
+  Future<bool> _trackConnectInvocation({
+    required bool startsConnection,
+    required Future<bool> Function(int generation) run,
+  }) async {
+    if (_connectLifecycle == _XmppSocketConnectLifecycle.quiesced) {
+      return false;
+    }
+    if (startsConnection) {
+      _connectGeneration += 1;
+      _cancelConnectOperation();
+    }
+    final generation = _connectGeneration;
+    final completion = Completer<void>();
+    _connectInvocations.add(completion);
+    try {
+      return await run(generation);
+    } finally {
+      _connectInvocations.remove(completion);
+      completion.complete();
+    }
+  }
+
+  bool _connectInvocationIsCurrent(int generation) =>
+      _connectLifecycle == _XmppSocketConnectLifecycle.accepting &&
+      generation == _connectGeneration;
+
+  List<XmppEndpoint>? _takeRetryEndpointCandidates(String domain) {
+    final retry = _retryEndpointCandidates;
+    acceptConnectedEndpoint();
+    if (retry == null || retry.domain != domain) return null;
+    return retry.endpoints;
   }
 }
 
@@ -5541,6 +6013,27 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
   final XmppService owner;
   final _log = Logger('XmppStreamManagementManager');
 
+  @override
+  List<mox.StanzaHandler> getOutgoingPostStanzaHandlers() => super
+      .getOutgoingPostStanzaHandlers()
+      .map(
+        (handler) => mox.StanzaHandler(
+          tagXmlns: handler.tagXmlns,
+          tagName: handler.tagName,
+          priority: handler.priority,
+          stanzaTag: handler.stanzaTag,
+          xmlns: handler.xmlns,
+          callback: (stanza, state) => handler.callback(
+            state.extensions
+                    .get<LegacyOmemoTransmissionData>()
+                    ?.transmittedStanza ??
+                stanza,
+            state,
+          ),
+        ),
+      )
+      .toList(growable: false);
+
   static const keyPrefix = 'stream_management';
   final clientToServerCountKey = XmppStateStore.registerKey('${keyPrefix}_c2s');
   final serverToClientCountKey = XmppStateStore.registerKey('${keyPrefix}_s2c');
@@ -5550,6 +6043,9 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
   final streamResumptionLocationKey = XmppStateStore.registerKey(
     '${keyPrefix}_resLoc',
   );
+  final streamResumptionEndpointSecurityKey = XmppStateStore.registerKey(
+    '${keyPrefix}_resSecurity',
+  );
 
   Future<void> clearPersistedState() async {
     await owner._dbOp<XmppStateStore>((ss) async {
@@ -5557,6 +6053,8 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
       await ss.delete(key: serverToClientCountKey);
       await ss.delete(key: streamResumptionIDKey);
       await ss.delete(key: streamResumptionLocationKey);
+      await ss.delete(key: streamResumptionEndpointSecurityKey);
+      owner._connection.socketWrapper.restoreConnectedEndpointSecurity(null);
     }, awaitDatabase: true);
   }
 
@@ -5574,13 +6072,20 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
         await ss.delete(key: streamResumptionIDKey);
       }
       final resumptionLocation = state.streamResumptionLocation;
-      if (resumptionLocation != null) {
+      final endpointSecurity =
+          owner._connection.socketWrapper.connectedEndpointSecurity;
+      if (resumptionLocation != null && endpointSecurity != null) {
         await ss.write(
           key: streamResumptionLocationKey,
           value: resumptionLocation,
         );
+        await ss.write(
+          key: streamResumptionEndpointSecurityKey,
+          value: endpointSecurity.wireName,
+        );
       } else {
         await ss.delete(key: streamResumptionLocationKey);
+        await ss.delete(key: streamResumptionEndpointSecurityKey);
       }
     });
   }
@@ -5600,8 +6105,25 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
       if (ss.read(key: streamResumptionIDKey) case String resID) {
         newState = newState.copyWith(streamResumptionId: resID);
       }
-      if (ss.read(key: streamResumptionLocationKey) case String resLoc) {
-        newState = newState.copyWith(streamResumptionLocation: resLoc);
+      final resumptionLocation = ss.read(key: streamResumptionLocationKey);
+      final endpointSecurityName = ss.read(
+        key: streamResumptionEndpointSecurityKey,
+      );
+      final endpointSecurity = switch (endpointSecurityName) {
+        'startTls' => XmppEndpointSecurity.startTls,
+        'directTls' => XmppEndpointSecurity.directTls,
+        _ => null,
+      };
+      if (resumptionLocation case final String location
+          when location.isNotEmpty && endpointSecurity != null) {
+        newState = newState.copyWith(streamResumptionLocation: location);
+        owner._connection.socketWrapper.restoreConnectedEndpointSecurity(
+          endpointSecurity,
+        );
+      } else {
+        await ss.delete(key: streamResumptionLocationKey);
+        await ss.delete(key: streamResumptionEndpointSecurityKey);
+        owner._connection.socketWrapper.restoreConnectedEndpointSecurity(null);
       }
 
       await setState(newState);
@@ -5637,7 +6159,9 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
                   xmlns: mox.fileUploadNotificationXmlns,
                 ) !=
                 null ||
-            stanza.firstTag('encrypted', xmlns: mox.omemoXmlns) != null);
+            stanza.firstTag('encrypted', xmlns: mox.omemoXmlns) != null ||
+            stanza.firstTag('encrypted', xmlns: LegacyOmemoCodec.namespace) !=
+                null);
   }
 }
 

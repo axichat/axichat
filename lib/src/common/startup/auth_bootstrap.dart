@@ -22,7 +22,7 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   CredentialStore credentialStore,
 ) async {
   final RegisteredCredentialKey rememberMeChoiceKey =
-      CredentialStore.registerKey('remember_me_choice');
+      rememberMeChoiceCredentialKey();
   final Future<String?> rememberMeFuture = credentialStore.read(
     key: rememberMeChoiceKey,
   );

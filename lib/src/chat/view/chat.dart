@@ -2468,7 +2468,7 @@ class _ChatState extends State<Chat> {
         selfJid: currentUserId,
       );
     }
-    return quotedMessage.isFromAccount(currentUserId);
+    return quotedMessage.isFromConversationAccount(currentUserId);
   }
 
   String _quotedSenderLabel({
@@ -6534,7 +6534,7 @@ class _ChatState extends State<Chat> {
     locate<ChatBloc>().add(
       ChatAttachmentRetryRequested(
         attachment: pending,
-        recipients: _recipients,
+        recipients: _recipients.includedRecipients,
         chat: chat,
         quotedDraft: quotedDraft,
         subject: _inlineComposerController.subject,
@@ -8764,9 +8764,11 @@ class _ChatState extends State<Chat> {
                     !isEmailBacked &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
-                        : isWelcomeChat ||
-                              state.xmppCapabilities?.supportsAxichatPins ==
-                                  true);
+                        : chatEntity?.encryptionProtocol !=
+                                  EncryptionProtocol.omemo &&
+                              (isWelcomeChat ||
+                                  state.xmppCapabilities?.supportsAxichatPins ==
+                                      true));
                 final canTogglePins = !readOnly && canManagePins;
                 final int pinnedCount = state.pinnedMessages.length;
                 final bool showingChatCalendar =

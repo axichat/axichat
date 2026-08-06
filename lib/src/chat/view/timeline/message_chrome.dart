@@ -86,7 +86,7 @@ bool _timelineQuotedMessageIsSelf({
       selfJid: currentUserId,
     );
   }
-  return quotedMessage.isFromAccount(currentUserId);
+  return quotedMessage.isFromConversationAccount(currentUserId);
 }
 
 String _timelineForwardedSenderLabel({
@@ -1937,8 +1937,11 @@ _resolveTimelineMessageActionCallbacks({
   onToggleQuickReactionRequested,
   required Future<void> Function(Message message) onReactionSelectionRequested,
 }) {
-  final canRetry = messageStatus == MessageStatus.failed;
-  final canSendAgain = timelineMessageItem.canSendAgain;
+  final canRetry =
+      messageStatus == MessageStatus.failed &&
+      messageModel.sourceAccountJid == null;
+  final canSendAgain =
+      timelineMessageItem.canSendAgain && messageModel.sourceAccountJid == null;
   final canShowReactionManager = canReact && isSingleSelection;
   final reactionManagerDisabled =
       canShowReactionManager && requiresMucReference;

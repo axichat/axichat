@@ -1,0 +1,932 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+part of 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
+
+final class LegacyOmemoEngine {
+  LegacyOmemoEngine._({
+    required this.accountJid,
+    required LegacyOmemoAccountStore store,
+  }) : _store = store,
+       _queue = _LegacyOmemoAccountQueue(),
+       _random = Random.secure(),
+       _payloadCipher = cryptography.AesGcm.with128bits();
+
+  static const int publishedPreKeyCount = 100;
+
+  static Future<LegacyOmemoEngine> open({
+    required String accountJid,
+    required LegacyOmemoAccountStore store,
+    Set<int> reservedDeviceIds = const <int>{},
+  }) async {
+    final normalizedAccountJid = _normalizedLegacyOmemoBareJid(accountJid);
+    if (!sameBareAddress(normalizedAccountJid, store.accountJid)) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final engine = LegacyOmemoEngine._(
+      accountJid: normalizedAccountJid,
+      store: store,
+    );
+    await engine._run(
+      () => engine._initialize(reservedDeviceIds: reservedDeviceIds),
+    );
+    return engine;
+  }
+
+  final String accountJid;
+  final LegacyOmemoAccountStore _store;
+  final _LegacyOmemoAccountQueue _queue;
+  final Random _random;
+  final cryptography.AesGcm _payloadCipher;
+
+  late LegacyOmemoLocalDevice _localDevice;
+  late _LegacyOmemoSignalStore _signalStore;
+  bool _initialized = false;
+
+  Future<T> _run<T>(Future<T> Function() operation) => _queue.run(() async {
+    final previousLocalDevice = _initialized ? _localDevice : null;
+    final previousSignalStore = _initialized ? _signalStore : null;
+    var completed = false;
+    try {
+      final result = await _store.transaction(operation);
+      completed = true;
+      return result;
+    } finally {
+      if (!completed) {
+        if (previousLocalDevice == null || previousSignalStore == null) {
+          _initialized = false;
+        } else {
+          _localDevice = previousLocalDevice;
+          _signalStore = previousSignalStore;
+          _initialized = true;
+        }
+      }
+    }
+  });
+
+  int get deviceId => _localDevice.deviceId;
+
+  LegacyOmemoDeviceAddress get ownAddress =>
+      LegacyOmemoDeviceAddress(jid: accountJid, deviceId: deviceId);
+
+  String get ownFingerprint => signal.IdentityKeyPair.fromSerialized(
+    _localDevice.identityKeyPair,
+  ).getPublicKey().getFingerprint();
+
+  bool get ownDevicePublicationClaimed => _localDevice.publicationClaimed;
+
+  bool shouldReannounceOwnDevice(LegacyOmemoDeviceList published) =>
+      !published.deviceIds.contains(deviceId);
+
+  LegacyOmemoDeviceList deviceListForPublication(
+    LegacyOmemoDeviceList published,
+    Set<int> pendingRemovalIds,
+  ) => LegacyOmemoDeviceList(
+    published.deviceIds
+        .where((publishedId) => !pendingRemovalIds.contains(publishedId))
+        .followedBy(
+          pendingRemovalIds.contains(deviceId)
+              ? const <int>[]
+              : <int>[deviceId],
+        ),
+  );
+
+  Future<Set<int>> pendingDeviceRemovalIds() =>
+      _run(_store.loadPendingDeviceRemovalIds);
+
+  Future<void> beginOwnDeviceRetirement() => _run(() async {
+    final pending = await _store.loadPendingDeviceRemovalIds();
+    await _store.savePendingDeviceRemovalIds(<int>{...pending, deviceId});
+  });
+
+  Future<void> cancelOwnDeviceRetirement() => _run(() async {
+    final pending = await _store.loadPendingDeviceRemovalIds();
+    if (!pending.contains(deviceId)) return;
+    await _store.savePendingDeviceRemovalIds(<int>{
+      ...pending.where((pendingDeviceId) => pendingDeviceId != deviceId),
+    });
+  });
+
+  Future<bool> ownDeviceRetirementPending() => _run(
+    () async => (await _store.loadPendingDeviceRemovalIds()).contains(deviceId),
+  );
+
+  Future<void> completeDeviceListPublication() => _run(() async {
+    final pending = await _store.loadPendingDeviceRemovalIds();
+    await _store.savePendingDeviceRemovalIds(<int>{
+      if (pending.contains(deviceId)) deviceId,
+    });
+  });
+
+  Future<void> claimOwnDevicePublication() => _run(() async {
+    if (_localDevice.publicationClaimed) return;
+    _localDevice = _localDevice.copyWith(publicationClaimed: true);
+    await _store.saveLocalDevice(_localDevice);
+  });
+
+  Future<void> replaceUnpublishedDevice({
+    required Set<int> reservedDeviceIds,
+  }) => _run(() async {
+    if (_localDevice.publicationClaimed) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    final pendingDeviceRemovalIds = await _store.loadPendingDeviceRemovalIds();
+    await _store.clear();
+    _localDevice = await _generateLocalDevice(
+      reservedDeviceIds: reservedDeviceIds,
+    );
+    _signalStore = _LegacyOmemoSignalStore(
+      localDevice: _localDevice,
+      store: _store,
+    );
+    _initialized = true;
+    await _ensureSignedPreKey();
+    await _topUpPreKeys();
+    await _store.savePendingDeviceRemovalIds(pendingDeviceRemovalIds);
+  });
+
+  Future<void> _initialize({required Set<int> reservedDeviceIds}) async {
+    final storedDevice = await _store.loadLocalDevice();
+    _localDevice =
+        storedDevice ??
+        await _generateLocalDevice(reservedDeviceIds: reservedDeviceIds);
+    _signalStore = _LegacyOmemoSignalStore(
+      localDevice: _localDevice,
+      store: _store,
+    );
+    _initialized = true;
+    await _ensureSignedPreKey();
+    await _topUpPreKeys();
+  }
+
+  Future<LegacyOmemoLocalDevice> _generateLocalDevice({
+    required Set<int> reservedDeviceIds,
+  }) async {
+    var generatedDeviceId = signal.generateRegistrationId(true);
+    while (reservedDeviceIds.contains(generatedDeviceId)) {
+      generatedDeviceId = signal.generateRegistrationId(true);
+    }
+    final device = LegacyOmemoLocalDevice(
+      deviceId: generatedDeviceId,
+      registrationId: generatedDeviceId,
+      identityKeyPair: signal.generateIdentityKeyPair().serialize(),
+    );
+    await _store.saveLocalDevice(device);
+    return device;
+  }
+
+  Future<void> _ensureSignedPreKey() async {
+    final signedPreKeyIds = await _store.loadSignedPreKeyIds();
+    if (signedPreKeyIds.isNotEmpty) return;
+    final identityKeyPair = await _signalStore.getIdentityKeyPair();
+    final signedPreKey = signal.generateSignedPreKey(identityKeyPair, 1);
+    await _store.saveSignedPreKey(signedPreKey.id, signedPreKey.serialize());
+  }
+
+  Future<void> _topUpPreKeys() async {
+    final preKeyIds = <int>{...await _store.loadPreKeyIds()};
+    var nextPreKeyId = preKeyIds.isEmpty ? 1 : preKeyIds.reduce(max) + 1;
+    while (preKeyIds.length < publishedPreKeyCount) {
+      if (nextPreKeyId >= signal.maxValue) nextPreKeyId = 1;
+      final preKey = signal.generatePreKeys(nextPreKeyId, 1).single;
+      if (preKeyIds.add(preKey.id)) {
+        await _store.savePreKey(preKey.id, preKey.serialize());
+      }
+      nextPreKeyId++;
+    }
+  }
+
+  Future<void> applyDeviceList({
+    required String bareJid,
+    required LegacyOmemoDeviceList deviceList,
+  }) => _run(() async {
+    final normalizedJid = _normalizedLegacyOmemoBareJid(bareJid);
+    final trusts = await _store.loadTrusts(normalizedJid);
+    final currentFingerprints = <int, String?>{};
+    for (final trust in trusts) {
+      final deviceId = trust.address.deviceId;
+      if (!currentFingerprints.containsKey(deviceId)) {
+        final identity = await _signalStore.getIdentity(
+          trust.address.signalAddress,
+        );
+        currentFingerprints[deviceId] = identity?.getFingerprint();
+      }
+      final currentFingerprint = currentFingerprints[deviceId];
+      final active =
+          deviceList.deviceIds.contains(deviceId) &&
+          currentFingerprint != null &&
+          trust.fingerprint == currentFingerprint;
+      if (trust.active != active) {
+        await _store.saveTrust(trust.copyWith(active: active));
+      }
+    }
+    await _store.saveDeviceList(normalizedJid, deviceList);
+  });
+
+  Future<LegacyOmemoDeviceList?> cachedDeviceList(String bareJid) =>
+      _run(() => _store.loadDeviceList(_normalizedLegacyOmemoBareJid(bareJid)));
+
+  Future<void> regenerateDevice({required Set<int> reservedDeviceIds}) =>
+      _run(() async {
+        final previousDeviceId = deviceId;
+        final pendingDeviceRemovalIds = await _store
+            .loadPendingDeviceRemovalIds();
+        await _store.clear();
+        _localDevice = await _generateLocalDevice(
+          reservedDeviceIds: <int>{...reservedDeviceIds, previousDeviceId},
+        );
+        _signalStore = _LegacyOmemoSignalStore(
+          localDevice: _localDevice,
+          store: _store,
+        );
+        _initialized = true;
+        await _ensureSignedPreKey();
+        await _topUpPreKeys();
+        await _store.savePendingDeviceRemovalIds(<int>{
+          ...pendingDeviceRemovalIds,
+          previousDeviceId,
+        });
+      });
+
+  Future<LegacyOmemoBundle> ownBundle() => _run(() async {
+    await _topUpPreKeys();
+    final signedPreKeyIds = (await _store.loadSignedPreKeyIds()).toList()
+      ..sort();
+    if (signedPreKeyIds.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
+    }
+    final serializedSignedPreKey = await _store.loadSignedPreKey(
+      signedPreKeyIds.last,
+    );
+    if (serializedSignedPreKey == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
+    }
+    final signedPreKey = signal.SignedPreKeyRecord.fromSerialized(
+      serializedSignedPreKey,
+    );
+
+    final preKeyIds = (await _store.loadPreKeyIds()).toList()..sort();
+    final preKeys = <int, Uint8List>{};
+    for (final preKeyId in preKeyIds.take(publishedPreKeyCount)) {
+      final serializedPreKey = await _store.loadPreKey(preKeyId);
+      if (serializedPreKey == null) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
+      }
+      final preKey = signal.PreKeyRecord.fromBuffer(serializedPreKey);
+      preKeys[preKey.id] = preKey.getKeyPair().publicKey.serialize();
+    }
+    if (preKeys.length != publishedPreKeyCount) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
+    }
+
+    final identityKeyPair = await _signalStore.getIdentityKeyPair();
+    return LegacyOmemoBundle(
+      signedPreKeyId: signedPreKey.id,
+      signedPreKeyPublic: signedPreKey.getKeyPair().publicKey.serialize(),
+      signedPreKeySignature: signedPreKey.signature,
+      identityKey: identityKeyPair.getPublicKey().serialize(),
+      preKeys: preKeys,
+    );
+  });
+
+  Future<void> buildSession({
+    required LegacyOmemoDeviceAddress address,
+    required LegacyOmemoBundle bundle,
+    int? preKeyId,
+  }) => _run(() async {
+    _validateLegacyOmemoBundleKeys(bundle);
+    final availablePreKeyIds = bundle._preKeys.keys.toList()..sort();
+    final selectedPreKeyId =
+        preKeyId ??
+        availablePreKeyIds[_random.nextInt(availablePreKeyIds.length)];
+    final selectedPreKey = bundle._preKeys[selectedPreKeyId];
+    if (selectedPreKey == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
+    }
+
+    try {
+      final signalBundle = signal.PreKeyBundle(
+        0,
+        address.deviceId,
+        selectedPreKeyId,
+        signal.Curve.decodePoint(selectedPreKey, 0),
+        bundle.signedPreKeyId,
+        signal.Curve.decodePoint(bundle._signedPreKeyPublic, 0),
+        bundle._signedPreKeySignature,
+        signal.IdentityKey.fromBytes(bundle._identityKey, 0),
+      );
+      await signal.SessionBuilder.fromSignalStore(
+        _signalStore,
+        address.signalAddress,
+      ).processPreKeyBundle(signalBundle);
+    } on signal.InvalidKeyException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.invalidBundle,
+        address: address,
+        cause: error,
+      );
+    } on signal.UntrustedIdentityException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.untrustedDevice,
+        address: address,
+        cause: error,
+      );
+    }
+  });
+
+  Future<bool> hasSession(LegacyOmemoDeviceAddress address) =>
+      _run(() => _signalStore.containsSession(address.signalAddress));
+
+  Future<void> removeSession(LegacyOmemoDeviceAddress address) =>
+      _run(() => _signalStore.deleteSession(address.signalAddress));
+
+  Future<void> removeSessions(String bareJid) => _run(
+    () =>
+        _signalStore.deleteAllSessions(_normalizedLegacyOmemoBareJid(bareJid)),
+  );
+
+  Future<LegacyOmemoTrust?> trustFor(LegacyOmemoDeviceAddress address) =>
+      _run(() async {
+        final identity = await _signalStore.getIdentity(address.signalAddress);
+        if (identity == null) return null;
+        return _store.loadTrust(
+          address: address,
+          fingerprint: identity.getFingerprint(),
+        );
+      });
+
+  Future<List<LegacyOmemoTrust>> trustsFor(String bareJid) =>
+      _run(() => _store.loadTrusts(_normalizedLegacyOmemoBareJid(bareJid)));
+
+  Future<void> setTrust({
+    required LegacyOmemoDeviceAddress address,
+    required LegacyOmemoTrustLevel level,
+    required bool active,
+  }) => _run(() async {
+    final identity = await _signalStore.getIdentity(address.signalAddress);
+    if (identity == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: address,
+      );
+    }
+    await _store.saveTrust(
+      LegacyOmemoTrust(
+        address: address,
+        fingerprint: identity.getFingerprint(),
+        level: level,
+        active: active,
+        label: (await _store.loadTrust(
+          address: address,
+          fingerprint: identity.getFingerprint(),
+        ))?.label,
+      ),
+    );
+  });
+
+  Future<void> setLabel({
+    required LegacyOmemoDeviceAddress address,
+    required String? label,
+  }) => _run(() async {
+    final identity = await _signalStore.getIdentity(address.signalAddress);
+    if (identity == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: address,
+      );
+    }
+    final trust = await _store.loadTrust(
+      address: address,
+      fingerprint: identity.getFingerprint(),
+    );
+    if (trust == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: address,
+      );
+    }
+    await _store.saveTrust(
+      LegacyOmemoTrust(
+        address: trust.address,
+        fingerprint: trust.fingerprint,
+        level: trust.level,
+        active: trust.active,
+        label: label,
+      ),
+    );
+  });
+
+  Future<LegacyOmemoEnvelope> encryptText({
+    required String plaintext,
+    required Iterable<LegacyOmemoDeviceAddress> recipients,
+  }) => _run(() async {
+    final contentKey = signal.generateRandomBytes(
+      LegacyOmemoCodec.contentKeyLength,
+    );
+    final iv = signal.generateRandomBytes(LegacyOmemoCodec.ivLength);
+    final secretBox = await _payloadCipher.encrypt(
+      utf8.encode(plaintext),
+      secretKey: cryptography.SecretKey(contentKey),
+      nonce: iv,
+    );
+    if (secretBox.mac.bytes.length !=
+        LegacyOmemoCodec.authenticationTagLength) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.decryptionFailed);
+    }
+    final keyAndTag = _copyLegacyOmemoBytes(<int>[
+      ...contentKey,
+      ...secretBox.mac.bytes,
+    ]);
+    return LegacyOmemoEnvelope(
+      senderDeviceId: deviceId,
+      keys: await _encryptKeyForRecipients(
+        keyMaterial: keyAndTag,
+        recipients: recipients,
+      ),
+      iv: iv,
+      payload: _copyLegacyOmemoBytes(secretBox.cipherText),
+    );
+  });
+
+  Future<List<LegacyOmemoEncryptedKey>> _encryptKeyForRecipients({
+    required Uint8List keyMaterial,
+    required Iterable<LegacyOmemoDeviceAddress> recipients,
+  }) async {
+    final uniqueRecipients = recipients.toSet();
+    if (uniqueRecipients.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+    }
+
+    for (final recipient in uniqueRecipients) {
+      await _validateRecipient(recipient);
+    }
+
+    final encryptedKeys = <LegacyOmemoEncryptedKey>[];
+    for (final recipient in uniqueRecipients) {
+      try {
+        final encrypted = await signal.SessionCipher.fromStore(
+          _signalStore,
+          recipient.signalAddress,
+        ).encrypt(keyMaterial);
+        encryptedKeys.add(
+          LegacyOmemoEncryptedKey(
+            recipientDeviceId: recipient.deviceId,
+            data: encrypted.serialize(),
+            preKey: encrypted.getType() == signal.CiphertextMessage.prekeyType,
+          ),
+        );
+      } on signal.UntrustedIdentityException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.untrustedDevice,
+          address: recipient,
+          cause: error,
+        );
+      } on signal.InvalidKeyException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.missingSession,
+          address: recipient,
+          cause: error,
+        );
+      } on signal_error.InvalidMessageException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.missingSession,
+          address: recipient,
+          cause: error,
+        );
+      } on signal.NoSessionException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.missingSession,
+          address: recipient,
+          cause: error,
+        );
+      }
+    }
+    return encryptedKeys;
+  }
+
+  Future<void> _validateRecipient(LegacyOmemoDeviceAddress recipient) async {
+    if (!await _signalStore.containsSession(recipient.signalAddress)) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: recipient,
+      );
+    }
+    final identity = await _signalStore.getIdentity(recipient.signalAddress);
+    if (identity == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.missingSession,
+        address: recipient,
+      );
+    }
+    final trust = await _signalStore.ensureTrust(recipient, identity);
+    if (trust.level == LegacyOmemoTrustLevel.compromised) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.compromisedDevice,
+        address: recipient,
+      );
+    }
+    if (!trust.permitsEncryption) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.untrustedDevice,
+        address: recipient,
+      );
+    }
+  }
+
+  Future<LegacyOmemoDecryption> decrypt({
+    required String senderJid,
+    required LegacyOmemoEnvelope envelope,
+  }) => _run(() async {
+    final decryption = await _decrypt(senderJid: senderJid, envelope: envelope);
+    if (decryption.consumedPreKeyId != null) {
+      await _topUpPreKeys();
+    }
+    return decryption;
+  });
+
+  Future<LegacyOmemoDecryption> _decrypt({
+    required String senderJid,
+    required LegacyOmemoEnvelope envelope,
+  }) async {
+    final sender = LegacyOmemoDeviceAddress(
+      jid: senderJid,
+      deviceId: envelope.senderDeviceId,
+    );
+    final candidates = envelope.keys
+        .where((key) => key.recipientDeviceId == deviceId)
+        .toList(growable: false);
+    if (candidates.isEmpty) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.notEncryptedForDevice,
+        address: sender,
+      );
+    }
+
+    _LegacyOmemoUnwrappedKey? unwrapped;
+    for (final candidate in candidates) {
+      unwrapped = await _tryDecryptKey(sender: sender, encryptedKey: candidate);
+      if (unwrapped != null) break;
+    }
+    if (unwrapped == null) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        address: sender,
+      );
+    }
+
+    final trust = await _signalStore.ensureTrust(sender, unwrapped.identity);
+    if (trust.level == LegacyOmemoTrustLevel.compromised) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.compromisedDevice,
+        address: sender,
+      );
+    }
+    if (envelope._payload == null) {
+      return LegacyOmemoDecryption.keyTransport(
+        sender: sender,
+        fingerprint: unwrapped.identity.getFingerprint(),
+        trust: trust,
+        consumedPreKeyId: unwrapped.consumedPreKeyId,
+      );
+    }
+    if (unwrapped.keyMaterial.length !=
+        LegacyOmemoCodec.contentKeyLength +
+            LegacyOmemoCodec.authenticationTagLength) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        address: sender,
+      );
+    }
+
+    final contentKey = unwrapped.keyMaterial.sublist(
+      0,
+      LegacyOmemoCodec.contentKeyLength,
+    );
+    final authenticationTag = unwrapped.keyMaterial.sublist(
+      LegacyOmemoCodec.contentKeyLength,
+    );
+    try {
+      final payloadCipher = envelope._iv.length == LegacyOmemoCodec.ivLength
+          ? _payloadCipher
+          : cryptography.AesGcm.with128bits(nonceLength: envelope._iv.length);
+      final cleartext = await payloadCipher.decrypt(
+        cryptography.SecretBox(
+          envelope._payload,
+          nonce: envelope._iv,
+          mac: cryptography.Mac(authenticationTag),
+        ),
+        secretKey: cryptography.SecretKey(contentKey),
+      );
+      return LegacyOmemoDecryption.message(
+        sender: sender,
+        fingerprint: unwrapped.identity.getFingerprint(),
+        trust: trust,
+        plaintext: utf8.decode(cleartext),
+        consumedPreKeyId: unwrapped.consumedPreKeyId,
+      );
+    } on cryptography.SecretBoxAuthenticationError catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        address: sender,
+        cause: error,
+      );
+    } on FormatException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        address: sender,
+        cause: error,
+      );
+    }
+  }
+
+  Future<_LegacyOmemoUnwrappedKey?> _tryDecryptKey({
+    required LegacyOmemoDeviceAddress sender,
+    required LegacyOmemoEncryptedKey encryptedKey,
+  }) async {
+    try {
+      final cipher = signal.SessionCipher.fromStore(
+        _signalStore,
+        sender.signalAddress,
+      );
+      if (encryptedKey.preKey) {
+        late final signal.PreKeySignalMessage message;
+        try {
+          message = signal.PreKeySignalMessage(encryptedKey._data);
+        } on protobuf.InvalidProtocolBufferException {
+          return null;
+        }
+        final preKeyId = message.getPreKeyId();
+        if (!preKeyId.isPresent) return null;
+        final identity = message.getIdentityKey();
+        final storedIdentity = await _signalStore.getIdentity(
+          sender.signalAddress,
+        );
+        if (storedIdentity != null && storedIdentity != identity) return null;
+        final storedTrust = await _store.loadTrust(
+          address: sender,
+          fingerprint: identity.getFingerprint(),
+        );
+        if (storedTrust?.level == LegacyOmemoTrustLevel.compromised) {
+          throw LegacyOmemoException(
+            LegacyOmemoFailure.compromisedDevice,
+            address: sender,
+          );
+        }
+        return _LegacyOmemoUnwrappedKey(
+          keyMaterial: await cipher.decrypt(message),
+          identity: identity,
+          consumedPreKeyId: preKeyId.value,
+        );
+      }
+
+      final identity = await _signalStore.getIdentity(sender.signalAddress);
+      if (identity == null) return null;
+      final storedTrust = await _store.loadTrust(
+        address: sender,
+        fingerprint: identity.getFingerprint(),
+      );
+      if (storedTrust?.level == LegacyOmemoTrustLevel.compromised) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.compromisedDevice,
+          address: sender,
+        );
+      }
+      if (encryptedKey._data.length <= signal.SignalMessage.macLength) {
+        return null;
+      }
+      return _LegacyOmemoUnwrappedKey(
+        keyMaterial: await cipher.decryptFromSignal(
+          signal.SignalMessage.fromSerialized(encryptedKey._data),
+        ),
+        identity: identity,
+        consumedPreKeyId: null,
+      );
+    } on signal_error.InvalidMessageException {
+      return null;
+    } on signal.InvalidKeyException {
+      return null;
+    } on signal.LegacyMessageException {
+      return null;
+    } on signal.DuplicateMessageException {
+      return null;
+    } on signal.InvalidKeyIdException {
+      return null;
+    } on signal.UntrustedIdentityException {
+      return null;
+    } on signal.NoSessionException {
+      return null;
+    }
+  }
+}
+
+final class _LegacyOmemoUnwrappedKey {
+  _LegacyOmemoUnwrappedKey({
+    required Uint8List keyMaterial,
+    required this.identity,
+    required this.consumedPreKeyId,
+  }) : keyMaterial = _copyLegacyOmemoBytes(keyMaterial);
+
+  final Uint8List keyMaterial;
+  final signal.IdentityKey identity;
+  final int? consumedPreKeyId;
+}
+
+final class _LegacyOmemoAccountQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> run<T>(Future<T> Function() operation) {
+    final scheduled = _tail.then((_) => operation());
+    _tail = scheduled.then<void>((_) {}).onError<Exception>((_, _) {});
+    return scheduled;
+  }
+}
+
+final class _LegacyOmemoSignalStore implements signal.SignalProtocolStore {
+  _LegacyOmemoSignalStore({
+    required LegacyOmemoLocalDevice localDevice,
+    required LegacyOmemoAccountStore store,
+  }) : _localDevice = localDevice,
+       _store = store;
+
+  final LegacyOmemoLocalDevice _localDevice;
+  final LegacyOmemoAccountStore _store;
+
+  LegacyOmemoDeviceAddress _address(signal.SignalProtocolAddress address) =>
+      LegacyOmemoDeviceAddress(
+        jid: address.getName(),
+        deviceId: address.getDeviceId(),
+      );
+
+  @override
+  Future<signal.IdentityKeyPair> getIdentityKeyPair() async =>
+      signal.IdentityKeyPair.fromSerialized(_localDevice.identityKeyPair);
+
+  @override
+  Future<int> getLocalRegistrationId() async => _localDevice.registrationId;
+
+  Future<LegacyOmemoTrust> ensureTrust(
+    LegacyOmemoDeviceAddress address,
+    signal.IdentityKey identity,
+  ) async {
+    final fingerprint = identity.getFingerprint();
+    final existing = await _store.loadTrust(
+      address: address,
+      fingerprint: fingerprint,
+    );
+    if (existing != null) {
+      if (existing.active) return existing;
+      final active = existing.copyWith(active: true);
+      await _store.saveTrust(active);
+      return active;
+    }
+    final peerTrusts = await _store.loadTrusts(address.jid);
+    final trust = LegacyOmemoTrust(
+      address: address,
+      fingerprint: fingerprint,
+      level: peerTrusts.any((candidate) => candidate.level.isVerified)
+          ? LegacyOmemoTrustLevel.undecided
+          : LegacyOmemoTrustLevel.trusted,
+      active: true,
+    );
+    await _store.saveTrust(trust);
+    return trust;
+  }
+
+  @override
+  Future<bool> saveIdentity(
+    signal.SignalProtocolAddress address,
+    signal.IdentityKey? identityKey,
+  ) async {
+    if (identityKey == null) return false;
+    final legacyAddress = _address(address);
+    final existing = await getIdentity(address);
+    if (existing != null &&
+        existing.getFingerprint() != identityKey.getFingerprint()) {
+      final oldTrust = await _store.loadTrust(
+        address: legacyAddress,
+        fingerprint: existing.getFingerprint(),
+      );
+      if (oldTrust != null && oldTrust.active) {
+        await _store.saveTrust(oldTrust.copyWith(active: false));
+      }
+    }
+    await _store.saveRemoteIdentity(legacyAddress, identityKey.serialize());
+    await ensureTrust(legacyAddress, identityKey);
+    return existing != identityKey;
+  }
+
+  @override
+  Future<bool> isTrustedIdentity(
+    signal.SignalProtocolAddress address,
+    signal.IdentityKey? identityKey,
+    signal.Direction direction,
+  ) async => true;
+
+  @override
+  Future<signal.IdentityKey?> getIdentity(
+    signal.SignalProtocolAddress address,
+  ) async {
+    final serialized = await _store.loadRemoteIdentity(_address(address));
+    return serialized == null
+        ? null
+        : signal.IdentityKey.fromBytes(serialized, 0);
+  }
+
+  @override
+  Future<signal.PreKeyRecord> loadPreKey(int preKeyId) async {
+    final serialized = await _store.loadPreKey(preKeyId);
+    if (serialized == null) {
+      throw signal.InvalidKeyIdException('Missing pre-key $preKeyId');
+    }
+    return signal.PreKeyRecord.fromBuffer(serialized);
+  }
+
+  @override
+  Future<void> storePreKey(int preKeyId, signal.PreKeyRecord record) =>
+      _store.savePreKey(preKeyId, record.serialize());
+
+  @override
+  Future<bool> containsPreKey(int preKeyId) async =>
+      await _store.loadPreKey(preKeyId) != null;
+
+  @override
+  Future<void> removePreKey(int preKeyId) => _store.removePreKey(preKeyId);
+
+  @override
+  Future<signal.SignedPreKeyRecord> loadSignedPreKey(int signedPreKeyId) async {
+    final serialized = await _store.loadSignedPreKey(signedPreKeyId);
+    if (serialized == null) {
+      throw signal.InvalidKeyIdException(
+        'Missing signed pre-key $signedPreKeyId',
+      );
+    }
+    return signal.SignedPreKeyRecord.fromSerialized(serialized);
+  }
+
+  @override
+  Future<List<signal.SignedPreKeyRecord>> loadSignedPreKeys() async {
+    final ids = (await _store.loadSignedPreKeyIds()).toList()..sort();
+    final records = <signal.SignedPreKeyRecord>[];
+    for (final id in ids) {
+      records.add(await loadSignedPreKey(id));
+    }
+    return records;
+  }
+
+  @override
+  Future<void> storeSignedPreKey(
+    int signedPreKeyId,
+    signal.SignedPreKeyRecord record,
+  ) => _store.saveSignedPreKey(signedPreKeyId, record.serialize());
+
+  @override
+  Future<bool> containsSignedPreKey(int signedPreKeyId) async =>
+      await _store.loadSignedPreKey(signedPreKeyId) != null;
+
+  @override
+  Future<void> removeSignedPreKey(int signedPreKeyId) =>
+      _store.removeSignedPreKey(signedPreKeyId);
+
+  @override
+  Future<signal.SessionRecord> loadSession(
+    signal.SignalProtocolAddress address,
+  ) async {
+    final serialized = await _store.loadSession(_address(address));
+    return serialized == null
+        ? signal.SessionRecord()
+        : signal.SessionRecord.fromSerialized(serialized);
+  }
+
+  @override
+  Future<List<int>> getSubDeviceSessions(String name) async =>
+      (await _store.loadSessionDeviceIds(
+        _normalizedLegacyOmemoBareJid(name),
+      )).toList()..sort();
+
+  @override
+  Future<void> storeSession(
+    signal.SignalProtocolAddress address,
+    signal.SessionRecord record,
+  ) => _store.saveSession(_address(address), record.serialize());
+
+  @override
+  Future<bool> containsSession(signal.SignalProtocolAddress address) async =>
+      await _store.loadSession(_address(address)) != null;
+
+  @override
+  Future<void> deleteSession(signal.SignalProtocolAddress address) =>
+      _store.removeSession(_address(address));
+
+  @override
+  Future<void> deleteAllSessions(String name) =>
+      _store.removeSessions(_normalizedLegacyOmemoBareJid(name));
+}
+
+String _normalizedLegacyOmemoBareJid(String jid) {
+  final bareJid = bareAddressOrNull(jid);
+  final normalizedJid = normalizedAddressKey(bareJid);
+  if (normalizedJid == null) {
+    throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+  }
+  return normalizedJid;
+}

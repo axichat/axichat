@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
-import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/flavor_prefix.dart';
 import 'package:axichat/src/common/foreground_notification_snapshot.dart';
@@ -807,25 +806,44 @@ class ForegroundSocket extends TaskHandler {
     _socket ??= XmppSocketWrapper();
     if (data.startsWith('$connectPrefix$join')) {
       final split = data.split(join);
-      final host = split.length > 2 && split[2].isNotEmpty ? split[2] : null;
-      final port = split.length > 3 && split[3].isNotEmpty
-          ? int.tryParse(split[3])
-          : null;
+      if (split.length != 4) {
+        throw const FormatException('Invalid foreground XMPP connect request.');
+      }
+      final endpoints = decodeXmppEndpoints(split[2]);
+      final timeoutMilliseconds = int.tryParse(split[3]);
+      if (timeoutMilliseconds == null || timeoutMilliseconds <= 0) {
+        throw const FormatException(
+          'Invalid foreground XMPP connect deadline.',
+        );
+      }
       _log.info(
-        'Foreground task connecting XMPP socket: '
-        'domain=${split[1]} host=$host port=$port',
+        'Foreground task connecting XMPP socket through '
+        '${endpoints.length} endpoint(s).',
       );
-      final result = await _socket!.connect(split[1], host: host, port: port);
+      final result = await _socket!.connectToResolvedEndpoints(
+        split[1],
+        endpoints,
+        timeout: Duration(milliseconds: timeoutMilliseconds),
+      );
       _log.info('Foreground task XMPP socket connect result: $result');
-      return _sendDataToMain([connectPrefix, result]);
+      return _sendDataToMain([
+        connectPrefix,
+        result,
+        _socket!.isSecure(),
+        _socket!.connectedEndpointSecurity?.wireName ?? '',
+        split[1],
+        encodeXmppEndpoints(_socket!.remainingEndpointCandidates),
+      ]);
     } else if (data.startsWith('$securePrefix$join')) {
       final domain = data.substring('$securePrefix$join'.length);
       final result = await _socket!.secure(domain);
       return _sendDataToMain([securePrefix, result]);
     } else if (data.startsWith('$writePrefix$join')) {
       return _socket?.write(data.substring('$writePrefix$join'.length));
-    } else if (data.startsWith('$closePrefix$join')) {
+    } else if (data == closePrefix) {
       return _socket?.close();
+    } else if (data == destroyPrefix) {
+      return _socket?.destroy();
     }
   }
 
@@ -1664,6 +1682,8 @@ final class ForegroundSocketNotificationPresenter {
   }
 }
 
+enum _ForegroundSocketConnectLifecycle { accepting, quiesced }
+
 class ForegroundSocketWrapper implements XmppSocketWrapper {
   ForegroundSocketWrapper({
     ForegroundTaskBridge? bridge,
@@ -1688,12 +1708,25 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   var _connect = Completer<bool>();
   var _secure = Completer<bool>();
   var _secureResult = false;
+  final Set<Completer<void>> _connectInvocations = <Completer<void>>{};
+  ({String domain, List<XmppEndpoint> remaining})? _activeEndpointAttempt;
+  ({String domain, List<XmppEndpoint> endpoints})? _retryEndpointCandidates;
+  _ForegroundSocketConnectLifecycle _connectLifecycle =
+      _ForegroundSocketConnectLifecycle.accepting;
+  int _connectGeneration = 0;
+  XmppEndpointSecurity? _explicitEndpointSecurity;
+  XmppEndpointSecurity? _connectedEndpointSecurity;
   var _listenerRegistered = false;
   var _serviceAcquired = false;
+  Stopwatch? _connectOperationElapsed;
+  Duration? _activeConnectTimeout;
   DateTime? _lastIncomingAt;
   DateTime? _lastOutgoingAt;
 
   Future<void> _onReceiveTaskData(String data) async {
+    if (_connectLifecycle == _ForegroundSocketConnectLifecycle.quiesced) {
+      return;
+    }
     final separatorIndex = data.indexOf(join);
     final type = separatorIndex == -1
         ? data
@@ -1721,7 +1754,18 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     } else if (data.startsWith('$socketClosurePrefix$join')) {
       _eventStream.add(mox.XmppSocketClosureEvent(_boolFromPayload(data)));
     } else if (data.startsWith('$connectPrefix$join')) {
-      _completeConnect(_boolFromPayload(data));
+      final parts = data.split(join);
+      _completeConnect(
+        _boolFromPayload(data),
+        secure: parts.length > 2 && parts[2].toLowerCase() == 'true',
+        endpointSecurity: parts.length > 3 && parts[3].isNotEmpty
+            ? XmppEndpointSecurity.fromWireName(parts[3])
+            : null,
+        domain: parts.length > 4 ? parts[4] : null,
+        remainingEndpointCandidates: parts.length > 5 && parts[5].isNotEmpty
+            ? decodeXmppEndpoints(parts[5])
+            : const <XmppEndpoint>[],
+      );
     } else if (data.startsWith('$securePrefix$join')) {
       _completeSecure(_boolFromPayload(data));
     }
@@ -1747,9 +1791,34 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     }
   }
 
-  void _completeConnect(bool connected) {
+  void _completeConnect(
+    bool connected, {
+    required bool secure,
+    required XmppEndpointSecurity? endpointSecurity,
+    required String? domain,
+    required List<XmppEndpoint> remainingEndpointCandidates,
+  }) {
     if (_connect.isCompleted) return;
+    _secureResult = connected && secure;
+    if (connected) {
+      _connectedEndpointSecurity = endpointSecurity;
+      final normalizedDomain = domain == null
+          ? null
+          : xmppDomainToAscii(domain);
+      _activeEndpointAttempt = normalizedDomain == null
+          ? null
+          : (
+              domain: normalizedDomain,
+              remaining: List<XmppEndpoint>.unmodifiable(
+                remainingEndpointCandidates,
+              ),
+            );
+      _retryEndpointCandidates = null;
+    }
     _connect.complete(connected);
+    if (!connected || secure) {
+      _finishConnectOperation();
+    }
     if (connected) {
       _onConnectSuccess?.call();
       return;
@@ -1761,6 +1830,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
 
   void _completeSecure(bool secure) {
     _secureResult = secure;
+    _finishConnectOperation();
     if (_secure.isCompleted) return;
     _secure.complete(secure);
   }
@@ -1783,6 +1853,43 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   bool isSecure() => _secureResult;
 
   @override
+  XmppEndpointSecurity? get connectedEndpointSecurity =>
+      _connectedEndpointSecurity;
+
+  @override
+  void setExplicitEndpointSecurity(XmppEndpointSecurity? security) {
+    _explicitEndpointSecurity = security;
+  }
+
+  @override
+  void restoreConnectedEndpointSecurity(XmppEndpointSecurity? security) {
+    _connectedEndpointSecurity = security;
+  }
+
+  @override
+  List<XmppEndpoint> get remainingEndpointCandidates =>
+      _activeEndpointAttempt?.remaining ?? const <XmppEndpoint>[];
+
+  @override
+  bool get hasRetryEndpointCandidates =>
+      _retryEndpointCandidates?.endpoints.isNotEmpty ?? false;
+
+  @override
+  void rejectConnectedEndpointBeforeAuthentication() {
+    final attempt = _activeEndpointAttempt;
+    _activeEndpointAttempt = null;
+    _retryEndpointCandidates = attempt == null || attempt.remaining.isEmpty
+        ? null
+        : (domain: attempt.domain, endpoints: attempt.remaining);
+  }
+
+  @override
+  void acceptConnectedEndpoint() {
+    _activeEndpointAttempt = null;
+    _retryEndpointCandidates = null;
+  }
+
+  @override
   void registerConnectionCallbacks({
     void Function()? onConnectSuccess,
     void Function(SocketException error)? onConnectError,
@@ -1803,14 +1910,16 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   Stream<mox.XmppSocketEvent> getEventStream() => _eventStream.stream;
 
   @override
-  bool onBadCertificate(certificate, String domain) => false;
-
-  @override
-  Future<bool> secure(String domain) {
-    _secure = Completer<bool>();
-    _sendToTask([securePrefix, domain]);
-    return _awaitSecureResponse(domain);
-  }
+  Future<bool> secure(String domain) => _trackConnectInvocation(
+    startsConnection: false,
+    run: (generation) async {
+      _secure = Completer<bool>();
+      _connectOperationElapsed ??= Stopwatch()..start();
+      _sendToTask([securePrefix, domain]);
+      final secured = await _awaitSecureResponse(domain);
+      return _connectInvocationIsCurrent(generation) && secured;
+    },
+  );
 
   @override
   bool whitespacePingAllowed() => true;
@@ -1830,44 +1939,175 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
   }
 
   @override
-  Future<bool> connect(String domain, {String? host, int? port}) async {
-    await reset();
-    _connect = Completer<bool>();
-    _secure = Completer<bool>();
-    _secureResult = false;
+  Future<bool> connect(String domain, {String? host, int? port}) =>
+      _trackConnectInvocation(
+        startsConnection: true,
+        run: (generation) async {
+          await reset();
+          if (!_connectInvocationIsCurrent(generation)) return false;
+          _connect = Completer<bool>();
+          _secure = Completer<bool>();
+          _secureResult = false;
 
-    final target = host == null || host.isEmpty
-        ? _SocketTarget(domain, port ?? EndpointConfig.defaultXmppPort)
-        : _SocketTarget(host, port ?? EndpointConfig.defaultXmppPort);
+          late final String normalizedDomain;
+          late final List<XmppEndpoint> endpoints;
+          try {
+            normalizedDomain = xmppDomainToAscii(domain);
+            if (host == null || host.trim().isEmpty) {
+              final retryEndpoints = _takeRetryEndpointCandidates(
+                normalizedDomain,
+              );
+              if (retryEndpoints != null) {
+                return _connectToResolvedEndpoints(
+                  normalizedDomain,
+                  retryEndpoints,
+                  timeout: _connectTimeout,
+                  generation: generation,
+                );
+              }
+            } else {
+              acceptConnectedEndpoint();
+            }
+            endpoints = await resolveXmppEndpoints(
+              normalizedDomain,
+              host: host,
+              port: port,
+              explicitEndpointSecurity:
+                  _explicitEndpointSecurity ??
+                  _connectedEndpointSecurity ??
+                  XmppEndpointSecurity.startTls,
+            );
+          } on FormatException catch (error) {
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            _log.warning('XMPP endpoint discovery failed: $error');
+            await _onConnectFailure?.call();
+            return false;
+          } on XmppEndpointResolutionException catch (error) {
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            _log.warning('XMPP endpoint discovery failed: $error');
+            await _onConnectFailure?.call();
+            return false;
+          }
+          if (!_connectInvocationIsCurrent(generation)) return false;
+          return _connectToResolvedEndpoints(
+            normalizedDomain,
+            endpoints,
+            timeout: _connectTimeout,
+            generation: generation,
+          );
+        },
+      );
+
+  @override
+  Future<bool> connectToResolvedEndpoints(
+    String domain,
+    List<XmppEndpoint> endpoints, {
+    Duration? timeout,
+  }) => _trackConnectInvocation(
+    startsConnection: true,
+    run: (generation) async {
+      await reset();
+      if (!_connectInvocationIsCurrent(generation)) return false;
+      _connect = Completer<bool>();
+      _secure = Completer<bool>();
+      _secureResult = false;
+      acceptConnectedEndpoint();
+      return _connectToResolvedEndpoints(
+        domain,
+        endpoints,
+        timeout: timeout ?? _connectTimeout,
+        generation: generation,
+      );
+    },
+  );
+
+  Future<bool> _connectToResolvedEndpoints(
+    String domain,
+    List<XmppEndpoint> endpoints, {
+    required Duration timeout,
+    required int generation,
+  }) async {
+    if (!_connectInvocationIsCurrent(generation)) return false;
+    if (endpoints.isEmpty) {
+      _log.warning('XMPP service is explicitly unavailable for this domain.');
+      await _onConnectFailure?.call();
+      return false;
+    }
 
     if (!_listenerRegistered) {
       _bridge.registerListener(foregroundClientXmpp, _onReceiveTaskData);
       _listenerRegistered = true;
     }
 
+    _activeConnectTimeout = timeout;
+    _connectOperationElapsed = Stopwatch()..start();
+
     final notificationText = toBeginningOfSentenceCase(
       ConnectionState.connecting.name,
     );
 
     try {
-      await _bridge.acquire(
-        clientId: foregroundClientXmpp,
-        config: buildForegroundServiceConfig(
-          notificationText: notificationText,
-        ),
-      );
+      await _bridge
+          .acquire(
+            clientId: foregroundClientXmpp,
+            config: buildForegroundServiceConfig(
+              notificationText: notificationText,
+            ),
+          )
+          .timeout(_remainingConnectOperationTime());
       _serviceAcquired = true;
+      if (!_connectInvocationIsCurrent(generation)) {
+        await reset();
+        return false;
+      }
       _log.info(
-        'Foreground XMPP lease acquired. Connecting to '
-        '${target.host}:${target.port}',
+        'Foreground XMPP lease acquired. Connecting through '
+        '${endpoints.length} discovered endpoint(s).',
       );
+    } on TimeoutException {
+      if (!_connectInvocationIsCurrent(generation)) {
+        await reset();
+        return false;
+      }
+      const error = SocketException(
+        'Foreground task startup exceeded the XMPP connection deadline.',
+      );
+      _log.warning(error.message);
+      _onConnectError?.call(error);
+      _finishConnectOperation();
+      _detachListener();
+      fireAndForget(() async {
+        await _bridge.release(foregroundClientXmpp);
+      }, operationName: 'ForegroundSocket.releaseTimedOutLease');
+      await _onConnectFailure?.call();
+      return false;
     } on Exception {
+      _finishConnectOperation();
       _detachListener();
       rethrow;
     }
 
-    _sendToTask([connectPrefix, domain, target.host, target.port]);
-    final connected = await _awaitConnectResponse();
+    if (!_connectInvocationIsCurrent(generation)) {
+      await reset();
+      return false;
+    }
+    final remaining = _remainingConnectOperationTime();
+    if (remaining.inMilliseconds <= 0) {
+      const error = SocketException('Foreground task connect timed out.');
+      _onConnectError?.call(error);
+      _sendToTask([closePrefix]);
+      await reset();
+      await _onConnectFailure?.call();
+      return false;
+    }
+    _sendToTask([
+      connectPrefix,
+      domain,
+      encodeXmppEndpoints(endpoints),
+      remaining.inMilliseconds,
+    ]);
+    final connected = await _awaitConnectResponse(remaining);
+    if (!_connectInvocationIsCurrent(generation)) return false;
     if (!connected) {
       await _onConnectFailure?.call();
     }
@@ -1876,6 +2116,10 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
 
   @override
   void write(String data) {
+    XmppReconnectionPolicy.completeCurrentReconnectDispatch();
+    if (_connectLifecycle == _ForegroundSocketConnectLifecycle.quiesced) {
+      return;
+    }
     _recordOutgoingTraffic();
     _sendToTask([writePrefix, data]);
   }
@@ -1888,16 +2132,19 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
 
   @override
   void close() {
+    _finishConnectOperation();
     _sendToTask([closePrefix]);
   }
 
   @override
   void destroy() {
+    _finishConnectOperation();
     _sendToTask([destroyPrefix]);
   }
 
   @override
   Future<void> closeStreams() async {
+    await quiesceConnect();
     if (!_dataStream.isClosed) {
       await _dataStream.close();
     }
@@ -1915,9 +2162,39 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
       'serviceAcquired=$_serviceAcquired listenerRegistered=$_listenerRegistered',
     );
     _cancelPendingTaskResponses();
+    _finishConnectOperation();
     _secureResult = false;
     _detachListener();
     await _releaseService();
+  }
+
+  @override
+  Future<void> quiesceConnect() async {
+    _connectLifecycle = _ForegroundSocketConnectLifecycle.quiesced;
+    acceptConnectedEndpoint();
+    while (true) {
+      _connectGeneration += 1;
+      _cancelPendingTaskResponses();
+      _finishConnectOperation();
+      if (_serviceAcquired) {
+        try {
+          await _bridge.send([closePrefix]);
+        } on Exception catch (error, stackTrace) {
+          _log.fine(
+            'Failed to close the foreground XMPP socket while quiescing.',
+            error,
+            stackTrace,
+          );
+        }
+      }
+      _detachListener();
+      await _releaseService();
+      final pending = _connectInvocations
+          .map((invocation) => invocation.future)
+          .toList(growable: false);
+      if (pending.isEmpty) return;
+      await Future.wait(pending);
+    }
   }
 
   void _cancelPendingTaskResponses() {
@@ -1945,36 +2222,86 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
     _listenerRegistered = false;
   }
 
-  Future<bool> _awaitConnectResponse() async {
+  Future<bool> _awaitConnectResponse(Duration timeout) async {
     try {
-      return await _connect.future.timeout(_connectTimeout);
+      return await _connect.future.timeout(timeout);
     } on TimeoutException {
       const error = SocketException('Foreground task connect timed out.');
       _log.warning('Timed out waiting for the foreground task connect result.');
       _onConnectError?.call(error);
+      _sendToTask([closePrefix]);
       await reset();
       return false;
     }
   }
 
   Future<bool> _awaitSecureResponse(String domain) async {
+    final operationRemaining = _remainingConnectOperationTime();
+    if (operationRemaining <= Duration.zero) {
+      _log.warning('XMPP connection deadline elapsed before TLS completed.');
+      _sendToTask([closePrefix]);
+      await reset();
+      return false;
+    }
+    final responseTimeout = operationRemaining < _secureTimeout
+        ? operationRemaining
+        : _secureTimeout;
     try {
-      return await _secure.future.timeout(_secureTimeout);
+      return await _secure.future.timeout(responseTimeout);
     } on TimeoutException {
       _log.warning(
         'Timed out waiting for the foreground task secure result for $domain.',
       );
+      _sendToTask([closePrefix]);
       await reset();
       return false;
     }
   }
-}
 
-class _SocketTarget {
-  const _SocketTarget(this.host, this.port);
+  void _finishConnectOperation() {
+    _connectOperationElapsed?.stop();
+    _connectOperationElapsed = null;
+    _activeConnectTimeout = null;
+  }
 
-  final String host;
-  final int port;
+  Duration _remainingConnectOperationTime() {
+    final operationElapsed = _connectOperationElapsed?.elapsed ?? Duration.zero;
+    final operationRemaining =
+        (_activeConnectTimeout ?? _connectTimeout) - operationElapsed;
+    return operationRemaining.isNegative ? Duration.zero : operationRemaining;
+  }
+
+  Future<bool> _trackConnectInvocation({
+    required bool startsConnection,
+    required Future<bool> Function(int generation) run,
+  }) async {
+    if (_connectLifecycle == _ForegroundSocketConnectLifecycle.quiesced) {
+      return false;
+    }
+    if (startsConnection) {
+      _connectGeneration += 1;
+    }
+    final generation = _connectGeneration;
+    final completion = Completer<void>();
+    _connectInvocations.add(completion);
+    try {
+      return await run(generation);
+    } finally {
+      _connectInvocations.remove(completion);
+      completion.complete();
+    }
+  }
+
+  bool _connectInvocationIsCurrent(int generation) =>
+      _connectLifecycle == _ForegroundSocketConnectLifecycle.accepting &&
+      generation == _connectGeneration;
+
+  List<XmppEndpoint>? _takeRetryEndpointCandidates(String domain) {
+    final retry = _retryEndpointCandidates;
+    acceptConnectedEndpoint();
+    if (retry == null || retry.domain != domain) return null;
+    return retry.endpoints;
+  }
 }
 
 var _foregroundLoggerConfigured = false;

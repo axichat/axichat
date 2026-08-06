@@ -276,6 +276,7 @@ abstract class ChatState with _$ChatState {
     String? emailSelfJid,
     MessageTransport? savedTransportOverride,
     @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
+    @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
     String? openChatJid,
     @Default(0) int openChatRequestId,
     String? scrollTargetMessageId,

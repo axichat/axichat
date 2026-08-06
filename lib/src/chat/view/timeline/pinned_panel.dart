@@ -361,7 +361,7 @@ class _PinnedMessageTile extends StatelessWidget {
   }
 
   bool isSelfMessage({required Message message, required String? accountJid}) {
-    if (message.isFromAccount(accountJid)) {
+    if (message.isFromConversationAccount(accountJid)) {
       return true;
     }
     if (chat.type == ChatType.groupChat) {

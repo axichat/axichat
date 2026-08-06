@@ -93,6 +93,19 @@ class _ChatSettingsButtons extends StatelessWidget {
             isGroupChat: chat.type == ChatType.groupChat,
           ),
         ),
+      if (chat.defaultTransport.isXmpp &&
+          chat.type == ChatType.chat &&
+          !chat.isAxichatWelcomeThread)
+        Padding(
+          padding: itemPadding,
+          child: _ChatEncryptionControl(
+            protocol: chat.encryptionProtocol,
+            loading: state.chatEncryptionStatus.isLoading,
+            onChanged: (protocol) => context.read<ChatBloc>().add(
+              ChatEncryptionChanged(chatJid: chat.jid, protocol: protocol),
+            ),
+          ),
+        ),
       if (state.canOfferEmailOutboundOverride)
         Padding(
           padding: itemPadding,
@@ -642,6 +655,75 @@ class _ChatSettingsSwitchRow extends StatelessWidget {
         value: value,
         onChanged: onChanged,
         checkedTrackColor: checkedTrackColor,
+      ),
+    );
+  }
+}
+
+class _ChatEncryptionControl extends StatelessWidget {
+  const _ChatEncryptionControl({
+    required this.protocol,
+    required this.loading,
+    required this.onChanged,
+  });
+
+  final EncryptionProtocol protocol;
+  final bool loading;
+  final ValueChanged<EncryptionProtocol> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final sizing = context.sizing;
+    final options = <({EncryptionProtocol protocol, String label})>[
+      (
+        protocol: EncryptionProtocol.omemo,
+        label: l10n.chatEncryptionOmemoOption,
+      ),
+      (
+        protocol: EncryptionProtocol.none,
+        label: l10n.chatEncryptionPlaintextOption,
+      ),
+    ];
+    final selected = options.firstWhere(
+      (option) => option.protocol == protocol,
+      orElse: () => options.first,
+    );
+    return _ChatSettingsRow(
+      title: l10n.chatEncryptionTitle,
+      subtitle: l10n.chatEncryptionDescription,
+      loading: loading,
+      trailing: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+        child: AxiDropdown<EncryptionProtocol>(
+          maxWidth: sizing.menuMaxWidth,
+          value: selected.protocol,
+          enabled: !loading,
+          onChanged: onChanged,
+          options: options
+              .map(
+                (option) => AxiDropdownOption<EncryptionProtocol>(
+                  value: option.protocol,
+                  label: option.label,
+                  child: Text(
+                    option.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(growable: false),
+          selectedBuilder: (_, value) => Text(
+            options
+                .firstWhere(
+                  (option) => option.protocol == value,
+                  orElse: () => options.first,
+                )
+                .label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ),
     );
   }

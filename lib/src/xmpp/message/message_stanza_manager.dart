@@ -209,9 +209,16 @@ final class AxiMessageRepliesManager extends mox.XmppManagerBase {
       return state;
     }
     final to = reply?.attributes['to']?.toString().trim();
-    final fallback =
-        stanza.firstTag('fallback', xmlns: _fallbackXmlns) ??
-        stanza.firstTag('fallback', xmlns: _legacyFallbackXmlns);
+    mox.XMLNode? fallback;
+    for (final child in stanza.children) {
+      if (child.tag == 'fallback' &&
+          (child.xmlns == _fallbackXmlns ||
+              child.xmlns == _legacyFallbackXmlns) &&
+          child.attributes['for'] == _replyXmlns) {
+        fallback = child;
+        break;
+      }
+    }
     final fallbackBody = fallback?.firstTag('body');
     final start = int.tryParse(
       fallbackBody?.attributes['start']?.toString() ?? '',

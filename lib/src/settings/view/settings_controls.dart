@@ -130,6 +130,7 @@ class SettingsControls extends StatelessWidget {
     this.anchors,
     required this.locate,
     required this.onAccountRecovery,
+    required this.onLinkedXmppAccounts,
     required this.onAttachments,
     required this.onChangePassword,
     required this.onDeleteAccount,
@@ -142,6 +143,7 @@ class SettingsControls extends StatelessWidget {
   final SettingsSectionAnchors? anchors;
   final T Function<T>() locate;
   final VoidCallback onAccountRecovery;
+  final VoidCallback? onLinkedXmppAccounts;
   final VoidCallback onAttachments;
   final VoidCallback onChangePassword;
   final VoidCallback onDeleteAccount;
@@ -295,6 +297,11 @@ class SettingsControls extends StatelessWidget {
                 label: context.l10n.recoverySettingsTitle,
                 onPressed: onAccountRecovery,
               ),
+            _SettingsActionButton(
+              iconData: LucideIcons.link,
+              label: context.l10n.linkedXmppAccountsTitle,
+              onPressed: xmppEnabled ? onLinkedXmppAccounts : null,
+            ),
             _SettingsActionButton(
               iconData: LucideIcons.image,
               label: context.l10n.draftAttachmentsLabel,

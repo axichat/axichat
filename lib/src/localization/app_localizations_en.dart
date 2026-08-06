@@ -8000,4 +8000,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serviceAdvisoryDismiss => 'Dismiss status notice';
+
+  @override
+  String get linkedXmppAccountsTitle => 'Linked XMPP accounts';
+
+  @override
+  String get linkedXmppAccountsDescription =>
+      'Receive new direct messages and available direct-chat history from another XMPP account. Group chats are not imported. Messages encrypted before linking usually cannot be decrypted on this new device.';
+
+  @override
+  String get linkedXmppAccountsReplyNotice =>
+      'Replies are always sent from your principal account. A linked account is never used to send messages.';
+
+  @override
+  String get linkedXmppAccountsEmpty => 'No linked XMPP accounts.';
+
+  @override
+  String get linkedXmppAddAccount => 'Link XMPP account';
+
+  @override
+  String get linkedXmppEditAccount => 'Linked account settings';
+
+  @override
+  String get linkedXmppAccountJidLabel => 'XMPP address';
+
+  @override
+  String get linkedXmppPasswordOptionalHint =>
+      'Password (leave blank to keep the current password)';
+
+  @override
+  String get linkedXmppRememberPasswordLabel =>
+      'Remember this password on this device';
+
+  @override
+  String get linkedXmppRememberPasswordDescription =>
+      'If this is off, enter the password again after signing out or restarting Axichat.';
+
+  @override
+  String get linkedXmppSessionOnlyPasswordDescription =>
+      'Your principal account is not remembered, so this password is kept only until you sign out or restart Axichat.';
+
+  @override
+  String get linkedXmppCredentialStorageError =>
+      'Axichat could not safely access, store, or remove a linked XMPP password. Check this device\'s secure storage before continuing.';
+
+  @override
+  String get linkedXmppAdvancedOptions => 'Advanced server options';
+
+  @override
+  String get linkedXmppHostPlaceholder => 'XMPP host (optional)';
+
+  @override
+  String get linkedXmppEndpointSecurityLabel => 'Connection security';
+
+  @override
+  String get linkedXmppStartTlsLabel => 'STARTTLS';
+
+  @override
+  String get linkedXmppDirectTlsLabel => 'Direct TLS';
+
+  @override
+  String get linkedXmppDiscoveryDescription =>
+      'Leave the server fields empty to use the account domain\'s DNS settings.';
+
+  @override
+  String get linkedXmppEnableAccount => 'Enable account';
+
+  @override
+  String get linkedXmppDisableAccount => 'Disable account';
+
+  @override
+  String get linkedXmppStatusDisabled => 'Disabled';
+
+  @override
+  String get linkedXmppStatusPaused => 'Paused in background';
+
+  @override
+  String get linkedXmppStatusNeedsPassword => 'Password needed';
+
+  @override
+  String get linkedXmppStatusEncryptionUnavailable =>
+      'Connected; OMEMO unavailable';
+
+  @override
+  String get linkedXmppRemoveTitle => 'Remove linked account?';
+
+  @override
+  String linkedXmppRemoveMessage(String account) {
+    return 'Axichat will stop connecting to $account. Imported messages will stay in your history.';
+  }
+
+  @override
+  String get linkedXmppRemoveDeviceWarning =>
+      'The account was removed from Axichat, but its OMEMO device could not be removed from the external server. Axichat will reuse that device if you link the account again, and will retry removal the next time you remove it.';
+
+  @override
+  String get linkedXmppPrincipalAccountError =>
+      'Link an account other than your principal Axichat account.';
+
+  @override
+  String get linkedXmppPortError => 'Enter a port from 1 to 65535.';
+
+  @override
+  String get linkedXmppServerFieldsError =>
+      'Enter both an XMPP host and port, or leave both blank.';
+
+  @override
+  String get chatEncryptionTitle => 'Message encryption';
+
+  @override
+  String get chatEncryptionOmemoOption => 'OMEMO';
+
+  @override
+  String get chatEncryptionPlaintextOption => 'Plaintext';
+
+  @override
+  String get chatEncryptionDescription =>
+      'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.';
+
+  @override
+  String get omemoFallbackBody =>
+      'I sent you an OMEMO-encrypted message, but your client does not support it.';
 }

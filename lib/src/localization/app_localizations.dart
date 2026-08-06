@@ -13568,6 +13568,76 @@ abstract class AppLocalizations {
   String get serviceAdvisoryViewStatus;
 
   String get serviceAdvisoryDismiss;
+
+  String get linkedXmppAccountsTitle;
+
+  String get linkedXmppAccountsDescription;
+
+  String get linkedXmppAccountsReplyNotice;
+
+  String get linkedXmppAccountsEmpty;
+
+  String get linkedXmppAddAccount;
+
+  String get linkedXmppEditAccount;
+
+  String get linkedXmppAccountJidLabel;
+
+  String get linkedXmppPasswordOptionalHint;
+
+  String get linkedXmppRememberPasswordLabel;
+
+  String get linkedXmppRememberPasswordDescription;
+
+  String get linkedXmppSessionOnlyPasswordDescription;
+
+  String get linkedXmppCredentialStorageError;
+
+  String get linkedXmppAdvancedOptions;
+
+  String get linkedXmppHostPlaceholder;
+
+  String get linkedXmppEndpointSecurityLabel;
+
+  String get linkedXmppStartTlsLabel;
+
+  String get linkedXmppDirectTlsLabel;
+
+  String get linkedXmppDiscoveryDescription;
+
+  String get linkedXmppEnableAccount;
+
+  String get linkedXmppDisableAccount;
+
+  String get linkedXmppStatusDisabled;
+
+  String get linkedXmppStatusPaused;
+
+  String get linkedXmppStatusNeedsPassword;
+
+  String get linkedXmppStatusEncryptionUnavailable;
+
+  String get linkedXmppRemoveTitle;
+
+  String linkedXmppRemoveMessage(String account);
+
+  String get linkedXmppRemoveDeviceWarning;
+
+  String get linkedXmppPrincipalAccountError;
+
+  String get linkedXmppPortError;
+
+  String get linkedXmppServerFieldsError;
+
+  String get chatEncryptionTitle;
+
+  String get chatEncryptionOmemoOption;
+
+  String get chatEncryptionPlaintextOption;
+
+  String get chatEncryptionDescription;
+
+  String get omemoFallbackBody;
 }
 
 class _AppLocalizationsDelegate

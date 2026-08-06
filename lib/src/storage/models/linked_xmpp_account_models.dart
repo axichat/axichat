@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import 'package:drift/drift.dart';
+
+enum LinkedXmppEndpointSecurity { startTls, directTls }
+
+enum LinkedXmppMamSyncPhase { baselineInProgress, established }
+
+enum LinkedXmppPendingMutationKind { correction, retraction, reaction }
+
+@DataClassName('LinkedXmppAccount')
+class LinkedXmppAccounts extends Table {
+  TextColumn get principalJid => text()();
+
+  TextColumn get accountJid => text()();
+
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+
+  TextColumn get hostOverride => text().nullable()();
+
+  IntColumn get portOverride => integer().nullable()();
+
+  TextColumn get endpointSecurity =>
+      textEnum<LinkedXmppEndpointSecurity>().nullable()();
+
+  DateTimeColumn get linkedAt =>
+      dateTime().clientDefault(() => DateTime.timestamp())();
+
+  @override
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid};
+
+  @override
+  List<String> get customConstraints => const [
+    'CHECK (port_override IS NULL OR '
+        '(port_override >= 1 AND port_override <= 65535))',
+    'CHECK ((host_override IS NULL AND port_override IS NULL AND '
+        'endpoint_security IS NULL) OR (host_override IS NOT NULL AND '
+        'port_override IS NOT NULL AND endpoint_security IS NOT NULL))',
+  ];
+}
+
+@DataClassName('LinkedXmppMamSyncState')
+class LinkedXmppMamSyncStates extends Table {
+  TextColumn get principalJid => text()();
+
+  TextColumn get accountJid => text()();
+
+  TextColumn get archiveCursor => text().nullable()();
+
+  TextColumn get phase => textEnum<LinkedXmppMamSyncPhase>()();
+
+  DateTimeColumn get catchUpSince => dateTime()();
+
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.timestamp())();
+
+  @override
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (principal_jid, account_jid) '
+        'REFERENCES linked_xmpp_accounts (principal_jid, account_jid) '
+        'ON DELETE CASCADE',
+  ];
+}
+
+@DataClassName('LinkedXmppPendingMutation')
+@TableIndex(
+  name: 'linked_xmpp_pending_mutation_target',
+  columns: {#principalJid, #accountJid, #chatJid, #referenceId},
+)
+class LinkedXmppPendingMutations extends Table {
+  TextColumn get principalJid => text()();
+
+  TextColumn get accountJid => text()();
+
+  TextColumn get chatJid => text()();
+
+  TextColumn get mutationId => text()();
+
+  TextColumn get referenceId => text()();
+
+  TextColumn get senderJid => text()();
+
+  TextColumn get kind => textEnum<LinkedXmppPendingMutationKind>()();
+
+  TextColumn get body => text().nullable()();
+
+  TextColumn get omemoFingerprint => text().nullable()();
+
+  TextColumn get emojisJson => text().nullable()();
+
+  DateTimeColumn get occurredAt => dateTime()();
+
+  DateTimeColumn get delayedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {
+    principalJid,
+    accountJid,
+    chatJid,
+    mutationId,
+  };
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (principal_jid, account_jid) '
+        'REFERENCES linked_xmpp_accounts (principal_jid, account_jid) '
+        'ON DELETE CASCADE',
+  ];
+}

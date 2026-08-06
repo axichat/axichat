@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+part of 'package:axichat/src/xmpp/xmpp_service.dart';
+
+mixin OmemoService on XmppBase, MucService {
+  final Map<
+    ({String principalJid, String accountJid}),
+    Future<LegacyOmemoEngine>
+  >
+  _legacyOmemoEngines =
+      <({String principalJid, String accountJid}), Future<LegacyOmemoEngine>>{};
+  LegacyOmemoManager? _legacyOmemoManager;
+
+  void _prepareLegacyOmemoManager() {
+    _legacyOmemoManager = LegacyOmemoManager(
+      fallbackBody: localizations.omemoFallbackBody,
+      isMucJid: _isLegacyOmemoMucJid,
+    );
+  }
+
+  bool _isLegacyOmemoMucJid(String jid) =>
+      roomStateFor(jid) != null || _isMucChatJid(jid);
+
+  Future<LegacyOmemoEngine> _legacyOmemoEngineFor({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    final normalizedPrincipalJid = _normalizedLegacyOmemoManagerJid(
+      principalJid,
+    );
+    final normalizedAccountJid = _normalizedLegacyOmemoManagerJid(accountJid);
+    final key = (
+      principalJid: normalizedPrincipalJid,
+      accountJid: normalizedAccountJid,
+    );
+    final existing = _legacyOmemoEngines[key];
+    if (existing != null) return existing;
+
+    final pending = _openLegacyOmemoEngine(
+      principalJid: normalizedPrincipalJid,
+      accountJid: normalizedAccountJid,
+    );
+    _legacyOmemoEngines[key] = pending;
+    try {
+      return await pending;
+    } on Exception {
+      if (identical(_legacyOmemoEngines[key], pending)) {
+        _legacyOmemoEngines.remove(key);
+      }
+      rethrow;
+    }
+  }
+
+  Future<LegacyOmemoEngine> _openLegacyOmemoEngine({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    final database = await owner.database;
+    return LegacyOmemoEngine.open(
+      accountJid: accountJid,
+      store: LegacyOmemoJsonStore(
+        accountJid: accountJid,
+        loadState: () => database.loadLegacyOmemoState(
+          principalJid: principalJid,
+          accountJid: accountJid,
+        ),
+        saveState: (stateJson) => database.saveLegacyOmemoState(
+          principalJid: principalJid,
+          accountJid: accountJid,
+          stateJson: stateJson,
+        ),
+      ),
+    );
+  }
+
+  Future<LegacyOmemoEngine> _principalLegacyOmemoEngine() async {
+    final accountJid = myJid;
+    if (accountJid == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    return _legacyOmemoEngineFor(
+      principalJid: accountJid,
+      accountJid: accountJid,
+    );
+  }
+
+  Future<void> _initializePrincipalLegacyOmemo() async {
+    final manager = _legacyOmemoManager;
+    if (manager == null) return;
+    manager.initialize(await _principalLegacyOmemoEngine());
+  }
+
+  Future<List<mox.XmppManagerBase>> buildLegacyOmemoManagersForAccount(
+    String principalJid,
+    String accountJid,
+  ) async {
+    final engine = await _legacyOmemoEngineFor(
+      principalJid: principalJid,
+      accountJid: accountJid,
+    );
+    await engine.cancelOwnDeviceRetirement();
+    return <mox.XmppManagerBase>[
+      LegacyOmemoManager(
+        engine: engine,
+        fallbackBody: localizations.omemoFallbackBody,
+        isMucJid: _isLegacyOmemoMucJid,
+      ),
+    ];
+  }
+
+  void releaseLegacyOmemoEngineForAccount({
+    required String principalJid,
+    required String accountJid,
+  }) {
+    _legacyOmemoEngines.remove((
+      principalJid: _normalizedLegacyOmemoManagerJid(principalJid),
+      accountJid: _normalizedLegacyOmemoManagerJid(accountJid),
+    ));
+  }
+
+  @override
+  void configureEventHandlers(EventManager<mox.XmppEvent> manager) {
+    super.configureEventHandlers(manager);
+    registerBootstrapOperation(
+      XmppBootstrapOperation(
+        key: LegacyOmemoManager.managerId,
+        priority: 2,
+        triggers: const <XmppBootstrapTrigger>{
+          XmppBootstrapTrigger.fullNegotiation,
+          XmppBootstrapTrigger.resumedNegotiation,
+        },
+        operationName: 'OmemoService.ensureOwnDevicePublished',
+        run: () async {
+          final legacyOmemoManager = _legacyOmemoManager;
+          if (legacyOmemoManager?.isInitialized ?? false) {
+            await legacyOmemoManager!.ensureOwnDevicePublished();
+          }
+        },
+      ),
+    );
+    manager.registerHandler<mox.StanzaSendingCancelledEvent>((event) async {
+      final stanzaId = event.data.stanza.id;
+      final error = event.data.encryptionError;
+      if (stanzaId == null || error is! LegacyOmemoException) return;
+      await _dbOp<XmppDatabase>(
+        (db) => db.saveMessageError(
+          error: MessageError.fromOmemo(error),
+          stanzaID: stanzaId,
+        ),
+      );
+    });
+  }
+
+  @override
+  List<mox.XmppManagerBase> get featureManagers {
+    final managers = super.featureManagers;
+    final manager = _legacyOmemoManager;
+    if (manager != null) managers.add(manager);
+    return managers;
+  }
+
+  Future<OmemoFingerprint?> getCurrentFingerprint() async {
+    final accountJid = myJid;
+    if (accountJid == null || !isDatabaseReady) return null;
+    final engine = await _principalLegacyOmemoEngine();
+    return OmemoFingerprint(
+      jid: accountJid,
+      fingerprint: engine.ownFingerprint,
+      deviceID: engine.deviceId,
+      trust: omemo.BTBVTrustState.blindTrust,
+      trusted: true,
+      enabled: true,
+    );
+  }
+
+  Future<List<OmemoFingerprint>> getFingerprints({required String jid}) async {
+    final engine = await _principalLegacyOmemoEngine();
+    final normalizedJid = _normalizedLegacyOmemoManagerJid(jid);
+    final fingerprints = (await engine.trustsFor(
+      normalizedJid,
+    )).map(_legacyTrustFingerprint).toList(growable: true);
+    if (sameBareAddress(normalizedJid, engine.accountJid)) {
+      fingerprints.add(
+        OmemoFingerprint(
+          jid: engine.accountJid,
+          fingerprint: engine.ownFingerprint,
+          deviceID: engine.deviceId,
+          trust: omemo.BTBVTrustState.blindTrust,
+          trusted: true,
+          enabled: true,
+        ),
+      );
+    }
+    fingerprints.sort((left, right) => left.deviceID.compareTo(right.deviceID));
+    return fingerprints;
+  }
+
+  OmemoFingerprint _legacyTrustFingerprint(LegacyOmemoTrust trust) =>
+      OmemoFingerprint(
+        jid: trust.address.jid,
+        fingerprint: trust.fingerprint,
+        deviceID: trust.address.deviceId,
+        trust: switch (trust.level) {
+          LegacyOmemoTrustLevel.verified => omemo.BTBVTrustState.verified,
+          LegacyOmemoTrustLevel.trusted => omemo.BTBVTrustState.blindTrust,
+          LegacyOmemoTrustLevel.undecided ||
+          LegacyOmemoTrustLevel.untrusted ||
+          LegacyOmemoTrustLevel.compromised => omemo.BTBVTrustState.notTrusted,
+        },
+        trusted: trust.permitsEncryption,
+        enabled: trust.active,
+        label: trust.label,
+      );
+
+  Future<void> populateTrustCache({required String jid}) async {
+    if (connectionState != ConnectionState.connected) return;
+    final manager = _legacyOmemoManager;
+    if (manager == null || !manager.isInitialized) return;
+    await manager.prepareSessions(jid);
+  }
+
+  Future<void> setDeviceTrust({
+    required String jid,
+    required int device,
+    required omemo.BTBVTrustState trust,
+  }) async {
+    final manager = _legacyOmemoManager;
+    if (manager == null || !manager.isInitialized) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    await manager.setTrust(
+      address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
+      level: switch (trust) {
+        omemo.BTBVTrustState.notTrusted => LegacyOmemoTrustLevel.untrusted,
+        omemo.BTBVTrustState.blindTrust => LegacyOmemoTrustLevel.trusted,
+        omemo.BTBVTrustState.verified => LegacyOmemoTrustLevel.verified,
+      },
+    );
+  }
+
+  Future<void> labelFingerprint({
+    required String jid,
+    required int device,
+    String? label,
+  }) async {
+    final engine = await _principalLegacyOmemoEngine();
+    await engine.setLabel(
+      address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
+      label: label,
+    );
+  }
+
+  Future<void> regenerateDevice() async {
+    final manager = _legacyOmemoManager;
+    if (manager == null || !manager.isInitialized) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    await manager.regenerateDevice();
+  }
+
+  Future<void> recreateSessions({required String jid}) async {
+    if (connectionState != ConnectionState.connected) return;
+    final manager = _legacyOmemoManager;
+    if (manager == null || !manager.isInitialized) return;
+    await manager.removeSessions(jid);
+    await manager.prepareSessions(jid);
+  }
+
+  @override
+  Future<void> _reset() async {
+    await super._reset();
+    _legacyOmemoManager = null;
+    _legacyOmemoEngines.clear();
+  }
+}

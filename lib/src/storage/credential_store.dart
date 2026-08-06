@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:axichat/src/common/capability.dart';
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/storage/state_store.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
@@ -26,6 +30,52 @@ class RegisteredCredentialKey {
   @override
   int get hashCode => value.hashCode;
 }
+
+sealed class CredentialReadResult {
+  const CredentialReadResult();
+}
+
+final class CredentialReadValue extends CredentialReadResult {
+  const CredentialReadValue(this.value);
+
+  final String value;
+}
+
+final class CredentialReadAbsent extends CredentialReadResult {
+  const CredentialReadAbsent();
+}
+
+final class CredentialReadFailure extends CredentialReadResult {
+  const CredentialReadFailure(this.error);
+
+  final PlatformException error;
+}
+
+RegisteredCredentialKey linkedXmppPasswordCredentialKey({
+  required String principalJid,
+  required String linkedAccountJid,
+}) {
+  String normalizedBareJid(String value, String description) {
+    final bareJid = bareAddressOrNull(value);
+    if (bareJid == null) {
+      throw FormatException('Invalid $description JID');
+    }
+    return normalizedAddressKeyOrEmpty(bareJid);
+  }
+
+  final principal = normalizedBareJid(principalJid, 'principal');
+  final linkedAccount = normalizedBareJid(
+    linkedAccountJid,
+    'linked XMPP account',
+  );
+  final scope = crypto.sha256
+      .convert(utf8.encode('$principal\u0000$linkedAccount'))
+      .toString();
+  return CredentialStore.registerKey('linked_xmpp_password_v1_$scope');
+}
+
+RegisteredCredentialKey rememberMeChoiceCredentialKey() =>
+    CredentialStore.registerKey('remember_me_choice');
 
 class CredentialStore
     extends KeyValueDatabase<RegisteredCredentialKey, String> {
@@ -76,12 +126,25 @@ class CredentialStore
 
   @override
   Future<String?> read({required RegisteredCredentialKey key}) async {
+    final result = await readResult(key: key);
+    return switch (result) {
+      CredentialReadValue(:final value) => value,
+      CredentialReadAbsent() || CredentialReadFailure() => null,
+    };
+  }
+
+  Future<CredentialReadResult> readResult({
+    required RegisteredCredentialKey key,
+  }) async {
     try {
-      return await _secureStorage.read(key: key.value);
-    } on Exception catch (e) {
-      _log.severe('Failed to read value: ${_describeStorageError(e)}');
+      final value = await _secureStorage.read(key: key.value);
+      return value == null
+          ? const CredentialReadAbsent()
+          : CredentialReadValue(value);
+    } on PlatformException catch (error) {
+      _log.severe('Failed to read value: ${_describeStorageError(error)}');
+      return CredentialReadFailure(error);
     }
-    return null;
   }
 
   @override
@@ -177,6 +240,16 @@ class _DemoCredentialStore extends CredentialStore {
   @override
   Future<String?> read({required RegisteredCredentialKey key}) async =>
       _values[key.value];
+
+  @override
+  Future<CredentialReadResult> readResult({
+    required RegisteredCredentialKey key,
+  }) async {
+    final value = _values[key.value];
+    return value == null
+        ? const CredentialReadAbsent()
+        : CredentialReadValue(value);
+  }
 
   @override
   Future<bool> write({

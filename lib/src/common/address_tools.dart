@@ -1,10 +1,83 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+
+String xmppDomainToAscii(String raw) {
+  var domain = raw.trim().toLowerCase();
+  if (domain.isEmpty) {
+    throw const FormatException('The XMPP domain is empty.');
+  }
+  if (utf8.encode(domain).length > 1023) {
+    throw const FormatException('The XMPP domain exceeds its length limit.');
+  }
+
+  if (domain.endsWith('.')) {
+    domain = domain.substring(0, domain.length - 1);
+  }
+  if (domain.isEmpty) {
+    throw const FormatException('The XMPP domain is empty.');
+  }
+
+  final bracketedAddress = domain.startsWith('[') && domain.endsWith(']')
+      ? domain.substring(1, domain.length - 1)
+      : null;
+  if (bracketedAddress != null) {
+    final address = InternetAddress.tryParse(bracketedAddress);
+    if (address == null || address.type != InternetAddressType.IPv6) {
+      throw const FormatException('Invalid bracketed XMPP IP address.');
+    }
+    return address.address;
+  }
+  final address = InternetAddress.tryParse(domain);
+  if (address != null) {
+    return address.address;
+  }
+  if (domain.runes.any((rune) => rune > 0x7f)) {
+    throw const FormatException(
+      'Unicode XMPP domains are not supported; use an ASCII A-label.',
+    );
+  }
+
+  for (final label in domain.split('.')) {
+    if (label.isEmpty) {
+      throw const FormatException('The XMPP domain contains an empty label.');
+    }
+    if (label.length > 63) {
+      throw const FormatException('An XMPP domain label exceeds 63 octets.');
+    }
+    if (!RegExp(r'^[a-z0-9-]+$').hasMatch(label) ||
+        label.startsWith('-') ||
+        label.endsWith('-')) {
+      throw const FormatException(
+        'The XMPP domain contains an invalid ASCII label.',
+      );
+    }
+    if (label.startsWith('xn--')) {
+      final payload = label.substring(4);
+      if (payload.isEmpty || payload.startsWith('-') || payload.endsWith('-')) {
+        throw const FormatException(
+          'The XMPP domain contains an invalid A-label.',
+        );
+      }
+    } else if (label.length >= 4 && label[2] == '-' && label[3] == '-') {
+      throw const FormatException(
+        'The XMPP domain contains a reserved label prefix.',
+      );
+    }
+  }
+
+  if (domain.length > 253) {
+    throw const FormatException('The XMPP domain exceeds its length limit.');
+  }
+  return domain;
+}
 
 String? normalizeAddress(String? raw) {
   final trimmed = raw?.trim();

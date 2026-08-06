@@ -212,6 +212,70 @@ abstract interface class XmppDatabase implements Database {
     required int projectionRevision,
   });
 
+  Future<String?> loadLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Future<void> saveLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+    required String stateJson,
+  });
+
+  Future<void> deleteLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Stream<List<LinkedXmppAccount>> watchLinkedXmppAccounts({
+    required String principalJid,
+  });
+
+  Future<List<LinkedXmppAccount>> getLinkedXmppAccounts({
+    required String principalJid,
+  });
+
+  Future<LinkedXmppAccount?> getLinkedXmppAccount({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Future<void> saveLinkedXmppAccount(LinkedXmppAccount account);
+
+  Future<void> deleteLinkedXmppAccount({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Future<void> deleteLinkedXmppAccountAndEncryptionState({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Future<LinkedXmppMamSyncState?> getLinkedXmppMamSyncState({
+    required String principalJid,
+    required String accountJid,
+  });
+
+  Future<void> saveLinkedXmppMamSyncState(LinkedXmppMamSyncState state);
+
+  Future<void> saveLinkedXmppPendingMutation(
+    LinkedXmppPendingMutation mutation, {
+    required int maxRetainedForAccount,
+  });
+
+  Future<List<LinkedXmppPendingMutation>> getLinkedXmppPendingMutations({
+    required String principalJid,
+    required String accountJid,
+    required String chatJid,
+    required Iterable<String> referenceIds,
+  });
+
+  Future<void> deleteLinkedXmppPendingMutation(
+    LinkedXmppPendingMutation mutation,
+  );
+
   Stream<List<Message>> watchChatMessages(
     String jid, {
     required int start,
@@ -294,19 +358,39 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Message?> getMessageByStanzaID(String stanzaID);
 
-  Future<Message?> getMessageByOriginID(String originID, {String? chatJid});
+  Future<Message?> getMessageByOriginID(
+    String originID, {
+    String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
+  });
 
   Future<List<Message>> getMessagesByOriginID(
     String originID, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   });
 
-  Future<Message?> getMessageByReferenceId(String messageId, {String? chatJid});
+  Future<Message?> getMessageByReferenceId(
+    String messageId, {
+    String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
+  });
+
+  Future<Message?> getMessageByWireStanzaId({
+    required String chatJid,
+    required String wireStanzaId,
+    required String sourceAccountJid,
+    required String senderJid,
+  });
 
   Future<Message?> getMessageByServerStanzaId({
     required String chatJid,
     required String serverStanzaId,
     required String serverStanzaBy,
+    String? sourceAccountJid,
   });
 
   Future<Message?> getLatestDisplayedInboundMdsFrontier({
@@ -450,6 +534,8 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Message>> getMessagesByReferenceIds(
     Iterable<String> messageIds, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   });
 
   Future<List<Message>> getEmailMessagesByRfcGroup({
@@ -493,12 +579,14 @@ abstract interface class XmppDatabase implements Database {
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
+    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
   });
 
   Future<MessageSaveResult> saveMessageWithResult(
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
+    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
   });
 
   Future<void> updateMessage(Message message);
@@ -556,6 +644,7 @@ abstract interface class XmppDatabase implements Database {
   Future<void> saveMessageEdit({
     required String stanzaID,
     required String? body,
+    EncryptionProtocol? encryptionProtocol,
   });
 
   Future<void> updateMessageAttachment({
@@ -2335,6 +2424,10 @@ class EmailSpamlistAccessor
 
 @DriftDatabase(
   tables: [
+    LegacyOmemoStates,
+    LinkedXmppAccounts,
+    LinkedXmppMamSyncStates,
+    LinkedXmppPendingMutations,
     Messages,
     MdsDisplayedCursors,
     MessageCollections,
@@ -2440,6 +2533,17 @@ class XmppDrift extends _$XmppDrift
   bool get isInMemory => _inMemory;
   String _normalizeEmail(String address) =>
       normalizedAddressValueOrEmpty(address);
+  String _normalizeXmppAccountJid(String jid) {
+    final bareJid = bareAddressOrNull(jid);
+    if (bareJid == null) {
+      throw const FormatException('Invalid XMPP account JID');
+    }
+    return normalizedAddressKeyOrEmpty(bareJid);
+  }
+
+  String? _normalizeSourceAccountJid(String? jid) =>
+      jid == null ? null : _normalizeXmppAccountJid(jid);
+
   String? _normalizeBlocklistJid(String jid) {
     final normalized = normalizedAddressKey(jid);
     if (normalized != null && normalized.isNotEmpty) {
@@ -2468,7 +2572,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 78;
+  int get schemaVersion => 80;
 
   @override
   MigrationStrategy get migration {
@@ -3021,6 +3125,51 @@ WHERE transport IS NULL
             'ALTER TABLE ${chats.actualTableName} DROP COLUMN primary_view',
           );
         }
+        if (from < 78) {
+          await m.addColumn(messages, messages.sourceAccountJid);
+          await m.addColumn(messages, messages.wireStanzaId);
+          await m.createTable(legacyOmemoStates);
+          await m.createTable(linkedXmppAccounts);
+          await m.createTable(linkedXmppMamSyncStates);
+          await m.createTable(linkedXmppPendingMutations);
+          await m.createIndex(messagesSourceWireLocator);
+        }
+        if (from < 79) {
+          if (!await _tableHasColumn(
+            messages.actualTableName,
+            'omemo_fingerprint',
+          )) {
+            await m.addColumn(messages, messages.omemoFingerprint);
+          }
+          if (!await _tableHasColumn(
+            linkedXmppPendingMutations.actualTableName,
+            'omemo_fingerprint',
+          )) {
+            await m.addColumn(
+              linkedXmppPendingMutations,
+              linkedXmppPendingMutations.omemoFingerprint,
+            );
+          }
+        }
+        if (from >= 78 && from < 80) {
+          await m.alterTable(
+            // ignore: experimental_member_use
+            TableMigration(
+              linkedXmppMamSyncStates,
+              newColumns: [
+                linkedXmppMamSyncStates.phase,
+                linkedXmppMamSyncStates.catchUpSince,
+              ],
+              columnTransformer: {
+                linkedXmppMamSyncStates.phase: const Constant<String>(
+                  'baselineInProgress',
+                ),
+                linkedXmppMamSyncStates.catchUpSince:
+                    linkedXmppMamSyncStates.updatedAt,
+              },
+            ),
+          );
+        }
       },
       beforeOpen: (_) async {
         await customStatement('PRAGMA foreign_keys = ON');
@@ -3185,6 +3334,303 @@ WHERE transport IS NULL
             (tbl) => OrderingTerm.asc(tbl.id),
           ])
           ..limit(limit))
+        .get();
+  }
+
+  Selectable<LinkedXmppAccount> _linkedXmppAccountsQuery(String principalJid) {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    return select(linkedXmppAccounts)
+      ..where((row) => row.principalJid.equals(normalizedPrincipalJid))
+      ..orderBy([
+        (row) => OrderingTerm.asc(row.linkedAt),
+        (row) => OrderingTerm.asc(row.accountJid),
+      ]);
+  }
+
+  @override
+  Future<String?> loadLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    final row =
+        await (select(legacyOmemoStates)..where(
+              (state) =>
+                  state.principalJid.equals(
+                    _normalizeXmppAccountJid(principalJid),
+                  ) &
+                  state.accountJid.equals(_normalizeXmppAccountJid(accountJid)),
+            ))
+            .getSingleOrNull();
+    return row?.stateJson;
+  }
+
+  @override
+  Future<void> saveLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+    required String stateJson,
+  }) async {
+    if (stateJson.isEmpty) {
+      throw ArgumentError.value(
+        stateJson,
+        'stateJson',
+        'Legacy OMEMO state must not be empty',
+      );
+    }
+    await into(legacyOmemoStates).insertOnConflictUpdate(
+      LegacyOmemoState(
+        principalJid: _normalizeXmppAccountJid(principalJid),
+        accountJid: _normalizeXmppAccountJid(accountJid),
+        stateJson: stateJson,
+        updatedAt: DateTime.timestamp(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteLegacyOmemoState({
+    required String principalJid,
+    required String accountJid,
+  }) {
+    return (delete(legacyOmemoStates)..where(
+          (row) =>
+              row.principalJid.equals(_normalizeXmppAccountJid(principalJid)) &
+              row.accountJid.equals(_normalizeXmppAccountJid(accountJid)),
+        ))
+        .go();
+  }
+
+  @override
+  Stream<List<LinkedXmppAccount>> watchLinkedXmppAccounts({
+    required String principalJid,
+  }) => _linkedXmppAccountsQuery(principalJid).watch();
+
+  @override
+  Future<List<LinkedXmppAccount>> getLinkedXmppAccounts({
+    required String principalJid,
+  }) => _linkedXmppAccountsQuery(principalJid).get();
+
+  @override
+  Future<LinkedXmppAccount?> getLinkedXmppAccount({
+    required String principalJid,
+    required String accountJid,
+  }) {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
+    return (select(linkedXmppAccounts)..where(
+          (row) =>
+              row.principalJid.equals(normalizedPrincipalJid) &
+              row.accountJid.equals(normalizedAccountJid),
+        ))
+        .getSingleOrNull();
+  }
+
+  @override
+  Future<void> saveLinkedXmppAccount(LinkedXmppAccount account) async {
+    final hostOverride = account.hostOverride?.trim();
+    final portOverride = account.portOverride;
+    final hasEndpointOverride = hostOverride?.isNotEmpty == true;
+    if (hasEndpointOverride !=
+            (portOverride != null && account.endpointSecurity != null) ||
+        (!hasEndpointOverride &&
+            (portOverride != null || account.endpointSecurity != null))) {
+      throw ArgumentError(
+        'Linked XMPP endpoint host, port, and security must be set together.',
+      );
+    }
+    if (portOverride != null && (portOverride < 1 || portOverride > 65535)) {
+      throw RangeError.range(portOverride, 1, 65535, 'portOverride');
+    }
+    await into(linkedXmppAccounts).insertOnConflictUpdate(
+      LinkedXmppAccount(
+        principalJid: _normalizeXmppAccountJid(account.principalJid),
+        accountJid: _normalizeXmppAccountJid(account.accountJid),
+        enabled: account.enabled,
+        hostOverride: hostOverride?.isEmpty == true ? null : hostOverride,
+        portOverride: portOverride,
+        endpointSecurity: account.endpointSecurity,
+        linkedAt: account.linkedAt.toUtc(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteLinkedXmppAccount({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
+    await (delete(linkedXmppAccounts)..where(
+          (row) =>
+              row.principalJid.equals(normalizedPrincipalJid) &
+              row.accountJid.equals(normalizedAccountJid),
+        ))
+        .go();
+  }
+
+  @override
+  Future<void> deleteLinkedXmppAccountAndEncryptionState({
+    required String principalJid,
+    required String accountJid,
+  }) async {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
+    await transaction(() async {
+      await deleteLegacyOmemoState(
+        principalJid: normalizedPrincipalJid,
+        accountJid: normalizedAccountJid,
+      );
+      await deleteLinkedXmppAccount(
+        principalJid: normalizedPrincipalJid,
+        accountJid: normalizedAccountJid,
+      );
+    });
+  }
+
+  @override
+  Future<LinkedXmppMamSyncState?> getLinkedXmppMamSyncState({
+    required String principalJid,
+    required String accountJid,
+  }) {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
+    return (select(linkedXmppMamSyncStates)..where(
+          (row) =>
+              row.principalJid.equals(normalizedPrincipalJid) &
+              row.accountJid.equals(normalizedAccountJid),
+        ))
+        .getSingleOrNull();
+  }
+
+  @override
+  Future<void> saveLinkedXmppMamSyncState(LinkedXmppMamSyncState state) async {
+    final archiveCursor = state.archiveCursor?.trim();
+    if (archiveCursor?.isEmpty == true) {
+      throw ArgumentError.value(
+        state.archiveCursor,
+        'archiveCursor',
+        'MAM archive cursors must be null or non-empty',
+      );
+    }
+    await into(linkedXmppMamSyncStates).insertOnConflictUpdate(
+      LinkedXmppMamSyncState(
+        principalJid: _normalizeXmppAccountJid(state.principalJid),
+        accountJid: _normalizeXmppAccountJid(state.accountJid),
+        archiveCursor: archiveCursor,
+        phase: state.phase,
+        catchUpSince: state.catchUpSince.toUtc(),
+        updatedAt: state.updatedAt.toUtc(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> saveLinkedXmppPendingMutation(
+    LinkedXmppPendingMutation mutation, {
+    required int maxRetainedForAccount,
+  }) async {
+    if (maxRetainedForAccount < 1) {
+      throw ArgumentError.value(
+        maxRetainedForAccount,
+        'maxRetainedForAccount',
+        'Pending linked XMPP mutation retention must be positive.',
+      );
+    }
+    final principalJid = _normalizeXmppAccountJid(mutation.principalJid);
+    final accountJid = _normalizeXmppAccountJid(mutation.accountJid);
+    final chatJid = normalizedBareAddressValue(mutation.chatJid);
+    final senderJid = normalizedBareAddressValue(mutation.senderJid);
+    final referenceId = mutation.referenceId.trim();
+    final mutationId = mutation.mutationId.trim();
+    final omemoFingerprint = mutation.omemoFingerprint?.trim();
+    if (chatJid == null ||
+        senderJid == null ||
+        referenceId.isEmpty ||
+        mutationId.isEmpty) {
+      throw const FormatException('Invalid linked XMPP mutation.');
+    }
+    final normalizedMutation = mutation.copyWith(
+      principalJid: principalJid,
+      accountJid: accountJid,
+      chatJid: chatJid,
+      mutationId: mutationId,
+      referenceId: referenceId,
+      senderJid: senderJid,
+      omemoFingerprint: Value(
+        omemoFingerprint == null || omemoFingerprint.isEmpty
+            ? null
+            : omemoFingerprint,
+      ),
+      occurredAt: mutation.occurredAt.toUtc(),
+      delayedAt: Value(mutation.delayedAt?.toUtc()),
+    );
+    await transaction(() async {
+      await into(
+        linkedXmppPendingMutations,
+      ).insertOnConflictUpdate(normalizedMutation);
+      final countExpression = linkedXmppPendingMutations.rowId.count();
+      final countRow =
+          await (selectOnly(linkedXmppPendingMutations)
+                ..addColumns([countExpression])
+                ..where(
+                  linkedXmppPendingMutations.principalJid.equals(principalJid) &
+                      linkedXmppPendingMutations.accountJid.equals(accountJid),
+                ))
+              .getSingle();
+      final excess =
+          (countRow.read(countExpression) ?? 0) - maxRetainedForAccount;
+      if (excess <= 0) {
+        return;
+      }
+      final staleMutations =
+          await (select(linkedXmppPendingMutations)
+                ..where(
+                  (row) =>
+                      row.principalJid.equals(principalJid) &
+                      row.accountJid.equals(accountJid),
+                )
+                ..orderBy([(row) => OrderingTerm.asc(row.rowId)])
+                ..limit(excess))
+              .get();
+      for (final staleMutation in staleMutations) {
+        await deleteLinkedXmppPendingMutation(staleMutation);
+      }
+    });
+  }
+
+  @override
+  Future<List<LinkedXmppPendingMutation>> getLinkedXmppPendingMutations({
+    required String principalJid,
+    required String accountJid,
+    required String chatJid,
+    required Iterable<String> referenceIds,
+  }) {
+    final references = referenceIds
+        .map((referenceId) => referenceId.trim())
+        .where((referenceId) => referenceId.isNotEmpty)
+        .toSet();
+    if (references.isEmpty) {
+      return Future<List<LinkedXmppPendingMutation>>.value(
+        const <LinkedXmppPendingMutation>[],
+      );
+    }
+    return (select(linkedXmppPendingMutations)
+          ..where(
+            (row) =>
+                row.principalJid.equals(
+                  _normalizeXmppAccountJid(principalJid),
+                ) &
+                row.accountJid.equals(_normalizeXmppAccountJid(accountJid)) &
+                row.chatJid.equals(
+                  normalizedBareAddressValue(chatJid) ?? chatJid.trim(),
+                ) &
+                row.referenceId.isIn(references),
+          )
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.occurredAt),
+            (row) => OrderingTerm.asc(row.mutationId),
+          ]))
         .get();
   }
 
@@ -3556,6 +4002,19 @@ WHERE transport IS NULL
       sourceStanzaId: entry.sourceStanzaId,
     );
   }
+
+  @override
+  Future<void> deleteLinkedXmppPendingMutation(
+    LinkedXmppPendingMutation mutation,
+  ) =>
+      (delete(linkedXmppPendingMutations)..where(
+            (row) =>
+                row.principalJid.equals(mutation.principalJid) &
+                row.accountJid.equals(mutation.accountJid) &
+                row.chatJid.equals(mutation.chatJid) &
+                row.mutationId.equals(mutation.mutationId),
+          ))
+          .go();
 
   Future<void> _migrateMessageReplyFieldsFromLegacyQuoting() async {
     if (!await _tableHasColumn(messages.actualTableName, 'quoting')) {
@@ -4781,16 +5240,51 @@ WHERE stanza_i_d = ?
     }
   }
 
+  Expression<bool> _messageSourceAccountPredicate(
+    $MessagesTable table,
+    String? sourceAccountJid,
+  ) {
+    final normalizedSourceAccountJid = _normalizeSourceAccountJid(
+      sourceAccountJid,
+    );
+    return normalizedSourceAccountJid == null
+        ? table.sourceAccountJid.isNull()
+        : table.sourceAccountJid.equals(normalizedSourceAccountJid);
+  }
+
+  Expression<bool> _messageSenderPredicate(
+    $MessagesTable table,
+    String? senderJid,
+  ) {
+    if (senderJid == null) {
+      return const Constant(true);
+    }
+    final normalizedSenderJid =
+        normalizedBareAddressValue(senderJid) ?? senderJid.trim();
+    return table.senderJid.equals(normalizedSenderJid);
+  }
+
   @override
-  Future<Message?> getMessageByStanzaID(String stanzaID) =>
-      messagesAccessor.selectOne(stanzaID);
+  Future<Message?> getMessageByStanzaID(String stanzaID) {
+    if (stanzaID.trim().isEmpty) {
+      return Future<Message?>.value();
+    }
+    return messagesAccessor.selectOne(stanzaID);
+  }
 
   @override
   Future<Message?> getMessageByOriginID(
     String originID, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   }) async {
-    final matches = await getMessagesByOriginID(originID, chatJid: chatJid);
+    final matches = await getMessagesByOriginID(
+      originID,
+      chatJid: chatJid,
+      sourceAccountJid: sourceAccountJid,
+      senderJid: senderJid,
+    );
     return matches.firstOrNull;
   }
 
@@ -4798,14 +5292,25 @@ WHERE stanza_i_d = ?
   Future<List<Message>> getMessagesByOriginID(
     String originID, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   }) async {
-    final originIds = _emailOriginIdCandidates(originID);
+    final originIds = sourceAccountJid == null
+        ? _emailOriginIdCandidates(originID)
+        : originID.isEmpty
+        ? const <String>[]
+        : <String>[originID];
     if (originIds.isEmpty) {
       return const <Message>[];
     }
     final normalizedChatJid = chatJid?.trim();
     final query = select(messages)
-      ..where((tbl) => tbl.originID.isIn(originIds))
+      ..where(
+        (table) =>
+            table.originID.isIn(originIds) &
+            _messageSourceAccountPredicate(table, sourceAccountJid) &
+            _messageSenderPredicate(table, senderJid),
+      )
       ..orderBy([
         (tbl) => OrderingTerm.asc(tbl.timestamp),
         (tbl) => OrderingTerm.asc(tbl.deltaMsgId),
@@ -4821,21 +5326,40 @@ WHERE stanza_i_d = ?
   Future<Message?> getMessageByReferenceId(
     String messageId, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   }) async {
-    final normalized = messageId.trim();
-    if (normalized.isEmpty) {
+    final referenceId = sourceAccountJid == null ? messageId.trim() : messageId;
+    if (referenceId.isEmpty) {
       return null;
     }
     final normalizedChatJid = chatJid?.trim();
+    if (sourceAccountJid == null) {
+      final localMessage = await getMessageByStanzaID(referenceId);
+      if (localMessage != null &&
+          (normalizedChatJid == null ||
+              normalizedChatJid.isEmpty ||
+              localMessage.chatJid == normalizedChatJid) &&
+          (senderJid == null ||
+              sameNormalizedAddressValue(localMessage.senderJid, senderJid))) {
+        return localMessage;
+      }
+    }
     if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
       return await (select(messages)
-            ..where(
-              (tbl) =>
-                  tbl.chatJid.equals(normalizedChatJid) &
-                  (tbl.stanzaID.equals(normalized) |
-                      tbl.originID.equals(normalized) |
-                      tbl.mucStanzaId.equals(normalized)),
-            )
+            ..where((tbl) {
+              final rawReference =
+                  tbl.stanzaID.equals(referenceId) |
+                  tbl.wireStanzaId.equals(referenceId) |
+                  tbl.originID.equals(referenceId) |
+                  tbl.mucStanzaId.equals(referenceId);
+              return tbl.chatJid.equals(normalizedChatJid) &
+                  _messageSourceAccountPredicate(tbl, sourceAccountJid) &
+                  _messageSenderPredicate(tbl, senderJid) &
+                  (sourceAccountJid == null
+                      ? rawReference
+                      : rawReference | tbl.serverStanzaId.equals(referenceId));
+            })
             ..orderBy([
               (tbl) => OrderingTerm.asc(tbl.timestamp),
               (tbl) => OrderingTerm.asc(tbl.stanzaID),
@@ -4843,9 +5367,53 @@ WHERE stanza_i_d = ?
             ..limit(1))
           .getSingleOrNull();
     }
-    return await getMessageByStanzaID(normalized) ??
-        await getMessageByOriginID(normalized) ??
-        await messagesAccessor.selectOneByMucStanzaId(normalized);
+    if (senderJid != null) {
+      return (select(messages)
+            ..where((tbl) {
+              final rawReference =
+                  tbl.stanzaID.equals(referenceId) |
+                  tbl.wireStanzaId.equals(referenceId) |
+                  tbl.originID.equals(referenceId) |
+                  tbl.mucStanzaId.equals(referenceId);
+              return _messageSourceAccountPredicate(tbl, sourceAccountJid) &
+                  _messageSenderPredicate(tbl, senderJid) &
+                  (sourceAccountJid == null
+                      ? rawReference
+                      : rawReference | tbl.serverStanzaId.equals(referenceId));
+            })
+            ..orderBy(_timelineMessageOrdering(newestFirst: false))
+            ..limit(1))
+          .getSingleOrNull();
+    }
+    final stanzaMessage = sourceAccountJid == null
+        ? null
+        : await (select(messages)
+                ..where(
+                  (table) =>
+                      table.stanzaID.equals(referenceId) &
+                      _messageSourceAccountPredicate(table, sourceAccountJid),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+    if (stanzaMessage != null) {
+      return stanzaMessage;
+    }
+    final originMessage = await getMessageByOriginID(
+      referenceId,
+      sourceAccountJid: sourceAccountJid,
+    );
+    if (originMessage != null) {
+      return originMessage;
+    }
+    return (select(messages)
+          ..where(
+            (table) =>
+                table.mucStanzaId.equals(referenceId) &
+                _messageSourceAccountPredicate(table, sourceAccountJid),
+          )
+          ..orderBy(_timelineMessageOrdering(newestFirst: false))
+          ..limit(1))
+        .getSingleOrNull();
   }
 
   @override
@@ -4853,9 +5421,12 @@ WHERE stanza_i_d = ?
     required String chatJid,
     required String serverStanzaId,
     required String serverStanzaBy,
+    String? sourceAccountJid,
   }) {
     final normalizedChatJid = chatJid.trim();
-    final normalizedServerStanzaId = serverStanzaId.trim();
+    final normalizedServerStanzaId = sourceAccountJid == null
+        ? serverStanzaId.trim()
+        : serverStanzaId;
     final normalizedServerStanzaBy =
         normalizedBareAddressValue(serverStanzaBy) ?? serverStanzaBy.trim();
     if (normalizedChatJid.isEmpty ||
@@ -4869,6 +5440,34 @@ WHERE stanza_i_d = ?
             tbl.chatJid.equals(normalizedChatJid) &
             tbl.serverStanzaId.equals(normalizedServerStanzaId) &
             tbl.serverStanzaBy.equals(normalizedServerStanzaBy) &
+            _messageSourceAccountPredicate(tbl, sourceAccountJid) &
+            tbl.deltaChatId.isNull() &
+            tbl.deltaMsgId.isNull(),
+      )
+      ..orderBy(_timelineMessageOrdering(newestFirst: false))
+      ..limit(1);
+    return query.getSingleOrNull();
+  }
+
+  @override
+  Future<Message?> getMessageByWireStanzaId({
+    required String chatJid,
+    required String wireStanzaId,
+    required String sourceAccountJid,
+    required String senderJid,
+  }) {
+    final normalizedChatJid = chatJid.trim();
+    final normalizedWireStanzaId = wireStanzaId.trim();
+    if (normalizedChatJid.isEmpty || normalizedWireStanzaId.isEmpty) {
+      return Future<Message?>.value();
+    }
+    final query = select(messages)
+      ..where(
+        (tbl) =>
+            tbl.chatJid.equals(normalizedChatJid) &
+            tbl.wireStanzaId.equals(normalizedWireStanzaId) &
+            _messageSourceAccountPredicate(tbl, sourceAccountJid) &
+            _messageSenderPredicate(tbl, senderJid) &
             tbl.deltaChatId.isNull() &
             tbl.deltaMsgId.isNull(),
       )
@@ -4890,6 +5489,7 @@ WHERE stanza_i_d = ?
         (tbl) =>
             tbl.chatJid.equals(normalizedChatJid) &
             tbl.senderJid.equals(normalizedChatJid) &
+            tbl.sourceAccountJid.isNull() &
             tbl.displayed.equals(true) &
             tbl.serverStanzaId.isNotNull() &
             tbl.serverStanzaId.isBiggerThanValue('') &
@@ -5021,7 +5621,9 @@ ORDER BY timestamp ASC, rowid ASC
       ..where(
         (tbl) =>
             tbl.chatJid.equals(normalizedChatJid) &
+            tbl.sourceAccountJid.isNull() &
             (tbl.stanzaID.isIn(ids) |
+                tbl.wireStanzaId.isIn(ids) |
                 tbl.originID.isIn(ids) |
                 tbl.mucStanzaId.isIn(ids)),
       );
@@ -5198,7 +5800,9 @@ ORDER BY timestamp ASC, rowid ASC
       }
       for (final message in rows) {
         if (message.countsTowardUnread(
-          selfJid: message.isEmailBacked ? emailSelfJid ?? selfJid : selfJid,
+          selfJid: message.isEmailBacked
+              ? emailSelfJid ?? selfJid
+              : message.sourceAccountJid ?? selfJid,
           isGroupChat: false,
           myOccupantJid: null,
         )) {
@@ -5282,7 +5886,9 @@ ORDER BY timestamp ASC, rowid ASC
       }
       for (final message in rows) {
         if (message.countsTowardUnread(
-          selfJid: message.isEmailBacked ? emailSelfJid ?? selfJid : selfJid,
+          selfJid: message.isEmailBacked
+              ? emailSelfJid ?? selfJid
+              : message.sourceAccountJid ?? selfJid,
           isGroupChat: !message.isEmailBacked && isGroupChat,
           myOccupantJid: message.isEmailBacked ? null : myOccupantJid,
         )) {
@@ -5984,9 +6590,11 @@ ORDER BY timestamp ASC, rowid ASC
   Future<List<Message>> getMessagesByReferenceIds(
     Iterable<String> messageIds, {
     String? chatJid,
+    String? sourceAccountJid,
+    String? senderJid,
   }) async {
     final normalized = messageIds
-        .map((id) => id.trim())
+        .map((id) => sourceAccountJid == null ? id.trim() : id)
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList(growable: false);
@@ -5994,12 +6602,24 @@ ORDER BY timestamp ASC, rowid ASC
       return const <Message>[];
     }
     final query = select(messages)
-      ..where(
-        (tbl) =>
-            tbl.stanzaID.isIn(normalized) |
+      ..where((tbl) {
+        final localReferences = tbl.stanzaID.isIn(normalized);
+        final wireReferences =
+            tbl.wireStanzaId.isIn(normalized) |
             tbl.originID.isIn(normalized) |
-            tbl.mucStanzaId.isIn(normalized),
-      );
+            tbl.mucStanzaId.isIn(normalized);
+        if (sourceAccountJid == null) {
+          return localReferences |
+              (tbl.sourceAccountJid.isNull() &
+                  _messageSenderPredicate(tbl, senderJid) &
+                  wireReferences);
+        }
+        return _messageSourceAccountPredicate(tbl, sourceAccountJid) &
+            _messageSenderPredicate(tbl, senderJid) &
+            (localReferences |
+                wireReferences |
+                tbl.serverStanzaId.isIn(normalized));
+      });
     final normalizedChatJid = chatJid?.trim();
     if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
       query.where((tbl) => tbl.chatJid.equals(normalizedChatJid));
@@ -6164,8 +6784,14 @@ ORDER BY timestamp ASC, rowid ASC
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
+    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
   }) async {
-    await saveMessageWithResult(message, chatType: chatType, selfJid: selfJid);
+    await saveMessageWithResult(
+      message,
+      chatType: chatType,
+      selfJid: selfJid,
+      newDirectXmppChatEncryptionProtocol: newDirectXmppChatEncryptionProtocol,
+    );
   }
 
   @override
@@ -6173,7 +6799,16 @@ ORDER BY timestamp ASC, rowid ASC
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
+    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
   }) async {
+    if (chatType != ChatType.chat &&
+        newDirectXmppChatEncryptionProtocol != null) {
+      throw ArgumentError.value(
+        newDirectXmppChatEncryptionProtocol,
+        'newDirectXmppChatEncryptionProtocol',
+        'Only a direct chat can receive an initial XMPP encryption policy.',
+      );
+    }
     if ((message.deltaChatId != null || message.deltaMsgId != null) &&
         message.deltaAccountId == DeltaAccountDefaults.legacyId) {
       throw StateError('Delta-backed messages require a real account id.');
@@ -6304,7 +6939,9 @@ ORDER BY timestamp ASC, rowid ASC
           unreadCount: Value(unreadIncrement),
           lastMessage: Value.absentIfNull(lastMessagePreview),
           lastChangeTimestamp: resolvedLastChangeTimestamp,
-          encryptionProtocol: Value(message.encryptionProtocol),
+          encryptionProtocol: Value(
+            newDirectXmppChatEncryptionProtocol ?? EncryptionProtocol.none,
+          ),
           favorited: Value(isAxiImServerAnnouncement),
           contactJid: Value(
             chatType == ChatType.groupChat ? null : message.chatJid,
@@ -6325,9 +6962,10 @@ ORDER BY timestamp ASC, rowid ASC
           ),
         ),
       );
-      BTBVTrustState? trust;
-      bool? trusted;
-      if (message.deviceID case final int deviceID) {
+      var trust = message.trust;
+      var trusted = message.trusted;
+      final deviceID = message.deviceID;
+      if (trust == null && trusted == null && deviceID != null) {
         final trustData = await omemoTrustsAccessor.selectOne(
           OmemoTrust(jid: message.senderJid, device: deviceID),
         );
@@ -6742,6 +7380,7 @@ ORDER BY timestamp ASC, rowid ASC
   Future<void> saveMessageEdit({
     required String stanzaID,
     required String? body,
+    EncryptionProtocol? encryptionProtocol,
   }) async {
     _log.fine('Editing message');
     await messagesAccessor.updateOne(
@@ -6749,6 +7388,9 @@ ORDER BY timestamp ASC, rowid ASC
         stanzaID: Value(stanzaID),
         edited: const Value(true),
         body: Value(body),
+        encryptionProtocol: encryptionProtocol == null
+            ? const Value.absent()
+            : Value(encryptionProtocol),
       ),
     );
   }
@@ -7730,7 +8372,7 @@ WHERE email_from_address IN ($placeholderClause)
       }
       final messageSelfJid = message.isEmailBacked
           ? normalizedEmailSelfJid ?? normalizedSelfJid
-          : normalizedSelfJid;
+          : message.sourceAccountJid ?? normalizedSelfJid;
       if (message.isFromAccount(messageSelfJid)) {
         continue;
       }
@@ -10542,10 +11184,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       pseudoMessageData: lastMessage?.pseudoMessageData,
     );
     final resolvedTransport = await _resolveCreatedChatTransport(chat);
+    final resolvedEncryptionProtocol =
+        chat.type == ChatType.chat &&
+            resolvedTransport.isXmpp &&
+            chat.encryptionProtocol.isNone
+        ? EncryptionProtocol.defaultDirectXmpp
+        : chat.encryptionProtocol;
 
     return await chatsAccessor.insertOne(
       chat.copyWith(
         transport: resolvedTransport,
+        encryptionProtocol: resolvedEncryptionProtocol,
         lastMessage: lastMessagePreview,
         lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
       ),
@@ -10690,13 +11339,29 @@ WHERE transport = ?
     if (normalizedJids.isEmpty) return;
 
     for (final batch in _chunked(normalizedJids, batchSize: 900)) {
-      await (update(chats)..where(
-            (tbl) =>
-                tbl.jid.isIn(batch) &
-                tbl.type.equals(ChatType.chat.index) &
-                tbl.transport.equals(MessageTransport.email.index),
-          ))
-          .write(const ChatsCompanion(transport: Value(MessageTransport.xmpp)));
+      final jidPlaceholders = List<String>.filled(batch.length, '?').join(',');
+      await customUpdate(
+        '''
+UPDATE chats
+SET transport = ?,
+    encryption_protocol = CASE
+      WHEN encryption_protocol = ? THEN ?
+      ELSE encryption_protocol
+    END
+WHERE type = ?
+  AND transport = ?
+  AND jid IN ($jidPlaceholders)
+''',
+        variables: <Variable<Object>>[
+          Variable<int>(MessageTransport.xmpp.index),
+          Variable<int>(EncryptionProtocol.none.index),
+          Variable<int>(EncryptionProtocol.defaultDirectXmpp.index),
+          Variable<int>(ChatType.chat.index),
+          Variable<int>(MessageTransport.email.index),
+          ...batch.map(Variable<String>.new),
+        ],
+        updates: {chats},
+      );
     }
   }
 

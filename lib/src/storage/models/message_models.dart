@@ -19,6 +19,7 @@ import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models/database_converters.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
@@ -122,6 +123,19 @@ enum MessageError {
   bool get isNotNone => this != none;
 
   static MessageError fromOmemo(Object? error) => switch (error) {
+    LegacyOmemoException(failure: LegacyOmemoFailure.malformedEnvelope) =>
+      invalidEnvelope,
+    LegacyOmemoException(failure: LegacyOmemoFailure.invalidBundle) =>
+      malformedKey,
+    LegacyOmemoException(failure: LegacyOmemoFailure.notEncryptedForDevice) =>
+      notEncryptedForDevice,
+    LegacyOmemoException(failure: LegacyOmemoFailure.missingSession) =>
+      noDeviceSession,
+    LegacyOmemoException(failure: LegacyOmemoFailure.noUsableRecipients) =>
+      emptyDeviceList,
+    LegacyOmemoException(failure: LegacyOmemoFailure.decryptionFailed) =>
+      malformedCiphertext,
+    LegacyOmemoException() => unknownOmemoError,
     omemo.NotEncryptedForDeviceError _ => notEncryptedForDevice,
     omemo.MalformedEncryptedKeyError _ => malformedKey,
     omemo.UnknownSignedPrekeyError _ => unknownSPK,
@@ -206,6 +220,8 @@ enum EncryptionProtocol {
   omemo,
   mls,
   openPgp;
+
+  static const EncryptionProtocol defaultDirectXmpp = omemo;
 
   bool get isNone => this == none;
 
@@ -336,6 +352,8 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String stanzaID,
     required String senderJid,
     String? senderRealJid,
+    String? sourceAccountJid,
+    String? wireStanzaId,
     required String chatJid,
     DateTime? timestamp,
     String? id,
@@ -353,6 +371,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     BTBVTrustState? trust,
     bool? trusted,
     int? deviceID,
+    String? omemoFingerprint,
     @Default(false) bool noStore,
     @Default(false) bool acked,
     @Default(false) bool received,
@@ -389,6 +408,8 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String? occupantID,
     required String senderJid,
     required String? senderRealJid,
+    required String? sourceAccountJid,
+    required String? wireStanzaId,
     required String chatJid,
     required String? body,
     required String? htmlBody,
@@ -400,6 +421,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required BTBVTrustState? trust,
     required bool? trusted,
     required int? deviceID,
+    required String? omemoFingerprint,
     required bool noStore,
     required bool acked,
     required bool received,
@@ -513,6 +535,8 @@ abstract class Message with _$Message implements Insertable<Message> {
         ? null
         : rawOccupantId;
     final normalizedSenderRealJid = bareAddress(senderRealJid)?.trim();
+    final legacyOmemoData = get<LegacyOmemoData>();
+    final legacyOmemoFingerprint = legacyOmemoData?.fingerprint.trim();
 
     final replyId = get<mox.ReplyData>()?.id;
     return Message(
@@ -552,7 +576,20 @@ abstract class Message with _$Message implements Insertable<Message> {
       encryptionProtocol: event.encrypted
           ? EncryptionProtocol.omemo
           : EncryptionProtocol.none,
-      deviceID: get<OmemoDeviceData>()?.id,
+      deviceID: legacyOmemoData?.sender.deviceId ?? get<OmemoDeviceData>()?.id,
+      omemoFingerprint:
+          legacyOmemoFingerprint == null || legacyOmemoFingerprint.isEmpty
+          ? null
+          : legacyOmemoFingerprint,
+      trust: switch (legacyOmemoData?.trust.level) {
+        LegacyOmemoTrustLevel.verified => omemo.BTBVTrustState.verified,
+        LegacyOmemoTrustLevel.trusted => omemo.BTBVTrustState.blindTrust,
+        LegacyOmemoTrustLevel.undecided ||
+        LegacyOmemoTrustLevel.untrusted ||
+        LegacyOmemoTrustLevel.compromised => omemo.BTBVTrustState.notTrusted,
+        null => null,
+      },
+      trusted: legacyOmemoData?.trust.permitsEncryption,
       error: MessageError.fromOmemo(event.encryptionError),
       pseudoMessageType: pseudoMessageType,
       pseudoMessageData: pseudoMessageData,
@@ -615,6 +652,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
     return sameBareAddress(senderJid, accountJid);
   }
+
+  bool isFromConversationAccount(String? principalAccountJid) =>
+      isFromAccount(sourceAccountJid ?? principalAccountJid);
 
   bool get isAxiImServerAnnouncement {
     return isAxiImServerAnnouncementJid(senderJid) &&
@@ -684,6 +724,8 @@ abstract class Message with _$Message implements Insertable<Message> {
   }) {
     final isGroupChat = type == 'groupchat';
     final extensions = <mox.StanzaHandlerExtension>[
+      if (encryptionProtocol == EncryptionProtocol.omemo)
+        const LegacyOmemoEncryptionData(),
       const mox.MarkableData(true),
       if (!isGroupChat) const mox.MessageDeliveryReceiptData(true),
       mox.MessageIdData(stanzaID),
@@ -694,11 +736,20 @@ abstract class Message with _$Message implements Insertable<Message> {
     mox.ReplyData? replyData;
     if (replyId != null) {
       if (quotedBody != null) {
-        final quote = mox.QuoteData.fromBodies(quotedBody, outgoingBody);
-        outgoingBody = quote.body;
-        replyData = mox.ReplyData.fromQuoteData(replyId, quote, jid: quotedJid);
+        final fallback = quotedBody
+            .split('\n')
+            .map((line) => '> $line\n')
+            .join();
+        outgoingBody = '$fallback$outgoingBody';
+        replyData = mox.ReplyData(
+          replyId,
+          body: outgoingBody,
+          jid: quotedJid,
+          start: 0,
+          end: fallback.runes.length,
+        );
       } else {
-        replyData = mox.ReplyData(replyId, jid: quotedJid);
+        replyData = mox.ReplyData(replyId, body: outgoingBody, jid: quotedJid);
       }
     }
 
@@ -776,6 +827,12 @@ abstract class Message with _$Message implements Insertable<Message> {
     if (storedSenderRealJid != null) {
       map['sender_real_jid'] = Variable<String>(storedSenderRealJid);
     }
+    if (sourceAccountJid != null) {
+      map['source_account_jid'] = Variable<String>(sourceAccountJid);
+    }
+    if (wireStanzaId != null) {
+      map['wire_stanza_id'] = Variable<String>(wireStanzaId);
+    }
     if (mucStanzaId != null) {
       map['muc_stanza_id'] = Variable<String>(mucStanzaId);
     }
@@ -808,6 +865,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     }
     if (deviceID != null) {
       map['device_i_d'] = Variable<int>(deviceID);
+    }
+    if (omemoFingerprint != null) {
+      map['omemo_fingerprint'] = Variable<String>(omemoFingerprint);
     }
     if (replyStanzaId != null) {
       map['reply_stanza_id'] = Variable<String>(replyStanzaId);
@@ -888,7 +948,7 @@ extension MessageContent on Message {
   }
 
   bool canSendXmppReaction({required MessageTransport chatDefaultTransport}) =>
-      chatDefaultTransport.isXmpp && !isEmailBacked;
+      chatDefaultTransport.isXmpp && !isEmailBacked && sourceAccountJid == null;
 
   bool isStaleUnackedXmppSendAgainCandidate({
     required bool isSelf,
@@ -902,6 +962,7 @@ extension MessageContent on Message {
     final sendAgainStanzaId = manualSendAgainStanzaID?.trim();
     return !isEmailChat &&
         !isEmailBacked &&
+        sourceAccountJid == null &&
         isSelf &&
         error.isNone &&
         !acked &&
@@ -946,14 +1007,13 @@ extension MessageContent on Message {
   }
 }
 
-const int wireMessageReferenceMaxBytes = 1024;
-
 String? normalizeWireMessageReferenceValue(String? raw) {
+  const int maxBytes = 1024;
   final trimmed = raw?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;
   }
-  if (!isWithinUtf8ByteLimit(trimmed, maxBytes: wireMessageReferenceMaxBytes)) {
+  if (!isWithinUtf8ByteLimit(trimmed, maxBytes: maxBytes)) {
     return null;
   }
   return trimmed;
@@ -982,6 +1042,82 @@ final class XmppFolderMessageReference extends FolderMessageReference {
 
 final class EmailFolderMessageReference extends FolderMessageReference {
   const EmailFolderMessageReference(super.value);
+}
+
+String? scopedLinkedXmppMessageReference({
+  required String? sourceAccountJid,
+  required String chatJid,
+  required String? ownerJid,
+  required String? referenceId,
+}) {
+  final accountKey = normalizedAddressKey(sourceAccountJid);
+  final chatKey = normalizedAddressKey(chatJid);
+  final ownerKey = normalizedAddressKey(ownerJid);
+  final normalizedReferenceId = normalizeWireMessageReferenceValue(referenceId);
+  if (accountKey == null ||
+      chatKey == null ||
+      ownerKey == null ||
+      normalizedReferenceId == null ||
+      (ownerKey != accountKey && ownerKey != chatKey)) {
+    return null;
+  }
+  return 'linked-reference:${jsonEncode(<String>[accountKey, chatKey, ownerKey, normalizedReferenceId])}';
+}
+
+String? scopedLinkedXmppConversationReference({
+  required String? sourceAccountJid,
+  required String chatJid,
+  required String? referenceId,
+}) {
+  final accountKey = normalizedAddressKey(sourceAccountJid);
+  final chatKey = normalizedAddressKey(chatJid);
+  final normalizedReferenceId = normalizeWireMessageReferenceValue(referenceId);
+  if (accountKey == null || chatKey == null || normalizedReferenceId == null) {
+    return null;
+  }
+  return 'linked-conversation-reference:'
+      '${jsonEncode(<String>[accountKey, chatKey, normalizedReferenceId])}';
+}
+
+({
+  String sourceAccountJid,
+  String chatJid,
+  String ownerJid,
+  String referenceId,
+})?
+parseScopedLinkedXmppMessageReference(String value) {
+  final trimmed = value.trim();
+  if (!trimmed.startsWith('linked-reference:')) {
+    return null;
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(trimmed.substring('linked-reference:'.length));
+  } on FormatException {
+    return null;
+  }
+  if (decoded is! List ||
+      decoded.length != 4 ||
+      decoded.any((entry) => entry is! String)) {
+    return null;
+  }
+  final accountJid = normalizedAddressKey(decoded[0] as String);
+  final chatJid = normalizedAddressKey(decoded[1] as String);
+  final ownerJid = normalizedAddressKey(decoded[2] as String);
+  final referenceId = normalizeWireMessageReferenceValue(decoded[3] as String);
+  if (accountJid == null ||
+      chatJid == null ||
+      ownerJid == null ||
+      referenceId == null ||
+      (ownerJid != accountJid && ownerJid != chatJid)) {
+    return null;
+  }
+  return (
+    sourceAccountJid: accountJid,
+    chatJid: chatJid,
+    ownerJid: ownerJid,
+    referenceId: referenceId,
+  );
 }
 
 final class MucActorIdentity {
@@ -1029,6 +1165,14 @@ extension MessageReferenceIds on Message {
       return null;
     }
     return originId;
+  }
+
+  String? get wireReferenceId {
+    final wireId = wireStanzaId?.trim();
+    if (wireId == null || wireId.isEmpty) {
+      return null;
+    }
+    return wireId;
   }
 
   String? get trimmedMucStanzaId {
@@ -1120,11 +1264,13 @@ extension MessageReferenceIds on Message {
     if (!hasUnreadContent) {
       return false;
     }
+    final conversationAccountJid = sourceAccountJid ?? selfJid;
     final realJid = effectiveSenderRealJid;
-    if (realJid != null && sameNormalizedAddressValue(realJid, selfJid)) {
+    if (realJid != null &&
+        sameNormalizedAddressValue(realJid, conversationAccountJid)) {
       return false;
     }
-    if (sameNormalizedAddressValue(senderJid, selfJid)) {
+    if (sameNormalizedAddressValue(senderJid, conversationAccountJid)) {
       return false;
     }
     final normalizedMyOccupantJid = myOccupantJid?.trim();
@@ -1137,11 +1283,64 @@ extension MessageReferenceIds on Message {
     return true;
   }
 
-  Set<String> get referenceIds => <String>{
-    ?trimmedStanzaId,
-    ?trimmedOriginId,
-    ?trimmedMucStanzaId,
-  };
+  Set<String> get referenceIds {
+    final accountJid = sourceAccountJid;
+    if (accountJid == null) {
+      return <String>{
+        ?trimmedStanzaId,
+        ?wireReferenceId,
+        ?trimmedOriginId,
+        ?trimmedMucStanzaId,
+      };
+    }
+    return <String>{
+      ?trimmedStanzaId,
+      ?scopedLinkedXmppMessageReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        ownerJid: senderJid,
+        referenceId: wireReferenceId,
+      ),
+      ?scopedLinkedXmppConversationReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        referenceId: wireReferenceId,
+      ),
+      ?scopedLinkedXmppMessageReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        ownerJid: senderJid,
+        referenceId: trimmedOriginId,
+      ),
+      ?scopedLinkedXmppConversationReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        referenceId: trimmedOriginId,
+      ),
+      ?scopedLinkedXmppMessageReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        ownerJid: senderJid,
+        referenceId: trimmedMucStanzaId,
+      ),
+      ?scopedLinkedXmppConversationReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        referenceId: trimmedMucStanzaId,
+      ),
+      ?scopedLinkedXmppMessageReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        ownerJid: senderJid,
+        referenceId: serverStanzaId,
+      ),
+      ?scopedLinkedXmppConversationReference(
+        sourceAccountJid: accountJid,
+        chatJid: chatJid,
+        referenceId: serverStanzaId,
+      ),
+    };
+  }
 
   String? markerId({required bool isGroupChat}) {
     if (isGroupChat) {
@@ -1235,19 +1434,27 @@ extension MessageReferenceIds on Message {
   }
 
   String? get storedReplyId {
-    final mucReplyId = replyMucStanzaId?.trim();
-    if (mucReplyId != null && mucReplyId.isNotEmpty) {
-      return mucReplyId;
+    var replyId = replyMucStanzaId?.trim();
+    if (replyId == null || replyId.isEmpty) {
+      replyId = replyOriginId?.trim();
     }
-    final originReplyId = replyOriginId?.trim();
-    if (originReplyId != null && originReplyId.isNotEmpty) {
-      return originReplyId;
+    if (replyId == null || replyId.isEmpty) {
+      replyId = replyStanzaId?.trim();
     }
-    final stanzaReplyId = replyStanzaId?.trim();
-    if (stanzaReplyId != null && stanzaReplyId.isNotEmpty) {
-      return stanzaReplyId;
+    if (replyId == null || replyId.isEmpty) {
+      return null;
     }
-    return null;
+    final scopedReference = parseScopedLinkedXmppMessageReference(replyId);
+    if (scopedReference == null) {
+      return replyId;
+    }
+    final accountJid = normalizedAddressKey(sourceAccountJid);
+    final normalizedChatJid = normalizedAddressKey(chatJid);
+    if (accountJid != scopedReference.sourceAccountJid ||
+        normalizedChatJid != scopedReference.chatJid) {
+      return null;
+    }
+    return replyId;
   }
 }
 
@@ -1698,6 +1905,10 @@ class _ParsedInvite {
   columns: {#deltaAccountId, #deltaMsgId},
   unique: true,
 )
+@TableIndex(
+  name: 'messages_source_wire_locator',
+  columns: {#sourceAccountJid, #chatJid, #wireStanzaId},
+)
 class Messages extends Table {
   TextColumn get id => text().clientDefault(() => uuid.v4())();
 
@@ -1716,6 +1927,10 @@ class Messages extends Table {
   TextColumn get senderJid => text()();
 
   TextColumn get senderRealJid => text().nullable()();
+
+  TextColumn get sourceAccountJid => text().nullable()();
+
+  TextColumn get wireStanzaId => text().nullable()();
 
   TextColumn get chatJid => text()();
 
@@ -1742,6 +1957,8 @@ class Messages extends Table {
   BoolColumn get trusted => boolean().nullable()();
 
   IntColumn get deviceID => integer().nullable()();
+
+  TextColumn get omemoFingerprint => text().nullable()();
 
   BoolColumn get noStore => boolean().withDefault(const Constant(false))();
 

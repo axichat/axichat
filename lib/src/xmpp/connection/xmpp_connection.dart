@@ -47,7 +47,10 @@ class XmppConnection extends mox.XmppConnection {
              ),
          negotiationsHandler: negotiationsHandler,
          socket: socketWrapper,
-       );
+       ) {
+    negotiationsHandler.onEndpointAccepted =
+        socketWrapper.acceptConnectedEndpoint;
+  }
 
   final _ConnectionDomainProvider _domainProvider;
   final XmppSocketWrapper socketWrapper;
@@ -68,12 +71,57 @@ class XmppConnection extends mox.XmppConnection {
   set connectionSettings(covariant XmppConnectionSettings connectionSettings) {
     _hasConnectionSettings = true;
     _domainProvider.updateFromJid(connectionSettings.jid);
+    socketWrapper.setExplicitEndpointSecurity(
+      connectionSettings.endpointSecurity,
+    );
     super.connectionSettings = connectionSettings;
   }
 
   @override
   void sendRawXML(mox.XMLNode node) {
     super.sendRawXML(_sanitizeXmlNodeForMoxWire(node));
+  }
+
+  @override
+  Future<void> handleError(mox.XmppError error) async {
+    try {
+      if (!isAuthenticated && error.isRecoverable()) {
+        socketWrapper.rejectConnectedEndpointBeforeAuthentication();
+      } else {
+        socketWrapper.acceptConnectedEndpoint();
+      }
+      await super.handleError(error);
+    } finally {
+      XmppReconnectionPolicy.completeCurrentReconnectDispatch();
+    }
+  }
+
+  @override
+  Future<mox.XMLNode?> sendStanza(mox.StanzaDetails details) {
+    final extensions = details.extensions;
+    if (extensions?.get<LegacyOmemoEncryptionData>() == null) {
+      return super.sendStanza(details);
+    }
+
+    final transmission = LegacyOmemoTransmissionData();
+    extensions!.set(transmission);
+    final postSendExtensions =
+        details.postSendExtensions ??
+        mox.TypedMap<mox.StanzaHandlerExtension>();
+    postSendExtensions.set(transmission);
+    return super.sendStanza(
+      mox.StanzaDetails(
+        details.stanza,
+        extensions: extensions,
+        addId: details.addId,
+        awaitable: details.awaitable,
+        shouldEncrypt: details.shouldEncrypt,
+        encrypted: details.encrypted,
+        forceEncryption: details.forceEncryption,
+        bypassQueue: details.bypassQueue,
+        postSendExtensions: postSendExtensions,
+      ),
+    );
   }
 
   Future<void> updateConnectivityNotification(ConnectionState state) async {
@@ -84,6 +132,33 @@ class XmppConnection extends mox.XmppConnection {
 
   Future<void> setShouldReconnect(bool value) =>
       reconnectionPolicy.setShouldReconnect(value);
+
+  @override
+  Future<moxlib.Result<bool, mox.XmppError>> connect({
+    bool? shouldReconnect,
+    bool waitForConnection = false,
+    bool waitUntilLogin = false,
+    bool enableReconnectOnSuccess = true,
+  }) async {
+    while (true) {
+      final result = await super.connect(
+        shouldReconnect: shouldReconnect,
+        waitForConnection: waitForConnection,
+        waitUntilLogin: waitUntilLogin,
+        enableReconnectOnSuccess: enableReconnectOnSuccess,
+      );
+      if (!waitUntilLogin || !socketWrapper.hasRetryEndpointCandidates) {
+        return result;
+      }
+    }
+  }
+
+  Future<void> disableReconnectAndQuiesce() async {
+    await reconnectionPolicy.quiesce();
+    await socketWrapper.quiesceConnect();
+    await reconnectionPolicy.drainReconnectAction();
+    await socketWrapper.quiesceConnect();
+  }
 
   Future<bool> isReconnecting() => _reconnectionPolicy.getIsReconnecting();
 
@@ -96,6 +171,8 @@ class XmppConnection extends mox.XmppConnection {
         return getManagerById(mox.messageManager);
       case == mox.OmemoManager:
         return getManagerById(mox.omemoManager);
+      case == LegacyOmemoManager:
+        return getManagerById(LegacyOmemoManager.managerId);
       case == mox.DiscoManager:
         return getManagerById(mox.discoManager);
       case == mox.PubSubManager:
@@ -357,7 +434,15 @@ class XmppConnection extends mox.XmppConnection {
 }
 
 class XmppConnectionSettings extends mox.ConnectionSettings {
-  XmppConnectionSettings({required super.jid, required super.password});
+  XmppConnectionSettings({
+    required super.jid,
+    required super.password,
+    super.host,
+    super.port,
+    this.endpointSecurity,
+  });
+
+  final XmppEndpointSecurity? endpointSecurity;
 }
 
 enum ReconnectTrigger {
@@ -440,6 +525,14 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   XmppReconnectionPolicy._(this.strategy);
 
   static final _log = Logger('XmppReconnectionPolicy');
+  static final Object _reconnectDispatchZoneKey = Object();
+
+  static _XmppReconnectDispatch? get _currentReconnectDispatch =>
+      Zone.current[_reconnectDispatchZoneKey] as _XmppReconnectDispatch?;
+
+  static void completeCurrentReconnectDispatch() {
+    _currentReconnectDispatch?.complete();
+  }
 
   final RetryOptions strategy;
 
@@ -454,6 +547,7 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   Timer? _backoffTimer;
   Future<void>? _reconnectAction;
   bool _socketConnectSucceeded = false;
+  bool _quiesced = false;
 
   @override
   mox.PerformReconnectFunction? performReconnect;
@@ -468,7 +562,8 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
 
   // Have to do Future based API to match mox implementation.
   @override
-  Future<bool> canTryReconnecting() async => !_reconnectionInProgress;
+  Future<bool> canTryReconnecting() async =>
+      !_quiesced && !_reconnectionInProgress;
 
   // Have to do Future based API to match mox implementation.
   @override
@@ -517,6 +612,12 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   // Have to do Future based API to match mox implementation.
   @override
   Future<void> setShouldReconnect(bool value) async {
+    if (_quiesced) {
+      if (value) {
+        _log.info('Ignoring reconnect enable on a quiesced policy.');
+      }
+      return;
+    }
     _shouldReconnect = value;
     _log.info('setShouldReconnect($value): ${_stateSummary()}');
     if (!value) {
@@ -673,9 +774,27 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
         'Dispatching performReconnect: cycleId=$_activeCycleId '
         'attempt=$_reconnectionAttempts ${_stateSummary()}',
       );
-      if (performReconnect case final reconnect?) {
-        await reconnect();
-      }
+      final reconnect = performReconnect;
+      if (reconnect == null) return;
+      final dispatch = _XmppReconnectDispatch();
+      await runZoned(
+        () async {
+          try {
+            await reconnect();
+          } on Exception {
+            dispatch.complete();
+            rethrow;
+          }
+          await dispatch.done;
+        },
+        zoneValues: {_reconnectDispatchZoneKey: dispatch},
+        zoneSpecification: ZoneSpecification(
+          handleUncaughtError: (self, parent, zone, error, stackTrace) {
+            dispatch.complete();
+            parent.handleUncaughtError(zone, error, stackTrace);
+          },
+        ),
+      );
     });
   }
 
@@ -709,6 +828,10 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   @override
   Future<void> reset() async {
     _log.info('reset() called: ${_stateSummary()}');
+    if (_quiesced) {
+      _clearReconnectCycle(resetAttempts: false);
+      return;
+    }
     if (_reconnectionInProgress && _shouldReconnect) {
       _cancelBackoff();
       _log.info('reset() retaining active reconnect during connect handoff.');
@@ -721,6 +844,32 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   Future<void> completeReconnect() async {
     _log.info('completeReconnect() called: ${_stateSummary()}');
     _clearReconnectCycle(resetAttempts: true);
+  }
+
+  Future<void> drainReconnectAction() async {
+    while (true) {
+      final action = _reconnectAction;
+      if (action == null) return;
+      await action;
+    }
+  }
+
+  Future<void> quiesce() async {
+    _quiesced = true;
+    _shouldReconnect = false;
+    _clearReconnectCycle(resetAttempts: false);
+  }
+}
+
+final class _XmppReconnectDispatch {
+  final Completer<void> _completion = Completer<void>();
+
+  Future<void> get done => _completion.future;
+
+  void complete() {
+    if (!_completion.isCompleted) {
+      _completion.complete();
+    }
   }
 }
 

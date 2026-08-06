@@ -16,6 +16,21 @@ import 'package:omemo_dart/omemo_dart.dart' as omemo;
 
 part 'omemo_models.freezed.dart';
 
+@DataClassName('LegacyOmemoState')
+class LegacyOmemoStates extends Table {
+  TextColumn get principalJid => text()();
+
+  TextColumn get accountJid => text()();
+
+  TextColumn get stateJson => text()();
+
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.timestamp())();
+
+  @override
+  Set<Column<Object>> get primaryKey => {principalJid, accountJid};
+}
+
 final keyPairTypes = <String, KeyPairType>{
   KeyPairType.ed25519.name: KeyPairType.ed25519,
   KeyPairType.x25519.name: KeyPairType.x25519,

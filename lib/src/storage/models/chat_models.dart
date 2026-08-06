@@ -733,8 +733,9 @@ class Chats extends Table {
 
   TextColumn get chatSettingsConfirmedSourceId => text().nullable()();
 
-  IntColumn get encryptionProtocol =>
-      intEnum<EncryptionProtocol>().withDefault(const Constant(1))();
+  IntColumn get encryptionProtocol => intEnum<EncryptionProtocol>().withDefault(
+    Constant(EncryptionProtocol.defaultDirectXmpp.index),
+  )();
 
   TextColumn get contactID => text().nullable()();
 
@@ -973,8 +974,15 @@ class Contact extends Equatable implements Insertable<Contact> {
 
   bool get hasXmppThread => chat != null && !(chat!.defaultTransport.isEmail);
 
-  EncryptionProtocol get encryptionProtocol =>
-      chat?.encryptionProtocol ?? EncryptionProtocol.none;
+  EncryptionProtocol get encryptionProtocol {
+    final targetChat = chat;
+    if (targetChat != null) {
+      return targetChat.encryptionProtocol;
+    }
+    return configuredTransport?.isXmpp == true
+        ? EncryptionProtocol.defaultDirectXmpp
+        : EncryptionProtocol.none;
+  }
 
   ChatType get chatType => chat?.type ?? ChatType.chat;
 

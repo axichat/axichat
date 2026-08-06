@@ -323,7 +323,7 @@ resolveMainChatTimelineMessageAuthor({
   required String? Function(String jid) avatarPathForBareJid,
 }) {
   final normalizedSenderBare = normalizedAddressKey(message.senderJid);
-  final isSelfXmpp = message.isFromAccount(profileJid);
+  final isSelfXmpp = message.isFromConversationAccount(profileJid);
   final isSelfEmail = message.isFromAccount(resolvedEmailSelfJid);
   final isDeltaPlaceholderSender =
       normalizedSenderBare != null &&

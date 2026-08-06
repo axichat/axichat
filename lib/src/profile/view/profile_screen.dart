@@ -20,6 +20,8 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
+import 'package:axichat/src/profile/bloc/linked_xmpp_accounts_cubit.dart';
+import 'package:axichat/src/profile/view/linked_xmpp_accounts.dart';
 import 'package:axichat/src/profile/view/profile_fingerprint.dart';
 import 'package:axichat/src/routes.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -28,6 +30,7 @@ import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
 import 'package:animations/animations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
@@ -46,6 +49,7 @@ enum _ProfileRoute {
   attachments,
   changePassword,
   delete,
+  linkedXmppAccounts,
 }
 
 ConnectionState _xmppStateFor(
@@ -79,10 +83,13 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
-    final endpointConfig = locate<SettingsCubit>().state.endpointConfig;
+    final endpointConfig = context.watch<SettingsCubit>().state.endpointConfig;
     final emailEnabled = endpointConfig.smtpEnabled;
     final emailService = locate<EmailService>();
     final EmailService? activeEmailService = emailEnabled ? emailService : null;
+    final principalJid = locate<XmppService>().myJid;
+    final linkedXmppAccountsAvailable =
+        endpointConfig.xmppEnabled && principalJid != null;
     return RepositoryProvider.value(
       value: locate<Capability>(),
       child: MultiBlocProvider(
@@ -106,10 +113,18 @@ class ProfileScreen extends StatelessWidget {
               emailService: activeEmailService,
             ),
           ),
+          if (linkedXmppAccountsAvailable)
+            BlocProvider(
+              create: (context) => LinkedXmppAccountsCubit(
+                service: locate<LinkedXmppInboxService>(),
+                principalJid: principalJid,
+              ),
+            ),
         ],
         child: _ProfileBody(
           locate: locate,
           initialAccountRecovery: initialAccountRecovery,
+          linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
         ),
       ),
     );
@@ -120,10 +135,12 @@ class _ProfileBody extends StatefulWidget {
   const _ProfileBody({
     required this.locate,
     required this.initialAccountRecovery,
+    required this.linkedXmppAccountsAvailable,
   });
 
   final T Function<T>() locate;
   final bool initialAccountRecovery;
+  final bool linkedXmppAccountsAvailable;
 
   @override
   State<_ProfileBody> createState() => _ProfileBodyState();
@@ -297,6 +314,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
               _ProfileRoute.delete => const _ProfileFormPage(
                 child: UnregisterForm(),
               ),
+              _ProfileRoute.linkedXmppAccounts => const _ProfileFormPage(
+                child: LinkedXmppAccountsPage(),
+              ),
             };
             final mainPage = _ProfilePageScaffold(
               demoOffline: demoOffline,
@@ -324,6 +344,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
                       settingsScrollController: _settingsScrollController,
                       profileScrollController: _profileScrollController,
                       settingsScrollOffset: _settingsScrollOffset,
+                      linkedXmppAccountsAvailable:
+                          widget.linkedXmppAccountsAvailable,
                       locate: widget.locate,
                       onNavigate: _setRoute,
                     );
@@ -491,6 +513,7 @@ class _ProfileMainView extends StatelessWidget {
     required this.settingsScrollController,
     required this.profileScrollController,
     required this.settingsScrollOffset,
+    required this.linkedXmppAccountsAvailable,
     required this.locate,
     required this.onNavigate,
   });
@@ -505,6 +528,7 @@ class _ProfileMainView extends StatelessWidget {
   final ScrollController settingsScrollController;
   final ScrollController profileScrollController;
   final ValueNotifier<double> settingsScrollOffset;
+  final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
   final ValueChanged<_ProfileRoute> onNavigate;
 
@@ -530,6 +554,7 @@ class _ProfileMainView extends StatelessWidget {
       applicationVersion: applicationVersion,
       githubStarCount: githubStarCount,
       anchors: settingsAnchors,
+      linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
       locate: locate,
       onNavigate: onNavigate,
     );
@@ -924,6 +949,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.applicationVersion,
     required this.githubStarCount,
     required this.anchors,
+    required this.linkedXmppAccountsAvailable,
     required this.locate,
     required this.onNavigate,
   });
@@ -933,6 +959,7 @@ class _SettingsPanel extends StatelessWidget {
   final String? applicationVersion;
   final int? githubStarCount;
   final SettingsSectionAnchors anchors;
+  final bool linkedXmppAccountsAvailable;
   final T Function<T>() locate;
   final ValueChanged<_ProfileRoute> onNavigate;
 
@@ -947,6 +974,9 @@ class _SettingsPanel extends StatelessWidget {
           anchors: anchors,
           locate: locate,
           onAccountRecovery: () => onNavigate(_ProfileRoute.accountRecovery),
+          onLinkedXmppAccounts: linkedXmppAccountsAvailable
+              ? () => onNavigate(_ProfileRoute.linkedXmppAccounts)
+              : null,
           onAttachments: () => onNavigate(_ProfileRoute.attachments),
           onChangePassword: () => onNavigate(_ProfileRoute.changePassword),
           onDeleteAccount: () => onNavigate(_ProfileRoute.delete),

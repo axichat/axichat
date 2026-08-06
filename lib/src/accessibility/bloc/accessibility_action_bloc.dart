@@ -263,7 +263,9 @@ class AccessibilityActionBloc
       displayName: trimmed,
       subtitle: null,
       source: AccessibilityContactSource.manual,
-      encryptionProtocol: EncryptionProtocol.none,
+      encryptionProtocol: event.transport.isXmpp
+          ? EncryptionProtocol.defaultDirectXmpp
+          : EncryptionProtocol.none,
       chatType: ChatType.chat,
       unreadCount: 0,
       transport: event.transport,
@@ -353,7 +355,7 @@ class AccessibilityActionBloc
           displayName: item.contactDisplayName ?? item.title,
           subtitle: item.jid,
           source: AccessibilityContactSource.roster,
-          encryptionProtocol: EncryptionProtocol.none,
+          encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
           chatType: ChatType.chat,
           unreadCount: 0,
           transport: MessageTransport.xmpp,
@@ -629,7 +631,7 @@ class AccessibilityActionBloc
         displayName: jid,
         subtitle: jid,
         source: AccessibilityContactSource.manual,
-        encryptionProtocol: EncryptionProtocol.none,
+        encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
         chatType: ChatType.chat,
         unreadCount: 0,
         transport: MessageTransport.xmpp,

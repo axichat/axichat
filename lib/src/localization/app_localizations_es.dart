@@ -8143,4 +8143,125 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get serviceAdvisoryDismiss => 'Descartar aviso de estado';
+
+  @override
+  String get linkedXmppAccountsTitle => 'Cuentas XMPP vinculadas';
+
+  @override
+  String get linkedXmppAccountsDescription =>
+      'Recibe mensajes directos nuevos y el historial disponible de chats directos de otra cuenta XMPP. Los chats grupales no se importan. Normalmente, este dispositivo nuevo no puede descifrar los mensajes cifrados antes de vincular la cuenta.';
+
+  @override
+  String get linkedXmppAccountsReplyNotice =>
+      'Las respuestas siempre se envían desde tu cuenta principal. Las cuentas vinculadas nunca se usan para enviar mensajes.';
+
+  @override
+  String get linkedXmppAccountsEmpty => 'No hay cuentas XMPP vinculadas.';
+
+  @override
+  String get linkedXmppAddAccount => 'Vincular cuenta XMPP';
+
+  @override
+  String get linkedXmppEditAccount => 'Configuración de la cuenta vinculada';
+
+  @override
+  String get linkedXmppAccountJidLabel => 'Dirección XMPP';
+
+  @override
+  String get linkedXmppPasswordOptionalHint =>
+      'Contraseña (déjala vacía para conservar la actual)';
+
+  @override
+  String get linkedXmppRememberPasswordLabel =>
+      'Recordar esta contraseña en este dispositivo';
+
+  @override
+  String get linkedXmppRememberPasswordDescription =>
+      'Si se desactiva, vuelve a introducir la contraseña después de cerrar sesión o reiniciar Axichat.';
+
+  @override
+  String get linkedXmppSessionOnlyPasswordDescription =>
+      'Tu cuenta principal no se recuerda, por lo que esta contraseña se conserva solo hasta que cierres sesión o reinicies Axichat.';
+
+  @override
+  String get linkedXmppCredentialStorageError =>
+      'Axichat no pudo acceder, guardar o eliminar de forma segura una contraseña XMPP vinculada. Revisa el almacenamiento seguro del dispositivo antes de continuar.';
+
+  @override
+  String get linkedXmppAdvancedOptions => 'Opciones avanzadas del servidor';
+
+  @override
+  String get linkedXmppHostPlaceholder => 'Servidor XMPP (opcional)';
+
+  @override
+  String get linkedXmppEndpointSecurityLabel => 'Seguridad de la conexión';
+
+  @override
+  String get linkedXmppStartTlsLabel => 'STARTTLS';
+
+  @override
+  String get linkedXmppDirectTlsLabel => 'TLS directo';
+
+  @override
+  String get linkedXmppDiscoveryDescription =>
+      'Deja vacíos los campos del servidor para usar la configuración DNS del dominio de la cuenta.';
+
+  @override
+  String get linkedXmppEnableAccount => 'Activar cuenta';
+
+  @override
+  String get linkedXmppDisableAccount => 'Desactivar cuenta';
+
+  @override
+  String get linkedXmppStatusDisabled => 'Desactivada';
+
+  @override
+  String get linkedXmppStatusPaused => 'En pausa en segundo plano';
+
+  @override
+  String get linkedXmppStatusNeedsPassword => 'Se necesita la contraseña';
+
+  @override
+  String get linkedXmppStatusEncryptionUnavailable =>
+      'Conectado; OMEMO no disponible';
+
+  @override
+  String get linkedXmppRemoveTitle => '¿Eliminar la cuenta vinculada?';
+
+  @override
+  String linkedXmppRemoveMessage(String account) {
+    return 'Axichat dejará de conectarse a $account. Los mensajes importados permanecerán en tu historial.';
+  }
+
+  @override
+  String get linkedXmppRemoveDeviceWarning =>
+      'La cuenta se eliminó de Axichat, pero su dispositivo OMEMO no pudo eliminarse del servidor externo. Axichat reutilizará ese dispositivo si vuelves a vincular la cuenta e intentará eliminarlo de nuevo la próxima vez que quites la cuenta.';
+
+  @override
+  String get linkedXmppPrincipalAccountError =>
+      'Vincula una cuenta distinta de tu cuenta principal de Axichat.';
+
+  @override
+  String get linkedXmppPortError => 'Introduce un puerto entre 1 y 65535.';
+
+  @override
+  String get linkedXmppServerFieldsError =>
+      'Introduce tanto un servidor XMPP como un puerto, o deja ambos campos vacíos.';
+
+  @override
+  String get chatEncryptionTitle => 'Cifrado de mensajes';
+
+  @override
+  String get chatEncryptionOmemoOption => 'OMEMO';
+
+  @override
+  String get chatEncryptionPlaintextOption => 'Texto sin cifrar';
+
+  @override
+  String get chatEncryptionDescription =>
+      'OMEMO cifra el contenido de los mensajes y los archivos, pero es posible que los dispositivos nuevos no puedan descifrar mensajes archivados antiguos. Las reacciones, los recibos, las referencias de respuesta y los metadatos de enrutamiento siguen siendo visibles para los servidores. Usa texto sin cifrar solo con clientes que no admitan OMEMO heredado.';
+
+  @override
+  String get omemoFallbackBody =>
+      'Te envié un mensaje cifrado con OMEMO, pero tu cliente no lo admite.';
 }
