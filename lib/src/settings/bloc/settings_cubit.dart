@@ -14,12 +14,14 @@ import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
+import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:http/http.dart' as http;
@@ -36,10 +38,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     CredentialStore? credentialStore,
     http.Client? httpClient,
     provisioning.EmailProvisioningClient? recoveryClient,
+    AppIconService? appIconService,
     DateTime Function()? now,
   }) : _xmppService = xmppService,
        _capability = capability,
        _credentialStore = credentialStore,
+       _appIconService = appIconService ?? AppIconService(),
        _now = now ?? DateTime.now,
        _recoveryClient =
            recoveryClient ??
@@ -69,6 +73,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   static const String _settingsEnvelopeBootstrapKey = 'bootstrap';
   static const String _settingsEnvelopeAccountsKey = 'accounts';
   static const String _endpointConfigJsonKey = 'endpoint_config';
+  static const String _appIconStyleJsonKey = 'app_icon_style';
   static const String _storedLoginJidKeyName = 'jid';
   static const Duration _feedbackPromptInitialDelay = Duration(days: 7);
   static const Duration _feedbackPromptSnoozeDelay = Duration(days: 7);
@@ -76,6 +81,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   final XmppService? _xmppService;
   final Capability? _capability;
   final CredentialStore? _credentialStore;
+  final AppIconService _appIconService;
   final DateTime Function() _now;
   final provisioning.EmailProvisioningClient _recoveryClient;
   final bool _ownsRecoveryClient;
@@ -108,6 +114,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   bool get canForegroundService => _capability?.canForegroundService ?? false;
 
+  bool get canChangeAppIcon => _appIconService.isSupported;
+
   bool get _defaultBackgroundMessagingEnabled =>
       _capability?.defaultsBackgroundMessagingEnabled ?? false;
 
@@ -138,6 +146,111 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _emitLocalSettingsState(
       state.copyWith(shadColor: shadColor),
       changedSettingIds: const {GlobalSettingId.colorScheme},
+    );
+  }
+
+  Future<void> updateAppIconStyle(AppIconStyle? appIconStyle) async {
+    if (appIconStyle == null ||
+        appIconStyle == state.appIconStyle ||
+        !canChangeAppIcon ||
+        state.isGlobalSettingLoading(GlobalSettingId.appIcon)) {
+      return;
+    }
+    final previousStyle = state.appIconStyle;
+    await _emitLocalSettingsState(
+      state.copyWith(
+        appIconStyle: appIconStyle,
+        globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable(
+          Map<GlobalSettingId, RequestStatus>.from(state.globalSettingStatuses)
+            ..[GlobalSettingId.appIcon] = RequestStatus.loading,
+        ),
+      ),
+      changedSettingIds: const {GlobalSettingId.appIcon},
+    );
+    try {
+      await _appIconService.setStyle(appIconStyle);
+      emit(
+        state.copyWith(
+          globalSettingStatuses:
+              Map<GlobalSettingId, RequestStatus>.unmodifiable(
+                Map<GlobalSettingId, RequestStatus>.from(
+                  state.globalSettingStatuses,
+                )..remove(GlobalSettingId.appIcon),
+              ),
+        ),
+      );
+    } on PlatformException {
+      await _emitLocalSettingsState(
+        state.copyWith(
+          appIconStyle: previousStyle,
+          globalSettingStatuses:
+              Map<GlobalSettingId, RequestStatus>.unmodifiable(
+                Map<GlobalSettingId, RequestStatus>.from(
+                  state.globalSettingStatuses,
+                )..[GlobalSettingId.appIcon] = RequestStatus.failure,
+              ),
+        ),
+        changedSettingIds: const {GlobalSettingId.appIcon},
+      );
+    }
+  }
+
+  Future<void> reconcileAppIconStyle() async {
+    if (!canChangeAppIcon ||
+        state.isGlobalSettingLoading(GlobalSettingId.appIcon)) {
+      return;
+    }
+    final desiredStyle = state.appIconStyle;
+    await _emitLocalSettingsState(
+      state.copyWith(
+        globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable(
+          Map<GlobalSettingId, RequestStatus>.from(state.globalSettingStatuses)
+            ..[GlobalSettingId.appIcon] = RequestStatus.loading,
+        ),
+      ),
+      changedSettingIds: const {GlobalSettingId.appIcon},
+    );
+    try {
+      await _appIconService.setStyle(desiredStyle);
+      final platformStyle = await _appIconService.getStyle();
+      await _emitLocalSettingsState(
+        state.copyWith(
+          appIconStyle: platformStyle,
+          globalSettingStatuses:
+              Map<GlobalSettingId, RequestStatus>.unmodifiable(
+                Map<GlobalSettingId, RequestStatus>.from(
+                  state.globalSettingStatuses,
+                )..remove(GlobalSettingId.appIcon),
+              ),
+        ),
+        changedSettingIds: const {GlobalSettingId.appIcon},
+      );
+    } on PlatformException {
+      emit(
+        state.copyWith(
+          globalSettingStatuses:
+              Map<GlobalSettingId, RequestStatus>.unmodifiable(
+                Map<GlobalSettingId, RequestStatus>.from(
+                  state.globalSettingStatuses,
+                )..remove(GlobalSettingId.appIcon),
+              ),
+        ),
+      );
+    }
+  }
+
+  void clearAppIconUpdateFailure() {
+    if (state.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure !=
+        true) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable(
+          Map<GlobalSettingId, RequestStatus>.from(state.globalSettingStatuses)
+            ..remove(GlobalSettingId.appIcon),
+        ),
+      ),
     );
   }
 
@@ -212,7 +325,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
           );
     }
     nextState = _feedbackPromptStateForNow(nextState);
-    nextState = _withBootstrapEndpoint(nextState);
+    nextState = _withBootstrapDeviceSettings(nextState);
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(nextState);
     if (nextState != state) {
       emit(nextState);
@@ -1160,8 +1273,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         endpointConfig: nextState.endpointConfig,
       );
     }
+    if (changedSettingIds.contains(GlobalSettingId.appIcon)) {
+      _bootstrapState = _bootstrapState.copyWith(
+        appIconStyle: nextState.appIconStyle,
+      );
+    }
     if (_activeAccountKey != null) {
-      return _withBootstrapEndpoint(nextState);
+      return _withBootstrapDeviceSettings(nextState);
     }
     return _bootstrapStateFrom(nextState);
   }
@@ -1172,6 +1290,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       themeMode: state.themeMode,
       shadColor: state.shadColor,
       endpointConfig: state.endpointConfig,
+      appIconStyle: state.appIconStyle,
       lowMotion: state.lowMotion,
     );
   }
@@ -1183,15 +1302,20 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       themeMode: _bootstrapState.themeMode,
       shadColor: _bootstrapState.shadColor,
       endpointConfig: _bootstrapState.endpointConfig,
+      appIconStyle: _bootstrapState.appIconStyle,
       lowMotion: _bootstrapState.lowMotion,
     );
   }
 
-  SettingsState _withBootstrapEndpoint(SettingsState state) {
-    if (state.endpointConfig == _bootstrapState.endpointConfig) {
+  SettingsState _withBootstrapDeviceSettings(SettingsState state) {
+    if (state.endpointConfig == _bootstrapState.endpointConfig &&
+        state.appIconStyle == _bootstrapState.appIconStyle) {
       return state;
     }
-    return state.copyWith(endpointConfig: _bootstrapState.endpointConfig);
+    return state.copyWith(
+      endpointConfig: _bootstrapState.endpointConfig,
+      appIconStyle: _bootstrapState.appIconStyle,
+    );
   }
 
   void _persistVisibleState(SettingsState visibleState) {
@@ -1201,13 +1325,14 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     _accountSettingsJsonByKey[accountKey] = _accountJsonFromState(
-      _withBootstrapEndpoint(visibleState),
+      _withBootstrapDeviceSettings(visibleState),
     );
   }
 
   Map<String, dynamic> _accountJsonFromState(SettingsState state) {
     return Map<String, dynamic>.from(state.toJson())
-      ..remove(_endpointConfigJsonKey);
+      ..remove(_endpointConfigJsonKey)
+      ..remove(_appIconStyleJsonKey);
   }
 
   Map<String, dynamic> _bootstrapJsonFromState(SettingsState state) {
@@ -1215,7 +1340,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   SettingsState _accountStateFromJson(Map<String, dynamic> json) {
-    return _withBootstrapEndpoint(_settingsStateFromStoredJson(json));
+    return _withBootstrapDeviceSettings(_settingsStateFromStoredJson(json));
   }
 
   Future<void> _seedSettingsSyncSnapshotIfActive() async {

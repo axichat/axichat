@@ -28,6 +28,7 @@ import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/utils/contact_exporter.dart';
 import 'package:axichat/src/profile/view/contact_export_sheet.dart';
 import 'package:axichat/src/routes.dart';
+import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:file_picker/file_picker.dart';
@@ -150,8 +151,20 @@ class SettingsControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<SettingsCubit, SettingsState>(
-      listenWhen: _settingsSyncPublishFailed,
+      listenWhen: (previous, current) =>
+          _settingsSyncPublishFailed(previous, current) ||
+          _appIconUpdateFailed(previous, current),
       listener: (context, state) {
+        if (state.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure ??
+            false) {
+          ShadToaster.maybeOf(context)?.show(
+            FeedbackToast.error(
+              message: context.l10n.settingsAppIconChangeFailure,
+            ),
+          );
+          context.read<SettingsCubit>().clearAppIconUpdateFailure();
+          return;
+        }
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.error(message: context.l10n.settingsSyncFailureMessage),
         );
@@ -191,6 +204,9 @@ class SettingsControls extends StatelessWidget {
 
         final canBackgroundMessaging = context.select<SettingsCubit, bool>(
           (cubit) => cubit.canBackgroundMessaging,
+        );
+        final canChangeAppIcon = context.select<SettingsCubit, bool>(
+          (cubit) => cubit.canChangeAppIcon,
         );
         final chatItems = context.select<ChatsCubit, List<Chat>>(
           (cubit) => cubit.state.items ?? const <Chat>[],
@@ -505,6 +521,44 @@ class SettingsControls extends StatelessWidget {
                 ),
               ),
             ),
+            if (canChangeAppIcon)
+              _SettingsControlRow(
+                title: context.l10n.settingsAppIcon,
+                state: state,
+                settingId: GlobalSettingId.appIcon,
+                chats: chatItems,
+                minTileHeight: sizing.listButtonHeight,
+                contentPadding: compactTilePadding,
+                trailing: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                  child: AxiDropdown<AppIconStyle>(
+                    value: state.appIconStyle,
+                    maxWidth: sizing.menuMaxWidth,
+                    enabled: !state.isGlobalSettingLoading(
+                      GlobalSettingId.appIcon,
+                    ),
+                    onChanged: (appIconStyle) => context
+                        .read<SettingsCubit>()
+                        .updateAppIconStyle(appIconStyle),
+                    options: AppIconStyle.values
+                        .map(
+                          (appIconStyle) => AxiDropdownOption<AppIconStyle>(
+                            value: appIconStyle,
+                            label: appIconStyle.label(context.l10n),
+                            child: Text(
+                              appIconStyle.label(context.l10n),
+                              style: context.textTheme.small,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    selectedBuilder: (context, appIconStyle) => Text(
+                      appIconStyle.label(context.l10n),
+                      style: context.textTheme.small,
+                    ),
+                  ),
+                ),
+              ),
             _SettingsSwitchRow(
               title: context.l10n.settingsColorfulAvatars,
               subtitle: context.l10n.settingsColorfulAvatarsDescription,
@@ -1530,6 +1584,12 @@ bool _settingsSyncPublishFailed(SettingsState previous, SettingsState current) {
     }
   }
   return false;
+}
+
+bool _appIconUpdateFailed(SettingsState previous, SettingsState current) {
+  return previous.globalSettingStatuses[GlobalSettingId.appIcon]?.isLoading ==
+          true &&
+      current.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure == true;
 }
 
 enum _SettingsStatusKind { notSynced, deviceOnly }

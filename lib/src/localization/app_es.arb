@@ -932,6 +932,10 @@
   "settingsThemeModeLight": "Claro",
   "settingsThemeModeDark": "Oscuro",
   "settingsColorScheme": "Esquema de color",
+  "settingsAppIcon": "Icono de la aplicación",
+  "settingsAppIconWhiteOnBlack": "Blanco sobre negro",
+  "settingsAppIconBlackOnWhite": "Negro sobre blanco",
+  "settingsAppIconChangeFailure": "No se pudo cambiar el icono de la aplicación.",
   "settingsMessageTextSize": "Tamaño del texto de los mensajes",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

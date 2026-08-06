@@ -1,7 +1,10 @@
 package im.axi.axichat
 
+import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -30,11 +33,14 @@ import java.io.File
 class MainActivity : FlutterActivity() {
   companion object {
     private const val shareTargetsChannel = "im.axi.axichat/share_targets"
+    private const val appIconChannel = "im.axi.axichat/app_icon"
+    private const val whiteOnBlackStyle = "white_on_black"
+    private const val blackOnWhiteStyle = "black_on_white"
     private const val shareTargetCategory = "im.axi.axichat.dynamic_share_target"
     private const val shareTargetPreferencesName = "im.axi.axichat.share_targets"
     private const val shareTargetIdsKey = "share_target_ids"
     private const val shareTargetSchemaVersionKey = "share_target_schema_version"
-    private const val shareTargetSchemaVersion = 5
+    private const val shareTargetSchemaVersion = 6
     private const val shortcutIdExtra = "android.intent.extra.shortcut.ID"
     private const val conversationIdentifierExtra = "conversationIdentifier"
     private const val shortcutIconSizeDp = 108
@@ -76,6 +82,8 @@ class MainActivity : FlutterActivity() {
     super.configureFlutterEngine(flutterEngine)
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareTargetsChannel)
         .setMethodCallHandler(::handleShareTargetMethodCall)
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appIconChannel)
+        .setMethodCallHandler(::handleAppIconMethodCall)
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -128,6 +136,37 @@ class MainActivity : FlutterActivity() {
       )
       "setShareTargets" -> setShareTargets(call.arguments, result)
       "clearShareTargets" -> clearShareTargets(result)
+      else -> result.notImplemented()
+    }
+  }
+
+  private fun handleAppIconMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    when (call.method) {
+      "getAppIcon" -> result.success(
+          if (blackOnWhiteLauncherEnabled(this)) {
+            blackOnWhiteStyle
+          } else {
+            whiteOnBlackStyle
+          }
+      )
+      "setAppIcon" -> {
+        val style = call.argument<String>("style")
+        if (style != whiteOnBlackStyle && style != blackOnWhiteStyle) {
+          result.error("app_icon_invalid", "Unknown app icon style.", null)
+          return
+        }
+        try {
+          setLauncherComponentStates(
+              context = this,
+              blackOnWhite = style == blackOnWhiteStyle
+          )
+          result.success(null)
+        } catch (exception: IllegalArgumentException) {
+          result.error("app_icon_invalid", exception.message, null)
+        } catch (exception: SecurityException) {
+          result.error("app_icon_denied", exception.message, null)
+        }
+      }
       else -> result.notImplemented()
     }
   }
@@ -222,6 +261,7 @@ class MainActivity : FlutterActivity() {
         .setShortLabel(target.label)
         .setLongLabel(target.label)
         .setCategories(setOf(shareTargetCategory))
+        .setActivity(activeLauncherComponent(this))
         .setIntent(intent)
         .setIcon(icon)
         .setPerson(person)
@@ -352,6 +392,115 @@ class MainActivity : FlutterActivity() {
 
   private val flutterView: FlutterView?
     get() = findViewById(FlutterActivity.FLUTTER_VIEW_ID)
+}
+
+class LauncherComponentMigrationReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+      return
+    }
+    setLauncherComponentStates(
+        context = context,
+        blackOnWhite = blackOnWhiteLauncherEnabled(context)
+    )
+  }
+}
+
+internal fun activeLauncherComponent(context: Context): ComponentName {
+  val launcherClassPrefix = MainActivity::class.java.name.substringBeforeLast('.')
+  val className = if (blackOnWhiteLauncherEnabled(context)) {
+    "$launcherClassPrefix.LauncherBlackOnWhite"
+  } else {
+    "$launcherClassPrefix.LauncherWhiteOnBlack"
+  }
+  return ComponentName(context, className)
+}
+
+internal fun blackOnWhiteLauncherEnabled(context: Context): Boolean {
+  val launcherClassPrefix = MainActivity::class.java.name.substringBeforeLast('.')
+  val blackOnWhite = ComponentName(
+      context,
+      "$launcherClassPrefix.LauncherBlackOnWhite"
+  )
+  return context.packageManager.getComponentEnabledSetting(blackOnWhite) ==
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+}
+
+internal fun setLauncherComponentStates(context: Context, blackOnWhite: Boolean) {
+  val launcherClassPrefix = MainActivity::class.java.name.substringBeforeLast('.')
+  val mainActivity = ComponentName(context, MainActivity::class.java)
+  val whiteOnBlack = ComponentName(
+      context,
+      "$launcherClassPrefix.LauncherWhiteOnBlack"
+  )
+  val blackOnWhiteComponent = ComponentName(
+      context,
+      "$launcherClassPrefix.LauncherBlackOnWhite"
+  )
+  val enabled = if (blackOnWhite) blackOnWhiteComponent else whiteOnBlack
+  val disabled = if (blackOnWhite) whiteOnBlack else blackOnWhiteComponent
+  val packageManager = context.packageManager
+  if (
+      componentEnabled(packageManager, mainActivity, enabledByDefault = true) &&
+      componentEnabled(packageManager, whiteOnBlack, enabledByDefault = true) ==
+          !blackOnWhite &&
+      componentEnabled(
+          packageManager,
+          blackOnWhiteComponent,
+          enabledByDefault = false
+      ) == blackOnWhite
+  ) {
+    return
+  }
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    packageManager.setComponentEnabledSettings(
+        listOf(
+            PackageManager.ComponentEnabledSetting(
+                mainActivity,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            ),
+            PackageManager.ComponentEnabledSetting(
+                enabled,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            ),
+            PackageManager.ComponentEnabledSetting(
+                disabled,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        )
+    )
+    return
+  }
+  packageManager.setComponentEnabledSetting(
+      mainActivity,
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      PackageManager.DONT_KILL_APP
+  )
+  packageManager.setComponentEnabledSetting(
+      enabled,
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+      PackageManager.DONT_KILL_APP
+  )
+  packageManager.setComponentEnabledSetting(
+      disabled,
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.DONT_KILL_APP
+  )
+}
+
+private fun componentEnabled(
+    packageManager: PackageManager,
+    component: ComponentName,
+    enabledByDefault: Boolean
+): Boolean {
+  return when (packageManager.getComponentEnabledSetting(component)) {
+    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> enabledByDefault
+    else -> false
+  }
 }
 
 internal fun normalizeShareIntent(context: Context, intent: Intent?) {

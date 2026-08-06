@@ -935,6 +935,10 @@
   "settingsThemeModeLight": "Hell",
   "settingsThemeModeDark": "Dunkel",
   "settingsColorScheme": "Farbschema",
+  "settingsAppIcon": "App-Symbol",
+  "settingsAppIconWhiteOnBlack": "Weiß auf Schwarz",
+  "settingsAppIconBlackOnWhite": "Schwarz auf Weiß",
+  "settingsAppIconChangeFailure": "Das App-Symbol konnte nicht geändert werden.",
   "settingsMessageTextSize": "Nachrichtentextgröße",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

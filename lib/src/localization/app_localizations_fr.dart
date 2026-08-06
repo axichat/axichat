@@ -2525,6 +2525,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsColorScheme => 'Palette de couleurs';
 
   @override
+  String get settingsAppIcon => 'Icône de l’application';
+
+  @override
+  String get settingsAppIconWhiteOnBlack => 'Blanc sur noir';
+
+  @override
+  String get settingsAppIconBlackOnWhite => 'Noir sur blanc';
+
+  @override
+  String get settingsAppIconChangeFailure =>
+      'Impossible de modifier l’icône de l’application.';
+
+  @override
   String get settingsMessageTextSize => 'Taille du texte des messages';
 
   @override

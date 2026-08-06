@@ -22,6 +22,7 @@ import 'package:axichat/src/common/foreground_runtime_controller.dart';
 import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/policy.dart';
+import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -36,6 +37,7 @@ import 'package:axichat/src/omemo_activity/bloc/omemo_activity_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
+import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
@@ -194,7 +196,12 @@ class _AxichatState extends State<Axichat> {
             xmppService: _xmppService,
             capability: widget._capability,
             credentialStore: context.read<CredentialStore>(),
+            appIconService: AppIconService(),
           )..primeAttachmentAutoDownloadSettings();
+          fireAndForget(
+            settingsCubit.reconcileAppIconStyle,
+            operationName: 'App.reconcileAppIconStyle',
+          );
           final settings = settingsCubit.state;
           final messageNotificationsEnabled =
               !widget._capability.canBackgroundMessaging ||
@@ -1002,6 +1009,21 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       current.endpointConfig.smtpEnabled,
                   listener: _syncSystemShareTargets,
                 ),
+                BlocListener<SettingsCubit, SettingsState>(
+                  listenWhen: (previous, current) =>
+                      previous.isGlobalSettingLoading(
+                        GlobalSettingId.appIcon,
+                      ) &&
+                      !current.isGlobalSettingLoading(
+                        GlobalSettingId.appIcon,
+                      ) &&
+                      current
+                              .globalSettingStatuses[GlobalSettingId.appIcon]
+                              ?.isFailure !=
+                          true,
+                  listener: (context, state) =>
+                      _syncSystemShareTargets(context, state, force: true),
+                ),
                 BlocListener<AuthenticationCubit, AuthenticationState>(
                   listener: (context, state) async {
                     final locate = context.read;
@@ -1420,7 +1442,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     _router.go(const HomeRoute().location);
   }
 
-  void _syncSystemShareTargets(BuildContext context, Object? _) {
+  void _syncSystemShareTargets(
+    BuildContext context,
+    Object? _, {
+    bool force = false,
+  }) {
     final locate = context.read;
     final shareTargetService = locate<SystemShareTargetService>();
     if (locate<AuthenticationCubit>().state is! AuthenticationComplete) {
@@ -1444,6 +1470,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         smtpEnabled: smtpEnabled,
         loadAvatarBytes: (path) =>
             xmppService.resolveSafeAvatarBytes(avatarPath: path),
+        force: force,
       ),
       operationName: 'MaterialAxichat.publishSystemShareTargets',
       loggerName: 'MaterialAxichat',

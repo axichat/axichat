@@ -1053,6 +1053,10 @@
   "settingsThemeModeLight": "Light",
   "settingsThemeModeDark": "Dark",
   "settingsColorScheme": "Color scheme",
+  "settingsAppIcon": "App icon",
+  "settingsAppIconWhiteOnBlack": "White on black",
+  "settingsAppIconBlackOnWhite": "Black on white",
+  "settingsAppIconChangeFailure": "Couldn’t change the app icon.",
   "settingsMessageTextSize": "Message text size",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

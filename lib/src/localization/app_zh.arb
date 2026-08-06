@@ -936,6 +936,10 @@
   "settingsThemeModeLight": "浅色",
   "settingsThemeModeDark": "深色",
   "settingsColorScheme": "配色方案",
+  "settingsAppIcon": "应用图标",
+  "settingsAppIconWhiteOnBlack": "黑底白色",
+  "settingsAppIconBlackOnWhite": "白底黑色",
+  "settingsAppIconChangeFailure": "无法更改应用图标。",
   "settingsMessageTextSize": "消息文字大小",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

@@ -2370,6 +2370,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsColorScheme => '配色方案';
 
   @override
+  String get settingsAppIcon => '应用图标';
+
+  @override
+  String get settingsAppIconWhiteOnBlack => '黑底白色';
+
+  @override
+  String get settingsAppIconBlackOnWhite => '白底黑色';
+
+  @override
+  String get settingsAppIconChangeFailure => '无法更改应用图标。';
+
+  @override
   String get settingsMessageTextSize => '消息文字大小';
 
   @override
@@ -9841,6 +9853,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsColorScheme => '配色方案';
+
+  @override
+  String get settingsAppIcon => '應用程式圖示';
+
+  @override
+  String get settingsAppIconWhiteOnBlack => '黑底白色';
+
+  @override
+  String get settingsAppIconBlackOnWhite => '白底黑色';
+
+  @override
+  String get settingsAppIconChangeFailure => '無法更改應用程式圖示。';
 
   @override
   String get settingsMessageTextSize => '訊息文字大小';

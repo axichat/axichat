@@ -92,7 +92,13 @@ class SystemShareTargetService {
     required List<Chat> chats,
     required bool smtpEnabled,
     Future<Uint8List?> Function(String path)? loadAvatarBytes,
+    bool force = false,
   }) async {
+    final shouldForce =
+        force ||
+        _pendingRequests.whereType<_PublishSystemShareTargets>().any(
+          (request) => request.force,
+        );
     _pendingRequests.removeWhere(
       (request) => request is _PublishSystemShareTargets,
     );
@@ -101,6 +107,7 @@ class SystemShareTargetService {
         chats: List<Chat>.unmodifiable(chats),
         smtpEnabled: smtpEnabled,
         loadAvatarBytes: loadAvatarBytes,
+        force: shouldForce,
       ),
     );
     await _ensureSyncOperation();
@@ -159,6 +166,7 @@ class SystemShareTargetService {
     }
     final maxCount = await getMaxShareTargetCount();
     if (_pendingRequests.isNotEmpty) {
+      _carryForceToPendingPublish(request);
       return;
     }
     final targets = deriveTargets(
@@ -168,7 +176,7 @@ class SystemShareTargetService {
     );
     if (targets.isEmpty) {
       final fingerprint = _emptyTargetFingerprint;
-      if (_lastPublishedFingerprint == fingerprint) {
+      if (!request.force && _lastPublishedFingerprint == fingerprint) {
         return;
       }
       _lastPublishedFingerprint = null;
@@ -183,16 +191,38 @@ class SystemShareTargetService {
       loadAvatarBytes: request.loadAvatarBytes,
     );
     if (_pendingRequests.isNotEmpty) {
+      _carryForceToPendingPublish(request);
       return;
     }
     final fingerprint = stableChannelFingerprint(channelTargets);
-    if (_lastPublishedFingerprint == fingerprint) {
+    if (!request.force && _lastPublishedFingerprint == fingerprint) {
       return;
     }
     _lastPublishedFingerprint = null;
     if (await _invokeSetShareTargets(channelTargets)) {
       _lastPublishedFingerprint = fingerprint;
     }
+  }
+
+  void _carryForceToPendingPublish(_PublishSystemShareTargets request) {
+    if (!request.force) {
+      return;
+    }
+    _PublishSystemShareTargets? pendingPublish;
+    for (final pendingRequest in _pendingRequests) {
+      if (pendingRequest is _ClearSystemShareTargets) {
+        return;
+      }
+      if (pendingRequest is _PublishSystemShareTargets) {
+        pendingPublish = pendingRequest;
+      }
+    }
+    if (pendingPublish == null || pendingPublish.force) {
+      return;
+    }
+    _pendingRequests
+      ..remove(pendingPublish)
+      ..add(pendingPublish.forced());
   }
 
   Future<bool> _applyClearRequest() async {
@@ -396,11 +426,20 @@ final class _PublishSystemShareTargets extends _SystemShareTargetSyncRequest {
     required this.chats,
     required this.smtpEnabled,
     required this.loadAvatarBytes,
+    required this.force,
   });
 
   final List<Chat> chats;
   final bool smtpEnabled;
   final Future<Uint8List?> Function(String path)? loadAvatarBytes;
+  final bool force;
+
+  _PublishSystemShareTargets forced() => _PublishSystemShareTargets(
+    chats: chats,
+    smtpEnabled: smtpEnabled,
+    loadAvatarBytes: loadAvatarBytes,
+    force: true,
+  );
 }
 
 final class _ClearSystemShareTargets extends _SystemShareTargetSyncRequest {

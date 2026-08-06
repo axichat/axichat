@@ -50,6 +50,7 @@ enum GlobalSettingId {
   language,
   themeMode,
   colorScheme,
+  appIcon,
   endpointConfig,
   backgroundMessaging,
   chatNotificationsMuted,
@@ -111,6 +112,7 @@ enum GlobalSettingId {
   };
 
   static const Set<GlobalSettingId> deviceOnlySettings = {
+    appIcon,
     endpointConfig,
     backgroundMessaging,
     chatNotificationsMuted,
@@ -192,6 +194,7 @@ abstract class SettingsState with _$SettingsState {
     @Default(AppLanguage.english) AppLanguage language,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default(ShadColor.neutral) ShadColor shadColor,
+    @Default(AppIconStyle.whiteOnBlack) AppIconStyle appIconStyle,
     @Default(EndpointConfig()) EndpointConfig endpointConfig,
     @Default(false) bool backgroundMessagingEnabled,
     @Default(false) bool chatNotificationsMuted,

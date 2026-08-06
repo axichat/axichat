@@ -4409,6 +4409,14 @@ abstract class AppLocalizations {
   /// **'Color scheme'**
   String get settingsColorScheme;
 
+  String get settingsAppIcon;
+
+  String get settingsAppIconWhiteOnBlack;
+
+  String get settingsAppIconBlackOnWhite;
+
+  String get settingsAppIconChangeFailure;
+
   /// No description provided for @settingsMessageTextSize.
   ///
   /// In en, this message translates to:

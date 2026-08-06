@@ -2472,6 +2472,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsColorScheme => 'Color scheme';
 
   @override
+  String get settingsAppIcon => 'App icon';
+
+  @override
+  String get settingsAppIconWhiteOnBlack => 'White on black';
+
+  @override
+  String get settingsAppIconBlackOnWhite => 'Black on white';
+
+  @override
+  String get settingsAppIconChangeFailure => 'Couldn’t change the app icon.';
+
+  @override
   String get settingsMessageTextSize => 'Message text size';
 
   @override
