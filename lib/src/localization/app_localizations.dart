@@ -4007,12 +4007,6 @@ abstract class AppLocalizations {
   /// **'GitHub'**
   String get settingsGithubLabel;
 
-  /// No description provided for @settingsGitlabLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'GitLab'**
-  String get settingsGitlabLabel;
-
   /// No description provided for @profileJidDescription.
   ///
   /// In en, this message translates to:
