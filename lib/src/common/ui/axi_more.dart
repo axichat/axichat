@@ -66,25 +66,27 @@ class _AxiMoreState extends State<AxiMore> {
                       leading:
                           action.leading ??
                           (action.icon == null ? null : Icon(action.icon)),
+                      trailing: action.trailing,
                       onPressed: action.enabled
                           ? () {
                               Navigator.of(sheetContext).pop();
                               action.onPressed?.call();
                             }
                           : null,
-                      child: Text(action.label),
+                      child: action.child ?? Text(action.label),
                     )
                   : AxiListButton(
                       leading:
                           action.leading ??
                           (action.icon == null ? null : Icon(action.icon)),
+                      trailing: action.trailing,
                       onPressed: action.enabled
                           ? () {
                               Navigator.of(sheetContext).pop();
                               action.onPressed?.call();
                             }
                           : null,
-                      child: Text(action.label),
+                      child: action.child ?? Text(action.label),
                     ),
           ],
         );
@@ -102,8 +104,10 @@ class _AxiMoreState extends State<AxiMore> {
         .map(
           (action) => AxiMenuAction(
             label: action.label,
+            child: action.child,
             icon: action.icon,
             leading: action.leading,
+            trailing: action.trailing,
             destructive: action.destructive,
             enabled: action.enabled,
             onPressed: action.onPressed == null

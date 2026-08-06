@@ -11,41 +11,71 @@ final class MeetingStarted extends MeetingEvent {
   const MeetingStarted();
 }
 
-final class _MeetingInboxUpdated extends MeetingEvent {
-  const _MeetingInboxUpdated(this.meetings);
+final class _MeetingRequestsUpdated extends MeetingEvent {
+  const _MeetingRequestsUpdated(this.meetings);
 
-  final List<MeetingInvitationData> meetings;
+  final List<MeetingDetails> meetings;
 }
 
 final class _MeetingSourcesUpdated extends MeetingEvent {
   const _MeetingSourcesUpdated(this.meetings);
 
-  final Map<String, List<MeetingInvitationData>> meetings;
+  final Map<String, List<MeetingDetails>> meetings;
 }
 
-final class MeetingRequestSubmitted extends MeetingEvent {
-  const MeetingRequestSubmitted({
-    required this.submissionId,
+final class _MeetingCalendarAttachmentReceived extends MeetingEvent {
+  const _MeetingCalendarAttachmentReceived(this.attachmentMessage);
+
+  final EmailCalendarAttachmentMessage attachmentMessage;
+}
+
+final class MeetingInvitationSendRequested extends MeetingEvent {
+  const MeetingInvitationSendRequested({
+    required this.actionKey,
     required this.model,
     required this.visibleRecipients,
+    required this.itemOrigin,
     required this.subject,
     required this.body,
-    this.meetingKey,
+    this.existingMeetingKey,
     this.htmlBody,
   });
 
-  final String submissionId;
+  final String actionKey;
   final CalendarModel model;
   final List<EmailRecipientIntent> visibleRecipients;
+  final MeetingItemOrigin itemOrigin;
+  final String subject;
+  final String body;
+  final String? existingMeetingKey;
+  final String? htmlBody;
+}
+
+final class MeetingUpdateSendRequested extends MeetingEvent {
+  const MeetingUpdateSendRequested({
+    required this.actionKey,
+    required this.meetingKey,
+    required this.model,
+    required this.visibleRecipients,
+    required this.visibleRemovedRecipients,
+    required this.subject,
+    required this.body,
+    this.htmlBody,
+  });
+
+  final String actionKey;
+  final String meetingKey;
+  final CalendarModel model;
+  final List<EmailRecipientIntent> visibleRecipients;
+  final List<EmailRecipientIntent> visibleRemovedRecipients;
   final String subject;
   final String body;
   final String? htmlBody;
-  final String? meetingKey;
 }
 
-final class MeetingResponseSubmitted extends MeetingEvent {
-  const MeetingResponseSubmitted({
-    required this.submissionId,
+final class MeetingResponseSendRequested extends MeetingEvent {
+  const MeetingResponseSendRequested({
+    required this.actionKey,
     required this.meetingKey,
     required this.status,
     required this.visibleRecipients,
@@ -54,7 +84,7 @@ final class MeetingResponseSubmitted extends MeetingEvent {
     this.htmlBody,
   });
 
-  final String submissionId;
+  final String actionKey;
   final String meetingKey;
   final CalendarParticipantStatus status;
   final List<EmailRecipientIntent> visibleRecipients;
@@ -63,9 +93,9 @@ final class MeetingResponseSubmitted extends MeetingEvent {
   final String? htmlBody;
 }
 
-final class MeetingCancellationSubmitted extends MeetingEvent {
-  const MeetingCancellationSubmitted({
-    required this.submissionId,
+final class MeetingCancellationSendRequested extends MeetingEvent {
+  const MeetingCancellationSendRequested({
+    required this.actionKey,
     required this.meetingKey,
     required this.visibleRecipients,
     required this.subject,
@@ -73,7 +103,7 @@ final class MeetingCancellationSubmitted extends MeetingEvent {
     this.htmlBody,
   });
 
-  final String submissionId;
+  final String actionKey;
   final String meetingKey;
   final List<EmailRecipientIntent> visibleRecipients;
   final String subject;

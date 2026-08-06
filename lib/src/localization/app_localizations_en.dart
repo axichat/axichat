@@ -7576,13 +7576,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => 'Request status';
 
   @override
-  String get meetingInvitationsTitle => 'Meeting invitations';
+  String get meetingRequestsTitle => 'Meeting requests';
 
   @override
-  String get meetingInvitationsTooltip => 'Open meeting invitations';
-
-  @override
-  String get meetingInvitationsEmpty => 'No meeting invitations';
+  String get meetingRequestsEmpty => 'No meeting requests';
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7598,6 +7595,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingAcceptAction => 'Accept';
 
   @override
+  String get meetingRespondAction => 'Send response';
+
+  @override
   String get meetingTentativeAction => 'Tentative';
 
   @override
@@ -7605,6 +7605,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingStatusDraft => 'Draft';
+
+  @override
+  String get meetingStatusScheduled => 'Scheduled';
 
   @override
   String get meetingStatusNeedsAction => 'Needs response';
@@ -7661,6 +7664,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get meetingRequestComposerTitle => 'Invite people';
+
+  @override
+  String get meetingRequestComposerSubtitle =>
+      'Send a meeting request by email.';
+
+  @override
+  String get meetingCreateToggleTitle => 'Make this a meeting';
+
+  @override
+  String get meetingCreateToggleSubtitle =>
+      'Choose the people to invite after saving.';
+
+  @override
+  String get meetingRemovedRecipientsLabel => 'Removed attendees';
+
+  @override
+  String get meetingRequestSent => 'Meeting request sent.';
+
+  @override
+  String get meetingDetailsTitle => 'Meeting details';
+
+  @override
   String meetingAttendeesLabel(String addresses) {
     return 'Attendees: $addresses';
   }
@@ -7694,10 +7720,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get meetingScheduleRequired =>
       'Schedule the item before sending a meeting invitation.';
-
-  @override
-  String get meetingUnsupportedDraftContent =>
-      'Remove other attachments, quotes, and forwarded content before sending this invitation.';
 
   @override
   String get calendarMethodPublish => 'Publish';

@@ -356,17 +356,6 @@ Object? _encodeEmailDeltaRpcValue(Object? value) {
       'htmlBody': value.htmlBody,
     };
   }
-  if (value is DeltaMessageCalendarPart) {
-    return {
-      _emailDeltaRpcTypeKey: 'DeltaMessageCalendarPart',
-      'body': value.body,
-      'partIndex': value.partIndex,
-      'mimeMethod': value.mimeMethod,
-      'charset': value.charset,
-      'fileName': value.fileName,
-      'source': value.source.name,
-    };
-  }
   if (value is DeltaQuotedMessage) {
     return {
       _emailDeltaRpcTypeKey: 'DeltaQuotedMessage',
@@ -528,17 +517,6 @@ Object? _decodeEmailDeltaRpcValue(Object? value) {
     'DeltaMessageRfc822Body' => DeltaMessageRfc822Body(
       plainText: _nullableStringValue(map['plainText']),
       htmlBody: _nullableStringValue(map['htmlBody']),
-    ),
-    'DeltaMessageCalendarPart' => DeltaMessageCalendarPart(
-      body: _nullableStringValue(map['body']) ?? '',
-      partIndex: _intValue(map['partIndex']),
-      source: DeltaCalendarPartSource.values.byName(
-        _nullableStringValue(map['source']) ??
-            DeltaCalendarPartSource.rawMime.name,
-      ),
-      mimeMethod: _nullableStringValue(map['mimeMethod']),
-      charset: _nullableStringValue(map['charset']),
-      fileName: _nullableStringValue(map['fileName']),
     ),
     'DeltaQuotedMessage' => DeltaQuotedMessage(
       id: _nullableIntValue(map['id']),
@@ -1986,15 +1964,6 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId, {
-    int? accountId,
-  }) => _invoke<List<DeltaMessageCalendarPart>>('getMessageCalendarParts', {
-    'messageId': messageId,
-    'accountId': accountId,
-  });
-
-  @override
   Future<List<int>> getContactIds({
     int flags = 0,
     String? query,
@@ -2623,11 +2592,6 @@ final class _EmailDeltaWorkerServer {
         );
       case 'getMessageRfc822Body':
         return _transport.getMessageRfc822Body(
-          payload['messageId'] as int,
-          accountId: payload['accountId'] as int?,
-        );
-      case 'getMessageCalendarParts':
-        return _transport.getMessageCalendarParts(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );

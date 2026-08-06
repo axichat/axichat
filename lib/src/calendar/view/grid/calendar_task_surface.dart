@@ -10,11 +10,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
-import 'calendar_task_geometry.dart';
-import 'calendar_task_draggable.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_task_draggable.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
 // Completion checkbox intentionally omitted on scheduled grid items.
 
 typedef CalendarTaskContextMenuBuilderFactory =
@@ -107,11 +109,13 @@ class CalendarTaskSurface extends StatefulWidget {
     required this.task,
     required this.isDayView,
     required this.bindings,
+    this.readOnly = false,
   });
 
   final CalendarTask task;
   final bool isDayView;
   final CalendarTaskEntryBindings bindings;
+  final bool readOnly;
 
   @override
   State<CalendarTaskSurface> createState() => _CalendarTaskSurfaceState();
@@ -261,7 +265,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
             final bool isDraggingTask = _interactionController.isDraggingTask(
               task,
             );
-            final bool isHoverTarget = dropHoverTaskId == task.id;
+            final bool isHoverTarget =
+                !widget.readOnly && dropHoverTaskId == task.id;
             final CalendarTask? previewTaskCandidate = _previewTaskCandidate(
               preview: preview,
               task: task,
@@ -281,15 +286,17 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
             Widget buildBaseTask({required bool enableInteractions}) {
               final void Function(CalendarTask, Rect)? taskTap =
                   _callbacks.onTap;
+              final bool enableMutations =
+                  enableInteractions && !widget.readOnly;
               final resizable = ResizableTaskWidget(
                 key: ValueKey(task.id),
                 interactionController: _interactionController,
                 task: task,
-                onResizePreview: enableInteractions
+                onResizePreview: enableMutations
                     ? _callbacks.onResizePreview
                     : null,
-                onResizeEnd: enableInteractions ? _callbacks.onResizeEnd : null,
-                onResizePointerMove: enableInteractions
+                onResizeEnd: enableMutations ? _callbacks.onResizeEnd : null,
+                onResizePointerMove: enableMutations
                     ? _callbacks.onResizePointerMove
                     : null,
                 hourHeight: bindings.hourHeight,
@@ -301,7 +308,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 height: height,
                 isDayView: widget.isDayView,
                 isPopoverOpen: bindings.isPopoverOpen,
-                enableInteractions: enableInteractions,
+                enableInteractions: enableMutations,
                 isSelectionMode: bindings.isSelectionMode,
                 isSelected: bindings.isSelected,
                 contextMenuController: _menuController,
@@ -311,7 +318,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                     bindings.enableContextMenuLongPress,
                 resizeHandleExtent: bindings.resizeHandleExtent,
                 touchHoldDelay: bindings.longPressToDragDelay,
-                onToggleSelection: enableInteractions
+                overlay: MeetingCalendarItemMarker(itemId: task.baseId),
+                onToggleSelection: enableMutations
                     ? () {
                         if (bindings.isSelectionMode &&
                             bindings.isSelected &&
@@ -332,13 +340,15 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                       }
                     : null,
               );
-              final Widget dragTipTarget = CalendarTaskDragTipCandidate(
-                source: CalendarTaskDragTipSource.grid,
-                location: CalendarTaskDragTipLocation.grid,
-                taskId: task.id,
-                order: bindings.dragTipOrder,
-                child: resizable,
-              );
+              final Widget dragTipTarget = widget.readOnly
+                  ? resizable
+                  : CalendarTaskDragTipCandidate(
+                      source: CalendarTaskDragTipSource.grid,
+                      location: CalendarTaskDragTipLocation.grid,
+                      taskId: task.id,
+                      order: bindings.dragTipOrder,
+                      child: resizable,
+                    );
               return CalendarTaskDraggable(
                 task: task,
                 geometry: geometry,
@@ -359,7 +369,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                       baseHeight: height,
                       isDayView: widget.isDayView,
                     ),
-                enabled: enableInteractions,
+                enabled: enableMutations,
                 childWhenDragging: const SizedBox.expand(),
                 requiresLongPress: bindings.requiresLongPressToDrag,
                 longPressDelay: bindings.longPressToDragDelay,

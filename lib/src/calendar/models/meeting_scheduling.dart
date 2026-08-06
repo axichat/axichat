@@ -17,10 +17,24 @@ enum MeetingRole {
 
   bool get canRespond => this == MeetingRole.attendee;
   bool get canManage => this == MeetingRole.organizer;
+
+  int get storageValue => switch (this) {
+    MeetingRole.organizer => 0,
+    MeetingRole.attendee => 1,
+    MeetingRole.informational => 2,
+  };
+
+  static MeetingRole fromStorage(int value) => switch (value) {
+    0 => MeetingRole.organizer,
+    1 => MeetingRole.attendee,
+    2 => MeetingRole.informational,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting role'),
+  };
 }
 
 enum MeetingLifecycle {
   draft,
+  scheduled,
   needsAction,
   accepted,
   tentative,
@@ -28,16 +42,76 @@ enum MeetingLifecycle {
   cancelled,
   invalid;
 
-  bool get needsResponse => this == MeetingLifecycle.needsAction;
   bool get isScheduled =>
-      this == MeetingLifecycle.accepted || this == MeetingLifecycle.tentative;
-  bool get disablesReminders =>
-      this == MeetingLifecycle.declined ||
-      this == MeetingLifecycle.cancelled ||
-      this == MeetingLifecycle.invalid;
+      this == MeetingLifecycle.scheduled ||
+      this == MeetingLifecycle.accepted ||
+      this == MeetingLifecycle.tentative;
+
+  int get storageValue => switch (this) {
+    MeetingLifecycle.draft => 0,
+    MeetingLifecycle.needsAction => 1,
+    MeetingLifecycle.accepted => 2,
+    MeetingLifecycle.tentative => 3,
+    MeetingLifecycle.declined => 4,
+    MeetingLifecycle.cancelled => 5,
+    MeetingLifecycle.invalid => 6,
+    MeetingLifecycle.scheduled => 7,
+  };
+
+  static MeetingLifecycle fromStorage(int value) => switch (value) {
+    0 => MeetingLifecycle.draft,
+    1 => MeetingLifecycle.needsAction,
+    2 => MeetingLifecycle.accepted,
+    3 => MeetingLifecycle.tentative,
+    4 => MeetingLifecycle.declined,
+    5 => MeetingLifecycle.cancelled,
+    6 => MeetingLifecycle.invalid,
+    7 => MeetingLifecycle.scheduled,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting lifecycle'),
+  };
 }
 
-enum MeetingRevisionDisposition { applied, duplicate, stale, invalid }
+enum MeetingItemOrigin {
+  generated,
+  promotedPrivate;
+
+  int get storageValue => switch (this) {
+    MeetingItemOrigin.generated => 0,
+    MeetingItemOrigin.promotedPrivate => 1,
+  };
+
+  static MeetingItemOrigin fromStorage(int value) => switch (value) {
+    0 => MeetingItemOrigin.generated,
+    1 => MeetingItemOrigin.promotedPrivate,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting origin'),
+  };
+}
+
+enum MeetingRevisionDisposition {
+  applied,
+  duplicate,
+  stale,
+  invalid;
+
+  int get storageValue => switch (this) {
+    MeetingRevisionDisposition.applied => 0,
+    MeetingRevisionDisposition.duplicate => 1,
+    MeetingRevisionDisposition.stale => 2,
+    MeetingRevisionDisposition.invalid => 3,
+  };
+
+  static MeetingRevisionDisposition fromStorage(int value) => switch (value) {
+    0 => MeetingRevisionDisposition.applied,
+    1 => MeetingRevisionDisposition.duplicate,
+    2 => MeetingRevisionDisposition.stale,
+    3 => MeetingRevisionDisposition.invalid,
+    _ => throw ArgumentError.value(
+      value,
+      'value',
+      'Unknown meeting revision disposition',
+    ),
+  };
+}
 
 enum MeetingDeliveryState {
   pending,
@@ -45,7 +119,20 @@ enum MeetingDeliveryState {
   sent,
   failed;
 
-  bool get canRetry => this == MeetingDeliveryState.failed;
+  int get storageValue => switch (this) {
+    MeetingDeliveryState.pending => 0,
+    MeetingDeliveryState.sending => 1,
+    MeetingDeliveryState.sent => 2,
+    MeetingDeliveryState.failed => 3,
+  };
+
+  static MeetingDeliveryState fromStorage(int value) => switch (value) {
+    0 => MeetingDeliveryState.pending,
+    1 => MeetingDeliveryState.sending,
+    2 => MeetingDeliveryState.sent,
+    3 => MeetingDeliveryState.failed,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown delivery state'),
+  };
 }
 
 enum MeetingCalendarAction {
@@ -55,6 +142,21 @@ enum MeetingCalendarAction {
   remove;
 
   bool get mutatesCalendar => this != MeetingCalendarAction.none;
+
+  int get storageValue => switch (this) {
+    MeetingCalendarAction.none => 0,
+    MeetingCalendarAction.upsert => 1,
+    MeetingCalendarAction.markCancelled => 2,
+    MeetingCalendarAction.remove => 3,
+  };
+
+  static MeetingCalendarAction fromStorage(int value) => switch (value) {
+    0 => MeetingCalendarAction.none,
+    1 => MeetingCalendarAction.upsert,
+    2 => MeetingCalendarAction.markCancelled,
+    3 => MeetingCalendarAction.remove,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown calendar action'),
+  };
 }
 
 @immutable
@@ -107,6 +209,7 @@ class MeetingRecord {
     required this.dtStamp,
     required this.canonicalIcs,
     required this.calendarAction,
+    required this.itemOrigin,
     required this.projectionRevision,
     required this.appliedProjectionRevision,
     required this.updatedAt,
@@ -130,6 +233,7 @@ class MeetingRecord {
   final DateTime dtStamp;
   final String canonicalIcs;
   final MeetingCalendarAction calendarAction;
+  final MeetingItemOrigin itemOrigin;
   final int projectionRevision;
   final int appliedProjectionRevision;
   final DateTime updatedAt;
@@ -147,8 +251,8 @@ class MeetingRecord {
 }
 
 @immutable
-class MeetingInvitationData {
-  const MeetingInvitationData({
+class MeetingDetails {
+  const MeetingDetails({
     required this.meeting,
     this.participants = const <MeetingParticipantRecord>[],
     this.scheduling,

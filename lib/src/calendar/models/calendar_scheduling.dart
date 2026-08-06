@@ -14,10 +14,17 @@ enum CalendarSchedulingWarning {
   senderOrganizerMismatch,
   localAccountNotAttendee,
   unsupportedCharset,
-  organizerChanged,
-}
+  organizerChanged;
 
-enum CalendarSchedulingSource { rawMime, attachment, tnef }
+  int get storageMask => switch (this) {
+    CalendarSchedulingWarning.missingMimeMethod => 1 << 0,
+    CalendarSchedulingWarning.mimeMethodMismatch => 1 << 1,
+    CalendarSchedulingWarning.senderOrganizerMismatch => 1 << 2,
+    CalendarSchedulingWarning.localAccountNotAttendee => 1 << 3,
+    CalendarSchedulingWarning.unsupportedCharset => 1 << 4,
+    CalendarSchedulingWarning.organizerChanged => 1 << 5,
+  };
+}
 
 @immutable
 class CalendarSchedulingMessage {
@@ -32,7 +39,6 @@ class CalendarSchedulingMessage {
     this.model,
     this.recurrenceId,
     this.recurrenceRange,
-    this.operationId,
   });
 
   final CalendarMethod method;
@@ -44,7 +50,6 @@ class CalendarSchedulingMessage {
   final CalendarModel? model;
   final CalendarDateTime? recurrenceId;
   final RecurrenceRange? recurrenceRange;
-  final String? operationId;
   final String rawIcs;
 
   bool get isRequest => method.isRequest;
@@ -57,18 +62,14 @@ class CalendarSchedulingMimePart {
   const CalendarSchedulingMimePart({
     required this.body,
     required this.partIndex,
-    required this.source,
     this.mimeMethod,
     this.rawMimeMethod,
     this.charset,
-    this.fileName,
   });
 
   final String body;
   final int partIndex;
-  final CalendarSchedulingSource source;
   final CalendarMethod? mimeMethod;
   final String? rawMimeMethod;
   final String? charset;
-  final String? fileName;
 }

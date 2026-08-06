@@ -37,6 +37,7 @@ import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 
@@ -54,6 +55,8 @@ class QuickAddModal extends StatefulWidget {
   final LocationAutocompleteHelper locationHelper;
   final String? initialValidationMessage;
   final BaseCalendarBloc? Function()? locateCalendarBloc;
+  final bool meetingSchedulingEnabled;
+  final FutureOr<void> Function(CalendarTask task)? onMeetingTaskCreated;
 
   const QuickAddModal({
     super.key,
@@ -65,6 +68,8 @@ class QuickAddModal extends StatefulWidget {
     required this.locationHelper,
     this.initialValidationMessage,
     this.locateCalendarBloc,
+    this.meetingSchedulingEnabled = false,
+    this.onMeetingTaskCreated,
   });
 
   @override
@@ -85,6 +90,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
   String? _formError;
   bool _awaitingTaskCreation = false;
   bool _awaitingCriticalPathCreate = false;
+  bool _createMeeting = false;
 
   @override
   void initState() {
@@ -162,6 +168,11 @@ class _QuickAddModalState extends State<QuickAddModal> {
         formError: _formError,
         titleValidator: _validateTaskTitle,
         titleAutovalidateMode: _titleAutovalidateMode,
+        meetingSchedulingEnabled: widget.meetingSchedulingEnabled,
+        createMeeting: _createMeeting,
+        onCreateMeetingChanged: (value) {
+          setState(() => _createMeeting = value);
+        },
       ),
     );
   }
@@ -310,7 +321,17 @@ class _QuickAddModalState extends State<QuickAddModal> {
           l10n.calendarCriticalPathAddAfterSaveFailed,
         );
       }
+      final CalendarTask? meetingTask = _createMeeting
+          ? state.model.tasks[createdTaskId]
+          : null;
+      if (_createMeeting && meetingTask == null) {
+        _setFormError(l10n.meetingSendFailed);
+        return;
+      }
       await _dismissModal();
+      if (meetingTask != null) {
+        await widget.onMeetingTaskCreated?.call(meetingTask);
+      }
       return;
     }
 
@@ -388,6 +409,10 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final taskTitle = taskName;
     final description = _descriptionController.text.trim();
     final scheduledTime = _formController.startTime;
+    if (_createMeeting && scheduledTime == null) {
+      _setFormError(context.l10n.meetingScheduleRequired);
+      return;
+    }
 
     final recurrence = scheduledTime != null
         ? _formController.buildRecurrence()
@@ -575,6 +600,9 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.formError,
     required this.titleValidator,
     required this.titleAutovalidateMode,
+    required this.meetingSchedulingEnabled,
+    required this.createMeeting,
+    required this.onCreateMeetingChanged,
   });
 
   final bool isSheet;
@@ -613,6 +641,9 @@ class _QuickAddModalContent extends StatelessWidget {
   final String? formError;
   final FormFieldValidator<String> titleValidator;
   final AutovalidateMode titleAutovalidateMode;
+  final bool meetingSchedulingEnabled;
+  final bool createMeeting;
+  final ValueChanged<bool> onCreateMeetingChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -725,6 +756,14 @@ class _QuickAddModalContent extends StatelessWidget {
                 onClear: onScheduleCleared,
               ),
             ),
+            if (meetingSchedulingEnabled)
+              AxiSheetSection(
+                child: MeetingCreationToggle(
+                  selected: createMeeting,
+                  enabled: !isSubmitting,
+                  onChanged: onCreateMeetingChanged,
+                ),
+              ),
             AxiSheetSection(
               child: _QuickAddDeadlineSection(
                 formController: formController,
@@ -1046,6 +1085,8 @@ Future<void> showQuickAddModal({
   required LocationAutocompleteHelper locationHelper,
   String? initialValidationMessage,
   BaseCalendarBloc? Function()? locateCalendarBloc,
+  bool meetingSchedulingEnabled = false,
+  FutureOr<void> Function(CalendarTask task)? onMeetingTaskCreated,
 }) {
   final commandSurface = resolveCommandSurface(context);
   final bool useSheet = commandSurface == CommandSurface.sheet;
@@ -1074,6 +1115,8 @@ Future<void> showQuickAddModal({
         locationHelper: locationHelper,
         initialValidationMessage: initialValidationMessage,
         locateCalendarBloc: locateCalendarBloc,
+        meetingSchedulingEnabled: meetingSchedulingEnabled,
+        onMeetingTaskCreated: onMeetingTaskCreated,
         onDismiss: () {
           if (Navigator.of(sheetContext).canPop()) {
             Navigator.of(sheetContext).maybePop();

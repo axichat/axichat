@@ -8,6 +8,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -478,6 +479,7 @@ class _DayEventBullet extends StatelessWidget {
                             ),
                           ),
                         ),
+                        MeetingCalendarItemMarker(itemId: event.id),
                       ],
                     ),
                   ),

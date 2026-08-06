@@ -201,30 +201,12 @@ typedef _AxichatDcGetMsgRfc822BodyDart = ffi.Pointer<ffi.Char> Function(
   int,
 );
 
-typedef _AxichatDcGetMsgCalendarPartsNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
-
-typedef _AxichatDcGetMsgCalendarPartsDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
-
 typedef _DcChatGetContactIdNative = ffi.Uint32 Function(
   ffi.Pointer<dc_chat_t>,
 );
 
 typedef _DcChatGetContactIdDart = int Function(
   ffi.Pointer<dc_chat_t>,
-);
-
-typedef _DcMsgGetFromIdNative = ffi.Uint32 Function(
-  ffi.Pointer<dc_msg_t>,
-);
-
-typedef _DcMsgGetFromIdDart = int Function(
-  ffi.Pointer<dc_msg_t>,
 );
 
 typedef _DcChatBoolNative = ffi.Int Function(ffi.Pointer<dc_chat_t>);
@@ -560,64 +542,6 @@ final class _DeltaOptionalMsgRfc822Body {
 final _DeltaOptionalMsgRfc822Body _deltaOptionalMsgRfc822Body =
     _DeltaOptionalMsgRfc822Body();
 
-final class _DeltaOptionalMsgCalendarParts {
-  _DeltaOptionalMsgCalendarParts()
-      : _getCalendarParts = _loadGetCalendarParts();
-
-  final _AxichatDcGetMsgCalendarPartsDart? _getCalendarParts;
-
-  bool get isAvailable => _getCalendarParts != null;
-
-  static _AxichatDcGetMsgCalendarPartsDart? _loadGetCalendarParts() {
-    try {
-      final library = loadDeltaLibrary();
-      final symbol = library
-          .lookup<ffi.NativeFunction<_AxichatDcGetMsgCalendarPartsNative>>(
-        'axichat_dc_get_msg_calendar_parts',
-      );
-      return symbol.asFunction<_AxichatDcGetMsgCalendarPartsDart>();
-    } on ArgumentError {
-      return null;
-    } on UnsupportedError {
-      return null;
-    }
-  }
-
-  List<DeltaMessageCalendarPart> read(
-    ffi.Pointer<dc_context_t> context,
-    int messageId,
-    DeltaChatBindings bindings,
-  ) {
-    final fn = _getCalendarParts;
-    if (fn == null || messageId <= _zeroValue) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    final raw =
-        _cleanString(_takeString(fn(context, messageId), bindings: bindings));
-    if (raw == null || raw.isEmpty) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map || decoded['ok'] != true) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    final parts = decoded['parts'];
-    if (parts is! List) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    return <DeltaMessageCalendarPart>[
-      for (final part in parts)
-        if (part is Map)
-          DeltaMessageCalendarPart.fromJson(
-            Map<String, Object?>.from(part),
-          ),
-    ];
-  }
-}
-
-final _DeltaOptionalMsgCalendarParts _deltaOptionalMsgCalendarParts =
-    _DeltaOptionalMsgCalendarParts();
-
 final class _DeltaOptionalChatContactId {
   _DeltaOptionalChatContactId() : _getContactId = _loadGetContactId();
 
@@ -708,31 +632,6 @@ final class _DeltaOptionalMessageInfoType {
 
 final _DeltaOptionalMessageInfoType _deltaOptionalMessageInfoType =
     _DeltaOptionalMessageInfoType();
-
-final class _DeltaOptionalMessageFromId {
-  _DeltaOptionalMessageFromId() : _getFromId = _loadGetFromId();
-
-  final _DcMsgGetFromIdDart? _getFromId;
-
-  static _DcMsgGetFromIdDart? _loadGetFromId() {
-    final library = loadDeltaLibrary();
-    const symbolName = 'dc_msg_get_from_id';
-    if (!library.providesSymbol(symbolName)) {
-      return null;
-    }
-    return library
-        .lookup<ffi.NativeFunction<_DcMsgGetFromIdNative>>(symbolName)
-        .asFunction<_DcMsgGetFromIdDart>();
-  }
-
-  int? read(ffi.Pointer<dc_msg_t> message) {
-    final fromId = _getFromId?.call(message);
-    return fromId == null || fromId <= _zeroValue ? null : fromId;
-  }
-}
-
-final _DeltaOptionalMessageFromId _deltaOptionalMessageFromId =
-    _DeltaOptionalMessageFromId();
 
 final class _DeltaOptionalOauth2Url {
   _DeltaOptionalOauth2Url() : _getOauth2Url = _loadOauth2Url();
@@ -1126,9 +1025,6 @@ class DeltaContextHandle {
   bool get supportsMessageDebugInfo => _deltaOptionalMsgDebugInfo.isAvailable;
 
   bool get supportsMessageRfc822Body => _deltaOptionalMsgRfc822Body.isAvailable;
-
-  bool get supportsMessageCalendarParts =>
-      _deltaOptionalMsgCalendarParts.isAvailable;
 
   _DeltaEventLoop? _eventLoop;
   Future<void>? _idleEventLoopDisposal;
@@ -1954,9 +1850,9 @@ class DeltaContextHandle {
       final error = _getMessageError(msgPtr);
       final showPadlock = _getShowPadlock(msgPtr);
       final infoType = _deltaOptionalMessageInfoType.read(msgPtr);
-      final fromId = _deltaOptionalMessageFromId.read(msgPtr);
+      final fromId = _bindings.dc_msg_get_from_id(msgPtr);
       String? senderAddress;
-      if (fromId != null) {
+      if (fromId > _zeroValue) {
         final contactPtr = _bindings.dc_get_contact(_context, fromId);
         if (contactPtr != ffi.nullptr) {
           try {
@@ -2068,17 +1964,6 @@ class DeltaContextHandle {
     _ensureState(_opened, 'get message RFC822 body');
     if (messageId <= _zeroValue) return null;
     return _deltaOptionalMsgRfc822Body.read(_context, messageId, _bindings);
-  }
-
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId,
-  ) async {
-    _ensureState(_opened, 'get message calendar parts');
-    return _deltaOptionalMsgCalendarParts.read(
-      _context,
-      messageId,
-      _bindings,
-    );
   }
 
   Future<String?> getMessageFullHtml(int messageId) async {
@@ -3235,45 +3120,6 @@ class DeltaMessageRfc822Body {
   bool get hasBody =>
       plainText?.trim().isNotEmpty == true ||
       htmlBody?.trim().isNotEmpty == true;
-}
-
-enum DeltaCalendarPartSource { rawMime, attachment, tnef }
-
-class DeltaMessageCalendarPart {
-  const DeltaMessageCalendarPart({
-    required this.body,
-    required this.partIndex,
-    this.source = DeltaCalendarPartSource.rawMime,
-    this.mimeMethod,
-    this.charset,
-    this.fileName,
-  });
-
-  factory DeltaMessageCalendarPart.fromJson(Map<String, Object?> json) {
-    final body = json['body'];
-    final partIndex = json['partIndex'];
-    final sourceName = json['source'];
-    return DeltaMessageCalendarPart(
-      body: body is String ? body : '',
-      partIndex: partIndex is int ? partIndex : 0,
-      source: switch (sourceName) {
-        'attachment' => DeltaCalendarPartSource.attachment,
-        'tnef' => DeltaCalendarPartSource.tnef,
-        _ => DeltaCalendarPartSource.rawMime,
-      },
-      mimeMethod:
-          json['mimeMethod'] is String ? json['mimeMethod']! as String : null,
-      charset: json['charset'] is String ? json['charset']! as String : null,
-      fileName: json['fileName'] is String ? json['fileName']! as String : null,
-    );
-  }
-
-  final String body;
-  final int partIndex;
-  final DeltaCalendarPartSource source;
-  final String? mimeMethod;
-  final String? charset;
-  final String? fileName;
 }
 
 class DeltaQuotedMessage {

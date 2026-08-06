@@ -7218,13 +7218,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => '请求状态';
 
   @override
-  String get meetingInvitationsTitle => '会议邀请';
+  String get meetingRequestsTitle => '会议邀请';
 
   @override
-  String get meetingInvitationsTooltip => '打开会议邀请';
-
-  @override
-  String get meetingInvitationsEmpty => '没有会议邀请';
+  String get meetingRequestsEmpty => '没有会议邀请';
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7240,6 +7237,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingAcceptAction => '接受';
 
   @override
+  String get meetingRespondAction => '发送回复';
+
+  @override
   String get meetingTentativeAction => '暂定';
 
   @override
@@ -7247,6 +7247,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingStatusDraft => '草稿';
+
+  @override
+  String get meetingStatusScheduled => '已安排';
 
   @override
   String get meetingStatusNeedsAction => '需要回复';
@@ -7301,6 +7304,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get meetingRequestComposerTitle => '邀请参与者';
+
+  @override
+  String get meetingRequestComposerSubtitle => '通过电子邮件发送会议请求。';
+
+  @override
+  String get meetingCreateToggleTitle => '设为会议';
+
+  @override
+  String get meetingCreateToggleSubtitle => '保存后选择要邀请的人员。';
+
+  @override
+  String get meetingRemovedRecipientsLabel => '已移除的参与者';
+
+  @override
+  String get meetingRequestSent => '会议请求已发送。';
+
+  @override
+  String get meetingDetailsTitle => '会议详情';
+
+  @override
   String meetingAttendeesLabel(String addresses) {
     return '参与者：$addresses';
   }
@@ -7333,9 +7357,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingScheduleRequired => '请先安排该项目，再发送会议邀请。';
-
-  @override
-  String get meetingUnsupportedDraftContent => '发送此邀请前，请移除其他附件、引用和转发内容。';
 
   @override
   String get calendarMethodPublish => '发布';
@@ -14823,13 +14844,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarInvitationRequestStatusLabel => '請求狀態';
 
   @override
-  String get meetingInvitationsTitle => '會議邀請';
+  String get meetingRequestsTitle => '會議邀請';
 
   @override
-  String get meetingInvitationsTooltip => '開啟會議邀請';
-
-  @override
-  String get meetingInvitationsEmpty => '沒有會議邀請';
+  String get meetingRequestsEmpty => '沒有會議邀請';
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -14845,6 +14863,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingAcceptAction => '接受';
 
   @override
+  String get meetingRespondAction => '傳送回覆';
+
+  @override
   String get meetingTentativeAction => '暫定';
 
   @override
@@ -14852,6 +14873,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingStatusDraft => '草稿';
+
+  @override
+  String get meetingStatusScheduled => '已排程';
 
   @override
   String get meetingStatusNeedsAction => '需要回覆';
@@ -14906,6 +14930,27 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
+  String get meetingRequestComposerTitle => '邀請參與者';
+
+  @override
+  String get meetingRequestComposerSubtitle => '透過電子郵件傳送會議請求。';
+
+  @override
+  String get meetingCreateToggleTitle => '設為會議';
+
+  @override
+  String get meetingCreateToggleSubtitle => '儲存後選擇要邀請的人員。';
+
+  @override
+  String get meetingRemovedRecipientsLabel => '已移除的參加者';
+
+  @override
+  String get meetingRequestSent => '會議請求已傳送。';
+
+  @override
+  String get meetingDetailsTitle => '會議詳情';
+
+  @override
   String meetingAttendeesLabel(String addresses) {
     return '參加者：$addresses';
   }
@@ -14938,9 +14983,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingScheduleRequired => '請先安排該項目，再傳送會議邀請。';
-
-  @override
-  String get meetingUnsupportedDraftContent => '傳送此邀請前，請移除其他附件、引用和轉傳內容。';
 
   @override
   String get calendarMethodPublish => '發佈';

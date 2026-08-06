@@ -49,6 +49,10 @@ abstract class ChatsState with _$ChatsState {
       navigation.pendingOpenMessageReferenceId;
 
   int get pendingOpenMessageRequestId => navigation.pendingOpenMessageRequestId;
+
+  List<Chat> get recipientChats => (items ?? const <Chat>[])
+      .where((chat) => chat.type != ChatType.note)
+      .toList(growable: false);
 }
 
 @immutable

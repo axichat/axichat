@@ -21,6 +21,8 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -38,6 +40,7 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/chat_calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
 import 'package:axichat/src/calendar/view/tasks/task_view_sheet.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
@@ -3385,6 +3388,18 @@ class _ChatState extends State<Chat> {
               : displayMessageText)
         : displayMessageText;
     final trimmedTextBubbleMessageText = textBubbleMessageText.trim();
+    final meetings = context.select<MeetingBloc, List<MeetingDetails>?>(
+      (bloc) => bloc.state.meetingsBySourceStanzaId[messageModel.stanzaID],
+    );
+    if (meetings != null) {
+      for (final meetingInvitation in meetings) {
+        addExtra(
+          MeetingCard(meetingDetails: meetingInvitation, compact: true),
+          shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+          spacing: context.spacing.s,
+        );
+      }
+    }
     final (
       :hideFragmentText,
       :hideAvailabilityText,
@@ -3402,8 +3417,8 @@ class _ChatState extends State<Chat> {
       normalizedEmailSelfJid: normalizedEmailSelfJid,
       personalCalendarAvailable: personalCalendarAvailable,
       chatCalendarAvailable: chatCalendarAvailable,
-      calendarTaskIcs: calendarTaskIcs,
-      displayFragment: displayFragment,
+      calendarTaskIcs: meetings == null ? calendarTaskIcs : null,
+      displayFragment: meetings == null ? displayFragment : null,
       availabilityMessage: availabilityMessage,
       isSelfBubble: isSelfBubble,
       surfaceDetailStyle: surfaceDetailStyle,

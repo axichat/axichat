@@ -397,10 +397,6 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int messageId, {
     int? accountId,
   });
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId, {
-    int? accountId,
-  });
   Future<List<int>> getContactIds({
     int flags = 0,
     String? query,
@@ -3595,23 +3591,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final context = session?.context;
     if (context == null) return null;
     return context.getMessageRfc822Body(messageId);
-  }
-
-  @override
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId, {
-    int? accountId,
-  }) async {
-    if (messageId <= _deltaMessageIdUnset) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    await _ensureContextReady();
-    final session = await _ensureSession(accountId: accountId);
-    final context = session?.context;
-    if (context == null) {
-      return const <DeltaMessageCalendarPart>[];
-    }
-    return context.getMessageCalendarParts(messageId);
   }
 
   /// Gets contact IDs from core.

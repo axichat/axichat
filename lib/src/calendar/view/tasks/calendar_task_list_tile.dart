@@ -3,7 +3,9 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_exclude.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_completion_checkbox.dart';
 import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist.dart';
@@ -20,6 +22,7 @@ class CalendarTaskListTile extends StatelessWidget {
     this.onToggleCompletion,
     this.fillWidth = true,
     this.compact = false,
+    this.hasMeeting = false,
   });
 
   final CalendarTask task;
@@ -29,6 +32,7 @@ class CalendarTaskListTile extends StatelessWidget {
   final ValueChanged<bool>? onToggleCompletion;
   final bool fillWidth;
   final bool compact;
+  final bool hasMeeting;
 
   @override
   Widget build(BuildContext context) {
@@ -51,20 +55,30 @@ class CalendarTaskListTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      task.title,
-                      style:
-                          (compact
-                                  ? context.textTheme.small.strong
-                                  : context.textTheme.label.strong)
-                              .copyWith(
-                                color: task.isCompleted
-                                    ? calendarPrimaryColor
-                                    : calendarTitleColor,
-                                decoration: task.isCompleted
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
+                    Row(
+                      children: [
+                        if (hasMeeting) ...[
+                          MeetingCalendarItemMarker(itemId: task.baseId),
+                          SizedBox(width: spacing.xs),
+                        ],
+                        Expanded(
+                          child: Text(
+                            task.title,
+                            style:
+                                (compact
+                                        ? context.textTheme.small.strong
+                                        : context.textTheme.label.strong)
+                                    .copyWith(
+                                      color: task.isCompleted
+                                          ? calendarPrimaryColor
+                                          : calendarTitleColor,
+                                      decoration: task.isCompleted
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (scheduleLabel != null) ...[
                       SizedBox(
@@ -90,12 +104,13 @@ class CalendarTaskListTile extends StatelessWidget {
                 CalendarDragExclude(child: trailing!),
                 SizedBox(width: spacing.xs),
               ],
-              CalendarDragExclude(
-                child: CalendarCompletionCheckbox(
-                  value: task.isCompleted,
-                  onChanged: onToggleCompletion,
+              if (!hasMeeting)
+                CalendarDragExclude(
+                  child: CalendarCompletionCheckbox(
+                    value: task.isCompleted,
+                    onChanged: onToggleCompletion,
+                  ),
                 ),
-              ),
             ],
           ),
           if (metadata != null) ...[SizedBox(height: verticalGap), metadata!],
@@ -110,7 +125,7 @@ class CalendarTaskListTile extends StatelessWidget {
               ),
             ),
           ],
-          if (task.hasChecklist) ...[
+          if (!hasMeeting && task.hasChecklist) ...[
             SizedBox(height: verticalGap),
             TaskChecklistProgressBar(
               progress: task.checklistProgress,
@@ -118,7 +133,7 @@ class CalendarTaskListTile extends StatelessWidget {
               backgroundColor: colors.muted.withValues(alpha: 0.2),
             ),
           ],
-          if (task.deadline != null) ...[
+          if (!hasMeeting && task.deadline != null) ...[
             SizedBox(height: compact ? spacing.xs : spacing.m),
             TaskDeadlineBadge(deadline: task.deadline!),
           ],

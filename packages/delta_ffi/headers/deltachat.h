@@ -273,6 +273,7 @@ void dc_block_contact(dc_context_t* ctx, uint32_t contact_id, int block);
 uint32_t dc_lookup_contact_id_by_addr(dc_context_t* ctx, const char* addr);
 
 dc_msg_t* dc_get_msg(dc_context_t* ctx, uint32_t msg_id);
+uint32_t dc_msg_get_from_id(const dc_msg_t* msg);
 char* dc_get_msg_mime_headers(dc_context_t* ctx, uint32_t msg_id);
 char* dc_get_msg_html(dc_context_t* ctx, uint32_t msg_id);
 void dc_msg_unref(dc_msg_t* msg);

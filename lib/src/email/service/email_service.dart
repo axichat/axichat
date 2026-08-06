@@ -49,7 +49,7 @@ import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
-import 'package:axichat/src/email/util/async_queue.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
@@ -627,11 +627,15 @@ final class EmailConnectionConfigBuilder {
       _builder(address, config);
 }
 
-typedef EmailCalendarSchedulingMessageHandler =
-    Future<void> Function(
-      Message message,
-      List<CalendarSchedulingMimePart> calendarParts,
-    );
+final class EmailCalendarAttachmentMessage {
+  const EmailCalendarAttachmentMessage({
+    required this.message,
+    required this.calendarPart,
+  });
+
+  final Message message;
+  final CalendarSchedulingMimePart calendarPart;
+}
 
 final class _EmailAccountBinding {
   const _EmailAccountBinding({
@@ -760,11 +764,6 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
       _transport.getMessageRfc822Body(messageId, accountId: _accountId);
-
-  @override
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId,
-  ) => _transport.getMessageCalendarParts(messageId, accountId: _accountId);
 
   @override
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
@@ -1198,8 +1197,8 @@ class EmailService {
   final String? Function()? _xmppSelfJidProvider;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
-  ({Object registration, EmailCalendarSchedulingMessageHandler handler})?
-  _calendarSchedulingMessageHandler;
+  final StreamController<EmailCalendarAttachmentMessage>
+  _calendarAttachmentMessages = StreamController.broadcast();
   StreamSubscription<Object?>? _mailPushHintSubscription;
   AppLocalizations? _localizations;
   final _EmailCredentialRuntimeSession _credentialSession =
@@ -1214,25 +1213,8 @@ class EmailService {
     _localizations = localizations;
   }
 
-  Object registerCalendarSchedulingMessageHandler(
-    EmailCalendarSchedulingMessageHandler handler,
-  ) {
-    final registration = Object();
-    _calendarSchedulingMessageHandler = (
-      registration: registration,
-      handler: handler,
-    );
-    return registration;
-  }
-
-  void unregisterCalendarSchedulingMessageHandler(Object registration) {
-    if (identical(
-      _calendarSchedulingMessageHandler?.registration,
-      registration,
-    )) {
-      _calendarSchedulingMessageHandler = null;
-    }
-  }
+  Stream<EmailCalendarAttachmentMessage> get calendarAttachmentMessages =>
+      _calendarAttachmentMessages.stream;
 
   String? addressForDeltaAccount(int deltaAccountId) =>
       _transport.selfJidForAccount(deltaAccountId);
@@ -1279,7 +1261,7 @@ class EmailService {
   DateTime? _lastConnectivityDetailLoggedAt;
   Future<int?>? _connectivityRefreshTask;
   int _suppressedConnectivityChangedEvents = 0;
-  final EmailAsyncQueue _channelOverflowRecoveryQueue = EmailAsyncQueue();
+  final AsyncQueue _channelOverflowRecoveryQueue = AsyncQueue();
   EmailImapCapabilities _imapCapabilities = const EmailImapCapabilities(
     idleSupported: false,
     connectionLimit: _imapConnectionLimitSingle,
@@ -1308,14 +1290,14 @@ class EmailService {
 
   Timer? _imapSyncTimer;
   Object? _imapSyncLoopToken;
-  final EmailAsyncQueue _imapSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _networkSignalQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _networkTransitionQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _reconnectCatchUpQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _reconnectRestartQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _contactsSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _chatlistSyncQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _emailBlocklistCoreStateQueue = EmailAsyncQueue();
+  final AsyncQueue _imapSyncQueue = AsyncQueue();
+  final AsyncQueue _networkSignalQueue = AsyncQueue();
+  final AsyncQueue _networkTransitionQueue = AsyncQueue();
+  final AsyncQueue _reconnectCatchUpQueue = AsyncQueue();
+  final AsyncQueue _reconnectRestartQueue = AsyncQueue();
+  final AsyncQueue _contactsSyncQueue = AsyncQueue();
+  final AsyncQueue _chatlistSyncQueue = AsyncQueue();
+  final AsyncQueue _emailBlocklistCoreStateQueue = AsyncQueue();
   final Map<String, bool> _emailBlocklistCoreRepairTargets = <String, bool>{};
   Future<void>? _chatlistRefreshTask;
   DateTime? _lastChatlistRefreshCompletedAt;
@@ -1360,11 +1342,11 @@ class EmailService {
   _emailContentRetryDeferrals =
       <EmailContentJobKey, _EmailContentRetryDeferral>{};
   Timer? _emailContentRetryTimer;
-  final EmailAsyncQueue _readStateQueue = EmailAsyncQueue();
+  final AsyncQueue _readStateQueue = AsyncQueue();
   final Map<_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>
   _noticeSyncInFlight =
       <_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>{};
-  final EmailAsyncQueue _mdnConfigQueue = EmailAsyncQueue();
+  final AsyncQueue _mdnConfigQueue = AsyncQueue();
   _EmailNetworkTransition? _pendingNetworkTransition;
   _EmailNetworkTransition? _activeNetworkTransition;
   final Set<Future<void>> _activeAppDatabaseOperations = <Future<void>>{};
@@ -3751,10 +3733,10 @@ class EmailService {
   }
 
   Future<void> close() async {
-    _calendarSchedulingMessageHandler = null;
     await _mailPushHintSubscription?.cancel();
     _mailPushHintSubscription = null;
     await shutdown();
+    await _calendarAttachmentMessages.close();
   }
 
   Future<bool> _shutdownForLogout({
@@ -7385,30 +7367,20 @@ class EmailService {
         shouldDeferProjectionForEvent:
             _shouldDeferExistingHistoryImportDeltaProjection,
         onProjectionDeferred: _markExistingHistoryImportProjectionDeferred,
-        onCalendarSchedulingMessage: (message, calendarParts) async {
-          final registration = _calendarSchedulingMessageHandler;
-          if (registration == null) {
-            return;
-          }
-          await registration.handler(
-            message,
-            calendarParts
-                .map(
-                  (part) => CalendarSchedulingMimePart(
-                    body: part.body,
-                    partIndex: part.partIndex,
-                    source: CalendarSchedulingSource.values.byName(
-                      part.source.name,
-                    ),
-                    mimeMethod: CalendarMethod.fromIcsValue(
-                      part.mimeMethod?.trim().toUpperCase(),
-                    ),
-                    rawMimeMethod: part.mimeMethod,
-                    charset: part.charset,
-                    fileName: part.fileName,
-                  ),
-                )
-                .toList(growable: false),
+        onCalendarSchedulingMessage: (message, calendarAttachment) async {
+          _calendarAttachmentMessages.add(
+            EmailCalendarAttachmentMessage(
+              message: message,
+              calendarPart: CalendarSchedulingMimePart(
+                body: calendarAttachment.body,
+                partIndex: 0,
+                mimeMethod: CalendarMethod.fromIcsValue(
+                  calendarAttachment.mimeMethod?.trim().toUpperCase(),
+                ),
+                rawMimeMethod: calendarAttachment.mimeMethod,
+                charset: calendarAttachment.charset,
+              ),
+            ),
           );
         },
         logger: _log,
@@ -14663,61 +14635,42 @@ class EmailService {
     return _transport.getMessageRfc822Body(deltaId, accountId: accountId);
   }
 
-  Future<List<CalendarSchedulingMimePart>> getMessageCalendarParts(
+  Future<CalendarSchedulingMimePart?> getMessageCalendarAttachment(
     Message message,
   ) async {
     final int? deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
-      return const <CalendarSchedulingMimePart>[];
+      return null;
     }
     await _ensureReady();
     final int? accountId = await _storedDeltaAccountIdForBodyHydration(message);
     if (accountId == null) {
-      return const <CalendarSchedulingMimePart>[];
+      return null;
     }
-    final parts = <DeltaMessageCalendarPart>[
-      ...await _transport.getMessageCalendarParts(
-        deltaId,
-        accountId: accountId,
-      ),
-    ];
     final deltaMessage = await _loadDeltaMessageForStoredLocator(
       message: message,
       deltaAccountId: accountId,
     );
-    if (deltaMessage != null &&
-        _deltaMessageMatchesStoredChat(
+    if (deltaMessage == null ||
+        !_deltaMessageMatchesStoredChat(
           message: message,
           deltaMessage: deltaMessage,
         )) {
-      final attachmentPart = await declaredCalendarAttachmentPart(
-        deltaMessage,
-        partIndex: parts.length,
-      );
-      if (attachmentPart != null &&
-          !parts.any(
-            (part) =>
-                part.body == attachmentPart.body &&
-                part.mimeMethod == attachmentPart.mimeMethod,
-          )) {
-        parts.add(attachmentPart);
-      }
+      return null;
     }
-    return parts
-        .map(
-          (part) => CalendarSchedulingMimePart(
-            body: part.body,
-            partIndex: part.partIndex,
-            source: CalendarSchedulingSource.values.byName(part.source.name),
-            mimeMethod: CalendarMethod.fromIcsValue(
-              part.mimeMethod?.trim().toUpperCase(),
-            ),
-            rawMimeMethod: part.mimeMethod,
-            charset: part.charset,
-            fileName: part.fileName,
-          ),
-        )
-        .toList(growable: false);
+    final part = await declaredCalendarAttachmentPart(deltaMessage);
+    if (part == null) {
+      return null;
+    }
+    return CalendarSchedulingMimePart(
+      body: part.body,
+      partIndex: 0,
+      mimeMethod: CalendarMethod.fromIcsValue(
+        part.mimeMethod?.trim().toUpperCase(),
+      ),
+      rawMimeMethod: part.mimeMethod,
+      charset: part.charset,
+    );
   }
 
   Future<String?> getMessageSenderAddress(Message message) async {

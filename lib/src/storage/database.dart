@@ -9,7 +9,6 @@ import 'dart:io';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
-import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
@@ -155,15 +154,25 @@ final class MdsDisplayedCursor {
 }
 
 abstract interface class XmppDatabase implements Database {
-  Stream<List<MeetingReadRecord>> watchMeetingInboxDetails();
+  Stream<List<MeetingReadRecord>> watchActionableMeetingRequests();
 
   Stream<Map<String, List<MeetingReadRecord>>> watchMeetingSourceDetails();
+
+  Stream<Map<String, List<MeetingReadRecord>>> watchScheduledMeetingDetails();
 
   Stream<List<MeetingReadRecord>> watchPendingMeetingCalendarMutations();
 
   Future<List<Message>> getEmailMessagesForMeetingScan({
+    required int deltaAccountId,
+    required int afterDeltaMsgId,
     required int limit,
-    required int offset,
+  });
+
+  Future<int> getMeetingScanCursor(int deltaAccountId);
+
+  Future<void> setMeetingScanCursor({
+    required int deltaAccountId,
+    required int lastDeltaMsgId,
   });
 
   Future<MeetingRecord?> getMeeting(String meetingKey);
@@ -2362,10 +2371,11 @@ class EmailSpamlistAccessor
     StickerPacks,
     EmailBlocklist,
     EmailSpamlist,
-    MeetingInvitations,
+    Meetings,
     MeetingParticipants,
     MeetingRevisions,
     MeetingDeliveries,
+    MeetingScanCursors,
   ],
   daos: [
     MessagesAccessor,
@@ -2906,20 +2916,15 @@ WHERE transport IS NULL
           await _ensureMessageServerStanzaColumns(m);
           await m.createTable(mdsDisplayedCursors);
         }
-        if (from < 77) {
-          await m.createTable(meetingInvitations);
+        if (from < 78) {
+          await m.createTable(meetings);
           await m.createTable(meetingParticipants);
           await m.createTable(meetingRevisions);
           await m.createTable(meetingDeliveries);
+          await m.createTable(meetingScanCursors);
           await m.createIndex(meetingIdentity);
           await m.createIndex(meetingRevisionContent);
           await m.createIndex(meetingDeliveriesByMeeting);
-        }
-        if (from >= 77 && from < 78) {
-          await m.addColumn(
-            meetingInvitations,
-            meetingInvitations.operationIcs,
-          );
         }
         if (from < 58) {
           await _rebuildEmailChatAccountsForMultipleDeltaChats();
@@ -3030,53 +3035,46 @@ WHERE transport IS NULL
 
   Expression<bool> get _activeMeetingRevision =>
       meetingRevisions.disposition.equals(
-        MeetingRevisionDisposition.applied.index,
+        MeetingRevisionDisposition.applied.storageValue,
       ) |
       meetingRevisions.disposition.equals(
-        MeetingRevisionDisposition.duplicate.index,
+        MeetingRevisionDisposition.duplicate.storageValue,
       );
 
-  JoinedSelectStatement<HasResultSet, dynamic> get _meetingInboxDetailsQuery =>
-      select(meetingInvitations).join([
+  JoinedSelectStatement<HasResultSet, dynamic>
+  get _actionableMeetingRequestsQuery =>
+      select(meetings).join([
           leftOuterJoin(
             meetingParticipants,
-            meetingParticipants.meetingKey.equalsExp(
-              meetingInvitations.meetingKey,
-            ),
+            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
           ),
         ])
         ..where(
-          meetingInvitations.lifecycle
-              .equals(MeetingLifecycle.invalid.index)
-              .not(),
+          meetings.localRole.equals(MeetingRole.attendee.storageValue) &
+              meetings.lifecycle.equals(
+                MeetingLifecycle.needsAction.storageValue,
+              ),
         )
         ..orderBy([
-          OrderingTerm.desc(
-            meetingInvitations.lifecycle.equals(
-              MeetingLifecycle.needsAction.index,
-            ),
-          ),
-          OrderingTerm.desc(meetingInvitations.updatedAtMillis),
+          OrderingTerm.desc(meetings.updatedAtMillis),
           OrderingTerm.asc(meetingParticipants.address),
         ]);
 
   @override
-  Stream<List<MeetingReadRecord>> watchMeetingInboxDetails() =>
-      _meetingInboxDetailsQuery.watch().map(_meetingReadRecordsFromTypedRows);
+  Stream<List<MeetingReadRecord>> watchActionableMeetingRequests() =>
+      _actionableMeetingRequestsQuery.watch().map(
+        _meetingReadRecordsFromTypedRows,
+      );
 
   JoinedSelectStatement<HasResultSet, dynamic> get _meetingSourceDetailsQuery =>
       select(meetingRevisions).join([
           innerJoin(
-            meetingInvitations,
-            meetingInvitations.meetingKey.equalsExp(
-              meetingRevisions.meetingKey,
-            ),
+            meetings,
+            meetings.meetingKey.equalsExp(meetingRevisions.meetingKey),
           ),
           leftOuterJoin(
             meetingParticipants,
-            meetingParticipants.meetingKey.equalsExp(
-              meetingInvitations.meetingKey,
-            ),
+            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
           ),
         ])
         ..where(
@@ -3103,27 +3101,67 @@ WHERE transport IS NULL
         };
       });
 
+  JoinedSelectStatement<HasResultSet, dynamic>
+  get _scheduledMeetingDetailsQuery =>
+      select(meetings).join([
+          leftOuterJoin(
+            meetingParticipants,
+            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
+          ),
+        ])
+        ..where(
+          meetings.scheduledItemId.isNotNull() &
+              meetings.lifecycle
+                  .equals(MeetingLifecycle.invalid.storageValue)
+                  .not() &
+              meetings.lifecycle
+                  .equals(MeetingLifecycle.declined.storageValue)
+                  .not() &
+              meetings.lifecycle
+                  .equals(MeetingLifecycle.cancelled.storageValue)
+                  .not(),
+        )
+        ..orderBy([
+          OrderingTerm.desc(meetings.updatedAtMillis),
+          OrderingTerm.asc(meetingParticipants.address),
+        ]);
+
+  @override
+  Stream<Map<String, List<MeetingReadRecord>>> watchScheduledMeetingDetails() =>
+      _scheduledMeetingDetailsQuery.watch().map((rows) {
+        final records = _meetingReadRecordsFromTypedRows(rows);
+        final meetingsByScheduledItemId = <String, List<MeetingReadRecord>>{};
+        for (final record in records) {
+          final scheduledItemId = record.meeting.scheduledItemId;
+          if (scheduledItemId == null) {
+            continue;
+          }
+          meetingsByScheduledItemId
+              .putIfAbsent(scheduledItemId, () => <MeetingReadRecord>[])
+              .add(record);
+        }
+        return meetingsByScheduledItemId;
+      });
+
   @override
   Stream<List<MeetingReadRecord>> watchPendingMeetingCalendarMutations() {
     final query =
-        select(meetingInvitations).join([
+        select(meetings).join([
             leftOuterJoin(
               meetingParticipants,
-              meetingParticipants.meetingKey.equalsExp(
-                meetingInvitations.meetingKey,
-              ),
+              meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
             ),
           ])
           ..where(
-            meetingInvitations.calendarAction
-                    .equals(MeetingCalendarAction.none.index)
+            meetings.calendarAction
+                    .equals(MeetingCalendarAction.none.storageValue)
                     .not() &
-                meetingInvitations.appliedProjectionRevision.isSmallerThan(
-                  meetingInvitations.projectionRevision,
+                meetings.appliedProjectionRevision.isSmallerThan(
+                  meetings.projectionRevision,
                 ),
           )
           ..orderBy([
-            OrderingTerm.asc(meetingInvitations.updatedAtMillis),
+            OrderingTerm.asc(meetings.updatedAtMillis),
             OrderingTerm.asc(meetingParticipants.address),
           ]);
     return query.watch().map(_meetingReadRecordsFromTypedRows);
@@ -3131,29 +3169,54 @@ WHERE transport IS NULL
 
   @override
   Future<List<Message>> getEmailMessagesForMeetingScan({
+    required int deltaAccountId,
+    required int afterDeltaMsgId,
     required int limit,
-    required int offset,
   }) {
-    if (limit <= 0 || offset < 0) {
+    if (limit <= 0 || afterDeltaMsgId < 0) {
       return Future<List<Message>>.value(const <Message>[]);
     }
     return (select(messages)
           ..where(
-            (tbl) => tbl.deltaMsgId.isNotNull() & tbl.deltaChatId.isNotNull(),
+            (tbl) =>
+                tbl.deltaAccountId.equals(deltaAccountId) &
+                tbl.deltaMsgId.isBiggerThanValue(afterDeltaMsgId) &
+                tbl.deltaChatId.isNotNull(),
           )
           ..orderBy([
-            (tbl) => OrderingTerm.asc(tbl.timestamp),
             (tbl) => OrderingTerm.asc(tbl.deltaMsgId),
             (tbl) => OrderingTerm.asc(tbl.id),
           ])
-          ..limit(limit, offset: offset))
+          ..limit(limit))
         .get();
+  }
+
+  @override
+  Future<int> getMeetingScanCursor(int deltaAccountId) async {
+    final entry =
+        await (select(meetingScanCursors)
+              ..where((table) => table.deltaAccountId.equals(deltaAccountId)))
+            .getSingleOrNull();
+    return entry?.lastDeltaMsgId ?? 0;
+  }
+
+  @override
+  Future<void> setMeetingScanCursor({
+    required int deltaAccountId,
+    required int lastDeltaMsgId,
+  }) async {
+    await into(meetingScanCursors).insertOnConflictUpdate(
+      MeetingScanCursorEntry(
+        deltaAccountId: deltaAccountId,
+        lastDeltaMsgId: lastDeltaMsgId,
+      ),
+    );
   }
 
   @override
   Future<MeetingRecord?> getMeeting(String meetingKey) async {
     final entry = await (select(
-      meetingInvitations,
+      meetings,
     )..where((table) => table.meetingKey.equals(meetingKey))).getSingleOrNull();
     return entry == null ? null : _meetingRecordFromEntry(entry);
   }
@@ -3163,13 +3226,13 @@ WHERE transport IS NULL
     required int deltaAccountId,
     required String scheduledItemId,
   }) async {
-    final query = select(meetingInvitations)
+    final query = select(meetings)
       ..where(
         (table) =>
             table.deltaAccountId.equals(deltaAccountId) &
             table.scheduledItemId.equals(scheduledItemId) &
-            table.localRole.equals(MeetingRole.organizer.index) &
-            (table.lifecycle.equals(MeetingLifecycle.draft.index) |
+            table.localRole.equals(MeetingRole.organizer.storageValue) &
+            (table.lifecycle.equals(MeetingLifecycle.draft.storageValue) |
                 table.operationId.isNotNull()),
       )
       ..orderBy([(table) => OrderingTerm.desc(table.updatedAtMillis)])
@@ -3213,8 +3276,8 @@ WHERE transport IS NULL
   @override
   Future<void> upsertMeeting(MeetingRecord meeting) async {
     await into(
-      meetingInvitations,
-    ).insertOnConflictUpdate(_meetingInvitationEntry(meeting));
+      meetings,
+    ).insertOnConflictUpdate(_meetingEntry(meeting).toCompanion(false));
   }
 
   @override
@@ -3239,9 +3302,9 @@ WHERE transport IS NULL
 
   @override
   Future<void> upsertMeetingRevision(MeetingRevisionRecord revision) async {
-    await into(
-      meetingRevisions,
-    ).insertOnConflictUpdate(_meetingRevisionEntry(revision));
+    await into(meetingRevisions).insertOnConflictUpdate(
+      _meetingRevisionEntry(revision).toCompanion(false),
+    );
   }
 
   @override
@@ -3263,9 +3326,9 @@ WHERE transport IS NULL
 
   @override
   Future<void> upsertMeetingDelivery(MeetingDeliveryRecord delivery) async {
-    await into(
-      meetingDeliveries,
-    ).insertOnConflictUpdate(_meetingDeliveryEntry(delivery));
+    await into(meetingDeliveries).insertOnConflictUpdate(
+      _meetingDeliveryEntry(delivery).toCompanion(false),
+    );
   }
 
   @override
@@ -3273,50 +3336,50 @@ WHERE transport IS NULL
     required String meetingKey,
     required int projectionRevision,
   }) async {
-    await (update(meetingInvitations)..where(
+    await (update(meetings)..where(
           (table) =>
               table.meetingKey.equals(meetingKey) &
               table.projectionRevision.equals(projectionRevision),
         ))
         .write(
-          MeetingInvitationsCompanion(
+          MeetingsCompanion(
             appliedProjectionRevision: Value(projectionRevision),
             updatedAtMillis: Value(DateTime.timestamp().millisecondsSinceEpoch),
           ),
         );
   }
 
-  MeetingInvitationEntry _meetingInvitationEntry(MeetingRecord meeting) =>
-      MeetingInvitationEntry(
-        meetingKey: meeting.key.value,
-        deltaAccountId: meeting.key.deltaAccountId,
-        uid: meeting.key.uid,
-        recurrenceId: meeting.key.recurrenceId,
-        organizerAddress: meeting.organizerAddress,
-        localRole: meeting.role.index,
-        lifecycle: meeting.lifecycle.index,
-        responseStatus: meeting.responseStatus?.index,
-        method: meeting.method.index,
-        sequence: meeting.sequence,
-        dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
-        canonicalIcs: meeting.canonicalIcs,
-        calendarAction: meeting.calendarAction.index,
-        projectionRevision: meeting.projectionRevision,
-        appliedProjectionRevision: meeting.appliedProjectionRevision,
-        scheduledItemId: meeting.scheduledItemId,
-        sourceStanzaId: meeting.sourceStanzaId,
-        sourceDeltaMsgId: meeting.sourceDeltaMsgId,
-        sourceChatJid: meeting.sourceChatJid,
-        operationId: meeting.operationId,
-        operationIcs: meeting.operationIcs,
-        warningMask: meeting.warnings.fold<int>(
-          0,
-          (mask, warning) => mask | (1 << warning.index),
-        ),
-        updatedAtMillis: meeting.updatedAt.millisecondsSinceEpoch,
-      );
+  MeetingEntry _meetingEntry(MeetingRecord meeting) => MeetingEntry(
+    meetingKey: meeting.key.value,
+    deltaAccountId: meeting.key.deltaAccountId,
+    uid: meeting.key.uid,
+    recurrenceId: meeting.key.recurrenceId,
+    organizerAddress: meeting.organizerAddress,
+    localRole: meeting.role.storageValue,
+    lifecycle: meeting.lifecycle.storageValue,
+    responseStatus: meeting.responseStatus?.storageValue,
+    method: meeting.method.storageValue,
+    sequence: meeting.sequence,
+    dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
+    canonicalIcs: meeting.canonicalIcs,
+    calendarAction: meeting.calendarAction.storageValue,
+    itemOrigin: meeting.itemOrigin.storageValue,
+    projectionRevision: meeting.projectionRevision,
+    appliedProjectionRevision: meeting.appliedProjectionRevision,
+    scheduledItemId: meeting.scheduledItemId,
+    sourceStanzaId: meeting.sourceStanzaId,
+    sourceDeltaMsgId: meeting.sourceDeltaMsgId,
+    sourceChatJid: meeting.sourceChatJid,
+    operationId: meeting.operationId,
+    operationIcs: meeting.operationIcs,
+    warningMask: meeting.warnings.fold<int>(
+      0,
+      (mask, warning) => mask | warning.storageMask,
+    ),
+    updatedAtMillis: meeting.updatedAt.millisecondsSinceEpoch,
+  );
 
-  MeetingRecord _meetingRecordFromEntry(MeetingInvitationEntry entry) {
+  MeetingRecord _meetingRecordFromEntry(MeetingEntry entry) {
     final responseStatus = entry.responseStatus;
     return MeetingRecord(
       key: MeetingKey(
@@ -3326,19 +3389,20 @@ WHERE transport IS NULL
         recurrenceId: entry.recurrenceId,
       ),
       organizerAddress: entry.organizerAddress,
-      role: MeetingRole.values[entry.localRole],
-      lifecycle: MeetingLifecycle.values[entry.lifecycle],
+      role: MeetingRole.fromStorage(entry.localRole),
+      lifecycle: MeetingLifecycle.fromStorage(entry.lifecycle),
       responseStatus: responseStatus == null
           ? null
-          : CalendarParticipantStatus.values[responseStatus],
-      method: CalendarMethod.values[entry.method],
+          : CalendarParticipantStatus.fromStorage(responseStatus),
+      method: CalendarMethod.fromStorage(entry.method),
       sequence: entry.sequence,
       dtStamp: DateTime.fromMillisecondsSinceEpoch(
         entry.dtstampMillis,
         isUtc: true,
       ),
       canonicalIcs: entry.canonicalIcs,
-      calendarAction: MeetingCalendarAction.values[entry.calendarAction],
+      calendarAction: MeetingCalendarAction.fromStorage(entry.calendarAction),
+      itemOrigin: MeetingItemOrigin.fromStorage(entry.itemOrigin),
       projectionRevision: entry.projectionRevision,
       appliedProjectionRevision: entry.appliedProjectionRevision,
       scheduledItemId: entry.scheduledItemId,
@@ -3349,7 +3413,7 @@ WHERE transport IS NULL
       operationIcs: entry.operationIcs,
       warnings: <CalendarSchedulingWarning>{
         for (final warning in CalendarSchedulingWarning.values)
-          if ((entry.warningMask & (1 << warning.index)) != 0) warning,
+          if ((entry.warningMask & warning.storageMask) != 0) warning,
       },
       updatedAt: DateTime.fromMillisecondsSinceEpoch(
         entry.updatedAtMillis,
@@ -3361,13 +3425,11 @@ WHERE transport IS NULL
   List<MeetingReadRecord> _meetingReadRecordsFromTypedRows(
     List<TypedResult> rows,
   ) {
-    final meetings = <String, MeetingRecord>{};
+    final meetingByKey = <String, MeetingRecord>{};
     final participants = <String, Map<String, MeetingParticipantRecord>>{};
     for (final row in rows) {
-      final meeting = _meetingRecordFromEntry(
-        row.readTable(meetingInvitations),
-      );
-      meetings.putIfAbsent(meeting.key.value, () => meeting);
+      final meeting = _meetingRecordFromEntry(row.readTable(meetings));
+      meetingByKey.putIfAbsent(meeting.key.value, () => meeting);
       final participant = row.readTableOrNull(meetingParticipants);
       if (participant == null) {
         continue;
@@ -3379,7 +3441,7 @@ WHERE transport IS NULL
         participant,
       );
     }
-    return meetings.values
+    return meetingByKey.values
         .map(
           (meeting) => MeetingReadRecord(
             meeting: meeting,
@@ -3398,8 +3460,8 @@ WHERE transport IS NULL
   ) => MeetingParticipantEntry(
     meetingKey: participant.meetingKey,
     address: participant.address,
-    role: participant.role?.index,
-    status: participant.status?.index,
+    role: participant.role?.storageValue,
+    status: participant.status?.storageValue,
     rsvp: participant.rsvp,
     lastReplySequence: participant.lastReplySequence,
     lastReplyDtstampMillis:
@@ -3415,8 +3477,10 @@ WHERE transport IS NULL
     return MeetingParticipantRecord(
       meetingKey: entry.meetingKey,
       address: entry.address,
-      role: role == null ? null : CalendarParticipantRole.values[role],
-      status: status == null ? null : CalendarParticipantStatus.values[status],
+      role: role == null ? null : CalendarParticipantRole.fromStorage(role),
+      status: status == null
+          ? null
+          : CalendarParticipantStatus.fromStorage(status),
       rsvp: entry.rsvp,
       lastReplySequence: entry.lastReplySequence,
       lastReplyDtStamp: lastReplyDtStamp == null
@@ -3430,10 +3494,10 @@ WHERE transport IS NULL
         deliveryKey: delivery.deliveryKey,
         meetingKey: delivery.meetingKey,
         operationId: delivery.operationId,
-        method: delivery.method.index,
+        method: delivery.method.storageValue,
         sequence: delivery.sequence,
         recipientAddress: delivery.recipientAddress,
-        state: delivery.state.index,
+        state: delivery.state.storageValue,
         updatedAtMillis: delivery.updatedAt.millisecondsSinceEpoch,
         deltaMsgId: delivery.deltaMsgId,
         errorCode: delivery.errorCode,
@@ -3444,10 +3508,10 @@ WHERE transport IS NULL
       deliveryKey: entry.deliveryKey,
       meetingKey: entry.meetingKey,
       operationId: entry.operationId,
-      method: CalendarMethod.values[entry.method],
+      method: CalendarMethod.fromStorage(entry.method),
       sequence: entry.sequence,
       recipientAddress: entry.recipientAddress,
-      state: MeetingDeliveryState.values[entry.state],
+      state: MeetingDeliveryState.fromStorage(entry.state),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(
         entry.updatedAtMillis,
         isUtc: true,
@@ -3462,10 +3526,10 @@ WHERE transport IS NULL
         sourceKey: revision.sourceKey,
         meetingKey: revision.meetingKey,
         contentHash: revision.contentHash,
-        method: revision.method.index,
+        method: revision.method.storageValue,
         sequence: revision.sequence,
         dtstampMillis: revision.dtStamp.millisecondsSinceEpoch,
-        disposition: revision.disposition.index,
+        disposition: revision.disposition.storageValue,
         receivedAtMillis: revision.receivedAt.millisecondsSinceEpoch,
         deltaAccountId: revision.deltaAccountId,
         deltaMsgId: revision.deltaMsgId,
@@ -3478,13 +3542,13 @@ WHERE transport IS NULL
       sourceKey: entry.sourceKey,
       meetingKey: entry.meetingKey,
       contentHash: entry.contentHash,
-      method: CalendarMethod.values[entry.method],
+      method: CalendarMethod.fromStorage(entry.method),
       sequence: entry.sequence,
       dtStamp: DateTime.fromMillisecondsSinceEpoch(
         entry.dtstampMillis,
         isUtc: true,
       ),
-      disposition: MeetingRevisionDisposition.values[entry.disposition],
+      disposition: MeetingRevisionDisposition.fromStorage(entry.disposition),
       receivedAt: DateTime.fromMillisecondsSinceEpoch(
         entry.receivedAtMillis,
         isUtc: true,

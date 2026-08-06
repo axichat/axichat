@@ -7730,13 +7730,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => 'Anfragestatus';
 
   @override
-  String get meetingInvitationsTitle => 'Besprechungseinladungen';
+  String get meetingRequestsTitle => 'Besprechungseinladungen';
 
   @override
-  String get meetingInvitationsTooltip => 'Besprechungseinladungen öffnen';
-
-  @override
-  String get meetingInvitationsEmpty => 'Keine Besprechungseinladungen';
+  String get meetingRequestsEmpty => 'Keine Besprechungseinladungen';
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7752,6 +7749,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingAcceptAction => 'Annehmen';
 
   @override
+  String get meetingRespondAction => 'Antwort senden';
+
+  @override
   String get meetingTentativeAction => 'Vielleicht';
 
   @override
@@ -7759,6 +7759,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingStatusDraft => 'Entwurf';
+
+  @override
+  String get meetingStatusScheduled => 'Geplant';
 
   @override
   String get meetingStatusNeedsAction => 'Antwort erforderlich';
@@ -7815,6 +7818,29 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get meetingRequestComposerTitle => 'Personen einladen';
+
+  @override
+  String get meetingRequestComposerSubtitle =>
+      'Eine Besprechungsanfrage per E-Mail senden.';
+
+  @override
+  String get meetingCreateToggleTitle => 'Als Besprechung erstellen';
+
+  @override
+  String get meetingCreateToggleSubtitle =>
+      'Wähle nach dem Speichern die einzuladenden Personen aus.';
+
+  @override
+  String get meetingRemovedRecipientsLabel => 'Entfernte Teilnehmer';
+
+  @override
+  String get meetingRequestSent => 'Besprechungsanfrage gesendet.';
+
+  @override
+  String get meetingDetailsTitle => 'Besprechungsdetails';
+
+  @override
   String meetingAttendeesLabel(String addresses) {
     return 'Teilnehmer: $addresses';
   }
@@ -7848,10 +7874,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get meetingScheduleRequired =>
       'Planen Sie den Eintrag, bevor Sie eine Besprechungseinladung senden.';
-
-  @override
-  String get meetingUnsupportedDraftContent =>
-      'Entfernen Sie andere Anhänge, Zitate und weitergeleitete Inhalte, bevor Sie diese Einladung senden.';
 
   @override
   String get calendarMethodPublish => 'Veröffentlichen';

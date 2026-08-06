@@ -17,9 +17,11 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_acl.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
-import 'calendar_navigation.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
@@ -539,6 +541,15 @@ abstract class CalendarExperienceState<
       prefilledDateTime: prefilledTime,
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,
+      meetingSchedulingEnabled: calendarBloc.state.meetingSchedulingEnabled,
+      onMeetingTaskCreated: calendarBloc.state.meetingSchedulingEnabled
+          ? (task) => showCalendarMeetingRequestSheet(
+              context: context,
+              task: task,
+              collection: calendarBloc.state.model.collection,
+              itemOrigin: MeetingItemOrigin.generated,
+            )
+          : null,
       onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.add(
         CalendarEvent.taskAdded(
           title: task.title,

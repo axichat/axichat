@@ -18,7 +18,7 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
-import 'package:axichat/src/email/util/async_queue.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart'
     as email_headers;
@@ -328,7 +328,6 @@ abstract interface class DeltaEventCore {
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId);
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(int messageId);
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId);
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
     required String address,
@@ -446,11 +445,6 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId) =>
       _context.getMessageRfc822Body(messageId);
-
-  @override
-  Future<List<DeltaMessageCalendarPart>> getMessageCalendarParts(
-    int messageId,
-  ) => _context.getMessageCalendarParts(messageId);
 
   @override
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
@@ -815,11 +809,6 @@ typedef DeltaProjectionDeferralPredicate =
     bool Function(DeltaEventType eventType);
 typedef DeltaProjectionDeferredCallback =
     void Function(DeltaEventType eventType);
-typedef DeltaCalendarSchedulingMessageCallback =
-    Future<void> Function(
-      Message message,
-      List<DeltaMessageCalendarPart> calendarParts,
-    );
 
 class DeltaEventConsumer {
   static const Duration _deltaProfileTraceSlowThreshold = Duration(
@@ -840,7 +829,11 @@ class DeltaEventConsumer {
     emailEncryptionBetaEnabledForAddress,
     DeltaProjectionDeferralPredicate? shouldDeferProjectionForEvent,
     DeltaProjectionDeferredCallback? onProjectionDeferred,
-    DeltaCalendarSchedulingMessageCallback? onCalendarSchedulingMessage,
+    Future<void> Function(
+      Message message,
+      DeltaCalendarAttachment calendarAttachment,
+    )?
+    onCalendarSchedulingMessage,
     Logger? logger,
     Future<T> Function<T>(Future<T> Function() operation)?
     databaseOperationTracker,
@@ -868,14 +861,18 @@ class DeltaEventConsumer {
   _emailEncryptionBetaEnabledForAddress;
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
-  final DeltaCalendarSchedulingMessageCallback? _onCalendarSchedulingMessage;
+  final Future<void> Function(
+    Message message,
+    DeltaCalendarAttachment calendarAttachment,
+  )?
+  _onCalendarSchedulingMessage;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
   Future<Set<int>>? _archivedChatlistInFlight;
   DateTime? _archivedChatlistFetchedAt;
   final Set<int> _archivedChatIds = <int>{};
-  final EmailAsyncQueue _eventQueue = EmailAsyncQueue();
-  final EmailAsyncQueue _originIdHydrationQueue = EmailAsyncQueue();
+  final AsyncQueue _eventQueue = AsyncQueue();
+  final AsyncQueue _originIdHydrationQueue = AsyncQueue();
   final Set<int> _originIdHydrationPending = <int>{};
   final Set<int> _originIdHydrationExhausted = <int>{};
   final Map<int, bool> _deltaSystemChatCoreCache = <int, bool>{};
@@ -4587,22 +4584,8 @@ class DeltaEventConsumer {
     if (handler == null || deltaMsgId == null || deltaMsgId <= 0) {
       return;
     }
-    final calendarParts = <DeltaMessageCalendarPart>[
-      ...await _core.getMessageCalendarParts(deltaMsgId),
-    ];
-    final attachmentPart = await declaredCalendarAttachmentPart(
-      delta,
-      partIndex: calendarParts.length,
-    );
-    if (attachmentPart != null &&
-        !calendarParts.any(
-          (part) =>
-              part.body == attachmentPart.body &&
-              part.mimeMethod == attachmentPart.mimeMethod,
-        )) {
-      calendarParts.add(attachmentPart);
-    }
-    if (calendarParts.isEmpty) {
+    final attachmentPart = await declaredCalendarAttachmentPart(delta);
+    if (attachmentPart == null) {
       return;
     }
     final senderAddress = delta.senderAddress?.trim();
@@ -4610,7 +4593,7 @@ class DeltaEventConsumer {
       senderAddress == null || senderAddress.isEmpty
           ? message
           : message.copyWith(senderJid: senderAddress),
-      calendarParts,
+      attachmentPart,
     );
   }
 
@@ -4874,10 +4857,21 @@ class DeltaEventConsumer {
   }
 }
 
-Future<DeltaMessageCalendarPart?> declaredCalendarAttachmentPart(
-  DeltaMessage delta, {
-  required int partIndex,
-}) async {
+final class DeltaCalendarAttachment {
+  const DeltaCalendarAttachment({
+    required this.body,
+    this.mimeMethod,
+    this.charset,
+  });
+
+  final String body;
+  final String? mimeMethod;
+  final String? charset;
+}
+
+Future<DeltaCalendarAttachment?> declaredCalendarAttachmentPart(
+  DeltaMessage delta,
+) async {
   final rawMimeType = delta.fileMime?.trim();
   final path = delta.filePath?.trim();
   if (rawMimeType == null ||
@@ -4918,13 +4912,10 @@ Future<DeltaMessageCalendarPart?> declaredCalendarAttachmentPart(
   } on FormatException {
     return null;
   }
-  return DeltaMessageCalendarPart(
+  return DeltaCalendarAttachment(
     body: body,
-    partIndex: partIndex,
-    source: DeltaCalendarPartSource.attachment,
     mimeMethod: contentType.parameters['method'],
     charset: contentType.charset,
-    fileName: delta.fileName,
   );
 }
 

@@ -8,6 +8,7 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 
 class CalendarMonthHost extends StatelessWidget {
   const CalendarMonthHost({
@@ -49,10 +50,18 @@ class CalendarMonthHost extends StatelessWidget {
     DayEvent? existing,
   }) async {
     onEvent(CalendarEvent.dateSelected(date: initialDate));
+    final meeting = existing == null
+        ? null
+        : state.meetingsForCalendarItem(existing.id).firstOrNull;
+    if (meeting != null) {
+      await showMeetingDetailsSheet(context, meeting: meeting);
+      return;
+    }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: initialDate,
       existing: existing,
+      calendarState: state,
     );
     if (result == null) {
       return;

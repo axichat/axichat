@@ -23,6 +23,7 @@ import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_surface;
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1501,6 +1502,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   Future<void> _showTaskEditSheet(CalendarTask task) async {
+    final meeting = widget.state
+        .meetingsForCalendarItem(task.baseId)
+        .firstOrNull;
+    if (meeting != null) {
+      await showMeetingDetailsSheet(context, meeting: meeting);
+      return;
+    }
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
       return;
     }
@@ -2971,6 +2979,26 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     bool stripTaskKeyword = false,
   }) {
     final l10n = context.l10n;
+    final meeting = state.meetingsForCalendarItem(task.baseId).firstOrNull;
+    if (meeting != null) {
+      return <TaskContextAction>[
+        TaskContextAction(
+          icon: Icons.groups_outlined,
+          label: l10n.meetingDetailsTitle,
+          onSelected: () => showMeetingDetailsSheet(context, meeting: meeting),
+        ),
+        TaskContextAction(
+          icon: Icons.send,
+          label: l10n.commonShare,
+          onSelected: () => _shareTaskIcs(task),
+        ),
+        TaskContextAction(
+          icon: Icons.file_download_outlined,
+          label: l10n.calendarExportFormatIcsTitle,
+          onSelected: () => _exportTaskIcs(task),
+        ),
+      ];
+    }
     final List<TaskContextAction> actions = <TaskContextAction>[
       TaskContextAction(
         icon: Icons.copy_outlined,
@@ -2982,6 +3010,16 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
+      if (state.meetingSchedulingEnabled)
+        TaskContextAction(
+          icon: Icons.groups_outlined,
+          label: l10n.meetingRequestComposerTitle,
+          onSelected: () => showCalendarMeetingRequestSheet(
+            context: context,
+            task: task,
+            collection: state.model.collection,
+          ),
+        ),
       TaskContextAction(
         icon: Icons.file_download_outlined,
         label: context.l10n.calendarExportFormatIcsTitle,
@@ -3435,10 +3473,18 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime date,
     DayEvent? existing,
   }) async {
+    final meeting = existing == null
+        ? null
+        : widget.state.meetingsForCalendarItem(existing.id).firstOrNull;
+    if (meeting != null) {
+      await showMeetingDetailsSheet(context, meeting: meeting);
+      return;
+    }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: date,
       existing: existing,
+      calendarState: widget.state,
     );
     if (!mounted) {
       return;
@@ -3952,6 +3998,7 @@ class _DayEventBulletRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      MeetingCalendarItemMarker(itemId: event.id),
                     ],
                   ),
                 ),
@@ -4077,6 +4124,9 @@ class _CalendarGridContent extends StatelessWidget {
                   task: task,
                   isDayView: isDayView,
                   bindings: bindings,
+                  readOnly: gridState.widget.state.isMeetingCalendarItem(
+                    task.baseId,
+                  ),
                 ),
               ),
             );

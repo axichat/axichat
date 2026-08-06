@@ -3,13 +3,13 @@
 
 import 'package:drift/drift.dart';
 
-@DataClassName('MeetingInvitationEntry')
+@DataClassName('MeetingEntry')
 @TableIndex(
   name: 'meeting_identity',
   columns: {#deltaAccountId, #uid, #recurrenceId},
   unique: true,
 )
-class MeetingInvitations extends Table {
+class Meetings extends Table {
   TextColumn get meetingKey => text()();
 
   IntColumn get deltaAccountId => integer()();
@@ -35,6 +35,8 @@ class MeetingInvitations extends Table {
   TextColumn get canonicalIcs => text()();
 
   IntColumn get calendarAction => integer()();
+
+  IntColumn get itemOrigin => integer().withDefault(const Constant(0))();
 
   IntColumn get projectionRevision => integer()();
 
@@ -62,11 +64,8 @@ class MeetingInvitations extends Table {
 
 @DataClassName('MeetingParticipantEntry')
 class MeetingParticipants extends Table {
-  TextColumn get meetingKey => text().references(
-    MeetingInvitations,
-    #meetingKey,
-    onDelete: KeyAction.cascade,
-  )();
+  TextColumn get meetingKey =>
+      text().references(Meetings, #meetingKey, onDelete: KeyAction.cascade)();
 
   TextColumn get address => text()();
 
@@ -93,11 +92,8 @@ class MeetingParticipants extends Table {
 class MeetingRevisions extends Table {
   TextColumn get sourceKey => text()();
 
-  TextColumn get meetingKey => text().references(
-    MeetingInvitations,
-    #meetingKey,
-    onDelete: KeyAction.cascade,
-  )();
+  TextColumn get meetingKey =>
+      text().references(Meetings, #meetingKey, onDelete: KeyAction.cascade)();
 
   TextColumn get contentHash => text()();
 
@@ -131,11 +127,8 @@ class MeetingRevisions extends Table {
 class MeetingDeliveries extends Table {
   TextColumn get deliveryKey => text()();
 
-  TextColumn get meetingKey => text().references(
-    MeetingInvitations,
-    #meetingKey,
-    onDelete: KeyAction.cascade,
-  )();
+  TextColumn get meetingKey =>
+      text().references(Meetings, #meetingKey, onDelete: KeyAction.cascade)();
 
   TextColumn get operationId => text()();
 
@@ -155,4 +148,14 @@ class MeetingDeliveries extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {deliveryKey};
+}
+
+@DataClassName('MeetingScanCursorEntry')
+class MeetingScanCursors extends Table {
+  IntColumn get deltaAccountId => integer()();
+
+  IntColumn get lastDeltaMsgId => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {deltaAccountId};
 }

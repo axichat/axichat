@@ -12,8 +12,10 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
+import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
@@ -1040,6 +1042,9 @@ class HomeRouteHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final storageManager = context.watch<CalendarStorageManager>();
     final storage = storageManager.authStorage;
+    final meetingSchedulingEnabled = context.select<SettingsCubit, bool>(
+      (cubit) => cubit.state.endpointConfig.smtpEnabled,
+    );
     final shell = MultiBlocProvider(
       providers: [
         BlocProvider(
@@ -1092,29 +1097,56 @@ class HomeRouteHost extends StatelessWidget {
       return shell;
     }
     final locate = context.read;
-    return BlocProvider<CalendarBloc>(
+    return RepositoryProvider<MeetingSchedulingService>(
       key: ValueKey(storage),
-      create: (context) {
-        final reminderController = locate<CalendarReminderController>();
-        const seedDemoCalendar = kEnableDemoChats;
-        final calendarBloc = CalendarBloc(
-          xmppService: locate<XmppService>(),
-          reminderController: reminderController,
-          syncManagerBuilder: buildPersonalCalendarSyncManager,
-          storage: storage,
-        );
-        if (seedDemoCalendar) {
-          return calendarBloc
-            ..add(const CalendarEvent.started())
-            ..add(
-              CalendarEvent.remoteModelApplied(
-                model: DemoCalendar.franklin(anchor: demoNow()),
-              ),
-            );
-        }
-        return calendarBloc..add(const CalendarEvent.started());
-      },
-      child: shell,
+      create: (context) => MeetingSchedulingService(
+        databaseBuilder: () => locate<XmppService>().database,
+        emailService: locate<EmailService>(),
+      ),
+      child: Builder(
+        builder: (context) => MultiBlocProvider(
+          providers: [
+            BlocProvider<MeetingBloc>(
+              create: (context) => MeetingBloc(
+                schedulingService: context.read<MeetingSchedulingService>(),
+              )..add(const MeetingStarted()),
+            ),
+            BlocProvider<CalendarBloc>(
+              key: ValueKey((storage, meetingSchedulingEnabled)),
+              create: (context) {
+                final reminderController = locate<CalendarReminderController>();
+                if (kEnableDemoChats) {
+                  return CalendarBloc(
+                      xmppService: locate<XmppService>(),
+                      reminderController: reminderController,
+                      syncManagerBuilder: buildPersonalCalendarSyncManager,
+                      storage: storage,
+                      meetingSchedulingService: meetingSchedulingEnabled
+                          ? context.read<MeetingSchedulingService>()
+                          : null,
+                    )
+                    ..add(const CalendarEvent.started())
+                    ..add(
+                      CalendarEvent.remoteModelApplied(
+                        model: DemoCalendar.franklin(anchor: demoNow()),
+                      ),
+                    );
+                }
+                return CalendarBloc(
+                  xmppService: locate<XmppService>(),
+                  reminderController: reminderController,
+                  syncManagerBuilder: buildPersonalCalendarSyncManager,
+                  storage: storage,
+                  meetingSchedulingService: meetingSchedulingEnabled
+                      ? context.read<MeetingSchedulingService>()
+                      : null,
+                )..add(const CalendarEvent.started());
+              },
+            ),
+          ],
+          child: shell,
+        ),
+      ),
     );
   }
 }

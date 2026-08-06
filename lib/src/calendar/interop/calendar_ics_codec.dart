@@ -18,10 +18,14 @@ import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_journal.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
+import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
+import 'package:axichat/src/common/address_tools.dart';
+
+part 'calendar_ics_scheduling.dart';
 
 const String _icsLineBreak = '\r\n';
 const int _icsFoldLimit = 75;
@@ -734,12 +738,12 @@ CalendarRawComponent? _findComponent(CalendarRawComponent root, String name) {
 }
 
 CalendarRawProperty? _parsePropertyLine(String line) {
-  final int separatorIndex = line.indexOf(_icsValueColon);
-  if (separatorIndex <= 0) {
+  final List<String> sections = _splitUnquoted(line, _icsValueColon);
+  if (sections.length < 2 || sections.first.isEmpty) {
     return null;
   }
-  final String nameAndParams = line.substring(0, separatorIndex);
-  final String rawValue = line.substring(separatorIndex + 1);
+  final String nameAndParams = sections.first;
+  final String rawValue = sections.skip(1).join(_icsValueColon);
   final List<String> parts = _splitUnquoted(nameAndParams, _icsValueSemicolon);
   if (parts.isEmpty) {
     return null;
@@ -2078,7 +2082,7 @@ CalendarOrganizer? _parseOrganizer(CalendarRawProperty? property) {
     address: _normalizeAddress(property.value),
     commonName: property.parameters.firstValue(_icsParamCn),
     directory: property.parameters.firstValue(_icsParamDir),
-    sentBy: property.parameters.firstValue(_icsParamSentBy),
+    sentBy: _firstAddressParameter(property.parameters, _icsParamSentBy),
     role: CalendarParticipantRole.fromIcsValue(
       property.parameters.firstValue(_icsParamRole),
     ),
@@ -2107,7 +2111,7 @@ List<CalendarAttendee> _parseAttendees(List<CalendarRawProperty> properties) {
         address: _normalizeAddress(property.value),
         commonName: property.parameters.firstValue(_icsParamCn),
         directory: property.parameters.firstValue(_icsParamDir),
-        sentBy: property.parameters.firstValue(_icsParamSentBy),
+        sentBy: _firstAddressParameter(property.parameters, _icsParamSentBy),
         role: CalendarParticipantRole.fromIcsValue(
           property.parameters.firstValue(_icsParamRole),
         ),
@@ -2137,6 +2141,14 @@ String _normalizeAddress(String value) {
     return trimmed.substring(_icsMailtoPrefix.length);
   }
   return trimmed;
+}
+
+String? _firstAddressParameter(
+  List<CalendarPropertyParameter> parameters,
+  String name,
+) {
+  final value = parameters.firstValue(name);
+  return value == null ? null : _normalizeAddress(value);
 }
 
 List<String> _parseAddresses(List<String> values) {
@@ -3935,7 +3947,7 @@ List<CalendarPropertyParameter> _participantParameters({
     parameters.add(
       CalendarPropertyParameter(
         name: _icsParamSentBy,
-        values: <String>[sentBy],
+        values: <String>[_formatAddress(sentBy)],
       ),
     );
   }
@@ -3975,7 +3987,7 @@ List<CalendarPropertyParameter> _participantParameters({
     parameters.add(
       CalendarPropertyParameter(
         name: _icsParamDelegatedTo,
-        values: delegatedTo,
+        values: delegatedTo.map(_formatAddress).toList(growable: false),
       ),
     );
   }
@@ -3983,13 +3995,16 @@ List<CalendarPropertyParameter> _participantParameters({
     parameters.add(
       CalendarPropertyParameter(
         name: _icsParamDelegatedFrom,
-        values: delegatedFrom,
+        values: delegatedFrom.map(_formatAddress).toList(growable: false),
       ),
     );
   }
   if (members != null && members.isNotEmpty) {
     parameters.add(
-      CalendarPropertyParameter(name: _icsParamMember, values: members),
+      CalendarPropertyParameter(
+        name: _icsParamMember,
+        values: members.map(_formatAddress).toList(growable: false),
+      ),
     );
   }
   return parameters;

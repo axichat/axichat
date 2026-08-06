@@ -14,6 +14,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -21,9 +22,9 @@ import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
-import 'calendar_experience_state.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'sync_controls.dart';
+import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
 import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
@@ -379,40 +380,42 @@ class _CalendarWidgetState
         final bool includeWeekViewAction =
             overflowScope?.includeWeekViewAction ??
             calendarOverflowViewActionsIncludeWeek(context);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const MeetingInvitationsButton(),
-            SizedBox(width: context.spacing.xs),
-            CalendarTransferMenu(
-              state: state,
-              ghost: true,
-              additionalActions: [
-                if (showViewActions)
-                  ...calendarViewMenuActions(
-                    context: context,
-                    selectedView: state.viewMode,
-                    includeWeek: includeWeekViewAction,
-                    onChanged: (view) =>
-                        calendarBloc.add(CalendarEvent.viewChanged(view: view)),
+        final pendingMeetingRequestCount = context
+            .watch<MeetingBloc>()
+            .state
+            .pendingRequestCount;
+        return CalendarTransferMenu(
+          state: state,
+          ghost: true,
+          additionalActions: [
+            if (state.meetingSchedulingEnabled)
+              AxiMenuAction(
+                icon: Icons.calendar_today_outlined,
+                label: context.l10n.meetingRequestsTitle,
+                trailing: pendingMeetingRequestCount > 0
+                    ? AxiCountBadge(count: pendingMeetingRequestCount)
+                    : null,
+                onPressed: () => showMeetingRequestsSheet(context),
+              ),
+            if (showViewActions)
+              ...calendarViewMenuActions(
+                context: context,
+                selectedView: state.viewMode,
+                includeWeek: includeWeekViewAction,
+                onChanged: (view) =>
+                    calendarBloc.add(CalendarEvent.viewChanged(view: view)),
+              ),
+            AxiMenuAction(
+              icon: settings.hideCompletedScheduled
+                  ? Icons.visibility
+                  : Icons.visibility_off,
+              label: settings.hideCompletedScheduled
+                  ? context.l10n.calendarShowCompleted
+                  : context.l10n.calendarHideCompleted,
+              onPressed: () =>
+                  context.read<SettingsCubit>().toggleHideCompletedScheduled(
+                    !context.read<SettingsCubit>().state.hideCompletedScheduled,
                   ),
-                AxiMenuAction(
-                  icon: settings.hideCompletedScheduled
-                      ? Icons.visibility
-                      : Icons.visibility_off,
-                  label: settings.hideCompletedScheduled
-                      ? context.l10n.calendarShowCompleted
-                      : context.l10n.calendarHideCompleted,
-                  onPressed: () => context
-                      .read<SettingsCubit>()
-                      .toggleHideCompletedScheduled(
-                        !context
-                            .read<SettingsCubit>()
-                            .state
-                            .hideCompletedScheduled,
-                      ),
-                ),
-              ],
             ),
           ],
         );

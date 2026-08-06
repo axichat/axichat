@@ -1331,6 +1331,20 @@ class DeltaChatBindings {
   late final _dc_get_msg = _dc_get_msgPtr.asFunction<
       ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
+  int dc_msg_get_from_id(
+    ffi.Pointer<dc_msg_t> msg,
+  ) {
+    return _dc_msg_get_from_id(
+      msg,
+    );
+  }
+
+  late final _dc_msg_get_from_idPtr =
+      _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_msg_t>)>>(
+          'dc_msg_get_from_id');
+  late final _dc_msg_get_from_id =
+      _dc_msg_get_from_idPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
+
   ffi.Pointer<ffi.Char> dc_get_msg_mime_headers(
     ffi.Pointer<dc_context_t> ctx,
     int msg_id,

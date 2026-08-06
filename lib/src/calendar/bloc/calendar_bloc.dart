@@ -3,17 +3,26 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_participant.dart';
+import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
+import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
@@ -25,6 +34,7 @@ import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:uuid/uuid.dart';
 
@@ -46,9 +56,14 @@ class CalendarBloc extends BaseCalendarBloc {
     super.reminderController,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required XmppService xmppService,
+    MeetingSchedulingService? meetingSchedulingService,
   }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
-       super(storagePrefix: authStoragePrefix) {
+       _meetingSchedulingService = meetingSchedulingService,
+       super(
+         storagePrefix: authStoragePrefix,
+         meetingSchedulingEnabled: meetingSchedulingService != null,
+       ) {
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
@@ -63,15 +78,30 @@ class CalendarBloc extends BaseCalendarBloc {
     on<CalendarSyncPushed>(_onCalendarSyncPushed);
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
+    on<CalendarMeetingMutationsUpdated>(
+      _onMeetingMutationsUpdated,
+      transformer: sequential(),
+    );
+    on<CalendarScheduledMeetingsUpdated>(_onScheduledMeetingsUpdated);
+    _meetingMutationSubscription = _meetingSchedulingService
+        ?.watchPendingCalendarMutations()
+        .listen((meetings) => add(CalendarMeetingMutationsUpdated(meetings)));
+    _scheduledMeetingsSubscription = _meetingSchedulingService
+        ?.watchScheduledMeetings()
+        .listen((meetings) => add(CalendarScheduledMeetingsUpdated(meetings)));
   }
 
   CalendarSyncManager? _syncManager;
   CalendarAvailabilityShareCoordinator? _availabilityCoordinator;
   final XmppService _xmppService;
+  final MeetingSchedulingService? _meetingSchedulingService;
   StreamSubscription<CalendarSyncDispatch>? _calendarSyncSubscription;
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
+  StreamSubscription<List<MeetingDetails>>? _meetingMutationSubscription;
+  StreamSubscription<Map<String, List<MeetingDetails>>>?
+  _scheduledMeetingsSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
   Future<void> Function()? _calendarSyncFlushCallback;
@@ -140,12 +170,13 @@ class CalendarBloc extends BaseCalendarBloc {
   }
 
   Future<void> _applySyncedPersonalCalendarModel(CalendarModel model) async {
-    if (currentModel.checksum == model.checksum) {
+    final CalendarModel protectedModel = preserveMeetingCalendarItems(model);
+    if (currentModel.checksum == protectedModel.checksum) {
       return;
     }
-    add(CalendarEvent.remoteModelApplied(model: model));
+    add(CalendarEvent.remoteModelApplied(model: protectedModel));
     await stream
-        .firstWhere((state) => state.model.checksum == model.checksum)
+        .firstWhere((state) => state.model.checksum == protectedModel.checksum)
         .timeout(const Duration(seconds: 5));
   }
 
@@ -508,6 +539,8 @@ class CalendarBloc extends BaseCalendarBloc {
       await _calendarSyncSubscription?.cancel();
       await _personalCalendarSnapshotSubscription?.cancel();
       await _calendarSyncWarningSubscription?.cancel();
+      await _meetingMutationSubscription?.cancel();
+      await _scheduledMeetingsSubscription?.cancel();
       await _pendingCalendarDispatch;
       await _pendingPersonalCalendarSnapshotDispatch;
     }
@@ -579,18 +612,441 @@ class CalendarBloc extends BaseCalendarBloc {
     Emitter<CalendarState> emit,
   ) async {
     final CalendarModel before = state.model;
+    final CalendarModel protectedModel = preserveMeetingCalendarItems(
+      event.model,
+    );
     final ReminderPermissionRequestMode reminderPermissionRequestMode =
         modelChangeShouldRequestReminderSchedulingPermission(
           before: before,
-          after: event.model,
+          after: protectedModel,
         )
         ? ReminderPermissionRequestMode.synced
         : ReminderPermissionRequestMode.none;
-    emitModel(event.model, emit, lastSyncTime: nextSyncTimestamp());
+    emitModel(protectedModel, emit, lastSyncTime: nextSyncTimestamp());
     await syncRemindersForModel(
-      event.model,
+      protectedModel,
       emit,
       permissionRequestMode: reminderPermissionRequestMode,
+    );
+  }
+
+  Future<void> _onMeetingMutationsUpdated(
+    CalendarMeetingMutationsUpdated event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final schedulingService = _meetingSchedulingService;
+    if (schedulingService == null || event.meetings.isEmpty) {
+      return;
+    }
+    for (final invitation in event.meetings) {
+      final meeting = invitation.meeting;
+      final scheduling = invitation.scheduling;
+      if (scheduling?.model == null) {
+        throw StateError(
+          'A pending meeting calendar mutation has no stored request model.',
+        );
+      }
+      final CalendarModel before = state.model;
+      final CalendarModel updatedModel = switch (meeting.calendarAction) {
+        MeetingCalendarAction.upsert => _upsertMeetingCalendarModel(
+          before,
+          meeting: meeting,
+          scheduling: scheduling!,
+        ),
+        MeetingCalendarAction.markCancelled =>
+          _markMeetingCancelledCalendarModel(
+            before,
+            meeting: meeting,
+            scheduling: scheduling!,
+          ),
+        MeetingCalendarAction.remove => _removeMeetingCalendarModel(
+          before,
+          meeting: meeting,
+          scheduling: scheduling!,
+        ),
+        MeetingCalendarAction.none => before,
+      };
+      if (updatedModel.checksum != before.checksum) {
+        final ReminderPermissionRequestMode reminderPermissionRequestMode =
+            modelChangeShouldRequestReminderSchedulingPermission(
+              before: before,
+              after: updatedModel,
+            )
+            ? ReminderPermissionRequestMode.synced
+            : ReminderPermissionRequestMode.none;
+        emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        await syncRemindersForModel(
+          updatedModel,
+          emit,
+          permissionRequestMode: reminderPermissionRequestMode,
+        );
+        await onModelImported(updatedModel);
+      }
+      await schedulingService.acknowledgeCalendarMutation(meeting);
+    }
+  }
+
+  void _onScheduledMeetingsUpdated(
+    CalendarScheduledMeetingsUpdated event,
+    Emitter<CalendarState> emit,
+  ) {
+    final selectedTaskIds = state.selectedTaskIds
+        .where((taskId) => !event.meetings.containsKey(baseTaskIdFrom(taskId)))
+        .toSet();
+    emit(
+      state.copyWith(
+        meetingsByScheduledItemId: event.meetings,
+        selectedTaskIds: selectedTaskIds,
+        isSelectionMode: state.isSelectionMode && selectedTaskIds.isNotEmpty,
+      ),
+    );
+  }
+
+  CalendarModel _upsertMeetingCalendarModel(
+    CalendarModel current, {
+    required MeetingRecord meeting,
+    required CalendarSchedulingMessage scheduling,
+  }) {
+    final incoming = scheduling.model!;
+    final model = _mergeMeetingTimeZones(current, incoming);
+    final task = incoming.tasks.values.firstOrNull;
+    if (task != null) {
+      final recurrenceId = scheduling.recurrenceId;
+      if (recurrenceId == null) {
+        final itemId = meeting.scheduledItemId ?? task.id;
+        final incomingTask = task.id == itemId
+            ? task
+            : task.copyWith(id: itemId);
+        final existingTask = model.tasks[itemId];
+        final scheduledTask = existingTask == null
+            ? incomingTask
+            : _mergeMeetingTask(existingTask, incomingTask);
+        return model.replaceTasks(<String, CalendarTask>{
+          itemId: scheduledTask,
+        });
+      }
+      final itemId = meeting.scheduledItemId ?? task.id;
+      final occurrenceKey = recurrenceId.value.microsecondsSinceEpoch
+          .toString();
+      final baseTask = model.tasks[itemId];
+      if (baseTask != null && baseTask.hasRecurrenceData) {
+        final overrides = Map<String, TaskOccurrenceOverride>.from(
+          baseTask.occurrenceOverrides,
+        );
+        overrides[occurrenceKey] = _mergeMeetingOccurrenceOverride(
+          overrides[occurrenceKey],
+          TaskOccurrenceOverride(
+            scheduledTime: task.scheduledTime,
+            duration: task.duration,
+            endDate: task.endDate,
+            title: task.title,
+            description: task.description,
+            location: task.location,
+            recurrenceId: recurrenceId,
+            range: scheduling.recurrenceRange,
+          ),
+        );
+        final updated = baseTask.copyWith(
+          occurrenceOverrides: overrides,
+          modifiedAt: task.modifiedAt,
+        );
+        return model.replaceTasks(<String, CalendarTask>{updated.id: updated});
+      }
+      final occurrence = task.copyWith(
+        id: '$itemId::$occurrenceKey',
+        recurrence: null,
+        occurrenceOverrides: const <String, TaskOccurrenceOverride>{},
+      );
+      final existingOccurrence = model.tasks[occurrence.id];
+      return model.replaceTasks(<String, CalendarTask>{
+        occurrence.id: existingOccurrence == null
+            ? occurrence
+            : _mergeMeetingTask(existingOccurrence, occurrence),
+      });
+    }
+    final dayEvent = incoming.dayEvents.values.firstOrNull;
+    if (dayEvent == null) {
+      throw StateError('A meeting request has no schedulable VEVENT.');
+    }
+    final recurrenceId = scheduling.recurrenceId;
+    if (recurrenceId == null) {
+      final itemId = meeting.scheduledItemId ?? dayEvent.id;
+      final incomingDayEvent = dayEvent.id == itemId
+          ? dayEvent
+          : dayEvent.copyWith(id: itemId);
+      final existingDayEvent = model.dayEvents[itemId];
+      final scheduledDayEvent = existingDayEvent == null
+          ? incomingDayEvent
+          : _mergeMeetingDayEvent(existingDayEvent, incomingDayEvent);
+      return model.replaceDayEvents(<String, DayEvent>{
+        itemId: scheduledDayEvent,
+      });
+    }
+    final itemId = meeting.scheduledItemId ?? dayEvent.id;
+    final occurrenceKey = recurrenceId.value.microsecondsSinceEpoch.toString();
+    final occurrence = dayEvent.copyWith(id: '$itemId::$occurrenceKey');
+    final existingOccurrence = model.dayEvents[occurrence.id];
+    return model.replaceDayEvents(<String, DayEvent>{
+      occurrence.id: existingOccurrence == null
+          ? occurrence
+          : _mergeMeetingDayEvent(existingOccurrence, occurrence),
+    });
+  }
+
+  CalendarModel _mergeMeetingTimeZones(
+    CalendarModel current,
+    CalendarModel incoming,
+  ) {
+    final incomingCollection = incoming.collection;
+    if (incomingCollection == null || incomingCollection.timeZones.isEmpty) {
+      return current;
+    }
+    final currentCollection = current.collection;
+    if (currentCollection == null) {
+      return current.copyWith(
+        collection: CalendarCollection(
+          id: incomingCollection.id,
+          name: incomingCollection.name,
+          timeZone: incomingCollection.timeZone,
+          timeZones: incomingCollection.timeZones,
+        ),
+      );
+    }
+    final timeZonesById = <String, CalendarTimeZoneDefinition>{
+      for (final timeZone in incomingCollection.timeZones)
+        timeZone.tzid: timeZone,
+      for (final timeZone in currentCollection.timeZones)
+        timeZone.tzid: timeZone,
+    };
+    return current.copyWith(
+      collection: currentCollection.copyWith(
+        timeZones: timeZonesById.values.toList(growable: false),
+      ),
+    );
+  }
+
+  CalendarModel _markMeetingCancelledCalendarModel(
+    CalendarModel current, {
+    required MeetingRecord meeting,
+    required CalendarSchedulingMessage scheduling,
+  }) {
+    final itemId = meeting.scheduledItemId;
+    if (itemId == null || itemId.isEmpty) {
+      throw StateError('A scheduled meeting has no calendar item id.');
+    }
+    final recurrenceId = scheduling.recurrenceId;
+    if (recurrenceId == null) {
+      final task = current.tasks[itemId];
+      if (task != null) {
+        final updated = task.copyWith(
+          icsMeta: _cancelledMeetingMeta(task.icsMeta, meeting),
+          modifiedAt: meeting.updatedAt,
+        );
+        return current.replaceTasks(<String, CalendarTask>{itemId: updated});
+      }
+      final dayEvent = current.dayEvents[itemId];
+      if (dayEvent != null) {
+        final updated = dayEvent.copyWith(
+          icsMeta: _cancelledMeetingMeta(dayEvent.icsMeta, meeting),
+          modifiedAt: meeting.updatedAt,
+        );
+        return current.replaceDayEvents(<String, DayEvent>{itemId: updated});
+      }
+      return current;
+    }
+    final occurrenceKey = recurrenceId.value.microsecondsSinceEpoch.toString();
+    final baseTask = current.tasks[itemId];
+    if (baseTask != null && baseTask.hasRecurrenceData) {
+      final overrides = Map<String, TaskOccurrenceOverride>.from(
+        baseTask.occurrenceOverrides,
+      );
+      final existing = overrides[occurrenceKey];
+      overrides[occurrenceKey] = (existing ?? const TaskOccurrenceOverride())
+          .copyWith(
+            isCancelled: true,
+            recurrenceId: recurrenceId,
+            range: scheduling.recurrenceRange,
+          );
+      final updated = baseTask.copyWith(
+        occurrenceOverrides: overrides,
+        modifiedAt: meeting.updatedAt,
+      );
+      return current.replaceTasks(<String, CalendarTask>{updated.id: updated});
+    }
+    final derivedId = '$itemId::$occurrenceKey';
+    final derivedTask = current.tasks[derivedId];
+    if (derivedTask != null) {
+      final updated = derivedTask.copyWith(
+        icsMeta: _cancelledMeetingMeta(derivedTask.icsMeta, meeting),
+        modifiedAt: meeting.updatedAt,
+      );
+      return current.replaceTasks(<String, CalendarTask>{derivedId: updated});
+    }
+    final derivedEvent = current.dayEvents[derivedId];
+    if (derivedEvent != null) {
+      final updated = derivedEvent.copyWith(
+        icsMeta: _cancelledMeetingMeta(derivedEvent.icsMeta, meeting),
+        modifiedAt: meeting.updatedAt,
+      );
+      return current.replaceDayEvents(<String, DayEvent>{derivedId: updated});
+    }
+    return current;
+  }
+
+  CalendarModel _removeMeetingCalendarModel(
+    CalendarModel current, {
+    required MeetingRecord meeting,
+    required CalendarSchedulingMessage scheduling,
+  }) {
+    final itemId = meeting.scheduledItemId;
+    if (itemId == null || itemId.isEmpty) {
+      throw StateError('A scheduled meeting has no calendar item id.');
+    }
+    final recurrenceId = scheduling.recurrenceId;
+    if (recurrenceId == null) {
+      if (current.tasks.containsKey(itemId)) {
+        return current.deleteTask(itemId);
+      }
+      if (current.dayEvents.containsKey(itemId)) {
+        return current.deleteDayEvent(itemId);
+      }
+      return current;
+    }
+    final occurrenceKey = recurrenceId.value.microsecondsSinceEpoch.toString();
+    final baseTask = current.tasks[itemId];
+    if (baseTask != null && baseTask.hasRecurrenceData) {
+      final overrides = Map<String, TaskOccurrenceOverride>.from(
+        baseTask.occurrenceOverrides,
+      );
+      final existing = overrides[occurrenceKey];
+      overrides[occurrenceKey] = (existing ?? const TaskOccurrenceOverride())
+          .copyWith(isCancelled: true, recurrenceId: recurrenceId);
+      return current.replaceTasks(<String, CalendarTask>{
+        itemId: baseTask.copyWith(
+          occurrenceOverrides: overrides,
+          modifiedAt: meeting.updatedAt,
+        ),
+      });
+    }
+    final derivedId = '$itemId::$occurrenceKey';
+    if (current.tasks.containsKey(derivedId)) {
+      return current.deleteTask(derivedId);
+    }
+    if (current.dayEvents.containsKey(derivedId)) {
+      return current.deleteDayEvent(derivedId);
+    }
+    return current;
+  }
+
+  CalendarTask _mergeMeetingTask(CalendarTask existing, CalendarTask incoming) {
+    final overrides = <String, TaskOccurrenceOverride>{};
+    for (final key in <String>{
+      ...existing.occurrenceOverrides.keys,
+      ...incoming.occurrenceOverrides.keys,
+    }) {
+      final previous = existing.occurrenceOverrides[key];
+      final next = incoming.occurrenceOverrides[key];
+      if (next != null) {
+        overrides[key] = _mergeMeetingOccurrenceOverride(previous, next);
+      } else if (previous != null &&
+          (previous.priority != null ||
+              previous.isCompleted != null ||
+              previous.checklist?.isNotEmpty == true)) {
+        overrides[key] = TaskOccurrenceOverride(
+          priority: previous.priority,
+          isCompleted: previous.isCompleted,
+          checklist: previous.checklist,
+        );
+      }
+    }
+    return existing.copyWith(
+      title: incoming.title,
+      description: incoming.description,
+      scheduledTime: incoming.scheduledTime,
+      duration: incoming.duration,
+      endDate: incoming.endDate,
+      location: incoming.location,
+      recurrence: incoming.recurrence,
+      occurrenceOverrides: overrides,
+      icsMeta: _mergeMeetingMeta(existing.icsMeta, incoming.icsMeta),
+      modifiedAt: incoming.modifiedAt,
+    );
+  }
+
+  DayEvent _mergeMeetingDayEvent(DayEvent existing, DayEvent incoming) {
+    return existing.copyWith(
+      title: incoming.title,
+      description: incoming.description,
+      startDate: incoming.startDate,
+      endDate: incoming.endDate,
+      icsMeta: _mergeMeetingMeta(existing.icsMeta, incoming.icsMeta),
+      modifiedAt: incoming.modifiedAt,
+    );
+  }
+
+  TaskOccurrenceOverride _mergeMeetingOccurrenceOverride(
+    TaskOccurrenceOverride? existing,
+    TaskOccurrenceOverride incoming,
+  ) {
+    return TaskOccurrenceOverride(
+      scheduledTime: incoming.scheduledTime,
+      duration: incoming.duration,
+      endDate: incoming.endDate,
+      isCancelled: incoming.isCancelled,
+      priority: existing?.priority,
+      isCompleted: existing?.isCompleted,
+      title: incoming.title,
+      description: incoming.description,
+      location: incoming.location,
+      checklist: existing?.checklist,
+      recurrenceId: incoming.recurrenceId,
+      range: incoming.range,
+      rawProperties: incoming.rawProperties,
+      rawComponents: incoming.rawComponents,
+    );
+  }
+
+  CalendarIcsMeta? _mergeMeetingMeta(
+    CalendarIcsMeta? existing,
+    CalendarIcsMeta? incoming,
+  ) {
+    if (incoming == null) {
+      return existing;
+    }
+    return CalendarIcsMeta(
+      uid: incoming.uid ?? existing?.uid,
+      dtStamp: incoming.dtStamp ?? existing?.dtStamp,
+      created: existing?.created ?? incoming.created,
+      lastModified: incoming.lastModified ?? existing?.lastModified,
+      sequence: incoming.sequence ?? existing?.sequence,
+      status: incoming.status ?? existing?.status,
+      privacyClass: incoming.privacyClass ?? existing?.privacyClass,
+      transparency: incoming.transparency ?? existing?.transparency,
+      componentType: incoming.componentType ?? existing?.componentType,
+      categories: existing?.categories ?? incoming.categories,
+      url: incoming.url ?? existing?.url,
+      geo: existing?.geo ?? incoming.geo,
+      attachments: existing?.attachments ?? incoming.attachments,
+      organizer: incoming.organizer ?? existing?.organizer,
+      attendees: incoming.attendees.isEmpty
+          ? existing?.attendees ?? const <CalendarAttendee>[]
+          : incoming.attendees,
+      alarms: existing?.alarms ?? incoming.alarms,
+      axi: existing?.axi ?? incoming.axi,
+      rawProperties: incoming.rawProperties,
+      rawComponents: incoming.rawComponents,
+    );
+  }
+
+  CalendarIcsMeta _cancelledMeetingMeta(
+    CalendarIcsMeta? existing,
+    MeetingRecord meeting,
+  ) {
+    return (existing ?? const CalendarIcsMeta()).copyWith(
+      status: CalendarIcsStatus.cancelled,
+      sequence: meeting.sequence,
+      dtStamp: meeting.dtStamp,
+      lastModified: meeting.updatedAt,
     );
   }
 
@@ -598,6 +1054,9 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarRemoteTaskApplied event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.task.id)) {
+      return;
+    }
     switch (event.operation) {
       case 'add':
         final CalendarModel before = state.model;

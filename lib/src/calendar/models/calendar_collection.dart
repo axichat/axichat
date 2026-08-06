@@ -88,6 +88,17 @@ enum CalendarMethod {
   bool get isCounter => this == CalendarMethod.counter;
   bool get isDeclineCounter => this == CalendarMethod.declineCounter;
 
+  int get storageValue => switch (this) {
+    CalendarMethod.publish => _calendarMethodPublishField,
+    CalendarMethod.request => _calendarMethodRequestField,
+    CalendarMethod.reply => _calendarMethodReplyField,
+    CalendarMethod.cancel => _calendarMethodCancelField,
+    CalendarMethod.add => _calendarMethodAddField,
+    CalendarMethod.refresh => _calendarMethodRefreshField,
+    CalendarMethod.counter => _calendarMethodCounterField,
+    CalendarMethod.declineCounter => _calendarMethodDeclineCounterField,
+  };
+
   String get icsValue => switch (this) {
     CalendarMethod.publish => _calendarMethodPublishIcs,
     CalendarMethod.request => _calendarMethodRequestIcs,
@@ -109,6 +120,18 @@ enum CalendarMethod {
     _calendarMethodCounterIcs => CalendarMethod.counter,
     _calendarMethodDeclineCounterIcs => CalendarMethod.declineCounter,
     _ => null,
+  };
+
+  static CalendarMethod fromStorage(int value) => switch (value) {
+    _calendarMethodPublishField => CalendarMethod.publish,
+    _calendarMethodRequestField => CalendarMethod.request,
+    _calendarMethodReplyField => CalendarMethod.reply,
+    _calendarMethodCancelField => CalendarMethod.cancel,
+    _calendarMethodAddField => CalendarMethod.add,
+    _calendarMethodRefreshField => CalendarMethod.refresh,
+    _calendarMethodCounterField => CalendarMethod.counter,
+    _calendarMethodDeclineCounterField => CalendarMethod.declineCounter,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown calendar method'),
   };
 }
 

@@ -9,6 +9,7 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -104,10 +105,17 @@ abstract class CalendarState with _$CalendarState {
     String? lastCreatedCriticalPathId,
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
+    @Default(false) bool meetingSchedulingEnabled,
+    @Default(<String, List<MeetingDetails>>{})
+    Map<String, List<MeetingDetails>> meetingsByScheduledItemId,
   }) = _CalendarState;
 
-  factory CalendarState.initial() =>
-      CalendarState(model: CalendarModel.empty(), selectedDate: demoNow());
+  factory CalendarState.initial({bool meetingSchedulingEnabled = false}) =>
+      CalendarState(
+        model: CalendarModel.empty(),
+        selectedDate: demoNow(),
+        meetingSchedulingEnabled: meetingSchedulingEnabled,
+      );
 }
 
 extension CalendarStateExtensions on CalendarState {
@@ -139,6 +147,13 @@ extension CalendarStateExtensions on CalendarState {
       model.tasks.values.where((task) => task.isScheduled).toList();
 
   List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths;
+
+  List<MeetingDetails> meetingsForCalendarItem(String itemId) =>
+      meetingsByScheduledItemId[baseTaskIdFrom(itemId)] ??
+      const <MeetingDetails>[];
+
+  bool isMeetingCalendarItem(String itemId) =>
+      meetingsForCalendarItem(itemId).isNotEmpty;
 
   CalendarCriticalPath? get focusedCriticalPath {
     final String? targetId = focusedCriticalPathId;

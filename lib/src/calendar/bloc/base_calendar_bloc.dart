@@ -55,12 +55,18 @@ abstract class BaseCalendarBloc
     String storageId = '',
     CalendarReminderController? reminderController,
     DateTime Function()? now,
+    bool meetingSchedulingEnabled = false,
   }) : _reminderController = reminderController,
        _now = now ?? DateTime.now,
        _storagePrefix = storagePrefix,
        _storageId = storageId,
        _storage = storage,
-       super(CalendarState.initial()) {
+       _meetingSchedulingEnabled = meetingSchedulingEnabled,
+       super(
+         CalendarState.initial(
+           meetingSchedulingEnabled: meetingSchedulingEnabled,
+         ),
+       ) {
     _assertStorageRegistered();
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
@@ -128,6 +134,7 @@ abstract class BaseCalendarBloc
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
+  final bool _meetingSchedulingEnabled;
   Future<void> _reminderSyncQueue = Future<void>.value();
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
@@ -196,6 +203,9 @@ abstract class BaseCalendarBloc
   }
 
   void commitTaskInteraction(CalendarTask snapshot) {
+    if (state.isMeetingCalendarItem(snapshot.baseId)) {
+      return;
+    }
     final DateTime? scheduled = snapshot.scheduledTime;
     if (scheduled == null) {
       logError(
@@ -311,8 +321,11 @@ abstract class BaseCalendarBloc
     if (clearRedo) {
       _redoStack.clear();
     }
-    emitModel(
+    final CalendarModel restoredModel = preserveMeetingCalendarItems(
       snapshot.model,
+    );
+    emitModel(
+      restoredModel,
       emit,
       selectedDate: state.selectedDate,
       isSelectionMode: snapshot.isSelectionMode,
@@ -321,7 +334,7 @@ abstract class BaseCalendarBloc
       focusedCriticalPathSpecified: true,
       isLoading: false,
     );
-    await _syncRemindersForModel(model: snapshot.model, emit: emit);
+    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   void _emitSelectionState({
@@ -534,6 +547,9 @@ abstract class BaseCalendarBloc
     CalendarTaskUpdated event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.task.baseId)) {
+      return;
+    }
     try {
       final existingTask = state.model.tasks[event.task.id];
       if (existingTask == null) {
@@ -661,6 +677,9 @@ abstract class BaseCalendarBloc
     CalendarTaskDeleted event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final DateTime now = _now();
       final CalendarTask? directTaskEntry = state.model.tasks[event.taskId];
@@ -753,6 +772,9 @@ abstract class BaseCalendarBloc
     CalendarTaskCompleted event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final existingTask = state.model.tasks[event.taskId];
       if (existingTask == null) {
@@ -794,6 +816,9 @@ abstract class BaseCalendarBloc
     CalendarTaskDropped event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final task = state.model.tasks[event.taskId];
       if (task == null) {
@@ -884,6 +909,9 @@ abstract class BaseCalendarBloc
     CalendarTaskResized event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final task = state.model.tasks[event.taskId];
       if (task == null) {
@@ -952,6 +980,9 @@ abstract class BaseCalendarBloc
     CalendarTaskOccurrenceUpdated event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final task = state.model.tasks[event.taskId];
       if (task == null) {
@@ -1031,6 +1062,9 @@ abstract class BaseCalendarBloc
     CalendarTaskPriorityChanged event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final task = state.model.tasks[event.taskId];
       if (task == null) {
@@ -1056,6 +1090,9 @@ abstract class BaseCalendarBloc
     CalendarTaskSplit event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.target.baseId)) {
+      return;
+    }
     try {
       final CalendarTask requestedTarget = event.target;
       final CalendarTask? baseTask = state.model.tasks[requestedTarget.baseId];
@@ -1260,6 +1297,9 @@ abstract class BaseCalendarBloc
     CalendarTaskRepeated event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.template.baseId)) {
+      return;
+    }
     try {
       final CalendarTask template = event.template;
       final String baseId = template.baseId;
@@ -1393,6 +1433,9 @@ abstract class BaseCalendarBloc
     CalendarDayEventUpdated event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.event.id)) {
+      return;
+    }
     bool snapshotRecorded = false;
     try {
       final DayEvent? existing = state.model.dayEvents[event.event.id];
@@ -1447,6 +1490,9 @@ abstract class BaseCalendarBloc
     CalendarDayEventDeleted event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.eventId)) {
+      return;
+    }
     bool snapshotRecorded = false;
     try {
       final DayEvent? existing = state.model.dayEvents[event.eventId];
@@ -2665,7 +2711,9 @@ abstract class BaseCalendarBloc
       final CalendarModel importModel = _modelWithNormalizedTaskReminders(
         event.model,
       );
-      final merged = state.model.mergeWith(importModel);
+      final merged = preserveMeetingCalendarItems(
+        state.model.mergeWith(importModel),
+      );
       final ReminderPermissionRequestMode reminderPermissionRequestMode =
           _userInitiatedReminderPermissionRequestMode(
             _modelHasFutureReminder(importModel, now),
@@ -3331,8 +3379,11 @@ abstract class BaseCalendarBloc
       ),
     );
 
-    emitModel(
+    final CalendarModel restoredModel = preserveMeetingCalendarItems(
       previousSnapshot.model,
+    );
+    emitModel(
+      restoredModel,
       emit,
       selectedDate: state.selectedDate,
       isSelectionMode: previousSnapshot.isSelectionMode,
@@ -3340,7 +3391,7 @@ abstract class BaseCalendarBloc
       focusedCriticalPathId: previousSnapshot.focusedCriticalPathId,
       focusedCriticalPathSpecified: true,
     );
-    await _syncRemindersForModel(model: previousSnapshot.model, emit: emit);
+    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   Future<void> _onRedoRequested(
@@ -3361,8 +3412,11 @@ abstract class BaseCalendarBloc
       ),
     );
 
-    emitModel(
+    final CalendarModel restoredModel = preserveMeetingCalendarItems(
       nextSnapshot.model,
+    );
+    emitModel(
+      restoredModel,
       emit,
       selectedDate: state.selectedDate,
       isSelectionMode: nextSnapshot.isSelectionMode,
@@ -3370,7 +3424,7 @@ abstract class BaseCalendarBloc
       focusedCriticalPathId: nextSnapshot.focusedCriticalPathId,
       focusedCriticalPathSpecified: true,
     );
-    await _syncRemindersForModel(model: nextSnapshot.model, emit: emit);
+    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   void _onViewChanged(CalendarViewChanged event, Emitter<CalendarState> emit) {
@@ -3446,6 +3500,7 @@ abstract class BaseCalendarBloc
       nextTask: nextTask,
       acknowledgedCalendarAlertKeys: state
           .retainedCalendarAlertAcknowledgmentKeys(_now()),
+      meetingSchedulingEnabled: _meetingSchedulingEnabled,
     );
   }
 
@@ -3734,6 +3789,34 @@ abstract class BaseCalendarBloc
     }
     return before.effectiveReminders != after.effectiveReminders ||
         before.normalizedStart != after.normalizedStart;
+  }
+
+  @protected
+  CalendarModel preserveMeetingCalendarItems(CalendarModel candidate) {
+    var preserved = candidate;
+    for (final itemId in state.meetingsByScheduledItemId.keys) {
+      final currentTask = state.model.tasks[itemId];
+      if (currentTask != null) {
+        if (preserved.dayEvents.containsKey(itemId)) {
+          preserved = preserved.deleteDayEvent(itemId);
+        }
+        preserved = preserved.replaceTasks(<String, CalendarTask>{
+          itemId: currentTask,
+        });
+        continue;
+      }
+      final currentDayEvent = state.model.dayEvents[itemId];
+      if (currentDayEvent == null) {
+        continue;
+      }
+      if (preserved.tasks.containsKey(itemId)) {
+        preserved = preserved.deleteTask(itemId);
+      }
+      preserved = preserved.replaceDayEvents(<String, DayEvent>{
+        itemId: currentDayEvent,
+      });
+    }
+    return preserved;
   }
 
   @protected
@@ -4078,7 +4161,8 @@ abstract class BaseCalendarBloc
 
     final Set<String> normalizedSelection = selection.where((id) {
       final String baseId = baseTaskIdFrom(id);
-      return model.tasks.containsKey(id) || model.tasks.containsKey(baseId);
+      return !state.isMeetingCalendarItem(baseId) &&
+          (model.tasks.containsKey(id) || model.tasks.containsKey(baseId));
     }).toSet();
 
     if (focus == null || focus.isArchived) {

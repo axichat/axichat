@@ -45,6 +45,7 @@ class RecipientChipsBar extends StatefulWidget {
     this.allowAddressTargets = true,
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
+    this.readOnly = false,
   });
 
   final List<ComposerRecipient> recipients;
@@ -65,6 +66,7 @@ class RecipientChipsBar extends StatefulWidget {
   final bool allowAddressTargets;
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
+  final bool readOnly;
 
   @override
   State<RecipientChipsBar> createState() => _RecipientChipsBarState();
@@ -200,8 +202,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             showAddress: _revealedAddressKeys.contains(recipient.key),
             status: _statusFor(recipient),
             pendingRemoval: _pendingRemovalKey == recipient.key,
-            onToggle: () => _toggleRecipientLabel(recipient.key),
-            onRemove: recipient.pinned
+            onToggle: widget.readOnly
+                ? null
+                : () => _toggleRecipientLabel(recipient.key),
+            onRemove: widget.readOnly || recipient.pinned
                 ? null
                 : () => _removeRecipient(recipient.key),
           ),
@@ -394,36 +398,37 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                     runSpacing: 8,
                     children: [
                       ...chips,
-                      _AnimatedChipWrapper(
-                        key: const ValueKey('autocomplete-field'),
-                        child: _RecipientAutocompleteField(
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          tapRegionGroup: _tapRegionGroup,
-                          fieldOuterPadding: autocompleteFieldOuterPadding,
-                          fieldInnerPadding: autocompleteFieldInnerPadding,
-                          backgroundColor: barBackground,
-                          avatarPathsByJid: avatarPathsByJid,
-                          selfIdentity: widget.selfIdentity,
-                          showSuggestionsWhenEmpty:
-                              widget.showSuggestionsWhenEmpty,
-                          optionsBuilder: (raw) => _autocompleteOptions(
-                            raw,
-                            availableAutocompleteChats,
-                            knownDomains,
-                            knownAddresses,
-                            primaryDomain: primaryDomain,
-                            shareTokenSignatureEnabled:
-                                shareTokenSignatureEnabled,
-                            excludedKeys: _recipientNormalizedKeys(),
+                      if (!widget.readOnly)
+                        _AnimatedChipWrapper(
+                          key: const ValueKey('autocomplete-field'),
+                          child: _RecipientAutocompleteField(
+                            controller: _controller,
+                            focusNode: _focusNode,
+                            tapRegionGroup: _tapRegionGroup,
+                            fieldOuterPadding: autocompleteFieldOuterPadding,
+                            fieldInnerPadding: autocompleteFieldInnerPadding,
+                            backgroundColor: barBackground,
+                            avatarPathsByJid: avatarPathsByJid,
+                            selfIdentity: widget.selfIdentity,
+                            showSuggestionsWhenEmpty:
+                                widget.showSuggestionsWhenEmpty,
+                            optionsBuilder: (raw) => _autocompleteOptions(
+                              raw,
+                              availableAutocompleteChats,
+                              knownDomains,
+                              knownAddresses,
+                              primaryDomain: primaryDomain,
+                              shareTokenSignatureEnabled:
+                                  shareTokenSignatureEnabled,
+                              excludedKeys: _recipientNormalizedKeys(),
+                            ),
+                            highlightedIndexListenable:
+                                _highlightedSuggestionIndex,
+                            onOptionsChanged: _updateSuggestions,
+                            onSubmitted: _handleAutocompleteSubmit,
+                            onRecipientAdded: _handleRecipientAdded,
                           ),
-                          highlightedIndexListenable:
-                              _highlightedSuggestionIndex,
-                          onOptionsChanged: _updateSuggestions,
-                          onSubmitted: _handleAutocompleteSubmit,
-                          onRecipientAdded: _handleRecipientAdded,
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1115,7 +1120,7 @@ class _RecipientChip extends StatelessWidget {
   final Map<String, String> avatarPathsByJid;
   final SelfAvatar selfIdentity;
   final bool showAddress;
-  final VoidCallback onToggle;
+  final VoidCallback? onToggle;
   final VoidCallback? onRemove;
   final bool pendingRemoval;
   final FanOutRecipientState? status;

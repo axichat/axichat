@@ -7750,14 +7750,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get calendarInvitationRequestStatusLabel => 'Statut de la demande';
 
   @override
-  String get meetingInvitationsTitle => 'Invitations à des réunions';
+  String get meetingRequestsTitle => 'Invitations à des réunions';
 
   @override
-  String get meetingInvitationsTooltip =>
-      'Ouvrir les invitations à des réunions';
-
-  @override
-  String get meetingInvitationsEmpty => 'Aucune invitation à une réunion';
+  String get meetingRequestsEmpty => 'Aucune invitation à une réunion';
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7773,6 +7769,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingAcceptAction => 'Accepter';
 
   @override
+  String get meetingRespondAction => 'Envoyer la réponse';
+
+  @override
   String get meetingTentativeAction => 'Provisoire';
 
   @override
@@ -7780,6 +7779,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingStatusDraft => 'Brouillon';
+
+  @override
+  String get meetingStatusScheduled => 'Planifiée';
 
   @override
   String get meetingStatusNeedsAction => 'Réponse requise';
@@ -7836,6 +7838,29 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get meetingRequestComposerTitle => 'Inviter des personnes';
+
+  @override
+  String get meetingRequestComposerSubtitle =>
+      'Envoyer une demande de réunion par e-mail.';
+
+  @override
+  String get meetingCreateToggleTitle => 'Créer une réunion';
+
+  @override
+  String get meetingCreateToggleSubtitle =>
+      'Choisissez les personnes à inviter après l’enregistrement.';
+
+  @override
+  String get meetingRemovedRecipientsLabel => 'Participants supprimés';
+
+  @override
+  String get meetingRequestSent => 'Demande de réunion envoyée.';
+
+  @override
+  String get meetingDetailsTitle => 'Détails de la réunion';
+
+  @override
   String meetingAttendeesLabel(String addresses) {
     return 'Participants : $addresses';
   }
@@ -7869,10 +7894,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get meetingScheduleRequired =>
       'Planifiez l’élément avant d’envoyer une invitation à une réunion.';
-
-  @override
-  String get meetingUnsupportedDraftContent =>
-      'Supprimez les autres pièces jointes, citations et contenus transférés avant d’envoyer cette invitation.';
 
   @override
   String get calendarMethodPublish => 'Publier';

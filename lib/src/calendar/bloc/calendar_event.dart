@@ -10,6 +10,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 part 'calendar_event.freezed.dart';
@@ -280,6 +281,18 @@ abstract class CalendarEvent with _$CalendarEvent {
     required String pathId,
     required List<String> orderedTaskIds,
   }) = CalendarCriticalPathReordered;
+}
+
+final class CalendarMeetingMutationsUpdated implements CalendarEvent {
+  const CalendarMeetingMutationsUpdated(this.meetings);
+
+  final List<MeetingDetails> meetings;
+}
+
+final class CalendarScheduledMeetingsUpdated implements CalendarEvent {
+  const CalendarScheduledMeetingsUpdated(this.meetings);
+
+  final Map<String, List<MeetingDetails>> meetings;
 }
 
 enum CalendarView { week, day, month }

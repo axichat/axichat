@@ -98,6 +98,27 @@ enum CalendarParticipantRole {
   bool get isOptional => this == CalendarParticipantRole.optionalParticipant;
   bool get isNonParticipant => this == CalendarParticipantRole.nonParticipant;
 
+  int get storageValue => switch (this) {
+    CalendarParticipantRole.chair => _calendarParticipantRoleChairField,
+    CalendarParticipantRole.requiredParticipant =>
+      _calendarParticipantRoleRequiredField,
+    CalendarParticipantRole.optionalParticipant =>
+      _calendarParticipantRoleOptionalField,
+    CalendarParticipantRole.nonParticipant =>
+      _calendarParticipantRoleNonParticipantField,
+  };
+
+  static CalendarParticipantRole fromStorage(int value) => switch (value) {
+    _calendarParticipantRoleChairField => CalendarParticipantRole.chair,
+    _calendarParticipantRoleRequiredField =>
+      CalendarParticipantRole.requiredParticipant,
+    _calendarParticipantRoleOptionalField =>
+      CalendarParticipantRole.optionalParticipant,
+    _calendarParticipantRoleNonParticipantField =>
+      CalendarParticipantRole.nonParticipant,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown participant role'),
+  };
+
   String get icsValue => switch (this) {
     CalendarParticipantRole.chair => _participantRoleChairIcs,
     CalendarParticipantRole.requiredParticipant => _participantRoleRequiredIcs,
@@ -153,6 +174,45 @@ enum CalendarParticipantStatus {
   bool get isCompleted => this == CalendarParticipantStatus.completed;
   bool get isInProcess => this == CalendarParticipantStatus.inProcess;
   bool get isEventStatus => !isCompleted && !isInProcess;
+
+  int get storageValue => switch (this) {
+    CalendarParticipantStatus.needsAction =>
+      _calendarParticipantStatusNeedsActionField,
+    CalendarParticipantStatus.accepted =>
+      _calendarParticipantStatusAcceptedField,
+    CalendarParticipantStatus.declined =>
+      _calendarParticipantStatusDeclinedField,
+    CalendarParticipantStatus.tentative =>
+      _calendarParticipantStatusTentativeField,
+    CalendarParticipantStatus.delegated =>
+      _calendarParticipantStatusDelegatedField,
+    CalendarParticipantStatus.completed =>
+      _calendarParticipantStatusCompletedField,
+    CalendarParticipantStatus.inProcess =>
+      _calendarParticipantStatusInProcessField,
+  };
+
+  static CalendarParticipantStatus fromStorage(int value) => switch (value) {
+    _calendarParticipantStatusNeedsActionField =>
+      CalendarParticipantStatus.needsAction,
+    _calendarParticipantStatusAcceptedField =>
+      CalendarParticipantStatus.accepted,
+    _calendarParticipantStatusDeclinedField =>
+      CalendarParticipantStatus.declined,
+    _calendarParticipantStatusTentativeField =>
+      CalendarParticipantStatus.tentative,
+    _calendarParticipantStatusDelegatedField =>
+      CalendarParticipantStatus.delegated,
+    _calendarParticipantStatusCompletedField =>
+      CalendarParticipantStatus.completed,
+    _calendarParticipantStatusInProcessField =>
+      CalendarParticipantStatus.inProcess,
+    _ => throw ArgumentError.value(
+      value,
+      'value',
+      'Unknown participant status',
+    ),
+  };
 
   String get icsValue => switch (this) {
     CalendarParticipantStatus.needsAction => _participantStatusNeedsActionIcs,

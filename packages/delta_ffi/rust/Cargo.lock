@@ -691,10 +691,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "145052bdd345b87320e369255277e3fb5152762ad123a901ef5c262dd38fe8d2"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -727,15 +725,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
  "thiserror 2.0.17",
-]
-
-[[package]]
-name = "codepage"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48f68d061bc2828ae826206326e61251aca94c1e4a5305cf52d9138639c918b4"
-dependencies = [
- "encoding_rs",
 ]
 
 [[package]]
@@ -1062,7 +1051,7 @@ dependencies = [
 [[package]]
 name = "deltachat"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 dependencies = [
  "anyhow",
  "astral-tokio-tar",
@@ -1145,7 +1134,7 @@ dependencies = [
 [[package]]
 name = "deltachat-contact-tools"
 version = "0.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1156,7 +1145,7 @@ dependencies = [
 [[package]]
 name = "deltachat-jsonrpc"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -1177,12 +1166,12 @@ dependencies = [
 [[package]]
 name = "deltachat-time"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 
 [[package]]
 name = "deltachat_derive"
 version = "2.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 dependencies = [
  "quote",
  "syn",
@@ -1191,7 +1180,7 @@ dependencies = [
 [[package]]
 name = "deltachat_ffi"
 version = "2.22.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 dependencies = [
  "anyhow",
  "deltachat",
@@ -1216,7 +1205,6 @@ dependencies = [
  "mailparse",
  "pgp",
  "serde_json",
- "tnef",
  "tokio",
 ]
 
@@ -1781,7 +1769,7 @@ dependencies = [
 [[package]]
 name = "format-flowed"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 
 [[package]]
 name = "funty"
@@ -4331,7 +4319,7 @@ dependencies = [
 [[package]]
 name = "ratelimit"
 version = "1.0.0"
-source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=485d7f875d16499e9055f479ad17d948c3fca369#485d7f875d16499e9055f479ad17d948c3fca369"
+source = "git+https://gitlab.com/axichat/deltachat-core-rust.git?rev=6e2072882bae34febc8265351feb26490333c067#6e2072882bae34febc8265351feb26490333c067"
 
 [[package]]
 name = "rcgen"
@@ -5469,18 +5457,6 @@ name = "tinyvec_macros"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
-
-[[package]]
-name = "tnef"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16f69952179f9fc0705061f28f07932e1caeffc753c4da68aa3616db40e376b2"
-dependencies = [
- "byteorder",
- "chrono",
- "codepage",
- "encoding_rs",
-]
 
 [[package]]
 name = "tokio"

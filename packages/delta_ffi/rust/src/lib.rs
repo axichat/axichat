@@ -67,9 +67,6 @@ WHERE rfc724_mid = (SELECT rfc724_mid FROM msgs WHERE id=?)
 const STORED_MIME_COLUMN_BYTES: usize = 0;
 const STORED_MIME_COLUMN_COMPRESSED: usize = 1;
 const BROTLI_BUFFER_SIZE: usize = 4096;
-const MAX_CALENDAR_PART_BYTES: usize = 2 * 1024 * 1024;
-const MAX_CALENDAR_PARTS: usize = 32;
-const MAX_CALENDAR_MIME_DEPTH: usize = 24;
 const NULL_BYTE: u8 = 0;
 const AXICHAT_OPENPGP_KEY_KIND_PUBLIC: i32 = 1;
 const AXICHAT_OPENPGP_KEY_KIND_PRIVATE: i32 = 2;
@@ -351,123 +348,6 @@ fn _rfc822_body_json_from_raw_mime(raw_mime: &[u8]) -> String {
         "htmlBody": parts.html_body,
     })
     .to_string()
-}
-
-fn _read_msg_calendar_parts_json(context: &Context, msg_id: MsgId) -> String {
-    let Some(raw_mime) = _read_stored_mime(context, msg_id) else {
-        return json!({"ok": false, "reason": "missing_mime", "parts": []}).to_string();
-    };
-    _calendar_parts_json_from_raw_mime(&raw_mime)
-}
-
-fn _calendar_parts_json_from_raw_mime(raw_mime: &[u8]) -> String {
-    let mail = match parse_mail(raw_mime) {
-        Ok(mail) => mail,
-        Err(error) => {
-            return json!({
-                "ok": false,
-                "reason": "parse_failed",
-                "error": error.to_string(),
-                "parts": [],
-            })
-            .to_string();
-        }
-    };
-    let mut parts = Vec::new();
-    _collect_calendar_parts(&mail, &mut parts, 0);
-    json!({
-        "ok": true,
-        "reason": if parts.is_empty() { Some("missing_calendar") } else { None },
-        "parts": parts,
-    })
-    .to_string()
-}
-
-fn _collect_calendar_parts(
-    mail: &ParsedMail<'_>,
-    parts: &mut Vec<serde_json::Value>,
-    depth: usize,
-) {
-    if parts.len() >= MAX_CALENDAR_PARTS || depth > MAX_CALENDAR_MIME_DEPTH {
-        return;
-    }
-    let mimetype = mail.ctype.mimetype.to_ascii_lowercase();
-    if mimetype == "text/calendar" {
-        if let Ok(raw_body) = mail.get_body_raw() {
-            if !raw_body.is_empty() && raw_body.len() <= MAX_CALENDAR_PART_BYTES {
-                let Ok(body) = mail.get_body() else {
-                    return;
-                };
-                if body.trim().is_empty() {
-                    return;
-                }
-                let disposition = mail.get_content_disposition();
-                parts.push(json!({
-                    "partIndex": parts.len(),
-                    "body": body,
-                    "source": "rawMime",
-                    "mimeMethod": mail.ctype.params.get("method"),
-                    "charset": mail.ctype.params.get("charset"),
-                    "fileName": disposition.params.get("filename"),
-                }));
-            }
-        }
-        return;
-    }
-    if mimetype == "application/ms-tnef" || mimetype == "application/vnd.ms-tnef" {
-        if let Ok(raw_body) = mail.get_body_raw() {
-            _collect_tnef_calendar_parts(&raw_body, parts);
-        }
-        return;
-    }
-    if mimetype == "message/rfc822" {
-        if let Ok(raw_body) = mail.get_body_raw() {
-            if raw_body.len() <= MAX_CALENDAR_PART_BYTES {
-                if let Ok(nested) = parse_mail(&raw_body) {
-                    _collect_calendar_parts(&nested, parts, depth + 1);
-                }
-            }
-        }
-        return;
-    }
-    for subpart in &mail.subparts {
-        _collect_calendar_parts(subpart, parts, depth + 1);
-        if parts.len() >= MAX_CALENDAR_PARTS {
-            return;
-        }
-    }
-}
-
-fn _collect_tnef_calendar_parts(raw_tnef: &[u8], parts: &mut Vec<serde_json::Value>) {
-    if raw_tnef.is_empty() || raw_tnef.len() > MAX_CALENDAR_PART_BYTES {
-        return;
-    }
-    let attachments = match tnef::read_attachments(raw_tnef) {
-        Ok(attachments) => attachments,
-        Err(_) => return,
-    };
-    for attachment in attachments {
-        if parts.len() >= MAX_CALENDAR_PARTS
-            || attachment.data.is_empty()
-            || attachment.data.len() > MAX_CALENDAR_PART_BYTES
-        {
-            continue;
-        }
-        let Ok(body) = std::str::from_utf8(attachment.data) else {
-            continue;
-        };
-        if body.trim().is_empty() {
-            continue;
-        }
-        parts.push(json!({
-            "partIndex": parts.len(),
-            "body": body,
-            "source": "tnef",
-            "mimeMethod": null,
-            "charset": "utf-8",
-            "fileName": attachment.title,
-        }));
-    }
 }
 
 fn _collect_attached_rfc822_body_fallback(
@@ -1150,18 +1030,6 @@ pub unsafe extern "C" fn axichat_dc_get_msg_rfc822_body(
     }
     let ctx = &*(context as *mut Context);
     _string_to_c(_read_msg_rfc822_body_json(ctx, MsgId::new(msg_id)))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn axichat_dc_get_msg_calendar_parts(
-    context: *mut dc_context_t,
-    msg_id: u32,
-) -> *mut c_char {
-    if context.is_null() || msg_id == 0 {
-        return ptr::null_mut();
-    }
-    let ctx = &*(context as *mut Context);
-    _string_to_c(_read_msg_calendar_parts_json(ctx, MsgId::new(msg_id)))
 }
 
 #[no_mangle]

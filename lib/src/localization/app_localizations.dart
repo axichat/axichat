@@ -13037,11 +13037,9 @@ abstract class AppLocalizations {
   /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
-  String get meetingInvitationsTitle;
+  String get meetingRequestsTitle;
 
-  String get meetingInvitationsTooltip;
-
-  String get meetingInvitationsEmpty;
+  String get meetingRequestsEmpty;
 
   String meetingOrganizerLabel(String address);
 
@@ -13049,11 +13047,15 @@ abstract class AppLocalizations {
 
   String get meetingAcceptAction;
 
+  String get meetingRespondAction;
+
   String get meetingTentativeAction;
 
   String get meetingDeclineAction;
 
   String get meetingStatusDraft;
+
+  String get meetingStatusScheduled;
 
   String get meetingStatusNeedsAction;
 
@@ -13083,6 +13085,20 @@ abstract class AppLocalizations {
 
   String meetingRequestSubject(String title);
 
+  String get meetingRequestComposerTitle;
+
+  String get meetingRequestComposerSubtitle;
+
+  String get meetingCreateToggleTitle;
+
+  String get meetingCreateToggleSubtitle;
+
+  String get meetingRemovedRecipientsLabel;
+
+  String get meetingRequestSent;
+
+  String get meetingDetailsTitle;
+
   String meetingAttendeesLabel(String addresses);
 
   String get meetingSendUpdateAction;
@@ -13098,8 +13114,6 @@ abstract class AppLocalizations {
   String meetingCancelBody(String title);
 
   String get meetingScheduleRequired;
-
-  String get meetingUnsupportedDraftContent;
 
   /// No description provided for @calendarMethodPublish.
   ///

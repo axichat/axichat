@@ -349,7 +349,6 @@ class _ChatScaffoldBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Builder(
       builder: (context) {
-        final meetingSending = owner._meetingSubmissionId != null;
         final initialTimelineReadinessPending = owner
             ._initialTimelineReadinessPending(state);
         final effectiveTimelineLoading = _effectiveChatTimelineLoadingState(
@@ -864,9 +863,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ),
                           hasTrackedDraft: owner._inlineComposerDraftId != null,
                           sendBlocker: sendBlocker,
-                          sending:
-                              state.composerSendStatus.isLoading ||
-                              meetingSending,
+                          sending: state.composerSendStatus.isLoading,
                           actionsEnabled:
                               !owner._savingInlineDraft &&
                               !owner._discardingInlineDraft,
@@ -944,9 +941,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerHasText: owner._composerHasContent,
                           composerMinLines: 1,
                           composerMaxLines: 6,
-                          sending:
-                              state.composerSendStatus.isLoading ||
-                              meetingSending,
+                          sending: state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
                           selfIdentity: selfIdentity,
                           composerError: null,
