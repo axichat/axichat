@@ -791,6 +791,8 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     final hasPreparingAttachments = pendingAttachments.any(
       (attachment) => attachment.isPreparing,
     );
+    final attachmentDropEnabled =
+        widget.enabled && !widget.sending && !hasPreparingAttachments;
     final sendEnabled =
         widget.enabled &&
         !widget.sending &&
@@ -855,7 +857,9 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                     SizedBox(height: spacing.m),
                   ],
                   _ComposerTaskDropRegion(
-                    onTaskDropped: widget.onTaskDropped,
+                    onTaskDropped: attachmentDropEnabled
+                        ? widget.onTaskDropped
+                        : null,
                     child: ChatCutoutComposer(
                       controller: _textController,
                       focusNode: _textFocusNode,
@@ -924,10 +928,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
       Opacity(opacity: widget.enabled ? 1.0 : 0.56, child: composer),
     ];
     final content = AxiAttachmentDropTarget(
-      enabled:
-          widget.enabled &&
-          !widget.sending &&
-          !pendingAttachments.any((attachment) => attachment.isPreparing),
+      enabled: attachmentDropEnabled,
       onDropped: widget.onAttachmentsDropped,
       child: TapRegion(
         groupId: widget.tapRegionGroup,

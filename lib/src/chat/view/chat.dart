@@ -6154,7 +6154,10 @@ class _ChatState extends State<Chat> {
     _inlineAttachmentPreparationCancellation = cancellation;
     _inlineAttachmentPreparationOperation = operation;
     try {
-      await operation;
+      final added = await operation;
+      if (!added && mounted && !cancellation.isCanceled) {
+        _showSnackbar(context.l10n.chatAttachmentFailed);
+      }
     } on Exception {
       if (!mounted || cancellation.isCanceled) return;
       _showSnackbar(context.l10n.chatAttachmentFailed);

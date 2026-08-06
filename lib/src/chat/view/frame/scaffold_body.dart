@@ -922,7 +922,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                               ),
                           onSave: owner._handleInlineComposerSavePressed,
                           onDiscard: owner._handleInlineComposerDiscardPressed,
-                          onTaskDropped: owner._handleTaskDrop,
+                          onTaskDropped:
+                              attachmentsEnabled && !owner._sendingAttachment
+                              ? owner._handleTaskDrop
+                              : null,
                         );
                         bottomContent = _ComposerModeTransition(
                           child: composerChild,
@@ -1016,7 +1019,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 chatState: state,
                                 settingsSnapshot: settingsSnapshot,
                               ),
-                          onTaskDropped: owner._handleTaskDrop,
+                          onTaskDropped:
+                              attachmentsEnabled && !owner._sendingAttachment
+                              ? owner._handleTaskDrop
+                              : null,
                           sendOnEnter: composerSendOnEnter,
                           onSend: (composerHadInputFocus) =>
                               owner._handleSendMessage(
