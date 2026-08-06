@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/main.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -46,6 +48,7 @@ class ForegroundRuntimeController {
   final EmailService _emailService;
   final ForegroundTaskBridge? _foregroundBridge;
   final Logger _log = Logger('ForegroundRuntimeController');
+  Future<void> _runtimeOperation = Future<void>.value();
 
   ForegroundTaskBridge get _bridge => _foregroundBridge ?? foregroundTaskBridge;
 
@@ -54,14 +57,34 @@ class ForegroundRuntimeController {
 
   bool get isActive => foregroundServiceActive.value;
 
-  Future<void> prepareForNextXmppConnection({required bool desired}) async {
+  Future<T> _serializeRuntimeOperation<T>(Future<T> Function() operation) {
+    final previousOperation = _runtimeOperation;
+    final operationCompleted = Completer<void>();
+    _runtimeOperation = operationCompleted.future;
+
+    return () async {
+      await previousOperation;
+      try {
+        return await operation();
+      } finally {
+        operationCompleted.complete();
+      }
+    }();
+  }
+
+  Future<void> prepareForNextXmppConnection({required bool desired}) =>
+      _serializeRuntimeOperation(
+        () => _prepareForNextXmppConnection(desired: desired),
+      );
+
+  Future<void> _prepareForNextXmppConnection({required bool desired}) async {
     if (!desired ||
         !_capability.canBackgroundMessaging ||
         !await _notificationService.hasAllNotificationPermissions()) {
       _setForegroundIntent(false);
       if (_usesPlatformForegroundService) {
         await _setEmailKeepaliveStopped();
-        await refreshActualState(fallback: foregroundServiceActive.value);
+        await _refreshActualState(fallback: foregroundServiceActive.value);
       } else {
         _setRuntimeActive(false);
       }
@@ -71,9 +94,12 @@ class ForegroundRuntimeController {
     await _setEmailKeepaliveStopped();
   }
 
-  Future<bool> restoreIfPreferred({required bool desired}) async {
+  Future<bool> restoreIfPreferred({required bool desired}) =>
+      _serializeRuntimeOperation(() => _restoreIfPreferred(desired: desired));
+
+  Future<bool> _restoreIfPreferred({required bool desired}) async {
     if (!desired) {
-      return disableForUserToggle();
+      return _disableForUserToggle();
     }
     final result = await _activateForegroundRuntime(
       allowCurrentSessionMigration: true,
@@ -83,19 +109,21 @@ class ForegroundRuntimeController {
 
   Future<ForegroundActivationResult> enableForUserToggle({
     bool allowCurrentSessionMigration = false,
-  }) => _activateForegroundRuntime(
-    allowCurrentSessionMigration: allowCurrentSessionMigration,
+  }) => _serializeRuntimeOperation(
+    () => _activateForegroundRuntime(
+      allowCurrentSessionMigration: allowCurrentSessionMigration,
+    ),
   );
 
   Future<ForegroundActivationResult> _activateForegroundRuntime({
     required bool allowCurrentSessionMigration,
   }) async {
     if (!_capability.canBackgroundMessaging) {
-      await disableForUserToggle();
+      await _disableForUserToggle();
       return ForegroundActivationResult.unavailable;
     }
     if (!await _notificationService.hasAllNotificationPermissions()) {
-      await disableForUserToggle();
+      await _disableForUserToggle();
       return ForegroundActivationResult.unavailable;
     }
     if (_xmppService.connected &&
@@ -106,7 +134,7 @@ class ForegroundRuntimeController {
     }
     _setForegroundIntent(true);
     initForegroundService();
-    if (await refreshActualState(fallback: false)) {
+    if (await _refreshActualState(fallback: false)) {
       return await _refreshActiveRuntime(
             allowCurrentSessionMigration: allowCurrentSessionMigration,
           )
@@ -142,7 +170,10 @@ class ForegroundRuntimeController {
     return ForegroundActivationResult.failed;
   }
 
-  Future<bool> disableForUserToggle() async {
+  Future<bool> disableForUserToggle() =>
+      _serializeRuntimeOperation(_disableForUserToggle);
+
+  Future<bool> _disableForUserToggle() async {
     if (!_usesPlatformForegroundService) {
       _setForegroundIntent(false);
       _setRuntimeActive(false);
@@ -160,14 +191,14 @@ class ForegroundRuntimeController {
       _log.warning('Failed to stop foreground runtime.', error, stackTrace);
     }
 
-    var stillRunning = await refreshActualState(
+    var stillRunning = await _refreshActualState(
       fallback: foregroundServiceActive.value,
     );
     if (migrationSucceeded && emailKeepaliveStopped && stillRunning) {
       await _forceStopForegroundService(
         reason: 'foreground runtime disabled by user',
       );
-      stillRunning = await refreshActualState(fallback: false);
+      stillRunning = await _refreshActualState(fallback: false);
     }
     final disabled =
         migrationSucceeded && emailKeepaliveStopped && !stillRunning;
@@ -177,7 +208,10 @@ class ForegroundRuntimeController {
     return disabled;
   }
 
-  Future<bool> forceStopAfterExplicitSessionEnd() async {
+  Future<bool> forceStopAfterExplicitSessionEnd() =>
+      _serializeRuntimeOperation(_forceStopAfterExplicitSessionEnd);
+
+  Future<bool> _forceStopAfterExplicitSessionEnd() async {
     if (!_usesPlatformForegroundService) {
       _setForegroundIntent(false);
       _setRuntimeActive(false);
@@ -208,7 +242,7 @@ class ForegroundRuntimeController {
     final wasRunning = await _forceStopForegroundService(
       reason: 'explicit session end',
     );
-    final stillRunning = await refreshActualState(fallback: false);
+    final stillRunning = await _refreshActualState(fallback: false);
     if (!stillRunning) {
       _setForegroundIntent(false);
     }
@@ -218,8 +252,11 @@ class ForegroundRuntimeController {
         (wasRunning && !stillRunning);
   }
 
-  Future<bool> refreshAfterSessionEnd() async {
-    final running = await refreshActualState(
+  Future<bool> refreshAfterSessionEnd() =>
+      _serializeRuntimeOperation(_refreshAfterSessionEnd);
+
+  Future<bool> _refreshAfterSessionEnd() async {
+    final running = await _refreshActualState(
       fallback: foregroundServiceActive.value,
     );
     if (!running) {
@@ -228,7 +265,7 @@ class ForegroundRuntimeController {
     return running;
   }
 
-  Future<bool> refreshActualState({bool fallback = false}) async {
+  Future<bool> _refreshActualState({bool fallback = false}) async {
     if (!_usesPlatformForegroundService) {
       _setRuntimeActive(false);
       return false;
@@ -309,7 +346,7 @@ class ForegroundRuntimeController {
     bool allowPendingSocketStart = false,
     bool requireNotificationSnapshot = false,
   }) async {
-    final running = await refreshActualState(
+    final running = await _refreshActualState(
       fallback: foregroundServiceActive.value,
     );
     if (!_usesPlatformForegroundService) {
@@ -352,7 +389,7 @@ class ForegroundRuntimeController {
       _log.finer('Failed to roll back foreground runtime.', error, stackTrace);
     }
     _setForegroundIntent(false);
-    await refreshActualState(fallback: false);
+    await _refreshActualState(fallback: false);
   }
 
   Future<bool> _setEmailKeepaliveStopped() async {

@@ -51,19 +51,11 @@ class _LoginScreenState extends State<LoginScreen>
     _authProgressController = AuthProgressController(vsync: this);
     _loginTargetConfig = context.read<AuthenticationCubit>().state.config;
     _syncServiceAdvisoryPlacement();
-    final authBootstrapAction = context
-        .read<AuthBootstrap>()
-        .takePendingAction();
     if (context.read<AuthenticationCubit>().state is! AuthenticationNone) {
       return;
     }
-    switch (authBootstrapAction) {
-      case AuthBootstrapAction.recoverPendingLogout:
-        context.read<AuthenticationCubit>().beginPendingLogoutRecovery();
-      case AuthBootstrapAction.attemptStoredLogin:
-        context.read<AuthenticationCubit>().login();
-      case null:
-        break;
+    if (context.read<AuthBootstrap>().takeStoredLoginAttempt()) {
+      context.read<AuthenticationCubit>().login();
     }
   }
 

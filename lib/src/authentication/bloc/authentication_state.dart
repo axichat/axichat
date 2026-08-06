@@ -96,6 +96,16 @@ final class AuthenticationComplete extends AuthenticationState {
   List<Object?> get props => [config, notice];
 }
 
+final class AuthenticationExplicitLogoutInProgress
+    extends AuthenticationComplete {
+  const AuthenticationExplicitLogoutInProgress({super.config});
+
+  @override
+  AuthenticationExplicitLogoutInProgress copyWithConfig(
+    EndpointConfig config,
+  ) => AuthenticationExplicitLogoutInProgress(config: config);
+}
+
 final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
   const AuthenticationCompleteFromSignup({super.notice, super.config});
 

@@ -286,15 +286,24 @@ class _AxichatState extends State<Axichat> {
                             .state
                             .endpointConfig,
                         beforeStickyReconnect: () async {
-                          final settingsCubit = context.read<SettingsCubit>();
-                          await context
-                              .read<ForegroundRuntimeController>()
-                              .restoreIfPreferred(
-                                desired: await settingsCubit
-                                    .backgroundMessagingEnabledForAccount(
-                                      context.read<XmppService>().myJid,
-                                    ),
+                          final locate = context.read;
+                          final settingsCubit = locate<SettingsCubit>();
+                          final authenticationCubit =
+                              locate<AuthenticationCubit>();
+                          final xmppService = locate<XmppService>();
+                          final foregroundRuntimeController =
+                              locate<ForegroundRuntimeController>();
+                          final backgroundMessagingEnabled = await settingsCubit
+                              .backgroundMessagingEnabledForAccount(
+                                xmppService.myJid,
                               );
+                          if (authenticationCubit.state
+                              is AuthenticationExplicitLogoutInProgress) {
+                            return;
+                          }
+                          await foregroundRuntimeController.restoreIfPreferred(
+                            desired: backgroundMessagingEnabled,
+                          );
                         },
                         beforeXmppConnect: (accountJid) async {
                           _pendingAuthCalendarAccountJid = accountJid;
@@ -469,6 +478,10 @@ class _AxichatState extends State<Axichat> {
                             await emailService.handleNetworkAvailable();
                           }
                           if (authenticationCubit.state
+                              is AuthenticationExplicitLogoutInProgress) {
+                            return;
+                          }
+                          if (authenticationCubit.state
                               is AuthenticationComplete) {
                             await foregroundRuntimeController
                                 .restoreIfPreferred(
@@ -491,6 +504,10 @@ class _AxichatState extends State<Axichat> {
                               .read<AuthenticationCubit>();
                           final foregroundRuntimeController = context
                               .read<ForegroundRuntimeController>();
+                          if (authenticationCubit.state
+                              is AuthenticationExplicitLogoutInProgress) {
+                            return;
+                          }
                           if (authenticationCubit.state
                               is AuthenticationComplete) {
                             await foregroundRuntimeController
@@ -639,6 +656,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     BuildContext context,
   ) async {
     final locate = context.read;
+    if (locate<AuthenticationCubit>().state
+        is AuthenticationExplicitLogoutInProgress) {
+      return;
+    }
     await locate<ForegroundRuntimeController>().restoreIfPreferred(
       desired: locate<SettingsCubit>().state.backgroundMessagingEnabled,
     );

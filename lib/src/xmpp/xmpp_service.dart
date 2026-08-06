@@ -641,6 +641,7 @@ abstract interface class XmppBase {
     required String databasePassphrase,
     bool preHashed = false,
     bool reuseExistingSession = false,
+    bool forceFreshAuthentication = false,
   });
 
   Future<void> resumeOfflineSession({
@@ -2147,6 +2148,7 @@ class XmppService extends XmppBase
     required String databasePassphrase,
     bool preHashed = false,
     bool reuseExistingSession = false,
+    bool forceFreshAuthentication = false,
   }) async {
     _databasePrefix = databasePrefix;
     _reconnectBlocked = false;
@@ -2171,6 +2173,7 @@ class XmppService extends XmppBase
             databasePrefix: databasePrefix,
             databasePassphrase: databasePassphrase,
             preHashed: preHashed,
+            forceFreshAuthentication: forceFreshAuthentication,
           );
         } on ForegroundServiceUnavailableException catch (error, stackTrace) {
           if (!attemptForeground) {
@@ -2204,6 +2207,7 @@ class XmppService extends XmppBase
             databasePrefix: databasePrefix,
             databasePassphrase: databasePassphrase,
             preHashed: preHashed,
+            forceFreshAuthentication: forceFreshAuthentication,
           );
           return saltedPassword;
         }
@@ -2319,6 +2323,7 @@ class XmppService extends XmppBase
     required String databasePrefix,
     required String databasePassphrase,
     required bool preHashed,
+    required bool forceFreshAuthentication,
   }) async {
     _connectionPasswordPreHashed = preHashed;
     _setConnection(connectionOverride ?? await _connectionFactory());
@@ -2338,7 +2343,10 @@ class XmppService extends XmppBase
 
     _myJid = mox.JID.fromString(jid);
 
-    await _initConnection(preHashed: preHashed);
+    await _initConnection(
+      preHashed: preHashed,
+      forceFreshAuthentication: forceFreshAuthentication,
+    );
 
     await _attachXmppEventStream();
 
@@ -2635,11 +2643,22 @@ class XmppService extends XmppBase
     return false;
   }
 
-  Future<void> _initConnection({bool preHashed = false}) async {
+  Future<void> _initConnection({
+    bool preHashed = false,
+    bool forceFreshAuthentication = false,
+  }) async {
     _xmppLogger.info('Initializing connection object...');
-    final storedResource = await _dbOpReturning<XmppStateStore, String?>(
-      (ss) async => ss.read(key: resourceStorageKey) as String?,
-    );
+    if (forceFreshAuthentication) {
+      await _dbOp<XmppStateStore>((ss) async {
+        await ss.delete(key: resourceStorageKey);
+        await ss.delete(key: fastTokenStorageKey);
+      }, awaitDatabase: true);
+    }
+    final String? storedResource = forceFreshAuthentication
+        ? null
+        : await _dbOpReturning<XmppStateStore, String?>(
+            (ss) async => ss.read(key: resourceStorageKey) as String?,
+          );
     final storedMucServiceHost = await _dbOpReturning<XmppStateStore, String?>(
       (ss) async => ss.read(key: _mucServiceHostStorageKey) as String?,
     );
@@ -2673,12 +2692,19 @@ class XmppService extends XmppBase
 
     if (_enableStreamManagement) {
       final sm = _connection.getManager<XmppStreamManagementManager>();
-      if (sm != null && await sm.hasPersistedState()) {
-        await _connection.loadStreamState();
+      if (sm != null) {
+        if (forceFreshAuthentication) {
+          await sm.resetState();
+          await sm.clearPersistedState();
+        } else if (await sm.hasPersistedState()) {
+          await _connection.loadStreamState();
+        }
       }
     }
     await _dbOp<XmppStateStore>((ss) async {
-      final fastToken = ss.read(key: fastTokenStorageKey) as String?;
+      final String? fastToken = forceFreshAuthentication
+          ? null
+          : ss.read(key: fastTokenStorageKey) as String?;
       var userAgentId = ss.read(key: userAgentStorageKey) as String?;
       if (userAgentId == null) {
         userAgentId = uuid.v4();
@@ -3373,6 +3399,13 @@ class XmppService extends XmppBase
   }
 
   Future<void> clearSessionTokens() async {
+    _reconnectBlocked = true;
+    _sessionReconnectEnabled = false;
+    _pingController.stop();
+    _cancelConnectingWatchdog();
+    _invalidateBootstrapOperations();
+    await _connection.setShouldReconnect(false);
+    await _stopNetworkAvailabilityListener();
     if (_hasInitializedConnection) {
       final sm = _connection.getManager<XmppStreamManagementManager>();
       await sm?.resetState();
@@ -3516,8 +3549,10 @@ class XmppService extends XmppBase
   }
 
   Future<void> _stopNetworkAvailabilityListener() async {
-    await _networkAvailabilitySubscription?.cancel();
+    final subscription = _networkAvailabilitySubscription;
+    if (subscription == null) return;
     _networkAvailabilitySubscription = null;
+    await subscription.cancel();
     await NetworkAvailabilityService.instance.stop();
   }
 
@@ -3616,13 +3651,23 @@ class XmppService extends XmppBase
   }
 
   Future<bool> _enableReconnectIfNeeded() async {
+    if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
+      return false;
+    }
     final bool shouldReconnect = await _connection.reconnectionPolicy
         .getShouldReconnect();
+    if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
+      return false;
+    }
     if (shouldReconnect) {
       return true;
     }
     try {
       await _connection.setShouldReconnect(true);
+      if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
+        await _connection.setShouldReconnect(false);
+        return false;
+      }
       return true;
     } catch (error, stackTrace) {
       _xmppLogger.finer(_reconnectEnableFailedLog, error, stackTrace);
@@ -3845,6 +3890,9 @@ class XmppService extends XmppBase
         ConnectionState.connecting,
         scheduleConnectingWatchdog: false,
       );
+    }
+    if (_reconnectBlocked || !_synchronousConnection.isCompleted) {
+      return false;
     }
     final outcome = await _dispatchReconnectRequest(
       trigger,
@@ -4382,14 +4430,13 @@ class XmppService extends XmppBase
     if (!needsReset) return;
 
     final wasConnected = connected;
-    final shouldDisconnectMox =
-        wasConnected || await _moxConnectionStateIsConnectedForReset();
-
     _lifecycleEpoch += 1;
     _myJid = null;
     _synchronousConnection = Completer<void>();
     _setConnectionState(ConnectionState.notConnected);
     _pingController.stop();
+    final shouldDisconnectMox =
+        wasConnected || await _moxConnectionStateIsConnectedForReset();
     await _stopNetworkAvailabilityListener();
     await _clearSelfPresenceOnDisconnect();
     _connectInFlight = false;

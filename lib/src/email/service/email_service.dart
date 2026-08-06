@@ -1211,7 +1211,7 @@ class EmailService {
   _EmailRuntimePhase _runtimePhase = _EmailRuntimePhase.stopped;
   Future<void>? _stopFuture;
   EmailDeltaRuntime? _stopFutureTransport;
-  Future<void>? _pendingNativeCleanup;
+  Future<bool>? _pendingNativeCleanup;
   final _authFailureController = StreamController<DeltaChatException>.broadcast(
     sync: true,
   );
@@ -3595,7 +3595,7 @@ class EmailService {
     EmailShutdownMode mode = EmailShutdownMode.graceful,
   }) async {
     if (mode == EmailShutdownMode.logout) {
-      await _shutdownForLogout(jid: jid, clearCredentials: clearCredentials);
+      await shutdownForLogout(jid: jid, clearCredentials: clearCredentials);
       return;
     }
     final pendingCleanup = _pendingNativeCleanup;
@@ -3637,6 +3637,11 @@ class EmailService {
       );
     }
   }
+
+  Future<bool> shutdownForLogout({
+    required String? jid,
+    required bool clearCredentials,
+  }) => _shutdownForLogout(jid: jid, clearCredentials: clearCredentials);
 
   Future<void> cleanupUnregisterLocalData({
     required String databasePrefix,
@@ -3710,7 +3715,7 @@ class EmailService {
     await shutdown();
   }
 
-  Future<void> _shutdownForLogout({
+  Future<bool> _shutdownForLogout({
     required String? jid,
     required bool clearCredentials,
   }) async {
@@ -3739,16 +3744,21 @@ class EmailService {
 
     await _awaitLogoutRuntimeWork(pendingDatabaseRuntimeWork);
 
-    Object? credentialError;
-    StackTrace? credentialStackTrace;
+    var durableCleanupSucceeded = true;
     if (clearCredentials) {
       final scope = _scopeForOptionalJid(jid);
       if (scope != null) {
         try {
-          await _clearCredentials(scope);
+          if (!await _clearCredentials(scope)) {
+            durableCleanupSucceeded = false;
+          }
         } on Exception catch (error, stackTrace) {
-          credentialError = error;
-          credentialStackTrace = stackTrace;
+          durableCleanupSucceeded = false;
+          _log.warning(
+            'Failed to clear stored email credentials during logout',
+            error,
+            stackTrace,
+          );
         }
       }
     }
@@ -3757,16 +3767,14 @@ class EmailService {
       EmailHistoryImportPromptStatus.hidden,
       source: _EmailSyncSource.unknown,
     );
-    _startNativeLogoutCleanup(
+    final nativeDurableCleanupSucceeded = await _startNativeLogoutCleanup(
       transport: transport,
       pendingRuntimeWork: pendingRuntimeWork,
       activeStop: activeOperationBarrier,
       matchingStopFuture: matchingStopFuture,
       clearTransportCredentials: clearCredentials,
     );
-    if (credentialError != null) {
-      Error.throwWithStackTrace(credentialError, credentialStackTrace!);
-    }
+    return durableCleanupSucceeded && nativeDurableCleanupSucceeded;
   }
 
   Future<void> _stopTransportEventDeliveryForLogout(
@@ -3841,37 +3849,39 @@ class EmailService {
     _mdnConfigQueue.reset();
   }
 
-  void _startNativeLogoutCleanup({
+  Future<bool> _startNativeLogoutCleanup({
     required EmailDeltaRuntime transport,
     required Future<void> pendingRuntimeWork,
     required Future<void>? activeStop,
     required Future<void>? matchingStopFuture,
     required bool clearTransportCredentials,
-  }) {
-    if (_pendingNativeCleanup != null) {
-      return;
+  }) async {
+    final pendingCleanup = _pendingNativeCleanup;
+    if (pendingCleanup != null) {
+      return pendingCleanup;
     }
-    late final Future<void> cleanup;
-    cleanup =
-        _runNativeLogoutCleanup(
-          transport: transport,
-          pendingRuntimeWork: pendingRuntimeWork,
-          activeStop: activeStop,
-          matchingStopFuture: matchingStopFuture,
-          clearTransportCredentials: clearTransportCredentials,
-        ).whenComplete(() {
-          if (!identical(_pendingNativeCleanup, cleanup)) {
-            return;
-          }
-          _pendingNativeCleanup = null;
-          if (identical(_transport, transport)) {
-            _replaceTransportAfterNativeCleanup(transport);
-          }
-          if (_runtimePhase == _EmailRuntimePhase.disposing) {
-            _runtimePhase = _EmailRuntimePhase.stopped;
-          }
-        });
+    final cleanup = _runNativeLogoutCleanup(
+      transport: transport,
+      pendingRuntimeWork: pendingRuntimeWork,
+      activeStop: activeStop,
+      matchingStopFuture: matchingStopFuture,
+      clearTransportCredentials: clearTransportCredentials,
+    );
     _pendingNativeCleanup = cleanup;
+    try {
+      final durableCleanupSucceeded = await cleanup;
+      if (identical(_transport, transport)) {
+        _replaceTransportAfterNativeCleanup(transport);
+      }
+      if (_runtimePhase == _EmailRuntimePhase.disposing) {
+        _runtimePhase = _EmailRuntimePhase.stopped;
+      }
+      return durableCleanupSucceeded;
+    } finally {
+      if (identical(_pendingNativeCleanup, cleanup)) {
+        _pendingNativeCleanup = null;
+      }
+    }
   }
 
   Future<void> _awaitLogoutRuntimeWork(Future<void> pendingRuntimeWork) async {
@@ -3886,49 +3896,87 @@ class EmailService {
     }
   }
 
-  Future<void> _runNativeLogoutCleanup({
+  Future<bool> _runNativeLogoutCleanup({
     required EmailDeltaRuntime transport,
     required Future<void> pendingRuntimeWork,
     required Future<void>? activeStop,
     required Future<void>? matchingStopFuture,
     required bool clearTransportCredentials,
   }) async {
-    try {
-      await _boundedNativeCleanupStep(
-        'transport stop',
-        () => _stopTransportForNativeLogoutCleanup(
-          transport: transport,
-          activeStop: activeStop,
-          matchingStopFuture: matchingStopFuture,
-        ),
-      );
-      await _boundedNativeCleanupStep(
-        'runtime drain',
-        () => _awaitLogoutRuntimeWork(pendingRuntimeWork),
-      );
-      if (clearTransportCredentials) {
-        await _boundedNativeCleanupStep(
-          'account deconfigure',
-          () => _deconfigureTransportForCredentialClear(
-            transport,
-            requireActiveRuntime: false,
-          ),
+    await _stopTransportForNativeLogoutCleanup(
+      transport: transport,
+      activeStop: activeStop,
+      matchingStopFuture: matchingStopFuture,
+    );
+    await _awaitLogoutRuntimeWork(pendingRuntimeWork);
+
+    var durableCleanupSucceeded = true;
+    if (clearTransportCredentials) {
+      try {
+        await _deconfigureTransportForCredentialClear(
+          transport,
+          requireActiveRuntime: false,
+          failOnError: true,
+        );
+      } on Exception catch (error, stackTrace) {
+        durableCleanupSucceeded = false;
+        _log.warning(
+          'Email native logout cleanup failed: account deconfigure',
+          error,
+          stackTrace,
         );
       }
-      await _boundedNativeCleanupStep(
-        'transport dispose',
-        () => _disposeTransportForCleanup(transport),
-      );
-    } finally {
-      await _releaseForegroundKeepaliveResources();
     }
+
+    Object? runtimeCleanupError;
+    StackTrace? runtimeCleanupStackTrace;
+
+    Future<void> attemptRuntimeCleanup(
+      String step,
+      Future<void> Function() operation,
+    ) async {
+      try {
+        await operation();
+      } on Exception catch (error, stackTrace) {
+        runtimeCleanupError ??= error;
+        runtimeCleanupStackTrace ??= stackTrace;
+        _log.warning(
+          'Email native logout cleanup failed: $step',
+          error,
+          stackTrace,
+        );
+      }
+    }
+
+    await attemptRuntimeCleanup(
+      'transport dispose',
+      () => _disposeTransportForCleanup(transport, failOnError: true),
+    );
+    await attemptRuntimeCleanup(
+      'foreground lease release',
+      _releaseForegroundKeepaliveResources,
+    );
+
+    if (runtimeCleanupError != null) {
+      Error.throwWithStackTrace(
+        runtimeCleanupError!,
+        runtimeCleanupStackTrace!,
+      );
+    }
+    return durableCleanupSucceeded;
   }
 
-  Future<void> _disposeTransportForCleanup(EmailDeltaRuntime transport) async {
+  Future<void> _disposeTransportForCleanup(
+    EmailDeltaRuntime transport, {
+    bool failOnError = false,
+  }) async {
     try {
       await transport.dispose();
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to dispose email transport', error, stackTrace);
+      if (failOnError) {
+        rethrow;
+      }
     }
   }
 
@@ -3947,6 +3995,7 @@ class EmailService {
   Future<void> _deconfigureTransportForCredentialClear(
     EmailDeltaRuntime transport, {
     required bool requireActiveRuntime,
+    bool failOnError = false,
   }) async {
     if (requireActiveRuntime &&
         (_databasePrefix == null || _databasePassphrase == null)) {
@@ -3965,8 +4014,14 @@ class EmailService {
         return;
       }
       _log.warning('Failed to deconfigure email account', error, stackTrace);
+      if (failOnError) {
+        rethrow;
+      }
     } on Exception catch (error, stackTrace) {
       _log.warning('Failed to deconfigure email account', error, stackTrace);
+      if (failOnError) {
+        rethrow;
+      }
     }
   }
 
@@ -11612,16 +11667,28 @@ class EmailService {
     );
   }
 
-  Future<void> _clearCredentials(String scope) async {
-    await _credentialStore.delete(key: _addressKeyForScope(scope));
-    await _credentialStore.delete(key: _passwordKeyForScope(scope));
-    await _credentialStore.delete(key: _provisionedKeyForScope(scope));
-    await _credentialStore.delete(key: _connectionOverrideKeyForScope(scope));
+  Future<bool> _clearCredentials(String scope) async {
+    var succeeded = true;
+    if (!await _credentialStore.delete(key: _addressKeyForScope(scope))) {
+      succeeded = false;
+    }
+    if (!await _credentialStore.delete(key: _passwordKeyForScope(scope))) {
+      succeeded = false;
+    }
+    if (!await _credentialStore.delete(key: _provisionedKeyForScope(scope))) {
+      succeeded = false;
+    }
+    if (!await _credentialStore.delete(
+      key: _connectionOverrideKeyForScope(scope),
+    )) {
+      succeeded = false;
+    }
     _credentialSession.clearScope(
       scope,
       preserveActiveSession: false,
       clearEphemeralState: true,
     );
+    return succeeded;
   }
 
   Future<T> _guardDeltaOperation<T>({

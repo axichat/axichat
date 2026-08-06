@@ -3,18 +3,18 @@
 
 import 'package:axichat/src/storage/credential_store.dart';
 
-enum AuthBootstrapAction { recoverPendingLogout, attemptStoredLogin }
-
 final class AuthBootstrap {
-  AuthBootstrap({required AuthBootstrapAction? pendingAction})
-    : _pendingAction = pendingAction;
+  AuthBootstrap({required bool shouldAttemptStoredLogin})
+    : _shouldAttemptStoredLogin = shouldAttemptStoredLogin;
 
-  AuthBootstrapAction? _pendingAction;
+  bool _shouldAttemptStoredLogin;
 
-  AuthBootstrapAction? takePendingAction() {
-    final action = _pendingAction;
-    _pendingAction = null;
-    return action;
+  bool takeStoredLoginAttempt() {
+    if (!_shouldAttemptStoredLogin) {
+      return false;
+    }
+    _shouldAttemptStoredLogin = false;
+    return true;
   }
 }
 
@@ -35,12 +35,12 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   final String? rememberMeRaw = await rememberMeFuture;
   final bool hasPendingLogout = await pendingLogoutFuture != null;
   if (hasPendingLogout) {
-    return AuthBootstrap(
-      pendingAction: AuthBootstrapAction.recoverPendingLogout,
-    );
+    return AuthBootstrap(shouldAttemptStoredLogin: false);
   }
   final bool rememberMe = _parseBoolOrNull(rememberMeRaw) ?? true;
-  if (!rememberMe) return AuthBootstrap(pendingAction: null);
+  if (!rememberMe) {
+    return AuthBootstrap(shouldAttemptStoredLogin: false);
+  }
 
   final RegisteredCredentialKey jidKey = CredentialStore.registerKey('jid');
   final RegisteredCredentialKey passwordKey = CredentialStore.registerKey(
@@ -66,12 +66,10 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   );
 
   return AuthBootstrap(
-    pendingAction:
+    shouldAttemptStoredLogin:
         storedJid != null &&
-            storedPassword != null &&
-            storedPasswordPreHashed != null
-        ? AuthBootstrapAction.attemptStoredLogin
-        : null,
+        storedPassword != null &&
+        storedPasswordPreHashed != null,
   );
 }
 

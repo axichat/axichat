@@ -12,7 +12,6 @@ import 'package:axichat/main.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
-import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
 import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
@@ -227,6 +226,8 @@ final class _UnregisterCleanupContext {
   final String? databasePassphrase;
 }
 
+Never _terminateCurrentProcess() => exit(0);
+
 class AuthenticationCubit extends Cubit<AuthenticationState> {
   AuthenticationCubit({
     required CredentialStore credentialStore,
@@ -241,6 +242,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     Duration xmppReconnectPauseDelay = const Duration(minutes: 1),
     Future<void> Function()? beforeStickyReconnect,
     Future<void> Function(String accountJid)? beforeXmppConnect,
+    void Function()? terminateProcess,
     Future<void> Function({
       required String accountJid,
       String? databasePrefix,
@@ -255,6 +257,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _xmppReconnectPauseDelay = xmppReconnectPauseDelay,
        _beforeStickyReconnect = beforeStickyReconnect,
        _beforeXmppConnect = beforeXmppConnect,
+       _terminateProcess = terminateProcess ?? _terminateCurrentProcess,
        _accountLocalDataCleanup = accountLocalDataCleanup,
        super(initialState ?? const AuthenticationNone()) {
     _ownedHttpClient = httpClient == null ? http.Client() : null;
@@ -333,6 +336,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   static const String _databasePrefixKeySuffix = '_database_prefix';
   static const String _databasePassphraseKeySuffix = '_database_passphrase';
+  static const Duration _logoutCleanupTimeout = Duration(seconds: 4);
   static const String _registerBodyKeyUsername = 'username';
   static const String _registerBodyKeyHost = 'host';
   static const String _registerBodyKeyPassword = 'password';
@@ -417,7 +421,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Completer<void>? _deferredEmailProvisioningCompleter;
   Future<void>? _activeLifecycleResume;
-  Future<void>? _pendingLogoutRecovery;
   int _emailReconnectGeneration = 0;
   int _failedLoginAttempts = 0;
   DateTime? _loginBackoffUntil;
@@ -430,6 +433,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final Duration _xmppReconnectPauseDelay;
   final Future<void> Function()? _beforeStickyReconnect;
   final Future<void> Function(String accountJid)? _beforeXmppConnect;
+  final void Function() _terminateProcess;
   final Future<void> Function({
     required String accountJid,
     String? databasePrefix,
@@ -871,7 +875,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (nextState is! AuthenticationLogInInProgress) {
       _completeActiveLogin();
     }
-    if (nextState is AuthenticationComplete) {
+    if (nextState is AuthenticationComplete &&
+        nextState is! AuthenticationExplicitLogoutInProgress) {
       _syncXmppReconnectPauseTimer();
     } else {
       _cancelXmppReconnectPauseTimer();
@@ -1061,78 +1066,18 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     return raw.trim();
   }
 
-  Future<bool> _hasPendingLogoutBarrier() async =>
-      await _readPendingLogoutBarrier() != null;
-
-  Future<void> _persistPendingLogoutBarrier(String? jid) async {
+  Future<bool> _persistPendingLogoutBarrier(String? jid) {
     final trimmed = jid?.trim();
-    await _credentialStore.write(
+    return _credentialStore.write(
       key: pendingLogoutStorageKey,
       value: trimmed == null || trimmed.isEmpty ? true.toString() : trimmed,
     );
   }
 
-  Future<void> _clearPendingLogoutBarrier() async {
-    await _credentialStore.delete(key: pendingLogoutStorageKey);
-  }
+  Future<bool> _clearPendingLogoutBarrier() =>
+      _credentialStore.delete(key: pendingLogoutStorageKey);
 
-  void beginPendingLogoutRecovery() {
-    fireAndForget(
-      recoverPendingLogoutBarrier,
-      operationName: 'AuthenticationCubit.recoverPendingLogoutBarrier',
-    );
-  }
-
-  Future<void> recoverPendingLogoutBarrier() {
-    final activeRecovery = _pendingLogoutRecovery;
-    if (activeRecovery != null) {
-      return activeRecovery;
-    }
-    late final Future<void> recovery;
-    recovery = _recoverPendingLogoutBarrierNow().whenComplete(() {
-      if (identical(_pendingLogoutRecovery, recovery)) {
-        _pendingLogoutRecovery = null;
-      }
-    });
-    _pendingLogoutRecovery = recovery;
-    return recovery;
-  }
-
-  Future<void> _recoverPendingLogoutBarrierNow() async {
-    final pendingLogout = await _readPendingLogoutBarrier();
-    if (pendingLogout == null) {
-      return;
-    }
-    _invalidateEmailReconnectGeneration();
-    final pendingJid = pendingLogout == true.toString() ? null : pendingLogout;
-    final accountJid = await _resolveLoginClearJid(pendingJid);
-    try {
-      await _xmppService.clearSessionTokens();
-    } on Exception catch (error, stackTrace) {
-      _log.warning(
-        'Failed to clear XMPP session tokens during logout recovery.',
-        error,
-        stackTrace,
-      );
-    }
-    final storedLoginCredentialsCleared =
-        await _clearStoredLoginCredentialsForLogout();
-    if (accountJid != null) {
-      await _clearStoredSmtpCredentials(accountJid);
-    }
-    final foregroundStopped =
-        await _foregroundRuntimeController
-            ?.forceStopAfterExplicitSessionEnd() ??
-        true;
-    if (!storedLoginCredentialsCleared || !foregroundStopped) {
-      _log.warning('Leaving logout barrier in place for recovery.');
-      return;
-    }
-    _emailService?.clearSessionCredentials();
-    await _clearPendingLogoutBarrier();
-  }
-
-  Future<T> _runTimedLogoutStep<T>(
+  Future<T> _runLoggedLogoutStep<T>(
     String step,
     Future<T> Function() operation,
   ) async {
@@ -1447,6 +1392,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   void _syncXmppReconnectPauseTimer() {
     if (state is! AuthenticationComplete ||
+        state is AuthenticationExplicitLogoutInProgress ||
         !endpointConfig.xmppEnabled ||
         _isDesktopLifecyclePlatform ||
         !_isXmppReconnectPauseBackground(_effectiveLifecycleState) ||
@@ -1484,7 +1430,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> _pauseXmppAutomaticReconnectIfStillBackgrounded() async {
-    if (state is! AuthenticationComplete) {
+    if (state is! AuthenticationComplete ||
+        state is AuthenticationExplicitLogoutInProgress) {
       return;
     }
     if (!endpointConfig.xmppEnabled) {
@@ -1510,7 +1457,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       'xmppHasSettings=${_xmppService.hasConnectionSettings} '
       'foregroundActive=${foregroundServiceActive.value}',
     );
-    if (state is! AuthenticationComplete) {
+    if (state is! AuthenticationComplete ||
+        state is AuthenticationExplicitLogoutInProgress) {
       return;
     }
     await _resumeStickySession(source: source, emailRecovery: emailRecovery);
@@ -1548,6 +1496,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> prepareForAppExit() async {
+    if (state is AuthenticationExplicitLogoutInProgress ||
+        state is AuthenticationSessionEnding) {
+      await stream.firstWhere(
+        (state) =>
+            state is! AuthenticationExplicitLogoutInProgress &&
+            state is! AuthenticationSessionEnding,
+      );
+      return;
+    }
     if (_shouldPreserveBackgroundSession()) {
       return;
     }
@@ -1586,7 +1543,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
 
     await _beforeStickyReconnect?.call();
-    if (state is! AuthenticationComplete) {
+    if (state is! AuthenticationComplete ||
+        state is AuthenticationExplicitLogoutInProgress) {
       return;
     }
     unawaited(
@@ -1595,7 +1553,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         recovery: emailRecovery,
       ),
     );
-    if (state is! AuthenticationComplete) {
+    if (state is! AuthenticationComplete ||
+        state is AuthenticationExplicitLogoutInProgress) {
       return;
     }
     await _reconnectXmppForStickySession(source: source);
@@ -1768,6 +1727,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String databasePassphrase,
     required bool passwordPreHashed,
     required bool reuseExistingSession,
+    required bool forceFreshAuthentication,
   }) async {
     await _beforeXmppConnect?.call(jid);
     return _xmppService
@@ -1777,7 +1737,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           databasePrefix: databasePrefix,
           databasePassphrase: databasePassphrase,
           preHashed: passwordPreHashed,
-          reuseExistingSession: reuseExistingSession,
+          reuseExistingSession:
+              !forceFreshAuthentication && reuseExistingSession,
+          forceFreshAuthentication: forceFreshAuthentication,
         )
         .timeout(
           _authRequestTimeout,
@@ -2154,6 +2116,14 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     _invalidateEmailReconnectGeneration();
     endNotificationPermissionDetachAllowance();
     _cancelXmppReconnectPauseTimer();
+    if (state is AuthenticationExplicitLogoutInProgress ||
+        state is AuthenticationSessionEnding) {
+      await stream.firstWhere(
+        (state) =>
+            state is! AuthenticationExplicitLogoutInProgress &&
+            state is! AuthenticationSessionEnding,
+      );
+    }
     _lifecycleListener.dispose();
     final activeLoginCompletion = _activeLoginCompletion;
     await _connectivitySubscription?.cancel();
@@ -2268,13 +2238,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         previousState is! AuthenticationLogInInProgress) {
       _emit(loginState, config: currentConfig);
     }
-    if (await _hasPendingLogoutBarrier()) {
-      await recoverPendingLogoutBarrier();
-      if (usingStoredCredentials) {
-        _log.info('Stored login blocked by pending logout barrier.');
-        await _xmppService.disconnect();
-        return AuthenticationNone(config: currentConfig);
-      }
+    final pendingLogout = await _readPendingLogoutBarrier();
+    if (pendingLogout != null && usingStoredCredentials) {
+      _log.info('Stored login blocked by pending logout barrier.');
+      return AuthenticationNone(config: currentConfig);
     }
     _StoredLoginCredentials? storedLogin;
     if (usingStoredCredentials) {
@@ -2414,7 +2381,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
 
       final enforceEmailProvisioning =
-          requireEmailProvisioned || _activeSignupCredentialKey != null;
+          requireEmailProvisioned ||
+          _activeSignupCredentialKey != null ||
+          (pendingLogout != null && !xmppEnabled);
       final emailProvisioningMode = enforceEmailProvisioning
           ? _EmailProvisioningMode.blocking
           : _EmailProvisioningMode.deferred;
@@ -2455,6 +2424,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               databasePassphrase: ensuredDatabasePassphrase,
               passwordPreHashed: passwordPreHashed,
               reuseExistingSession: reuseExistingSession,
+              forceFreshAuthentication: !usingStoredCredentials,
             );
             passwordPreHashed = true;
           }
@@ -2615,6 +2585,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           pendingAvatar: pendingAvatar,
           signupWelcomeTitle: signupWelcomeTitle,
           signupWelcomeBody: signupWelcomeBody,
+          clearPendingLogoutBarrierOnSuccess: pendingLogout != null,
         );
         authenticationCommitted = true;
         Future<void>(() async {
@@ -2721,6 +2692,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         pendingAvatar: pendingAvatar,
         signupWelcomeTitle: signupWelcomeTitle,
         signupWelcomeBody: signupWelcomeBody,
+        clearPendingLogoutBarrierOnSuccess: pendingLogout != null,
       );
       authenticationCommitted = true;
       return completedState;
@@ -2894,6 +2866,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         databasePassphraseStorageKey: databasePassphraseStorageKey,
         databasePassphrase: databasePassphrase,
         pendingAvatar: pendingAvatar,
+        clearPendingLogoutBarrierOnSuccess: false,
       ),
       result: _ResumeResult.resumed,
     );
@@ -3117,6 +3090,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required RegisteredCredentialKey databasePassphraseStorageKey,
     required String databasePassphrase,
     required AvatarUploadPayload? pendingAvatar,
+    required bool clearPendingLogoutBarrierOnSuccess,
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
   }) async {
@@ -3171,6 +3145,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       final host = addressDomainPart(jid);
       if (username != null && host != null) {
         await _removePendingAccountDeletion(username: username, host: host);
+      }
+    }
+    if (clearPendingLogoutBarrierOnSuccess) {
+      if (!await _clearPendingLogoutBarrier()) {
+        _log.warning(
+          'Failed to clear logout barrier after fresh authentication.',
+        );
       }
     }
     return completedState;
@@ -3423,7 +3404,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       'smtpEnabled: ${config.smtpEnabled})',
     );
     _emit(const AuthenticationSignUpInProgress(), config: config);
-    await recoverPendingLogoutBarrier();
     if (config.requiresCustomSignupEndpoint) {
       _emit(
         const AuthenticationSignupFailure(
@@ -3735,7 +3715,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<void> logout({LogoutSeverity severity = LogoutSeverity.auto}) async {
-    if (state is! AuthenticationComplete) {
+    if (state is AuthenticationExplicitLogoutInProgress ||
+        state is AuthenticationSessionEnding ||
+        state is! AuthenticationComplete) {
       return;
     }
     if (severity == LogoutSeverity.normal && _passwordWasSkipped) {
@@ -3766,65 +3748,125 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     final stateSnapshot = state;
-    if (stateSnapshot is! AuthenticationComplete) {
+    if (stateSnapshot is AuthenticationExplicitLogoutInProgress ||
+        stateSnapshot is AuthenticationSessionEnding ||
+        stateSnapshot is! AuthenticationComplete) {
       return;
     }
     if (expectedJid != null &&
         !sameNormalizedAddressValue(_xmppService.myJid, expectedJid)) {
       return;
     }
-    _emit(AuthenticationSessionEnding(config: stateSnapshot.config));
+    _emit(
+      reason == _AuthenticationSessionEndReason.explicitLogout
+          ? AuthenticationExplicitLogoutInProgress(config: stateSnapshot.config)
+          : AuthenticationSessionEnding(config: stateSnapshot.config),
+    );
+    final runtimeOwnershipReleased = await _shutdownAuthenticationSession(
+      reason: reason,
+      expectedJid: expectedJid,
+    );
+    if (!runtimeOwnershipReleased) {
+      _log.severe(
+        'Authentication session cleanup did not release runtime ownership; '
+        'terminating the process.',
+      );
+      _terminateProcess();
+      return;
+    }
+    if (reason.isFailure) {
+      if (state is AuthenticationSessionEnding) {
+        _emit(AuthenticationSessionFailure(failureMessage!));
+      }
+    } else if (state is AuthenticationSessionEnding ||
+        state is AuthenticationExplicitLogoutInProgress) {
+      _emit(const AuthenticationNone());
+    }
+  }
+
+  Future<bool> _shutdownAuthenticationSession({
+    required _AuthenticationSessionEndReason reason,
+    required String? expectedJid,
+  }) async {
+    _invalidateEmailReconnectGeneration();
+    if (reason.severity == LogoutSeverity.normal) {
+      final logoutBarrierPersisted = await _runLoggedLogoutStep(
+        'persist logout barrier',
+        () => _persistPendingLogoutBarrier(expectedJid),
+      );
+      if (!logoutBarrierPersisted) {
+        _log.warning(
+          'Failed to persist the logout barrier; clearing stored login '
+          'credentials before service shutdown.',
+        );
+        final storedLoginCredentialsCleared = await _runLoggedLogoutStep(
+          'early stored login credential cleanup',
+          _clearStoredLoginCredentialsForLogout,
+        );
+        if (!storedLoginCredentialsCleared) {
+          _log.severe(
+            'Failed to persist the logout barrier or clear stored login '
+            'credentials before service shutdown.',
+          );
+        }
+      }
+    }
+    return _finishAuthenticationSessionShutdown(
+      reason: reason,
+      expectedJid: expectedJid,
+    ).timeout(
+      _logoutCleanupTimeout,
+      onTimeout: () {
+        _log.severe(
+          'Authentication session cleanup exceeded '
+          '${_logoutCleanupTimeout.inSeconds} seconds.',
+        );
+        return false;
+      },
+    );
+  }
+
+  Future<bool> _finishAuthenticationSessionShutdown({
+    required _AuthenticationSessionEndReason reason,
+    required String? expectedJid,
+  }) async {
+    final severity = reason.severity;
+    var logoutJid = expectedJid;
+    var runtimeOwnershipReleased = true;
+    var durableCleanupSucceeded = true;
     try {
-      try {
-        if (reason ==
-            _AuthenticationSessionEndReason.xmppAuthenticationFailure) {
+      if (reason == _AuthenticationSessionEndReason.xmppAuthenticationFailure) {
+        try {
           final storedJid = await _credentialStore.read(key: jidStorageKey);
           if (sameNormalizedAddressValue(storedJid, expectedJid) &&
               !await _clearStoredLoginCredentialsForLogout()) {
             await persistRememberMeChoice(false);
           }
+        } on Exception catch (error, stackTrace) {
+          _log.warning(
+            'Failed to clear credentials after XMPP authentication failure.',
+            error,
+            stackTrace,
+          );
         }
-      } finally {
-        await _shutdownAuthenticationSession(
-          severity: reason.severity,
-          expectedJid: expectedJid,
-        );
       }
-    } finally {
-      if (reason.isFailure) {
-        if (state is AuthenticationSessionEnding) {
-          _emit(AuthenticationSessionFailure(failureMessage!));
-        }
-      } else if (state is AuthenticationSessionEnding) {
-        _emit(const AuthenticationNone());
-      }
-    }
-  }
-
-  Future<void> _shutdownAuthenticationSession({
-    required LogoutSeverity severity,
-    required String? expectedJid,
-  }) async {
-    _invalidateEmailReconnectGeneration();
-    String? logoutJid;
-    var normalCleanupSucceeded = true;
-    try {
       if (severity == LogoutSeverity.normal) {
-        logoutJid = await _runTimedLogoutStep(
-          'resolve logout jid',
-          () => _resolveLoginClearJid(expectedJid),
-        );
-        await _runTimedLogoutStep(
-          'persist logout barrier',
-          () => _persistPendingLogoutBarrier(logoutJid),
-        );
         try {
-          await _runTimedLogoutStep(
+          logoutJid = await _runLoggedLogoutStep(
+            'resolve logout jid',
+            () => _resolveLoginClearJid(expectedJid),
+          );
+        } on Exception catch (error, stackTrace) {
+          durableCleanupSucceeded = false;
+          _log.warning('Failed to resolve the logout JID.', error, stackTrace);
+        }
+        try {
+          await _runLoggedLogoutStep(
             'clear xmpp session tokens',
             _xmppService.clearSessionTokens,
           );
         } on Exception catch (error, stackTrace) {
-          normalCleanupSucceeded = false;
+          durableCleanupSucceeded = false;
           _log.warning(
             'Failed to clear XMPP session tokens.',
             error,
@@ -3834,16 +3876,21 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       try {
         if (endpointConfig.smtpEnabled) {
-          await _runTimedLogoutStep('email shutdown', () async {
-            await _emailService?.shutdown(
-              jid: logoutJid,
-              clearCredentials: severity == LogoutSeverity.normal,
-              mode: EmailShutdownMode.logout,
-            );
-          });
+          final emailDurableCleanupSucceeded = await _runLoggedLogoutStep(
+            'email shutdown',
+            () async =>
+                await _emailService?.shutdownForLogout(
+                  jid: logoutJid,
+                  clearCredentials: severity == LogoutSeverity.normal,
+                ) ??
+                true,
+          );
+          if (!emailDurableCleanupSucceeded) {
+            durableCleanupSucceeded = false;
+          }
         }
       } on Exception catch (error, stackTrace) {
-        normalCleanupSucceeded = false;
+        runtimeOwnershipReleased = false;
         _log.warning(
           'Failed to shut down email during logout.',
           error,
@@ -3852,9 +3899,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     } finally {
       try {
-        await _runTimedLogoutStep('xmpp disconnect', _xmppService.disconnect);
+        await _runLoggedLogoutStep('xmpp disconnect', _xmppService.disconnect);
       } on Exception catch (error, stackTrace) {
-        normalCleanupSucceeded = false;
+        runtimeOwnershipReleased = false;
         _log.warning(
           'Failed to disconnect XMPP during logout.',
           error,
@@ -3862,52 +3909,74 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         );
       }
       if (severity == LogoutSeverity.normal) {
-        final foregroundStopped = await _runTimedLogoutStep(
-          'foreground service stop',
-          () async {
-            final controller = _foregroundRuntimeController;
-            if (controller == null) {
-              return true;
-            }
-            return controller.forceStopAfterExplicitSessionEnd();
-          },
-        );
-        if (!foregroundStopped) {
-          normalCleanupSucceeded = false;
+        try {
+          final foregroundStopped = await _runLoggedLogoutStep(
+            'foreground service stop',
+            () async {
+              final controller = _foregroundRuntimeController;
+              if (controller == null) {
+                return true;
+              }
+              return controller.forceStopAfterExplicitSessionEnd();
+            },
+          );
+          if (!foregroundStopped) {
+            runtimeOwnershipReleased = false;
+          }
+        } on Exception catch (error, stackTrace) {
+          runtimeOwnershipReleased = false;
+          _log.warning(
+            'Failed to stop foreground runtime ownership.',
+            error,
+            stackTrace,
+          );
         }
       } else {
-        await _markForegroundInactiveIfStopped();
+        try {
+          await _markForegroundInactiveIfStopped();
+        } on Exception catch (error, stackTrace) {
+          runtimeOwnershipReleased = false;
+          _log.warning(
+            'Failed to refresh foreground runtime ownership.',
+            error,
+            stackTrace,
+          );
+        }
       }
     }
 
     if (severity == LogoutSeverity.normal) {
       try {
-        final storedLoginCredentialsCleared = await _runTimedLogoutStep(
+        final storedLoginCredentialsCleared = await _runLoggedLogoutStep(
           'clear stored login credentials',
           _clearStoredLoginCredentialsForLogout,
         );
         if (!storedLoginCredentialsCleared) {
-          normalCleanupSucceeded = false;
+          durableCleanupSucceeded = false;
         }
       } on Exception catch (error, stackTrace) {
-        normalCleanupSucceeded = false;
+        durableCleanupSucceeded = false;
         _log.warning(
           'Failed to clear stored login credentials.',
           error,
           stackTrace,
         );
       }
-      if (normalCleanupSucceeded) {
-        await _runTimedLogoutStep(
+      if (runtimeOwnershipReleased && durableCleanupSucceeded) {
+        final logoutBarrierCleared = await _runLoggedLogoutStep(
           'clear logout barrier',
           _clearPendingLogoutBarrier,
         );
+        if (!logoutBarrierCleared) {
+          _log.warning('Failed to clear the completed logout barrier.');
+        }
       } else {
-        _log.warning('Leaving logout barrier in place for recovery.');
+        _log.warning('Leaving logout barrier in place.');
       }
     }
 
     _emailService?.clearSessionCredentials();
+    return runtimeOwnershipReleased;
   }
 
   Future<void> _markForegroundInactiveIfStopped() async {

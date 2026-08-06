@@ -48,7 +48,7 @@ class _LogoutDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<AuthenticationCubit, AuthenticationState>(
       builder: (context, state) {
-        final loading = state is AuthenticationSessionEnding;
+        final loading = state is AuthenticationExplicitLogoutInProgress;
         return AxiInputDialog(
           title: Text(LogoutButton.title(context.l10n)),
           content: Text(
@@ -59,7 +59,8 @@ class _LogoutDialog extends StatelessWidget {
           ),
           callbackText: context.l10n.authLogoutTitle,
           callback:
-              state is AuthenticationPasswordChangeInProgress ||
+              loading ||
+                  state is AuthenticationPasswordChangeInProgress ||
                   state is AuthenticationUnregisterInProgress
               ? null
               : () => context.read<AuthenticationCubit>().logout(
