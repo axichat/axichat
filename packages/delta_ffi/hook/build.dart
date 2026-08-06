@@ -22,7 +22,7 @@ Future<void> main(List<String> args) async {
     final resolvedMode = _resolveBuildMode(input, args);
     final isRelease = _isReleaseMode(resolvedMode.name);
     final cargoTargetDir = _resolvedCargoTargetDirectory(
-      input.outputDirectory.resolve('cargo-target/'),
+      crateDir.resolve('target/'),
     );
     final cargoExecutable = _cargoExecutable();
     final isVerboseBuild = _isVerboseBuild();
