@@ -3745,6 +3745,12 @@ class _CalendarWeekView extends StatelessWidget {
                           ),
                           child: DayEventsStrip(
                             events: selectedDayEvents,
+                            meetingCalendarItemIds: gridState
+                                .widget
+                                .state
+                                .meetingsByScheduledItemId
+                                .keys
+                                .toSet(),
                             onAdd: () => gridState._openDayEventEditor(
                               date: gridState.widget.state.selectedDate,
                             ),
@@ -3879,11 +3885,13 @@ class DayEventsStrip extends StatelessWidget {
     required this.events,
     required this.onAdd,
     required this.onEdit,
+    this.meetingCalendarItemIds = const <String>{},
   });
 
   final List<DayEvent> events;
   final VoidCallback onAdd;
   final ValueChanged<DayEvent> onEdit;
+  final Set<String> meetingCalendarItemIds;
 
   @override
   Widget build(BuildContext context) {
@@ -3930,8 +3938,13 @@ class DayEventsStrip extends StatelessWidget {
             )
           else ...[
             ...events.map(
-              (DayEvent event) =>
-                  _DayEventBulletRow(event: event, onTap: () => onEdit(event)),
+              (DayEvent event) => _DayEventBulletRow(
+                event: event,
+                onTap: () => onEdit(event),
+                hasMeeting: meetingCalendarItemIds.contains(
+                  baseTaskIdFrom(event.id),
+                ),
+              ),
             ),
           ],
         ],
@@ -3941,10 +3954,15 @@ class DayEventsStrip extends StatelessWidget {
 }
 
 class _DayEventBulletRow extends StatelessWidget {
-  const _DayEventBulletRow({required this.event, required this.onTap});
+  const _DayEventBulletRow({
+    required this.event,
+    required this.onTap,
+    required this.hasMeeting,
+  });
 
   final DayEvent event;
   final VoidCallback onTap;
+  final bool hasMeeting;
 
   @override
   Widget build(BuildContext context) {
@@ -3998,7 +4016,7 @@ class _DayEventBulletRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      MeetingCalendarItemMarker(itemId: event.id),
+                      if (hasMeeting) const MeetingCalendarItemMarker(),
                     ],
                   ),
                 ),
@@ -4099,6 +4117,8 @@ class _CalendarGridContent extends StatelessWidget {
           for (final CalendarTask task in tasks) {
             gridState._visibleTasks[task.id] = task;
             visibleTaskIds.add(task.id);
+            final bool hasMeeting = gridState.widget.state
+                .isMeetingCalendarItem(task.baseId);
 
             final CalendarTaskEntryBindings bindings = gridState
                 ._createTaskBindings(
@@ -4124,9 +4144,8 @@ class _CalendarGridContent extends StatelessWidget {
                   task: task,
                   isDayView: isDayView,
                   bindings: bindings,
-                  readOnly: gridState.widget.state.isMeetingCalendarItem(
-                    task.baseId,
-                  ),
+                  readOnly: hasMeeting,
+                  hasMeeting: hasMeeting,
                 ),
               ),
             );

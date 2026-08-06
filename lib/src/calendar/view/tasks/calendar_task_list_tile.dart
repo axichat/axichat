@@ -3,7 +3,6 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_exclude.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_completion_checkbox.dart';
@@ -58,7 +57,7 @@ class CalendarTaskListTile extends StatelessWidget {
                     Row(
                       children: [
                         if (hasMeeting) ...[
-                          MeetingCalendarItemMarker(itemId: task.baseId),
+                          const MeetingCalendarItemMarker(),
                           SizedBox(width: spacing.xs),
                         ],
                         Expanded(

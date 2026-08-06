@@ -8,6 +8,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -38,6 +39,10 @@ class CalendarMonthView extends StatelessWidget {
       grid,
       visibleEvents,
     );
+    final Set<String> meetingCalendarItemIds = state
+        .meetingsByScheduledItemId
+        .keys
+        .toSet();
     final ShadColorScheme colors = context.colorScheme;
     final BorderSide border = BorderSide(
       color: colors.border.withValues(alpha: 0.35),
@@ -74,6 +79,7 @@ class CalendarMonthView extends StatelessWidget {
                         selectedDate: state.selectedDate,
                         today: DateTime.now(),
                         eventsByDate: eventsByDate,
+                        meetingCalendarItemIds: meetingCalendarItemIds,
                         onDateSelected: onDateSelected,
                         onCreateEvent: onCreateEvent,
                         onEditEvent: onEditEvent,
@@ -233,6 +239,7 @@ class _MonthWeekRow extends StatelessWidget {
     required this.selectedDate,
     required this.today,
     required this.eventsByDate,
+    required this.meetingCalendarItemIds,
     required this.onDateSelected,
     required this.onCreateEvent,
     required this.onEditEvent,
@@ -243,6 +250,7 @@ class _MonthWeekRow extends StatelessWidget {
   final DateTime selectedDate;
   final DateTime today;
   final Map<DateTime, List<DayEvent>> eventsByDate;
+  final Set<String> meetingCalendarItemIds;
   final ValueChanged<DateTime> onDateSelected;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
@@ -261,6 +269,7 @@ class _MonthWeekRow extends StatelessWidget {
                 events:
                     eventsByDate[DateTime(day.year, day.month, day.day)] ??
                     const <DayEvent>[],
+                meetingCalendarItemIds: meetingCalendarItemIds,
                 onSelected: onDateSelected,
                 onCreateEvent: onCreateEvent,
                 onEditEvent: onEditEvent,
@@ -283,6 +292,7 @@ class _MonthDayTile extends StatelessWidget {
     required this.isToday,
     required this.isSelected,
     required this.events,
+    required this.meetingCalendarItemIds,
     required this.onSelected,
     required this.onCreateEvent,
     required this.onEditEvent,
@@ -293,6 +303,7 @@ class _MonthDayTile extends StatelessWidget {
   final bool isToday;
   final bool isSelected;
   final List<DayEvent> events;
+  final Set<String> meetingCalendarItemIds;
   final ValueChanged<DateTime> onSelected;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
@@ -386,6 +397,9 @@ class _MonthDayTile extends StatelessWidget {
                           event: event,
                           onTap: () => onEditEvent(event),
                           dimmed: !inMonth,
+                          hasMeeting: meetingCalendarItemIds.contains(
+                            baseTaskIdFrom(event.id),
+                          ),
                         ),
                       ),
                       if (overflow > 0)
@@ -414,11 +428,13 @@ class _DayEventBullet extends StatelessWidget {
   const _DayEventBullet({
     required this.event,
     required this.onTap,
+    required this.hasMeeting,
     this.dimmed = false,
   });
 
   final DayEvent event;
   final VoidCallback onTap;
+  final bool hasMeeting;
   final bool dimmed;
 
   @override
@@ -479,7 +495,7 @@ class _DayEventBullet extends StatelessWidget {
                             ),
                           ),
                         ),
-                        MeetingCalendarItemMarker(itemId: event.id),
+                        if (hasMeeting) const MeetingCalendarItemMarker(),
                       ],
                     ),
                   ),

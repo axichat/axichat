@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -454,27 +453,17 @@ Future<void> showMeetingDetailsSheet(
 }
 
 class MeetingCalendarItemMarker extends StatelessWidget {
-  const MeetingCalendarItemMarker({super.key, required this.itemId});
-
-  final String itemId;
+  const MeetingCalendarItemMarker({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<CalendarBloc, CalendarState, bool>(
-      selector: (state) => state.isMeetingCalendarItem(itemId),
-      builder: (context, isMeeting) {
-        if (!isMeeting) {
-          return const SizedBox.shrink();
-        }
-        return AxiTooltip(
-          builder: (_) => Text(context.l10n.meetingDetailsTitle),
-          child: Icon(
-            Icons.groups_outlined,
-            size: context.sizing.menuItemIconSize,
-            color: context.colorScheme.primary,
-          ),
-        );
-      },
+    return AxiTooltip(
+      builder: (_) => Text(context.l10n.meetingDetailsTitle),
+      child: Icon(
+        Icons.groups_outlined,
+        size: context.sizing.menuItemIconSize,
+        color: context.colorScheme.primary,
+      ),
     );
   }
 }

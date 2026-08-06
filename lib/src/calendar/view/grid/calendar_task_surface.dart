@@ -10,7 +10,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
@@ -110,12 +109,14 @@ class CalendarTaskSurface extends StatefulWidget {
     required this.isDayView,
     required this.bindings,
     this.readOnly = false,
+    this.hasMeeting = false,
   });
 
   final CalendarTask task;
   final bool isDayView;
   final CalendarTaskEntryBindings bindings;
   final bool readOnly;
+  final bool hasMeeting;
 
   @override
   State<CalendarTaskSurface> createState() => _CalendarTaskSurfaceState();
@@ -318,7 +319,9 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                     bindings.enableContextMenuLongPress,
                 resizeHandleExtent: bindings.resizeHandleExtent,
                 touchHoldDelay: bindings.longPressToDragDelay,
-                overlay: MeetingCalendarItemMarker(itemId: task.baseId),
+                overlay: widget.hasMeeting
+                    ? const MeetingCalendarItemMarker()
+                    : null,
                 onToggleSelection: enableMutations
                     ? () {
                         if (bindings.isSelectionMode &&

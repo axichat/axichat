@@ -2922,9 +2922,6 @@ WHERE transport IS NULL
           await m.createTable(meetingRevisions);
           await m.createTable(meetingDeliveries);
           await m.createTable(meetingScanCursors);
-          await m.createIndex(meetingIdentity);
-          await m.createIndex(meetingRevisionContent);
-          await m.createIndex(meetingDeliveriesByMeeting);
         }
         if (from < 58) {
           await _rebuildEmailChatAccountsForMultipleDeltaChats();

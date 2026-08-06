@@ -380,10 +380,9 @@ class _CalendarWidgetState
         final bool includeWeekViewAction =
             overflowScope?.includeWeekViewAction ??
             calendarOverflowViewActionsIncludeWeek(context);
-        final pendingMeetingRequestCount = context
-            .watch<MeetingBloc>()
-            .state
-            .pendingRequestCount;
+        final int pendingMeetingRequestCount = state.meetingSchedulingEnabled
+            ? context.watch<MeetingBloc>().state.pendingRequestCount
+            : 0;
         return CalendarTransferMenu(
           state: state,
           ghost: true,
