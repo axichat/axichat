@@ -1429,6 +1429,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftMinimize => 'Réduire';
 
   @override
+  String get draftUndo => 'Annuler';
+
+  @override
+  String get draftRedo => 'Rétablir';
+
+  @override
   String get draftExpand => 'Agrandir';
 
   @override

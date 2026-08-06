@@ -478,6 +478,8 @@
   "draftForwardRestoreMessage": "Restaurar el HTML original descartará los cambios hechos al texto reenviado convertido.",
   "draftForwardRestoreAction": "Restaurar HTML original",
   "draftMinimize": "Minimizar",
+  "draftUndo": "Deshacer",
+  "draftRedo": "Rehacer",
   "draftExpand": "Expandir",
   "draftExitFullscreen": "Salir de pantalla completa",
   "draftCloseComposer": "Cerrar el editor",

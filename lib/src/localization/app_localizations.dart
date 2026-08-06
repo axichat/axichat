@@ -2574,6 +2574,10 @@ abstract class AppLocalizations {
   /// **'Minimize'**
   String get draftMinimize;
 
+  String get draftUndo;
+
+  String get draftRedo;
+
   /// No description provided for @draftExpand.
   ///
   /// In en, this message translates to:

@@ -1331,6 +1331,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftMinimize => '最小化';
 
   @override
+  String get draftUndo => '撤销';
+
+  @override
+  String get draftRedo => '重做';
+
+  @override
   String get draftExpand => '展开';
 
   @override
@@ -8796,6 +8802,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftMinimize => '最小化';
+
+  @override
+  String get draftUndo => '復原';
+
+  @override
+  String get draftRedo => '重做';
 
   @override
   String get draftExpand => '展開';

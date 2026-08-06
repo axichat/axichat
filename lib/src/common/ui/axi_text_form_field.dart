@@ -43,6 +43,7 @@ class AxiTextFormField extends StatelessWidget {
     this.autofillHints,
     this.scrollController,
     this.scrollPhysics,
+    this.undoController,
   });
 
   final TextEditingController? controller;
@@ -78,6 +79,7 @@ class AxiTextFormField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final ScrollController? scrollController;
   final ScrollPhysics? scrollPhysics;
+  final UndoHistoryController? undoController;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +117,7 @@ class AxiTextFormField extends StatelessWidget {
       autofillHints: autofillHints,
       scrollController: scrollController,
       scrollPhysics: scrollPhysics,
+      undoController: undoController,
     );
   }
 }

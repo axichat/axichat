@@ -477,6 +477,8 @@
   "draftForwardRestoreMessage": "還原原始 HTML 會捨棄對已轉換轉寄文字所做的編輯。",
   "draftForwardRestoreAction": "還原原始 HTML",
   "draftMinimize": "最小化",
+  "draftUndo": "復原",
+  "draftRedo": "重做",
   "draftExpand": "展開",
   "draftExitFullscreen": "退出全螢幕",
   "draftCloseComposer": "關閉編輯器",

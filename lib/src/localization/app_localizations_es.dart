@@ -1424,6 +1424,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftMinimize => 'Minimizar';
 
   @override
+  String get draftUndo => 'Deshacer';
+
+  @override
+  String get draftRedo => 'Rehacer';
+
+  @override
   String get draftExpand => 'Expandir';
 
   @override

@@ -57,6 +57,7 @@ class DraftComposerView extends StatelessWidget {
     required this.subjectFocusNode,
     required this.bodyController,
     required this.bodyFocusNode,
+    this.bodyUndoController,
     required this.onSubjectSubmitted,
     this.forwardedPreview,
     required this.loadingAttachments,
@@ -122,6 +123,7 @@ class DraftComposerView extends StatelessWidget {
   final FocusNode subjectFocusNode;
   final TextEditingController bodyController;
   final FocusNode bodyFocusNode;
+  final UndoHistoryController? bodyUndoController;
   final VoidCallback onSubjectSubmitted;
   final Widget? forwardedPreview;
   final Widget? banner;
@@ -336,6 +338,7 @@ class DraftComposerView extends StatelessWidget {
             child: AxiTextFormField(
               controller: bodyController,
               focusNode: bodyFocusNode,
+              undoController: bodyUndoController,
               enabled: enabled,
               minLines: presentation.bodyMinLines,
               maxLines: null,
@@ -356,6 +359,17 @@ class DraftComposerView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (bodyUndoController case final controller?)
+          Padding(
+            padding: horizontalPadding,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _DraftBodyUndoButtons(
+                controller: controller,
+                enabled: enabled,
+              ),
+            ),
+          ),
         if (forwardedPreview case final Widget preview) ...[
           SizedBox(height: sectionSpacing),
           Padding(padding: horizontalPadding, child: preview),
@@ -437,6 +451,38 @@ class DraftComposerView extends StatelessWidget {
       enabled: attachmentDropEnabled,
       onDropped: onAttachmentsDropped,
       child: content,
+    );
+  }
+}
+
+class _DraftBodyUndoButtons extends StatelessWidget {
+  const _DraftBodyUndoButtons({
+    required this.controller,
+    required this.enabled,
+  });
+
+  final UndoHistoryController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<UndoHistoryValue>(
+      valueListenable: controller,
+      builder: (context, value, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AxiIconButton.ghost(
+            iconData: LucideIcons.undo2,
+            tooltip: context.l10n.draftUndo,
+            onPressed: enabled && value.canUndo ? controller.undo : null,
+          ),
+          AxiIconButton.ghost(
+            iconData: LucideIcons.redo2,
+            tooltip: context.l10n.draftRedo,
+            onPressed: enabled && value.canRedo ? controller.redo : null,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -583,6 +583,8 @@
   "draftForwardRestoreMessage": "Restoring the original HTML will discard edits made to the converted forwarded text.",
   "draftForwardRestoreAction": "Restore original HTML",
   "draftMinimize": "Minimize",
+  "draftUndo": "Undo",
+  "draftRedo": "Redo",
   "draftExpand": "Expand",
   "draftExitFullscreen": "Exit fullscreen",
   "draftCloseComposer": "Close composer",

@@ -477,6 +477,8 @@
   "draftForwardRestoreMessage": "Beim Wiederherstellen des Original-HTML werden Änderungen am umgewandelten weitergeleiteten Text verworfen.",
   "draftForwardRestoreAction": "Original-HTML wiederherstellen",
   "draftMinimize": "Minimieren",
+  "draftUndo": "Rückgängig",
+  "draftRedo": "Wiederholen",
   "draftExpand": "Erweitern",
   "draftExitFullscreen": "Vollbild verlassen",
   "draftCloseComposer": "Composer schließen",

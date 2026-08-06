@@ -1428,6 +1428,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftMinimize => 'Minimieren';
 
   @override
+  String get draftUndo => 'Rückgängig';
+
+  @override
+  String get draftRedo => 'Wiederholen';
+
+  @override
   String get draftExpand => 'Erweitern';
 
   @override

@@ -153,6 +153,7 @@ class DraftFormState extends State<DraftForm> {
   late final TextEditingController _subjectTextController;
   late final FocusNode _bodyFocusNode;
   late final FocusNode _subjectFocusNode;
+  final UndoHistoryController _bodyUndoController = UndoHistoryController();
   final Object _recipientTextInputTapRegionGroup = Object();
   late List<ComposerRecipient> _recipients;
   late List<PendingAttachment> _pendingAttachments;
@@ -332,6 +333,7 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController.dispose();
     _bodyFocusNode.dispose();
     _subjectFocusNode.dispose();
+    _bodyUndoController.dispose();
     super.dispose();
   }
 
@@ -924,6 +926,7 @@ class DraftFormState extends State<DraftForm> {
                             subjectFocusNode: _subjectFocusNode,
                             bodyController: _bodyTextController,
                             bodyFocusNode: _bodyFocusNode,
+                            bodyUndoController: _bodyUndoController,
                             onSubjectSubmitted: _bodyFocusNode.requestFocus,
                             forwardedPreview: _forwardedPreview(
                               settingsState.messageTextSize.fontSize,
