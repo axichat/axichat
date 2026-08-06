@@ -349,45 +349,56 @@ class _ProfileBodyState extends State<_ProfileBody> {
                       child: mainPage,
                     ),
                   ),
-                  PageTransitionSwitcher(
-                    reverse: !showingProfileSubpage,
-                    duration: axiMobilePageMotionEnabled(platform: platform)
-                        ? baseAnimationDuration
-                        : Duration.zero,
-                    layoutBuilder: (entries) =>
-                        Stack(fit: StackFit.expand, children: entries),
-                    transitionBuilder:
-                        (child, primaryAnimation, secondaryAnimation) {
-                          final isExiting =
-                              subpage == null ||
-                              child.key !=
-                                  ValueKey<_ProfileRoute>(_profileRoute);
-                          return IgnorePointer(
-                            ignoring: isExiting,
-                            child: ExcludeSemantics(
-                              excluding: isExiting,
-                              child: AxiPageTransition.horizontal(
-                                platform: platform,
-                                animation: primaryAnimation,
-                                secondaryAnimation: secondaryAnimation,
-                                child: child,
+                  AxiIosEdgeSwipeDismiss(
+                    enabled: showingProfileSubpage,
+                    onDismissRequested: () {
+                      _setRoute(_ProfileRoute.main);
+                      return true;
+                    },
+                    child: PageTransitionSwitcher(
+                      reverse: !showingProfileSubpage,
+                      duration: axiMobilePageMotionEnabled(platform: platform)
+                          ? baseAnimationDuration
+                          : Duration.zero,
+                      layoutBuilder: (entries) =>
+                          Stack(fit: StackFit.expand, children: entries),
+                      transitionBuilder:
+                          (child, primaryAnimation, secondaryAnimation) {
+                            final isExiting =
+                                subpage == null ||
+                                child.key !=
+                                    ValueKey<_ProfileRoute>(_profileRoute);
+                            return IgnorePointer(
+                              ignoring: isExiting,
+                              child: ExcludeSemantics(
+                                excluding: isExiting,
+                                child: AxiPageTransition.horizontal(
+                                  platform: platform,
+                                  animation: primaryAnimation,
+                                  secondaryAnimation: secondaryAnimation,
+                                  child: child,
+                                ),
                               ),
+                            );
+                          },
+                      child: subpage == null
+                          ? null
+                          : KeyedSubtree(
+                              key: ValueKey<_ProfileRoute>(_profileRoute),
+                              child: _profileRoute == _ProfileRoute.attachments
+                                  ? subpage
+                                  : _ProfilePageScaffold(
+                                      onBack: () =>
+                                          _setRoute(_ProfileRoute.main),
+                                      demoOffline: demoOffline,
+                                      backgroundColor: profileSidebarColor,
+                                      body: SafeArea(
+                                        top: false,
+                                        child: subpage,
+                                      ),
+                                    ),
                             ),
-                          );
-                        },
-                    child: subpage == null
-                        ? null
-                        : KeyedSubtree(
-                            key: ValueKey<_ProfileRoute>(_profileRoute),
-                            child: _profileRoute == _ProfileRoute.attachments
-                                ? subpage
-                                : _ProfilePageScaffold(
-                                    onBack: () => _setRoute(_ProfileRoute.main),
-                                    demoOffline: demoOffline,
-                                    backgroundColor: profileSidebarColor,
-                                    body: SafeArea(top: false, child: subpage),
-                                  ),
-                          ),
+                    ),
                   ),
                 ],
               ),

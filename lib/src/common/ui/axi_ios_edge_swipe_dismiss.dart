@@ -14,8 +14,7 @@ Duration axiAtLeastBaseAnimationDuration(Duration duration) =>
     : duration;
 
 bool axiShouldEnableIosEdgeSwipe(TargetPlatform platform) =>
-    platform == TargetPlatform.iOS ||
-    (kDebugMode && platform == TargetPlatform.android);
+    !kIsWeb && platform == TargetPlatform.iOS;
 
 class AxiIosEdgeSwipeDismiss extends StatefulWidget {
   static const double _dismissProgressThreshold = 0.40;

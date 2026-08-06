@@ -76,13 +76,43 @@ class AxiPageTransition extends StatelessWidget {
   }
 }
 
-class AxiPageRoute<T> extends PageRouteBuilder<T> {
-  AxiPageRoute.horizontal({
+PageRoute<T> axiHorizontalPageRoute<T>({
+  required TargetPlatform platform,
+  required WidgetBuilder builder,
+  required Duration duration,
+  RouteSettings? settings,
+}) {
+  if (!kIsWeb && platform == TargetPlatform.iOS) {
+    return CupertinoPageRoute<T>(builder: builder, settings: settings);
+  }
+  return _AxiPageRoute<T>.horizontal(
+    platform: platform,
+    builder: builder,
+    duration: duration,
+    settings: settings,
+  );
+}
+
+PageRoute<T> axiVerticalPageRoute<T>({
+  required TargetPlatform platform,
+  required WidgetBuilder builder,
+  required Duration duration,
+  RouteSettings? settings,
+  bool opaque = true,
+}) => _AxiPageRoute<T>.vertical(
+  platform: platform,
+  builder: builder,
+  duration: duration,
+  settings: settings,
+  opaque: opaque,
+);
+
+class _AxiPageRoute<T> extends PageRouteBuilder<T> {
+  _AxiPageRoute.horizontal({
     required TargetPlatform platform,
     required WidgetBuilder builder,
     required Duration duration,
     super.settings,
-    super.opaque,
   }) : super(
          transitionDuration: axiMobilePageMotionEnabled(platform: platform)
              ? duration
@@ -102,7 +132,7 @@ class AxiPageRoute<T> extends PageRouteBuilder<T> {
              ),
        );
 
-  AxiPageRoute.vertical({
+  _AxiPageRoute.vertical({
     required TargetPlatform platform,
     required WidgetBuilder builder,
     required Duration duration,

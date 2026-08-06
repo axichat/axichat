@@ -85,9 +85,10 @@ Future<void> showCalendarAvailabilityShareSheet({
     return;
   }
   final shared = await Navigator.of(modalContext).push<bool>(
-    AxiPageRoute.vertical(
+    axiVerticalPageRoute<bool>(
       platform: defaultTargetPlatform,
       duration: baseAnimationDuration,
+      opaque: !axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
       builder: (routeContext) => MultiBlocProvider(
         providers: [
           BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
@@ -272,39 +273,47 @@ class _CalendarAvailabilityShareScreenState
         : stepChild;
     return BlocListener<DraftCubit, DraftState>(
       listener: _handleDraftState,
-      child: Scaffold(
-        backgroundColor: _availabilityShareBackgroundColor(context),
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _AvailabilityShareHeader(
-                title: l10n.calendarAvailabilityShareTitle,
-                subtitle: subtitleText,
-                onClose: isSending
-                    ? null
-                    : () => Navigator.of(context).maybePop(),
-              ),
-              Expanded(
-                child: PageTransitionSwitcher(
-                  duration: baseAnimationDuration,
-                  reverse: _stepReversing,
-                  transitionBuilder:
-                      (child, primaryAnimation, secondaryAnimation) {
-                        return SharedAxisTransition(
-                          animation: primaryAnimation,
-                          secondaryAnimation: secondaryAnimation,
-                          transitionType: SharedAxisTransitionType.horizontal,
-                          child: child,
-                        );
-                      },
-                  child: KeyedSubtree(
-                    key: ValueKey<_AvailabilityShareStep>(_step),
-                    child: paddedStepChild,
+      child: PopScope(
+        canPop: !isSending,
+        child: AxiIosEdgeSwipeDismiss(
+          enabled: !isSending && Navigator.canPop(context),
+          onDismissRequested: () => Navigator.of(context).maybePop(),
+          child: Scaffold(
+            backgroundColor: _availabilityShareBackgroundColor(context),
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _AvailabilityShareHeader(
+                    title: l10n.calendarAvailabilityShareTitle,
+                    subtitle: subtitleText,
+                    onClose: isSending
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
                   ),
-                ),
+                  Expanded(
+                    child: PageTransitionSwitcher(
+                      duration: baseAnimationDuration,
+                      reverse: _stepReversing,
+                      transitionBuilder:
+                          (child, primaryAnimation, secondaryAnimation) {
+                            return SharedAxisTransition(
+                              animation: primaryAnimation,
+                              secondaryAnimation: secondaryAnimation,
+                              transitionType:
+                                  SharedAxisTransitionType.horizontal,
+                              child: child,
+                            );
+                          },
+                      child: KeyedSubtree(
+                        key: ValueKey<_AvailabilityShareStep>(_step),
+                        child: paddedStepChild,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

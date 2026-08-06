@@ -61,7 +61,7 @@ Future<void> showCalendarAvailabilityShareViewer({
   String? chatLabel,
 }) {
   return Navigator.of(context).push(
-    AxiPageRoute<void>.horizontal(
+    axiHorizontalPageRoute<void>(
       platform: defaultTargetPlatform,
       duration: baseAnimationDuration,
       builder: (routeContext) => MultiBlocProvider(

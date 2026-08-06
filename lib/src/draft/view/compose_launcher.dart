@@ -150,7 +150,7 @@ void openComposeDraft(
   final hostScope = MobileComposeDraftHostScope.of(context);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
   final draftId = resolvedSeed.id;
-  final route = AxiPageRoute<int>.vertical(
+  final route = axiVerticalPageRoute<int>(
     platform: platform,
     duration: baseAnimationDuration,
     opaque: composeRouteOpaque,
