@@ -5446,6 +5446,10 @@ class _ChatState extends State<Chat> {
       final draft = await context.read<DraftCubit>().saveDraft(
         id: _inlineComposerDraftId,
         jids: recipients,
+        recipientTransports: _recipients.includedRecipients.recipientTransports(
+          fallbackAddress: chat.jid,
+          fallbackTransport: chat.defaultTransport,
+        ),
         body: body,
         subject: trimmedSubject.isEmpty ? null : subject,
         quoteTarget: quoteTarget,
@@ -5623,6 +5627,15 @@ class _ChatState extends State<Chat> {
     final visibleRecipients = _recipients.includedRecipients
         .map((recipient) => recipient.target.key)
         .toList(growable: false);
+    final recipientTransports =
+        _recipients.includedRecipients
+            .recipientTransports(
+              fallbackAddress: chat?.jid,
+              fallbackTransport: chat?.defaultTransport,
+            )
+            .entries
+            .toList(growable: false)
+          ..sort((a, b) => a.key.compareTo(b.key));
     final attachments = pendingAttachments ?? _pendingAttachments;
     String? quotedDraftIdentity;
     if (chat?.type == ChatType.groupChat) {
@@ -5643,6 +5656,9 @@ class _ChatState extends State<Chat> {
       _inlineComposerController.subject,
       quotedDraftIdentity,
       ...visibleRecipients,
+      ...recipientTransports.map(
+        (entry) => '${entry.key}:${entry.value.wireValue}',
+      ),
       ...resolvedRecipients,
       ...attachments.map(_inlineAttachmentSignature),
       _pendingCalendarTaskIcs,

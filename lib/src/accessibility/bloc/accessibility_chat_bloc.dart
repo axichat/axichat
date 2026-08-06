@@ -293,6 +293,10 @@ class AccessibilityChatBloc
       final draft = await _messageService.saveDraft(
         id: event.draftId,
         jids: event.recipients.map((recipient) => recipient.jid).toList(),
+        recipientTransports: {
+          for (final recipient in event.recipients)
+            normalizedAddressKeyOrEmpty(recipient.jid): recipient.transport,
+        }..remove(''),
         body: event.body,
       );
       emit(

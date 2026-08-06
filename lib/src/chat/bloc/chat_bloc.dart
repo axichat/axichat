@@ -11236,6 +11236,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       await _messageService.saveDraft(
         id: null,
         jids: resolvedRecipients,
+        recipientTransports: recipients.recipientTransports(
+          fallbackAddress: chat.jid,
+          fallbackTransport: chat.defaultTransport,
+        ),
         body: trimmedBody,
         subject: subject,
         quotingStanzaId: quoteIds.stanzaId,
