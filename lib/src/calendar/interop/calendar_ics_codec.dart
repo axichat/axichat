@@ -25,6 +25,7 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 
 part 'calendar_ics_scheduling.dart';
 
@@ -209,6 +210,21 @@ const int _percentScale = 100;
 
 final RegExp _icsDurationRegExp = RegExp(_icsDurationPattern);
 
+enum CalendarIcsExportFailure implements Exception {
+  criticalPathRequiresTwoTasks,
+  unresolvedTimeZone,
+  nonAbsoluteFreeBusyTime;
+
+  String message(AppLocalizations l10n) => switch (this) {
+    CalendarIcsExportFailure.criticalPathRequiresTwoTasks =>
+      l10n.calendarCriticalPathShareRequiresTwoTasks,
+    CalendarIcsExportFailure.unresolvedTimeZone =>
+      l10n.calendarAvailabilityShareUnresolvedTimeZone,
+    CalendarIcsExportFailure.nonAbsoluteFreeBusyTime =>
+      l10n.calendarAvailabilityShareNonAbsoluteTime,
+  };
+}
+
 class CalendarIcsCodec {
   const CalendarIcsCodec();
 
@@ -392,13 +408,12 @@ class CalendarIcsCodec {
         entry.value,
         entry.key,
         model.lastModified,
+        collection,
       );
     }
     if (collection != null) {
       for (final component in collection.rawComponents) {
-        if (_shouldWriteCollectionRawComponent(component.name)) {
-          writer.writeRawComponent(component);
-        }
+        writer.writeRawComponent(component);
       }
     }
     writer.endComponent(_icsComponentVcalendar);
@@ -497,7 +512,11 @@ class _CalendarModelParser {
       }
       if (name == _icsComponentVfreebusy) {
         final _FreeBusyParseResult parsed = _parseFreeBusyComponent(component);
-        if (parsed.overlay != null && parsed.uid != null) {
+        if (parsed.overlay == null || parsed.uid == null) {
+          otherComponents.add(component);
+        } else if (overlays.containsKey(parsed.uid)) {
+          otherComponents.add(component);
+        } else {
           overlays[parsed.uid!] = parsed.overlay!;
         }
         continue;
@@ -507,11 +526,24 @@ class _CalendarModelParser {
           component,
         );
         if (parsed != null) {
-          availability[parsed.id] = parsed;
+          if (availability.containsKey(parsed.id)) {
+            otherComponents.add(component);
+          } else {
+            availability[parsed.id] = parsed;
+          }
+        } else {
+          otherComponents.add(component);
         }
         continue;
       }
       if (name == _icsComponentVtimezone) {
+        final String? timeZone = _firstPropertyValue(
+          component.properties,
+          _icsPropertyTzid,
+        );
+        if (timeZone == null || timeZone.isEmpty) {
+          otherComponents.add(component);
+        }
         continue;
       }
       otherComponents.add(component);
@@ -538,12 +570,19 @@ class _CalendarModelParser {
         isCalendarCancel: isCalendarCancel,
       );
       if (parsed == null) {
+        otherComponents.addAll(entry.value);
         continue;
       }
       if (parsed.isCancelled) {
+        otherComponents.addAll(parsed.passthroughComponents);
         deletedTaskIds[parsed.taskId] = parsed.cancelledAt;
         continue;
       }
+      if (tasks.containsKey(parsed.task.id)) {
+        otherComponents.addAll(entry.value);
+        continue;
+      }
+      otherComponents.addAll(parsed.passthroughComponents);
       tasks[parsed.task.id] = parsed.task;
       _recordCriticalPathLinks(pathEntries, parsed.task.id, parsed.pathLinks);
     }
@@ -555,9 +594,11 @@ class _CalendarModelParser {
         isCalendarCancel: isCalendarCancel,
       );
       if (parsed == null) {
+        otherComponents.addAll(entry.value);
         continue;
       }
       if (parsed.isCancelled) {
+        otherComponents.addAll(parsed.passthroughComponents);
         if (parsed.isDayEvent) {
           deletedDayEventIds[parsed.itemId] = parsed.cancelledAt;
         } else {
@@ -566,9 +607,20 @@ class _CalendarModelParser {
         continue;
       }
       if (parsed.dayEvent != null) {
-        dayEvents[parsed.dayEvent!.id] = parsed.dayEvent!;
+        if (dayEvents.containsKey(parsed.dayEvent!.id)) {
+          otherComponents.addAll(entry.value);
+        } else {
+          otherComponents.addAll(parsed.passthroughComponents);
+          dayEvents[parsed.dayEvent!.id] = parsed.dayEvent!;
+        }
+        continue;
       }
       if (parsed.task != null) {
+        if (tasks.containsKey(parsed.task!.id)) {
+          otherComponents.addAll(entry.value);
+          continue;
+        }
+        otherComponents.addAll(parsed.passthroughComponents);
         tasks[parsed.task!.id] = parsed.task!;
         _recordCriticalPathLinks(
           pathEntries,
@@ -636,6 +688,7 @@ class _TaskGroupResult {
     required this.isCancelled,
     required this.cancelledAt,
     required this.pathLinks,
+    required this.passthroughComponents,
   });
 
   final CalendarTask task;
@@ -643,6 +696,7 @@ class _TaskGroupResult {
   final bool isCancelled;
   final DateTime cancelledAt;
   final List<CalendarCriticalPathLink> pathLinks;
+  final List<CalendarRawComponent> passthroughComponents;
 }
 
 class _JournalGroupResult {
@@ -670,6 +724,7 @@ class _EventGroupResult {
     required this.itemId,
     required this.isDayEvent,
     required this.pathLinks,
+    required this.passthroughComponents,
   });
 
   final CalendarTask? task;
@@ -679,6 +734,7 @@ class _EventGroupResult {
   final String itemId;
   final bool isDayEvent;
   final List<CalendarCriticalPathLink> pathLinks;
+  final List<CalendarRawComponent> passthroughComponents;
 }
 
 class _FreeBusyParseResult {
@@ -1055,19 +1111,6 @@ bool _shouldWriteCollectionRawProperty(String name) {
   }
 }
 
-bool _shouldWriteCollectionRawComponent(String name) {
-  switch (name) {
-    case _icsComponentVtimezone:
-    case _icsComponentVtodo:
-    case _icsComponentVevent:
-    case _icsComponentVfreebusy:
-    case _icsComponentVavailability:
-      return false;
-    default:
-      return true;
-  }
-}
-
 CalendarCollection? _appendCollectionComponents(
   CalendarCollection? collection,
   List<CalendarRawComponent> components,
@@ -1284,13 +1327,18 @@ _TaskGroupResult? _parseTaskGroup(
       isCancelled: true,
       cancelledAt: cancelledAt,
       pathLinks: parsedBase.pathLinks,
+      passthroughComponents: components
+          .where((component) => !identical(component, base))
+          .toList(growable: false),
     );
   }
 
   final Map<String, TaskOccurrenceOverride> overrides =
       <String, TaskOccurrenceOverride>{};
+  final List<CalendarRawComponent> passthroughComponents =
+      <CalendarRawComponent>[if (!hasBase) base];
   for (final CalendarRawComponent component in components) {
-    if (component == base) {
+    if (identical(component, base)) {
       continue;
     }
     final TaskOccurrenceOverride? override = _parseTaskOverride(
@@ -1299,10 +1347,15 @@ _TaskGroupResult? _parseTaskGroup(
       isCalendarCancel: isCalendarCancel,
     );
     if (override == null || override.recurrenceId == null) {
+      passthroughComponents.add(component);
       continue;
     }
     final String key = override.recurrenceId!.value.microsecondsSinceEpoch
         .toString();
+    if (overrides.containsKey(key)) {
+      passthroughComponents.add(component);
+      continue;
+    }
     overrides[key] = override;
   }
 
@@ -1315,6 +1368,7 @@ _TaskGroupResult? _parseTaskGroup(
     isCancelled: false,
     cancelledAt: cancelledAt,
     pathLinks: parsedBase.pathLinks,
+    passthroughComponents: passthroughComponents,
   );
 }
 
@@ -1351,6 +1405,9 @@ _EventGroupResult? _parseEventGroup(
       itemId: parsed.event.id,
       isDayEvent: true,
       pathLinks: const <CalendarCriticalPathLink>[],
+      passthroughComponents: components
+          .where((component) => !identical(component, base))
+          .toList(growable: false),
     );
   }
 
@@ -1369,12 +1426,17 @@ _EventGroupResult? _parseEventGroup(
       itemId: parsedTask.task.id,
       isDayEvent: false,
       pathLinks: parsedTask.pathLinks,
+      passthroughComponents: components
+          .where((component) => !identical(component, base))
+          .toList(growable: false),
     );
   }
   final Map<String, TaskOccurrenceOverride> overrides =
       <String, TaskOccurrenceOverride>{};
+  final List<CalendarRawComponent> passthroughComponents =
+      <CalendarRawComponent>[if (!hasBase) base];
   for (final CalendarRawComponent component in components) {
-    if (component == base) {
+    if (identical(component, base)) {
       continue;
     }
     final TaskOccurrenceOverride? override = _parseTaskOverride(
@@ -1383,10 +1445,15 @@ _EventGroupResult? _parseEventGroup(
       isCalendarCancel: isCalendarCancel,
     );
     if (override == null || override.recurrenceId == null) {
+      passthroughComponents.add(component);
       continue;
     }
     final String key = override.recurrenceId!.value.microsecondsSinceEpoch
         .toString();
+    if (overrides.containsKey(key)) {
+      passthroughComponents.add(component);
+      continue;
+    }
     overrides[key] = override;
   }
 
@@ -1401,6 +1468,7 @@ _EventGroupResult? _parseEventGroup(
     itemId: mergedTask.id,
     isDayEvent: false,
     pathLinks: parsedTask.pathLinks,
+    passthroughComponents: passthroughComponents,
   );
 }
 
@@ -1425,13 +1493,10 @@ _JournalGroupResult? _parseJournalGroup(
   final List<CalendarRawComponent> passthroughComponents =
       <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
-    if (component == base) {
+    if (identical(component, base)) {
       continue;
     }
-    if (_firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
-        null) {
-      passthroughComponents.add(component);
-    }
+    passthroughComponents.add(component);
   }
   return _JournalGroupResult(
     journal: parsedBase.journal,
@@ -3742,6 +3807,7 @@ void _writeFreeBusyComponent(
   CalendarAvailabilityOverlay overlay,
   String uid,
   DateTime modifiedAt,
+  CalendarCollection? collection,
 ) {
   writer.beginComponent(_icsComponentVfreebusy);
   writer.writeProperty(_icsPropertyUid, uid, escapeText: false);
@@ -3760,12 +3826,12 @@ void _writeFreeBusyComponent(
   }
   writer.writeProperty(
     _icsPropertyDtStart,
-    _formatFreeBusyDateTime(overlay.rangeStart),
+    _formatFreeBusyDateTime(overlay.rangeStart, collection),
     escapeText: false,
   );
   writer.writeProperty(
     _icsPropertyDtEnd,
-    _formatFreeBusyDateTime(overlay.rangeEnd),
+    _formatFreeBusyDateTime(overlay.rangeEnd, collection),
     escapeText: false,
   );
   final Map<CalendarFreeBusyType, List<CalendarFreeBusyInterval>> grouped =
@@ -3783,7 +3849,7 @@ void _writeFreeBusyComponent(
       entry.value
           .map(
             (interval) =>
-                '${_formatFreeBusyDateTime(interval.start)}/${_formatFreeBusyDateTime(interval.end)}',
+                '${_formatFreeBusyDateTime(interval.start, collection)}/${_formatFreeBusyDateTime(interval.end, collection)}',
           )
           .join(_icsValueComma),
       parameters: <CalendarPropertyParameter>[
@@ -3798,27 +3864,23 @@ void _writeFreeBusyComponent(
   writer.endComponent(_icsComponentVfreebusy);
 }
 
-String _formatFreeBusyDateTime(CalendarDateTime value) {
-  final String? tzid = value.tzid?.trim();
-  if (tzid == null || tzid.isEmpty || value.isFloating) {
-    return _formatDateTime(value.value, isUtc: true);
+String _formatFreeBusyDateTime(
+  CalendarDateTime value,
+  CalendarCollection? collection,
+) {
+  if (value.isAllDay || value.isFloating) {
+    throw CalendarIcsExportFailure.nonAbsoluteFreeBusyTime;
   }
-  try {
-    final tz.TZDateTime dateTime = tz.TZDateTime(
-      tz.getLocation(tzid),
-      value.value.year,
-      value.value.month,
-      value.value.day,
-      value.value.hour,
-      value.value.minute,
-      value.value.second,
-      value.value.millisecond,
-      value.value.microsecond,
-    );
-    return _formatDateTime(dateTime, isUtc: true);
-  } on tz.LocationNotFoundException {
-    return _formatDateTime(value.value, isUtc: true);
+  final DateTime? resolved = const CalendarIcsCodec()
+      ._resolveSchedulingDateTime(
+        value,
+        collection,
+        initializeTimeZoneDatabase: false,
+      );
+  if (resolved == null) {
+    throw CalendarIcsExportFailure.unresolvedTimeZone;
   }
+  return _formatDateTime(resolved, isUtc: true);
 }
 
 void _writeMeta(

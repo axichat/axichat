@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -110,13 +111,33 @@ class CalendarTransferService {
 
   Future<File> exportAvailabilityIcs({
     required CalendarAvailabilityOverlay overlay,
+    List<CalendarTimeZoneDefinition> timeZones = const [],
     String? fileNamePrefix,
   }) {
     final DateTime now = DateTime.now();
+    final Set<String> referencedTimeZones = <String>{
+      ?overlay.rangeStart.tzid?.trim(),
+      ?overlay.rangeEnd.tzid?.trim(),
+      for (final interval in overlay.intervals) ...<String>{
+        ?interval.start.tzid?.trim(),
+        ?interval.end.tzid?.trim(),
+      },
+    }..removeWhere((timeZone) => timeZone.isEmpty);
+    final List<CalendarTimeZoneDefinition> requiredTimeZones = timeZones
+        .where((definition) => referencedTimeZones.contains(definition.tzid))
+        .toList(growable: false);
     final CalendarModel model = CalendarModel(
       availabilityOverlays: <String, CalendarAvailabilityOverlay>{
         'freebusy-${now.toUtc().microsecondsSinceEpoch}': overlay,
       },
+      collection: requiredTimeZones.isEmpty
+          ? null
+          : CalendarCollection(
+              id: '',
+              name: '',
+              version: '2.0',
+              timeZones: requiredTimeZones,
+            ),
       lastModified: now,
       checksum: '',
     );
@@ -175,15 +196,21 @@ class CalendarTransferService {
     Iterable<CalendarTask> tasks, {
     CalendarCriticalPath? criticalPath,
   }) {
+    final List<CalendarTask> exportedTasks = criticalPath == null
+        ? tasks.toList(growable: false)
+        : criticalPath.orderedAvailableTasks(tasks);
+    if (criticalPath != null && exportedTasks.length < 2) {
+      throw CalendarIcsExportFailure.criticalPathRequiresTwoTasks;
+    }
     final Map<String, CalendarTask> mapped =
         Map<String, CalendarTask>.fromEntries(
-          tasks.map((task) => MapEntry(task.id, task)),
+          exportedTasks.map((task) => MapEntry(task.id, task)),
         );
     final CalendarCriticalPath? exportedPath = criticalPath == null
         ? null
         : criticalPath.copyWith(
-            taskIds: criticalPath.taskIds
-                .where(mapped.containsKey)
+            taskIds: exportedTasks
+                .map((task) => task.id)
                 .toList(growable: false),
           );
     final DateTime now = DateTime.now();

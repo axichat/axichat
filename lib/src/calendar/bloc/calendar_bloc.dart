@@ -1178,9 +1178,6 @@ class CalendarBloc extends BaseCalendarBloc {
     required CalendarCriticalPath path,
     required Iterable<CalendarTask> tasks,
   }) async {
-    if (tasks.isEmpty) {
-      return null;
-    }
     return _exportCalendarTasksIcsAttachment(tasks, criticalPath: path);
   }
 
@@ -1189,13 +1186,15 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarCriticalPath? criticalPath,
   }) async {
     try {
-      final Directory stagingDirectory = await appOwnedTemporaryDirectory(
-        composerAttachmentStagingDirectoryName,
-        childDirectoryName: const Uuid().v4(),
-      );
-      await stagingDirectory.create(recursive: true);
       final transferService = CalendarTransferService(
-        tempDirectoryProvider: () async => stagingDirectory,
+        tempDirectoryProvider: () async {
+          final Directory stagingDirectory = await appOwnedTemporaryDirectory(
+            composerAttachmentStagingDirectoryName,
+            childDirectoryName: const Uuid().v4(),
+          );
+          await stagingDirectory.create(recursive: true);
+          return stagingDirectory;
+        },
       );
       final File file = criticalPath == null
           ? await transferService.exportTasksIcs(
@@ -1253,6 +1252,8 @@ class CalendarBloc extends BaseCalendarBloc {
       );
       final File file = await transferService.exportAvailabilityIcs(
         overlay: overlay,
+        timeZones:
+            model.collection?.timeZones ?? const <CalendarTimeZoneDefinition>[],
       );
       return Attachment(
         path: file.path,

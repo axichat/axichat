@@ -184,7 +184,13 @@ class _CalendarWidgetState
     }
     final warning = state.syncWarning;
     if (warning != null && mounted) {
-      CalendarSyncWarningFeedback.show(context, warning: warning);
+      CalendarSyncWarningFeedback.show(
+        context,
+        warning: warning,
+        onReminderPermissionsRequested: () => calendarBloc.add(
+          const CalendarEvent.reminderPermissionsRequested(),
+        ),
+      );
       calendarBloc.add(const CalendarEvent.syncWarningCleared());
     }
   }

@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
@@ -276,13 +277,6 @@ class _CalendarCriticalPathShareSheetState
       );
       return;
     }
-    final Set<String> availableIds = widget.tasks
-        .map((task) => task.id)
-        .toSet();
-    final List<String> orderedIds = widget.path.taskIds
-        .where(availableIds.contains)
-        .toList(growable: false);
-    final CalendarCriticalPath path = widget.path.copyWith(taskIds: orderedIds);
     final draftCubit = context.read<DraftCubit>();
     if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
       return;
@@ -290,9 +284,21 @@ class _CalendarCriticalPathShareSheetState
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
         .releaseIcsAttachment;
-    final attachment = await context
-        .read<CalendarBloc>()
-        .exportCriticalPathIcsAttachment(path: path, tasks: widget.tasks);
+    final Attachment? attachment;
+    try {
+      attachment = await context
+          .read<CalendarBloc>()
+          .exportCriticalPathIcsAttachment(
+            path: widget.path,
+            tasks: widget.tasks,
+          );
+    } on CalendarIcsExportFailure catch (failure) {
+      draftCubit.cancelSendPreparation(_sendOwnerId);
+      if (mounted) {
+        FeedbackSystem.showError(context, failure.message(context.l10n));
+      }
+      return;
+    }
     if (attachment == null) {
       draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {

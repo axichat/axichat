@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:animations/animations.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -564,15 +565,24 @@ class _CalendarAvailabilityShareScreenState
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
         .releaseIcsAttachment;
-    final attachment = await context
-        .read<CalendarBloc>()
-        .exportAvailabilityIcsAttachment(
-          model: _localModel,
-          ownerJid: ownerJid,
-          rangeStart: CalendarDateTime(value: start, tzid: tzid),
-          rangeEnd: CalendarDateTime(value: end, tzid: tzid),
-          overrideOverlay: customOverlay,
-        );
+    final Attachment? attachment;
+    try {
+      attachment = await context
+          .read<CalendarBloc>()
+          .exportAvailabilityIcsAttachment(
+            model: _localModel,
+            ownerJid: ownerJid,
+            rangeStart: CalendarDateTime(value: start, tzid: tzid),
+            rangeEnd: CalendarDateTime(value: end, tzid: tzid),
+            overrideOverlay: customOverlay,
+          );
+    } on CalendarIcsExportFailure catch (failure) {
+      draftCubit.cancelSendPreparation(_sendOwnerId);
+      if (mounted) {
+        FeedbackSystem.showError(context, failure.message(context.l10n));
+      }
+      return;
+    }
     if (attachment == null) {
       draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {

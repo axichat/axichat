@@ -6,8 +6,8 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:async/async.dart';
-import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
+import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
@@ -4581,32 +4581,47 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final CalendarImportResult result = await const CalendarTransferService()
           .importFromFile(file);
       final model = result.model;
-      final tasks = model?.tasks.values.toList(growable: false) ?? result.tasks;
-      final criticalPaths =
-          model?.criticalPaths.values.toList(growable: false) ??
-          result.criticalPaths;
-      if (criticalPaths.isNotEmpty) {
-        final path = criticalPaths.first;
-        final pathTaskIds = path.taskIds.toSet();
+      if (model == null ||
+          model.journals.isNotEmpty ||
+          model.availability.isNotEmpty ||
+          model.deletedTaskIds.isNotEmpty ||
+          model.deletedDayEventIds.isNotEmpty ||
+          model.deletedJournalIds.isNotEmpty ||
+          model.deletedCriticalPathIds.isNotEmpty ||
+          model.collection?.rawComponents.isNotEmpty == true) {
+        return null;
+      }
+      final tasks = model.tasks.values.toList(growable: false);
+      final dayEvents = model.dayEvents.values.toList(growable: false);
+      final criticalPaths = model.criticalPaths.values.toList(growable: false);
+      final overlays = model.availabilityOverlays.values.toList(
+        growable: false,
+      );
+      if (criticalPaths.length == 1 && dayEvents.isEmpty && overlays.isEmpty) {
+        final path = criticalPaths.single;
+        final pathTasks = path.orderedAvailableTasks(tasks);
+        if (pathTasks.length != tasks.length ||
+            pathTasks.length != path.taskIds.length ||
+            pathTasks.length < 2) {
+          return null;
+        }
         final fragment = CalendarFragment.criticalPath(
           path: path,
-          tasks: tasks
-              .where((task) => pathTaskIds.contains(task.id))
-              .toList(growable: false),
+          tasks: pathTasks,
         );
         return (
           type: PseudoMessageType.calendarFragment,
           data: fragment.toJson(),
         );
       }
-      final List<CalendarAvailabilityOverlay> overlays =
-          model?.availabilityOverlays.values.toList(growable: false) ??
-          const <CalendarAvailabilityOverlay>[];
-      if (overlays.isNotEmpty) {
+      if (criticalPaths.isNotEmpty) {
+        return null;
+      }
+      if (overlays.length == 1 && tasks.isEmpty && dayEvents.isEmpty) {
         final message = CalendarAvailabilityMessage.share(
           share: CalendarAvailabilityShare(
             id: metadataId,
-            overlay: overlays.first,
+            overlay: overlays.single,
           ),
         );
         return (
@@ -4614,15 +4629,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           data: message.toJson(),
         );
       }
-      if (tasks.length == 1) {
+      if (overlays.isNotEmpty) {
+        return null;
+      }
+      if (tasks.length == 1 && dayEvents.isEmpty) {
         return (
           type: PseudoMessageType.calendarTaskIcs,
           data: CalendarTaskIcsMessage(task: tasks.single).toJson(),
         );
       }
-      final dayEvents =
-          model?.dayEvents.values.toList(growable: false) ?? result.dayEvents;
-      if (dayEvents.length == 1) {
+      if (tasks.isEmpty && dayEvents.length == 1) {
         final fragment = CalendarFragment.dayEvent(event: dayEvents.single);
         return (
           type: PseudoMessageType.calendarFragment,

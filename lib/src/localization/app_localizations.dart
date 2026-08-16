@@ -7114,6 +7114,8 @@ abstract class AppLocalizations {
   /// **'Failed to share critical path.'**
   String get calendarCriticalPathShareFailed;
 
+  String get calendarCriticalPathShareRequiresTwoTasks;
+
   /// No description provided for @calendarCriticalPathShareSuccess.
   ///
   /// In en, this message translates to:
@@ -10161,6 +10163,10 @@ abstract class AppLocalizations {
   /// **'Failed to share availability.'**
   String get calendarAvailabilityShareFailed;
 
+  String get calendarAvailabilityShareUnresolvedTimeZone;
+
+  String get calendarAvailabilityShareNonAbsoluteTime;
+
   /// No description provided for @calendarAvailabilitySharePartialFailure.
   ///
   /// In en, this message translates to:
@@ -12845,94 +12851,64 @@ abstract class AppLocalizations {
   /// **'Checklist'**
   String get calendarChecklistTitle;
 
-  /// No description provided for @calendarParticipantRoleChair.
   ///
   /// In en, this message translates to:
-  /// **'Chair'**
   String get calendarParticipantRoleChair;
 
-  /// No description provided for @calendarParticipantRoleRequired.
   ///
   /// In en, this message translates to:
-  /// **'Required'**
   String get calendarParticipantRoleRequired;
 
-  /// No description provided for @calendarParticipantRoleOptional.
   ///
   /// In en, this message translates to:
-  /// **'Optional'**
   String get calendarParticipantRoleOptional;
 
-  /// No description provided for @calendarParticipantRoleNonParticipant.
   ///
   /// In en, this message translates to:
-  /// **'Non-participant'**
   String get calendarParticipantRoleNonParticipant;
 
-  /// No description provided for @calendarParticipantStatusNeedsAction.
   ///
   /// In en, this message translates to:
-  /// **'Needs action'**
   String get calendarParticipantStatusNeedsAction;
 
-  /// No description provided for @calendarParticipantStatusAccepted.
   ///
   /// In en, this message translates to:
-  /// **'Accepted'**
   String get calendarParticipantStatusAccepted;
 
-  /// No description provided for @calendarParticipantStatusDeclined.
   ///
   /// In en, this message translates to:
-  /// **'Declined'**
   String get calendarParticipantStatusDeclined;
 
-  /// No description provided for @calendarParticipantStatusTentative.
   ///
   /// In en, this message translates to:
-  /// **'Tentative'**
   String get calendarParticipantStatusTentative;
 
-  /// No description provided for @calendarParticipantStatusDelegated.
   ///
   /// In en, this message translates to:
-  /// **'Delegated'**
   String get calendarParticipantStatusDelegated;
 
-  /// No description provided for @calendarParticipantStatusCompleted.
   ///
   /// In en, this message translates to:
-  /// **'Completed'**
   String get calendarParticipantStatusCompleted;
 
-  /// No description provided for @calendarParticipantStatusInProcess.
   ///
   /// In en, this message translates to:
-  /// **'In process'**
   String get calendarParticipantStatusInProcess;
 
-  /// No description provided for @calendarInvitationStatusTitle.
   ///
   /// In en, this message translates to:
-  /// **'Invitation status'**
   String get calendarInvitationStatusTitle;
 
-  /// No description provided for @calendarInvitationMethodLabel.
   ///
   /// In en, this message translates to:
-  /// **'Method'**
   String get calendarInvitationMethodLabel;
 
-  /// No description provided for @calendarInvitationSequenceLabel.
   ///
   /// In en, this message translates to:
-  /// **'Sequence'**
   String get calendarInvitationSequenceLabel;
 
-  /// No description provided for @calendarInvitationRequestStatusLabel.
   ///
   /// In en, this message translates to:
-  /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
   ///
@@ -12943,12 +12919,20 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get meetingRequestsEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsTitle;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsNewAction;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsRequestsTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsUpcomingTab;
 
   String get meetingsHistoryTab;
@@ -13005,26 +12989,48 @@ abstract class AppLocalizations {
 
   String get meetingStatusNeedsAction;
 
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
   String get meetingStatusAccepted;
 
   String get meetingStatusTentative;
 
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
   String get meetingStatusDeclined;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusCancelled;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusInvalid;
 
+  ///
+  /// In en, this message translates to:
   String meetingResponseSubject(String title);
 
+  ///
+  /// In en, this message translates to:
   String meetingResponseAcceptedBody(String title);
 
+  ///
+  /// In en, this message translates to:
   String meetingResponseTentativeBody(String title);
 
+  ///
+  /// In en, this message translates to:
   String meetingResponseDeclinedBody(String title);
 
+  ///
+  /// In en, this message translates to:
   String get meetingSendFailed;
 
+  ///
+  /// In en, this message translates to:
   String get meetingInvitationUnsupported;
 
   String get meetingSendInvitationAction;
@@ -13055,8 +13061,16 @@ abstract class AppLocalizations {
 
   String get meetingScheduleRequired;
 
+  /// No description provided for @calendarMethodPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish'**
   String get calendarMethodPublish;
 
+  /// No description provided for @calendarMethodRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
   String get calendarMethodRequest;
 
   /// No description provided for @calendarMethodReply.

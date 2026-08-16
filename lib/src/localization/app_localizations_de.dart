@@ -4073,6 +4073,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Kritischer Pfad konnte nicht geteilt werden.';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks =>
+      'Ein kritischer Pfad benötigt mindestens zwei verfügbare Aufgaben, bevor er geteilt werden kann.';
+
+  @override
   String get calendarCriticalPathShareSuccess => 'Kritischer Pfad geteilt.';
 
   @override
@@ -5966,6 +5970,14 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get calendarAvailabilityShareFailed =>
       'Verfügbarkeit konnte nicht geteilt werden.';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      'Die Zeitzone dieses Kalenders konnte nicht aufgelöst werden. Es wurde nichts gesendet.';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime =>
+      'Verfügbarkeit kann nur mit absoluten Datums- und Zeitangaben geteilt werden.';
 
   @override
   String get calendarAvailabilitySharePartialFailure =>

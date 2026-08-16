@@ -19,6 +19,7 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
@@ -267,7 +268,16 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
       if (savePath == null || savePath.trim().isEmpty) return;
       if (!mounted) return;
       FeedbackSystem.showSuccess(context, l10n.calendarTransferExportReady);
-    } catch (error) {
+    } on CalendarIcsExportFailure catch (failure) {
+      if (!mounted) return;
+      FeedbackSystem.showError(context, failure.message(l10n));
+    } on FileSystemException catch (error) {
+      if (!mounted) return;
+      FeedbackSystem.showError(
+        context,
+        l10n.calendarTransferExportFailed(error.toString()),
+      );
+    } on PlatformException catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(
         context,

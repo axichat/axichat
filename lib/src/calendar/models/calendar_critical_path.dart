@@ -5,6 +5,8 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+
 part 'calendar_critical_path.freezed.dart';
 part 'calendar_critical_path.g.dart';
 
@@ -37,6 +39,20 @@ abstract class CalendarCriticalPath with _$CalendarCriticalPath {
 }
 
 extension CalendarCriticalPathX on CalendarCriticalPath {
+  List<CalendarTask> orderedAvailableTasks(
+    Iterable<CalendarTask> availableTasks,
+  ) {
+    final tasksById = <String, CalendarTask>{
+      for (final task in availableTasks) task.id: task,
+    };
+    final addedTaskIds = <String>{};
+    return taskIds
+        .where(addedTaskIds.add)
+        .map((taskId) => tasksById[taskId])
+        .whereType<CalendarTask>()
+        .toList(growable: false);
+  }
+
   CalendarCriticalPath addTask(String taskId, {int? index}) {
     final sanitizedId = taskId.trim();
     if (sanitizedId.isEmpty) {

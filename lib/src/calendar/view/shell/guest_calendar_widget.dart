@@ -10,6 +10,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -18,6 +19,7 @@ import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
@@ -352,7 +354,13 @@ class _GuestCalendarWidgetState
     }
     final warning = state.syncWarning;
     if (warning != null && mounted) {
-      CalendarSyncWarningFeedback.show(context, warning: warning);
+      CalendarSyncWarningFeedback.show(
+        context,
+        warning: warning,
+        onReminderPermissionsRequested: () => calendarBloc.add(
+          const CalendarEvent.reminderPermissionsRequested(),
+        ),
+      );
       calendarBloc.add(const CalendarEvent.syncWarningCleared());
     }
   }
@@ -619,7 +627,16 @@ class _GuestTransferMenuState extends State<_GuestTransferMenu> {
       if (savePath == null || savePath.trim().isEmpty) return;
       if (!mounted) return;
       FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
-    } catch (error) {
+    } on CalendarIcsExportFailure catch (failure) {
+      if (!mounted) return;
+      FeedbackSystem.showError(context, failure.message(l10n));
+    } on FileSystemException catch (error) {
+      if (!mounted) return;
+      FeedbackSystem.showError(
+        context,
+        l10n.calendarGuestExportFailed(error.toString()),
+      );
+    } on PlatformException catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(
         context,

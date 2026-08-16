@@ -4078,6 +4078,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Échec du partage du chemin critique.';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks =>
+      'Un chemin critique doit contenir au moins deux tâches disponibles pour être partagé.';
+
+  @override
   String get calendarCriticalPathShareSuccess => 'Chemin critique partagé.';
 
   @override
@@ -5983,6 +5987,14 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get calendarAvailabilityShareFailed =>
       'Échec du partage de la disponibilité.';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      'Le fuseau horaire de ce calendrier n’a pas pu être résolu. Rien n’a été envoyé.';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime =>
+      'La disponibilité ne peut être partagée qu’avec des dates et heures absolues.';
 
   @override
   String get calendarAvailabilitySharePartialFailure =>

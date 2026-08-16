@@ -43,7 +43,17 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
   DateTime? resolveSchedulingDateTime(
     CalendarDateTime value,
     CalendarCollection? collection,
-  ) {
+  ) => _resolveSchedulingDateTime(
+    value,
+    collection,
+    initializeTimeZoneDatabase: true,
+  );
+
+  DateTime? _resolveSchedulingDateTime(
+    CalendarDateTime value,
+    CalendarCollection? collection, {
+    required bool initializeTimeZoneDatabase,
+  }) {
     if (value.isAllDay || value.isFloating) {
       return value.value;
     }
@@ -69,7 +79,9 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         value.value.microsecond,
       ).subtract(definitionOffset);
     }
-    tz_data.initializeTimeZones();
+    if (initializeTimeZoneDatabase) {
+      tz_data.initializeTimeZones();
+    }
     try {
       return tz.TZDateTime(
         tz.getLocation(timeZone),
@@ -629,40 +641,74 @@ Duration? _timeZoneOffsetForWallTime(
   CalendarTimeZoneDefinition definition,
   DateTime wallTime,
 ) {
+  DateTime wallClock(DateTime value) => DateTime.utc(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+    value.second,
+    value.millisecond,
+    value.microsecond,
+  );
+
+  final DateTime resolvedWallTime = wallClock(wallTime);
   _TimeZoneTransition? latest;
   for (final observance in definition.component.components.where(
     (component) => component.name == 'STANDARD' || component.name == 'DAYLIGHT',
   )) {
-    final offset = _parseTimeZoneOffset(
+    final Duration? offset = _parseTimeZoneOffset(
       _firstPropertyValue(observance.properties, 'TZOFFSETTO'),
     );
-    final startProperty = _firstProperty(
+    final CalendarRawProperty? startProperty = _firstProperty(
       observance.properties,
       _icsPropertyDtStart,
     );
-    final start = startProperty == null
+    final DateTime? start = startProperty == null
         ? null
         : _parseDateTime(startProperty)?.value;
     if (offset == null || start == null) {
-      continue;
+      return null;
     }
-    final candidates = <DateTime>[start];
-    final recurrence = _parseRecurrence(observance.properties);
+    final List<DateTime> candidates = <DateTime>[wallClock(start)];
+    final RecurrenceRule? recurrence = _parseRecurrence(observance.properties);
+    if (recurrence?.rawProperties.isNotEmpty == true) {
+      return null;
+    }
+    final rDateProperties = _propertiesByName(
+      observance.properties,
+      _icsPropertyRdate,
+    );
+    final rDateValueCount = rDateProperties.fold<int>(
+      0,
+      (count, property) => count + property.value.split(_icsValueComma).length,
+    );
+    if ((recurrence?.rDates.length ?? 0) != rDateValueCount) {
+      return null;
+    }
+    candidates.addAll(
+      recurrence?.rDates.map((date) => wallClock(date.value)) ??
+          const <DateTime>[],
+    );
     if (recurrence != null && !recurrence.isNone) {
       final recurrenceTask = CalendarTask.create(
         title: definition.tzid,
-        scheduledTime: start,
+        scheduledTime: wallClock(start),
         recurrence: recurrence,
       );
       candidates.addAll(
         recurrenceTask
-            .occurrencesWithin(start, DateTime(wallTime.year + 1))
+            .occurrencesWithin(
+              wallClock(start),
+              DateTime.utc(resolvedWallTime.year + 1),
+            )
             .map((occurrence) => occurrence.scheduledTime)
-            .whereType<DateTime>(),
+            .whereType<DateTime>()
+            .map(wallClock),
       );
     }
     for (final candidate in candidates) {
-      if (candidate.isAfter(wallTime)) {
+      if (candidate.isAfter(resolvedWallTime)) {
         continue;
       }
       if (latest == null || candidate.isAfter(latest.start)) {

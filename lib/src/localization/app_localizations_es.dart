@@ -4062,6 +4062,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo compartir la ruta crítica.';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks =>
+      'Una ruta crítica necesita al menos dos tareas disponibles antes de poder compartirse.';
+
+  @override
   String get calendarCriticalPathShareSuccess => 'Ruta crítica compartida.';
 
   @override
@@ -5961,6 +5965,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get calendarAvailabilityShareFailed =>
       'No se pudo compartir la disponibilidad.';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      'No se pudo resolver la zona horaria de este calendario. No se envió nada.';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime =>
+      'La disponibilidad solo se puede compartir con fechas y horas absolutas.';
 
   @override
   String get calendarAvailabilitySharePartialFailure =>

@@ -3989,6 +3989,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to share critical path.';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks =>
+      'A critical path needs at least two available tasks before it can be shared.';
+
+  @override
   String get calendarCriticalPathShareSuccess => 'Critical path shared.';
 
   @override
@@ -5864,6 +5868,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarAvailabilityShareFailed => 'Failed to share availability.';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      'This calendar\'s time zone could not be resolved. Nothing was sent.';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime =>
+      'Availability can only be shared with absolute dates and times.';
 
   @override
   String get calendarAvailabilitySharePartialFailure =>

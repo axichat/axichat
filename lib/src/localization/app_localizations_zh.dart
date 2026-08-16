@@ -3836,6 +3836,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareFailed => '分享关键路径失败。';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks => '关键路径至少需要两个可用任务才能分享。';
+
+  @override
   String get calendarCriticalPathShareSuccess => '关键路径已分享。';
 
   @override
@@ -5596,6 +5599,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarAvailabilityShareFailed => '分享可用性失败。';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      '无法解析此日历的时区。未发送任何内容。';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime => '只能使用绝对日期和时间分享可用性。';
 
   @override
   String get calendarAvailabilitySharePartialFailure => '部分分享未发送成功。';
@@ -11588,6 +11598,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareFailed => '分享關鍵路徑失敗。';
 
   @override
+  String get calendarCriticalPathShareRequiresTwoTasks => '關鍵路徑至少需要兩個可用工作才能分享。';
+
+  @override
   String get calendarCriticalPathShareSuccess => '關鍵路徑已分享。';
 
   @override
@@ -13348,6 +13361,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarAvailabilityShareFailed => '分享可用性失敗。';
+
+  @override
+  String get calendarAvailabilityShareUnresolvedTimeZone =>
+      '無法解析此日曆的時區。未傳送任何內容。';
+
+  @override
+  String get calendarAvailabilityShareNonAbsoluteTime => '只能使用絕對日期和時間分享可用性。';
 
   @override
   String get calendarAvailabilitySharePartialFailure => '部分分享未傳送成功。';
