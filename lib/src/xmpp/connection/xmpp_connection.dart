@@ -627,8 +627,21 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   }
 
   @override
-  Future<bool> canTriggerFailure() async =>
-      _tryStartReconnectCycle(origin: 'canTriggerFailure');
+  Future<bool> canTriggerFailure() async {
+    final activity = reconnectActivity;
+    if (_shouldReconnect &&
+        !_quiesced &&
+        (activity == XmppReconnectActivity.dispatching ||
+            activity == XmppReconnectActivity.awaitingNegotiation)) {
+      _socketConnectSucceeded = false;
+      _log.info(
+        'Reconnect failure joined the active cycle: activity=$activity '
+        '${_stateSummary()}',
+      );
+      return true;
+    }
+    return _tryStartReconnectCycle(origin: 'canTriggerFailure');
+  }
 
   @override
   Future<void> onFailure() async {

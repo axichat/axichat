@@ -1485,22 +1485,41 @@ class XmppService extends XmppBase
     if (!_sessionReconnectEnabled) {
       return false;
     }
-    if (!_connectInFlight && !await _connection.isReconnecting()) {
+    if (connectionState == ConnectionState.connected) {
+      _xmppLogger.info(
+        'Ignoring stale stream conflict after the replacement connected.',
+      );
+      return true;
+    }
+    if (_connectInFlight) {
+      return false;
+    }
+    if (!await _connection.isReconnecting()) {
       return false;
     }
     _xmppLogger.info(
-      'Ignoring stream conflict while reconnect is already active.',
+      'Recovering active reconnect from a stream conflict with fresh '
+      'session state.',
     );
-    _reconnectBlocked = false;
-    if (connectionState != ConnectionState.connected) {
-      _setConnectionState(ConnectionState.notConnected);
-    }
     try {
-      await _connection.setShouldReconnect(true);
-    } catch (error, stackTrace) {
-      _xmppLogger.fine(_reconnectEnableFailedLog, error, stackTrace);
+      final sm = _connection.getManager<XmppStreamManagementManager>();
+      await sm?.resetState();
+      await sm?.clearPersistedState();
+      await _dbOp<XmppStateStore>((stateStore) async {
+        await stateStore.delete(key: resourceStorageKey);
+      });
+    } on XmppException catch (error, stackTrace) {
+      _xmppLogger.warning(
+        'Failed to clear XMPP resumption state after a reconnect stream '
+        'conflict.',
+        error,
+        stackTrace,
+      );
+      return false;
     }
-    return true;
+    _reconnectBlocked = false;
+    _setConnectionState(ConnectionState.notConnected);
+    return requestReconnect(ReconnectTrigger.autoFailure);
   }
 
   Future<void> _requestReconnectAfterUnexpectedDisconnect() async {
