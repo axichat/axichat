@@ -66,6 +66,30 @@ class PendingAttachmentList extends StatelessWidget {
   }
 }
 
+class PendingAttachmentSkeletonList extends StatelessWidget {
+  const PendingAttachmentSkeletonList({super.key, required this.count})
+    : assert(count >= 0);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: spacing.m,
+        runSpacing: spacing.m,
+        children: List<Widget>.generate(
+          count,
+          (_) => const _PendingAttachmentSkeleton(),
+          growable: false,
+        ),
+      ),
+    );
+  }
+}
+
 class _PendingAttachmentPreview extends StatefulWidget {
   const _PendingAttachmentPreview({
     required this.pending,
@@ -491,16 +515,18 @@ class _ShimmerSurface extends StatefulWidget {
 
 class _ShimmerSurfaceState extends State<_ShimmerSurface>
     with SingleTickerProviderStateMixin {
-  static const Duration _minShimmerDuration = Duration(milliseconds: 1200);
-
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: _minShimmerDuration,
-  );
+  late final AnimationController _controller = AnimationController(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _controller.duration = context.motion.shimmerDuration;
+    if (context.reduceOrnamentalMotion) {
+      _controller
+        ..stop()
+        ..value = 0.5;
+      return;
+    }
     if (!_controller.isAnimating) {
       _controller.repeat();
     }

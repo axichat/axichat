@@ -30,6 +30,15 @@ enum DraftSortOrder {
   oldestFirst;
 
   bool get isNewestFirst => this == DraftSortOrder.newestFirst;
+
+  int compare(Draft first, Draft second) {
+    final updatedAt = first.draftUpdatedAt.compareTo(second.draftUpdatedAt);
+    final byId = first.id.compareTo(second.id);
+    if (isNewestFirst) {
+      return updatedAt == 0 ? -byId : -updatedAt;
+    }
+    return updatedAt == 0 ? byId : updatedAt;
+  }
 }
 
 class DraftSearchSnapshot extends Equatable {
@@ -1138,11 +1147,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           .where((draft) => draft.matchesSearchQuery(lower))
           .toList();
     }
-    visibleItems.sort(
-      (a, b) => snapshot.sortOrder.isNewestFirst
-          ? b.id.compareTo(a.id)
-          : a.id.compareTo(b.id),
-    );
+    visibleItems.sort(snapshot.sortOrder.compare);
     return visibleItems;
   }
 

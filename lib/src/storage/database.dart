@@ -8038,11 +8038,24 @@ WHERE email_from_address IN ($placeholderClause)
   }
 
   @override
-  @override
   Future<void> clearMessageHistory() async {
     _log.info('Clearing message history...');
-    final metadataToDelete = await select(fileMetadata).get();
-    bool cleared = false;
+    final directMetadataRows =
+        await (selectOnly(messages)
+              ..addColumns([messages.fileMetadataID])
+              ..where(messages.fileMetadataID.isNotNull()))
+            .get();
+    final joinedMetadataRows = await (selectOnly(
+      messageAttachments,
+    )..addColumns([messageAttachments.fileMetadataId])).get();
+    final messageMetadataIds = <String>{
+      ...directMetadataRows
+          .map((row) => row.read(messages.fileMetadataID))
+          .whereType<String>(),
+      ...joinedMetadataRows.map(
+        (row) => row.read(messageAttachments.fileMetadataId)!,
+      ),
+    };
     await customStatement('PRAGMA foreign_keys = OFF');
     try {
       await transaction(() async {
@@ -8056,8 +8069,6 @@ WHERE email_from_address IN ($placeholderClause)
         await delete(messages).go();
         await delete(messagePins).go();
         await delete(pinnedMessages).go();
-        await delete(drafts).go();
-        await delete(fileMetadata).go();
         await delete(notifications).go();
         await (update(chats)).write(
           ChatsCompanion(
@@ -8067,12 +8078,11 @@ WHERE email_from_address IN ($placeholderClause)
           ),
         );
       });
-      cleared = true;
     } finally {
       await customStatement('PRAGMA foreign_keys = ON');
     }
-    if (cleared) {
-      await _deleteManagedAttachmentFiles(metadataToDelete);
+    for (final metadataId in messageMetadataIds) {
+      await _deleteFileMetadataIfOrphaned(metadataId);
     }
   }
 
@@ -8805,35 +8815,38 @@ WHERE stanza_i_d = ?
     bool autosaveEnabled = false,
   }) async {
     return transaction(() async {
-      for (final metadata in attachmentMetadata) {
-        await saveFileMetadata(metadata);
-      }
       final normalizedAttachmentMetadataIds = _normalizedFileMetadataIds(
         attachmentMetadataIds.isEmpty && attachmentMetadata.isNotEmpty
             ? attachmentMetadata.map((metadata) => metadata.id)
             : attachmentMetadataIds,
       );
-      final draftId = await draftsAccessor.insertOrUpdateOne(
-        DraftsCompanion(
-          id: Value.absentIfNull(id),
-          jids: Value(jids),
-          body: Value(body),
-          draftSyncId: Value(draftSyncId),
-          draftUpdatedAt: Value(draftUpdatedAt),
-          draftSourceId: Value(draftSourceId),
-          draftRecipients: Value(draftRecipients),
-          subject: Value(subject),
-          quotingStanzaId: Value(quotingStanzaId),
-          quotingOriginId: Value(quotingOriginId),
-          quotingMucStanzaId: Value(quotingMucStanzaId),
-          attachmentMetadataIds: Value(normalizedAttachmentMetadataIds),
-          calendarTaskIcsMessage: Value(calendarTaskIcsMessage),
-          forwardedBlocks: Value(forwardedBlocks),
-          autosaveEnabled: id == null
-              ? Value(autosaveEnabled)
-              : const Value.absent(),
+      final companion = DraftsCompanion(
+        id: Value.absentIfNull(id),
+        jids: Value(jids),
+        body: Value(body),
+        draftSyncId: Value(draftSyncId),
+        draftUpdatedAt: Value(draftUpdatedAt),
+        draftSourceId: Value(draftSourceId),
+        draftRecipients: Value(draftRecipients),
+        subject: Value(subject),
+        quotingStanzaId: Value(quotingStanzaId),
+        quotingOriginId: Value(quotingOriginId),
+        quotingMucStanzaId: Value(quotingMucStanzaId),
+        attachmentMetadataIds: Value(normalizedAttachmentMetadataIds),
+        calendarTaskIcsMessage: Value(calendarTaskIcsMessage),
+        forwardedBlocks: Value(forwardedBlocks),
+        autosaveEnabled: Value(autosaveEnabled),
+      );
+      final insertedId = await into(drafts).insert(
+        companion,
+        onConflict: DoUpdate(
+          (_) => companion.copyWith(autosaveEnabled: const Value.absent()),
         ),
       );
+      final draftId = id ?? insertedId;
+      for (final metadata in attachmentMetadata) {
+        await saveFileMetadata(metadata);
+      }
       await _replaceDraftAttachmentRefs(
         draftId: draftId,
         attachmentMetadataIds: normalizedAttachmentMetadataIds,
@@ -9547,14 +9560,6 @@ WHERE account_jid = ?
       }
     } on Exception {
       // Ignore deletion failures.
-    }
-  }
-
-  Future<void> _deleteManagedAttachmentFiles(
-    Iterable<FileMetadataData> metadataItems,
-  ) async {
-    for (final metadata in metadataItems) {
-      await _deleteManagedAttachmentFile(metadata);
     }
   }
 

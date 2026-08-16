@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io';
 import 'package:async/async.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
@@ -785,13 +786,7 @@ class DraftFormState extends State<DraftForm> {
                     autovalidateMode: autovalidateMode,
                     child: BlocConsumer<DraftCubit, DraftState>(
                       listener: (context, state) {
-                        if (state is DraftSaveComplete) {
-                          if (!state.autoSaved) {
-                            ShadToaster.maybeOf(context)?.show(
-                              FeedbackToast.success(title: l10n.draftSaved),
-                            );
-                          }
-                        } else if (state is DraftSending) {
+                        if (state is DraftSending) {
                           if (state.ownerId == _sendOwnerId && mounted) {
                             setState(() {
                               _sendErrorMessage = null;
@@ -934,6 +929,10 @@ class DraftFormState extends State<DraftForm> {
                             banner: _composerBanner(widget.banner),
                             subjectTrailing: widget.subjectTrailing,
                             loadingAttachments: _loadingAttachments,
+                            loadingAttachmentCount: _normalizedMetadataIds([
+                              ...widget.attachmentMetadataIds,
+                              ...widget.forwardedSourceAttachmentMetadataIds,
+                            ]).length,
                             attachments: _pendingAttachments,
                             addingAttachment: _addingAttachment,
                             onAddAttachment: _handleAttachmentAdded,
@@ -1655,10 +1654,27 @@ class DraftFormState extends State<DraftForm> {
           saveEpoch != _saveEpoch) {
         return;
       }
-      await _saveDraft(reason: _DraftSaveReason.manual);
+      final draft = await _saveDraft(reason: _DraftSaveReason.manual);
+      if (draft != null && mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.success(title: context.l10n.draftSaved));
+      }
     } on DraftAttachmentHydrationException {
       if (mounted) {
         _showToast(context.l10n.draftAttachmentFailed);
+      }
+    } on XmppException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+    } on ComposerAttachmentStagingException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+    } on FileSystemException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
       }
     } finally {
       if (mounted) {
@@ -2192,8 +2208,10 @@ class DraftFormState extends State<DraftForm> {
     final operation = _saveDraft(reason: _DraftSaveReason.autosave);
     try {
       await operation;
-    } on Exception {
-      // Best-effort autosave should not block composition.
+    } on DraftAttachmentHydrationException {
+    } on XmppException {
+    } on ComposerAttachmentStagingException {
+    } on FileSystemException {
     } finally {
       if (mounted) {
         setState(() => _autosaveInFlight = false);
@@ -2525,7 +2543,22 @@ class DraftFormState extends State<DraftForm> {
         return false;
       }
       await _saveDraft(reason: _DraftSaveReason.manual);
-    } on Exception {
+    } on DraftAttachmentHydrationException {
+      if (mounted) {
+        _showToast(context.l10n.draftAttachmentFailed);
+      }
+      return false;
+    } on XmppException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+      return false;
+    } on ComposerAttachmentStagingException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+      return false;
+    } on FileSystemException {
       if (mounted) {
         _showToast(context.l10n.chatDraftSaveFailed);
       }

@@ -99,7 +99,7 @@ class _ComposeWindowHeader extends StatelessWidget {
     final detailLabel = subject.isNotEmpty
         ? subject
         : (recipients.isNotEmpty ? recipients : l10n.draftNewMessage);
-    final minimizeIcon = minimized ? LucideIcons.chevronUp : LucideIcons.minus;
+    final minimizeIcon = minimized ? LucideIcons.chevronUp : Icons.minimize;
     final expandIcon = expanded ? LucideIcons.minimize2 : LucideIcons.maximize2;
 
     return GestureDetector(

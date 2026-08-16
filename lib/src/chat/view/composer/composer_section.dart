@@ -285,7 +285,7 @@ class _InlineExpandedDraftComposerSectionState
       if (myJid != null && myJid.isNotEmpty) mox.JID.fromString(myJid).domain,
     };
     final subjectTrailing = AxiIconButton.secondary(
-      iconData: LucideIcons.minimize2,
+      iconData: Icons.minimize,
       tooltip: context.l10n.draftMinimize,
       semanticLabel: context.l10n.draftMinimize,
       iconSize: context.sizing.inputSuffixIconSize,

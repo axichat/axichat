@@ -61,6 +61,7 @@ class DraftComposerView extends StatelessWidget {
     required this.onSubjectSubmitted,
     this.forwardedPreview,
     required this.loadingAttachments,
+    this.loadingAttachmentCount = 0,
     required this.attachments,
     required this.addingAttachment,
     required this.onAddAttachment,
@@ -129,6 +130,7 @@ class DraftComposerView extends StatelessWidget {
   final Widget? banner;
   final Widget? subjectTrailing;
   final bool loadingAttachments;
+  final int loadingAttachmentCount;
   final bool addingAttachment;
   final List<PendingAttachment> attachments;
   final Future<void> Function()? onAddAttachment;
@@ -309,6 +311,7 @@ class DraftComposerView extends StatelessWidget {
           child: _DraftAttachmentsSection(
             enabled: enabled,
             loading: loadingAttachments,
+            loadingCount: loadingAttachmentCount,
             attachments: attachments,
             addingAttachment: addingAttachment,
             onAddAttachment: onAddAttachment,
@@ -1082,6 +1085,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
   const _DraftAttachmentsSection({
     required this.enabled,
     required this.loading,
+    required this.loadingCount,
     required this.attachments,
     required this.addingAttachment,
     required this.onAddAttachment,
@@ -1095,6 +1099,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
 
   final bool enabled;
   final bool loading;
+  final int loadingCount;
   final bool addingAttachment;
   final List<PendingAttachment> attachments;
   final Future<void> Function()? onAddAttachment;
@@ -1110,6 +1115,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
     final l10n = context.l10n;
     final commandSurface = resolveCommandSurface(context);
     final useDesktopMenu = commandSurface == CommandSurface.menu;
+    final attachmentCount = loading ? loadingCount : attachments.length;
 
     List<Widget> defaultMenuItems(PendingAttachment pending) {
       final actions = <AxiMenuAction>[
@@ -1130,8 +1136,11 @@ class _DraftAttachmentsSection extends StatelessWidget {
 
     Widget? body;
     if (loading) {
-      body = Center(
-        child: AxiProgressIndicator(color: context.colorScheme.foreground),
+      body = Semantics(
+        container: true,
+        label: l10n.accessibilityLoadingLabel,
+        role: SemanticsRole.loadingSpinner,
+        child: PendingAttachmentSkeletonList(count: attachmentCount),
       );
     } else if (attachments.isNotEmpty) {
       body = PendingAttachmentList(
@@ -1157,7 +1166,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
             Text(l10n.draftAttachmentsLabel, style: context.textTheme.p),
             SizedBox(width: context.spacing.xs),
             Text(
-              '${l10n.commonBulletSymbol}${attachments.length}',
+              '${l10n.commonBulletSymbol}$attachmentCount',
               style: context.textTheme.p.copyWith(
                 color: context.colorScheme.mutedForeground,
               ),

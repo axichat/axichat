@@ -135,7 +135,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                               },
                             ),
                             AxiIconButton.ghost(
-                              iconData: LucideIcons.panelBottomClose,
+                              iconData: Icons.minimize,
                               tooltip: l10n.draftMinimize,
                               loading: _minimizing,
                               onPressed: _minimizing ? null : _minimize,

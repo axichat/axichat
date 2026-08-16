@@ -30,6 +30,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.longSnackBarDuration,
     required this.endpointBorderShineDuration,
     required this.endpointBorderShinePauseDuration,
+    required this.shimmerDuration,
     required this.compactPaneSwipeScrimOpacityFactor,
     required this.statusPulseDuration,
     required this.statusPulsePauseDuration,
@@ -60,6 +61,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final Duration longSnackBarDuration;
   final Duration endpointBorderShineDuration;
   final Duration endpointBorderShinePauseDuration;
+  final Duration shimmerDuration;
   final double compactPaneSwipeScrimOpacityFactor;
   final Duration statusPulseDuration;
   final Duration statusPulsePauseDuration;
@@ -91,6 +93,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     Duration? longSnackBarDuration,
     Duration? endpointBorderShineDuration,
     Duration? endpointBorderShinePauseDuration,
+    Duration? shimmerDuration,
     double? compactPaneSwipeScrimOpacityFactor,
     Duration? statusPulseDuration,
     Duration? statusPulsePauseDuration,
@@ -139,6 +142,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       endpointBorderShinePauseDuration:
           endpointBorderShinePauseDuration ??
           this.endpointBorderShinePauseDuration,
+      shimmerDuration: shimmerDuration ?? this.shimmerDuration,
       compactPaneSwipeScrimOpacityFactor:
           compactPaneSwipeScrimOpacityFactor ??
           this.compactPaneSwipeScrimOpacityFactor,
@@ -184,6 +188,7 @@ const AxiMotion axiMotion = AxiMotion(
   longSnackBarDuration: Duration(seconds: 8),
   endpointBorderShineDuration: Duration(milliseconds: 1800),
   endpointBorderShinePauseDuration: Duration(seconds: 5),
+  shimmerDuration: Duration(milliseconds: 1200),
   compactPaneSwipeScrimOpacityFactor: 0.15,
   statusPulseDuration: Duration(milliseconds: 800),
   statusPulsePauseDuration: Duration(milliseconds: 3200),
