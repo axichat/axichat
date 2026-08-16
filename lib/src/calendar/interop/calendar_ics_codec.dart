@@ -778,7 +778,7 @@ class _IcsWriter {
 
   void writeRawProperty(CalendarRawProperty property) {
     final String params = _encodeParameters(property.parameters);
-    final String encodedValue = _escapeText(property.value);
+    final String encodedValue = _encodeRawPropertyValue(property);
     _writeLine('${property.name}$params$_icsValueColon$encodedValue');
   }
 
@@ -898,6 +898,7 @@ CalendarRawProperty? _parsePropertyLine(String line) {
     name: name,
     value: _unescapeText(rawValue),
     parameters: parameters,
+    encodedValue: rawValue,
   );
 }
 
@@ -965,6 +966,67 @@ String _stripQuotes(String input) {
 }
 
 String _normalizeName(String input) => input.trim().toUpperCase();
+
+String _encodeRawPropertyValue(CalendarRawProperty property) {
+  if (property.encodedValue != null &&
+      _unescapeText(property.encodedValue!) == property.value) {
+    return property.encodedValue!;
+  }
+
+  switch (property.name) {
+    case _icsPropertyCategories:
+    case 'RESOURCES':
+    case 'REQUEST-STATUS':
+      return property.value;
+  }
+
+  final String? declaredType = property.parameters.firstValue(_icsParamValue);
+  if (declaredType != null) {
+    return declaredType.toUpperCase() == 'TEXT'
+        ? _escapeText(property.value)
+        : property.value;
+  }
+
+  switch (property.name) {
+    case _icsPropertyProdId:
+    case _icsPropertyVersion:
+    case _icsPropertyCalScale:
+    case _icsPropertyMethod:
+    case _icsPropertyName:
+    case _icsPropertyUid:
+    case _icsPropertyStatus:
+    case _icsPropertyClass:
+    case _icsPropertyTransp:
+    case _icsPropertySummary:
+    case _icsPropertyDescription:
+    case _icsPropertyLocation:
+    case _icsPropertyRelatedTo:
+    case _icsPropertyTzid:
+    case _icsPropertyAction:
+    case _icsPropertyCalendarName:
+    case _icsPropertyCalendarDescription:
+    case _icsPropertyCalendarTimeZone:
+    case _icsPropertyCalendarColor:
+    case _icsPropertyCalendarId:
+    case _icsPropertyCalendarOwner:
+    case _icsPropertyCalendarSharing:
+    case _axiTaskIdProperty:
+    case _axiPriorityProperty:
+    case _axiChecklistProperty:
+    case _axiPathIdProperty:
+    case _axiPathOrderProperty:
+    case _axiScheduleEndProperty:
+    case _axiScheduleDurationProperty:
+    case 'COMMENT':
+    case 'CONTACT':
+    case 'TZNAME':
+    case 'BUSYTYPE':
+    case 'COLOR':
+      return _escapeText(property.value);
+    default:
+      return property.value;
+  }
+}
 
 String _escapeText(String input) {
   return input
@@ -1306,6 +1368,9 @@ _TaskGroupResult? _parseTaskGroup(
   final CalendarRawComponent base = _findBaseComponent(components);
   final bool hasBase =
       _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
+  if (!hasBase) {
+    return null;
+  }
   final bool hasOverrides = components.any(
     (component) =>
         _firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
@@ -1336,7 +1401,7 @@ _TaskGroupResult? _parseTaskGroup(
   final Map<String, TaskOccurrenceOverride> overrides =
       <String, TaskOccurrenceOverride>{};
   final List<CalendarRawComponent> passthroughComponents =
-      <CalendarRawComponent>[if (!hasBase) base];
+      <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
     if (identical(component, base)) {
       continue;
@@ -1382,6 +1447,9 @@ _EventGroupResult? _parseEventGroup(
   final CalendarRawComponent base = _findBaseComponent(components);
   final bool hasBase =
       _firstPropertyValue(base.properties, _icsPropertyRecurrenceId) == null;
+  if (!hasBase) {
+    return null;
+  }
   final bool hasOverrides = components.any(
     (component) =>
         _firstPropertyValue(component.properties, _icsPropertyRecurrenceId) !=
@@ -1434,7 +1502,7 @@ _EventGroupResult? _parseEventGroup(
   final Map<String, TaskOccurrenceOverride> overrides =
       <String, TaskOccurrenceOverride>{};
   final List<CalendarRawComponent> passthroughComponents =
-      <CalendarRawComponent>[if (!hasBase) base];
+      <CalendarRawComponent>[];
   for (final CalendarRawComponent component in components) {
     if (identical(component, base)) {
       continue;

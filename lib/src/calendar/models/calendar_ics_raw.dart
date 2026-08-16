@@ -15,6 +15,7 @@ const int _calendarRawPropertyTypeId = 46;
 const int _calendarRawPropertyNameField = 0;
 const int _calendarRawPropertyValueField = 1;
 const int _calendarRawPropertyParametersField = 2;
+const int _calendarRawPropertyEncodedValueField = 3;
 
 const int _calendarRawComponentTypeId = 47;
 const int _calendarRawComponentNameField = 0;
@@ -56,6 +57,7 @@ abstract class CalendarRawProperty with _$CalendarRawProperty {
     @HiveField(_calendarRawPropertyParametersField)
     @Default(_emptyCalendarPropertyParameters)
     List<CalendarPropertyParameter> parameters,
+    @HiveField(_calendarRawPropertyEncodedValueField) String? encodedValue,
   }) = _CalendarRawProperty;
 
   factory CalendarRawProperty.fromJson(Map<String, dynamic> json) =>
