@@ -124,6 +124,9 @@ extension FileMetadataDownloadCategoryTools on FileMetadataDownloadCategory {
 }
 
 extension FileMetadataTools on FileMetadataData {
+  bool hasDeclaredMimeType(String value) =>
+      mimeType?.split(';').first.trim().toLowerCase() == value.toLowerCase();
+
   bool get isImage {
     const imageExtensions = <String>[
       '.png',

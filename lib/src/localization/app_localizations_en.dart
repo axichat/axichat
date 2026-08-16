@@ -7480,54 +7480,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarChecklistTitle => 'Checklist';
 
   @override
-  String get calendarParticipantsSectionTitle => 'People';
-
-  @override
-  String get calendarParticipantsOrganizerLabel => 'Organizer';
-
-  @override
-  String get calendarParticipantsAttendeesLabel => 'Attendees';
-
-  @override
-  String get calendarParticipantsOrganizerNameHint => 'Organizer name';
-
-  @override
-  String get calendarParticipantsOrganizerAddressHint => 'Organizer address';
-
-  @override
-  String get calendarParticipantsAttendeeAddressHint => 'Add attendee';
-
-  @override
-  String get calendarParticipantsAttendeeNameHint => 'Name (optional)';
-
-  @override
-  String get calendarParticipantsAddAttendeeTooltip => 'Add attendee';
-
-  @override
-  String get calendarParticipantsRemoveAttendeeTooltip => 'Remove attendee';
-
-  @override
-  String get calendarParticipantsRoleLabel => 'Role';
-
-  @override
-  String get calendarParticipantsStatusLabel => 'Status';
-
-  @override
-  String get calendarParticipantsRsvpLabel => 'RSVP';
-
-  @override
-  String get calendarParticipantsDefaultLabel => 'Default';
-
-  @override
-  String get calendarParticipantsAcceptAction => 'Accept';
-
-  @override
-  String get calendarParticipantsDeclineAction => 'Decline';
-
-  @override
-  String get calendarParticipantsTentativeAction => 'Tentative';
-
-  @override
   String get calendarParticipantRoleChair => 'Chair';
 
   @override
@@ -7577,6 +7529,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingRequestsEmpty => 'No meeting requests';
+
+  @override
+  String get meetingsTitle => 'Meetings';
+
+  @override
+  String get meetingsNewAction => 'New meeting';
+
+  @override
+  String get meetingsRequestsTab => 'Requests';
+
+  @override
+  String get meetingsUpcomingTab => 'Upcoming';
+
+  @override
+  String get meetingsHistoryTab => 'History';
+
+  @override
+  String get meetingsUpcomingEmpty => 'No upcoming meetings';
+
+  @override
+  String get meetingsHistoryEmpty => 'No meeting history';
+
+  @override
+  String get meetingGuestsLabel => 'Guests';
+
+  @override
+  String get meetingGuestAddressHint => 'Add any email address';
+
+  @override
+  String get meetingAllDayLabel => 'All day';
+
+  @override
+  String get meetingTimeZoneLabel => 'Time zone';
+
+  @override
+  String get meetingLocationFieldLabel => 'Location';
+
+  @override
+  String get meetingUrlFieldLabel => 'Meeting link';
+
+  @override
+  String get meetingDescriptionFieldLabel => 'Description';
+
+  @override
+  String get meetingTypeTask => 'Task';
+
+  @override
+  String get meetingTypeMeeting => 'Meeting';
+
+  @override
+  String get meetingConvertAction => 'Convert to meeting';
+
+  @override
+  String get meetingEditAction => 'Edit meeting';
+
+  @override
+  String get meetingRelayWarning =>
+      'The email was relayed by a different sender. The RSVP identity came from the calendar reply.';
+
+  @override
+  String meetingReplyAccepted(String address) {
+    return '$address accepted';
+  }
+
+  @override
+  String meetingReplyTentative(String address) {
+    return '$address may attend';
+  }
+
+  @override
+  String meetingReplyDeclined(String address) {
+    return '$address declined';
+  }
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7661,21 +7686,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get meetingRequestComposerTitle => 'Invite people';
-
-  @override
   String get meetingRequestComposerSubtitle =>
       'Send a meeting request by email.';
 
   @override
-  String get meetingCreateToggleTitle => 'Make this a meeting';
-
-  @override
-  String get meetingCreateToggleSubtitle =>
-      'Choose the people to invite after saving.';
-
-  @override
-  String get meetingRemovedRecipientsLabel => 'Removed attendees';
+  String get meetingRemovedRecipientsLabel => 'Removed guests';
 
   @override
   String get meetingRequestSent => 'Meeting request sent.';

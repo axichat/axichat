@@ -1042,9 +1042,12 @@ class HomeRouteHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final storageManager = context.watch<CalendarStorageManager>();
     final storage = storageManager.authStorage;
-    final meetingSchedulingEnabled = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.state.endpointConfig.smtpEnabled,
-    );
+    final meetingSchedulingEnabled = context
+        .watch<SettingsCubit>()
+        .state
+        .endpointConfig
+        .smtpEnabled;
+    final locate = context.read;
     final shell = MultiBlocProvider(
       providers: [
         BlocProvider(
@@ -1093,10 +1096,6 @@ class HomeRouteHost extends StatelessWidget {
         child: HomeShell(navigationShell: navigationShell),
       ),
     );
-    if (storage == null) {
-      return shell;
-    }
-    final locate = context.read;
     return RepositoryProvider<MeetingSchedulingService>(
       key: ValueKey(storage),
       create: (context) => MeetingSchedulingService(
@@ -1104,47 +1103,77 @@ class HomeRouteHost extends StatelessWidget {
         emailService: locate<EmailService>(),
       ),
       child: Builder(
-        builder: (context) => MultiBlocProvider(
-          providers: [
-            BlocProvider<MeetingBloc>(
-              create: (context) => MeetingBloc(
-                schedulingService: context.read<MeetingSchedulingService>(),
-              )..add(const MeetingStarted()),
-            ),
-            BlocProvider<CalendarBloc>(
-              key: ValueKey((storage, meetingSchedulingEnabled)),
-              create: (context) {
-                final reminderController = locate<CalendarReminderController>();
-                if (kEnableDemoChats) {
-                  return CalendarBloc(
+        builder: (context) => BlocProvider<MeetingBloc>(
+          lazy: false,
+          create: (context) => MeetingBloc(
+            schedulingService: context.read<MeetingSchedulingService>(),
+            schedulingEnabled: meetingSchedulingEnabled,
+          )..add(const MeetingStarted()),
+          child: Builder(
+            builder: (context) {
+              final Widget content;
+              if (storage == null) {
+                content = shell;
+              } else {
+                content = BlocProvider<CalendarBloc>(
+                  key: ValueKey(storage),
+                  create: (context) {
+                    final reminderController =
+                        locate<CalendarReminderController>();
+                    if (kEnableDemoChats) {
+                      return CalendarBloc(
+                          xmppService: locate<XmppService>(),
+                          reminderController: reminderController,
+                          syncManagerBuilder: buildPersonalCalendarSyncManager,
+                          storage: storage,
+                          meetingSchedulingEnabled: meetingSchedulingEnabled,
+                          meetingSchedulingService: context
+                              .read<MeetingSchedulingService>(),
+                        )
+                        ..add(const CalendarEvent.started())
+                        ..add(
+                          CalendarEvent.remoteModelApplied(
+                            model: DemoCalendar.franklin(anchor: demoNow()),
+                          ),
+                        );
+                    }
+                    return CalendarBloc(
                       xmppService: locate<XmppService>(),
                       reminderController: reminderController,
                       syncManagerBuilder: buildPersonalCalendarSyncManager,
                       storage: storage,
-                      meetingSchedulingService: meetingSchedulingEnabled
-                          ? context.read<MeetingSchedulingService>()
-                          : null,
-                    )
-                    ..add(const CalendarEvent.started())
-                    ..add(
-                      CalendarEvent.remoteModelApplied(
-                        model: DemoCalendar.franklin(anchor: demoNow()),
-                      ),
-                    );
-                }
-                return CalendarBloc(
-                  xmppService: locate<XmppService>(),
-                  reminderController: reminderController,
-                  syncManagerBuilder: buildPersonalCalendarSyncManager,
-                  storage: storage,
-                  meetingSchedulingService: meetingSchedulingEnabled
-                      ? context.read<MeetingSchedulingService>()
-                      : null,
-                )..add(const CalendarEvent.started());
-              },
-            ),
-          ],
-          child: shell,
+                      meetingSchedulingEnabled: meetingSchedulingEnabled,
+                      meetingSchedulingService: context
+                          .read<MeetingSchedulingService>(),
+                    )..add(const CalendarEvent.started());
+                  },
+                  child: BlocListener<SettingsCubit, SettingsState>(
+                    listenWhen: (previous, current) =>
+                        previous.endpointConfig.smtpEnabled !=
+                        current.endpointConfig.smtpEnabled,
+                    listener: (context, state) =>
+                        context.read<CalendarBloc>().add(
+                          CalendarMeetingConfigurationChanged(
+                            schedulingEnabled: state.endpointConfig.smtpEnabled,
+                          ),
+                        ),
+                    child: shell,
+                  ),
+                );
+              }
+              return BlocListener<SettingsCubit, SettingsState>(
+                listenWhen: (previous, current) =>
+                    previous.endpointConfig.smtpEnabled !=
+                    current.endpointConfig.smtpEnabled,
+                listener: (context, state) => context.read<MeetingBloc>().add(
+                  MeetingConfigurationChanged(
+                    schedulingEnabled: state.endpointConfig.smtpEnabled,
+                  ),
+                ),
+                child: content,
+              );
+            },
+          ),
         ),
       ),
     );

@@ -154,9 +154,10 @@ final class MdsDisplayedCursor {
 }
 
 abstract interface class XmppDatabase implements Database {
-  Stream<List<MeetingReadRecord>> watchActionableMeetingRequests();
+  Stream<List<MeetingReadRecord>> watchMeetingPageDetails();
 
-  Stream<Map<String, List<MeetingReadRecord>>> watchMeetingSourceDetails();
+  Stream<Map<({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>>
+  watchMeetingSourceDetails();
 
   Stream<Map<String, List<MeetingReadRecord>>> watchScheduledMeetingDetails();
 
@@ -2572,7 +2573,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 80;
+  int get schemaVersion => 81;
 
   @override
   MigrationStrategy get migration {
@@ -3027,6 +3028,28 @@ WHERE transport IS NULL
           await m.createTable(meetingDeliveries);
           await m.createTable(meetingScanCursors);
         }
+        if (from >= 78 && from < 81) {
+          await m.addColumn(meetings, meetings.localProjectionIcs);
+          await m.addColumn(
+            meetingRevisions,
+            meetingRevisions.replyingAttendeeAddress,
+          );
+          await m.addColumn(
+            meetingRevisions,
+            meetingRevisions.replyingAttendeeStatus,
+          );
+          await m.addColumn(meetingRevisions, meetingRevisions.warningMask);
+          final existingMeetings = await select(meetings).get();
+          for (final meeting in existingMeetings) {
+            await (update(
+              meetings,
+            )..where((row) => row.meetingKey.equals(meeting.meetingKey))).write(
+              MeetingsCompanion(
+                localProjectionIcs: Value(meeting.canonicalIcs),
+              ),
+            );
+          }
+        }
         if (from < 58) {
           await _rebuildEmailChatAccountsForMultipleDeltaChats();
         }
@@ -3187,19 +3210,25 @@ WHERE transport IS NULL
         MeetingRevisionDisposition.duplicate.storageValue,
       );
 
-  JoinedSelectStatement<HasResultSet, dynamic>
-  get _actionableMeetingRequestsQuery =>
+  JoinedSelectStatement<HasResultSet, dynamic> get _meetingPageDetailsQuery =>
       select(meetings).join([
           leftOuterJoin(
             meetingParticipants,
             meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
           ),
+          leftOuterJoin(
+            meetingDeliveries,
+            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
+          ),
         ])
         ..where(
-          meetings.localRole.equals(MeetingRole.attendee.storageValue) &
-              meetings.lifecycle.equals(
-                MeetingLifecycle.needsAction.storageValue,
-              ),
+          (meetings.lifecycle
+                      .equals(MeetingLifecycle.draft.storageValue)
+                      .not() |
+                  meetings.operationId.isNotNull()) &
+              meetings.lifecycle
+                  .equals(MeetingLifecycle.invalid.storageValue)
+                  .not(),
         )
         ..orderBy([
           OrderingTerm.desc(meetings.updatedAtMillis),
@@ -3207,10 +3236,8 @@ WHERE transport IS NULL
         ]);
 
   @override
-  Stream<List<MeetingReadRecord>> watchActionableMeetingRequests() =>
-      _actionableMeetingRequestsQuery.watch().map(
-        _meetingReadRecordsFromTypedRows,
-      );
+  Stream<List<MeetingReadRecord>> watchMeetingPageDetails() =>
+      _meetingPageDetailsQuery.watch().map(_meetingReadRecordsFromTypedRows);
 
   JoinedSelectStatement<HasResultSet, dynamic> get _meetingSourceDetailsQuery =>
       select(meetingRevisions).join([
@@ -3222,6 +3249,10 @@ WHERE transport IS NULL
             meetingParticipants,
             meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
           ),
+          leftOuterJoin(
+            meetingDeliveries,
+            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
+          ),
         ])
         ..where(
           meetingRevisions.sourceStanzaId.isNotNull() & _activeMeetingRevision,
@@ -3232,20 +3263,23 @@ WHERE transport IS NULL
         ]);
 
   @override
-  Stream<Map<String, List<MeetingReadRecord>>> watchMeetingSourceDetails() =>
-      _meetingSourceDetailsQuery.watch().map((rows) {
-        final grouped = <String, List<TypedResult>>{};
-        for (final row in rows) {
-          final sourceStanzaId = row
-              .readTable(meetingRevisions)
-              .sourceStanzaId!;
-          grouped.putIfAbsent(sourceStanzaId, () => <TypedResult>[]).add(row);
-        }
-        return <String, List<MeetingReadRecord>>{
-          for (final entry in grouped.entries)
-            entry.key: _meetingReadRecordsFromTypedRows(entry.value),
-        };
-      });
+  Stream<Map<({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>>
+  watchMeetingSourceDetails() => _meetingSourceDetailsQuery.watch().map((rows) {
+    final grouped =
+        <({int deltaAccountId, String stanzaId}), List<TypedResult>>{};
+    for (final row in rows) {
+      final revision = row.readTable(meetingRevisions);
+      final source = (
+        deltaAccountId: revision.deltaAccountId,
+        stanzaId: revision.sourceStanzaId!,
+      );
+      grouped.putIfAbsent(source, () => <TypedResult>[]).add(row);
+    }
+    return <({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>{
+      for (final entry in grouped.entries)
+        entry.key: _meetingSourceReadRecordsFromTypedRows(entry.value),
+    };
+  });
 
   JoinedSelectStatement<HasResultSet, dynamic>
   get _scheduledMeetingDetailsQuery =>
@@ -3254,17 +3288,18 @@ WHERE transport IS NULL
             meetingParticipants,
             meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
           ),
+          leftOuterJoin(
+            meetingDeliveries,
+            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
+          ),
         ])
         ..where(
           meetings.scheduledItemId.isNotNull() &
               meetings.lifecycle
+                  .equals(MeetingLifecycle.draft.storageValue)
+                  .not() &
+              meetings.lifecycle
                   .equals(MeetingLifecycle.invalid.storageValue)
-                  .not() &
-              meetings.lifecycle
-                  .equals(MeetingLifecycle.declined.storageValue)
-                  .not() &
-              meetings.lifecycle
-                  .equals(MeetingLifecycle.cancelled.storageValue)
                   .not(),
         )
         ..orderBy([
@@ -3296,6 +3331,10 @@ WHERE transport IS NULL
             leftOuterJoin(
               meetingParticipants,
               meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
+            ),
+            leftOuterJoin(
+              meetingDeliveries,
+              meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
             ),
           ])
           ..where(
@@ -3805,6 +3844,7 @@ WHERE transport IS NULL
     sequence: meeting.sequence,
     dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
     canonicalIcs: meeting.canonicalIcs,
+    localProjectionIcs: meeting.localProjectionIcs,
     calendarAction: meeting.calendarAction.storageValue,
     itemOrigin: meeting.itemOrigin.storageValue,
     projectionRevision: meeting.projectionRevision,
@@ -3844,6 +3884,9 @@ WHERE transport IS NULL
         isUtc: true,
       ),
       canonicalIcs: entry.canonicalIcs,
+      localProjectionIcs: entry.localProjectionIcs.isEmpty
+          ? entry.canonicalIcs
+          : entry.localProjectionIcs,
       calendarAction: MeetingCalendarAction.fromStorage(entry.calendarAction),
       itemOrigin: MeetingItemOrigin.fromStorage(entry.itemOrigin),
       projectionRevision: entry.projectionRevision,
@@ -3870,19 +3913,28 @@ WHERE transport IS NULL
   ) {
     final meetingByKey = <String, MeetingRecord>{};
     final participants = <String, Map<String, MeetingParticipantRecord>>{};
+    final deliveries = <String, Map<String, MeetingDeliveryRecord>>{};
     for (final row in rows) {
       final meeting = _meetingRecordFromEntry(row.readTable(meetings));
       meetingByKey.putIfAbsent(meeting.key.value, () => meeting);
       final participant = row.readTableOrNull(meetingParticipants);
-      if (participant == null) {
-        continue;
+      if (participant != null) {
+        participants.putIfAbsent(
+          meeting.key.value,
+          () => <String, MeetingParticipantRecord>{},
+        )[participant.address] = _meetingParticipantFromEntry(
+          participant,
+        );
       }
-      participants.putIfAbsent(
-        meeting.key.value,
-        () => <String, MeetingParticipantRecord>{},
-      )[participant.address] = _meetingParticipantFromEntry(
-        participant,
-      );
+      final delivery = row.readTableOrNull(meetingDeliveries);
+      if (delivery != null) {
+        deliveries.putIfAbsent(
+          meeting.key.value,
+          () => <String, MeetingDeliveryRecord>{},
+        )[delivery.deliveryKey] = _meetingDeliveryFromEntry(
+          delivery,
+        );
+      }
     }
     return meetingByKey.values
         .map(
@@ -3893,6 +3945,32 @@ WHERE transport IS NULL
                   growable: false,
                 ) ??
                 const <MeetingParticipantRecord>[],
+            deliveries:
+                deliveries[meeting.key.value]?.values.toList(growable: false) ??
+                const <MeetingDeliveryRecord>[],
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  List<MeetingReadRecord> _meetingSourceReadRecordsFromTypedRows(
+    List<TypedResult> rows,
+  ) {
+    final records = _meetingReadRecordsFromTypedRows(rows);
+    final revisionsByMeetingKey = <String, MeetingRevisionRecord>{};
+    for (final row in rows) {
+      final revision = _meetingRevisionFromEntry(
+        row.readTable(meetingRevisions),
+      );
+      revisionsByMeetingKey[revision.meetingKey] = revision;
+    }
+    return records
+        .map(
+          (record) => MeetingReadRecord(
+            meeting: record.meeting,
+            participants: record.participants,
+            deliveries: record.deliveries,
+            sourceRevision: revisionsByMeetingKey[record.meeting.key.value],
           ),
         )
         .toList(growable: false);
@@ -3978,6 +4056,12 @@ WHERE transport IS NULL
         deltaMsgId: revision.deltaMsgId,
         partIndex: revision.partIndex,
         sourceStanzaId: revision.sourceStanzaId,
+        replyingAttendeeAddress: revision.replyingAttendeeAddress,
+        replyingAttendeeStatus: revision.replyingAttendeeStatus?.storageValue,
+        warningMask: revision.warnings.fold<int>(
+          0,
+          (mask, warning) => mask | warning.storageMask,
+        ),
       );
 
   MeetingRevisionRecord _meetingRevisionFromEntry(MeetingRevisionEntry entry) {
@@ -4000,6 +4084,16 @@ WHERE transport IS NULL
       deltaMsgId: entry.deltaMsgId,
       partIndex: entry.partIndex,
       sourceStanzaId: entry.sourceStanzaId,
+      replyingAttendeeAddress: entry.replyingAttendeeAddress,
+      replyingAttendeeStatus: entry.replyingAttendeeStatus == null
+          ? null
+          : CalendarParticipantStatus.fromStorage(
+              entry.replyingAttendeeStatus!,
+            ),
+      warnings: <CalendarSchedulingWarning>{
+        for (final warning in CalendarSchedulingWarning.values)
+          if ((entry.warningMask & warning.storageMask) != 0) warning,
+      },
     );
   }
 

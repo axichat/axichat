@@ -36,6 +36,7 @@ class CalendarTaskTileRenderRegion extends SingleChildRenderObjectWidget {
     this.viewportScrollOffsetProvider,
     required this.stepHeight,
     required this.enableInteractions,
+    required this.enableMutations,
     required this.isSelectionMode,
     required this.isSelected,
     required this.isPopoverOpen,
@@ -56,6 +57,7 @@ class CalendarTaskTileRenderRegion extends SingleChildRenderObjectWidget {
   final double Function()? viewportScrollOffsetProvider;
   final double stepHeight;
   final bool enableInteractions;
+  final bool enableMutations;
   final bool isSelectionMode;
   final bool isSelected;
   final bool isPopoverOpen;
@@ -77,6 +79,7 @@ class CalendarTaskTileRenderRegion extends SingleChildRenderObjectWidget {
       viewportScrollOffsetProvider: viewportScrollOffsetProvider,
       stepHeight: stepHeight,
       enableInteractions: enableInteractions,
+      enableMutations: enableMutations,
       isSelectionMode: isSelectionMode,
       isSelected: isSelected,
       isPopoverOpen: isPopoverOpen,
@@ -103,6 +106,7 @@ class CalendarTaskTileRenderRegion extends SingleChildRenderObjectWidget {
       ..viewportScrollOffsetProvider = viewportScrollOffsetProvider
       ..stepHeight = stepHeight
       ..enableInteractions = enableInteractions
+      ..enableMutations = enableMutations
       ..isSelectionMode = isSelectionMode
       ..isSelected = isSelected
       ..isPopoverOpen = isPopoverOpen
@@ -125,6 +129,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
     double Function()? viewportScrollOffsetProvider,
     required double stepHeight,
     required bool enableInteractions,
+    required bool enableMutations,
     required bool isSelectionMode,
     required bool isSelected,
     required bool isPopoverOpen,
@@ -143,6 +148,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
        _viewportScrollOffsetProvider = viewportScrollOffsetProvider,
        _stepHeight = stepHeight,
        _enableInteractions = enableInteractions,
+       _enableMutations = enableMutations,
        _isSelectionMode = isSelectionMode,
        _isSelected = isSelected,
        _isPopoverOpen = isPopoverOpen,
@@ -171,6 +177,7 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   double Function()? _viewportScrollOffsetProvider;
   double _stepHeight;
   bool _enableInteractions;
+  bool _enableMutations;
   bool _isSelectionMode;
   bool _isSelected;
   bool _isPopoverOpen;
@@ -266,6 +273,14 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
     markNeedsSemanticsUpdate();
   }
 
+  bool get enableMutations => _enableMutations;
+  set enableMutations(bool value) {
+    if (_enableMutations == value) return;
+    _enableMutations = value;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
   bool get isSelectionMode => _isSelectionMode;
   set isSelectionMode(bool value) {
     if (_isSelectionMode == value) return;
@@ -320,11 +335,15 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
   bool get _isDraggingSelf => interactionController.isDraggingTask(task);
 
   bool get _canResize =>
-      enableInteractions && task.scheduledTime != null && size.height > 0;
+      enableInteractions &&
+      enableMutations &&
+      task.scheduledTime != null &&
+      size.height > 0;
 
   bool get _showHandles {
     final double available = (size.height - 4).clamp(0.0, double.infinity);
     return enableInteractions &&
+        enableMutations &&
         !task.isCompleted &&
         available >= 14 &&
         !_isDraggingSelf;
@@ -929,10 +948,12 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
       return;
     }
     config.onTap = _handleSemanticTap;
-    config.onIncrease = _handleSemanticExtend;
-    config.onDecrease = _handleSemanticShrink;
-    config.onLongPress = _handleSemanticSelect;
-    config.isSelected = isSelected;
+    if (enableMutations) {
+      config.onIncrease = _handleSemanticExtend;
+      config.onDecrease = _handleSemanticShrink;
+      config.onLongPress = _handleSemanticSelect;
+      config.isSelected = isSelected;
+    }
     config.customSemanticsActions =
         const <CustomSemanticsAction, VoidCallback>{};
   }

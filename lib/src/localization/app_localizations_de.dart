@@ -7630,58 +7630,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get calendarChecklistTitle => 'Checkliste';
 
   @override
-  String get calendarParticipantsSectionTitle => 'Personen';
-
-  @override
-  String get calendarParticipantsOrganizerLabel => 'Organisator';
-
-  @override
-  String get calendarParticipantsAttendeesLabel => 'Teilnehmende';
-
-  @override
-  String get calendarParticipantsOrganizerNameHint => 'Name des Organisators';
-
-  @override
-  String get calendarParticipantsOrganizerAddressHint =>
-      'Adresse des Organisators';
-
-  @override
-  String get calendarParticipantsAttendeeAddressHint =>
-      'Teilnehmende hinzufügen';
-
-  @override
-  String get calendarParticipantsAttendeeNameHint => 'Name (optional)';
-
-  @override
-  String get calendarParticipantsAddAttendeeTooltip =>
-      'Teilnehmende hinzufügen';
-
-  @override
-  String get calendarParticipantsRemoveAttendeeTooltip =>
-      'Teilnehmende entfernen';
-
-  @override
-  String get calendarParticipantsRoleLabel => 'Rolle';
-
-  @override
-  String get calendarParticipantsStatusLabel => 'Status';
-
-  @override
-  String get calendarParticipantsRsvpLabel => 'RSVP';
-
-  @override
-  String get calendarParticipantsDefaultLabel => 'Standard';
-
-  @override
-  String get calendarParticipantsAcceptAction => 'Annehmen';
-
-  @override
-  String get calendarParticipantsDeclineAction => 'Ablehnen';
-
-  @override
-  String get calendarParticipantsTentativeAction => 'Vorläufig';
-
-  @override
   String get calendarParticipantRoleChair => 'Vorsitz';
 
   @override
@@ -7731,6 +7679,79 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingRequestsEmpty => 'Keine Besprechungseinladungen';
+
+  @override
+  String get meetingsTitle => 'Besprechungen';
+
+  @override
+  String get meetingsNewAction => 'Neue Besprechung';
+
+  @override
+  String get meetingsRequestsTab => 'Anfragen';
+
+  @override
+  String get meetingsUpcomingTab => 'Bevorstehend';
+
+  @override
+  String get meetingsHistoryTab => 'Verlauf';
+
+  @override
+  String get meetingsUpcomingEmpty => 'Keine bevorstehenden Besprechungen';
+
+  @override
+  String get meetingsHistoryEmpty => 'Kein Besprechungsverlauf';
+
+  @override
+  String get meetingGuestsLabel => 'Gäste';
+
+  @override
+  String get meetingGuestAddressHint => 'Beliebige E-Mail-Adresse hinzufügen';
+
+  @override
+  String get meetingAllDayLabel => 'Ganztägig';
+
+  @override
+  String get meetingTimeZoneLabel => 'Zeitzone';
+
+  @override
+  String get meetingLocationFieldLabel => 'Ort';
+
+  @override
+  String get meetingUrlFieldLabel => 'Besprechungslink';
+
+  @override
+  String get meetingDescriptionFieldLabel => 'Beschreibung';
+
+  @override
+  String get meetingTypeTask => 'Aufgabe';
+
+  @override
+  String get meetingTypeMeeting => 'Besprechung';
+
+  @override
+  String get meetingConvertAction => 'In Besprechung umwandeln';
+
+  @override
+  String get meetingEditAction => 'Besprechung bearbeiten';
+
+  @override
+  String get meetingRelayWarning =>
+      'Die E-Mail wurde von einem anderen Absender weitergeleitet. Die RSVP-Identität stammt aus der Kalenderantwort.';
+
+  @override
+  String meetingReplyAccepted(String address) {
+    return '$address hat zugesagt';
+  }
+
+  @override
+  String meetingReplyTentative(String address) {
+    return '$address nimmt vielleicht teil';
+  }
+
+  @override
+  String meetingReplyDeclined(String address) {
+    return '$address hat abgesagt';
+  }
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7815,18 +7836,8 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get meetingRequestComposerTitle => 'Personen einladen';
-
-  @override
   String get meetingRequestComposerSubtitle =>
       'Eine Besprechungsanfrage per E-Mail senden.';
-
-  @override
-  String get meetingCreateToggleTitle => 'Als Besprechung erstellen';
-
-  @override
-  String get meetingCreateToggleSubtitle =>
-      'Wähle nach dem Speichern die einzuladenden Personen aus.';
 
   @override
   String get meetingRemovedRecipientsLabel => 'Entfernte Teilnehmer';

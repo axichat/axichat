@@ -7122,54 +7122,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarChecklistTitle => '清单';
 
   @override
-  String get calendarParticipantsSectionTitle => '人员';
-
-  @override
-  String get calendarParticipantsOrganizerLabel => '组织者';
-
-  @override
-  String get calendarParticipantsAttendeesLabel => '参与者';
-
-  @override
-  String get calendarParticipantsOrganizerNameHint => '组织者姓名';
-
-  @override
-  String get calendarParticipantsOrganizerAddressHint => '组织者地址';
-
-  @override
-  String get calendarParticipantsAttendeeAddressHint => '添加参与者';
-
-  @override
-  String get calendarParticipantsAttendeeNameHint => '姓名（可选）';
-
-  @override
-  String get calendarParticipantsAddAttendeeTooltip => '添加参与者';
-
-  @override
-  String get calendarParticipantsRemoveAttendeeTooltip => '移除参与者';
-
-  @override
-  String get calendarParticipantsRoleLabel => '角色';
-
-  @override
-  String get calendarParticipantsStatusLabel => '状态';
-
-  @override
-  String get calendarParticipantsRsvpLabel => 'RSVP';
-
-  @override
-  String get calendarParticipantsDefaultLabel => '默认';
-
-  @override
-  String get calendarParticipantsAcceptAction => '接受';
-
-  @override
-  String get calendarParticipantsDeclineAction => '拒绝';
-
-  @override
-  String get calendarParticipantsTentativeAction => '暂定';
-
-  @override
   String get calendarParticipantRoleChair => '主持人';
 
   @override
@@ -7219,6 +7171,78 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meetingRequestsEmpty => '没有会议邀请';
+
+  @override
+  String get meetingsTitle => '会议';
+
+  @override
+  String get meetingsNewAction => '新建会议';
+
+  @override
+  String get meetingsRequestsTab => '邀请';
+
+  @override
+  String get meetingsUpcomingTab => '即将开始';
+
+  @override
+  String get meetingsHistoryTab => '历史记录';
+
+  @override
+  String get meetingsUpcomingEmpty => '没有即将开始的会议';
+
+  @override
+  String get meetingsHistoryEmpty => '没有会议历史记录';
+
+  @override
+  String get meetingGuestsLabel => '来宾';
+
+  @override
+  String get meetingGuestAddressHint => '添加任意电子邮件地址';
+
+  @override
+  String get meetingAllDayLabel => '全天';
+
+  @override
+  String get meetingTimeZoneLabel => '时区';
+
+  @override
+  String get meetingLocationFieldLabel => '地点';
+
+  @override
+  String get meetingUrlFieldLabel => '会议链接';
+
+  @override
+  String get meetingDescriptionFieldLabel => '说明';
+
+  @override
+  String get meetingTypeTask => '任务';
+
+  @override
+  String get meetingTypeMeeting => '会议';
+
+  @override
+  String get meetingConvertAction => '转换为会议';
+
+  @override
+  String get meetingEditAction => '编辑会议';
+
+  @override
+  String get meetingRelayWarning => '此电子邮件由其他发件人转发。回复身份来自日历回复内容。';
+
+  @override
+  String meetingReplyAccepted(String address) {
+    return '$address 已接受';
+  }
+
+  @override
+  String meetingReplyTentative(String address) {
+    return '$address 可能参加';
+  }
+
+  @override
+  String meetingReplyDeclined(String address) {
+    return '$address 已拒绝';
+  }
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7301,16 +7325,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get meetingRequestComposerTitle => '邀请参与者';
-
-  @override
   String get meetingRequestComposerSubtitle => '通过电子邮件发送会议请求。';
-
-  @override
-  String get meetingCreateToggleTitle => '设为会议';
-
-  @override
-  String get meetingCreateToggleSubtitle => '保存后选择要邀请的人员。';
 
   @override
   String get meetingRemovedRecipientsLabel => '已移除的参与者';
@@ -14858,54 +14873,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarChecklistTitle => '清單';
 
   @override
-  String get calendarParticipantsSectionTitle => '人員';
-
-  @override
-  String get calendarParticipantsOrganizerLabel => '組織者';
-
-  @override
-  String get calendarParticipantsAttendeesLabel => '參與者';
-
-  @override
-  String get calendarParticipantsOrganizerNameHint => '組織者姓名';
-
-  @override
-  String get calendarParticipantsOrganizerAddressHint => '組織者地址';
-
-  @override
-  String get calendarParticipantsAttendeeAddressHint => '加入參與者';
-
-  @override
-  String get calendarParticipantsAttendeeNameHint => '姓名（選填）';
-
-  @override
-  String get calendarParticipantsAddAttendeeTooltip => '加入參與者';
-
-  @override
-  String get calendarParticipantsRemoveAttendeeTooltip => '移除參與者';
-
-  @override
-  String get calendarParticipantsRoleLabel => '角色';
-
-  @override
-  String get calendarParticipantsStatusLabel => '狀態';
-
-  @override
-  String get calendarParticipantsRsvpLabel => 'RSVP';
-
-  @override
-  String get calendarParticipantsDefaultLabel => '預設';
-
-  @override
-  String get calendarParticipantsAcceptAction => '接受';
-
-  @override
-  String get calendarParticipantsDeclineAction => '拒絕';
-
-  @override
-  String get calendarParticipantsTentativeAction => '暫定';
-
-  @override
   String get calendarParticipantRoleChair => '主持人';
 
   @override
@@ -14955,6 +14922,78 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get meetingRequestsEmpty => '沒有會議邀請';
+
+  @override
+  String get meetingsTitle => '會議';
+
+  @override
+  String get meetingsNewAction => '新增會議';
+
+  @override
+  String get meetingsRequestsTab => '邀請';
+
+  @override
+  String get meetingsUpcomingTab => '即將開始';
+
+  @override
+  String get meetingsHistoryTab => '記錄';
+
+  @override
+  String get meetingsUpcomingEmpty => '沒有即將開始的會議';
+
+  @override
+  String get meetingsHistoryEmpty => '沒有會議記錄';
+
+  @override
+  String get meetingGuestsLabel => '來賓';
+
+  @override
+  String get meetingGuestAddressHint => '加入任何電郵地址';
+
+  @override
+  String get meetingAllDayLabel => '全日';
+
+  @override
+  String get meetingTimeZoneLabel => '時區';
+
+  @override
+  String get meetingLocationFieldLabel => '地點';
+
+  @override
+  String get meetingUrlFieldLabel => '會議連結';
+
+  @override
+  String get meetingDescriptionFieldLabel => '說明';
+
+  @override
+  String get meetingTypeTask => '工作';
+
+  @override
+  String get meetingTypeMeeting => '會議';
+
+  @override
+  String get meetingConvertAction => '轉換為會議';
+
+  @override
+  String get meetingEditAction => '編輯會議';
+
+  @override
+  String get meetingRelayWarning => '此電郵由其他寄件者轉寄。回覆身分來自日曆回覆內容。';
+
+  @override
+  String meetingReplyAccepted(String address) {
+    return '$address 已接受';
+  }
+
+  @override
+  String meetingReplyTentative(String address) {
+    return '$address 可能出席';
+  }
+
+  @override
+  String meetingReplyDeclined(String address) {
+    return '$address 已拒絕';
+  }
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -15037,16 +15076,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get meetingRequestComposerTitle => '邀請參與者';
-
-  @override
   String get meetingRequestComposerSubtitle => '透過電子郵件傳送會議請求。';
-
-  @override
-  String get meetingCreateToggleTitle => '設為會議';
-
-  @override
-  String get meetingCreateToggleSubtitle => '儲存後選擇要邀請的人員。';
 
   @override
   String get meetingRemovedRecipientsLabel => '已移除的參加者';

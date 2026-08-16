@@ -119,8 +119,17 @@ abstract class CalendarState with _$CalendarState {
 }
 
 extension CalendarStateExtensions on CalendarState {
-  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) => model
-      .alertBadgeCounts(now, acknowledgedKeys: acknowledgedCalendarAlertKeys);
+  Set<String> get _meetingTaskIds => meetingsByScheduledItemId.keys
+      .map(baseTaskIdFrom)
+      .where(model.tasks.containsKey)
+      .toSet();
+
+  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) =>
+      model.alertBadgeCounts(
+        now,
+        acknowledgedKeys: acknowledgedCalendarAlertKeys,
+        excludedTaskIds: _meetingTaskIds,
+      );
 
   Set<String> dueCalendarAlertKeys({
     required CalendarAlertBadgeBucket bucket,
@@ -129,28 +138,79 @@ extension CalendarStateExtensions on CalendarState {
     now: now,
     bucket: bucket,
     acknowledgedKeys: acknowledgedCalendarAlertKeys,
+    excludedTaskIds: _meetingTaskIds,
   );
 
   Set<String> retainedCalendarAlertAcknowledgmentKeys(DateTime now) =>
       model.retainedCalendarAlertAcknowledgmentKeys(
         now,
         acknowledgedCalendarAlertKeys,
+        excludedTaskIds: _meetingTaskIds,
       );
 
-  List<CalendarTask> get unscheduledTasks =>
-      model.tasks.values.where((task) => task.isUnscheduled).toList();
+  List<CalendarTask> get unscheduledTasks => model.tasks.values
+      .where((task) => task.isUnscheduled && !isMeetingCalendarItem(task.id))
+      .toList();
 
-  List<CalendarTask> get reminderTasks =>
-      model.tasks.values.where((task) => task.isReminder).toList();
+  List<CalendarTask> get reminderTasks => model.tasks.values
+      .where((task) => task.isReminder && !isMeetingCalendarItem(task.id))
+      .toList();
 
-  List<CalendarTask> get scheduledTasks =>
-      model.tasks.values.where((task) => task.isScheduled).toList();
+  List<CalendarTask> get scheduledTasks => model.tasks.values
+      .where((task) => task.isScheduled && !isMeetingCalendarItem(task.id))
+      .toList();
 
-  List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths;
+  List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths
+      .map(_criticalPathWithoutMeetings)
+      .where((path) => path.taskIds.isNotEmpty)
+      .toList(growable: false);
+
+  CalendarModel get modelForExport {
+    final criticalPaths = <String, CalendarCriticalPath>{};
+    for (final entry in model.criticalPaths.entries) {
+      final filtered = _criticalPathWithoutMeetings(entry.value);
+      if (filtered.taskIds.isNotEmpty) {
+        criticalPaths[entry.key] = filtered;
+      }
+    }
+    final updated = model.copyWith(criticalPaths: criticalPaths);
+    return updated.copyWith(checksum: updated.calculateChecksum());
+  }
 
   List<MeetingDetails> meetingsForCalendarItem(String itemId) =>
       meetingsByScheduledItemId[baseTaskIdFrom(itemId)] ??
       const <MeetingDetails>[];
+
+  MeetingDetails? meetingForCalendarItem(String itemId) {
+    final meetings = meetingsForCalendarItem(itemId);
+    if (meetings.isEmpty) {
+      return null;
+    }
+    final occurrenceKey = occurrenceKeyFrom(itemId);
+    if (occurrenceKey != null) {
+      final occurrenceMicros = int.tryParse(occurrenceKey);
+      if (occurrenceMicros != null) {
+        final occurrenceMeeting = meetings
+            .where(
+              (meeting) =>
+                  meeting
+                      .scheduling
+                      ?.recurrenceId
+                      ?.value
+                      .microsecondsSinceEpoch ==
+                  occurrenceMicros,
+            )
+            .firstOrNull;
+        if (occurrenceMeeting != null) {
+          return occurrenceMeeting;
+        }
+      }
+    }
+    return meetings
+            .where((meeting) => meeting.scheduling?.recurrenceId == null)
+            .firstOrNull ??
+        meetings.first;
+  }
 
   bool isMeetingCalendarItem(String itemId) =>
       meetingsForCalendarItem(itemId).isNotEmpty;
@@ -164,13 +224,25 @@ extension CalendarStateExtensions on CalendarState {
     if (path == null || path.isArchived) {
       return null;
     }
-    return path;
+    final filtered = _criticalPathWithoutMeetings(path);
+    return filtered.taskIds.isEmpty ? null : filtered;
   }
+
+  CalendarCriticalPath _criticalPathWithoutMeetings(
+    CalendarCriticalPath path,
+  ) => path.copyWith(
+    taskIds: path.taskIds
+        .where((id) => !isMeetingCalendarItem(id))
+        .toList(growable: false),
+  );
 
   bool isTaskInFocusedPath(CalendarTask task) {
     final CalendarCriticalPath? focus = focusedCriticalPath;
     if (focus == null) {
       return true;
+    }
+    if (isMeetingCalendarItem(task.id)) {
+      return false;
     }
     if (focus.taskIds.isEmpty) {
       return false;
@@ -356,10 +428,9 @@ extension CalendarStateExtensions on CalendarState {
     );
 
     final List<DayEvent> events = model.dayEvents.values
-        .where(
+        .expand(
           (DayEvent event) =>
-              !event.normalizedEnd.isBefore(normalizedStart) &&
-              !event.normalizedStart.isAfter(normalizedEnd),
+              event.occurrencesWithin(normalizedStart, normalizedEnd),
         )
         .toList();
     events.sort((a, b) => a.normalizedStart.compareTo(b.normalizedStart));
@@ -371,6 +442,7 @@ extension CalendarStateExtensions on CalendarState {
   CalendarTask? currentTaskAt(DateTime moment) {
     CalendarTask? active;
     for (final task in model.tasks.values) {
+      if (isMeetingCalendarItem(task.id)) continue;
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -391,6 +463,7 @@ extension CalendarStateExtensions on CalendarState {
   DateTime? nextCurrentTaskBoundaryAfter(DateTime moment) {
     DateTime? nextBoundary;
     for (final task in model.tasks.values) {
+      if (isMeetingCalendarItem(task.id)) continue;
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -409,6 +482,9 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<CalendarCriticalPath> criticalPathsForTask(CalendarTask task) {
+    if (isMeetingCalendarItem(task.id)) {
+      return const <CalendarCriticalPath>[];
+    }
     final String baseId = baseTaskIdFrom(task.id);
     return criticalPaths
         .where((path) => path.taskIds.any((id) => baseTaskIdFrom(id) == baseId))
@@ -429,11 +505,15 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
   CalendarAlertBadgeCounts alertBadgeCounts(
     DateTime now, {
     Set<String> acknowledgedKeys = const <String>{},
+    Set<String> excludedTaskIds = const <String>{},
   }) {
     var scheduled = 0;
     var unscheduled = 0;
 
     for (final CalendarTask task in tasks.values) {
+      if (excludedTaskIds.contains(task.baseId)) {
+        continue;
+      }
       final _CalendarAlertInstance? dueAlert = _firstDueAlertForTask(
         task,
         now,
@@ -462,9 +542,13 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     required DateTime now,
     required CalendarAlertBadgeBucket bucket,
     Set<String> acknowledgedKeys = const <String>{},
+    Set<String> excludedTaskIds = const <String>{},
   }) {
     final keys = <String>{};
     for (final CalendarTask task in tasks.values) {
+      if (excludedTaskIds.contains(task.baseId)) {
+        continue;
+      }
       for (final _CalendarAlertInstance alert in _dueAlertsForTask(task, now)) {
         if (alert.bucket != bucket || acknowledgedKeys.contains(alert.key)) {
           continue;
@@ -477,13 +561,17 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
 
   Set<String> retainedCalendarAlertAcknowledgmentKeys(
     DateTime now,
-    Set<String> acknowledgedKeys,
-  ) {
+    Set<String> acknowledgedKeys, {
+    Set<String> excludedTaskIds = const <String>{},
+  }) {
     if (acknowledgedKeys.isEmpty) {
       return const <String>{};
     }
     final activeKeys = <String>{};
     for (final CalendarTask task in tasks.values) {
+      if (excludedTaskIds.contains(task.baseId)) {
+        continue;
+      }
       for (final _CalendarAlertInstance alert in _dueAlertsForTask(task, now)) {
         activeKeys.add(alert.key);
       }

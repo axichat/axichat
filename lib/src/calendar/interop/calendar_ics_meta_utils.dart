@@ -73,23 +73,3 @@ List<CalendarAlarm>? resolveAlarmOverride({
   }
   return alarms;
 }
-
-CalendarOrganizer? resolveOrganizerOverride({
-  required CalendarIcsMeta? base,
-  required CalendarOrganizer? organizer,
-}) {
-  if (base == null && organizer == null) {
-    return null;
-  }
-  return organizer;
-}
-
-List<CalendarAttendee>? resolveAttendeeOverride({
-  required CalendarIcsMeta? base,
-  required List<CalendarAttendee> attendees,
-}) {
-  if (base == null && attendees.isEmpty) {
-    return null;
-  }
-  return attendees;
-}

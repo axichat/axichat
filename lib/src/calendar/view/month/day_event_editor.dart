@@ -8,9 +8,7 @@ import 'package:axichat/src/calendar/models/calendar_attachment.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
-import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
@@ -22,8 +20,7 @@ import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section
 import 'package:axichat/src/calendar/view/tasks/calendar_invitation_status_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_participants_field.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -37,7 +34,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 const List<String> _emptyCategories = <String>[];
 const List<CalendarAttachment> _emptyAttachments = <CalendarAttachment>[];
 const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
-const List<CalendarAttendee> _emptyAttendees = <CalendarAttendee>[];
 const List<CalendarRawProperty> _emptyRawProperties = <CalendarRawProperty>[];
 
 class DayEventDraft {
@@ -137,9 +133,6 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
   CalendarGeo? _geo;
   List<CalendarAttachment> _attachments = _emptyAttachments;
   List<CalendarAlarm> _advancedAlarms = _emptyAdvancedAlarms;
-  CalendarOrganizer? _organizer;
-  List<CalendarAttendee> _attendees = _emptyAttendees;
-  late bool _createMeeting;
 
   @override
   void initState() {
@@ -170,11 +163,6 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
     _attachments = List<CalendarAttachment>.from(
       widget.existing?.icsMeta?.attachments ?? _emptyAttachments,
     );
-    _organizer = widget.existing?.icsMeta?.organizer;
-    _attendees = List<CalendarAttendee>.from(
-      widget.existing?.icsMeta?.attendees ?? _emptyAttendees,
-    );
-    _createMeeting = false;
     _titleController = TextEditingController(text: widget.existing?.title);
     _descriptionController = TextEditingController(
       text: widget.existing?.description,
@@ -203,6 +191,8 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       sequence: sequence,
       rawProperties: rawProperties,
     );
+    final bool showImportedParticipants =
+        icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final Widget actions = ValueListenableBuilder<TextEditingValue>(
       valueListenable: _titleController,
@@ -229,11 +219,7 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             TaskPrimaryButton(
-              label: _createMeeting
-                  ? l10n.meetingSendInvitationAction
-                  : isEditing
-                  ? l10n.commonSave
-                  : l10n.commonAdd,
+              label: isEditing ? l10n.commonSave : l10n.commonAdd,
               onPressed: canSubmit ? _submit : null,
             ),
           ],
@@ -259,6 +245,26 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
           ),
           footer: actions,
           sections: [
+            if (widget.meetingSchedulingEnabled)
+              AxiSheetSection(
+                child: TaskMeetingTypeChoice(
+                  value: CalendarComposerItemType.task,
+                  onChanged: (value) {
+                    if (value != CalendarComposerItemType.meeting) {
+                      return;
+                    }
+                    showMeetingEditorPage(
+                      context,
+                      seed: MeetingEditorSeed.fromDayEvent(
+                        event: _currentEvent(),
+                        collection: widget.calendarCollection,
+                      ),
+                      onSent: () => Navigator.of(context).maybePop(),
+                      locate: widget.locate,
+                    );
+                  },
+                ),
+              ),
             AxiSheetSection(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,16 +291,6 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
                 ],
               ),
             ),
-            if (widget.meetingSchedulingEnabled)
-              AxiSheetSection(
-                child: MeetingCreationToggle(
-                  selected: _createMeeting,
-                  enabled: true,
-                  onChanged: (value) {
-                    setState(() => _createMeeting = value);
-                  },
-                ),
-              ),
             AxiSheetSection(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,22 +357,14 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
                 onGeoChanged: (value) => setState(() => _geo = value),
               ),
             ),
-            AxiSheetSection(
-              child: CalendarParticipantsField(
-                organizer: _organizer,
-                attendees: _attendees,
-                onOrganizerChanged: (value) =>
-                    setState(() => _organizer = value),
-                onAttendeesChanged: (value) =>
-                    setState(() => _attendees = value),
-              ),
-            ),
-            if (showInvitationStatus)
+            if (showInvitationStatus || showImportedParticipants)
               AxiSheetSection(
                 child: CalendarInvitationStatusField(
                   method: null,
                   sequence: sequence,
                   rawProperties: rawProperties,
+                  organizer: icsMeta?.organizer,
+                  attendees: icsMeta?.attendees ?? const [],
                 ),
               ),
             if (_attachments.isNotEmpty)
@@ -411,14 +399,6 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       base: widget.existing?.icsMeta,
       categories: _categories,
     );
-    final CalendarOrganizer? organizer = resolveOrganizerOverride(
-      base: widget.existing?.icsMeta,
-      organizer: _organizer,
-    );
-    final List<CalendarAttendee>? attendees = resolveAttendeeOverride(
-      base: widget.existing?.icsMeta,
-      attendees: _attendees,
-    );
     final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
       advancedAlarms: _advancedAlarms,
       reminders: _reminders,
@@ -434,8 +414,7 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       categories: categories,
       url: _url,
       geo: _geo,
-      organizer: organizer,
-      attendees: attendees,
+      organizer: widget.existing?.icsMeta?.organizer,
       alarms: alarms,
     );
     return DayEventDraft(
@@ -450,36 +429,13 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
     );
   }
 
-  Future<void> _submit() async {
+  void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) {
       _titleFocusNode.requestFocus();
-      return;
-    }
-    if (_createMeeting) {
-      await _invitePeople();
       return;
     }
     final DayEventDraft draft = _currentDraft();
     Navigator.of(context).pop(DayEventEditorResult.save(draft));
-  }
-
-  Future<void> _invitePeople() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      _titleFocusNode.requestFocus();
-      return;
-    }
-    final sent = await showCalendarDayEventMeetingRequestSheet(
-      context: context,
-      event: _currentEvent(),
-      collection: widget.calendarCollection,
-      itemOrigin: widget.existing == null
-          ? MeetingItemOrigin.generated
-          : MeetingItemOrigin.promotedPrivate,
-      locate: widget.locate,
-    );
-    if (sent && mounted) {
-      Navigator.of(context).maybePop();
-    }
   }
 
   DayEvent _currentEvent() {

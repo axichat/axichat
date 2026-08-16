@@ -5,14 +5,17 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
 
-import 'calendar_ics_meta.dart';
-import 'calendar_item.dart';
-import 'reminder_preferences.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/calendar_item.dart';
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 part 'day_event.freezed.dart';
 part 'day_event.g.dart';
 
 const int _dayEventIcsMetaField = 8;
+const int _dayEventLocationField = 9;
+const int _dayEventRecurrenceField = 10;
 
 @freezed
 @HiveType(typeId: 40)
@@ -27,6 +30,8 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
     @HiveField(6) required DateTime createdAt,
     @HiveField(7) required DateTime modifiedAt,
     @HiveField(_dayEventIcsMetaField) CalendarIcsMeta? icsMeta,
+    @HiveField(_dayEventLocationField) String? location,
+    @HiveField(_dayEventRecurrenceField) RecurrenceRule? recurrence,
   }) = _DayEvent;
 
   const DayEvent._();
@@ -42,6 +47,8 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
     required DateTime startDate,
     DateTime? endDate,
     String? description,
+    String? location,
+    RecurrenceRule? recurrence,
     ReminderPreferences? reminders,
     CalendarIcsMeta? icsMeta,
   }) {
@@ -57,6 +64,8 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
       startDate: normalizedStart,
       endDate: normalizedEnd,
       description: description,
+      location: location,
+      recurrence: recurrence?.isNone == true ? null : recurrence,
       reminders: reminders?.normalized() ?? ReminderPreferences.defaults(),
       icsMeta: icsMeta,
       createdAt: now,
@@ -87,6 +96,8 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
     DateTime? endDate,
     String? title,
     String? description,
+    String? location,
+    RecurrenceRule? recurrence,
     ReminderPreferences? reminders,
     CalendarIcsMeta? icsMeta,
     DateTime? modifiedAt,
@@ -106,6 +117,8 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
     return copyWith(
       title: title ?? this.title,
       description: description ?? this.description,
+      location: location ?? this.location,
+      recurrence: recurrence ?? this.recurrence,
       startDate: resolvedStart,
       endDate: normalizedEnd,
       reminders: effectiveReminders,

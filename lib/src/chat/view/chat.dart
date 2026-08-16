@@ -21,8 +21,6 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
-import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -2612,6 +2610,7 @@ class _ChatState extends State<Chat> {
     required bool isSelfBubble,
     required bool isEmailChat,
     required bool attachmentsBlockedForChat,
+    required bool meetingSourceAlreadyRendered,
     required Message messageModel,
     required ChatState state,
     required Object bubbleContentKey,
@@ -2624,6 +2623,19 @@ class _ChatState extends State<Chat> {
         ? false
         : _isOneTimeAttachmentAllowed(messageModel.stanzaID);
     final locate = context.read;
+    String? meetingAttachmentId;
+    if (!meetingSourceAlreadyRendered) {
+      for (final attachmentId in attachmentIds) {
+        if (_metadataFor(
+              state: state,
+              metadataId: attachmentId,
+            )?.hasDeclaredMimeType('text/calendar') ==
+            true) {
+          meetingAttachmentId = attachmentId;
+          break;
+        }
+      }
+    }
     for (var index = 0; index < attachmentIds.length; index += 1) {
       final attachmentId = attachmentIds[index];
       final downloadResolution = resolveAttachmentDownloadResolution(
@@ -2681,36 +2693,44 @@ class _ChatState extends State<Chat> {
         chainedPrevious: hasAttachmentAbove,
         chainedNext: hasAttachmentBelow,
       );
-      addExtra(
-        ChatAttachmentPreview(
-          key: ValueKey<String>(
-            '$bubbleContentKey-attachment-preview-$attachmentId',
-          ),
-          stanzaId: messageModel.stanzaID,
-          metadata: metadata,
-          metadataPending: _metadataPending(
-            state: state,
-            metadataId: attachmentId,
-          ),
-          allowed: allowAttachment,
-          downloadDelegate: downloadDelegate,
-          metadataReloadDelegate: metadataReloadDelegate,
-          onAllowPressed: allowAttachment
-              ? null
-              : attachmentsBlockedForChat
-              ? null
-              : () => _approveAttachment(
-                  message: messageModel,
-                  senderJid: messageModel.senderJid,
-                  stanzaId: messageModel.stanzaID,
-                  isSelf: isSelfBubble,
-                  isEmailChat: isEmailChat,
-                  senderEmail: state.chat?.emailAddress,
-                ),
-          surfaceShape: attachmentShape,
-          messageDetails: surfaceDetails,
-          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+      final attachmentPreview = ChatAttachmentPreview(
+        key: ValueKey<String>(
+          '$bubbleContentKey-attachment-preview-$attachmentId',
         ),
+        stanzaId: messageModel.stanzaID,
+        metadata: metadata,
+        metadataPending: _metadataPending(
+          state: state,
+          metadataId: attachmentId,
+        ),
+        allowed: allowAttachment,
+        downloadDelegate: downloadDelegate,
+        metadataReloadDelegate: metadataReloadDelegate,
+        onAllowPressed: allowAttachment
+            ? null
+            : attachmentsBlockedForChat
+            ? null
+            : () => _approveAttachment(
+                message: messageModel,
+                senderJid: messageModel.senderJid,
+                stanzaId: messageModel.stanzaID,
+                isSelf: isSelfBubble,
+                isEmailChat: isEmailChat,
+                senderEmail: state.chat?.emailAddress,
+              ),
+        surfaceShape: attachmentShape,
+        messageDetails: surfaceDetails,
+        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+      );
+      addExtra(
+        attachmentId == meetingAttachmentId
+            ? MeetingSourceMessageCard(
+                deltaAccountId: messageModel.deltaAccountId,
+                sourceStanzaId: messageModel.stanzaID,
+                actionsEnabled: !widget.readOnly,
+                fallback: attachmentPreview,
+              )
+            : attachmentPreview,
         shape: attachmentShape,
         spacing: context.spacing.s,
         key: ValueKey<String>(
@@ -3159,6 +3179,7 @@ class _ChatState extends State<Chat> {
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
     required bool chatCalendarAvailable,
+    required bool meetingActionsEnabled,
     required CalendarTask? calendarTaskIcs,
     required CalendarFragment? displayFragment,
     required CalendarAvailabilityMessage? availabilityMessage,
@@ -3261,10 +3282,15 @@ class _ChatState extends State<Chat> {
       );
     } else if (calendarTaskIcs != null) {
       addExtra(
-        CalendarFragmentCard(
-          fragment: CalendarFragment.task(task: calendarTaskIcs),
-          footerDetails: taskFooterDetails,
-          onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
+        MeetingSourceMessageCard(
+          deltaAccountId: messageModel.deltaAccountId,
+          sourceStanzaId: messageModel.stanzaID,
+          actionsEnabled: meetingActionsEnabled,
+          fallback: CalendarFragmentCard(
+            fragment: CalendarFragment.task(task: calendarTaskIcs),
+            footerDetails: taskFooterDetails,
+            onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
+          ),
         ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
@@ -3287,7 +3313,12 @@ class _ChatState extends State<Chat> {
         ),
       );
       addExtra(
-        fragmentCard,
+        MeetingSourceMessageCard(
+          deltaAccountId: messageModel.deltaAccountId,
+          sourceStanzaId: messageModel.stanzaID,
+          actionsEnabled: meetingActionsEnabled,
+          fallback: fragmentCard,
+        ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
       );
@@ -3314,6 +3345,7 @@ class _ChatState extends State<Chat> {
     required String? normalizedEmailSelfJid,
     required bool personalCalendarAvailable,
     required bool chatCalendarAvailable,
+    required bool meetingActionsEnabled,
     required Object bubbleContentKey,
     required Color bubbleColor,
     required Color textColor,
@@ -3388,18 +3420,6 @@ class _ChatState extends State<Chat> {
               : displayMessageText)
         : displayMessageText;
     final trimmedTextBubbleMessageText = textBubbleMessageText.trim();
-    final meetings = context.select<MeetingBloc, List<MeetingDetails>?>(
-      (bloc) => bloc.state.meetingsBySourceStanzaId[messageModel.stanzaID],
-    );
-    if (meetings != null) {
-      for (final meetingInvitation in meetings) {
-        addExtra(
-          MeetingCard(meetingDetails: meetingInvitation, compact: true),
-          shape: RoundedSuperellipseBorder(borderRadius: context.radius),
-          spacing: context.spacing.s,
-        );
-      }
-    }
     final (
       :hideFragmentText,
       :hideAvailabilityText,
@@ -3417,8 +3437,9 @@ class _ChatState extends State<Chat> {
       normalizedEmailSelfJid: normalizedEmailSelfJid,
       personalCalendarAvailable: personalCalendarAvailable,
       chatCalendarAvailable: chatCalendarAvailable,
-      calendarTaskIcs: meetings == null ? calendarTaskIcs : null,
-      displayFragment: meetings == null ? displayFragment : null,
+      meetingActionsEnabled: meetingActionsEnabled,
+      calendarTaskIcs: calendarTaskIcs,
+      displayFragment: displayFragment,
       availabilityMessage: availabilityMessage,
       isSelfBubble: isSelfBubble,
       surfaceDetailStyle: surfaceDetailStyle,
@@ -4005,6 +4026,7 @@ class _ChatState extends State<Chat> {
         normalizedEmailSelfJid: normalizedEmailSelfJid,
         personalCalendarAvailable: personalCalendarAvailable,
         chatCalendarAvailable: chatCalendarAvailable,
+        meetingActionsEnabled: !widget.readOnly,
         bubbleContentKey: bubbleContentKey,
         bubbleColor: bubbleColor,
         textColor: textColor,
@@ -4037,6 +4059,9 @@ class _ChatState extends State<Chat> {
         isSelfBubble: self,
         isEmailChat: isEmailChat,
         attachmentsBlockedForChat: attachmentsBlockedForChat,
+        meetingSourceAlreadyRendered:
+            timelineMessageItem.calendarTaskIcs != null ||
+            timelineMessageItem.calendarFragment != null,
         messageModel: messageModel,
         state: state,
         bubbleContentKey: bubbleContentKey,
@@ -9174,9 +9199,14 @@ class _ChatState extends State<Chat> {
 
     await showQuickAddModal(
       context: context,
+      locate: context.read,
       prefilledText: calendarText,
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
+      meetingSchedulingEnabled: context
+          .read<CalendarBloc>()
+          .state
+          .meetingSchedulingEnabled,
       onTaskAdded: (task, queuedCriticalPathIds) {
         context.read<CalendarBloc>().add(
           CalendarEvent.taskAdded(
@@ -9347,9 +9377,14 @@ class _ChatState extends State<Chat> {
     );
     await showQuickAddModal(
       context: context,
+      locate: context.read,
       prefilledText: calendarText,
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
+      meetingSchedulingEnabled: context
+          .read<CalendarBloc>()
+          .state
+          .meetingSchedulingEnabled,
       onTaskAdded: (task, queuedCriticalPathIds) {
         context.read<CalendarBloc>().add(
           CalendarEvent.taskAdded(

@@ -4890,6 +4890,12 @@ Future<DeltaCalendarAttachment?> declaredCalendarAttachmentPart(
   if (contentType.mimeType.toLowerCase() != 'text/calendar') {
     return null;
   }
+  final component = contentType.parameters['component']?.trim();
+  if (component != null &&
+      component.isNotEmpty &&
+      component.toUpperCase() != 'VEVENT') {
+    return null;
+  }
   final file = File(path);
   final int fileLength;
   try {

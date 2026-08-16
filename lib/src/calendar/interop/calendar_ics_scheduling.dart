@@ -4,6 +4,173 @@
 part of 'calendar_ics_codec.dart';
 
 extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
+  CalendarModel withSchedulingTimeZoneDefinition(CalendarModel model) {
+    final collection = model.collection;
+    final timeZone = collection?.timeZone?.trim();
+    if (collection == null || timeZone == null || timeZone.isEmpty) {
+      return model;
+    }
+    if (collection.timeZones.any((definition) => definition.tzid == timeZone)) {
+      return model;
+    }
+    final definition = _generatedTimeZoneDefinition(timeZone, model);
+    if (definition == null) {
+      return model;
+    }
+    final definitions = <CalendarTimeZoneDefinition>[
+      for (final existing in collection.timeZones)
+        if (existing.tzid != timeZone) existing,
+      definition,
+    ];
+    final updated = model.copyWith(
+      collection: collection.copyWith(timeZones: definitions),
+    );
+    return updated.copyWith(checksum: updated.calculateChecksum());
+  }
+
+  bool schedulingTimeZoneIsResolvable(CalendarModel? model) {
+    if (model == null) {
+      return true;
+    }
+    try {
+      localSchedulingProjection(model);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  DateTime? resolveSchedulingDateTime(
+    CalendarDateTime value,
+    CalendarCollection? collection,
+  ) {
+    if (value.isAllDay || value.isFloating) {
+      return value.value;
+    }
+    if (value.tzid == null || value.tzid!.trim().isEmpty) {
+      return value.value.isUtc ? value.value : value.value.toUtc();
+    }
+    final String timeZone = value.tzid!.trim();
+    final definition = collection?.timeZones
+        .where((candidate) => candidate.tzid == timeZone)
+        .firstOrNull;
+    final Duration? definitionOffset = definition == null
+        ? null
+        : _timeZoneOffsetForWallTime(definition, value.value);
+    if (definitionOffset != null) {
+      return DateTime.utc(
+        value.value.year,
+        value.value.month,
+        value.value.day,
+        value.value.hour,
+        value.value.minute,
+        value.value.second,
+        value.value.millisecond,
+        value.value.microsecond,
+      ).subtract(definitionOffset);
+    }
+    tz_data.initializeTimeZones();
+    try {
+      return tz.TZDateTime(
+        tz.getLocation(timeZone),
+        value.value.year,
+        value.value.month,
+        value.value.day,
+        value.value.hour,
+        value.value.minute,
+        value.value.second,
+        value.value.millisecond,
+        value.value.microsecond,
+      ).toUtc();
+    } on tz.LocationNotFoundException {
+      return null;
+    }
+  }
+
+  String? schedulingRecurrenceIdentity(
+    CalendarDateTime? value,
+    CalendarCollection? collection,
+  ) {
+    if (value == null) {
+      return null;
+    }
+    if (value.isAllDay) {
+      return 'date:${_formatDate(value.value)}';
+    }
+    if (value.isFloating) {
+      return 'floating:${_formatDateTime(value.value, isUtc: false)}';
+    }
+    final instant = resolveSchedulingDateTime(value, collection);
+    return instant == null
+        ? null
+        : 'instant:${instant.toUtc().microsecondsSinceEpoch}';
+  }
+
+  CalendarModel localSchedulingProjection(CalendarModel model) {
+    final collection = model.collection;
+    final tasks = <String, CalendarTask>{};
+    for (final entry in model.tasks.entries) {
+      final task = entry.value;
+      final startValue = _taskSchedulingStart(task, collection?.timeZone);
+      final resolvedStart = startValue == null
+          ? task.scheduledTime
+          : resolveSchedulingDateTime(startValue, collection)?.toLocal();
+      if (startValue != null && resolvedStart == null) {
+        throw const FormatException('Unsupported scheduling time zone');
+      }
+      final endValue = _taskSchedulingEnd(task, collection?.timeZone);
+      final resolvedEnd = endValue == null
+          ? task.endDate
+          : resolveSchedulingDateTime(endValue, collection)?.toLocal();
+      if (endValue != null && resolvedEnd == null) {
+        throw const FormatException('Unsupported scheduling time zone');
+      }
+      final overrides = <String, TaskOccurrenceOverride>{};
+      for (final overrideEntry in task.occurrenceOverrides.entries) {
+        final override = overrideEntry.value;
+        final recurrenceId = override.recurrenceId;
+        final resolvedRecurrence = recurrenceId == null
+            ? null
+            : resolveSchedulingDateTime(recurrenceId, collection)?.toLocal();
+        final resolvedOverrideStart = override.scheduledTime == null
+            ? null
+            : _resolveWallDateTime(
+                override.scheduledTime!,
+                recurrenceId?.tzid ?? collection?.timeZone,
+                collection,
+              )?.toLocal();
+        final resolvedOverrideEnd = override.endDate == null
+            ? null
+            : _resolveWallDateTime(
+                override.endDate!,
+                recurrenceId?.tzid ?? collection?.timeZone,
+                collection,
+              )?.toLocal();
+        final key =
+            resolvedRecurrence?.microsecondsSinceEpoch.toString() ??
+            overrideEntry.key;
+        overrides[key] = override.copyWith(
+          recurrenceId: recurrenceId == null || resolvedRecurrence == null
+              ? recurrenceId
+              : recurrenceId.copyWith(value: resolvedRecurrence),
+          scheduledTime: resolvedOverrideStart,
+          endDate: resolvedOverrideEnd,
+        );
+      }
+      tasks[entry.key] = task.copyWith(
+        scheduledTime: resolvedStart,
+        endDate: resolvedEnd,
+        duration: resolvedStart != null && resolvedEnd != null
+            ? resolvedEnd.difference(resolvedStart)
+            : task.duration,
+        recurrence: _localSchedulingRecurrence(task.recurrence, collection),
+        occurrenceOverrides: overrides,
+      );
+    }
+    final projected = model.copyWith(tasks: tasks);
+    return projected.copyWith(checksum: projected.calculateChecksum());
+  }
+
   CalendarSchedulingMessage decodeScheduling(String data) {
     final CalendarRawComponent root = _IcsParser().parse(data);
     final CalendarRawComponent? calendar = _findComponent(
@@ -59,7 +226,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if ((meta.sequence ?? 0) < 0) {
       throw const FormatException('Scheduling SEQUENCE must not be negative');
     }
-    if (meta.attendees.isEmpty) {
+    if (meta.attendees.isEmpty && !method.isCancel) {
       throw const FormatException('Scheduling message has no ATTENDEE');
     }
     if (method.isReply && meta.attendees.length != 1) {
@@ -110,7 +277,12 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
           'Scheduling VEVENT component has an invalid STATUS',
         );
       }
-      if (eventMeta.attendees.isEmpty ||
+      if (method.isCancel && eventMeta.status != meta.status) {
+        throw const FormatException(
+          'CANCEL VEVENT components must share one cancellation scope',
+        );
+      }
+      if ((!method.isCancel && eventMeta.attendees.isEmpty) ||
           (method.isReply && eventMeta.attendees.length != 1)) {
         throw const FormatException(
           'Scheduling VEVENT components have invalid attendees',
@@ -131,8 +303,9 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
                 (attendee.status != null && !attendee.status!.isEventStatus),
           ) ||
           eventAttendeeAddresses.length != eventAttendeeAddressList.length ||
-          eventAttendeeAddresses.length != attendeeAddresses.length ||
-          !eventAttendeeAddresses.containsAll(attendeeAddresses)) {
+          (!method.isCancel &&
+              (eventAttendeeAddresses.length != attendeeAddresses.length ||
+                  !eventAttendeeAddresses.containsAll(attendeeAddresses)))) {
         throw const FormatException(
           'Scheduling VEVENT components must share attendees',
         );
@@ -148,6 +321,14 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     final String? rangeValue = recurrenceProperty?.parameters.firstValue(
       _icsParamRange,
     );
+    final CalendarCancellationScope? cancellationScope = method.isCancel
+        ? switch (meta.status) {
+            CalendarIcsStatus.cancelled =>
+              CalendarCancellationScope.entireEvent,
+            null => CalendarCancellationScope.attendeeRemoval,
+            _ => throw const FormatException('A CANCEL has an invalid STATUS'),
+          }
+        : null;
     return CalendarSchedulingMessage(
       method: method,
       uid: eventUids.first!,
@@ -155,6 +336,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       dtStamp: meta.dtStamp!,
       organizer: organizer,
       attendees: List<CalendarAttendee>.unmodifiable(meta.attendees),
+      cancellationScope: cancellationScope,
       model: method.isRequest ? decode(data) : null,
       recurrenceId: recurrenceId,
       recurrenceRange: rangeValue == null
@@ -171,12 +353,22 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     required DateTime dtStamp,
     required CalendarOrganizer organizer,
     required List<CalendarAttendee> attendees,
+    CalendarCancellationScope? cancellationScope,
     CalendarModel? model,
     CalendarDateTime? recurrenceId,
     RecurrenceRange? recurrenceRange,
   }) {
     if (!method.isRequest && !method.isReply && !method.isCancel) {
       throw ArgumentError.value(method, 'method', 'Unsupported iTIP method');
+    }
+    if (method.isCancel != (cancellationScope != null)) {
+      throw ArgumentError.value(
+        cancellationScope,
+        'cancellationScope',
+        method.isCancel
+            ? 'A CANCEL requires a cancellation scope'
+            : 'Only a CANCEL can have a cancellation scope',
+      );
     }
     if (uid.trim().isEmpty) {
       throw ArgumentError.value(uid, 'uid', 'UID must not be empty');
@@ -290,6 +482,27 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             const <CalendarTimeZoneDefinition>[]) {
       writer.writeRawComponent(zone.component);
     }
+    final String? modelTimeZone = model?.collection?.timeZone?.trim();
+    final String? requestedTimeZone =
+        modelTimeZone == null || modelTimeZone.isEmpty ? null : modelTimeZone;
+    final bool includesTimeZoneDefinition =
+        requestedTimeZone != null &&
+        (model?.collection?.timeZones ?? const <CalendarTimeZoneDefinition>[])
+            .any((definition) => definition.tzid == requestedTimeZone);
+    final bool preservesRecurringWallTime =
+        task?.hasRecurrenceData == true ||
+        (dayEvent?.recurrence ?? RecurrenceRule.none).isNone == false;
+    tz.Location? utcLocation;
+    if (requestedTimeZone != null &&
+        !includesTimeZoneDefinition &&
+        !preservesRecurringWallTime) {
+      tz_data.initializeTimeZones();
+      try {
+        utcLocation = tz.getLocation(requestedTimeZone);
+      } on tz.LocationNotFoundException {
+        utcLocation = null;
+      }
+    }
     _writeSchedulingEvent(
       writer,
       method: method,
@@ -298,14 +511,298 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       dtStamp: dtStamp,
       organizer: organizer,
       attendees: attendees,
+      cancellationScope: cancellationScope,
       task: task,
       dayEvent: dayEvent,
       recurrenceId: recurrenceId,
       recurrenceRange: recurrenceRange,
+      timeZone: includesTimeZoneDefinition || preservesRecurringWallTime
+          ? requestedTimeZone
+          : null,
+      utcLocation: utcLocation,
     );
     writer.endComponent(_icsComponentVcalendar);
     return writer.toString();
   }
+}
+
+CalendarDateTime? _taskSchedulingStart(
+  CalendarTask task, [
+  String? defaultTimeZone,
+]) {
+  final raw = _rawProperty(task.icsMeta, _icsPropertyDtStart);
+  if (raw != null) {
+    return _parseDateTime(raw);
+  }
+  final start = task.scheduledTime;
+  if (start == null) {
+    return null;
+  }
+  return CalendarDateTime(
+    value: start,
+    tzid: start.isUtc ? null : defaultTimeZone,
+    isFloating:
+        !start.isUtc &&
+        (defaultTimeZone == null || defaultTimeZone.trim().isEmpty),
+  );
+}
+
+CalendarDateTime? _taskSchedulingEnd(
+  CalendarTask task, [
+  String? defaultTimeZone,
+]) {
+  final raw = _rawProperty(task.icsMeta, _icsPropertyDtEnd);
+  if (raw != null) {
+    return _parseDateTime(raw);
+  }
+  final end = task.endDate;
+  if (end == null) {
+    return null;
+  }
+  return CalendarDateTime(
+    value: end,
+    tzid: end.isUtc ? null : defaultTimeZone,
+    isFloating:
+        !end.isUtc &&
+        (defaultTimeZone == null || defaultTimeZone.trim().isEmpty),
+  );
+}
+
+DateTime? _resolveWallDateTime(
+  DateTime value,
+  String? timeZone,
+  CalendarCollection? collection,
+) {
+  if (timeZone == null || timeZone.trim().isEmpty) {
+    return value.isUtc ? value : value.toUtc();
+  }
+  return const CalendarIcsCodec().resolveSchedulingDateTime(
+    CalendarDateTime(value: value, tzid: timeZone),
+    collection,
+  );
+}
+
+RecurrenceRule? _localSchedulingRecurrence(
+  RecurrenceRule? recurrence,
+  CalendarCollection? collection,
+) {
+  if (recurrence == null) {
+    return null;
+  }
+  DateTime? until = recurrence.until;
+  if (until != null && !recurrence.untilIsDate) {
+    if (until.isUtc) {
+      until = until.toLocal();
+    } else {
+      until = _resolveWallDateTime(
+        until,
+        collection?.timeZone,
+        collection,
+      )?.toLocal();
+      if (until == null) {
+        throw const FormatException('Unsupported recurrence time zone');
+      }
+    }
+  }
+  CalendarDateTime localDateTime(CalendarDateTime value) {
+    if (value.isAllDay || value.isFloating) {
+      return value;
+    }
+    final resolved = const CalendarIcsCodec().resolveSchedulingDateTime(
+      value,
+      collection,
+    );
+    if (resolved == null) {
+      throw const FormatException('Unsupported recurrence time zone');
+    }
+    return value.copyWith(value: resolved.toLocal());
+  }
+
+  return recurrence.copyWith(
+    until: until,
+    rDates: recurrence.rDates.map(localDateTime).toList(growable: false),
+    exDates: recurrence.exDates.map(localDateTime).toList(growable: false),
+  );
+}
+
+Duration? _timeZoneOffsetForWallTime(
+  CalendarTimeZoneDefinition definition,
+  DateTime wallTime,
+) {
+  _TimeZoneTransition? latest;
+  for (final observance in definition.component.components.where(
+    (component) => component.name == 'STANDARD' || component.name == 'DAYLIGHT',
+  )) {
+    final offset = _parseTimeZoneOffset(
+      _firstPropertyValue(observance.properties, 'TZOFFSETTO'),
+    );
+    final startProperty = _firstProperty(
+      observance.properties,
+      _icsPropertyDtStart,
+    );
+    final start = startProperty == null
+        ? null
+        : _parseDateTime(startProperty)?.value;
+    if (offset == null || start == null) {
+      continue;
+    }
+    final candidates = <DateTime>[start];
+    final recurrence = _parseRecurrence(observance.properties);
+    if (recurrence != null && !recurrence.isNone) {
+      final recurrenceTask = CalendarTask.create(
+        title: definition.tzid,
+        scheduledTime: start,
+        recurrence: recurrence,
+      );
+      candidates.addAll(
+        recurrenceTask
+            .occurrencesWithin(start, DateTime(wallTime.year + 1))
+            .map((occurrence) => occurrence.scheduledTime)
+            .whereType<DateTime>(),
+      );
+    }
+    for (final candidate in candidates) {
+      if (candidate.isAfter(wallTime)) {
+        continue;
+      }
+      if (latest == null || candidate.isAfter(latest.start)) {
+        latest = _TimeZoneTransition(start: candidate, offset: offset);
+      }
+    }
+  }
+  return latest?.offset;
+}
+
+Duration? _parseTimeZoneOffset(String? value) {
+  if (value == null || value.length < 5) {
+    return null;
+  }
+  final sign = value.startsWith('-')
+      ? -1
+      : value.startsWith('+')
+      ? 1
+      : null;
+  if (sign == null) {
+    return null;
+  }
+  final digits = value.substring(1).replaceAll(':', '');
+  if (digits.length != 4 && digits.length != 6) {
+    return null;
+  }
+  final hours = int.tryParse(digits.substring(0, 2));
+  final minutes = int.tryParse(digits.substring(2, 4));
+  final seconds = digits.length == 6 ? int.tryParse(digits.substring(4, 6)) : 0;
+  if (hours == null || minutes == null || seconds == null) {
+    return null;
+  }
+  return Duration(seconds: sign * (hours * 3600 + minutes * 60 + seconds));
+}
+
+CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
+  String timeZone,
+  CalendarModel model,
+) {
+  tz_data.initializeTimeZones();
+  final tz.Location location;
+  try {
+    location = tz.getLocation(timeZone);
+  } on tz.LocationNotFoundException {
+    return null;
+  }
+  final task = model.tasks.values.firstOrNull;
+  final event = model.dayEvents.values.firstOrNull;
+  final start = task?.scheduledTime ?? event?.normalizedStart ?? DateTime.now();
+  final finiteEnd = task?.finiteRecurrenceEnd ?? event?.finiteRecurrenceEnd;
+  final windowStart = DateTime.utc(start.year - 1);
+  final windowEnd = DateTime.utc(
+    finiteEnd?.year ?? (start.year + 100),
+    DateTime.december,
+    31,
+    23,
+    59,
+    59,
+  );
+  final transitionComponents = <CalendarRawComponent>[];
+  final baselineZone = location.timeZone(windowStart.millisecondsSinceEpoch);
+  transitionComponents.add(
+    _timeZoneObservance(
+      zone: baselineZone,
+      previousZone: baselineZone,
+      localStart: DateTime(windowStart.year),
+    ),
+  );
+  for (var index = 0; index < location.transitionAt.length; index++) {
+    final transition = location.transitionAt[index];
+    if (transition < windowStart.millisecondsSinceEpoch) {
+      continue;
+    }
+    if (transition > windowEnd.millisecondsSinceEpoch) {
+      break;
+    }
+    final zone = location.zones[location.transitionZone[index]];
+    final previousZone = location.timeZone(transition - 1);
+    final local = DateTime.fromMillisecondsSinceEpoch(
+      transition + zone.offset,
+      isUtc: true,
+    );
+    transitionComponents.add(
+      _timeZoneObservance(
+        zone: zone,
+        previousZone: previousZone,
+        localStart: local,
+      ),
+    );
+  }
+  return CalendarTimeZoneDefinition(
+    tzid: timeZone,
+    component: CalendarRawComponent(
+      name: _icsComponentVtimezone,
+      properties: <CalendarRawProperty>[
+        CalendarRawProperty(name: _icsPropertyTzid, value: timeZone),
+      ],
+      components: transitionComponents,
+    ),
+  );
+}
+
+CalendarRawComponent _timeZoneObservance({
+  required tz.TimeZone zone,
+  required tz.TimeZone previousZone,
+  required DateTime localStart,
+}) {
+  return CalendarRawComponent(
+    name: zone.isDst ? 'DAYLIGHT' : 'STANDARD',
+    properties: <CalendarRawProperty>[
+      CalendarRawProperty(
+        name: _icsPropertyDtStart,
+        value: _formatDateTime(localStart, isUtc: false),
+      ),
+      CalendarRawProperty(
+        name: 'TZOFFSETFROM',
+        value: _formatTimeZoneOffset(previousZone.offset),
+      ),
+      CalendarRawProperty(
+        name: 'TZOFFSETTO',
+        value: _formatTimeZoneOffset(zone.offset),
+      ),
+      CalendarRawProperty(name: 'TZNAME', value: zone.abbreviation),
+    ],
+  );
+}
+
+String _formatTimeZoneOffset(int offsetMilliseconds) {
+  final sign = offsetMilliseconds.isNegative ? '-' : '+';
+  final totalMinutes = offsetMilliseconds.abs() ~/ 60000;
+  final hours = totalMinutes ~/ 60;
+  final minutes = totalMinutes.remainder(60);
+  return '$sign${_pad(hours, 2)}${_pad(minutes, 2)}';
+}
+
+final class _TimeZoneTransition {
+  const _TimeZoneTransition({required this.start, required this.offset});
+
+  final DateTime start;
+  final Duration offset;
 }
 
 void _writeSchedulingEvent(
@@ -316,10 +813,13 @@ void _writeSchedulingEvent(
   required DateTime dtStamp,
   required CalendarOrganizer organizer,
   required List<CalendarAttendee> attendees,
+  required CalendarCancellationScope? cancellationScope,
   required CalendarTask? task,
   required DayEvent? dayEvent,
   required CalendarDateTime? recurrenceId,
   required RecurrenceRange? recurrenceRange,
+  required String? timeZone,
+  required tz.Location? utcLocation,
 }) {
   final CalendarTask? effectiveTask = task == null || recurrenceId == null
       ? task
@@ -337,18 +837,20 @@ void _writeSchedulingEvent(
     escapeText: false,
   );
   if (recurrenceId != null) {
+    final CalendarDateTime schedulingRecurrenceId =
+        _withDefaultSchedulingTimeZone(recurrenceId, timeZone, utcLocation);
     _writeDateTimeProperty(
       writer,
       _icsPropertyRecurrenceId,
-      recurrenceId.value,
+      schedulingRecurrenceId.value,
       rawProperty: null,
-      isAllDay: recurrenceId.isAllDay,
-      tzidOverride: recurrenceId.tzid,
-      isFloatingOverride: recurrenceId.isFloating,
+      isAllDay: schedulingRecurrenceId.isAllDay,
+      tzidOverride: schedulingRecurrenceId.tzid,
+      isFloatingOverride: schedulingRecurrenceId.isFloating,
       rangeOverride: recurrenceRange,
     );
   }
-  if (method.isCancel) {
+  if (cancellationScope == CalendarCancellationScope.entireEvent) {
     writer.writeProperty(
       _icsPropertyStatus,
       CalendarIcsStatus.cancelled.icsValue,
@@ -360,6 +862,8 @@ void _writeSchedulingEvent(
       writer,
       effectiveTask,
       includeRecurrence: method.isRequest && recurrenceId == null,
+      timeZone: timeZone,
+      utcLocation: utcLocation,
     );
   } else if (dayEvent != null) {
     _writeSchedulingDayEventFields(writer, dayEvent);
@@ -378,6 +882,8 @@ void _writeSchedulingEvent(
       dtStamp: dtStamp,
       organizer: organizer,
       attendees: attendees,
+      timeZone: timeZone,
+      utcLocation: utcLocation,
     );
   }
 }
@@ -425,6 +931,8 @@ void _writeSchedulingTaskFields(
   _IcsWriter writer,
   CalendarTask task, {
   required bool includeRecurrence,
+  required String? timeZone,
+  required tz.Location? utcLocation,
 }) {
   writer.writeProperty(_icsPropertySummary, task.title);
   if (task.description?.isNotEmpty == true) {
@@ -460,20 +968,32 @@ void _writeSchedulingTaskFields(
   }
   final DateTime? start = task.scheduledTime;
   if (start != null) {
+    final DateTime schedulingStart = _wireSchedulingDateTime(
+      start,
+      utcLocation,
+    );
     _writeDateTimeProperty(
       writer,
       _icsPropertyDtStart,
-      start,
+      schedulingStart,
       rawProperty: _rawProperty(meta, _icsPropertyDtStart),
       isAllDay: false,
+      tzidOverride: schedulingStart.isUtc ? null : timeZone,
+      isFloatingOverride: schedulingStart.isUtc ? false : null,
     );
     if (task.endDate != null) {
+      final DateTime schedulingEnd = _wireSchedulingDateTime(
+        task.endDate!,
+        utcLocation,
+      );
       _writeDateTimeProperty(
         writer,
         _icsPropertyDtEnd,
-        task.endDate!,
+        schedulingEnd,
         rawProperty: _rawProperty(meta, _icsPropertyDtEnd),
         isAllDay: false,
+        tzidOverride: schedulingEnd.isUtc ? null : timeZone,
+        isFloatingOverride: schedulingEnd.isUtc ? false : null,
       );
     } else if (task.duration != null) {
       writer.writeProperty(
@@ -494,11 +1014,19 @@ void _writeSchedulingTaskFields(
       escapeText: false,
     );
   }
-  _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
+  _writeDateList(
+    writer,
+    _icsPropertyRdate,
+    _withDefaultSchedulingTimeZones(recurrence.rDates, timeZone, utcLocation),
+  );
   _writeDateList(
     writer,
     _icsPropertyExdate,
-    _mergeExDates(recurrence.exDates, task.occurrenceOverrides, task),
+    _withDefaultSchedulingTimeZones(
+      _mergeExDates(recurrence.exDates, task.occurrenceOverrides, task),
+      timeZone,
+      utcLocation,
+    ),
   );
 }
 
@@ -506,6 +1034,9 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
   writer.writeProperty(_icsPropertySummary, event.title);
   if (event.description?.isNotEmpty == true) {
     writer.writeProperty(_icsPropertyDescription, event.description!);
+  }
+  if (event.location?.isNotEmpty == true) {
+    writer.writeProperty(_icsPropertyLocation, event.location!);
   }
   final CalendarIcsMeta? meta = event.icsMeta;
   if (meta?.url?.isNotEmpty == true) {
@@ -518,6 +1049,16 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
     rawProperty: _rawProperty(meta, _icsPropertyDtStart),
     isAllDay: true,
   );
+  final RecurrenceRule recurrence = event.recurrence ?? RecurrenceRule.none;
+  if (!recurrence.isNone) {
+    writer.writeProperty(
+      _icsPropertyRrule,
+      _formatRrule(recurrence),
+      escapeText: false,
+    );
+  }
+  _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
+  _writeDateList(writer, _icsPropertyExdate, recurrence.exDates);
   _writeDateTimeProperty(
     writer,
     _icsPropertyDtEnd,
@@ -535,6 +1076,8 @@ void _writeSchedulingOverrides(
   required DateTime dtStamp,
   required CalendarOrganizer organizer,
   required List<CalendarAttendee> attendees,
+  required String? timeZone,
+  required tz.Location? utcLocation,
 }) {
   for (final MapEntry<String, TaskOccurrenceOverride> entry
       in task.occurrenceOverrides.entries) {
@@ -557,14 +1100,16 @@ void _writeSchedulingOverrides(
       sequence.toString(),
       escapeText: false,
     );
+    final CalendarDateTime schedulingRecurrenceId =
+        _withDefaultSchedulingTimeZone(recurrenceId, timeZone, utcLocation);
     _writeDateTimeProperty(
       writer,
       _icsPropertyRecurrenceId,
-      recurrenceId.value,
+      schedulingRecurrenceId.value,
       rawProperty: null,
-      isAllDay: recurrenceId.isAllDay,
-      tzidOverride: recurrenceId.tzid,
-      isFloatingOverride: recurrenceId.isFloating,
+      isAllDay: schedulingRecurrenceId.isAllDay,
+      tzidOverride: schedulingRecurrenceId.tzid,
+      isFloatingOverride: schedulingRecurrenceId.isFloating,
       rangeOverride: occurrenceOverride.range,
     );
     if (occurrenceOverride.isCancelled == true) {
@@ -587,21 +1132,33 @@ void _writeSchedulingOverrides(
       writer.writeProperty(_icsPropertyLocation, occurrenceOverride.location!);
     }
     if (occurrenceOverride.scheduledTime != null) {
+      final DateTime schedulingStart = _wireSchedulingDateTime(
+        occurrenceOverride.scheduledTime!,
+        utcLocation,
+      );
       _writeDateTimeProperty(
         writer,
         _icsPropertyDtStart,
-        occurrenceOverride.scheduledTime!,
+        schedulingStart,
         rawProperty: null,
         isAllDay: false,
+        tzidOverride: schedulingStart.isUtc ? null : timeZone,
+        isFloatingOverride: schedulingStart.isUtc ? false : null,
       );
     }
     if (occurrenceOverride.endDate != null) {
+      final DateTime schedulingEnd = _wireSchedulingDateTime(
+        occurrenceOverride.endDate!,
+        utcLocation,
+      );
       _writeDateTimeProperty(
         writer,
         _icsPropertyDtEnd,
-        occurrenceOverride.endDate!,
+        schedulingEnd,
         rawProperty: null,
         isAllDay: false,
+        tzidOverride: schedulingEnd.isUtc ? null : timeZone,
+        isFloatingOverride: schedulingEnd.isUtc ? false : null,
       );
     } else if (occurrenceOverride.duration != null) {
       writer.writeProperty(
@@ -616,4 +1173,52 @@ void _writeSchedulingOverrides(
     );
     writer.endComponent(_icsComponentVevent);
   }
+}
+
+CalendarDateTime _withDefaultSchedulingTimeZone(
+  CalendarDateTime value,
+  String? timeZone,
+  tz.Location? utcLocation,
+) {
+  if (!value.isAllDay && !value.value.isUtc && utcLocation != null) {
+    return value.copyWith(
+      value: _wireSchedulingDateTime(value.value, utcLocation),
+      tzid: null,
+      isFloating: false,
+    );
+  }
+  if (value.isAllDay ||
+      value.value.isUtc ||
+      value.tzid?.isNotEmpty == true ||
+      timeZone == null) {
+    return value;
+  }
+  return value.copyWith(tzid: timeZone, isFloating: false);
+}
+
+List<CalendarDateTime> _withDefaultSchedulingTimeZones(
+  List<CalendarDateTime> values,
+  String? timeZone,
+  tz.Location? utcLocation,
+) => values
+    .map(
+      (value) => _withDefaultSchedulingTimeZone(value, timeZone, utcLocation),
+    )
+    .toList(growable: false);
+
+DateTime _wireSchedulingDateTime(DateTime value, tz.Location? utcLocation) {
+  if (value.isUtc || utcLocation == null) {
+    return value;
+  }
+  return tz.TZDateTime(
+    utcLocation,
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+    value.second,
+    value.millisecond,
+    value.microsecond,
+  ).toUtc();
 }

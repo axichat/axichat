@@ -1222,6 +1222,18 @@ class EmailService {
   int? get activeDeltaAccountId =>
       activeAccount == null ? null : _transport.activeAccountId;
 
+  Future<List<int>> configuredDeltaAccountIds() async {
+    await _ensureReady();
+    return List<int>.unmodifiable(
+      _usableDeltaAccountIds(
+        await _guardDeltaOperation(
+          operation: 'list email accounts',
+          body: _transport.accountIds,
+        ),
+      ),
+    );
+  }
+
   late final EmailBlockingService blocking;
   late final EmailSpamService spam;
   EmailDeltaRuntime? _listenerTransport;
@@ -4103,12 +4115,14 @@ class EmailService {
     required String address,
     String? displayName,
     String? fromAddress,
+    int? deltaAccountId,
   }) async {
     await _ensureReady();
     final String scope = _requireActiveScope();
     final _EmailAccountBinding account = await _accountBindingForScope(
       scope: scope,
       fromAddress: fromAddress,
+      deltaAccountId: deltaAccountId,
     );
     await _ensureAccountConfigured(scope: scope, account: account);
     final chatId = await _guardDeltaOperation(
@@ -4581,6 +4595,7 @@ class EmailService {
     String? quotedStanzaId,
     CalendarMethod? calendarMethod,
     int? quotedDeltaMsgId,
+    int? senderDeltaAccountId,
   }) async {
     if (kEnableDemoChats) {
       return _fanOutSendDemo(
@@ -4613,6 +4628,9 @@ class EmailService {
       if (attachment == null) {
         throw ArgumentError.notNull('attachment');
       }
+      if (senderDeltaAccountId == null) {
+        throw ArgumentError.notNull('senderDeltaAccountId');
+      }
       final List<String> normalizedSenderAddresses = targets
           .map((target) => normalizedAddressKey(target.fromAddress ?? ''))
           .whereType<String>()
@@ -4624,6 +4642,17 @@ class EmailService {
           targets,
           'targets',
           'Calendar recipients must use one visible sender account',
+        );
+      }
+      final senderAddress = normalizedAddressKey(
+        addressForDeltaAccount(senderDeltaAccountId),
+      );
+      if (senderAddress == null ||
+          senderAddress != normalizedSenderAddresses.single) {
+        throw ArgumentError.value(
+          senderDeltaAccountId,
+          'senderDeltaAccountId',
+          'Calendar sender account does not match the visible sender address',
         );
       }
     }
@@ -4640,7 +4669,10 @@ class EmailService {
       throw const FanOutEmptyMessageException();
     }
     await _ensureReady();
-    final resolution = await _resolveFanOutTargets(targets);
+    final resolution = await _resolveFanOutTargets(
+      targets,
+      deltaAccountId: senderDeltaAccountId,
+    );
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
       return FanOutSendReport(
@@ -4732,7 +4764,10 @@ class EmailService {
     >
     sendTo(Chat entry) async {
       try {
-        final binding = await _bindEmailChat(entry);
+        final binding = await _bindEmailChat(
+          entry,
+          deltaAccountId: senderDeltaAccountId,
+        );
         final chatId = binding.deltaChatId;
         final mode = _outgoingEncryptionModeForAccount(binding.account);
         int msgId;
@@ -4885,6 +4920,7 @@ class EmailService {
   }
 
   Future<FanOutSendReport> sendCalendarSchedulingMessage({
+    required int deltaAccountId,
     required List<EmailRecipientIntent> targets,
     required EmailAttachment attachment,
     required CalendarMethod method,
@@ -4904,6 +4940,7 @@ class EmailService {
     quotedStanzaId: quotedStanzaId,
     calendarMethod: method,
     quotedDeltaMsgId: quotedDeltaMsgId,
+    senderDeltaAccountId: deltaAccountId,
   );
 
   Future<FanOutSendReport> _fanOutSendDemo({
@@ -10245,7 +10282,10 @@ class EmailService {
       List<_ResolvedFanOutTarget> unresolved,
     })
   >
-  _resolveFanOutTargets(List<EmailRecipientIntent> targets) async {
+  _resolveFanOutTargets(
+    List<EmailRecipientIntent> targets, {
+    int? deltaAccountId,
+  }) async {
     final chatByJid = <String, Chat>{};
     final targetsByChatJid = <String, List<_ResolvedFanOutTarget>>{};
     final unresolved = <_ResolvedFanOutTarget>[];
@@ -10253,7 +10293,7 @@ class EmailService {
     for (final target in targets) {
       pending.putIfAbsent(
         target.recipientKey,
-        () => _resolveFanOutIntent(target),
+        () => _resolveFanOutIntent(target, deltaAccountId: deltaAccountId),
       );
     }
     final entries = pending.entries.toList(growable: false);
@@ -10287,7 +10327,10 @@ class EmailService {
     );
   }
 
-  Future<Chat?> _resolveFanOutIntent(EmailRecipientIntent target) async {
+  Future<Chat?> _resolveFanOutIntent(
+    EmailRecipientIntent target, {
+    int? deltaAccountId,
+  }) async {
     final sourceChatJid = target.sourceChatJid;
     final normalizedTarget = normalizedAddressValue(target.address);
     if (sourceChatJid != null && sourceChatJid.isNotEmpty) {
@@ -10296,13 +10339,19 @@ class EmailService {
       if (stored != null &&
           (normalizedTarget == null ||
               stored.normalizedIdentityKeys.contains(normalizedTarget))) {
-        return ensureChatForEmailChat(stored);
+        final binding = await _bindEmailChat(
+          stored,
+          deltaAccountId: deltaAccountId,
+        );
+        final db = await _databaseBuilder();
+        return await db.getChat(binding.chat.jid) ?? binding.chat;
       }
     }
     final chat = await ensureChatForAddress(
       address: target.address,
       displayName: target.displayName,
       fromAddress: target.fromAddress,
+      deltaAccountId: deltaAccountId,
     );
     if (normalizedTarget != null &&
         !chat.normalizedIdentityKeys.contains(normalizedTarget)) {
@@ -10894,8 +10943,24 @@ class EmailService {
   Future<_EmailAccountBinding> _accountBindingForScope({
     required String scope,
     String? fromAddress,
+    int? deltaAccountId,
   }) async {
     var normalizedAddress = _normalizeLinkedAccountAddress(fromAddress ?? '');
+    if (deltaAccountId != null) {
+      await _guardDeltaOperation(
+        operation: 'select email account',
+        body: () => _transport.ensureAccountSession(deltaAccountId),
+      );
+      final accountAddress = _normalizeLinkedAccountAddress(
+        _transport.selfJidForAccount(deltaAccountId) ?? '',
+      );
+      if (accountAddress.isEmpty ||
+          (normalizedAddress.isNotEmpty &&
+              !sameBareAddress(normalizedAddress, accountAddress))) {
+        throw const EmailProvisioningMissingAddressException();
+      }
+      normalizedAddress = accountAddress;
+    }
     if (normalizedAddress.isEmpty) {
       normalizedAddress = _normalizeLinkedAccountAddress(
         _activeAccount?.address ?? '',
@@ -10910,27 +10975,31 @@ class EmailService {
     if (normalizedAddress.isEmpty) {
       throw const EmailProvisioningMissingAddressException();
     }
-    final deltaAccountId = await _ensureEmailAccountSession(
-      createIfMissing: false,
-    );
+    final resolvedDeltaAccountId =
+        deltaAccountId ??
+        await _ensureEmailAccountSession(createIfMissing: false);
     if (_blocksRuntimeReentry) {
       throw const EmailServiceStoppingException();
     }
     await _hydrateAccountAddress(
       address: normalizedAddress,
-      deltaAccountId: deltaAccountId,
+      deltaAccountId: resolvedDeltaAccountId,
     );
     return _EmailAccountBinding(
       address: normalizedAddress,
-      deltaAccountId: deltaAccountId,
+      deltaAccountId: resolvedDeltaAccountId,
     );
   }
 
-  Future<_EmailAccountBinding> _accountBindingForChat(Chat chat) async {
+  Future<_EmailAccountBinding> _accountBindingForChat(
+    Chat chat, {
+    int? deltaAccountId,
+  }) async {
     final String scope = _requireActiveScope();
     return _accountBindingForScope(
       scope: scope,
       fromAddress: chat.emailFromAddress,
+      deltaAccountId: deltaAccountId,
     );
   }
 
@@ -11744,10 +11813,16 @@ class EmailService {
     return data == null ? null : EmailTrustedContactKey.fromData(data);
   }
 
-  Future<_EmailChatBinding> _bindEmailChat(Chat chat) async {
+  Future<_EmailChatBinding> _bindEmailChat(
+    Chat chat, {
+    int? deltaAccountId,
+  }) async {
     await _ensureReady();
     final String scope = _requireActiveScope();
-    final _EmailAccountBinding account = await _accountBindingForChat(chat);
+    final _EmailAccountBinding account = await _accountBindingForChat(
+      chat,
+      deltaAccountId: deltaAccountId,
+    );
     if (_blocksRuntimeReentry) {
       throw const EmailServiceStoppingException();
     }

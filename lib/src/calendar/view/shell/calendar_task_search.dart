@@ -393,9 +393,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                                   : _SearchResultTile(
                                       task: task,
                                       metadata: metadata,
-                                      hasMeeting: state.isMeetingCalendarItem(
-                                        task.baseId,
-                                      ),
                                       onTap: () => _handleTaskSelected(task),
                                     );
                               return tile;
@@ -524,6 +521,9 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
 
     final List<CalendarTask> matches = <CalendarTask>[];
     for (final CalendarTask task in tasks.values) {
+      if (state.isMeetingCalendarItem(task.id)) {
+        continue;
+      }
       if (excludedBaseIds.contains(baseTaskIdFrom(task.id))) {
         continue;
       }
@@ -769,13 +769,11 @@ class _SearchResultTile extends StatelessWidget {
   const _SearchResultTile({
     required this.task,
     required this.onTap,
-    required this.hasMeeting,
     this.metadata,
   });
 
   final CalendarTask task;
   final VoidCallback onTap;
-  final bool hasMeeting;
   final Widget? metadata;
 
   @override
@@ -800,11 +798,7 @@ class _SearchResultTile extends StatelessWidget {
         hoverColor: hoverColor,
         child: Padding(
           padding: EdgeInsets.only(left: context.spacing.xs),
-          child: CalendarTaskListTile(
-            task: task,
-            metadata: metadata,
-            hasMeeting: hasMeeting,
-          ),
+          child: CalendarTaskListTile(task: task, metadata: metadata),
         ),
       ),
     );

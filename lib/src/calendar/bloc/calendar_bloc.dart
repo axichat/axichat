@@ -20,7 +20,6 @@ import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
@@ -56,14 +55,12 @@ class CalendarBloc extends BaseCalendarBloc {
     super.reminderController,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required XmppService xmppService,
+    required super.meetingSchedulingEnabled,
     MeetingSchedulingService? meetingSchedulingService,
   }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
        _meetingSchedulingService = meetingSchedulingService,
-       super(
-         storagePrefix: authStoragePrefix,
-         meetingSchedulingEnabled: meetingSchedulingService != null,
-       ) {
+       super(storagePrefix: authStoragePrefix) {
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
@@ -82,7 +79,6 @@ class CalendarBloc extends BaseCalendarBloc {
       _onMeetingMutationsUpdated,
       transformer: sequential(),
     );
-    on<CalendarScheduledMeetingsUpdated>(_onScheduledMeetingsUpdated);
     _meetingMutationSubscription = _meetingSchedulingService
         ?.watchPendingCalendarMutations()
         .listen((meetings) => add(CalendarMeetingMutationsUpdated(meetings)));
@@ -686,22 +682,6 @@ class CalendarBloc extends BaseCalendarBloc {
     }
   }
 
-  void _onScheduledMeetingsUpdated(
-    CalendarScheduledMeetingsUpdated event,
-    Emitter<CalendarState> emit,
-  ) {
-    final selectedTaskIds = state.selectedTaskIds
-        .where((taskId) => !event.meetings.containsKey(baseTaskIdFrom(taskId)))
-        .toSet();
-    emit(
-      state.copyWith(
-        meetingsByScheduledItemId: event.meetings,
-        selectedTaskIds: selectedTaskIds,
-        isSelectionMode: state.isSelectionMode && selectedTaskIds.isNotEmpty,
-      ),
-    );
-  }
-
   CalendarModel _upsertMeetingCalendarModel(
     CalendarModel current, {
     required MeetingRecord meeting,
@@ -714,14 +694,16 @@ class CalendarBloc extends BaseCalendarBloc {
       final recurrenceId = scheduling.recurrenceId;
       if (recurrenceId == null) {
         final itemId = meeting.scheduledItemId ?? task.id;
-        final incomingTask = task.id == itemId
+        final calendarModel = _withoutMeetingDayEventProjection(model, itemId);
+        final identifiedTask = task.id == itemId
             ? task
             : task.copyWith(id: itemId);
-        final existingTask = model.tasks[itemId];
+        final incomingTask = _meetingProjectionTask(identifiedTask);
+        final existingTask = calendarModel.tasks[itemId];
         final scheduledTask = existingTask == null
             ? incomingTask
             : _mergeMeetingTask(existingTask, incomingTask);
-        return model.replaceTasks(<String, CalendarTask>{
+        return calendarModel.replaceTasks(<String, CalendarTask>{
           itemId: scheduledTask,
         });
       }
@@ -733,8 +715,7 @@ class CalendarBloc extends BaseCalendarBloc {
         final overrides = Map<String, TaskOccurrenceOverride>.from(
           baseTask.occurrenceOverrides,
         );
-        overrides[occurrenceKey] = _mergeMeetingOccurrenceOverride(
-          overrides[occurrenceKey],
+        overrides[occurrenceKey] = _meetingProjectionOccurrenceOverride(
           TaskOccurrenceOverride(
             scheduledTime: task.scheduledTime,
             duration: task.duration,
@@ -752,10 +733,12 @@ class CalendarBloc extends BaseCalendarBloc {
         );
         return model.replaceTasks(<String, CalendarTask>{updated.id: updated});
       }
-      final occurrence = task.copyWith(
-        id: '$itemId::$occurrenceKey',
-        recurrence: null,
-        occurrenceOverrides: const <String, TaskOccurrenceOverride>{},
+      final occurrence = _meetingProjectionTask(
+        task.copyWith(
+          id: '$itemId::$occurrenceKey',
+          recurrence: null,
+          occurrenceOverrides: const <String, TaskOccurrenceOverride>{},
+        ),
       );
       final existingOccurrence = model.tasks[occurrence.id];
       return model.replaceTasks(<String, CalendarTask>{
@@ -771,26 +754,58 @@ class CalendarBloc extends BaseCalendarBloc {
     final recurrenceId = scheduling.recurrenceId;
     if (recurrenceId == null) {
       final itemId = meeting.scheduledItemId ?? dayEvent.id;
+      final calendarModel = _withoutMeetingTaskProjection(model, itemId);
       final incomingDayEvent = dayEvent.id == itemId
           ? dayEvent
           : dayEvent.copyWith(id: itemId);
-      final existingDayEvent = model.dayEvents[itemId];
+      final existingDayEvent = calendarModel.dayEvents[itemId];
       final scheduledDayEvent = existingDayEvent == null
           ? incomingDayEvent
           : _mergeMeetingDayEvent(existingDayEvent, incomingDayEvent);
-      return model.replaceDayEvents(<String, DayEvent>{
+      return calendarModel.replaceDayEvents(<String, DayEvent>{
         itemId: scheduledDayEvent,
       });
     }
     final itemId = meeting.scheduledItemId ?? dayEvent.id;
     final occurrenceKey = recurrenceId.value.microsecondsSinceEpoch.toString();
-    final occurrence = dayEvent.copyWith(id: '$itemId::$occurrenceKey');
-    final existingOccurrence = model.dayEvents[occurrence.id];
-    return model.replaceDayEvents(<String, DayEvent>{
+    final String occurrenceId = '$itemId::$occurrenceKey';
+    final existingOccurrence = model.dayEvents[occurrenceId];
+    final modelWithoutGeneratedOccurrence = _excludeDayEventOccurrence(
+      model,
+      itemId: itemId,
+      recurrenceId: recurrenceId,
+      modifiedAt: dayEvent.modifiedAt,
+    );
+    final occurrence = dayEvent.copyWith(id: occurrenceId, recurrence: null);
+    return modelWithoutGeneratedOccurrence.replaceDayEvents(<String, DayEvent>{
       occurrence.id: existingOccurrence == null
           ? occurrence
           : _mergeMeetingDayEvent(existingOccurrence, occurrence),
     });
+  }
+
+  CalendarModel _withoutMeetingDayEventProjection(
+    CalendarModel model,
+    String itemId,
+  ) => model.dayEvents.containsKey(itemId)
+      ? model.deleteDayEvent(itemId)
+      : model;
+
+  CalendarModel _withoutMeetingTaskProjection(
+    CalendarModel model,
+    String itemId,
+  ) {
+    if (!model.tasks.containsKey(itemId)) {
+      return model;
+    }
+    final criticalPaths = model.criticalPaths;
+    final withoutTask = model.deleteTask(itemId);
+    final withDormantCriticalPathLinks = withoutTask.copyWith(
+      criticalPaths: criticalPaths,
+    );
+    return withDormantCriticalPathLinks.copyWith(
+      checksum: withDormantCriticalPathLinks.calculateChecksum(),
+    );
   }
 
   CalendarModel _mergeMeetingTimeZones(
@@ -883,6 +898,15 @@ class CalendarBloc extends BaseCalendarBloc {
       return current.replaceTasks(<String, CalendarTask>{derivedId: updated});
     }
     final derivedEvent = current.dayEvents[derivedId];
+    final baseDayEvent = current.dayEvents[itemId];
+    if (baseDayEvent?.recurrence != null) {
+      return _excludeDayEventOccurrence(
+        current,
+        itemId: itemId,
+        recurrenceId: recurrenceId,
+        modifiedAt: meeting.updatedAt,
+      );
+    }
     if (derivedEvent != null) {
       final updated = derivedEvent.copyWith(
         icsMeta: _cancelledMeetingMeta(derivedEvent.icsMeta, meeting),
@@ -932,10 +956,47 @@ class CalendarBloc extends BaseCalendarBloc {
     if (current.tasks.containsKey(derivedId)) {
       return current.deleteTask(derivedId);
     }
-    if (current.dayEvents.containsKey(derivedId)) {
-      return current.deleteDayEvent(derivedId);
+    if (current.dayEvents.containsKey(itemId) ||
+        current.dayEvents.containsKey(derivedId)) {
+      return _excludeDayEventOccurrence(
+        current,
+        itemId: itemId,
+        recurrenceId: recurrenceId,
+        modifiedAt: meeting.updatedAt,
+      );
     }
     return current;
+  }
+
+  CalendarModel _excludeDayEventOccurrence(
+    CalendarModel current, {
+    required String itemId,
+    required CalendarDateTime recurrenceId,
+    required DateTime modifiedAt,
+  }) {
+    CalendarModel updated = current;
+    final DayEvent? baseEvent = current.dayEvents[itemId];
+    final RecurrenceRule? recurrence = baseEvent?.recurrence;
+    if (baseEvent != null && recurrence != null) {
+      final int recurrenceMicros = recurrenceId.value.microsecondsSinceEpoch;
+      final List<CalendarDateTime> exDates = <CalendarDateTime>[
+        ...recurrence.exDates.where(
+          (date) => date.value.microsecondsSinceEpoch != recurrenceMicros,
+        ),
+        recurrenceId,
+      ];
+      updated = updated.replaceDayEvents(<String, DayEvent>{
+        itemId: baseEvent.copyWith(
+          recurrence: recurrence.copyWith(exDates: exDates),
+          modifiedAt: modifiedAt,
+        ),
+      });
+    }
+    final String derivedId =
+        '$itemId::${recurrenceId.value.microsecondsSinceEpoch}';
+    return updated.dayEvents.containsKey(derivedId)
+        ? updated.deleteDayEvent(derivedId)
+        : updated;
   }
 
   CalendarTask _mergeMeetingTask(CalendarTask existing, CalendarTask incoming) {
@@ -944,19 +1005,9 @@ class CalendarBloc extends BaseCalendarBloc {
       ...existing.occurrenceOverrides.keys,
       ...incoming.occurrenceOverrides.keys,
     }) {
-      final previous = existing.occurrenceOverrides[key];
       final next = incoming.occurrenceOverrides[key];
       if (next != null) {
-        overrides[key] = _mergeMeetingOccurrenceOverride(previous, next);
-      } else if (previous != null &&
-          (previous.priority != null ||
-              previous.isCompleted != null ||
-              previous.checklist?.isNotEmpty == true)) {
-        overrides[key] = TaskOccurrenceOverride(
-          priority: previous.priority,
-          isCompleted: previous.isCompleted,
-          checklist: previous.checklist,
-        );
+        overrides[key] = _meetingProjectionOccurrenceOverride(next);
       }
     }
     return existing.copyWith(
@@ -967,9 +1018,28 @@ class CalendarBloc extends BaseCalendarBloc {
       endDate: incoming.endDate,
       location: incoming.location,
       recurrence: incoming.recurrence,
+      reminders: incoming.reminders,
+      deadline: null,
+      priority: null,
+      isCompleted: false,
+      checklist: const <TaskChecklistItem>[],
       occurrenceOverrides: overrides,
       icsMeta: _mergeMeetingMeta(existing.icsMeta, incoming.icsMeta),
       modifiedAt: incoming.modifiedAt,
+    );
+  }
+
+  CalendarTask _meetingProjectionTask(CalendarTask task) {
+    return task.copyWith(
+      deadline: null,
+      priority: null,
+      isCompleted: false,
+      checklist: const <TaskChecklistItem>[],
+      occurrenceOverrides: <String, TaskOccurrenceOverride>{
+        for (final entry in task.occurrenceOverrides.entries)
+          entry.key: _meetingProjectionOccurrenceOverride(entry.value),
+      },
+      icsMeta: _mergeMeetingMeta(null, task.icsMeta),
     );
   }
 
@@ -977,15 +1047,17 @@ class CalendarBloc extends BaseCalendarBloc {
     return existing.copyWith(
       title: incoming.title,
       description: incoming.description,
+      location: incoming.location,
+      recurrence: incoming.recurrence,
       startDate: incoming.startDate,
       endDate: incoming.endDate,
+      reminders: incoming.reminders,
       icsMeta: _mergeMeetingMeta(existing.icsMeta, incoming.icsMeta),
       modifiedAt: incoming.modifiedAt,
     );
   }
 
-  TaskOccurrenceOverride _mergeMeetingOccurrenceOverride(
-    TaskOccurrenceOverride? existing,
+  TaskOccurrenceOverride _meetingProjectionOccurrenceOverride(
     TaskOccurrenceOverride incoming,
   ) {
     return TaskOccurrenceOverride(
@@ -993,12 +1065,9 @@ class CalendarBloc extends BaseCalendarBloc {
       duration: incoming.duration,
       endDate: incoming.endDate,
       isCancelled: incoming.isCancelled,
-      priority: existing?.priority,
-      isCompleted: existing?.isCompleted,
       title: incoming.title,
       description: incoming.description,
       location: incoming.location,
-      checklist: existing?.checklist,
       recurrenceId: incoming.recurrenceId,
       range: incoming.range,
       rawProperties: incoming.rawProperties,
@@ -1023,18 +1092,12 @@ class CalendarBloc extends BaseCalendarBloc {
       privacyClass: incoming.privacyClass ?? existing?.privacyClass,
       transparency: incoming.transparency ?? existing?.transparency,
       componentType: incoming.componentType ?? existing?.componentType,
-      categories: existing?.categories ?? incoming.categories,
       url: incoming.url ?? existing?.url,
-      geo: existing?.geo ?? incoming.geo,
-      attachments: existing?.attachments ?? incoming.attachments,
       organizer: incoming.organizer ?? existing?.organizer,
       attendees: incoming.attendees.isEmpty
           ? existing?.attendees ?? const <CalendarAttendee>[]
           : incoming.attendees,
       alarms: existing?.alarms ?? incoming.alarms,
-      axi: existing?.axi ?? incoming.axi,
-      rawProperties: incoming.rawProperties,
-      rawComponents: incoming.rawComponents,
     );
   }
 

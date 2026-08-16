@@ -65,6 +65,7 @@ extension _MeetingSchedulingDelivery on MeetingSchedulingService {
         );
       }
       final report = await _emailService.sendCalendarSchedulingMessage(
+        deltaAccountId: meeting.key.deltaAccountId,
         targets: recipients,
         attachment: Attachment(
           path: resolvedFile.path,

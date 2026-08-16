@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
@@ -24,6 +25,8 @@ import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_surface;
 import 'package:axichat/src/common/ui/ui.dart';
@@ -1502,11 +1505,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   Future<void> _showTaskEditSheet(CalendarTask task) async {
-    final meeting = widget.state
-        .meetingsForCalendarItem(task.baseId)
-        .firstOrNull;
+    final meeting = widget.state.meetingForCalendarItem(task.id);
     if (meeting != null) {
-      await showMeetingDetailsSheet(context, meeting: meeting);
+      showMeetingDetailsPage(context, meeting: meeting);
       return;
     }
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
@@ -2173,6 +2174,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _onScheduledTaskTapped(CalendarTask task, Rect bounds) {
+    final MeetingDetails? meeting = widget.state.meetingForCalendarItem(
+      task.id,
+    );
+    if (meeting != null) {
+      showMeetingDetailsPage(context, meeting: meeting);
+      return;
+    }
     if (_shouldUseSheetMenus(context)) {
       _showTaskEditSheet(task);
       return;
@@ -2979,23 +2987,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     bool stripTaskKeyword = false,
   }) {
     final l10n = context.l10n;
-    final meeting = state.meetingsForCalendarItem(task.baseId).firstOrNull;
+    final meeting = state.meetingForCalendarItem(task.id);
     if (meeting != null) {
       return <TaskContextAction>[
         TaskContextAction(
           icon: Icons.groups_outlined,
           label: l10n.meetingDetailsTitle,
-          onSelected: () => showMeetingDetailsSheet(context, meeting: meeting),
-        ),
-        TaskContextAction(
-          icon: Icons.send,
-          label: l10n.commonShare,
-          onSelected: () => _shareTaskIcs(task),
-        ),
-        TaskContextAction(
-          icon: Icons.file_download_outlined,
-          label: l10n.calendarExportFormatIcsTitle,
-          onSelected: () => _exportTaskIcs(task),
+          onSelected: () => showMeetingDetailsPage(context, meeting: meeting),
         ),
       ];
     }
@@ -3013,11 +3011,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       if (state.meetingSchedulingEnabled)
         TaskContextAction(
           icon: Icons.groups_outlined,
-          label: l10n.meetingRequestComposerTitle,
-          onSelected: () => showCalendarMeetingRequestSheet(
-            context: context,
-            task: task,
-            collection: state.model.collection,
+          label: l10n.meetingConvertAction,
+          onSelected: () => showMeetingEditorPage(
+            context,
+            seed: MeetingEditorSeed.fromTask(
+              task: task,
+              collection: state.model.collection,
+            ),
+            locate: context.read,
           ),
         ),
       TaskContextAction(
@@ -3473,17 +3474,20 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime date,
     DayEvent? existing,
   }) async {
+    final DayEvent? persistedEvent = existing == null
+        ? null
+        : widget.state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
     final meeting = existing == null
         ? null
-        : widget.state.meetingsForCalendarItem(existing.id).firstOrNull;
+        : widget.state.meetingForCalendarItem(existing.id);
     if (meeting != null) {
-      await showMeetingDetailsSheet(context, meeting: meeting);
+      showMeetingDetailsPage(context, meeting: meeting);
       return;
     }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: date,
-      existing: existing,
+      existing: persistedEvent,
       calendarState: widget.state,
     );
     if (!mounted) {
@@ -3492,9 +3496,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (result == null) {
       return;
     }
-    if (result.deleted && existing != null) {
+    if (result.deleted && persistedEvent != null) {
       context.read<T>().add(
-        CalendarEvent.dayEventDeleted(eventId: existing.id),
+        CalendarEvent.dayEventDeleted(eventId: persistedEvent.id),
       );
       return;
     }
@@ -3502,7 +3506,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (draft == null) {
       return;
     }
-    if (existing == null) {
+    if (persistedEvent == null) {
       context.read<T>().add(
         CalendarEvent.dayEventAdded(
           title: draft.title,
@@ -3516,7 +3520,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
-    final DayEvent updated = existing.normalizedCopy(
+    final DayEvent updated = persistedEvent.normalizedCopy(
       title: draft.title,
       description: draft.description,
       startDate: draft.startDate,

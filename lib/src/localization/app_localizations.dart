@@ -12845,102 +12845,6 @@ abstract class AppLocalizations {
   /// **'Checklist'**
   String get calendarChecklistTitle;
 
-  /// No description provided for @calendarParticipantsSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'People'**
-  String get calendarParticipantsSectionTitle;
-
-  /// No description provided for @calendarParticipantsOrganizerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Organizer'**
-  String get calendarParticipantsOrganizerLabel;
-
-  /// No description provided for @calendarParticipantsAttendeesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Attendees'**
-  String get calendarParticipantsAttendeesLabel;
-
-  /// No description provided for @calendarParticipantsOrganizerNameHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Organizer name'**
-  String get calendarParticipantsOrganizerNameHint;
-
-  /// No description provided for @calendarParticipantsOrganizerAddressHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Organizer address'**
-  String get calendarParticipantsOrganizerAddressHint;
-
-  /// No description provided for @calendarParticipantsAttendeeAddressHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Add attendee'**
-  String get calendarParticipantsAttendeeAddressHint;
-
-  /// No description provided for @calendarParticipantsAttendeeNameHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Name (optional)'**
-  String get calendarParticipantsAttendeeNameHint;
-
-  /// No description provided for @calendarParticipantsAddAttendeeTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Add attendee'**
-  String get calendarParticipantsAddAttendeeTooltip;
-
-  /// No description provided for @calendarParticipantsRemoveAttendeeTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove attendee'**
-  String get calendarParticipantsRemoveAttendeeTooltip;
-
-  /// No description provided for @calendarParticipantsRoleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Role'**
-  String get calendarParticipantsRoleLabel;
-
-  /// No description provided for @calendarParticipantsStatusLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get calendarParticipantsStatusLabel;
-
-  /// No description provided for @calendarParticipantsRsvpLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'RSVP'**
-  String get calendarParticipantsRsvpLabel;
-
-  /// No description provided for @calendarParticipantsDefaultLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Default'**
-  String get calendarParticipantsDefaultLabel;
-
-  /// No description provided for @calendarParticipantsAcceptAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Accept'**
-  String get calendarParticipantsAcceptAction;
-
-  /// No description provided for @calendarParticipantsDeclineAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline'**
-  String get calendarParticipantsDeclineAction;
-
-  /// No description provided for @calendarParticipantsTentativeAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Tentative'**
-  String get calendarParticipantsTentativeAction;
-
   /// No description provided for @calendarParticipantRoleChair.
   ///
   /// In en, this message translates to:
@@ -13031,9 +12935,57 @@ abstract class AppLocalizations {
   /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingRequestsTitle;
 
+  ///
+  /// In en, this message translates to:
   String get meetingRequestsEmpty;
+
+  String get meetingsTitle;
+
+  String get meetingsNewAction;
+
+  String get meetingsRequestsTab;
+
+  String get meetingsUpcomingTab;
+
+  String get meetingsHistoryTab;
+
+  String get meetingsUpcomingEmpty;
+
+  String get meetingsHistoryEmpty;
+
+  String get meetingGuestsLabel;
+
+  String get meetingGuestAddressHint;
+
+  String get meetingAllDayLabel;
+
+  String get meetingTimeZoneLabel;
+
+  String get meetingLocationFieldLabel;
+
+  String get meetingUrlFieldLabel;
+
+  String get meetingDescriptionFieldLabel;
+
+  String get meetingTypeTask;
+
+  String get meetingTypeMeeting;
+
+  String get meetingConvertAction;
+
+  String get meetingEditAction;
+
+  String get meetingRelayWarning;
+
+  String meetingReplyAccepted(String address);
+
+  String meetingReplyTentative(String address);
+
+  String meetingReplyDeclined(String address);
 
   String meetingOrganizerLabel(String address);
 
@@ -13079,13 +13031,7 @@ abstract class AppLocalizations {
 
   String meetingRequestSubject(String title);
 
-  String get meetingRequestComposerTitle;
-
   String get meetingRequestComposerSubtitle;
-
-  String get meetingCreateToggleTitle;
-
-  String get meetingCreateToggleSubtitle;
 
   String get meetingRemovedRecipientsLabel;
 
@@ -13109,16 +13055,8 @@ abstract class AppLocalizations {
 
   String get meetingScheduleRequired;
 
-  /// No description provided for @calendarMethodPublish.
-  ///
-  /// In en, this message translates to:
-  /// **'Publish'**
   String get calendarMethodPublish;
 
-  /// No description provided for @calendarMethodRequest.
-  ///
-  /// In en, this message translates to:
-  /// **'Request'**
   String get calendarMethodRequest;
 
   /// No description provided for @calendarMethodReply.

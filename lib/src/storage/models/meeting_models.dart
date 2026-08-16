@@ -34,6 +34,8 @@ class Meetings extends Table {
 
   TextColumn get canonicalIcs => text()();
 
+  TextColumn get localProjectionIcs => text().withDefault(const Constant(''))();
+
   IntColumn get calendarAction => integer()();
 
   IntColumn get itemOrigin => integer().withDefault(const Constant(0))();
@@ -114,6 +116,12 @@ class MeetingRevisions extends Table {
   IntColumn get partIndex => integer()();
 
   TextColumn get sourceStanzaId => text().nullable()();
+
+  TextColumn get replyingAttendeeAddress => text().nullable()();
+
+  IntColumn get replyingAttendeeStatus => integer().nullable()();
+
+  IntColumn get warningMask => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column<Object>> get primaryKey => {sourceKey};

@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 
 class CalendarMonthHost extends StatelessWidget {
   const CalendarMonthHost({
@@ -50,24 +51,27 @@ class CalendarMonthHost extends StatelessWidget {
     DayEvent? existing,
   }) async {
     onEvent(CalendarEvent.dateSelected(date: initialDate));
+    final DayEvent? persistedEvent = existing == null
+        ? null
+        : state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
     final meeting = existing == null
         ? null
-        : state.meetingsForCalendarItem(existing.id).firstOrNull;
+        : state.meetingForCalendarItem(existing.id);
     if (meeting != null) {
-      await showMeetingDetailsSheet(context, meeting: meeting);
+      showMeetingDetailsPage(context, meeting: meeting);
       return;
     }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: initialDate,
-      existing: existing,
+      existing: persistedEvent,
       calendarState: state,
     );
     if (result == null) {
       return;
     }
-    if (result.deleted && existing != null) {
-      onEvent(CalendarEvent.dayEventDeleted(eventId: existing.id));
+    if (result.deleted && persistedEvent != null) {
+      onEvent(CalendarEvent.dayEventDeleted(eventId: persistedEvent.id));
       return;
     }
     final DayEventDraft? draft = result.draft;
@@ -75,7 +79,7 @@ class CalendarMonthHost extends StatelessWidget {
       return;
     }
 
-    if (existing == null) {
+    if (persistedEvent == null) {
       onEvent(
         CalendarEvent.dayEventAdded(
           title: draft.title,
@@ -89,7 +93,7 @@ class CalendarMonthHost extends StatelessWidget {
       return;
     }
 
-    final DayEvent updated = existing.normalizedCopy(
+    final DayEvent updated = persistedEvent.normalizedCopy(
       title: draft.title,
       startDate: draft.startDate,
       endDate: draft.endDate,

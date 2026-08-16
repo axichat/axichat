@@ -52,6 +52,7 @@ class ResizableTaskWidget extends StatefulWidget {
   final TaskInteractionController interactionController;
   final void Function(CalendarTask task, Rect globalBounds)? onTap;
   final bool enableInteractions;
+  final bool enableMutations;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback? onToggleSelection;
@@ -81,6 +82,7 @@ class ResizableTaskWidget extends StatefulWidget {
     this.isPopoverOpen = false,
     this.onTap,
     this.enableInteractions = true,
+    this.enableMutations = true,
     this.isSelectionMode = false,
     this.isSelected = false,
     this.onToggleSelection,
@@ -256,6 +258,7 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
                       widget.viewportScrollOffsetProvider,
                   stepHeight: widget.stepHeight,
                   enableInteractions: widget.enableInteractions && !isDragging,
+                  enableMutations: widget.enableMutations,
                   isSelectionMode: widget.isSelectionMode,
                   isSelected: widget.isSelected,
                   isPopoverOpen: widget.isPopoverOpen,

@@ -248,9 +248,11 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   Widget build(BuildContext context) {
     final CalendarTask task = widget.task;
     final CalendarTaskEntryBindings bindings = widget.bindings;
+    final ShadThemeData shadTheme = ShadTheme.of(context);
 
-    final TaskContextMenuBuilder? contextMenuBuilder = bindings
-        .contextMenuBuilderFactory(_menuController);
+    final TaskContextMenuBuilder? contextMenuBuilder = widget.readOnly
+        ? null
+        : bindings.contextMenuBuilderFactory(_menuController);
 
     final CalendarTaskGeometry geometry = _resolveGeometry();
     if (geometry.rect.width <= 0 || geometry.rect.height <= 0) {
@@ -309,14 +311,15 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 height: height,
                 isDayView: widget.isDayView,
                 isPopoverOpen: bindings.isPopoverOpen,
-                enableInteractions: enableMutations,
-                isSelectionMode: bindings.isSelectionMode,
-                isSelected: bindings.isSelected,
+                enableInteractions: enableInteractions,
+                enableMutations: enableMutations,
+                isSelectionMode: enableMutations && bindings.isSelectionMode,
+                isSelected: enableMutations && bindings.isSelected,
                 contextMenuController: _menuController,
                 contextMenuGroupId: bindings.contextMenuGroupId,
                 contextMenuBuilder: contextMenuBuilder,
                 contextMenuLongPressEnabled:
-                    bindings.enableContextMenuLongPress,
+                    enableMutations && bindings.enableContextMenuLongPress,
                 resizeHandleExtent: bindings.resizeHandleExtent,
                 touchHoldDelay: bindings.longPressToDragDelay,
                 overlay: widget.hasMeeting
@@ -338,7 +341,9 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                     : null,
                 onTap: enableInteractions && taskTap != null
                     ? (task, bounds) {
-                        notifyCalendarTaskDragTipTaskPickedUp(context);
+                        if (!widget.readOnly) {
+                          notifyCalendarTaskDragTipTaskPickedUp(context);
+                        }
                         taskTap(task, bounds);
                       }
                     : null,
@@ -371,6 +376,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                       bindings: bindings,
                       baseHeight: height,
                       isDayView: widget.isDayView,
+                      shadTheme: shadTheme,
                     ),
                 enabled: enableMutations,
                 childWhenDragging: const SizedBox.expand(),
@@ -569,6 +575,7 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
     required this.bindings,
     required this.baseHeight,
     required this.isDayView,
+    required this.shadTheme,
   });
 
   final TaskInteractionController interactionController;
@@ -577,28 +584,32 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
   final CalendarTaskEntryBindings bindings;
   final double baseHeight;
   final bool isDayView;
+  final ShadThemeData shadTheme;
 
   @override
   Widget build(BuildContext context) {
     final double width = geometry.rect.width;
     final double height = geometry.rect.height;
-    final Widget feedback = Material(
-      color: Colors.transparent,
-      child: ResizableTaskWidget(
-        key: ValueKey('${task.id}-drag-feedback'),
-        interactionController: interactionController,
-        task: task,
-        hourHeight: bindings.hourHeight,
-        stepHeight: bindings.stepHeight,
-        minutesPerStep: bindings.minutesPerStep,
-        viewportScrollOffsetProvider: bindings.viewportScrollOffsetProvider,
-        width: width,
-        height: height > 0 ? height : baseHeight,
-        isDayView: isDayView,
-        touchHoldDelay: bindings.longPressToDragDelay,
-        enableInteractions: false,
-        isSelectionMode: false,
-        isSelected: false,
+    final Widget feedback = ShadTheme(
+      data: shadTheme,
+      child: Material(
+        color: Colors.transparent,
+        child: ResizableTaskWidget(
+          key: ValueKey('${task.id}-drag-feedback'),
+          interactionController: interactionController,
+          task: task,
+          hourHeight: bindings.hourHeight,
+          stepHeight: bindings.stepHeight,
+          minutesPerStep: bindings.minutesPerStep,
+          viewportScrollOffsetProvider: bindings.viewportScrollOffsetProvider,
+          width: width,
+          height: height > 0 ? height : baseHeight,
+          isDayView: isDayView,
+          touchHoldDelay: bindings.longPressToDragDelay,
+          enableInteractions: false,
+          isSelectionMode: false,
+          isSelected: false,
+        ),
       ),
     );
     return ValueListenableBuilder<bool>(

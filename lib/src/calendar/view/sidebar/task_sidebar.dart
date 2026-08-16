@@ -18,7 +18,6 @@ import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
@@ -33,7 +32,8 @@ import 'package:axichat/src/calendar/view/grid/calendar_drag_target.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_layout.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporter.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
@@ -46,7 +46,6 @@ import 'package:axichat/src/calendar/view/sidebar/critical_path_panel.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_participants_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_list_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
 import 'package:axichat/src/calendar/view/tasks/edit_task_dropdown.dart';
@@ -231,8 +230,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   bool _isUpdatingSelectionLocation = false;
   bool _isUpdatingSelectionChecklist = false;
   int? _activeResizePointerId;
-  bool _createMeeting = false;
-  MeetingItemOrigin? _pendingMeetingOrigin;
 
   bool get _hasPendingSelectionEdits =>
       _selectionTitleDirty ||
@@ -273,10 +270,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _draftController.transparency != null ||
       _draftController.categories.isNotEmpty ||
       _draftController.url != null ||
-      _draftController.geo != null ||
-      _draftController.organizer != null ||
-      _draftController.attendees.isNotEmpty ||
-      _createMeeting;
+      _draftController.geo != null;
 
   void handleExternalGridDragStarted({required bool isTouchMode}) {
     if (_externalGridDragActive) {
@@ -557,9 +551,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                     final locationHelper = LocationAutocompleteHelper.fromState(
                       state,
                     );
-                    final SettingsCubit settingsCubit = context
-                        .watch<SettingsCubit>();
-                    final SettingsState settingsState = settingsCubit.state;
+                    final SettingsState settingsState = context
+                        .watch<SettingsCubit>()
+                        .state;
                     final CalendarTaskListSortMode taskListSortMode =
                         settingsState.calendarTaskListSortMode;
                     List<CalendarTask> selectionTasks = const [];
@@ -841,16 +835,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         onCategoriesChanged: _onCategoriesChanged,
                         onUrlChanged: _onUrlChanged,
                         onGeoChanged: _onGeoChanged,
-                        onOrganizerChanged: (value) =>
-                            _draftController.setOrganizer(value),
-                        onAttendeesChanged: (value) =>
-                            _draftController.setAttendees(value),
                         meetingSchedulingEnabled:
                             state.meetingSchedulingEnabled,
-                        createMeeting: _createMeeting,
-                        onCreateMeetingChanged: (value) {
-                          setState(() => _createMeeting = value);
-                        },
+                        onMeetingSelected: () =>
+                            _openMeetingEditor(state.model.collection),
                         queuedCriticalPaths: queuedCriticalPaths,
                         onRemoveQueuedCriticalPath: _removeQueuedCriticalPath,
                         onAddTask: () {
@@ -2206,23 +2194,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     CalendarTask task,
     CalendarState state,
   ) {
-    final meeting = state.meetingsForCalendarItem(task.baseId).firstOrNull;
+    final meeting = state.meetingForCalendarItem(task.id);
     if (meeting != null) {
       return [
         TaskContextAction(
           icon: Icons.groups_outlined,
           label: context.l10n.meetingDetailsTitle,
-          onSelected: () => showMeetingDetailsSheet(context, meeting: meeting),
-        ),
-        TaskContextAction(
-          icon: Icons.send,
-          label: context.l10n.commonShare,
-          onSelected: () => _shareTaskIcs(task),
-        ),
-        TaskContextAction(
-          icon: Icons.file_download_outlined,
-          label: context.l10n.calendarExportFormatIcsTitle,
-          onSelected: () => _exportTaskIcs(task),
+          onSelected: () => showMeetingDetailsPage(context, meeting: meeting),
         ),
       ];
     }
@@ -2240,11 +2218,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       if (state.meetingSchedulingEnabled)
         TaskContextAction(
           icon: Icons.groups_outlined,
-          label: context.l10n.meetingRequestComposerTitle,
-          onSelected: () => showCalendarMeetingRequestSheet(
-            context: context,
-            task: task,
-            collection: state.model.collection,
+          label: context.l10n.meetingConvertAction,
+          onSelected: () => showMeetingEditorPage(
+            context,
+            seed: MeetingEditorSeed.fromTask(
+              task: task,
+              collection: state.model.collection,
+            ),
+            locate: context.read,
           ),
         ),
       TaskContextAction(
@@ -2523,60 +2504,59 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _closeTaskPopover(task.id);
   }
 
-  List<Widget> _sidebarContextMenuItems(
+  List<AxiMenuAction> _sidebarContextMenuItems(
     CalendarTask task,
     CalendarState state,
   ) {
-    final meeting = state.meetingsForCalendarItem(task.baseId).firstOrNull;
+    final meeting = state.meetingForCalendarItem(task.id);
     if (meeting != null) {
       return [
-        ShadContextMenuItem(
-          leading: const Icon(Icons.groups_outlined),
-          onPressed: () => showMeetingDetailsSheet(context, meeting: meeting),
-          child: Text(context.l10n.meetingDetailsTitle),
-        ),
-        ShadContextMenuItem(
-          leading: const Icon(Icons.send),
-          onPressed: () => _shareTaskIcs(task),
-          child: Text(context.l10n.commonShare),
+        AxiMenuAction(
+          icon: Icons.groups_outlined,
+          label: context.l10n.meetingDetailsTitle,
+          onPressed: () => showMeetingDetailsPage(context, meeting: meeting),
         ),
       ];
     }
     return [
-      ShadContextMenuItem(
-        leading: const Icon(Icons.copy_outlined),
+      AxiMenuAction(
+        icon: Icons.copy_outlined,
+        label: context.l10n.calendarCopyTask,
         onPressed: () => _copyTaskForPaste(task),
-        child: Text(context.l10n.calendarCopyTask),
       ),
-      ShadContextMenuItem(
-        leading: const Icon(Icons.send),
+      AxiMenuAction(
+        icon: Icons.send,
+        label: context.l10n.commonShare,
         onPressed: () => _shareTaskIcs(task),
-        child: Text(context.l10n.commonShare),
       ),
       if (state.meetingSchedulingEnabled)
-        ShadContextMenuItem(
-          leading: const Icon(Icons.groups_outlined),
-          onPressed: () => showCalendarMeetingRequestSheet(
-            context: context,
-            task: task,
-            collection: state.model.collection,
+        AxiMenuAction(
+          icon: Icons.groups_outlined,
+          label: context.l10n.meetingConvertAction,
+          onPressed: () => showMeetingEditorPage(
+            context,
+            seed: MeetingEditorSeed.fromTask(
+              task: task,
+              collection: state.model.collection,
+            ),
+            locate: context.read,
           ),
-          child: Text(context.l10n.meetingRequestComposerTitle),
         ),
-      ShadContextMenuItem(
-        leading: const Icon(Icons.share_outlined),
+      AxiMenuAction(
+        icon: Icons.share_outlined,
+        label: context.l10n.calendarCopyToClipboardAction,
         onPressed: () => _copyTaskShareText(task),
-        child: Text(context.l10n.calendarCopyToClipboardAction),
       ),
-      ShadContextMenuItem(
-        leading: const Icon(Icons.route),
+      AxiMenuAction(
+        icon: Icons.route,
+        label: context.l10n.calendarCriticalPathAddToTitle,
         onPressed: () => _showAddToCriticalPathPicker(task),
-        child: Text(context.l10n.calendarCriticalPathAddToTitle),
       ),
-      ShadContextMenuItem(
-        leading: const Icon(Icons.delete_outline),
+      AxiMenuAction(
+        icon: Icons.delete_outline,
+        label: context.l10n.calendarDeleteTask,
+        destructive: true,
         onPressed: () => _deleteSidebarTask(task),
-        child: Text(context.l10n.calendarDeleteTask),
       ),
     ];
   }
@@ -2944,17 +2924,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     setState(() => _queuedCriticalPathIds.clear());
   }
 
-  void _handleCalendarStateChanged(
-    BuildContext context,
-    CalendarState state,
-  ) async {
+  void _handleCalendarStateChanged(BuildContext context, CalendarState state) {
     _pruneTaskPopovers(state);
 
     if (_awaitingTaskCreation && !state.isTaskCreationSubmitting) {
       _awaitingTaskCreation = false;
       final String? error = state.taskCreationError;
       if (error != null) {
-        _pendingMeetingOrigin = null;
         setState(() {
           _quickTaskError = error;
         });
@@ -2963,7 +2939,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       }
       final String? createdTaskId = state.lastCreatedTaskId;
       if (createdTaskId == null) {
-        _pendingMeetingOrigin = null;
         setState(() {
           _quickTaskError = context.l10n.calendarCriticalPathAddAfterSaveFailed;
         });
@@ -2975,21 +2950,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         FeedbackSystem.showError(
           context,
           context.l10n.calendarCriticalPathAddAfterSaveFailed,
-        );
-      }
-      final MeetingItemOrigin? meetingOrigin = _pendingMeetingOrigin;
-      _pendingMeetingOrigin = null;
-      if (meetingOrigin != null) {
-        final CalendarTask? task = state.model.tasks[createdTaskId];
-        if (task == null) {
-          FeedbackSystem.showError(context, context.l10n.meetingSendFailed);
-          return;
-        }
-        await showCalendarMeetingRequestSheet(
-          context: context,
-          task: task,
-          collection: state.model.collection,
-          itemOrigin: meetingOrigin,
         );
       }
       return;
@@ -3073,25 +3033,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final hasLocation = _locationController.text.trim().isNotEmpty;
     final hasSchedule =
         _draftController.startTime != null && _draftController.endTime != null;
-    if (_createMeeting && !hasSchedule) {
-      setState(() {
-        _quickTaskError = context.l10n.meetingScheduleRequired;
-      });
-      _addTaskFormKey.currentState?.validate();
-      return;
-    }
     final hasRecurrence = _advancedRecurrence.isActive;
     final List<String>? categories = resolveCategoryOverride(
       base: null,
       categories: _draftController.categories,
-    );
-    final CalendarOrganizer? organizer = resolveOrganizerOverride(
-      base: null,
-      organizer: _draftController.organizer,
-    );
-    final List<CalendarAttendee>? attendees = resolveAttendeeOverride(
-      base: null,
-      attendees: _draftController.attendees,
     );
     final bool hasIcsMetaFields =
         _draftController.status != null ||
@@ -3099,9 +3044,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         (categories?.isNotEmpty ?? false) ||
         _draftController.url != null ||
         _draftController.geo != null ||
-        _draftController.advancedAlarms.isNotEmpty ||
-        organizer != null ||
-        (attendees?.isNotEmpty ?? false);
+        _draftController.advancedAlarms.isNotEmpty;
     final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
       advancedAlarms: _draftController.advancedAlarms,
       reminders: _draftController.reminders,
@@ -3116,8 +3059,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       categories: categories,
       url: _draftController.url,
       geo: _draftController.geo,
-      organizer: organizer,
-      attendees: attendees,
       alarms: alarms,
     );
     final bool hasIcsMeta = icsMeta != null;
@@ -3127,7 +3068,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     );
     final locate = context.read;
     _awaitingTaskCreation = true;
-    _pendingMeetingOrigin = _createMeeting ? MeetingItemOrigin.generated : null;
 
     if (!hasLocation && !hasSchedule && !hasRecurrence && !hasIcsMeta) {
       locate<B>().add(
@@ -3177,6 +3117,61 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _clearQuickTaskTitle();
   }
 
+  void _openMeetingEditor(CalendarCollection? collection) {
+    final DateTime now = DateTime.now();
+    final DateTime? scheduledTime = _draftController.startTime;
+    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
+      advancedAlarms: _draftController.advancedAlarms,
+      reminders: _draftController.reminders,
+    );
+    final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
+      base: null,
+      status: _draftController.status,
+      transparency: _draftController.transparency,
+      categories: resolveCategoryOverride(
+        base: null,
+        categories: _draftController.categories,
+      ),
+      url: _draftController.url,
+      geo: _draftController.geo,
+      alarms: resolveAlarmOverride(base: null, alarms: mergedAlarms),
+    );
+    showMeetingEditorPage(
+      context,
+      seed: MeetingEditorSeed.fromTask(
+        task: CalendarTask(
+          id: now.microsecondsSinceEpoch.toString(),
+          title: _titleController.text.trim(),
+          description: _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim(),
+          scheduledTime: scheduledTime,
+          duration:
+              _draftController.effectiveDuration ??
+              (scheduledTime == null ? null : const Duration(minutes: 15)),
+          priority: _currentPriority(),
+          isCompleted: false,
+          createdAt: now,
+          modifiedAt: now,
+          location: _locationController.text.trim().isEmpty
+              ? null
+              : _locationController.text.trim(),
+          deadline: _draftController.deadline,
+          recurrence: scheduledTime == null
+              ? null
+              : _draftController.buildRecurrence(),
+          checklist: _checklistController.items.toList(),
+          reminders: _draftController.reminders,
+          icsMeta: icsMeta,
+        ),
+        collection: collection,
+        itemOrigin: MeetingItemOrigin.generated,
+      ),
+      onSent: _resetForm,
+      locate: context.read,
+    );
+  }
+
   void _clearQuickTaskTitle() {
     if (_sidebarController.state.showAdvancedOptions ||
         _isTaskFormActionLocked) {
@@ -3202,7 +3197,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _descriptionController.clear();
     _locationController.clear();
     _checklistController.clear();
-    _createMeeting = false;
     if (mounted) {
       FocusScope.of(context).requestFocus(_titleFocusNode);
     }
@@ -4325,11 +4319,8 @@ class _AddTaskSection extends StatelessWidget {
     required this.onCategoriesChanged,
     required this.onUrlChanged,
     required this.onGeoChanged,
-    required this.onOrganizerChanged,
-    required this.onAttendeesChanged,
     required this.meetingSchedulingEnabled,
-    required this.createMeeting,
-    required this.onCreateMeetingChanged,
+    required this.onMeetingSelected,
     required this.queuedCriticalPaths,
     required this.onRemoveQueuedCriticalPath,
   });
@@ -4369,11 +4360,8 @@ class _AddTaskSection extends StatelessWidget {
   final ValueChanged<List<String>> onCategoriesChanged;
   final ValueChanged<String?> onUrlChanged;
   final ValueChanged<CalendarGeo?> onGeoChanged;
-  final ValueChanged<CalendarOrganizer?> onOrganizerChanged;
-  final ValueChanged<List<CalendarAttendee>> onAttendeesChanged;
   final bool meetingSchedulingEnabled;
-  final bool createMeeting;
-  final ValueChanged<bool> onCreateMeetingChanged;
+  final VoidCallback onMeetingSelected;
   final List<CalendarCriticalPath> queuedCriticalPaths;
   final ValueChanged<String> onRemoveQueuedCriticalPath;
 
@@ -4450,6 +4438,18 @@ class _AddTaskSection extends StatelessWidget {
                     ],
                   ),
                   SizedBox(height: context.spacing.m),
+                  if (meetingSchedulingEnabled) ...[
+                    TaskMeetingTypeChoice(
+                      value: CalendarComposerItemType.task,
+                      enabled: !isTaskFormActionLocked,
+                      onChanged: (value) {
+                        if (value == CalendarComposerItemType.meeting) {
+                          onMeetingSelected();
+                        }
+                      },
+                    ),
+                    SizedBox(height: context.spacing.m),
+                  ],
                   _QuickTaskInput(
                     controller: titleController,
                     focusNode: titleFocusNode,
@@ -4463,14 +4463,6 @@ class _AddTaskSection extends StatelessWidget {
                     onImportantChanged: onImportantChanged,
                     onUrgentChanged: onUrgentChanged,
                   ),
-                  if (meetingSchedulingEnabled) ...[
-                    SizedBox(height: context.spacing.m),
-                    MeetingCreationToggle(
-                      selected: createMeeting,
-                      enabled: !isTaskFormActionLocked,
-                      onChanged: onCreateMeetingChanged,
-                    ),
-                  ],
                   SizedBox(height: context.spacing.m),
                   _AdvancedToggle(
                     uiState: uiState,
@@ -4530,8 +4522,6 @@ class _AddTaskSection extends StatelessWidget {
                   onCategoriesChanged: onCategoriesChanged,
                   onUrlChanged: onUrlChanged,
                   onGeoChanged: onGeoChanged,
-                  onOrganizerChanged: onOrganizerChanged,
-                  onAttendeesChanged: onAttendeesChanged,
                   queuedPaths: queuedCriticalPaths,
                   onRemoveQueuedPath: onRemoveQueuedCriticalPath,
                 ),
@@ -4587,11 +4577,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.onCategoriesChanged,
     required this.onUrlChanged,
     required this.onGeoChanged,
-    required this.onOrganizerChanged,
-    required this.onAttendeesChanged,
     required this.meetingSchedulingEnabled,
-    required this.createMeeting,
-    required this.onCreateMeetingChanged,
+    required this.onMeetingSelected,
     required this.onAddTask,
     required this.isTaskFormActionLocked,
     required this.isTaskCreationSubmitting,
@@ -4654,11 +4641,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final ValueChanged<List<String>> onCategoriesChanged;
   final ValueChanged<String?> onUrlChanged;
   final ValueChanged<CalendarGeo?> onGeoChanged;
-  final ValueChanged<CalendarOrganizer?> onOrganizerChanged;
-  final ValueChanged<List<CalendarAttendee>> onAttendeesChanged;
   final bool meetingSchedulingEnabled;
-  final bool createMeeting;
-  final ValueChanged<bool> onCreateMeetingChanged;
+  final VoidCallback onMeetingSelected;
   final VoidCallback onAddTask;
   final bool isTaskFormActionLocked;
   final bool isTaskCreationSubmitting;
@@ -4742,11 +4726,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
             onCategoriesChanged: onCategoriesChanged,
             onUrlChanged: onUrlChanged,
             onGeoChanged: onGeoChanged,
-            onOrganizerChanged: onOrganizerChanged,
-            onAttendeesChanged: onAttendeesChanged,
             meetingSchedulingEnabled: meetingSchedulingEnabled,
-            createMeeting: createMeeting,
-            onCreateMeetingChanged: onCreateMeetingChanged,
+            onMeetingSelected: onMeetingSelected,
             queuedCriticalPaths: queuedCriticalPaths,
             onRemoveQueuedCriticalPath: onRemoveQueuedCriticalPath,
           ),
@@ -5598,8 +5579,8 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
 
   @override
   Widget build(BuildContext context) {
-    final hasMeeting = context.select<B, bool>(
-      (bloc) => bloc.state.isMeetingCalendarItem(task.baseId),
+    final hasMeeting = context.watch<B>().state.isMeetingCalendarItem(
+      task.baseId,
     );
     final Widget baseTile = _SidebarTaskTile<B>(
       host: host,
@@ -5671,14 +5652,20 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
 }
 
 class _SidebarContextMenuWrapper extends StatelessWidget {
-  const _SidebarContextMenuWrapper({required this.items, required this.child});
+  const _SidebarContextMenuWrapper({
+    required this.actions,
+    required this.child,
+  });
 
-  final List<Widget> items;
+  final List<AxiMenuAction> actions;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return AxiContextMenuRegion(items: items, child: child);
+    return AxiContextMenuRegion(
+      items: <Widget>[AxiMenu(actions: actions)],
+      child: child,
+    );
   }
 }
 
@@ -5801,9 +5788,10 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
     final bool allowContextMenu = widget.allowContextMenu;
     final bool compact = widget.compact;
     final BorderSide borderSide = context.borderSide;
-    final MeetingDetails? meeting = context.select<B, MeetingDetails?>(
-      (bloc) => bloc.state.meetingsForCalendarItem(task.baseId).firstOrNull,
-    );
+    final MeetingDetails? meeting = context
+        .watch<B>()
+        .state
+        .meetingForCalendarItem(task.id);
     final bool hasMeeting = meeting != null;
 
     final borderColor = task.priorityColor;
@@ -5841,8 +5829,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               onToggleCompletion: onToggleCompletion,
               onTap: meeting == null
                   ? customTap
-                  : () =>
-                        showMeetingDetailsSheet(tileContext, meeting: meeting),
+                  : () => showMeetingDetailsPage(tileContext, meeting: meeting),
               hasMeeting: hasMeeting,
             );
           }
@@ -5858,8 +5845,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               onToggleCompletion: onToggleCompletion,
               onTap: meeting == null
                   ? () => host._showTaskEditSheet(tileContext, task)
-                  : () =>
-                        showMeetingDetailsSheet(tileContext, meeting: meeting),
+                  : () => showMeetingDetailsPage(tileContext, meeting: meeting),
               hasMeeting: hasMeeting,
             );
           }
@@ -5884,7 +5870,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                     anchorToken: _anchorToken,
                     controller: controller,
                   )
-                : () => showMeetingDetailsSheet(tileContext, meeting: meeting),
+                : () => showMeetingDetailsPage(tileContext, meeting: meeting),
           );
 
           return ListenableBuilder(
@@ -6019,9 +6005,12 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
       );
     }
 
-    if (enableInteraction && allowContextMenu && host._hasPrecisePointerInput) {
+    if (enableInteraction &&
+        meeting == null &&
+        allowContextMenu &&
+        host._hasPrecisePointerInput) {
       tile = _SidebarContextMenuWrapper(
-        items: host._sidebarContextMenuItems(task, context.watch<B>().state),
+        actions: host._sidebarContextMenuItems(task, context.watch<B>().state),
         child: tile,
       );
     }
@@ -6405,8 +6394,6 @@ class _AdvancedOptions extends StatelessWidget {
     required this.onCategoriesChanged,
     required this.onUrlChanged,
     required this.onGeoChanged,
-    required this.onOrganizerChanged,
-    required this.onAttendeesChanged,
     required this.queuedPaths,
     required this.onRemoveQueuedPath,
   });
@@ -6427,8 +6414,6 @@ class _AdvancedOptions extends StatelessWidget {
   final ValueChanged<List<String>> onCategoriesChanged;
   final ValueChanged<String?> onUrlChanged;
   final ValueChanged<CalendarGeo?> onGeoChanged;
-  final ValueChanged<CalendarOrganizer?> onOrganizerChanged;
-  final ValueChanged<List<CalendarAttendee>> onAttendeesChanged;
   final List<CalendarCriticalPath> queuedPaths;
   final ValueChanged<String> onRemoveQueuedPath;
 
@@ -6582,20 +6567,6 @@ class _AdvancedOptions extends StatelessWidget {
                     inputVariant: AxiInputVariant.ghost,
                     onUrlChanged: onUrlChanged,
                     onGeoChanged: onGeoChanged,
-                  );
-                },
-              ),
-              SizedBox(height: context.spacing.m),
-              AnimatedBuilder(
-                animation: draftController,
-                builder: (context, _) {
-                  return CalendarParticipantsField(
-                    organizer: draftController.organizer,
-                    attendees: draftController.attendees,
-                    headerSize: TaskSectionLabelSize.small,
-                    inputVariant: AxiInputVariant.ghost,
-                    onOrganizerChanged: onOrganizerChanged,
-                    onAttendeesChanged: onAttendeesChanged,
                   );
                 },
               ),

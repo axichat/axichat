@@ -7616,55 +7616,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarChecklistTitle => 'Lista de comprobación';
 
   @override
-  String get calendarParticipantsSectionTitle => 'Personas';
-
-  @override
-  String get calendarParticipantsOrganizerLabel => 'Organizador';
-
-  @override
-  String get calendarParticipantsAttendeesLabel => 'Asistentes';
-
-  @override
-  String get calendarParticipantsOrganizerNameHint => 'Nombre del organizador';
-
-  @override
-  String get calendarParticipantsOrganizerAddressHint =>
-      'Dirección del organizador';
-
-  @override
-  String get calendarParticipantsAttendeeAddressHint => 'Añadir asistente';
-
-  @override
-  String get calendarParticipantsAttendeeNameHint => 'Nombre (opcional)';
-
-  @override
-  String get calendarParticipantsAddAttendeeTooltip => 'Añadir asistente';
-
-  @override
-  String get calendarParticipantsRemoveAttendeeTooltip => 'Eliminar asistente';
-
-  @override
-  String get calendarParticipantsRoleLabel => 'Rol';
-
-  @override
-  String get calendarParticipantsStatusLabel => 'Estado';
-
-  @override
-  String get calendarParticipantsRsvpLabel => 'RSVP';
-
-  @override
-  String get calendarParticipantsDefaultLabel => 'Predeterminado';
-
-  @override
-  String get calendarParticipantsAcceptAction => 'Aceptar';
-
-  @override
-  String get calendarParticipantsDeclineAction => 'Rechazar';
-
-  @override
-  String get calendarParticipantsTentativeAction => 'Tentativo';
-
-  @override
   String get calendarParticipantRoleChair => 'Preside';
 
   @override
@@ -7714,6 +7665,80 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meetingRequestsEmpty => 'No hay invitaciones a reuniones';
+
+  @override
+  String get meetingsTitle => 'Reuniones';
+
+  @override
+  String get meetingsNewAction => 'Nueva reunión';
+
+  @override
+  String get meetingsRequestsTab => 'Solicitudes';
+
+  @override
+  String get meetingsUpcomingTab => 'Próximas';
+
+  @override
+  String get meetingsHistoryTab => 'Historial';
+
+  @override
+  String get meetingsUpcomingEmpty => 'No hay próximas reuniones';
+
+  @override
+  String get meetingsHistoryEmpty => 'No hay historial de reuniones';
+
+  @override
+  String get meetingGuestsLabel => 'Invitados';
+
+  @override
+  String get meetingGuestAddressHint =>
+      'Añadir cualquier dirección de correo electrónico';
+
+  @override
+  String get meetingAllDayLabel => 'Todo el día';
+
+  @override
+  String get meetingTimeZoneLabel => 'Zona horaria';
+
+  @override
+  String get meetingLocationFieldLabel => 'Ubicación';
+
+  @override
+  String get meetingUrlFieldLabel => 'Enlace de la reunión';
+
+  @override
+  String get meetingDescriptionFieldLabel => 'Descripción';
+
+  @override
+  String get meetingTypeTask => 'Tarea';
+
+  @override
+  String get meetingTypeMeeting => 'Reunión';
+
+  @override
+  String get meetingConvertAction => 'Convertir en reunión';
+
+  @override
+  String get meetingEditAction => 'Editar reunión';
+
+  @override
+  String get meetingRelayWarning =>
+      'El correo fue retransmitido por otro remitente. La identidad de la respuesta proviene de la respuesta del calendario.';
+
+  @override
+  String meetingReplyAccepted(String address) {
+    return '$address aceptó';
+  }
+
+  @override
+  String meetingReplyTentative(String address) {
+    return '$address quizá asista';
+  }
+
+  @override
+  String meetingReplyDeclined(String address) {
+    return '$address rechazó';
+  }
 
   @override
   String meetingOrganizerLabel(String address) {
@@ -7798,18 +7823,8 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get meetingRequestComposerTitle => 'Invitar a personas';
-
-  @override
   String get meetingRequestComposerSubtitle =>
       'Enviar una solicitud de reunión por correo electrónico.';
-
-  @override
-  String get meetingCreateToggleTitle => 'Convertir en reunión';
-
-  @override
-  String get meetingCreateToggleSubtitle =>
-      'Elige a quién invitar después de guardar.';
 
   @override
   String get meetingRemovedRecipientsLabel => 'Asistentes eliminados';

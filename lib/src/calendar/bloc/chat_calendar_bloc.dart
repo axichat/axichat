@@ -11,5 +11,8 @@ class ChatCalendarBloc extends CalendarBloc {
     required super.xmppService,
     super.reminderController,
     super.availabilityCoordinator,
-  }) : super(storageId: chatCalendarStorageId(chatJid));
+  }) : super(
+         storageId: chatCalendarStorageId(chatJid),
+         meetingSchedulingEnabled: false,
+       );
 }

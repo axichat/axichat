@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
@@ -127,6 +128,8 @@ abstract class BaseCalendarBloc
     on<CalendarCriticalPathFocused>(_onCriticalPathFocused);
     on<CalendarCriticalPathUnfocused>(_onCriticalPathUnfocused);
     on<CalendarCriticalPathReordered>(_onCriticalPathReordered);
+    on<CalendarMeetingConfigurationChanged>(_onMeetingConfigurationChanged);
+    on<CalendarScheduledMeetingsUpdated>(_onScheduledMeetingsUpdated);
   }
 
   final CalendarReminderController? _reminderController;
@@ -134,7 +137,7 @@ abstract class BaseCalendarBloc
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
-  final bool _meetingSchedulingEnabled;
+  bool _meetingSchedulingEnabled;
   Future<void> _reminderSyncQueue = Future<void>.value();
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
@@ -638,7 +641,7 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     final String baseTaskId = baseTaskIdFrom(event.taskId).trim();
-    if (baseTaskId.isEmpty) {
+    if (baseTaskId.isEmpty || state.isMeetingCalendarItem(baseTaskId)) {
       return;
     }
     final CalendarTask? task = state.model.tasks[baseTaskId];
@@ -662,10 +665,14 @@ abstract class BaseCalendarBloc
       now: event.now,
     );
     final Set<String> nextKeys = state.model
-        .retainedCalendarAlertAcknowledgmentKeys(event.now, {
-          ...state.acknowledgedCalendarAlertKeys,
-          ...dueKeys,
-        });
+        .retainedCalendarAlertAcknowledgmentKeys(
+          event.now,
+          {...state.acknowledgedCalendarAlertKeys, ...dueKeys},
+          excludedTaskIds: _meetingTaskIds(
+            state.model,
+            state.meetingsByScheduledItemId,
+          ),
+        );
     if (nextKeys.length == state.acknowledgedCalendarAlertKeys.length &&
         state.acknowledgedCalendarAlertKeys.containsAll(nextKeys)) {
       return;
@@ -1736,6 +1743,9 @@ abstract class BaseCalendarBloc
     if (event.taskId != null) {
       updatedSelection.addAll(_selectionGroupFor(event.taskId!));
     }
+    if (updatedSelection.isEmpty) {
+      return;
+    }
     _emitSelectionState(
       emit: emit,
       isSelectionMode: true,
@@ -1747,13 +1757,16 @@ abstract class BaseCalendarBloc
     CalendarSelectionAllRequested event,
     Emitter<CalendarState> emit,
   ) {
-    if (state.model.tasks.isEmpty) {
+    final selectableTaskIds = state.model.tasks.keys
+        .where((taskId) => !state.isMeetingCalendarItem(taskId))
+        .toSet();
+    if (selectableTaskIds.isEmpty) {
       return;
     }
     _emitSelectionState(
       emit: emit,
       isSelectionMode: true,
-      selectedTaskIds: state.model.tasks.keys.toSet(),
+      selectedTaskIds: selectableTaskIds,
     );
   }
 
@@ -1764,6 +1777,9 @@ abstract class BaseCalendarBloc
     final toggledId = event.taskId;
     final currentSelection = <String>{...state.selectedTaskIds};
     final group = _selectionGroupFor(toggledId);
+    if (group.isEmpty) {
+      return;
+    }
     final bool groupSelected =
         group.isNotEmpty && group.every((id) => currentSelection.contains(id));
     if (groupSelected) {
@@ -2386,7 +2402,7 @@ abstract class BaseCalendarBloc
   }
 
   Set<String> _selectionGroupFor(String id) {
-    return {id};
+    return state.isMeetingCalendarItem(id) ? const <String>{} : <String>{id};
   }
 
   List<TaskChecklistItem> _normalizedChecklist(List<TaskChecklistItem> source) {
@@ -2592,6 +2608,9 @@ abstract class BaseCalendarBloc
     CalendarTaskFocusRequested event,
     Emitter<CalendarState> emit,
   ) {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     final DateTime? anchor = _focusAnchorFor(event.taskId);
     if (anchor == null) {
       return;
@@ -2870,6 +2889,9 @@ abstract class BaseCalendarBloc
     CalendarCriticalPathTaskAdded event,
     Emitter<CalendarState> emit,
   ) async {
+    if (state.isMeetingCalendarItem(event.taskId)) {
+      return;
+    }
     try {
       final CalendarCriticalPath? path =
           state.model.criticalPaths[event.pathId];
@@ -3480,6 +3502,35 @@ abstract class BaseCalendarBloc
     emit(state.copyWith(lastSyncTime: nextSyncTimestamp(), syncError: null));
   }
 
+  void _onMeetingConfigurationChanged(
+    CalendarMeetingConfigurationChanged event,
+    Emitter<CalendarState> emit,
+  ) {
+    if (_meetingSchedulingEnabled == event.schedulingEnabled) {
+      return;
+    }
+    _meetingSchedulingEnabled = event.schedulingEnabled;
+    emit(state.copyWith(meetingSchedulingEnabled: event.schedulingEnabled));
+  }
+
+  void _onScheduledMeetingsUpdated(
+    CalendarScheduledMeetingsUpdated event,
+    Emitter<CalendarState> emit,
+  ) {
+    final selectedTaskIds = state.selectedTaskIds
+        .where((taskId) => !event.meetings.containsKey(baseTaskIdFrom(taskId)))
+        .toSet();
+    emit(
+      _stateWithDerived(
+        state.copyWith(
+          meetingsByScheduledItemId: event.meetings,
+          selectedTaskIds: selectedTaskIds,
+          isSelectionMode: state.isSelectionMode && selectedTaskIds.isNotEmpty,
+        ),
+      ),
+    );
+  }
+
   Future<void> _handleError(
     Object error,
     String defaultMessage,
@@ -3493,13 +3544,24 @@ abstract class BaseCalendarBloc
   }
 
   CalendarState _stateWithDerived(CalendarState state) {
-    final dueReminders = _getDueReminders(state.model);
-    final nextTask = _getNextTask(state.model);
+    final meetingTaskIds = _meetingTaskIds(
+      state.model,
+      state.meetingsByScheduledItemId,
+    );
+    final dueReminders = _getDueReminders(
+      state.model,
+      excludedTaskIds: meetingTaskIds,
+    );
+    final nextTask = _getNextTask(state.model, excludedTaskIds: meetingTaskIds);
     return state.copyWith(
       dueReminders: dueReminders,
       nextTask: nextTask,
-      acknowledgedCalendarAlertKeys: state
-          .retainedCalendarAlertAcknowledgmentKeys(_now()),
+      acknowledgedCalendarAlertKeys: state.model
+          .retainedCalendarAlertAcknowledgmentKeys(
+            _now(),
+            state.acknowledgedCalendarAlertKeys,
+            excludedTaskIds: meetingTaskIds,
+          ),
       meetingSchedulingEnabled: _meetingSchedulingEnabled,
     );
   }
@@ -3868,16 +3930,21 @@ abstract class BaseCalendarBloc
     final bool resolvedSelectionMode =
         (isSelectionMode ?? state.isSelectionMode) &&
         filteredSelection.isNotEmpty;
+    final meetingTaskIds = _meetingTaskIds(
+      model,
+      state.meetingsByScheduledItemId,
+    );
     final Set<String> acknowledgedCalendarAlertKeys = model
         .retainedCalendarAlertAcknowledgmentKeys(
           _now(),
           state.acknowledgedCalendarAlertKeys,
+          excludedTaskIds: meetingTaskIds,
         );
 
     final nextState = state.copyWith(
       model: model,
-      dueReminders: _getDueReminders(model),
-      nextTask: _getNextTask(model),
+      dueReminders: _getDueReminders(model, excludedTaskIds: meetingTaskIds),
+      nextTask: _getNextTask(model, excludedTaskIds: meetingTaskIds),
       selectedDate: selectedDate ?? state.selectedDate,
       error: error ?? state.error,
       isLoading: isLoading ?? state.isLoading,
@@ -4181,23 +4248,40 @@ abstract class BaseCalendarBloc
         .toSet();
   }
 
-  List<CalendarTask> _getDueReminders(CalendarModel model) {
+  Set<String> _meetingTaskIds(
+    CalendarModel model,
+    Map<String, List<MeetingDetails>> meetingsByScheduledItemId,
+  ) => meetingsByScheduledItemId.keys
+      .map(baseTaskIdFrom)
+      .where(model.tasks.containsKey)
+      .toSet();
+
+  List<CalendarTask> _getDueReminders(
+    CalendarModel model, {
+    required Set<String> excludedTaskIds,
+  }) {
     final now = _now();
 
     return model.tasks.values.where((task) {
-      if (task.isCompleted || task.deadline == null) {
+      if (excludedTaskIds.contains(task.baseId) ||
+          task.isCompleted ||
+          task.deadline == null) {
         return false;
       }
       return task.deadline!.isBefore(now);
     }).toList()..sort((a, b) => a.deadline!.compareTo(b.deadline!));
   }
 
-  CalendarTask? _getNextTask(CalendarModel model) {
+  CalendarTask? _getNextTask(
+    CalendarModel model, {
+    required Set<String> excludedTaskIds,
+  }) {
     final now = _now();
     final upcomingTasks =
         model.tasks.values
             .where(
               (task) =>
+                  !excludedTaskIds.contains(task.baseId) &&
                   !task.isCompleted &&
                   task.scheduledTime != null &&
                   task.scheduledTime!.isAfter(now),

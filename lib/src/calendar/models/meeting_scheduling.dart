@@ -9,6 +9,10 @@ import 'package:flutter/foundation.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
+import 'package:axichat/src/common/address_tools.dart';
 
 enum MeetingRole {
   organizer,
@@ -208,6 +212,7 @@ class MeetingRecord {
     required this.sequence,
     required this.dtStamp,
     required this.canonicalIcs,
+    required this.localProjectionIcs,
     required this.calendarAction,
     required this.itemOrigin,
     required this.projectionRevision,
@@ -232,6 +237,7 @@ class MeetingRecord {
   final int sequence;
   final DateTime dtStamp;
   final String canonicalIcs;
+  final String localProjectionIcs;
   final MeetingCalendarAction calendarAction;
   final MeetingItemOrigin itemOrigin;
   final int projectionRevision;
@@ -255,56 +261,93 @@ class MeetingDetails {
   const MeetingDetails({
     required this.meeting,
     this.participants = const <MeetingParticipantRecord>[],
+    this.deliveries = const <MeetingDeliveryRecord>[],
+    this.pendingRemovedAttendees = const <CalendarAttendee>[],
     this.scheduling,
+    this.canonicalScheduling,
+    this.localAccountAddress,
+    this.sourceRevision,
   });
 
   final MeetingRecord meeting;
   final List<MeetingParticipantRecord> participants;
+  final List<MeetingDeliveryRecord> deliveries;
+  final List<CalendarAttendee> pendingRemovedAttendees;
   final CalendarSchedulingMessage? scheduling;
+  final CalendarSchedulingMessage? canonicalScheduling;
+  final String? localAccountAddress;
+  final MeetingRevisionRecord? sourceRevision;
+
+  bool get hasPendingGuestRemoval =>
+      pendingRemovedAttendees.isNotEmpty &&
+      pendingRemovedAttendees.length < (scheduling?.attendees.length ?? 0);
+
+  bool get hasPendingCancellation =>
+      pendingRemovedAttendees.isNotEmpty &&
+      pendingRemovedAttendees.length == (scheduling?.attendees.length ?? 0);
+
+  bool get hasSenderIdentityWarning =>
+      meeting.warnings.contains(
+        CalendarSchedulingWarning.senderOrganizerMismatch,
+      ) ||
+      sourceRevision?.warnings.contains(
+            CalendarSchedulingWarning.senderOrganizerMismatch,
+          ) ==
+          true;
+
+  MeetingDeliveryRecord? latestDeliveryFor({
+    required String address,
+    required CalendarMethod method,
+    required int sequence,
+  }) {
+    MeetingDeliveryRecord? latest;
+    for (final delivery in deliveries) {
+      if (delivery.method != method ||
+          delivery.sequence != sequence ||
+          !sameBareAddress(delivery.recipientAddress, address)) {
+        continue;
+      }
+      if (latest == null || delivery.updatedAt.isAfter(latest.updatedAt)) {
+        latest = delivery;
+      }
+    }
+    return latest;
+  }
+
+  CalendarTask? get _presentedTask {
+    final CalendarTask? task = scheduling?.model?.tasks.values.firstOrNull;
+    final recurrenceId = scheduling?.recurrenceId;
+    if (task == null || recurrenceId == null || !task.hasRecurrenceData) {
+      return task;
+    }
+    final String occurrenceId =
+        '${task.id}::${recurrenceId.value.microsecondsSinceEpoch}';
+    return task.occurrenceForId(occurrenceId) ?? task;
+  }
+
+  DayEvent? get _presentedDayEvent {
+    final DayEvent? event = scheduling?.model?.dayEvents.values.firstOrNull;
+    final recurrenceId = scheduling?.recurrenceId;
+    if (event == null || recurrenceId == null || event.recurrence == null) {
+      return event;
+    }
+    return event
+            .occurrencesWithin(recurrenceId.value, recurrenceId.value)
+            .firstOrNull ??
+        event;
+  }
 
   String? get title {
-    final model = scheduling?.model;
-    if (model == null) {
-      return null;
-    }
-    for (final task in model.tasks.values) {
-      return task.title;
-    }
-    for (final event in model.dayEvents.values) {
-      return event.title;
-    }
-    return null;
+    return _presentedTask?.title ?? _presentedDayEvent?.title;
   }
 
   DateTime? get start {
-    final model = scheduling?.model;
-    if (model == null) {
-      return null;
-    }
-    for (final task in model.tasks.values) {
-      return task.scheduledTime;
-    }
-    for (final event in model.dayEvents.values) {
-      return event.startDate;
-    }
-    return null;
+    return _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate;
   }
 
   DateTime? get end {
-    final model = scheduling?.model;
-    if (model == null) {
-      return null;
-    }
-    for (final task in model.tasks.values) {
-      return task.endDate ??
-          (task.scheduledTime != null && task.duration != null
-              ? task.scheduledTime!.add(task.duration!)
-              : null);
-    }
-    for (final event in model.dayEvents.values) {
-      return event.endDate;
-    }
-    return null;
+    final task = _presentedTask;
+    return task?.effectiveEndDate ?? _presentedDayEvent?.endDate;
   }
 
   bool get isAllDay {
@@ -313,37 +356,54 @@ class MeetingDetails {
   }
 
   String? get location {
-    final model = scheduling?.model;
-    if (model == null) {
-      return null;
-    }
-    for (final task in model.tasks.values) {
-      return task.location;
-    }
-    return null;
+    return _presentedTask?.location ?? _presentedDayEvent?.location;
+  }
+
+  String? get url {
+    return _presentedTask?.icsMeta?.url ?? _presentedDayEvent?.icsMeta?.url;
   }
 
   String? get description {
-    final model = scheduling?.model;
-    if (model == null) {
-      return null;
+    return _presentedTask?.description ?? _presentedDayEvent?.description;
+  }
+
+  DateTime? get historyBoundary {
+    final DateTime? boundary;
+    if (scheduling?.recurrenceId != null) {
+      boundary = end ?? start;
+    } else {
+      final CalendarTask? task = _presentedTask;
+      final DayEvent? event = _presentedDayEvent;
+      boundary = task?.hasRecurrenceData == true
+          ? task!.finiteRecurrenceEnd
+          : event?.recurrence != null
+          ? event!.finiteRecurrenceEnd
+          : end ?? start;
     }
-    for (final task in model.tasks.values) {
-      return task.description;
+    if (boundary == null || !isAllDay) {
+      return boundary;
     }
-    for (final event in model.dayEvents.values) {
-      return event.description;
-    }
-    return null;
+    return DateTime(
+      boundary.year,
+      boundary.month,
+      boundary.day,
+    ).add(const Duration(days: 1));
   }
 }
 
 @immutable
 class MeetingReadRecord {
-  const MeetingReadRecord({required this.meeting, required this.participants});
+  const MeetingReadRecord({
+    required this.meeting,
+    required this.participants,
+    this.deliveries = const <MeetingDeliveryRecord>[],
+    this.sourceRevision,
+  });
 
   final MeetingRecord meeting;
   final List<MeetingParticipantRecord> participants;
+  final List<MeetingDeliveryRecord> deliveries;
+  final MeetingRevisionRecord? sourceRevision;
 }
 
 @immutable
@@ -409,6 +469,9 @@ class MeetingRevisionRecord {
     required this.deltaMsgId,
     required this.partIndex,
     this.sourceStanzaId,
+    this.replyingAttendeeAddress,
+    this.replyingAttendeeStatus,
+    this.warnings = const <CalendarSchedulingWarning>{},
   });
 
   final String sourceKey;
@@ -423,4 +486,7 @@ class MeetingRevisionRecord {
   final int deltaMsgId;
   final int partIndex;
   final String? sourceStanzaId;
+  final String? replyingAttendeeAddress;
+  final CalendarParticipantStatus? replyingAttendeeStatus;
+  final Set<CalendarSchedulingWarning> warnings;
 }

@@ -254,7 +254,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
 
   Future<void> _exportAll() async {
     final l10n = context.l10n;
-    final model = state.model;
+    final model = state.modelForExport;
     if (!model.hasCalendarData) {
       FeedbackSystem.showInfo(context, l10n.calendarTransferNoDataExport);
       return;
@@ -282,7 +282,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
 
   Future<void> _backupAll() async {
     final l10n = context.l10n;
-    final model = state.model;
+    final model = state.modelForExport;
     if (!model.hasCalendarData) {
       FeedbackSystem.showInfo(context, l10n.calendarTransferNoDataExport);
       return;

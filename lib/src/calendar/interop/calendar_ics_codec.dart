@@ -22,6 +22,7 @@ import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/common/address_tools.dart';
 
@@ -210,6 +211,84 @@ final RegExp _icsDurationRegExp = RegExp(_icsDurationPattern);
 
 class CalendarIcsCodec {
   const CalendarIcsCodec();
+
+  static const String _localProjectionProperty = 'X-AXICHAT-LOCAL-PROJECTION';
+  static const String _localProjectionModelKey = 'model';
+  static const String _localProjectionDormantTaskKey = 'dormantTask';
+
+  String encodeLocalProjection(
+    CalendarModel model, {
+    CalendarTask? dormantTask,
+  }) {
+    final collection =
+        model.collection ??
+        const CalendarCollection(
+          id: 'local-projection',
+          name: 'Local projection',
+        );
+    final rawProperties = <CalendarRawProperty>[
+      ...collection.rawProperties.where(
+        (property) => property.name != _localProjectionProperty,
+      ),
+      CalendarRawProperty(
+        name: _localProjectionProperty,
+        value: base64Url.encode(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              _localProjectionModelKey: model.toJson(),
+              if (dormantTask != null)
+                _localProjectionDormantTaskKey: dormantTask.toJson(),
+            }),
+          ),
+        ),
+      ),
+    ];
+    return encode(
+      model.copyWith(
+        collection: collection.copyWith(rawProperties: rawProperties),
+      ),
+    );
+  }
+
+  CalendarModel decodeLocalProjection(String data) {
+    final payload = _decodeLocalProjectionPayload(data);
+    if (payload == null) {
+      return decode(data);
+    }
+    final modelJson = payload[_localProjectionModelKey] ?? payload;
+    if (modelJson is! Map<String, dynamic>) {
+      throw const FormatException('Invalid local calendar projection');
+    }
+    return CalendarModel.fromJson(modelJson);
+  }
+
+  CalendarTask? decodeLocalProjectionDormantTask(String data) {
+    final payload = _decodeLocalProjectionPayload(data);
+    final taskJson = payload?[_localProjectionDormantTaskKey];
+    if (taskJson == null) {
+      return null;
+    }
+    if (taskJson is! Map<String, dynamic>) {
+      throw const FormatException('Invalid dormant meeting task');
+    }
+    return CalendarTask.fromJson(taskJson);
+  }
+
+  Map<String, dynamic>? _decodeLocalProjectionPayload(String data) {
+    final decoded = decode(data);
+    final payload = decoded.collection?.rawProperties
+        .where((property) => property.name == _localProjectionProperty)
+        .firstOrNull
+        ?.value;
+    if (payload == null || payload.isEmpty) {
+      return null;
+    }
+    final json = jsonDecode(utf8.decode(base64Url.decode(payload)));
+    if (json is! Map<String, dynamic>) {
+      throw const FormatException('Invalid local calendar projection');
+    }
+    return json;
+  }
 
   String encode(CalendarModel model) {
     if (model.availabilityOverlays.isNotEmpty) {
@@ -1020,10 +1099,9 @@ CalendarCollection _parseCollection(CalendarRawComponent calendar) {
     properties,
     _icsPropertyCalendarOwner,
   );
-  final String? timeZone = _firstPropertyValue(
-    properties,
-    _icsPropertyCalendarTimeZone,
-  );
+  final String? timeZone =
+      _firstPropertyValue(properties, _icsPropertyCalendarTimeZone) ??
+      _firstEventTimeZone(calendar);
   final String? version = _firstPropertyValue(properties, _icsPropertyVersion);
   final String? id = _firstPropertyValue(properties, _icsPropertyCalendarId);
   final CalendarMethod? method = CalendarMethod.fromIcsValue(
@@ -1072,6 +1150,23 @@ CalendarCollection _parseCollection(CalendarRawComponent calendar) {
     rawProperties: rawProperties,
     rawComponents: const <CalendarRawComponent>[],
   );
+}
+
+String? _firstEventTimeZone(CalendarRawComponent calendar) {
+  for (final CalendarRawComponent component in calendar.components) {
+    if (component.name != _icsComponentVevent) {
+      continue;
+    }
+    final CalendarRawProperty? start = _firstProperty(
+      component.properties,
+      _icsPropertyDtStart,
+    );
+    final String? timeZone = start?.parameters.firstValue(_icsParamTzid);
+    if (timeZone != null && timeZone.isNotEmpty) {
+      return timeZone;
+    }
+  }
+  return null;
 }
 
 List<CalendarTimeZoneDefinition> _parseTimeZones(
@@ -1239,8 +1334,7 @@ _EventGroupResult? _parseEventGroup(
         null,
   );
   final bool isAllDay = _isAllDayComponent(base);
-  final bool hasRecurrence = _hasRecurrence(base);
-  final bool useDayEvent = isAllDay && !hasRecurrence;
+  final bool useDayEvent = isAllDay && !hasOverrides;
 
   if (useDayEvent) {
     final _ParsedDayEvent parsed = _parseDayEventComponent(base);
@@ -1373,12 +1467,6 @@ bool _isAllDayComponent(CalendarRawComponent component) {
   return dtStart.value.length == _icsDateLength;
 }
 
-bool _hasRecurrence(CalendarRawComponent component) {
-  return _firstProperty(component.properties, _icsPropertyRrule) != null ||
-      _propertiesByName(component.properties, _icsPropertyRdate).isNotEmpty ||
-      _propertiesByName(component.properties, _icsPropertyExdate).isNotEmpty;
-}
-
 _ParsedComponent _parseTaskComponent(
   CalendarRawComponent component, {
   required bool isEvent,
@@ -1455,6 +1543,7 @@ _ParsedComponent _parseTaskComponent(
     id: id,
     title: title,
     description: description?.isEmpty == true ? null : description,
+    location: location?.isEmpty == true ? null : location,
     scheduledTime: scheduledTime,
     duration: span.duration,
     endDate: span.endDate,
@@ -1462,7 +1551,6 @@ _ParsedComponent _parseTaskComponent(
     isCompleted: isCompleted,
     createdAt: createdAt,
     modifiedAt: modifiedAt,
-    location: location?.isEmpty == true ? null : location,
     priority: priority == TaskPriority.none ? null : priority,
     startHour: null,
     recurrence: hasRecurrenceData ? recurrence : null,
@@ -1565,6 +1653,10 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
     properties,
     _icsPropertyDescription,
   );
+  final String? location = _firstPropertyValue(
+    properties,
+    _icsPropertyLocation,
+  );
   final CalendarRawProperty? dtStartProp = _firstProperty(
     properties,
     _icsPropertyDtStart,
@@ -1574,6 +1666,7 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
       : _parseDateTime(dtStartProp);
   final DateTime startDate = startDateTime?.value ?? DateTime.now().toLocal();
   final DateTime? endDate = _parseEventEndDate(properties, startDate);
+  final RecurrenceRule? recurrence = _parseRecurrence(properties);
 
   final List<CalendarAlarm> alarms = _parseAlarms(component.components);
   final ReminderPreferences reminders = remindersFromAlarms(
@@ -1588,6 +1681,8 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
     id: id,
     title: title,
     description: description?.isEmpty == true ? null : description,
+    location: location?.isEmpty == true ? null : location,
+    recurrence: recurrence?.isNone == true ? null : recurrence,
     startDate: startDate,
     endDate: endDate,
     reminders: reminders,
@@ -3508,6 +3603,9 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   if (event.description != null && event.description!.isNotEmpty) {
     writer.writeProperty(_icsPropertyDescription, event.description!);
   }
+  if (event.location != null && event.location!.isNotEmpty) {
+    writer.writeProperty(_icsPropertyLocation, event.location!);
+  }
 
   _writeDateTimeProperty(
     writer,
@@ -3527,6 +3625,17 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
       isAllDay: true,
     );
   }
+
+  final RecurrenceRule recurrence = event.recurrence ?? RecurrenceRule.none;
+  if (!recurrence.isNone) {
+    writer.writeProperty(
+      _icsPropertyRrule,
+      _formatRrule(recurrence),
+      escapeText: false,
+    );
+  }
+  _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
+  _writeDateList(writer, _icsPropertyExdate, recurrence.exDates);
 
   final List<CalendarAlarm> alarms = resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
@@ -4155,7 +4264,7 @@ List<CalendarPropertyParameter> _mergeDateTimeParameters(
         values: <String>[tzidOverride],
       ),
     );
-  } else if (isFloatingOverride == true) {
+  } else if (isFloatingOverride != null) {
     merged.removeWhere((param) => param.name == _icsParamTzid);
   }
   if (rangeOverride != null) {

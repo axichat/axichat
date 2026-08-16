@@ -14,7 +14,8 @@ enum CalendarSchedulingWarning {
   senderOrganizerMismatch,
   localAccountNotAttendee,
   unsupportedCharset,
-  organizerChanged;
+  organizerChanged,
+  unsupportedTimeZone;
 
   int get storageMask => switch (this) {
     CalendarSchedulingWarning.missingMimeMethod => 1 << 0,
@@ -23,8 +24,11 @@ enum CalendarSchedulingWarning {
     CalendarSchedulingWarning.localAccountNotAttendee => 1 << 3,
     CalendarSchedulingWarning.unsupportedCharset => 1 << 4,
     CalendarSchedulingWarning.organizerChanged => 1 << 5,
+    CalendarSchedulingWarning.unsupportedTimeZone => 1 << 6,
   };
 }
+
+enum CalendarCancellationScope { entireEvent, attendeeRemoval }
 
 @immutable
 class CalendarSchedulingMessage {
@@ -36,6 +40,7 @@ class CalendarSchedulingMessage {
     required this.organizer,
     required this.attendees,
     required this.rawIcs,
+    this.cancellationScope,
     this.model,
     this.recurrenceId,
     this.recurrenceRange,
@@ -47,6 +52,7 @@ class CalendarSchedulingMessage {
   final DateTime dtStamp;
   final CalendarOrganizer organizer;
   final List<CalendarAttendee> attendees;
+  final CalendarCancellationScope? cancellationScope;
   final CalendarModel? model;
   final CalendarDateTime? recurrenceId;
   final RecurrenceRange? recurrenceRange;

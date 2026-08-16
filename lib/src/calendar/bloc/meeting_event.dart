@@ -11,22 +11,37 @@ final class MeetingStarted extends MeetingEvent {
   const MeetingStarted();
 }
 
-final class _MeetingRequestsUpdated extends MeetingEvent {
-  const _MeetingRequestsUpdated(this.meetings);
+final class MeetingConfigurationChanged extends MeetingEvent {
+  const MeetingConfigurationChanged({required this.schedulingEnabled});
+
+  final bool schedulingEnabled;
+}
+
+final class _MeetingPageUpdated extends MeetingEvent {
+  const _MeetingPageUpdated(this.meetings);
 
   final List<MeetingDetails> meetings;
+}
+
+final class _MeetingClassificationBoundaryReached extends MeetingEvent {
+  const _MeetingClassificationBoundaryReached();
 }
 
 final class _MeetingSourcesUpdated extends MeetingEvent {
   const _MeetingSourcesUpdated(this.meetings);
 
-  final Map<String, List<MeetingDetails>> meetings;
+  final Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>
+  meetings;
 }
 
 final class _MeetingCalendarAttachmentReceived extends MeetingEvent {
   const _MeetingCalendarAttachmentReceived(this.attachmentMessage);
 
   final EmailCalendarAttachmentMessage attachmentMessage;
+}
+
+final class _MeetingEmailReady extends MeetingEvent {
+  const _MeetingEmailReady();
 }
 
 final class MeetingInvitationSendRequested extends MeetingEvent {
@@ -37,6 +52,7 @@ final class MeetingInvitationSendRequested extends MeetingEvent {
     required this.itemOrigin,
     required this.subject,
     required this.body,
+    this.dormantTask,
     this.existingMeetingKey,
     this.htmlBody,
   });
@@ -47,6 +63,7 @@ final class MeetingInvitationSendRequested extends MeetingEvent {
   final MeetingItemOrigin itemOrigin;
   final String subject;
   final String body;
+  final CalendarTask? dormantTask;
   final String? existingMeetingKey;
   final String? htmlBody;
 }
@@ -60,6 +77,7 @@ final class MeetingUpdateSendRequested extends MeetingEvent {
     required this.visibleRemovedRecipients,
     required this.subject,
     required this.body,
+    this.dormantTask,
     this.htmlBody,
   });
 
@@ -70,6 +88,7 @@ final class MeetingUpdateSendRequested extends MeetingEvent {
   final List<EmailRecipientIntent> visibleRemovedRecipients;
   final String subject;
   final String body;
+  final CalendarTask? dormantTask;
   final String? htmlBody;
 }
 
@@ -109,4 +128,10 @@ final class MeetingCancellationSendRequested extends MeetingEvent {
   final String subject;
   final String body;
   final String? htmlBody;
+}
+
+final class MeetingActionAcknowledged extends MeetingEvent {
+  const MeetingActionAcknowledged(this.actionKey);
+
+  final String actionKey;
 }

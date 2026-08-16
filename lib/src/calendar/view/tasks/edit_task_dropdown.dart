@@ -22,7 +22,6 @@ import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
-import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
@@ -40,7 +39,6 @@ import 'package:axichat/src/calendar/view/tasks/calendar_ics_diagnostics_section
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_attachments_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_link_geo_fields.dart';
-import 'package:axichat/src/calendar/view/tasks/calendar_participants_field.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/task_field_character_hint.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -50,7 +48,6 @@ import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart'
 const List<String> _emptyCategories = <String>[];
 const List<CalendarAttachment> _emptyAttachments = <CalendarAttachment>[];
 const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
-const List<CalendarAttendee> _emptyAttendees = <CalendarAttendee>[];
 const List<CalendarRawProperty> _emptyRawProperties = <CalendarRawProperty>[];
 const List<TaskContextAction> _emptyInlineActions = <TaskContextAction>[];
 const double _taskPopoverMinWidth = 320.0;
@@ -107,8 +104,6 @@ enum _TaskEditField {
   categories,
   url,
   geo,
-  organizer,
-  attendees,
   checklist,
 }
 
@@ -222,8 +217,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   CalendarGeo? _geo;
   List<CalendarAttachment> _attachments = _emptyAttachments;
   List<CalendarAlarm> _advancedAlarms = _emptyAdvancedAlarms;
-  CalendarOrganizer? _organizer;
-  List<CalendarAttendee> _attendees = _emptyAttendees;
 
   @override
   void initState() {
@@ -340,10 +333,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       _geo = task.icsMeta?.geo;
       _attachments = List<CalendarAttachment>.from(
         task.icsMeta?.attachments ?? _emptyAttachments,
-      );
-      _organizer = task.icsMeta?.organizer;
-      _attendees = List<CalendarAttendee>.from(
-        task.icsMeta?.attendees ?? _emptyAttendees,
       );
     }
 
@@ -603,13 +592,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     )) {
       return true;
     }
-    if (_url != baseTask.icsMeta?.url ||
-        _geo != baseTask.icsMeta?.geo ||
-        _organizer != baseTask.icsMeta?.organizer ||
-        !listEquals(
-          _attendees,
-          baseTask.icsMeta?.attendees ?? _emptyAttendees,
-        )) {
+    if (_url != baseTask.icsMeta?.url || _geo != baseTask.icsMeta?.geo) {
       return true;
     }
     return false;
@@ -690,6 +673,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       sequence: sequence,
       rawProperties: rawProperties,
     );
+    final bool showImportedParticipants =
+        icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
     final List<TaskContextAction> inlineActions = widget.inlineActions;
     Widget buildBody({required double keyboardInset}) {
@@ -936,27 +921,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                   enabled: true,
                 ),
               ),
-              AxiSheetSection(
-                child: CalendarParticipantsField(
-                  organizer: _organizer,
-                  attendees: _attendees,
-                  onOrganizerChanged: (value) => _updateDraft(() {
-                    _markTouched(_TaskEditField.organizer);
-                    _organizer = value;
-                  }),
-                  onAttendeesChanged: (value) => _updateDraft(() {
-                    _markTouched(_TaskEditField.attendees);
-                    _attendees = value;
-                  }),
-                  enabled: true,
-                ),
-              ),
-              if (showInvitationStatus)
+              if (showInvitationStatus || showImportedParticipants)
                 AxiSheetSection(
                   child: CalendarInvitationStatusField(
                     method: method,
                     sequence: sequence,
                     rawProperties: rawProperties,
+                    organizer: icsMeta?.organizer,
+                    attendees: icsMeta?.attendees ?? const [],
                   ),
                 ),
               if (_attachments.isNotEmpty)
@@ -1181,23 +1153,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               }),
                               enabled: true,
                             ),
-                            SizedBox(height: context.spacing.m),
-                            const AxiSheetSectionDivider(),
-                            SizedBox(height: context.spacing.m),
-                            CalendarParticipantsField(
-                              organizer: _organizer,
-                              attendees: _attendees,
-                              onOrganizerChanged: (value) => _updateDraft(() {
-                                _markTouched(_TaskEditField.organizer);
-                                _organizer = value;
-                              }),
-                              onAttendeesChanged: (value) => _updateDraft(() {
-                                _markTouched(_TaskEditField.attendees);
-                                _attendees = value;
-                              }),
-                              enabled: true,
-                            ),
-                            if (showInvitationStatus) ...[
+                            if (showInvitationStatus ||
+                                showImportedParticipants) ...[
                               SizedBox(height: context.spacing.m),
                               const AxiSheetSectionDivider(),
                               SizedBox(height: context.spacing.m),
@@ -1205,6 +1162,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 method: method,
                                 sequence: sequence,
                                 rawProperties: rawProperties,
+                                organizer: icsMeta?.organizer,
+                                attendees: icsMeta?.attendees ?? const [],
                               ),
                             ],
                             if (_attachments.isNotEmpty) ...[
@@ -1546,8 +1505,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         : baseTask.reminders;
 
     final bool categoriesTouched = _isTouched(_TaskEditField.categories);
-    final bool organizerTouched = _isTouched(_TaskEditField.organizer);
-    final bool attendeesTouched = _isTouched(_TaskEditField.attendees);
     final bool urlTouched = _isTouched(_TaskEditField.url);
     final bool geoTouched = _isTouched(_TaskEditField.geo);
     CalendarIcsMeta? resolveIcsMeta(
@@ -1556,8 +1513,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     }) {
       final bool shouldUpdateIcsMeta =
           categoriesTouched ||
-          organizerTouched ||
-          attendeesTouched ||
           urlTouched ||
           geoTouched ||
           alarmsOverride != null;
@@ -1567,19 +1522,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       final List<String>? categoriesOverride = categoriesTouched
           ? resolveCategoryOverride(base: base, categories: _categories)
           : null;
-      final CalendarOrganizer? organizerOverride = organizerTouched
-          ? resolveOrganizerOverride(base: base, organizer: _organizer)
-          : null;
-      final List<CalendarAttendee>? attendeesOverride = attendeesTouched
-          ? resolveAttendeeOverride(base: base, attendees: _attendees)
-          : null;
       return applyIcsMetaOverrides(
         base: base,
         categories: categoriesOverride,
         url: urlTouched ? _url : null,
         geo: geoTouched ? _geo : null,
-        organizer: organizerOverride,
-        attendees: attendeesOverride,
+        organizer: base?.organizer,
         alarms: alarmsOverride,
       );
     }

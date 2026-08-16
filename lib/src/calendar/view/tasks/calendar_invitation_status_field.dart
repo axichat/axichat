@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -47,12 +48,16 @@ class CalendarInvitationStatusField extends StatelessWidget {
     required this.method,
     required this.sequence,
     required this.rawProperties,
+    this.organizer,
+    this.attendees = const <CalendarAttendee>[],
     this.title,
   });
 
   final CalendarMethod? method;
   final int? sequence;
   final List<CalendarRawProperty> rawProperties;
+  final CalendarOrganizer? organizer;
+  final List<CalendarAttendee> attendees;
   final String? title;
 
   @override
@@ -64,11 +69,13 @@ class CalendarInvitationStatusField extends StatelessWidget {
     final List<CalendarRequestStatusEntry> entries = _parseRequestStatus(
       rawProperties,
     );
-    if (!hasInvitationStatusData(
+    final bool showStatus = hasInvitationStatusData(
       method: effectiveMethod,
       sequence: sequence,
       rawProperties: rawProperties,
-    )) {
+    );
+    final bool showParticipants = organizer != null || attendees.isNotEmpty;
+    if (!showStatus && !showParticipants) {
       return const SizedBox.shrink();
     }
 
@@ -80,38 +87,129 @@ class CalendarInvitationStatusField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TaskSectionHeader(title: title ?? l10n.calendarInvitationStatusTitle),
-        SizedBox(height: context.spacing.s),
-        if (effectiveMethod != null)
-          _InvitationDetailRow(
-            label: l10n.calendarInvitationMethodLabel,
-            value: _calendarMethodLabel(l10n, effectiveMethod),
+        if (showStatus) ...[
+          TaskSectionHeader(title: title ?? l10n.calendarInvitationStatusTitle),
+          SizedBox(height: context.spacing.s),
+          if (effectiveMethod != null)
+            _InvitationDetailRow(
+              label: l10n.calendarInvitationMethodLabel,
+              value: _calendarMethodLabel(l10n, effectiveMethod),
+            ),
+          if (sequence != null) ...[
+            if (effectiveMethod != null) SizedBox(height: context.spacing.xs),
+            _InvitationDetailRow(
+              label: l10n.calendarInvitationSequenceLabel,
+              value: sequence!.toString(),
+            ),
+          ],
+          if (entries.isNotEmpty) ...[
+            SizedBox(height: context.spacing.xs),
+            Text(
+              l10n.calendarInvitationRequestStatusLabel.toUpperCase(),
+              style: labelStyle,
+            ),
+            SizedBox(height: context.spacing.xxs),
+            ...entries.map(
+              (entry) => Padding(
+                padding: EdgeInsets.only(bottom: context.spacing.xxs),
+                child: _RequestStatusTile(entry: entry),
+              ),
+            ),
+          ],
+        ],
+        if (showStatus && showParticipants) ...[
+          SizedBox(height: context.spacing.m),
+          const AxiSheetSectionDivider(),
+          SizedBox(height: context.spacing.m),
+        ],
+        if (showParticipants)
+          _ImportedParticipantsDetails(
+            organizer: organizer,
+            attendees: attendees,
           ),
-        if (sequence != null) ...[
-          if (effectiveMethod != null) SizedBox(height: context.spacing.xs),
-          _InvitationDetailRow(
-            label: l10n.calendarInvitationSequenceLabel,
-            value: sequence!.toString(),
+      ],
+    );
+  }
+}
+
+class _ImportedParticipantsDetails extends StatelessWidget {
+  const _ImportedParticipantsDetails({
+    required this.organizer,
+    required this.attendees,
+  });
+
+  final CalendarOrganizer? organizer;
+  final List<CalendarAttendee> attendees;
+
+  @override
+  Widget build(BuildContext context) {
+    final organizerName = organizer?.commonName?.trim();
+    final organizerAddress = organizer?.address.trim();
+    final attendeeLabels = attendees
+        .map((attendee) {
+          final name = attendee.commonName?.trim();
+          final address = attendee.address.trim();
+          final identity = name == null || name.isEmpty
+              ? address
+              : context.l10n.commonRangeLabel(name, address);
+          final status = attendee.status;
+          return status == null
+              ? identity
+              : context.l10n.commonRangeLabel(
+                  identity,
+                  _participantStatusLabel(context, status),
+                );
+        })
+        .toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TaskSectionHeader(title: context.l10n.meetingGuestsLabel),
+        if (organizerAddress != null && organizerAddress.isNotEmpty) ...[
+          SizedBox(height: context.spacing.s),
+          Text(
+            context.l10n.meetingOrganizerLabel(
+              organizerName == null || organizerName.isEmpty
+                  ? organizerAddress
+                  : context.l10n.commonRangeLabel(
+                      organizerName,
+                      organizerAddress,
+                    ),
+            ),
+            style: context.textTheme.small,
           ),
         ],
-        if (entries.isNotEmpty) ...[
+        if (attendeeLabels.isNotEmpty) ...[
           SizedBox(height: context.spacing.xs),
           Text(
-            l10n.calendarInvitationRequestStatusLabel.toUpperCase(),
-            style: labelStyle,
-          ),
-          SizedBox(height: context.spacing.xxs),
-          ...entries.map(
-            (entry) => Padding(
-              padding: EdgeInsets.only(bottom: context.spacing.xxs),
-              child: _RequestStatusTile(entry: entry),
-            ),
+            context.l10n.meetingAttendeesLabel(attendeeLabels.join(', ')),
+            style: context.textTheme.small,
           ),
         ],
       ],
     );
   }
 }
+
+String _participantStatusLabel(
+  BuildContext context,
+  CalendarParticipantStatus status,
+) => switch (status) {
+  CalendarParticipantStatus.needsAction =>
+    context.l10n.calendarParticipantStatusNeedsAction,
+  CalendarParticipantStatus.accepted =>
+    context.l10n.calendarParticipantStatusAccepted,
+  CalendarParticipantStatus.declined =>
+    context.l10n.calendarParticipantStatusDeclined,
+  CalendarParticipantStatus.tentative =>
+    context.l10n.calendarParticipantStatusTentative,
+  CalendarParticipantStatus.delegated =>
+    context.l10n.calendarParticipantStatusDelegated,
+  CalendarParticipantStatus.completed =>
+    context.l10n.calendarParticipantStatusCompleted,
+  CalendarParticipantStatus.inProcess =>
+    context.l10n.calendarParticipantStatusInProcess,
+};
 
 class CalendarRequestStatusEntry {
   const CalendarRequestStatusEntry({

@@ -295,4 +295,10 @@ final class CalendarScheduledMeetingsUpdated implements CalendarEvent {
   final Map<String, List<MeetingDetails>> meetings;
 }
 
+final class CalendarMeetingConfigurationChanged implements CalendarEvent {
+  const CalendarMeetingConfigurationChanged({required this.schedulingEnabled});
+
+  final bool schedulingEnabled;
+}
+
 enum CalendarView { week, day, month }

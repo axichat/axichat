@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
 
 const _occurrenceSeparator = '::';
 const int _baseOccurrenceCount = 1;
@@ -352,6 +353,48 @@ extension CalendarTaskInstanceX on CalendarTask {
     return results;
   }
 
+  DateTime? get finiteRecurrenceEnd {
+    final DateTime? start = scheduledTime;
+    if (start == null) {
+      return null;
+    }
+    final RecurrenceRule recurrence = effectiveRecurrence;
+    if (!recurrence.isNone &&
+        recurrence.until == null &&
+        recurrence.count == null) {
+      return null;
+    }
+    if (recurrence.frequency == RecurrenceFrequency.none &&
+        recurrence.rawProperties.isNotEmpty) {
+      return null;
+    }
+
+    var rangeEnd = _recurrenceUntilLimit(recurrence) ?? start;
+    if (!recurrence.isNone && recurrence.count != null) {
+      rangeEnd = _recurrenceCountLimit(start: start, recurrence: recurrence);
+    }
+    for (final CalendarDateTime rDate in recurrence.rDates) {
+      if (rDate.value.isAfter(rangeEnd)) {
+        rangeEnd = rDate.value;
+      }
+    }
+
+    final baseOccurrence = baseOccurrenceInstance();
+    final occurrences = <CalendarTask>[
+      ?baseOccurrence,
+      ...occurrencesWithin(start, rangeEnd),
+    ];
+    DateTime? terminalEnd;
+    for (final occurrence in occurrences) {
+      final candidate = occurrence.effectiveEndDate ?? occurrence.scheduledTime;
+      if (candidate != null &&
+          (terminalEnd == null || candidate.isAfter(terminalEnd))) {
+        terminalEnd = candidate;
+      }
+    }
+    return terminalEnd ?? start;
+  }
+
   DateTime? _originalStartForKey(String key) {
     final DateTime? resolved = _dateTimeFromOccurrenceKey(key);
     if (resolved != null) {
@@ -426,6 +469,140 @@ extension CalendarTaskInstanceX on CalendarTask {
       checklist: checklistOverride ?? checklist,
     );
   }
+}
+
+extension DayEventRecurrenceX on DayEvent {
+  List<DayEvent> occurrencesWithin(DateTime rangeStart, DateTime rangeEnd) {
+    final RecurrenceRule? rule = recurrence;
+    if (rule == null || rule.isNone) {
+      return !normalizedEnd.isBefore(rangeStart) &&
+              !normalizedStart.isAfter(rangeEnd)
+          ? <DayEvent>[this]
+          : const <DayEvent>[];
+    }
+
+    final Duration span = normalizedEnd.difference(normalizedStart);
+    final CalendarTask recurrenceProjection = CalendarTask.create(
+      title: title,
+      scheduledTime: normalizedStart,
+      duration: span,
+      endDate: normalizedEnd,
+      recurrence: rule,
+    ).copyWith(id: id, createdAt: createdAt, modifiedAt: modifiedAt);
+    final List<CalendarTask> taskOccurrences = <CalendarTask>[];
+    final CalendarTask? baseOccurrence = recurrenceProjection
+        .baseOccurrenceInstance();
+    if (baseOccurrence != null) {
+      taskOccurrences.add(baseOccurrence);
+    }
+    taskOccurrences.addAll(
+      recurrenceProjection.occurrencesWithin(
+        rangeStart.subtract(span),
+        rangeEnd,
+      ),
+    );
+
+    final Set<String> emittedIds = <String>{};
+    final List<DayEvent> occurrences = <DayEvent>[];
+    for (final CalendarTask taskOccurrence in taskOccurrences) {
+      final DateTime? occurrenceStart = taskOccurrence.scheduledTime;
+      if (occurrenceStart == null || !emittedIds.add(taskOccurrence.id)) {
+        continue;
+      }
+      final DateTime occurrenceEnd = occurrenceStart.add(span);
+      if (occurrenceEnd.isBefore(rangeStart) ||
+          occurrenceStart.isAfter(rangeEnd)) {
+        continue;
+      }
+      occurrences.add(
+        copyWith(
+          id: taskOccurrence.id,
+          startDate: occurrenceStart,
+          endDate: occurrenceEnd,
+        ),
+      );
+    }
+    occurrences.sort(
+      (DayEvent first, DayEvent second) =>
+          first.normalizedStart.compareTo(second.normalizedStart),
+    );
+    return occurrences;
+  }
+
+  DateTime? get finiteRecurrenceEnd {
+    final Duration span = normalizedEnd.difference(normalizedStart);
+    final CalendarTask recurrenceProjection = CalendarTask.create(
+      title: title,
+      scheduledTime: normalizedStart,
+      duration: span,
+      endDate: normalizedEnd,
+      recurrence: recurrence,
+    );
+    return recurrenceProjection.finiteRecurrenceEnd;
+  }
+}
+
+DateTime _recurrenceCountLimit({
+  required DateTime start,
+  required RecurrenceRule recurrence,
+}) {
+  final int remaining = max(_zeroValue, (recurrence.count ?? 1) - 1);
+  final int interval = max(_minInterval, recurrence.interval);
+  final DateTime maximumIcalendarDate = DateTime(
+    9999,
+    DateTime.december,
+    31,
+    23,
+    59,
+    59,
+    999,
+    999,
+  );
+  final int remainingDays = maximumIcalendarDate.difference(start).inDays;
+  final int remainingMonths =
+      (maximumIcalendarDate.year - start.year) * _monthsPerYear +
+      maximumIcalendarDate.month -
+      start.month;
+  if (recurrence.frequency == RecurrenceFrequency.daily &&
+      remaining > remainingDays ~/ interval) {
+    return maximumIcalendarDate;
+  }
+  if (recurrence.frequency == RecurrenceFrequency.weekdays &&
+      remaining > remainingDays ~/ interval) {
+    return maximumIcalendarDate;
+  }
+  if (recurrence.frequency == RecurrenceFrequency.weekly &&
+      remaining > remainingDays ~/ _daysPerWeek ~/ interval) {
+    return maximumIcalendarDate;
+  }
+  if (recurrence.frequency == RecurrenceFrequency.monthly &&
+      remaining > remainingMonths ~/ interval) {
+    return maximumIcalendarDate;
+  }
+  if (recurrence.frequency == RecurrenceFrequency.yearly &&
+      remaining > remainingMonths ~/ _monthsPerYear ~/ interval) {
+    return maximumIcalendarDate;
+  }
+  return switch (recurrence.frequency) {
+    RecurrenceFrequency.none => start,
+    RecurrenceFrequency.daily => start.add(
+      Duration(days: remaining * interval),
+    ),
+    RecurrenceFrequency.weekdays => _addWeekdays(start, remaining * interval),
+    RecurrenceFrequency.weekly => start.add(
+      Duration(days: remaining * interval * _daysPerWeek),
+    ),
+    RecurrenceFrequency.monthly => _addMonths(
+      start,
+      remaining * interval,
+      start.day,
+    ),
+    RecurrenceFrequency.yearly => _addMonths(
+      start,
+      remaining * interval * _monthsPerYear,
+      start.day,
+    ),
+  };
 }
 
 DateTime _extendRangeEnd(DateTime rangeEnd, Duration shift) {
