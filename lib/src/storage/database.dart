@@ -72,6 +72,47 @@ class MessageDeltaSnapshot {
   final bool displayed;
 }
 
+final class LinkedXmppReplyContext {
+  LinkedXmppReplyContext({
+    required this.principalJid,
+    required Iterable<String> sourceAccountJids,
+    required this.principalXmppMessageExists,
+  }) : sourceAccountJids = List<String>.unmodifiable(sourceAccountJids);
+
+  final String principalJid;
+  final List<String> sourceAccountJids;
+  final bool principalXmppMessageExists;
+
+  bool get requiresConfirmation =>
+      sourceAccountJids.isNotEmpty && !principalXmppMessageExists;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! LinkedXmppReplyContext ||
+        principalJid != other.principalJid ||
+        principalXmppMessageExists != other.principalXmppMessageExists ||
+        sourceAccountJids.length != other.sourceAccountJids.length) {
+      return false;
+    }
+    for (var index = 0; index < sourceAccountJids.length; index += 1) {
+      if (sourceAccountJids[index] != other.sourceAccountJids[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    principalJid,
+    principalXmppMessageExists,
+    Object.hashAll(sourceAccountJids),
+  );
+}
+
 final class _LegacyReplyReferenceMessage {
   const _LegacyReplyReferenceMessage({
     required this.id,
@@ -276,6 +317,11 @@ abstract interface class XmppDatabase implements Database {
   Future<void> deleteLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation,
   );
+
+  Stream<LinkedXmppReplyContext> watchLinkedXmppReplyContext({
+    required String chatJid,
+    required String principalJid,
+  });
 
   Stream<List<Message>> watchChatMessages(
     String jid, {
@@ -2573,7 +2619,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 81;
+  int get schemaVersion => 82;
 
   @override
   MigrationStrategy get migration {
@@ -3148,50 +3194,8 @@ WHERE transport IS NULL
             'ALTER TABLE ${chats.actualTableName} DROP COLUMN primary_view',
           );
         }
-        if (from < 78) {
-          await m.addColumn(messages, messages.sourceAccountJid);
-          await m.addColumn(messages, messages.wireStanzaId);
-          await m.createTable(legacyOmemoStates);
-          await m.createTable(linkedXmppAccounts);
-          await m.createTable(linkedXmppMamSyncStates);
-          await m.createTable(linkedXmppPendingMutations);
-          await m.createIndex(messagesSourceWireLocator);
-        }
-        if (from < 79) {
-          if (!await _tableHasColumn(
-            messages.actualTableName,
-            'omemo_fingerprint',
-          )) {
-            await m.addColumn(messages, messages.omemoFingerprint);
-          }
-          if (!await _tableHasColumn(
-            linkedXmppPendingMutations.actualTableName,
-            'omemo_fingerprint',
-          )) {
-            await m.addColumn(
-              linkedXmppPendingMutations,
-              linkedXmppPendingMutations.omemoFingerprint,
-            );
-          }
-        }
-        if (from >= 78 && from < 80) {
-          await m.alterTable(
-            // ignore: experimental_member_use
-            TableMigration(
-              linkedXmppMamSyncStates,
-              newColumns: [
-                linkedXmppMamSyncStates.phase,
-                linkedXmppMamSyncStates.catchUpSince,
-              ],
-              columnTransformer: {
-                linkedXmppMamSyncStates.phase: const Constant<String>(
-                  'baselineInProgress',
-                ),
-                linkedXmppMamSyncStates.catchUpSince:
-                    linkedXmppMamSyncStates.updatedAt,
-              },
-            ),
-          );
+        if (from < 82) {
+          await _ensureLinkedXmppSchema(m);
         }
       },
       beforeOpen: (_) async {
@@ -4708,6 +4712,65 @@ WHERE stanza_i_d = ?
         ),
       );
     });
+  }
+
+  @override
+  Stream<LinkedXmppReplyContext> watchLinkedXmppReplyContext({
+    required String chatJid,
+    required String principalJid,
+  }) {
+    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
+    final normalizedSenderJid = messages.senderJid.trim().lower();
+    final query =
+        select(messages).join([
+          leftOuterJoin(
+            fileMetadata,
+            fileMetadata.id.equalsExp(messages.fileMetadataID),
+          ),
+        ])..where(
+          messages.chatJid.equals(chatJid) &
+              messages.deltaChatId.isNull() &
+              messages.deltaMsgId.isNull() &
+              messages.pseudoMessageType.isNull() &
+              (messages.sourceAccountJid.isNotNull() |
+                  normalizedSenderJid.equals(normalizedPrincipalJid)) &
+              _timelineDisplayableMessageExpression(messages),
+        );
+    return query.watch().map((rows) {
+      final sourceAccountJids = <String>{};
+      var principalXmppMessageExists = false;
+      for (final row in rows) {
+        final message = row.readTable(messages);
+        final metadata = row.readTableOrNull(fileMetadata);
+        final body = message.body?.trim();
+        if (isMultiDeviceSyncMessage(
+              subject: message.subject,
+              body: message.body,
+            ) ||
+            metadata?.isCalendarSnapshot == true ||
+            body != null &&
+                body.isNotEmpty &&
+                CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
+          continue;
+        }
+        final sourceAccountJid = normalizedBareAddressValue(
+          message.sourceAccountJid,
+        );
+        if (sourceAccountJid != null && sourceAccountJid.isNotEmpty) {
+          sourceAccountJids.add(sourceAccountJid);
+          continue;
+        }
+        if (message.isFromAccount(normalizedPrincipalJid)) {
+          principalXmppMessageExists = true;
+        }
+      }
+      final sortedSourceAccountJids = sourceAccountJids.toList()..sort();
+      return LinkedXmppReplyContext(
+        principalJid: normalizedPrincipalJid,
+        sourceAccountJids: sortedSourceAccountJids,
+        principalXmppMessageExists: principalXmppMessageExists,
+      );
+    }).distinct();
   }
 
   @override
@@ -15264,6 +15327,84 @@ FROM email_chat_accounts
       variables: [Variable<String>(tableName)],
     ).get();
     return rows.isNotEmpty;
+  }
+
+  Future<void> _ensureLinkedXmppSchema(Migrator m) async {
+    if (!await _tableHasColumn(
+      messages.actualTableName,
+      'source_account_jid',
+    )) {
+      await m.addColumn(messages, messages.sourceAccountJid);
+    }
+    if (!await _tableHasColumn(messages.actualTableName, 'wire_stanza_id')) {
+      await m.addColumn(messages, messages.wireStanzaId);
+    }
+    if (!await _tableHasColumn(messages.actualTableName, 'omemo_fingerprint')) {
+      await m.addColumn(messages, messages.omemoFingerprint);
+    }
+    if (!await _tableExists(legacyOmemoStates.actualTableName)) {
+      await m.createTable(legacyOmemoStates);
+    }
+    if (!await _tableExists(linkedXmppAccounts.actualTableName)) {
+      await m.createTable(linkedXmppAccounts);
+    }
+    if (!await _tableExists(linkedXmppMamSyncStates.actualTableName)) {
+      await m.createTable(linkedXmppMamSyncStates);
+    } else {
+      final missingPhase = !await _tableHasColumn(
+        linkedXmppMamSyncStates.actualTableName,
+        'phase',
+      );
+      final missingCatchUpSince = !await _tableHasColumn(
+        linkedXmppMamSyncStates.actualTableName,
+        'catch_up_since',
+      );
+      if (missingPhase || missingCatchUpSince) {
+        await m.alterTable(
+          // ignore: experimental_member_use
+          TableMigration(
+            linkedXmppMamSyncStates,
+            newColumns: [
+              if (missingPhase) linkedXmppMamSyncStates.phase,
+              if (missingCatchUpSince) linkedXmppMamSyncStates.catchUpSince,
+            ],
+            columnTransformer: {
+              if (missingPhase)
+                linkedXmppMamSyncStates.phase: const Constant<String>(
+                  'baselineInProgress',
+                ),
+              if (missingCatchUpSince)
+                linkedXmppMamSyncStates.catchUpSince:
+                    linkedXmppMamSyncStates.updatedAt,
+            },
+          ),
+        );
+      }
+    }
+    if (!await _tableExists(linkedXmppPendingMutations.actualTableName)) {
+      await m.createTable(linkedXmppPendingMutations);
+    } else if (!await _tableHasColumn(
+      linkedXmppPendingMutations.actualTableName,
+      'omemo_fingerprint',
+    )) {
+      await m.addColumn(
+        linkedXmppPendingMutations,
+        linkedXmppPendingMutations.omemoFingerprint,
+      );
+    }
+    await customStatement('''
+CREATE INDEX IF NOT EXISTS messages_source_wire_locator
+ON messages (source_account_jid, chat_jid, wire_stanza_id)
+''');
+    await customStatement('''
+CREATE INDEX IF NOT EXISTS linked_xmpp_pending_mutation_target
+ON linked_xmpp_pending_mutations (
+  principal_jid,
+  account_jid,
+  chat_jid,
+  reference_id
+)
+''');
   }
 
   Future<void> _dropLegacyMessagePinIndexes() async {

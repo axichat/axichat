@@ -8263,6 +8263,29 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verbunden; OMEMO nicht verfügbar';
 
   @override
+  String get linkedXmppStatusArchiveError =>
+      'Verbunden; Verlaufssynchronisierung fehlgeschlagen';
+
+  @override
+  String get linkedXmppStatusConnectionFailed => 'Verbindung fehlgeschlagen';
+
+  @override
+  String get linkedXmppStatusMamUnsupported =>
+      'Nachrichtenarchiv nicht unterstützt';
+
+  @override
+  String get linkedXmppStatusCarbonsUnsupported =>
+      'Message Carbons nicht unterstützt';
+
+  @override
+  String get linkedXmppMamUnsupportedError =>
+      'Der Server dieses Kontos unterstützt keine XMPP-Nachrichtenarchive (XEP-0313), die für verknüpfte Konten erforderlich sind.';
+
+  @override
+  String get linkedXmppCarbonsUnsupportedError =>
+      'Der Server dieses Kontos unterstützt keine XMPP Message Carbons (XEP-0280), die für verknüpfte Konten erforderlich sind.';
+
+  @override
   String get linkedXmppRemoveTitle => 'Verknüpftes Konto entfernen?';
 
   @override

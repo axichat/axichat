@@ -62,6 +62,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.hasDraftContent,
     required this.hasTrackedDraft,
     required this.sendBlocker,
+    required this.sendEnabled,
     required this.sending,
     required this.actionsEnabled,
     required this.addingAttachment,
@@ -96,6 +97,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final bool hasDraftContent;
   final bool hasTrackedDraft;
   final String? sendBlocker;
+  final bool sendEnabled;
   final bool sending;
   final bool actionsEnabled;
   final bool addingAttachment;
@@ -267,6 +269,7 @@ class _InlineExpandedDraftComposerSectionState
         widget.enabled && widget.actionsEnabled && !widget.sending;
     final readyToSend =
         canUseActions &&
+        widget.sendEnabled &&
         widget.sendBlocker == null &&
         !hasPreparingAttachments &&
         (widget.hasDraftContent ||
@@ -522,6 +525,7 @@ class _ChatComposerSection extends StatefulWidget {
     required this.composerHasText,
     required this.composerMinLines,
     required this.composerMaxLines,
+    required this.sendEnabled,
     required this.sending,
     required this.selfJid,
     required this.selfIdentity,
@@ -563,6 +567,7 @@ class _ChatComposerSection extends StatefulWidget {
   final bool composerHasText;
   final int composerMinLines;
   final int composerMaxLines;
+  final bool sendEnabled;
   final bool sending;
   final String? selfJid;
   final SelfAvatar selfIdentity;
@@ -795,6 +800,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         widget.enabled && !widget.sending && !hasPreparingAttachments;
     final sendEnabled =
         widget.enabled &&
+        widget.sendEnabled &&
         !widget.sending &&
         !hasPreparingAttachments &&
         widget.recipients.isNotEmpty &&

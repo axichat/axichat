@@ -604,6 +604,15 @@ class PubSubManager extends mox.PubSubManager {
     }
   }
 
+  Future<mox.AccessModel?> resolveAccessModelForNode({
+    required mox.JID host,
+    required String node,
+  }) async {
+    final nodeForm = await _fetchNodeConfigForm(host: host, node: node);
+    if (nodeForm == null) return null;
+    return resolveAccessModelValue(nodeForm);
+  }
+
   Future<String?> _resolveSendLastPublishedItemForNode({
     required mox.JID host,
     required String node,

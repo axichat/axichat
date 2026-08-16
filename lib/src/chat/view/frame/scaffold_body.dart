@@ -863,6 +863,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ),
                           hasTrackedDraft: owner._inlineComposerDraftId != null,
                           sendBlocker: sendBlocker,
+                          sendEnabled: !owner._inlineSendDispatching,
                           sending: state.composerSendStatus.isLoading,
                           actionsEnabled:
                               !owner._savingInlineDraft &&
@@ -944,6 +945,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerHasText: owner._composerHasContent,
                           composerMinLines: 1,
                           composerMaxLines: 6,
+                          sendEnabled: !owner._inlineSendDispatching,
                           sending: state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
                           selfIdentity: selfIdentity,

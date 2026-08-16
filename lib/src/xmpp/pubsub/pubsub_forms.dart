@@ -132,6 +132,14 @@ String? resolveSendLastPublishedItemValue(mox.XMLNode form) {
   return allowed.first.value;
 }
 
+mox.AccessModel? resolveAccessModelValue(mox.XMLNode form) {
+  final field = _findField(form, _accessModelField);
+  if (field == null) return null;
+  final values = _fieldValues(field);
+  if (values.isEmpty) return null;
+  return mox.AccessModel.fromString(values.first);
+}
+
 final class AxiPubSubNodeConfig {
   const AxiPubSubNodeConfig({
     required this.accessModel,

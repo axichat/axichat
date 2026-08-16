@@ -39,13 +39,21 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   final LegacyOmemoCodec _codec = const LegacyOmemoCodec();
   final LegacyOmemoPepCodec _pepCodec = const LegacyOmemoPepCodec();
   final Set<String> _refreshedDeviceLists = <String>{};
-  Future<void> _bundleAccess = Future<void>.value();
+  Future<void> _publicationAccess = Future<void>.value();
+  Future<void>? _scheduledBundlePublication;
+  int _bundleRevision = 0;
+  int _publishedBundleRevision = 0;
+  int _streamRevision = 0;
 
-  bool _bundlePublicationPending = false;
+  static const Duration _bundlePublicationCoalescingDelay = Duration(
+    seconds: 1,
+  );
 
-  Future<T> _withBundleAccess<T>(Future<T> Function() operation) {
-    final scheduled = _bundleAccess.then((_) => operation());
-    _bundleAccess = scheduled.then<void>((_) {}).onError<Exception>((_, _) {});
+  Future<T> _withPublicationAccess<T>(Future<T> Function() operation) {
+    final scheduled = _publicationAccess.then((_) => operation());
+    _publicationAccess = scheduled
+        .then<void>((_) {})
+        .onError<Exception>((_, _) {});
     return scheduled;
   }
 
@@ -98,7 +106,11 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   @override
   Future<void> onXmppEvent(mox.XmppEvent event) async {
     if (event is mox.StreamNegotiationsDoneEvent) {
+      _streamRevision += 1;
       _refreshedDeviceLists.clear();
+      if (_bundleRevision > _publishedBundleRevision) {
+        _scheduleBundlePublication();
+      }
     }
     if (event is mox.PubSubNotificationEvent &&
         event.item.node == LegacyOmemoPepCodec.deviceListNode &&
@@ -139,6 +151,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   Future<LegacyOmemoDeviceList> fetchDeviceList(
     String bareJid, {
     bool allowMissing = false,
+  }) => _runWithActivity(
+    mox.OmemoActivityOperation.fetchDeviceList,
+    () => _fetchDeviceList(bareJid, allowMissing: allowMissing),
+    jid: bareJid,
+  );
+
+  Future<LegacyOmemoDeviceList> _fetchDeviceList(
+    String bareJid, {
+    required bool allowMissing,
   }) async {
     final jid = mox.JID.fromString(_normalizedLegacyOmemoManagerJid(bareJid));
     final result = await _pubSubManager().getItems(
@@ -196,7 +217,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
 
   Future<void> ensureOwnDevicePublished({
     LegacyOmemoDeviceList? publishedDeviceList,
-  }) => _withBundleAccess(
+  }) => _withPublicationAccess(
     () => _ensureOwnDevicePublished(publishedDeviceList: publishedDeviceList),
   );
 
@@ -217,7 +238,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         reservedDeviceIds: published.deviceIds,
       );
     }
-    await _publishOwnBundleLocked();
+    await _publishCurrentBundle();
     await _engine.claimOwnDevicePublication();
     final deviceList = _engine.deviceListForPublication(
       published,
@@ -237,7 +258,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   }
 
   Future<void> retireOwnDevice({LegacyOmemoDeviceList? publishedDeviceList}) =>
-      _withBundleAccess(
+      _withPublicationAccess(
         () => _retireOwnDevice(publishedDeviceList: publishedDeviceList),
       );
 
@@ -281,7 +302,8 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     required mox.JID ownJid,
     required LegacyOmemoDeviceList deviceList,
   }) async {
-    await _publishOwnPepItem(
+    await _ensureOwnPepItem(
+      pubSubManager: _pubSubManager(),
       ownJid: ownJid,
       node: LegacyOmemoPepCodec.deviceListNode,
       payload: _pepCodec.encodeDeviceList(deviceList),
@@ -340,7 +362,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   Future<void> removeSessions(String bareJid) =>
       _engine.removeSessions(bareJid);
 
-  Future<void> regenerateDevice() => _withBundleAccess(_regenerateDevice);
+  Future<void> regenerateDevice() => _withPublicationAccess(_regenerateDevice);
 
   Future<void> _regenerateDevice() async {
     final published = await fetchDeviceList(
@@ -351,57 +373,136 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _ensureOwnDevicePublished(publishedDeviceList: published);
   }
 
-  Future<void> _publishOwnBundleLocked() async {
+  Future<void> _publishCurrentBundle() async {
+    final revision = _bundleRevision;
+    await _publishOwnBundleWithActivity();
+    if (revision > _publishedBundleRevision) {
+      _publishedBundleRevision = revision;
+    }
+  }
+
+  Future<void> _publishOwnBundleWithActivity() => _runWithActivity(
+    mox.OmemoActivityOperation.publishDeviceBundle,
+    _publishOwnBundle,
+    jid: _engine.accountJid,
+    deviceId: _engine.deviceId,
+  );
+
+  Future<void> _publishOwnBundle() async {
     if (await _engine.ownDeviceRetirementPending()) {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
     final ownJid = mox.JID.fromString(_engine.accountJid);
     final bundle = await _engine.ownBundle();
-    await _publishOwnPepItem(
+    final pubSubManager = _pubSubManager();
+    final node = _pepCodec.bundleNode(_engine.deviceId);
+    await _ensureOwnPepItem(
+      pubSubManager: pubSubManager,
       ownJid: ownJid,
-      node: _pepCodec.bundleNode(_engine.deviceId),
+      node: node,
       payload: _pepCodec.encodeBundle(bundle),
       readBackMatches: (payload) =>
           _bundlesMatch(_pepCodec.decodeBundle(payload), bundle),
     );
-    _bundlePublicationPending = false;
   }
 
-  Future<void> _publishOwnPepItem({
+  Future<void> _ensureOwnPepItem({
+    required PubSubManager pubSubManager,
     required mox.JID ownJid,
     required String node,
     required mox.XMLNode payload,
     required bool Function(mox.XMLNode payload) readBackMatches,
   }) async {
-    final pubSubManager = _pubSubManager();
+    if (!await _publishedPepItemMatches(
+      pubSubManager: pubSubManager,
+      ownJid: ownJid,
+      node: node,
+      matches: readBackMatches,
+    )) {
+      await _publishOwnPepItem(
+        pubSubManager: pubSubManager,
+        ownJid: ownJid,
+        node: node,
+        payload: payload,
+        readBackMatches: readBackMatches,
+      );
+      return;
+    }
+    if (!await _establishOpenPepAccess(
+      pubSubManager: pubSubManager,
+      ownJid: ownJid,
+      node: node,
+    )) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+  }
+
+  Future<void> _publishOwnPepItem({
+    required PubSubManager pubSubManager,
+    required mox.JID ownJid,
+    required String node,
+    required mox.XMLNode payload,
+    required bool Function(mox.XMLNode payload) readBackMatches,
+  }) async {
+    final options = await _publishOptionsFor(pubSubManager, ownJid);
     final result = await pubSubManager.publishRaw(
       ownJid,
       node,
       payload,
       id: LegacyOmemoPepCodec.currentItemId,
-      options: await _publishOptionsFor(pubSubManager, ownJid),
+      options: options,
       autoCreate: true,
       createNodeConfig: mox.NodeConfig(accessModel: mox.AccessModel.open),
     );
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
-      if (error is mox.MalformedResponseError &&
-          await _publishedPepItemMatches(
+      if (error is! mox.MalformedResponseError ||
+          !await _publishedPepItemMatches(
             pubSubManager: pubSubManager,
             ownJid: ownJid,
             node: node,
             matches: readBackMatches,
           )) {
-        return;
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.pepUnavailable,
+          cause: error,
+        );
       }
-      throw LegacyOmemoException(
-        LegacyOmemoFailure.pepUnavailable,
-        cause: error,
-      );
-    }
-    if (!result.get<bool>()) {
+    } else if (!result.get<bool>()) {
       throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
     }
+    if (!await _establishOpenPepAccess(
+      pubSubManager: pubSubManager,
+      ownJid: ownJid,
+      node: node,
+    )) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.pepUnavailable);
+    }
+  }
+
+  Future<bool> _establishOpenPepAccess({
+    required PubSubManager pubSubManager,
+    required mox.JID ownJid,
+    required String node,
+  }) async {
+    final accessModel = await pubSubManager.resolveAccessModelForNode(
+      host: ownJid,
+      node: node,
+    );
+    if (accessModel == null) return false;
+    if (accessModel == mox.AccessModel.open) {
+      return true;
+    }
+    await pubSubManager.configure(
+      ownJid,
+      node,
+      mox.NodeConfig(accessModel: mox.AccessModel.open),
+    );
+    return await pubSubManager.resolveAccessModelForNode(
+          host: ownJid,
+          node: node,
+        ) ==
+        mox.AccessModel.open;
   }
 
   Future<bool> _publishedPepItemMatches({
@@ -446,13 +547,37 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     return true;
   }
 
-  Future<void> _tryPublishPendingBundle() async {
-    if (!_bundlePublicationPending ||
-        await _engine.ownDeviceRetirementPending()) {
-      return;
+  void _scheduleBundlePublication() {
+    if (_scheduledBundlePublication != null) return;
+    final requestedBundleRevision = _bundleRevision;
+    final requestedStreamRevision = _streamRevision;
+    final scheduled = _publishPendingBundleAfterDelay();
+    _scheduledBundlePublication = scheduled;
+    unawaited(
+      scheduled.then((shouldRetry) {
+        if (!identical(_scheduledBundlePublication, scheduled)) return;
+        _scheduledBundlePublication = null;
+        if (shouldRetry ||
+            (_bundleRevision > _publishedBundleRevision &&
+                (_bundleRevision != requestedBundleRevision ||
+                    _streamRevision != requestedStreamRevision))) {
+          _scheduleBundlePublication();
+        }
+      }),
+    );
+  }
+
+  Future<bool> _publishPendingBundleAfterDelay() async {
+    await Future<void>.delayed(_bundlePublicationCoalescingDelay);
+    if (_bundleRevision <= _publishedBundleRevision ||
+        await _engine.ownDeviceRetirementPending() ||
+        await getAttributes().getConnection().getConnectionState() !=
+            mox.XmppConnectionState.connected) {
+      return false;
     }
+    final revision = _bundleRevision;
     try {
-      await _withBundleAccess(_publishOwnBundleLocked);
+      await _withPublicationAccess(_publishOwnBundleWithActivity);
     } on LegacyOmemoException catch (error, stackTrace) {
       if (error.failure != LegacyOmemoFailure.pepUnavailable) rethrow;
       logger.warning(
@@ -460,7 +585,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         error,
         stackTrace,
       );
+      return false;
     }
+    if (revision > _publishedBundleRevision) {
+      _publishedBundleRevision = revision;
+    }
+    return _bundleRevision > _publishedBundleRevision;
   }
 
   Future<mox.StanzaHandlerData> _onIncomingMessage(
@@ -488,15 +618,13 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
 
     try {
       final envelope = _codec.decode(encrypted);
-      final decryption = await _withBundleAccess(
-        () => _engine.decrypt(
-          senderJid: fromJid.toBare().toString(),
-          envelope: envelope,
-        ),
+      final decryption = await _engine.decrypt(
+        senderJid: fromJid.toBare().toString(),
+        envelope: envelope,
       );
       if (decryption.consumedPreKeyId != null) {
-        _bundlePublicationPending = true;
-        await _tryPublishPendingBundle();
+        _bundleRevision += 1;
+        _scheduleBundlePublication();
       }
       if (decryption.isKeyTransport) {
         return state
@@ -524,13 +652,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..encryptionError = null;
     } on LegacyOmemoException catch (error, stackTrace) {
       logger.fine(
-        'Dropping an undecryptable legacy OMEMO message.',
+        'Passing an undecryptable legacy OMEMO message to ingestion.',
         error,
         stackTrace,
       );
       return state
-        ..done = true
-        ..skip = true;
+        ..done = false
+        ..skip = false
+        ..encrypted = true
+        ..encryptionError = error;
     }
   }
 
@@ -682,9 +812,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
   ) async {
     if (await _engine.hasSession(address)) return true;
     try {
-      await _engine.buildSession(
-        address: address,
-        bundle: await _fetchBundle(address),
+      final bundle = await _fetchBundle(address);
+      await _runWithActivity(
+        mox.OmemoActivityOperation.persistRatchets,
+        () => _engine.buildSession(address: address, bundle: bundle),
+        jid: address.jid,
+        deviceId: address.deviceId,
       );
       return true;
     } on LegacyOmemoException catch (error, stackTrace) {
@@ -701,7 +834,15 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
   }
 
-  Future<LegacyOmemoBundle> _fetchBundle(
+  Future<LegacyOmemoBundle> _fetchBundle(LegacyOmemoDeviceAddress address) =>
+      _runWithActivity(
+        mox.OmemoActivityOperation.fetchDeviceBundle,
+        () => _fetchBundleWithoutActivity(address),
+        jid: address.jid,
+        deviceId: address.deviceId,
+      );
+
+  Future<LegacyOmemoBundle> _fetchBundleWithoutActivity(
     LegacyOmemoDeviceAddress address,
   ) async {
     final result = await _pubSubManager().getItems(
@@ -724,6 +865,40 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       );
     }
     return _pepCodec.decodeBundle(items.first.payload!);
+  }
+
+  Future<T> _runWithActivity<T>(
+    mox.OmemoActivityOperation operation,
+    Future<T> Function() action, {
+    String? jid,
+    int? deviceId,
+  }) async {
+    final connection = getAttributes().getConnection();
+    LegacyOmemoException? failure;
+    connection.emitOmemoActivity(
+      mox.OmemoActivityEvent(
+        operation: operation,
+        stage: mox.OmemoActivityStage.start,
+        jid: jid,
+        deviceId: deviceId,
+      ),
+    );
+    try {
+      return await action();
+    } on LegacyOmemoException catch (error) {
+      failure = error;
+      rethrow;
+    } finally {
+      connection.emitOmemoActivity(
+        mox.OmemoActivityEvent(
+          operation: operation,
+          stage: mox.OmemoActivityStage.end,
+          jid: jid,
+          deviceId: deviceId,
+          error: failure,
+        ),
+      );
+    }
   }
 
   Future<mox.PubSubPublishOptions?> _publishOptionsFor(

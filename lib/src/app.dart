@@ -70,7 +70,7 @@ import 'package:logging/logging.dart';
 import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'localization/app_localizations.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 
 class Axichat extends StatefulWidget {
   Axichat({
@@ -298,26 +298,11 @@ class _AxichatState extends State<Axichat> {
                             .read<SettingsCubit>()
                             .state
                             .endpointConfig,
-                        beforeStickyReconnect: () async {
-                          final locate = context.read;
-                          final settingsCubit = locate<SettingsCubit>();
-                          final authenticationCubit =
-                              locate<AuthenticationCubit>();
-                          final xmppService = locate<XmppService>();
-                          final foregroundRuntimeController =
-                              locate<ForegroundRuntimeController>();
-                          final backgroundMessagingEnabled = await settingsCubit
-                              .backgroundMessagingEnabledForAccount(
-                                xmppService.myJid,
-                              );
-                          if (authenticationCubit.state
-                              is AuthenticationExplicitLogoutInProgress) {
-                            return;
-                          }
-                          await foregroundRuntimeController.restoreIfPreferred(
-                            desired: backgroundMessagingEnabled,
-                          );
-                        },
+                        readStickyReconnectBackgroundPreference: () => context
+                            .read<SettingsCubit>()
+                            .backgroundMessagingEnabledForAccount(
+                              context.read<XmppService>().myJid,
+                            ),
                         beforeXmppConnect: (accountJid) async {
                           _pendingAuthCalendarAccountJid = accountJid;
                           final settingsCubit = context.read<SettingsCubit>();
@@ -1212,13 +1197,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
             );
             content = EnvScope(
               child: _ShortcutBindings(
-                enabled: context.select<AuthenticationCubit, bool>(
-                  (cubit) => cubit.state is AuthenticationComplete,
-                ),
+                enabled: authComplete,
                 child: _DesktopMenuShell(
-                  actionsEnabled: context.select<AuthenticationCubit, bool>(
-                    (cubit) => cubit.state is AuthenticationComplete,
-                  ),
+                  actionsEnabled: authComplete,
                   child: content,
                 ),
               ),

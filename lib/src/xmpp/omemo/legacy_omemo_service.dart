@@ -56,22 +56,45 @@ mixin OmemoService on XmppBase, MucService {
     required String principalJid,
     required String accountJid,
   }) async {
-    final database = await owner.database;
-    return LegacyOmemoEngine.open(
-      accountJid: accountJid,
-      store: LegacyOmemoJsonStore(
-        accountJid: accountJid,
-        loadState: () => database.loadLegacyOmemoState(
-          principalJid: principalJid,
-          accountJid: accountJid,
-        ),
-        saveState: (stateJson) => database.saveLegacyOmemoState(
-          principalJid: principalJid,
-          accountJid: accountJid,
-          stateJson: stateJson,
-        ),
+    emitOmemoActivity(
+      mox.OmemoActivityEvent(
+        operation: mox.OmemoActivityOperation.initializeRuntime,
+        stage: mox.OmemoActivityStage.start,
+        jid: accountJid,
       ),
     );
+    LegacyOmemoException? failure;
+    try {
+      final database = await owner.database;
+      final engine = await LegacyOmemoEngine.open(
+        accountJid: accountJid,
+        store: LegacyOmemoJsonStore(
+          accountJid: accountJid,
+          loadState: () => database.loadLegacyOmemoState(
+            principalJid: principalJid,
+            accountJid: accountJid,
+          ),
+          saveState: (stateJson) => database.saveLegacyOmemoState(
+            principalJid: principalJid,
+            accountJid: accountJid,
+            stateJson: stateJson,
+          ),
+        ),
+      );
+      return engine;
+    } on LegacyOmemoException catch (error) {
+      failure = error;
+      rethrow;
+    } finally {
+      emitOmemoActivity(
+        mox.OmemoActivityEvent(
+          operation: mox.OmemoActivityOperation.initializeRuntime,
+          stage: mox.OmemoActivityStage.end,
+          jid: accountJid,
+          error: failure,
+        ),
+      );
+    }
   }
 
   Future<LegacyOmemoEngine> _principalLegacyOmemoEngine() async {

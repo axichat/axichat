@@ -332,6 +332,9 @@ class AccessibilityContact extends Equatable {
 
   bool get hasUnread => unreadCount > 0;
 
+  bool get sendsViaXmpp =>
+      chatType != ChatType.chat || transport == MessageTransport.xmpp;
+
   AccessibilityContact copyWith({
     String? displayName,
     String? subtitle,

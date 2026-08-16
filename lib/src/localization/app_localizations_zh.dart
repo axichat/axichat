@@ -7727,6 +7727,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppStatusEncryptionUnavailable => '已连接；OMEMO 不可用';
 
   @override
+  String get linkedXmppStatusArchiveError => '已连接；历史记录同步失败';
+
+  @override
+  String get linkedXmppStatusConnectionFailed => '连接失败';
+
+  @override
+  String get linkedXmppStatusMamUnsupported => '不支持消息归档';
+
+  @override
+  String get linkedXmppStatusCarbonsUnsupported => '不支持消息副本';
+
+  @override
+  String get linkedXmppMamUnsupportedError =>
+      '此帐户的服务器不支持关联帐户所需的 XMPP 消息归档（XEP-0313）。';
+
+  @override
+  String get linkedXmppCarbonsUnsupportedError =>
+      '此帐户的服务器不支持关联帐户所需的 XMPP Message Carbons（XEP-0280）。';
+
+  @override
   String get linkedXmppRemoveTitle => '移除关联帐户？';
 
   @override
@@ -15486,6 +15506,26 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get linkedXmppStatusEncryptionUnavailable => '已連線；OMEMO 無法使用';
+
+  @override
+  String get linkedXmppStatusArchiveError => '已連線；同步聊天記錄失敗';
+
+  @override
+  String get linkedXmppStatusConnectionFailed => '連線失敗';
+
+  @override
+  String get linkedXmppStatusMamUnsupported => '不支援訊息封存';
+
+  @override
+  String get linkedXmppStatusCarbonsUnsupported => '不支援訊息副本';
+
+  @override
+  String get linkedXmppMamUnsupportedError =>
+      '此帳戶的伺服器不支援連結帳戶所需的 XMPP 訊息封存（XEP-0313）。';
+
+  @override
+  String get linkedXmppCarbonsUnsupportedError =>
+      '此帳戶的伺服器不支援連結帳戶所需的 XMPP Message Carbons（XEP-0280）。';
 
   @override
   String get linkedXmppRemoveTitle => '移除連結帳戶？';

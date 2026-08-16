@@ -338,6 +338,34 @@ extension ChatStateSettingsSync on ChatState {
         activeTransportForSend(currentChat).isEmail;
   }
 
+  bool forceEmailForSend(Chat chat, {MessageTransport? oneShotOverride}) {
+    return canOfferEmailOutboundOverride &&
+        activeTransportForSend(chat, oneShotOverride: oneShotOverride).isEmail;
+  }
+
+  ({
+    List<ComposerRecipient> emailRecipients,
+    List<ComposerRecipient> xmppRecipients,
+  })
+  recipientsForSend({
+    required Chat chat,
+    required List<ComposerRecipient> recipients,
+    MessageTransport? oneShotOverride,
+  }) {
+    final includedRecipients = recipients.includedRecipients;
+    if (forceEmailForSend(chat, oneShotOverride: oneShotOverride) ||
+        chat.defaultTransport.isEmail) {
+      return (
+        emailRecipients: includedRecipients,
+        xmppRecipients: const <ComposerRecipient>[],
+      );
+    }
+    return (
+      emailRecipients: includedRecipients.emailRecipients,
+      xmppRecipients: includedRecipients.xmppRecipients,
+    );
+  }
+
   bool isChatSettingLoading(ChatSettingId settingId) {
     return chatSettingStatuses[settingId]?.isLoading ?? false;
   }

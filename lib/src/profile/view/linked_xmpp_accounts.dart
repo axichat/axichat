@@ -635,7 +635,12 @@ extension on LinkedXmppAccountStatus {
     LinkedXmppAccountStatus.connected => l10n.sessionCapabilityStatusConnected,
     LinkedXmppAccountStatus.encryptionUnavailable =>
       l10n.linkedXmppStatusEncryptionUnavailable,
-    LinkedXmppAccountStatus.error => l10n.sessionCapabilityStatusError,
+    LinkedXmppAccountStatus.archiveError => l10n.linkedXmppStatusArchiveError,
+    LinkedXmppAccountStatus.mamUnsupported =>
+      l10n.linkedXmppStatusMamUnsupported,
+    LinkedXmppAccountStatus.carbonsUnsupported =>
+      l10n.linkedXmppStatusCarbonsUnsupported,
+    LinkedXmppAccountStatus.error => l10n.linkedXmppStatusConnectionFailed,
   };
 
   AxiStatusChipTone get tone => switch (this) {
@@ -644,6 +649,9 @@ extension on LinkedXmppAccountStatus {
     LinkedXmppAccountStatus.syncing => AxiStatusChipTone.info,
     LinkedXmppAccountStatus.needsPassword ||
     LinkedXmppAccountStatus.encryptionUnavailable ||
+    LinkedXmppAccountStatus.archiveError ||
+    LinkedXmppAccountStatus.mamUnsupported ||
+    LinkedXmppAccountStatus.carbonsUnsupported ||
     LinkedXmppAccountStatus.error => AxiStatusChipTone.warning,
     LinkedXmppAccountStatus.disabled ||
     LinkedXmppAccountStatus.paused => AxiStatusChipTone.neutral,
@@ -667,12 +675,16 @@ extension on LinkedXmppAccountFailure {
       l10n.linkedXmppServerFieldsError,
     LinkedXmppAccountFailure.credentialStorage =>
       l10n.linkedXmppCredentialStorageError,
+    LinkedXmppAccountFailure.mamUnsupported =>
+      l10n.linkedXmppMamUnsupportedError,
+    LinkedXmppAccountFailure.carbonsUnsupported =>
+      l10n.linkedXmppCarbonsUnsupportedError,
+    LinkedXmppAccountFailure.authentication => l10n.authPasswordIncorrect,
+    LinkedXmppAccountFailure.connection => l10n.authConnectionUnavailable,
+    LinkedXmppAccountFailure.archive => l10n.xmppOperationMamGlobalFailure,
     LinkedXmppAccountFailure.invalidPrincipalJid ||
     LinkedXmppAccountFailure.accountAlreadyLinked ||
-    LinkedXmppAccountFailure.accountNotFound ||
-    LinkedXmppAccountFailure.authentication ||
-    LinkedXmppAccountFailure.connection ||
-    LinkedXmppAccountFailure.archive => l10n.authGenericError,
+    LinkedXmppAccountFailure.accountNotFound => l10n.authGenericError,
   };
 }
 

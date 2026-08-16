@@ -6625,14 +6625,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
-    final forceEmail = _shouldForceEmailForSend(
-      chat: chat,
-      oneShotTransportOverride: event.oneShotTransportOverride,
+    final forceEmail = state.forceEmailForSend(
+      chat,
+      oneShotOverride: event.oneShotTransportOverride,
     );
-    final split = _splitRecipientsForSend(
+    final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
-      forceEmail: forceEmail,
+      oneShotOverride: event.oneShotTransportOverride,
     );
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
@@ -8951,11 +8951,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(null);
       return;
     }
-    final forceEmail = _shouldForceEmailForSend(chat: chat);
-    final split = _splitRecipientsForSend(
+    final forceEmail = state.forceEmailForSend(chat);
+    final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
-      forceEmail: forceEmail,
     );
     final requiresXmpp = split.xmppRecipients.isNotEmpty;
     final canPickAttachmentForEmailOverride =
@@ -9084,11 +9083,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       event.completer.complete(pending);
       return;
     }
-    final forceEmail = _shouldForceEmailForSend(chat: chat);
-    final split = _splitRecipientsForSend(
+    final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
-      forceEmail: forceEmail,
     );
     final emailRecipients = split.emailRecipients;
     final xmppRecipients = split.xmppRecipients;
@@ -10754,28 +10751,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  ({
-    List<ComposerRecipient> emailRecipients,
-    List<ComposerRecipient> xmppRecipients,
-  })
-  _splitRecipientsForSend({
-    required Chat chat,
-    required List<ComposerRecipient> recipients,
-    required bool forceEmail,
-  }) {
-    final includedRecipients = recipients.includedRecipients;
-    if (forceEmail || _isEmailCapableChat(chat)) {
-      return (
-        emailRecipients: includedRecipients,
-        xmppRecipients: const <ComposerRecipient>[],
-      );
-    }
-    return (
-      emailRecipients: includedRecipients.emailRecipients,
-      xmppRecipients: includedRecipients.xmppRecipients,
-    );
-  }
-
   List<ComposerRecipient> _includeIncludedPinnedRecipients({
     required List<ComposerRecipient> submittedRecipients,
     required List<ComposerRecipient> recipients,
@@ -10831,18 +10806,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return true;
     }
     return false;
-  }
-
-  bool _shouldForceEmailForSend({
-    required Chat chat,
-    MessageTransport? oneShotTransportOverride,
-  }) {
-    if (!state.canOfferEmailOutboundOverride) {
-      return false;
-    }
-    return state
-        .activeTransportForSend(chat, oneShotOverride: oneShotTransportOverride)
-        .isEmail;
   }
 
   bool _recipientSupportsEmailSend({

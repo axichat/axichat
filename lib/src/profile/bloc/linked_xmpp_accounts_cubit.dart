@@ -41,9 +41,13 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
   _statusSubscription;
   late final StreamSubscription<Map<String, LinkedXmppPasswordPersistence>>
   _passwordPersistenceSubscription;
+  final Set<Future<void>> _outstandingOperations = <Future<void>>{};
 
   @override
   Future<void> close() async {
+    while (_outstandingOperations.isNotEmpty) {
+      await Future.wait<void>(_outstandingOperations.toList(growable: false));
+    }
     await _accountsSubscription.cancel();
     await _statusSubscription.cancel();
     await _passwordPersistenceSubscription.cancel();
@@ -105,7 +109,10 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     ),
   );
 
-  Future<bool> removeAccount(String accountJid) async {
+  Future<bool> removeAccount(String accountJid) =>
+      _trackOperation(() => _removeAccount(accountJid));
+
+  Future<bool> _removeAccount(String accountJid) async {
     emit(
       state.copyWith(
         operation: LinkedXmppAccountOperation.removing,
@@ -142,7 +149,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     required LinkedXmppAccountOperation operation,
     required String accountJid,
     required Future<void> Function() run,
-  }) async {
+  }) => _trackOperation(() async {
     emit(
       state.copyWith(
         operation: operation,
@@ -178,5 +185,16 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
       }
     }
     return failure == null;
+  });
+
+  Future<T> _trackOperation<T>(Future<T> Function() operation) async {
+    final completion = Completer<void>();
+    _outstandingOperations.add(completion.future);
+    try {
+      return await operation();
+    } finally {
+      completion.complete();
+      _outstandingOperations.remove(completion.future);
+    }
   }
 }

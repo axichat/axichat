@@ -13569,6 +13569,18 @@ abstract class AppLocalizations {
 
   String get linkedXmppStatusEncryptionUnavailable;
 
+  String get linkedXmppStatusArchiveError;
+
+  String get linkedXmppStatusConnectionFailed;
+
+  String get linkedXmppStatusMamUnsupported;
+
+  String get linkedXmppStatusCarbonsUnsupported;
+
+  String get linkedXmppMamUnsupportedError;
+
+  String get linkedXmppCarbonsUnsupportedError;
+
   String get linkedXmppRemoveTitle;
 
   String linkedXmppRemoveMessage(String account);

@@ -189,7 +189,7 @@ class AccessibilityChatBloc
     emit(state.copyWith(busy: true, statusMessage: null, errorMessage: null));
     final failures = <String>[];
     for (final contact in recipients) {
-      if (_shouldSendEmail(contact)) {
+      if (!contact.sendsViaXmpp) {
         final emailService = _emailService;
         if (emailService == null) {
           _log.warning(
@@ -456,13 +456,6 @@ class AccessibilityChatBloc
       _log.warning('Failed to load attachment metadata', error, stackTrace);
       return const <String, List<FileMetadataData>>{};
     }
-  }
-
-  bool _shouldSendEmail(AccessibilityContact contact) {
-    if (contact.chatType != ChatType.chat) {
-      return false;
-    }
-    return contact.transport.isEmail;
   }
 
   int _messageWindowForUnread(int unreadCount) {

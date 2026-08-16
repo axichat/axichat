@@ -5122,6 +5122,7 @@ final class _XmppConnectOperation {
   _XmppConnectOperationState _state = _XmppConnectOperationState.active;
   ConnectionTask<Socket>? _dialTask;
   Socket? _pendingSocket;
+  final Completer<void> _cancelled = Completer<void>();
 
   Duration get remaining {
     final value = timeout - _elapsed.elapsed;
@@ -5191,6 +5192,15 @@ final class _XmppConnectOperation {
     );
   }
 
+  Future<List<XmppEndpoint>> waitForEndpointDiscovery(
+    Future<List<XmppEndpoint>> operation,
+  ) => Future.any(<Future<List<XmppEndpoint>>>[
+    operation,
+    _cancelled.future.then<List<XmppEndpoint>>(
+      (_) => throw TimeoutException('XMPP connection operation was cancelled.'),
+    ),
+  ]);
+
   void release(Socket socket) {
     if (identical(_pendingSocket, socket)) {
       _pendingSocket = null;
@@ -5210,6 +5220,7 @@ final class _XmppConnectOperation {
     _state = _XmppConnectOperationState.cancelled;
     _timer.cancel();
     _elapsed.stop();
+    _cancelled.complete();
     _dialTask?.cancel();
     _dialTask = null;
     _pendingSocket?.destroy();
@@ -5273,6 +5284,15 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   final Set<Socket> _expectedClosures = {};
   ({String domain, List<XmppEndpoint> remaining})? _activeEndpointAttempt;
   ({String domain, List<XmppEndpoint> endpoints})? _retryEndpointCandidates;
+  ({
+    String domain,
+    String? host,
+    int? port,
+    XmppEndpointSecurity security,
+    Future<List<XmppEndpoint>> result,
+    Completer<void> settled,
+  })?
+  _endpointResolution;
   _XmppSocketConnectLifecycle _connectLifecycle =
       _XmppSocketConnectLifecycle.accepting;
   int _connectGeneration = 0;
@@ -5469,7 +5489,12 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
             } else {
               acceptConnectedEndpoint();
             }
-            final endpoints = await resolveXmppEndpoints(
+            _cancelConnectOperation();
+            final resolutionOperation = _XmppConnectOperation(
+              _connectOperationTimeout,
+            );
+            _connectOperation = resolutionOperation;
+            final endpointResolution = _resolveEndpointsSingleFlight(
               normalizedDomain,
               host: host,
               port: port,
@@ -5478,6 +5503,22 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
                   _connectedEndpointSecurity ??
                   XmppEndpointSecurity.startTls,
             );
+            late final List<XmppEndpoint> endpoints;
+            try {
+              endpoints = await resolutionOperation.waitForEndpointDiscovery(
+                endpointResolution,
+              );
+            } on TimeoutException {
+              if (identical(_endpointResolution?.result, endpointResolution)) {
+                _endpointResolution = null;
+              }
+              rethrow;
+            } finally {
+              resolutionOperation.complete();
+              if (identical(_connectOperation, resolutionOperation)) {
+                _connectOperation = null;
+              }
+            }
             if (!_connectInvocationIsCurrent(generation)) return false;
             return _connectToResolvedEndpoints(
               normalizedDomain,
@@ -5495,9 +5536,54 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
             _log.warning('XMPP endpoint discovery failed: $error');
             await _onConnectFailure?.call();
             return false;
+          } on TimeoutException catch (error) {
+            if (!_connectInvocationIsCurrent(generation)) return false;
+            _log.warning('XMPP endpoint discovery timed out: $error');
+            await _onConnectFailure?.call();
+            return false;
           }
         },
       );
+
+  Future<List<XmppEndpoint>> _resolveEndpointsSingleFlight(
+    String domain, {
+    required String? host,
+    required int? port,
+    required XmppEndpointSecurity explicitEndpointSecurity,
+  }) {
+    final pending = _endpointResolution;
+    if (pending != null &&
+        !pending.settled.isCompleted &&
+        pending.domain == domain &&
+        pending.host == host &&
+        pending.port == port &&
+        pending.security == explicitEndpointSecurity) {
+      return pending.result;
+    }
+
+    final result = resolveXmppEndpoints(
+      domain,
+      host: host,
+      port: port,
+      explicitEndpointSecurity: explicitEndpointSecurity,
+    );
+    final settled = Completer<void>();
+    result.then<void>(
+      (_) => settled.complete(),
+      onError: (Object _, StackTrace _) {
+        settled.complete();
+      },
+    );
+    _endpointResolution = (
+      domain: domain,
+      host: host,
+      port: port,
+      security: explicitEndpointSecurity,
+      result: result,
+      settled: settled,
+    );
+    return result;
+  }
 
   Future<bool> connectToResolvedEndpoints(
     String domain,
@@ -6031,6 +6117,27 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
 
   final XmppService owner;
   final _log = Logger('XmppStreamManagementManager');
+
+  @override
+  List<mox.StanzaHandler> getIncomingPreStanzaHandlers() => super
+      .getIncomingPreStanzaHandlers()
+      .map(
+        (handler) => mox.StanzaHandler(
+          tagXmlns: handler.tagXmlns,
+          tagName: handler.tagName,
+          priority: handler.priority,
+          stanzaTag: handler.stanzaTag,
+          xmlns: handler.xmlns,
+          callback: (stanza, state) {
+            if (state.extensions.get<mox.MAMContextData>()?.isFromMAM ??
+                false) {
+              return Future<mox.StanzaHandlerData>.value(state);
+            }
+            return handler.callback(stanza, state);
+          },
+        ),
+      )
+      .toList(growable: false);
 
   @override
   List<mox.StanzaHandler> getOutgoingPostStanzaHandlers() => super

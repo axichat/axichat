@@ -774,19 +774,17 @@ final class _LegacyOmemoSignalStore implements signal.SignalProtocolStore {
       fingerprint: fingerprint,
     );
     if (existing != null) {
-      if (existing.active) return existing;
-      final active = existing.copyWith(active: true);
-      await _store.saveTrust(active);
-      return active;
+      return existing;
     }
     final peerTrusts = await _store.loadTrusts(address.jid);
+    final deviceList = await _store.loadDeviceList(address.jid);
     final trust = LegacyOmemoTrust(
       address: address,
       fingerprint: fingerprint,
       level: peerTrusts.any((candidate) => candidate.level.isVerified)
           ? LegacyOmemoTrustLevel.undecided
           : LegacyOmemoTrustLevel.trusted,
-      active: true,
+      active: deviceList?.deviceIds.contains(address.deviceId) ?? false,
     );
     await _store.saveTrust(trust);
     return trust;

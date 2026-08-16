@@ -11,6 +11,12 @@ enum LinkedXmppMessageDelivery {
   bool get marksImportedRead => this == historical;
 }
 
+enum LinkedXmppIngestionOutcome {
+  durableMessage,
+  durableMutation,
+  protocolOnly,
+}
+
 enum _InboundMutationDisposition {
   notMutation,
   unresolved,
@@ -894,11 +900,17 @@ final class _ChatMamSession {
   String? beforeId;
   int? totalCount;
   bool complete = false;
-  bool loading = false;
-  bool catchingUp = false;
   bool catchUpCompleted = false;
-  Object? loadingToken;
-  Completer<void>? loadingCompleter;
+  Future<void> _archiveTail = Future<void>.value();
+
+  Future<T> runArchiveOperation<T>(Future<T> Function() operation) {
+    final scheduled = _archiveTail.then((_) => operation());
+    _archiveTail = scheduled
+        .then<void>((_) {})
+        .onError<mox.StanzaError>((_, _) {})
+        .onError<Exception>((_, _) {});
+    return scheduled;
+  }
 }
 
 final class _CalendarMamSession {
@@ -3389,7 +3401,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
       );
 
-  Future<void> ingestLinkedXmppMessage({
+  Future<LinkedXmppIngestionOutcome> ingestLinkedXmppMessage({
     required mox.MessageEvent event,
     required String sourceAccountJid,
     required LinkedXmppMessageDelivery delivery,
@@ -3403,15 +3415,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         event.error != null ||
         (!sameBareAddress(event.from.toString(), accountJid) &&
             !sameBareAddress(event.to.toString(), accountJid))) {
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
     if (_hasOversizedMessageHtml(event, _log) ||
         _hasOversizedMessageBody(event, _log)) {
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
     if (_hasInvalidArchiveOrigin(event, accountJid)) {
       _log.warning(_mamOriginRejectedLog);
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
     return _ingestInboundConversationMessage(
       event,
@@ -3422,7 +3434,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<void> _ingestInboundConversationMessage(
+  Future<LinkedXmppIngestionOutcome> _ingestInboundConversationMessage(
     mox.MessageEvent event, {
     required String accountJid,
     required String? sourceAccountJid,
@@ -3430,7 +3442,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required FileMetadataData? metadata,
   }) async {
     if (await _isBlockedInboundSender(event, isJidBlocked, accountJid)) {
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
 
     final reactionDisposition = await _handleReactions(
@@ -3438,7 +3450,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sourceAccountJid: sourceAccountJid,
     );
     if (reactionDisposition.consumesEvent) {
-      return;
+      return switch (reactionDisposition) {
+        _InboundMutationDisposition.applied ||
+        _InboundMutationDisposition.durablyQueued =>
+          LinkedXmppIngestionOutcome.durableMutation,
+        _ => LinkedXmppIngestionOutcome.protocolOnly,
+      };
     }
 
     final isGroupChat = event.type == _messageTypeGroupchat;
@@ -3500,7 +3517,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final hasAttachmentMetadata = resolvedMetadata != null;
     if (sourceAccountJid == null && message.isMailPushNotifyMarker) {
       await _acknowledgeMessage(event);
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
     if (event.isCarbon || event.isFromMAM) {
       final isSelfDirectMessage =
@@ -3555,7 +3572,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (sourceAccountJid == null) {
         await _acknowledgeMessage(event);
       }
-      return;
+      return LinkedXmppIngestionOutcome.durableMessage;
     }
 
     if (sourceAccountJid == null && stableKey != null) {
@@ -3571,17 +3588,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       sourceAccountJid: sourceAccountJid,
     );
     if (correctionDisposition.consumesEvent) {
-      return;
+      return switch (correctionDisposition) {
+        _InboundMutationDisposition.applied ||
+        _InboundMutationDisposition.durablyQueued =>
+          LinkedXmppIngestionOutcome.durableMutation,
+        _ => LinkedXmppIngestionOutcome.protocolOnly,
+      };
     }
     final retractionDisposition = await _handleRetraction(
       event,
       sourceAccountJid: sourceAccountJid,
     );
     if (retractionDisposition.consumesEvent) {
-      return;
+      return switch (retractionDisposition) {
+        _InboundMutationDisposition.applied ||
+        _InboundMutationDisposition.durablyQueued =>
+          LinkedXmppIngestionOutcome.durableMutation,
+        _ => LinkedXmppIngestionOutcome.protocolOnly,
+      };
     }
     if (sourceAccountJid == null && await _handlePinMessageMutation(event)) {
-      return;
+      return LinkedXmppIngestionOutcome.durableMutation;
     }
 
     final hasInvite =
@@ -3592,7 +3619,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !hasInvite &&
         event.encryptionError == null &&
         !hasAttachmentMetadata) {
-      return;
+      return LinkedXmppIngestionOutcome.protocolOnly;
     }
     message = _applyArchivedUnreadState(message, event);
     message = await _resolveInboundReplyIds(
@@ -3690,6 +3717,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (sourceAccountJid == null) {
       await _acknowledgeMessage(event);
     }
+    return message.noStore
+        ? LinkedXmppIngestionOutcome.protocolOnly
+        : LinkedXmppIngestionOutcome.durableMessage;
   }
 
   String _linkedXmppMessageLocalId({
@@ -10320,7 +10350,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int pageSize = 50,
   }) async {
     final session = _chatMamSession(sessionId, chat: chat);
-    if (session.loading || session.complete || session.beforeId != null) {
+    return session.runArchiveOperation(
+      () => _hydrateLatestFromMamForChatSessionIfNeeded(
+        sessionId: sessionId,
+        session: session,
+        chat: chat,
+        desiredWindow: desiredWindow,
+        filter: filter,
+        visibleWindowEmpty: visibleWindowEmpty,
+        pageSize: pageSize,
+      ),
+    );
+  }
+
+  Future<void> _hydrateLatestFromMamForChatSessionIfNeeded({
+    required String sessionId,
+    required _ChatMamSession session,
+    required Chat chat,
+    required int desiredWindow,
+    required MessageTimelineFilter filter,
+    required bool visibleWindowEmpty,
+    required int pageSize,
+  }) async {
+    if (!_chatMamSessionIsCurrent(sessionId, session) ||
+        session.complete ||
+        session.beforeId != null) {
       return;
     }
     if (!await _canFetchMamForChat(chat)) {
@@ -10335,43 +10389,42 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       filter: filter,
       includePseudoMessages: false,
     );
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
     if (chat.type != ChatType.groupChat &&
         !visibleWindowEmpty &&
         localCount >= desiredWindow) {
       return;
     }
-    final loadingToken = _beginChatMamLoad(session);
-    try {
-      final outcome = await hydrateLatestFromMamForChatIfNeeded(
+    final outcome = await hydrateLatestFromMamForChatIfNeeded(
+      chat: chat,
+      currentLocalCount: localCount,
+      desiredWindow: desiredWindow,
+      filter: filter,
+      catchUpCompleted: session.catchUpCompleted,
+      pageSize: pageSize,
+    );
+    for (final result in outcome.catchUpResults) {
+      await _applyMamResultToChatSession(
+        sessionId,
+        session,
         chat: chat,
-        currentLocalCount: localCount,
-        desiredWindow: desiredWindow,
+        result: result,
         filter: filter,
-        catchUpCompleted: session.catchUpCompleted,
-        pageSize: pageSize,
+        updateTotal: false,
+        updateBeforeCursor: false,
       );
-      for (final result in outcome.catchUpResults) {
-        await _applyMamResultToChatSession(
-          session,
-          chat: chat,
-          result: result,
-          filter: filter,
-          updateTotal: false,
-          updateBeforeCursor: false,
-        );
-      }
-      session.catchUpCompleted = true;
-      final latestResult = outcome.latestResult;
-      if (latestResult != null) {
-        await _applyMamResultToChatSession(
-          session,
-          chat: chat,
-          result: latestResult,
-          filter: filter,
-        );
-      }
-    } finally {
-      _finishChatMamLoad(session, loadingToken);
+    }
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
+    session.catchUpCompleted = true;
+    final latestResult = outcome.latestResult;
+    if (latestResult != null) {
+      await _applyMamResultToChatSession(
+        sessionId,
+        session,
+        chat: chat,
+        result: latestResult,
+        filter: filter,
+      );
     }
   }
 
@@ -10400,35 +10453,52 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int pageSize = 50,
   }) async {
     final session = _chatMamSession(sessionId, chat: chat);
-    if (session.loading || session.complete) {
+    return session.runArchiveOperation(
+      () => _loadEarlierFromMamForChatSession(
+        sessionId: sessionId,
+        session: session,
+        chat: chat,
+        fallbackBeforeId: fallbackBeforeId,
+        filter: filter,
+        pageSize: pageSize,
+      ),
+    );
+  }
+
+  Future<MamPageResult?> _loadEarlierFromMamForChatSession({
+    required String sessionId,
+    required _ChatMamSession session,
+    required Chat chat,
+    required String? fallbackBeforeId,
+    required MessageTimelineFilter filter,
+    required int pageSize,
+  }) async {
+    if (!_chatMamSessionIsCurrent(sessionId, session) || session.complete) {
       return null;
     }
     final beforeId = session.beforeId ?? fallbackBeforeId?.trim();
     if (beforeId == null || beforeId.isEmpty) {
       return null;
     }
-    final loadingToken = _beginChatMamLoad(session);
-    try {
-      final result = await fetchBeforeFromArchiveForChat(
-        chat: chat,
-        before: beforeId,
-        pageSize: pageSize,
-      );
-      await _applyMamResultToChatSession(
-        session,
-        chat: chat,
-        result: result,
-        filter: filter,
-      );
-      if (result.complete ||
-          result.firstId == null ||
-          result.firstId == beforeId) {
-        session.complete = true;
-      }
-      return result;
-    } finally {
-      _finishChatMamLoad(session, loadingToken);
+    final result = await fetchBeforeFromArchiveForChat(
+      chat: chat,
+      before: beforeId,
+      pageSize: pageSize,
+    );
+    await _applyMamResultToChatSession(
+      sessionId,
+      session,
+      chat: chat,
+      result: result,
+      filter: filter,
+    );
+    if (_chatMamSessionIsCurrent(sessionId, session) &&
+        (result.complete ||
+            result.firstId == null ||
+            result.firstId == beforeId)) {
+      session.complete = true;
     }
+    return result;
   }
 
   Future<MamPageResult> fetchSinceFromArchiveForChat({
@@ -10576,34 +10646,43 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int pageSize = 50,
   }) async {
     final session = _chatMamSession(sessionId, chat: chat);
-    if (session.catchingUp) {
-      return;
-    }
-    if (session.loading && session.loadingCompleter != null) {
-      await session.loadingCompleter!.future;
-    }
-    session.catchUpCompleted = false;
-    session.catchingUp = true;
-    final loadingToken = _beginChatMamLoad(session);
-    try {
-      final results = await catchUpChatFromMamOnConnect(
+    return session.runArchiveOperation(
+      () => _catchUpChatFromMamOnConnectForSession(
+        sessionId: sessionId,
+        session: session,
         chat: chat,
+        filter: filter,
         pageSize: pageSize,
+      ),
+    );
+  }
+
+  Future<void> _catchUpChatFromMamOnConnectForSession({
+    required String sessionId,
+    required _ChatMamSession session,
+    required Chat chat,
+    required MessageTimelineFilter filter,
+    required int pageSize,
+  }) async {
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
+    session.catchUpCompleted = false;
+    final results = await catchUpChatFromMamOnConnect(
+      chat: chat,
+      pageSize: pageSize,
+    );
+    for (final result in results) {
+      await _applyMamResultToChatSession(
+        sessionId,
+        session,
+        chat: chat,
+        result: result,
+        filter: filter,
+        updateTotal: false,
+        updateBeforeCursor: false,
       );
-      for (final result in results) {
-        await _applyMamResultToChatSession(
-          session,
-          chat: chat,
-          result: result,
-          filter: filter,
-          updateTotal: false,
-          updateBeforeCursor: false,
-        );
-      }
+    }
+    if (_chatMamSessionIsCurrent(sessionId, session)) {
       session.catchUpCompleted = true;
-    } finally {
-      _finishChatMamLoad(session, loadingToken);
-      session.catchingUp = false;
     }
   }
 
@@ -10677,6 +10756,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       filter: filter,
       includePseudoMessages: false,
     );
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
     if (session.beforeId == null && visibleWindowEmpty) {
       await hydrateLatestFromMamForChatSessionIfNeeded(
         sessionId: sessionId,
@@ -10691,10 +10771,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         includePseudoMessages: false,
       );
+      if (!_chatMamSessionIsCurrent(sessionId, session)) return;
     }
     var shouldAttemptNetwork = true;
     while ((localCount < desiredWindow || shouldAttemptNetwork) &&
-        !session.complete) {
+        !session.complete &&
+        _chatMamSessionIsCurrent(sessionId, session)) {
       shouldAttemptNetwork = false;
       await loadEarlierFromMamForChatSession(
         sessionId: sessionId,
@@ -10708,6 +10790,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         includePseudoMessages: false,
       );
+      if (!_chatMamSessionIsCurrent(sessionId, session)) return;
       if (refreshed <= localCount) {
         break;
       }
@@ -10742,6 +10825,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pageSize: pageSize,
       );
       target = await loadMessageByReferenceId(messageId, chatJid: chat.jid);
+      if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
       }
@@ -10750,7 +10834,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (jid == null) {
       return null;
     }
-    while (!session.complete) {
+    while (!session.complete && _chatMamSessionIsCurrent(sessionId, session)) {
       final previousCount = await countLocalMessages(
         jid: jid,
         filter: filter,
@@ -10764,6 +10848,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pageSize: pageSize,
       );
       target = await loadMessageByReferenceId(messageId, chatJid: chat.jid);
+      if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
       }
@@ -10851,39 +10936,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     session.beforeId = null;
     session.totalCount = null;
     session.complete = false;
-    session.loading = false;
-    session.catchingUp = false;
     session.catchUpCompleted = false;
-    final loadingCompleter = session.loadingCompleter;
-    if (loadingCompleter != null && !loadingCompleter.isCompleted) {
-      loadingCompleter.complete();
-    }
-    session.loadingCompleter = null;
-    session.loadingToken = null;
   }
 
-  Object _beginChatMamLoad(_ChatMamSession session) {
-    final token = Object();
-    session.loading = true;
-    session.loadingToken = token;
-    session.loadingCompleter = Completer<void>();
-    return token;
-  }
-
-  void _finishChatMamLoad(_ChatMamSession session, Object token) {
-    if (!identical(session.loadingToken, token)) {
-      return;
-    }
-    session.loading = false;
-    final loadingCompleter = session.loadingCompleter;
-    if (loadingCompleter != null && !loadingCompleter.isCompleted) {
-      loadingCompleter.complete();
-    }
-    session.loadingCompleter = null;
-    session.loadingToken = null;
-  }
+  bool _chatMamSessionIsCurrent(String sessionId, _ChatMamSession session) =>
+      identical(_chatMamSessions[sessionId], session);
 
   Future<void> _applyMamResultToChatSession(
+    String sessionId,
     _ChatMamSession session, {
     required Chat chat,
     required MamPageResult result,
@@ -10891,6 +10951,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool updateTotal = true,
     bool updateBeforeCursor = true,
   }) async {
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
     if (updateBeforeCursor) {
       session.beforeId = result.firstId ?? session.beforeId ?? result.lastId;
     }
@@ -10912,6 +10973,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       filter: filter,
       includePseudoMessages: false,
     );
+    if (!_chatMamSessionIsCurrent(sessionId, session)) return;
     session.complete =
         session.complete ||
         result.complete ||

@@ -245,7 +245,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     EndpointConfig? initialEndpointConfig,
     Duration authRequestTimeout = const Duration(minutes: 1),
     Duration xmppReconnectPauseDelay = const Duration(minutes: 1),
-    Future<void> Function()? beforeStickyReconnect,
+    Future<bool> Function()? readStickyReconnectBackgroundPreference,
     Future<void> Function(String accountJid)? beforeXmppConnect,
     void Function()? terminateProcess,
     Future<void> Function({
@@ -261,7 +261,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
        _foregroundRuntimeController = foregroundRuntimeController,
        _authRequestTimeout = authRequestTimeout,
        _xmppReconnectPauseDelay = xmppReconnectPauseDelay,
-       _beforeStickyReconnect = beforeStickyReconnect,
+       _readStickyReconnectBackgroundPreference =
+           readStickyReconnectBackgroundPreference,
        _beforeXmppConnect = beforeXmppConnect,
        _terminateProcess = terminateProcess ?? _terminateCurrentProcess,
        _accountLocalDataCleanup = accountLocalDataCleanup,
@@ -441,7 +442,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Completer<void>? _activeLoginCompletion;
   final Duration _authRequestTimeout;
   final Duration _xmppReconnectPauseDelay;
-  final Future<void> Function()? _beforeStickyReconnect;
+  final Future<bool> Function()? _readStickyReconnectBackgroundPreference;
   final Future<void> Function(String accountJid)? _beforeXmppConnect;
   final void Function() _terminateProcess;
   final Future<void> Function({
@@ -1400,8 +1401,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     };
   }
 
-  bool _linkedXmppSessionsShouldRun(AppLifecycleState? state) =>
-      _isDesktopLifecyclePlatform || !_isXmppReconnectPauseBackground(state);
+  bool _linkedXmppSessionsShouldRun(AppLifecycleState? lifecycleState) =>
+      state is AuthenticationComplete &&
+      state is! AuthenticationExplicitLogoutInProgress &&
+      (_isDesktopLifecyclePlatform ||
+          foregroundServiceActive.value ||
+          !_isXmppReconnectPauseBackground(lifecycleState));
 
   void _syncXmppReconnectPauseTimer() {
     if (state is! AuthenticationComplete ||
@@ -1555,7 +1560,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return;
     }
 
-    await _beforeStickyReconnect?.call();
+    final readBackgroundPreference = _readStickyReconnectBackgroundPreference;
+    if (readBackgroundPreference != null) {
+      final backgroundMessagingEnabled = await readBackgroundPreference();
+      if (state is! AuthenticationComplete ||
+          state is AuthenticationExplicitLogoutInProgress) {
+        return;
+      }
+      await _foregroundRuntimeController?.restoreIfPreferred(
+        desired: backgroundMessagingEnabled,
+      );
+    }
     if (state is! AuthenticationComplete ||
         state is AuthenticationExplicitLogoutInProgress) {
       return;
@@ -1902,6 +1917,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
   Future<void> _handleForegroundServiceActiveChanged() async {
     _syncXmppReconnectPauseTimer();
+    await _linkedXmppInboxService?.setForeground(
+      _linkedXmppSessionsShouldRun(_effectiveLifecycleState),
+    );
   }
 
   Future<_DatabaseSecrets> _readDatabaseSecrets(String jid) async {

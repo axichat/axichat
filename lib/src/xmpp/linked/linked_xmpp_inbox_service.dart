@@ -24,6 +24,9 @@ enum LinkedXmppAccountStatus {
   syncing,
   connected,
   encryptionUnavailable,
+  archiveError,
+  mamUnsupported,
+  carbonsUnsupported,
   error,
 }
 
@@ -47,6 +50,8 @@ enum LinkedXmppAccountFailure {
   credentialStorage,
   authentication,
   connection,
+  mamUnsupported,
+  carbonsUnsupported,
   archive,
 }
 
@@ -714,10 +719,11 @@ final class LinkedXmppInboxService {
         _setStatus(account.accountJid, LinkedXmppAccountStatus.needsPassword);
         continue;
       }
-      if (_authenticationConfigurationWasRejected(
+      final authenticationRejected = _authenticationRejectedFor(
         account: account,
         password: password,
-      )) {
+      );
+      if (authenticationRejected) {
         await _stopSessionLocked(account.accountJid);
         _setStatus(account.accountJid, LinkedXmppAccountStatus.needsPassword);
         continue;
@@ -795,7 +801,13 @@ final class LinkedXmppInboxService {
           portOverride: account.portOverride,
           endpointSecurity: account.endpointSecurity,
         );
+      }
+      if (error.reason == LinkedXmppAccountFailure.authentication) {
         terminalStatus = LinkedXmppAccountStatus.needsPassword;
+      } else if (error.reason == LinkedXmppAccountFailure.mamUnsupported) {
+        terminalStatus = LinkedXmppAccountStatus.mamUnsupported;
+      } else if (error.reason == LinkedXmppAccountFailure.carbonsUnsupported) {
+        terminalStatus = LinkedXmppAccountStatus.carbonsUnsupported;
       }
       _log.warning(
         'Linked XMPP account session failed (${error.reason.name}).',
@@ -829,7 +841,7 @@ final class LinkedXmppInboxService {
     onStatus: onStatus,
   );
 
-  bool _authenticationConfigurationWasRejected({
+  bool _authenticationRejectedFor({
     required LinkedXmppAccount account,
     required String password,
   }) {

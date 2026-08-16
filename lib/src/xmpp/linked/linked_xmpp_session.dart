@@ -69,6 +69,7 @@ final class _LinkedXmppSession {
   final Map<String, Completer<void>> _mamPageCompletions =
       <String, Completer<void>>{};
   final Map<String, String> _lastIngestedMamIds = <String, String>{};
+  final Map<String, Set<String>> _handledMamIds = <String, Set<String>>{};
   final Completer<void> _stopped = Completer<void>();
   final Completer<void> _firstNegotiation = Completer<void>();
 
@@ -79,6 +80,7 @@ final class _LinkedXmppSession {
   Future<void>? _eventPump;
   Future<void>? _connectionSetup;
   Future<moxlib.Result<bool, mox.XmppError>>? _initialConnect;
+  StreamSubscription<mox.OmemoActivityEvent>? _omemoActivitySubscription;
   final List<Future<void>> _bootstrapResults = <Future<void>>[];
   int _negotiatedStreamEpoch = 0;
   XmppPingController? _pingController;
@@ -96,11 +98,18 @@ final class _LinkedXmppSession {
       this.account.endpointSecurity == account.endpointSecurity;
 
   Future<void> start() async {
-    _bootstrapOnNegotiation = true;
-    await _connect();
-    final eventPump = _eventPump;
-    if (eventPump != null) {
-      await eventPump;
+    try {
+      _bootstrapOnNegotiation = true;
+      await _connect();
+      final eventPump = _eventPump;
+      if (eventPump != null) {
+        await eventPump;
+      }
+    } on LegacyOmemoException catch (error) {
+      throw LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+        error,
+      );
     }
   }
 
@@ -200,6 +209,7 @@ final class _LinkedXmppSession {
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
+        mox.PresenceManager(),
         PubSubManager(),
         mox.CarbonsManager(),
         ...encryptionManagers,
@@ -227,6 +237,9 @@ final class _LinkedXmppSession {
       _throwIfStopped();
 
       _connection = connection;
+      _omemoActivitySubscription = connection.omemoActivityStream.listen(
+        messageService.emitOmemoActivity,
+      );
       _pingController = XmppPingController(
         connection: () => connection,
         isConnected: () =>
@@ -258,22 +271,24 @@ final class _LinkedXmppSession {
         enableReconnectOnSuccess: true,
       );
       _initialConnect = initialConnect;
-      late final moxlib.Result<bool, mox.XmppError> result;
       try {
-        result = await _untilStopped(initialConnect.timeout(_connectTimeout));
-      } on TimeoutException {
-        _phase = _LinkedXmppSessionPhase.reconnecting;
-        onStatus(LinkedXmppAccountStatus.error);
-        return;
-      }
-      if (!result.isType<bool>()) {
-        _phase = _LinkedXmppSessionPhase.reconnecting;
-        onStatus(LinkedXmppAccountStatus.error);
-        return;
-      }
-      if (!result.get<bool>()) {
-        _phase = _LinkedXmppSessionPhase.reconnecting;
-        onStatus(LinkedXmppAccountStatus.error);
+        final result = await _untilStopped(
+          initialConnect.timeout(_connectTimeout),
+        );
+        if (!result.isType<bool>() || !result.get<bool>()) {
+          _log.fine(
+            'Initial linked XMPP connection did not complete; retaining the '
+            'session for its automatic reconnect policy.',
+          );
+        }
+      } on TimeoutException catch (error, stackTrace) {
+        Error.throwWithStackTrace(
+          LinkedXmppAccountException(
+            LinkedXmppAccountFailure.connection,
+            error,
+          ),
+          stackTrace,
+        );
       }
     } finally {
       if (!identical(_connection, connection)) {
@@ -306,6 +321,7 @@ final class _LinkedXmppSession {
       _mamQueries.clear();
       _mamPageCompletions.clear();
       _lastIngestedMamIds.clear();
+      _handledMamIds.clear();
 
       var quiescedConnection = _connection;
       try {
@@ -346,9 +362,15 @@ final class _LinkedXmppSession {
         _initialConnect = null;
         _eventPump = null;
         _pingController = null;
+        final omemoActivitySubscription = _omemoActivitySubscription;
+        _omemoActivitySubscription = null;
         try {
-          if (connection != null) {
-            await _disposeConnection(connection);
+          try {
+            if (connection != null) {
+              await _disposeConnection(connection);
+            }
+          } finally {
+            await omemoActivitySubscription?.cancel();
           }
         } finally {
           _bootstrapResults.clear();
@@ -479,7 +501,7 @@ final class _LinkedXmppSession {
     } else {
       delivery = LinkedXmppMessageDelivery.live;
     }
-    await messageService.ingestLinkedXmppMessage(
+    final outcome = await messageService.ingestLinkedXmppMessage(
       event: event,
       sourceAccountJid: account.accountJid,
       delivery: delivery,
@@ -491,11 +513,17 @@ final class _LinkedXmppSession {
         _mamQueries.containsKey(queryId) &&
         mamId != null &&
         mamId.isNotEmpty) {
-      await _onMamMessageIngested(
-        queryId: queryId,
-        mamId: mamId,
-        occurredAt: mam?.delay?.timestamp,
-      );
+      switch (outcome) {
+        case LinkedXmppIngestionOutcome.durableMessage:
+        case LinkedXmppIngestionOutcome.durableMutation:
+        case LinkedXmppIngestionOutcome.protocolOnly:
+          await _onMamMessageIngested(
+            queryId: queryId,
+            mamId: mamId,
+            occurredAt: mam?.delay?.timestamp,
+          );
+          _handledMamIds.putIfAbsent(queryId, () => <String>{}).add(mamId);
+      }
     }
   }
 
@@ -507,84 +535,128 @@ final class _LinkedXmppSession {
     _phase = _LinkedXmppSessionPhase.syncing;
     onStatus(LinkedXmppAccountStatus.syncing);
     _pingController?.setConnected(true);
-    var omemoReady = true;
-
     final legacyOmemo = connection.getManagerById<LegacyOmemoManager>(
       LegacyOmemoManager.managerId,
     );
-    if (legacyOmemo != null) {
+    final mamManager = await _prepareRequiredCapabilities(
+      connection,
+      streamEpoch: streamEpoch,
+    );
+    if (!_isCurrentStream(streamEpoch)) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    final archiveReady = () async {
       try {
-        await legacyOmemo.ensureOwnDevicePublished();
-      } on LegacyOmemoException catch (error, stackTrace) {
-        if (error.failure != LegacyOmemoFailure.pepUnavailable) rethrow;
-        omemoReady = false;
+        await _syncArchive(mamManager, streamEpoch: streamEpoch);
+        return true;
+      } on LinkedXmppAccountException catch (error, stackTrace) {
+        if (error.reason != LinkedXmppAccountFailure.archive) rethrow;
         _log.warning(
-          'Legacy OMEMO publication is unavailable for this linked account; '
-          'continuing its inbound session without claiming encrypted-inbound '
-          'readiness.',
-          error,
+          'Linked XMPP archive synchronization failed; retaining the live '
+          'session for Carbons and a later stream-ready retry.',
+          error.wrapped,
           stackTrace,
         );
+        return false;
       }
-    }
-    if (!_isCurrentStream(streamEpoch)) {
-      return;
-    }
+    }();
+    final readiness = await Future.wait<bool>(<Future<bool>>[
+      archiveReady,
+      _resolveOmemoReadiness(legacyOmemo),
+    ]);
+    if (!_isCurrentStream(streamEpoch)) return;
+    _phase = _LinkedXmppSessionPhase.connected;
+    final archiveSynchronized = readiness.first;
+    final omemoReady = readiness.last;
+    onStatus(
+      !archiveSynchronized
+          ? LinkedXmppAccountStatus.archiveError
+          : omemoReady
+          ? LinkedXmppAccountStatus.connected
+          : LinkedXmppAccountStatus.encryptionUnavailable,
+    );
+  }
 
+  Future<mox.MAMManager> _prepareRequiredCapabilities(
+    XmppConnection connection, {
+    required int streamEpoch,
+  }) async {
     final carbons = connection.getManagerById<mox.CarbonsManager>(
       mox.carbonsManager,
     );
     if (carbons == null) {
       throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
+        LinkedXmppAccountFailure.carbonsUnsupported,
       );
     }
     if (!await carbons.isSupported()) {
       throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.carbonsUnsupported,
+      );
+    }
+    if (!_isCurrentStream(streamEpoch)) {
+      throw const LinkedXmppAccountException(
         LinkedXmppAccountFailure.connection,
       );
     }
-    if (!_isCurrentStream(streamEpoch)) return;
     if (!await carbons.enableCarbons()) {
       throw const LinkedXmppAccountException(
         LinkedXmppAccountFailure.connection,
       );
     }
     if (!_isCurrentStream(streamEpoch)) {
-      return;
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
     }
-
-    await _syncArchive(connection, streamEpoch: streamEpoch);
-    if (!_isCurrentStream(streamEpoch)) {
-      return;
-    }
-    connection.sendRawXML(mox.Stanza.presence());
-    _phase = _LinkedXmppSessionPhase.connected;
-    onStatus(
-      omemoReady
-          ? LinkedXmppAccountStatus.connected
-          : LinkedXmppAccountStatus.encryptionUnavailable,
-    );
-  }
-
-  Future<void> _syncArchive(
-    XmppConnection connection, {
-    required int streamEpoch,
-  }) async {
     final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
     final disco = connection.getManagerById<mox.DiscoManager>(mox.discoManager);
     if (manager == null || disco == null) {
-      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.mamUnsupported,
+      );
     }
     final bareArchiveSupported = await disco.supportsFeature(
       mox.JID.fromString(account.accountJid).toBare(),
       mox.mamXmlns,
     );
-    if (!_isCurrentStream(streamEpoch)) return;
-    if (!bareArchiveSupported && !await manager.isSupported()) {
-      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    if (!_isCurrentStream(streamEpoch)) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
     }
-    if (!_isCurrentStream(streamEpoch)) return;
+    if (!bareArchiveSupported && !await manager.isSupported()) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.mamUnsupported,
+      );
+    }
+    return manager;
+  }
+
+  Future<bool> _resolveOmemoReadiness(LegacyOmemoManager? manager) async {
+    if (manager == null) return true;
+    try {
+      await manager.ensureOwnDevicePublished();
+      return true;
+    } on LegacyOmemoException catch (error, stackTrace) {
+      if (error.failure != LegacyOmemoFailure.pepUnavailable) rethrow;
+      _log.warning(
+        'Legacy OMEMO publication is unavailable for this linked account; '
+        'continuing its inbound session without claiming encrypted-inbound '
+        'readiness.',
+        error,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
+  Future<void> _syncArchive(
+    mox.MAMManager manager, {
+    required int streamEpoch,
+  }) async {
     final storedState = await database.getLinkedXmppMamSyncState(
       principalJid: principalJid,
       accountJid: account.accountJid,
@@ -654,7 +726,9 @@ final class _LinkedXmppSession {
         return;
       }
       if (nextCursor == null || !seenCursors.add(nextCursor)) {
-        return;
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
       }
       cursor = nextCursor;
     }
@@ -706,17 +780,26 @@ final class _LinkedXmppSession {
         );
       }
       await _untilStopped(pageCompletion.future);
-      final lastResultMamId = result.messages.isEmpty
-          ? null
-          : result.messages.last.id;
-      if (lastResultMamId != null &&
-          lastResultMamId.isNotEmpty &&
-          lastResultMamId != _lastIngestedMamIds[queryId]) {
+      final handledIds = _handledMamIds.putIfAbsent(queryId, () => <String>{});
+      for (final message in result.messages) {
+        final mamId = message.id.trim();
+        if (mamId.isEmpty) {
+          throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.archive,
+          );
+        }
+        if (handledIds.contains(mamId)) continue;
+        if (!_isLegacyOmemoKeyTransport(message.message)) {
+          throw const LinkedXmppAccountException(
+            LinkedXmppAccountFailure.archive,
+          );
+        }
         await _onMamMessageIngested(
           queryId: queryId,
-          mamId: lastResultMamId,
-          occurredAt: result.messages.last.delay?.timestamp,
+          mamId: mamId,
+          occurredAt: message.delay?.timestamp,
         );
+        handledIds.add(mamId);
       }
       return (
         complete: result.complete,
@@ -735,7 +818,16 @@ final class _LinkedXmppSession {
         _mamPageCompletions.remove(queryId);
       }
       _lastIngestedMamIds.remove(queryId);
+      _handledMamIds.remove(queryId);
     }
+  }
+
+  bool _isLegacyOmemoKeyTransport(mox.Stanza stanza) {
+    final encrypted = stanza.firstTag(
+      'encrypted',
+      xmlns: LegacyOmemoCodec.namespace,
+    );
+    return encrypted != null && encrypted.findTags('payload').isEmpty;
   }
 
   Future<void> _onMamMessageIngested({

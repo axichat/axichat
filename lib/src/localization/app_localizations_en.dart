@@ -8110,6 +8110,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connected; OMEMO unavailable';
 
   @override
+  String get linkedXmppStatusArchiveError => 'Connected; history sync failed';
+
+  @override
+  String get linkedXmppStatusConnectionFailed => 'Connection failed';
+
+  @override
+  String get linkedXmppStatusMamUnsupported => 'Message archives unsupported';
+
+  @override
+  String get linkedXmppStatusCarbonsUnsupported =>
+      'Message Carbons unsupported';
+
+  @override
+  String get linkedXmppMamUnsupportedError =>
+      'This account\'s server does not support XMPP message archives (XEP-0313), which linked accounts require.';
+
+  @override
+  String get linkedXmppCarbonsUnsupportedError =>
+      'This account\'s server does not support XMPP Message Carbons (XEP-0280), which linked accounts require.';
+
+  @override
   String get linkedXmppRemoveTitle => 'Remove linked account?';
 
   @override

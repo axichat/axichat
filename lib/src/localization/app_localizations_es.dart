@@ -8253,6 +8253,29 @@ class AppLocalizationsEs extends AppLocalizations {
       'Conectado; OMEMO no disponible';
 
   @override
+  String get linkedXmppStatusArchiveError =>
+      'Conectado; falló la sincronización del historial';
+
+  @override
+  String get linkedXmppStatusConnectionFailed => 'Error de conexión';
+
+  @override
+  String get linkedXmppStatusMamUnsupported =>
+      'Archivo de mensajes no compatible';
+
+  @override
+  String get linkedXmppStatusCarbonsUnsupported =>
+      'Message Carbons no compatible';
+
+  @override
+  String get linkedXmppMamUnsupportedError =>
+      'El servidor de esta cuenta no admite el archivo de mensajes XMPP (XEP-0313), necesario para las cuentas vinculadas.';
+
+  @override
+  String get linkedXmppCarbonsUnsupportedError =>
+      'El servidor de esta cuenta no admite XMPP Message Carbons (XEP-0280), necesario para las cuentas vinculadas.';
+
+  @override
   String get linkedXmppRemoveTitle => '¿Eliminar la cuenta vinculada?';
 
   @override

@@ -5162,7 +5162,9 @@ class _ChatState extends State<Chat> {
       return;
     }
     final composerWasExpanded = _composerExpanded;
-    _inlineSendDispatching = true;
+    setState(() {
+      _inlineSendDispatching = true;
+    });
     try {
       await _handleSendMessageUnlocked(
         chatState: chatState,
@@ -5172,7 +5174,11 @@ class _ChatState extends State<Chat> {
         oneShotTransportOverride: oneShotTransportOverride,
       );
     } finally {
-      _inlineSendDispatching = false;
+      if (mounted) {
+        setState(() {
+          _inlineSendDispatching = false;
+        });
+      }
     }
   }
 
