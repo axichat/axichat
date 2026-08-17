@@ -10,6 +10,10 @@ sealed class AuthenticationState extends Equatable {
 
   String get server => config.domain;
 
+  bool get allowsAuthenticatedOperations =>
+      this is AuthenticationComplete &&
+      this is! AuthenticationExplicitLogoutInProgress;
+
   AuthenticationState copyWithConfig(EndpointConfig config);
 
   @override
@@ -25,6 +29,16 @@ final class AuthenticationNone extends AuthenticationState {
 
   @override
   List<Object?> get props => [config];
+}
+
+final class AuthenticationCredentialStorageUnavailable
+    extends AuthenticationState {
+  const AuthenticationCredentialStorageUnavailable({super.config});
+
+  @override
+  AuthenticationCredentialStorageUnavailable copyWithConfig(
+    EndpointConfig config,
+  ) => AuthenticationCredentialStorageUnavailable(config: config);
 }
 
 abstract final class AuthenticationInProgress extends AuthenticationState {

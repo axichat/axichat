@@ -23,6 +23,7 @@ import 'package:axichat/src/common/foreground_task_messages.dart';
 import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/request_status.dart';
+import 'package:axichat/src/common/startup/auth_bootstrap.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
@@ -205,7 +206,10 @@ class _AxichatState extends State<Axichat> {
           final settingsCubit = SettingsCubit(
             xmppService: _xmppService,
             capability: widget._capability,
-            credentialStore: context.read<CredentialStore>(),
+            credentialStore:
+                context.read<AuthBootstrap>().credentialStorageAvailable
+                ? context.read<CredentialStore>()
+                : null,
             appIconService: AppIconService(),
           )..primeAttachmentAutoDownloadSettings();
           fireAndForget(
@@ -287,6 +291,12 @@ class _AxichatState extends State<Axichat> {
                     BlocProvider(
                       create: (context) => AuthenticationCubit(
                         credentialStore: context.read<CredentialStore>(),
+                        logoutBarrierStore: context
+                            .read<AuthBootstrap>()
+                            .logoutBarrierStore,
+                        credentialStorageAvailable: context
+                            .read<AuthBootstrap>()
+                            .credentialStorageAvailable,
                         xmppService: context.read<XmppService>(),
                         linkedXmppInboxService: context
                             .read<LinkedXmppInboxService>(),
@@ -457,6 +467,19 @@ class _AxichatState extends State<Axichat> {
                             emailEnabled: config.smtpEnabled,
                             emailService: activeEmailService,
                           );
+                          if (!authenticationCubit
+                              .state
+                              .allowsAuthenticatedOperations) {
+                            if (authenticationCubit.state
+                                is! AuthenticationExplicitLogoutInProgress) {
+                              await foregroundRuntimeController
+                                  .prepareForNextXmppConnection(
+                                    desired:
+                                        settings.backgroundMessagingEnabled,
+                                  );
+                            }
+                            return;
+                          }
                           if (!config.smtpEnabled) {
                             await emailService.shutdown(
                               clearCredentials: false,
@@ -465,22 +488,14 @@ class _AxichatState extends State<Axichat> {
                           } else {
                             await emailService.handleNetworkAvailable();
                           }
-                          if (authenticationCubit.state
-                              is AuthenticationExplicitLogoutInProgress) {
+                          if (!authenticationCubit
+                              .state
+                              .allowsAuthenticatedOperations) {
                             return;
                           }
-                          if (authenticationCubit.state
-                              is AuthenticationComplete) {
-                            await foregroundRuntimeController
-                                .restoreIfPreferred(
-                                  desired: settings.backgroundMessagingEnabled,
-                                );
-                          } else {
-                            await foregroundRuntimeController
-                                .prepareForNextXmppConnection(
-                                  desired: settings.backgroundMessagingEnabled,
-                                );
-                          }
+                          await foregroundRuntimeController.restoreIfPreferred(
+                            desired: settings.backgroundMessagingEnabled,
+                          );
                         },
                       ),
                       BlocListener<SettingsCubit, SettingsState>(
@@ -496,8 +511,9 @@ class _AxichatState extends State<Axichat> {
                               is AuthenticationExplicitLogoutInProgress) {
                             return;
                           }
-                          if (authenticationCubit.state
-                              is AuthenticationComplete) {
+                          if (authenticationCubit
+                              .state
+                              .allowsAuthenticatedOperations) {
                             await foregroundRuntimeController
                                 .restoreIfPreferred(
                                   desired: settings.backgroundMessagingEnabled,
@@ -644,8 +660,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     BuildContext context,
   ) async {
     final locate = context.read;
-    if (locate<AuthenticationCubit>().state
-        is AuthenticationExplicitLogoutInProgress) {
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
       return;
     }
     await locate<ForegroundRuntimeController>().restoreIfPreferred(
@@ -987,6 +1002,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       previous.networkAvailability !=
                       current.networkAvailability,
                   listener: (context, state) {
+                    if (!context
+                        .read<AuthenticationCubit>()
+                        .state
+                        .allowsAuthenticatedOperations) {
+                      return;
+                    }
                     if (!state.demoOffline &&
                         state.networkAvailability.isAvailable) {
                       final xmppService = context.read<XmppService>();
@@ -1073,6 +1094,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         currentLocation == const LoginRoute().location ||
                         matchedLocation == const LoginRoute().location;
                     final onGuestRoute = onLoginRoute || !authRequired;
+                    if (state is AuthenticationExplicitLogoutInProgress) {
+                      await _discardAuthenticationIntents();
+                      if (!context.mounted) {
+                        return;
+                      }
+                    }
                     _syncSystemShareTargets(context, state);
                     if (state is AuthenticationSessionEnding) {
                       _pendingAuthNavigation?.cancel();
@@ -1094,7 +1121,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       }
                     } else {
                       if (state is AuthenticationComplete &&
-                          previousAuthState is! AuthenticationComplete) {
+                          state.allowsAuthenticatedOperations &&
+                          previousAuthState?.allowsAuthenticatedOperations !=
+                              true) {
                         final noticeText = state.notice?.resolve(
                           AppLocalizations.of(context)!,
                         );
@@ -1119,7 +1148,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                           _pendingAuthNavigation = null;
                           void navigateHome() {
                             final latestAuthState = _lastAuthState;
-                            if (latestAuthState is! AuthenticationComplete) {
+                            if (latestAuthState
+                                    ?.allowsAuthenticatedOperations !=
+                                true) {
                               return;
                             }
                             final currentMatchList =
@@ -1152,8 +1183,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                         if (!context.mounted) {
                           return;
                         }
-                        if (locate<AuthenticationCubit>().state
-                            is! AuthenticationComplete) {
+                        if (!locate<AuthenticationCubit>()
+                            .state
+                            .allowsAuthenticatedOperations) {
                           await settingsCubit.activateAccountSettings(null);
                           return;
                         }
@@ -1166,20 +1198,21 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                       }
                     }
                     await _handleNotificationIntent();
-                    _handleShareIntent();
+                    await _handleShareIntent();
                   },
                 ),
                 BlocListener<ShareIntentCubit, ShareIntentState>(
-                  listener: (context, _) {
-                    _handleShareIntent();
+                  listener: (context, _) async {
+                    await _handleShareIntent();
                   },
                 ),
               ],
               child: child ?? const SizedBox.shrink(),
             );
-            final authComplete = context.select<AuthenticationCubit, bool>(
-              (cubit) => cubit.state is AuthenticationComplete,
-            );
+            final authenticatedOperationsAllowed = context
+                .select<AuthenticationCubit, bool>(
+                  (cubit) => cubit.state.allowsAuthenticatedOperations,
+                );
             Widget content = AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayStyle,
               child: routedContent,
@@ -1191,16 +1224,16 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
             );
             content = EnvScope(
               child: _ShortcutBindings(
-                enabled: authComplete,
+                enabled: authenticatedOperationsAllowed,
                 child: _DesktopMenuShell(
-                  actionsEnabled: authComplete,
+                  actionsEnabled: authenticatedOperationsAllowed,
                   child: content,
                 ),
               ),
             );
             content = UpdatePromptOverlay(
               canPresentPrompt: _canPresentUpdatePrompt(
-                authComplete: authComplete,
+                authComplete: authenticatedOperationsAllowed,
               ),
               child: content,
             );
@@ -1233,7 +1266,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     );
     _syncSystemShareTargets(context, null);
     _handleNotificationIntent();
-    _handleShareIntent();
+    fireAndForget(
+      _handleShareIntent,
+      operationName: 'MaterialAxichat.handleShareIntentOnResume',
+    );
   }
 
   void _handleLifecycleStateChange(AppLifecycleState state) {
@@ -1294,9 +1330,26 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     }
   }
 
+  void _discardPendingNotificationIntent() {
+    clearLaunchedNotification();
+    _pendingNotificationIntent = null;
+    _pendingNotificationChatJid = null;
+    _notificationIntentAwaitingRoute = false;
+  }
+
+  Future<void> _discardAuthenticationIntents() async {
+    _discardPendingNotificationIntent();
+    _shareIntentAwaitingRoute = false;
+    await context.read<ShareIntentCubit>().consume();
+  }
+
   Future<void> _handleNotificationIntent() async {
     if (!mounted || _notificationIntentHandling) return;
     _notificationIntentHandling = true;
+    final operationsWereAllowed = context
+        .read<AuthenticationCubit>()
+        .state
+        .allowsAuthenticatedOperations;
     try {
       final launchIntent = _pendingNotificationIntent == null
           ? await _takePendingNotificationIntent()
@@ -1305,8 +1358,15 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       if (!mounted) {
         return;
       }
-      if (context.read<AuthenticationCubit>().state
-          is! AuthenticationComplete) {
+      if (!context
+          .read<AuthenticationCubit>()
+          .state
+          .allowsAuthenticatedOperations) {
+        if (operationsWereAllowed ||
+            context.read<AuthenticationCubit>().state
+                is AuthenticationExplicitLogoutInProgress) {
+          _discardPendingNotificationIntent();
+        }
         return;
       }
       final xmppService = context.read<XmppService>();
@@ -1330,6 +1390,14 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         final String? chatJid = await xmppService.resolveNotificationPayload(
           payload,
         );
+        if (!mounted ||
+            !context
+                .read<AuthenticationCubit>()
+                .state
+                .allowsAuthenticatedOperations) {
+          _discardPendingNotificationIntent();
+          return;
+        }
         if (chatJid != null) {
           _pendingNotificationChatJid = chatJid;
         } else {
@@ -1348,11 +1416,24 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         _notificationIntentAwaitingRoute = true;
         _router.go(const HomeRoute().location);
         await Future<void>.delayed(Duration.zero);
-        if (!mounted || !_isOnHomeRoute()) {
+        if (!mounted ||
+            !_isOnHomeRoute() ||
+            !context
+                .read<AuthenticationCubit>()
+                .state
+                .allowsAuthenticatedOperations) {
+          _discardPendingNotificationIntent();
           return;
         }
       }
       _notificationIntentAwaitingRoute = false;
+      if (!context
+          .read<AuthenticationCubit>()
+          .state
+          .allowsAuthenticatedOperations) {
+        _discardPendingNotificationIntent();
+        return;
+      }
       await chatsCubit.openChat(jid: pendingJid);
       if (_pendingNotificationChatJid == pendingJid) {
         _pendingNotificationChatJid = null;
@@ -1361,13 +1442,23 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       _notificationIntentHandling = false;
       if (mounted &&
           _pendingNotificationIntent != null &&
-          context.read<AuthenticationCubit>().state is AuthenticationComplete) {
+          context
+              .read<AuthenticationCubit>()
+              .state
+              .allowsAuthenticatedOperations) {
         scheduleMicrotask(_handleNotificationIntent);
       }
     }
   }
 
   Future<bool> _routeHomeForNotificationIntent() async {
+    if (!context
+        .read<AuthenticationCubit>()
+        .state
+        .allowsAuthenticatedOperations) {
+      _discardPendingNotificationIntent();
+      return false;
+    }
     if (_isOnHomeRoute()) {
       _notificationIntentAwaitingRoute = false;
       return true;
@@ -1375,7 +1466,13 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     _notificationIntentAwaitingRoute = true;
     _router.go(const HomeRoute().location);
     await Future<void>.delayed(Duration.zero);
-    if (!mounted || !_isOnHomeRoute()) {
+    if (!mounted ||
+        !_isOnHomeRoute() ||
+        !context
+            .read<AuthenticationCubit>()
+            .state
+            .allowsAuthenticatedOperations) {
+      _discardPendingNotificationIntent();
       return false;
     }
     _notificationIntentAwaitingRoute = false;
@@ -1383,6 +1480,12 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 
   void _refreshEmailForNotificationOpen() {
+    if (!context
+        .read<AuthenticationCubit>()
+        .state
+        .allowsAuthenticatedOperations) {
+      return;
+    }
     fireAndForget(
       context.read<EmailService>().handleForegroundResumeNetworkAvailable,
       operationName: 'MaterialAxichat.notificationOpenEmailRefresh',
@@ -1392,6 +1495,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   void _handleNotificationTapPayload(String? payload) {
     if (!mounted) return;
     clearLaunchedNotification();
+    if (context.read<AuthenticationCubit>().state
+        is AuthenticationExplicitLogoutInProgress) {
+      _discardPendingNotificationIntent();
+      return;
+    }
     _pendingNotificationIntent = (
       payload: _normalizedNotificationPayload(payload),
     );
@@ -1429,14 +1537,19 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     return (payload: _normalizedNotificationPayload(payload));
   }
 
-  void _handleShareIntent() {
+  Future<void> _handleShareIntent() async {
     if (!mounted) return;
-    if (context.read<ShareIntentCubit>().state.hasPayload != true) {
+    final locate = context.read;
+    if (locate<ShareIntentCubit>().state.hasPayload != true) {
       _shareIntentAwaitingRoute = false;
       return;
     }
-    if (context.read<AuthenticationCubit>().state is! AuthenticationComplete) {
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
       _shareIntentAwaitingRoute = false;
+      if (locate<AuthenticationCubit>().state
+          is AuthenticationExplicitLogoutInProgress) {
+        await locate<ShareIntentCubit>().consume();
+      }
       return;
     }
     if (_isOnHomeRoute()) {
@@ -1457,7 +1570,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }) {
     final locate = context.read;
     final shareTargetService = locate<SystemShareTargetService>();
-    if (locate<AuthenticationCubit>().state is! AuthenticationComplete) {
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
       fireAndForget(
         shareTargetService.clearShareTargets,
         operationName: 'MaterialAxichat.clearSystemShareTargets',

@@ -201,9 +201,14 @@ class _LoginFormState extends State<LoginForm> {
           spacing.s,
           spacing.m,
         );
-        final errorText = state is AuthenticationFailure
-            ? state.message.resolve(context.l10n)
-            : null;
+        final errorText = switch (state) {
+          AuthenticationFailure(:final message) => message.resolve(
+            context.l10n,
+          ),
+          AuthenticationCredentialStorageUnavailable() =>
+            context.l10n.authCredentialStorageUnavailable,
+          _ => null,
+        };
         return Form(
           key: _formKey,
           child: AutofillGroup(

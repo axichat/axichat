@@ -6629,6 +6629,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authStorageLocked => '存储被另一个 Axichat 实例锁定。请关闭其他窗口或进程后重试。';
 
   @override
+  String get authCredentialStorageUnavailable => '安全凭据存储不可用。请重新启动 Axichat 后重试。';
+
+  @override
   String get authLoginCredentialsStorageFailed =>
       '此设备无法存储登录凭据。下次打开应用时，你可能需要重新登录。';
 
@@ -14476,6 +14479,10 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get authStorageLocked => '儲存空間被另一個 Axichat 實例鎖定。請關閉其他視窗或程序後再試。';
+
+  @override
+  String get authCredentialStorageUnavailable =>
+      '安全憑證儲存空間無法使用。請重新啟動 Axichat 後再試。';
 
   @override
   String get authLoginCredentialsStorageFailed =>

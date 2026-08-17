@@ -23,7 +23,8 @@ class LogoutButton extends StatelessWidget {
         return AxiIconButton(
           iconData: LucideIcons.logOut,
           onPressed:
-              state is AuthenticationPasswordChangeInProgress ||
+              !state.allowsAuthenticatedOperations ||
+                  state is AuthenticationPasswordChangeInProgress ||
                   state is AuthenticationUnregisterInProgress
               ? null
               : () {
@@ -46,7 +47,12 @@ class _LogoutDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<AuthenticationCubit, AuthenticationState>(
+    return BlocConsumer<AuthenticationCubit, AuthenticationState>(
+      listener: (context, state) {
+        if (state is AuthenticationNone && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
       builder: (context, state) {
         final loading = state is AuthenticationExplicitLogoutInProgress;
         return AxiInputDialog(
@@ -59,7 +65,7 @@ class _LogoutDialog extends StatelessWidget {
           ),
           callbackText: context.l10n.authLogoutTitle,
           callback:
-              loading ||
+              !state.allowsAuthenticatedOperations ||
                   state is AuthenticationPasswordChangeInProgress ||
                   state is AuthenticationUnregisterInProgress
               ? null

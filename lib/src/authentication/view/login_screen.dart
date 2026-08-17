@@ -182,6 +182,11 @@ class _LoginScreenState extends State<LoginScreen>
     if (state is AuthenticationNone) {
       _completionHandled = false;
       _authProgressController.reset();
+      return;
+    }
+    if (state is AuthenticationCredentialStorageUnavailable) {
+      _completionHandled = false;
+      _authProgressController.reset();
     }
   }
 
@@ -212,7 +217,8 @@ class _LoginScreenState extends State<LoginScreen>
           final showProgressBar = progress.isVisible;
           final formsDisabled =
               showProgressBar ||
-              authenticationState is AuthenticationSessionEnding;
+              authenticationState is AuthenticationSessionEnding ||
+              authenticationState is AuthenticationCredentialStorageUnavailable;
           final showGuestCalendarShortcut =
               !allowSplitView && !keyboardVisible && !showProgressBar;
           return Scaffold(
@@ -227,7 +233,9 @@ class _LoginScreenState extends State<LoginScreen>
                           compact: true,
                           labelStyle: LanguageLabelStyle.compact,
                         ),
-                        if (kDebugMode) ...[
+                        if (kDebugMode &&
+                            authenticationState
+                                is! AuthenticationCredentialStorageUnavailable) ...[
                           SizedBox(width: spacing.s),
                           DeleteCredentialsButton(),
                         ],

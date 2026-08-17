@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/common/capability.dart';
@@ -12,6 +13,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
+import 'package:uuid/uuid.dart';
 
 class RegisteredCredentialKey {
   RegisteredCredentialKey._(this.value) {
@@ -99,6 +101,46 @@ class CredentialStore
     aOptions: policy.getFssAndroidOptions(),
     mOptions: policy.getFssMacOsOptions(),
   );
+
+  Future<bool> verifyAvailability() async {
+    const timeout = Duration(seconds: 4);
+    try {
+      return await _verifyAvailability().timeout(timeout);
+    } on TimeoutException catch (error) {
+      _log.severe('Secure credential storage canary timed out.', error);
+      return false;
+    }
+  }
+
+  Future<bool> _verifyAvailability() async {
+    final key = CredentialStore.registerKey('credential_store_canary_v1');
+    final expectedValue = const Uuid().v4();
+    var cleanupRequired = true;
+    try {
+      if (!await write(key: key, value: expectedValue)) {
+        return false;
+      }
+      final writtenValue = await readResult(key: key);
+      if (writtenValue case CredentialReadValue(
+        :final value,
+      ) when value == expectedValue) {
+      } else {
+        return false;
+      }
+      if (!await delete(key: key)) {
+        return false;
+      }
+      if (await readResult(key: key) is! CredentialReadAbsent) {
+        return false;
+      }
+      cleanupRequired = false;
+      return true;
+    } finally {
+      if (cleanupRequired) {
+        await delete(key: key);
+      }
+    }
+  }
 
   static RegisteredCredentialKey registerKey(String key) {
     final cached = RegisteredCredentialKey._keyCache[key];

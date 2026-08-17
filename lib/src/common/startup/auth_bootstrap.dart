@@ -2,11 +2,37 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/storage/credential_store.dart';
+import 'package:hydrated_bloc/hydrated_bloc.dart';
+
+final class LogoutBarrierStore {
+  LogoutBarrierStore(this._storage);
+
+  static const _storageKey = 'authentication.logout_pending.v2';
+
+  final Storage _storage;
+
+  bool isPending() => _storage.read(_storageKey) != null;
+
+  Future<bool> writeAndConfirm() async {
+    await _storage.write(_storageKey, true);
+    return _storage.read(_storageKey) == true;
+  }
+
+  Future<bool> clear() async {
+    await _storage.delete(_storageKey);
+    return _storage.read(_storageKey) == null;
+  }
+}
 
 final class AuthBootstrap {
-  AuthBootstrap({required bool shouldAttemptStoredLogin})
-    : _shouldAttemptStoredLogin = shouldAttemptStoredLogin;
+  AuthBootstrap({
+    required this.credentialStorageAvailable,
+    required this.logoutBarrierStore,
+    required bool shouldAttemptStoredLogin,
+  }) : _shouldAttemptStoredLogin = shouldAttemptStoredLogin;
 
+  final bool credentialStorageAvailable;
+  final LogoutBarrierStore logoutBarrierStore;
   bool _shouldAttemptStoredLogin;
 
   bool takeStoredLoginAttempt() {
@@ -19,59 +45,93 @@ final class AuthBootstrap {
 }
 
 Future<AuthBootstrap> resolveAuthBootstrap(
-  CredentialStore credentialStore,
-) async {
-  final RegisteredCredentialKey rememberMeChoiceKey =
-      rememberMeChoiceCredentialKey();
-  final Future<String?> rememberMeFuture = credentialStore.read(
-    key: rememberMeChoiceKey,
+  CredentialStore credentialStore, {
+  required bool credentialStorageAvailable,
+  required LogoutBarrierStore logoutBarrierStore,
+}) async {
+  AuthBootstrap unavailable() => AuthBootstrap(
+    credentialStorageAvailable: false,
+    logoutBarrierStore: logoutBarrierStore,
+    shouldAttemptStoredLogin: false,
   );
-  final RegisteredCredentialKey pendingLogoutKey = CredentialStore.registerKey(
+
+  AuthBootstrap available({required bool shouldAttemptStoredLogin}) =>
+      AuthBootstrap(
+        credentialStorageAvailable: true,
+        logoutBarrierStore: logoutBarrierStore,
+        shouldAttemptStoredLogin: shouldAttemptStoredLogin,
+      );
+
+  if (!credentialStorageAvailable) {
+    return unavailable();
+  }
+
+  final legacyPendingLogoutKey = CredentialStore.registerKey(
     'logout_in_progress_v1',
   );
-  final Future<String?> pendingLogoutFuture = credentialStore.read(
-    key: pendingLogoutKey,
+  final legacyPendingLogout = await credentialStore.readResult(
+    key: legacyPendingLogoutKey,
   );
-  final String? rememberMeRaw = await rememberMeFuture;
-  final bool hasPendingLogout = await pendingLogoutFuture != null;
-  if (hasPendingLogout) {
-    return AuthBootstrap(shouldAttemptStoredLogin: false);
+  if (legacyPendingLogout is CredentialReadFailure) {
+    return unavailable();
   }
-  final bool rememberMe = _parseBoolOrNull(rememberMeRaw) ?? true;
+  if (legacyPendingLogout is CredentialReadValue) {
+    if (!await logoutBarrierStore.writeAndConfirm()) {
+      throw StateError('Failed to confirm the durable logout barrier.');
+    }
+    if (!await credentialStore.delete(key: legacyPendingLogoutKey)) {
+      return unavailable();
+    }
+    final migratedLegacyBarrier = await credentialStore.readResult(
+      key: legacyPendingLogoutKey,
+    );
+    if (migratedLegacyBarrier is! CredentialReadAbsent) {
+      return unavailable();
+    }
+  }
+  if (logoutBarrierStore.isPending()) {
+    return available(shouldAttemptStoredLogin: false);
+  }
+
+  final rememberMeResult = await credentialStore.readResult(
+    key: rememberMeChoiceCredentialKey(),
+  );
+  if (rememberMeResult is CredentialReadFailure) {
+    return unavailable();
+  }
+  final rememberMe = _parseBoolOrNull(_valueOrNull(rememberMeResult)) ?? true;
   if (!rememberMe) {
-    return AuthBootstrap(shouldAttemptStoredLogin: false);
+    return available(shouldAttemptStoredLogin: false);
   }
 
-  final RegisteredCredentialKey jidKey = CredentialStore.registerKey('jid');
-  final RegisteredCredentialKey passwordKey = CredentialStore.registerKey(
-    'password',
+  final storedResults = await Future.wait<CredentialReadResult>([
+    credentialStore.readResult(key: CredentialStore.registerKey('jid')),
+    credentialStore.readResult(key: CredentialStore.registerKey('password')),
+    credentialStore.readResult(
+      key: CredentialStore.registerKey('password_prehashed_v1'),
+    ),
+  ]);
+  if (storedResults.any((result) => result is CredentialReadFailure)) {
+    return unavailable();
+  }
+  final storedPasswordPreHashed = _parseBoolOrNull(
+    _valueOrNull(storedResults[2]),
   );
-  final RegisteredCredentialKey passwordPreHashedKey =
-      CredentialStore.registerKey('password_prehashed_v1');
-
-  final Future<String?> storedJidFuture = credentialStore.read(key: jidKey);
-  final Future<String?> storedPasswordFuture = credentialStore.read(
-    key: passwordKey,
-  );
-  final Future<String?> storedPasswordPreHashedFuture = credentialStore.read(
-    key: passwordPreHashedKey,
-  );
-
-  final String? storedJid = await storedJidFuture;
-  final String? storedPassword = await storedPasswordFuture;
-  final String? storedPasswordPreHashedRaw =
-      await storedPasswordPreHashedFuture;
-  final bool? storedPasswordPreHashed = _parseBoolOrNull(
-    storedPasswordPreHashedRaw,
-  );
-
-  return AuthBootstrap(
+  return available(
     shouldAttemptStoredLogin:
-        storedJid != null &&
-        storedPassword != null &&
+        _valueOrNull(storedResults[0]) != null &&
+        _valueOrNull(storedResults[1]) != null &&
         storedPasswordPreHashed != null,
   );
 }
+
+String? _valueOrNull(CredentialReadResult result) => switch (result) {
+  CredentialReadValue(:final value) => value,
+  CredentialReadAbsent() => null,
+  CredentialReadFailure() => throw StateError(
+    'Credential read failure was not handled.',
+  ),
+};
 
 bool? _parseBoolOrNull(String? raw) {
   if (raw == null) return null;

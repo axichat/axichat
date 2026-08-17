@@ -3208,6 +3208,7 @@
   "authGenericError": "Fehler. Bitte später erneut versuchen.",
   "authConnectionUnavailable": "Verbindung nicht möglich. Überprüfe deine Internetverbindung und versuche es erneut.",
   "authStorageLocked": "Der Speicher ist durch eine andere Axichat-Instanz gesperrt. Schließe andere Fenster oder Prozesse und versuche es erneut.",
+  "authCredentialStorageUnavailable": "Der sichere Anmeldedatenspeicher ist nicht verfügbar. Starte Axichat neu, um es erneut zu versuchen.",
   "authLoginCredentialsStorageFailed": "Dieses Gerät konnte die Anmeldedaten nicht speichern. Wenn du die App das nächste Mal öffnest, musst du dich möglicherweise erneut anmelden.",
   "authEmailServerUnreachable": "E-Mail-Server nicht erreichbar. Bitte versuche es erneut.",
   "authEmailSetupFailed": "E-Mail-Einrichtung fehlgeschlagen. Bitte versuche es erneut.",

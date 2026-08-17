@@ -8,6 +8,7 @@ import 'package:axichat/src/accessibility/bloc/accessibility_action_bloc.dart';
 import 'package:axichat/src/accessibility/view/accessibility_action_menu.dart';
 import 'package:axichat/src/accessibility/view/shortcut_hint.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -1873,6 +1874,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (payload == null) {
       return;
     }
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+      return;
+    }
     final String body = payload.text?.trim() ?? _emptyShareBody;
     final String? targetJid;
     if (payload.conversationIdentifier != null) {
@@ -1881,6 +1886,10 @@ class _HomeScreenState extends State<HomeScreen> {
           .map((state) => state.items)
           .firstWhere((items) => items != null);
       if (!mounted) {
+        return;
+      }
+      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
       }
       if (chats == null) {
@@ -1902,6 +1911,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) {
         return;
       }
+      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+        return;
+      }
       if (body.isEmpty && attachments.isEmpty) {
         await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
@@ -1918,6 +1931,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) {
         return;
       }
+      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+        return;
+      }
       await locate<ShareIntentCubit>().consumeIfCurrent(payload);
       return;
     }
@@ -1926,6 +1943,10 @@ class _HomeScreenState extends State<HomeScreen> {
       attachments: payload.attachments,
     );
     if (!mounted) {
+      return;
+    }
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
+      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
       return;
     }
     if (body.isEmpty && attachmentMetadataIds.isEmpty) {

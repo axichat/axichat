@@ -11889,46 +11889,71 @@ class EmailService {
     }
   }
 
-  Future<void> persistActiveCredentials({required String jid}) async {
+  Future<bool> persistActiveCredentials({required String jid}) async {
     final String scope = _scopeForJid(jid);
     if (_activeAccount == null || _activeCredentialScope != scope) {
-      return;
+      return false;
     }
     if (_activeAccount!.password.isEmpty) {
-      return;
+      return false;
     }
     final addressKey = _addressKeyForScope(scope);
     final passwordKey = _passwordKeyForScope(scope);
     final provisionedKey = _provisionedKeyForScope(scope);
-    await _credentialStore.write(
+    var succeeded = await _credentialStore.write(
       key: addressKey,
       value: _activeAccount!.address,
     );
-    await _credentialStore.write(
+    if (!await _credentialStore.write(
       key: passwordKey,
       value: _activeAccount!.password,
-    );
-    await _credentialStore.write(
+    )) {
+      succeeded = false;
+    }
+    if (!await _credentialStore.write(
       key: provisionedKey,
       value: _credentialTrueValue,
-    );
+    )) {
+      succeeded = false;
+    }
     _credentialSession.markEphemerallyProvisioned(scope);
     await _markConnectionOverridesApplied(
       scope: scope,
       persistCredentials: true,
       connectionOverrides: _buildConnectionConfig(_activeAccount!.address),
     );
+    final storedValues = await Future.wait<CredentialReadResult>([
+      _credentialStore.readResult(key: addressKey),
+      _credentialStore.readResult(key: passwordKey),
+      _credentialStore.readResult(key: provisionedKey),
+      _credentialStore.readResult(key: _connectionOverrideKeyForScope(scope)),
+    ]);
+    bool matches(CredentialReadResult result, String expected) =>
+        result is CredentialReadValue && result.value == expected;
+    return succeeded &&
+        matches(storedValues[0], _activeAccount!.address) &&
+        matches(storedValues[1], _activeAccount!.password) &&
+        matches(storedValues[2], _credentialTrueValue) &&
+        matches(storedValues[3], _credentialTrueValue);
   }
 
-  Future<void> clearStoredCredentials({
+  Future<bool> clearStoredCredentials({
     required String jid,
     bool preserveActiveSession = false,
   }) async {
     final scope = _scopeForJid(jid);
-    await _credentialStore.delete(key: _addressKeyForScope(scope));
-    await _credentialStore.delete(key: _passwordKeyForScope(scope));
-    await _credentialStore.delete(key: _provisionedKeyForScope(scope));
-    await _credentialStore.delete(key: _connectionOverrideKeyForScope(scope));
+    final keys = <RegisteredCredentialKey>[
+      _addressKeyForScope(scope),
+      _passwordKeyForScope(scope),
+      _provisionedKeyForScope(scope),
+      _connectionOverrideKeyForScope(scope),
+    ];
+    var succeeded = true;
+    for (final key in keys) {
+      if (!await _credentialStore.delete(key: key)) {
+        succeeded = false;
+      }
+    }
     if (!preserveActiveSession ||
         (_activeCredentialScope == scope && _activeAccount != null)) {
       _clearProvisioningRuntimeFailure(scope);
@@ -11938,6 +11963,11 @@ class EmailService {
       preserveActiveSession: preserveActiveSession,
       clearEphemeralState: !preserveActiveSession,
     );
+    final storedValues = await Future.wait<CredentialReadResult>([
+      for (final key in keys) _credentialStore.readResult(key: key),
+    ]);
+    return succeeded &&
+        storedValues.every((value) => value is CredentialReadAbsent);
   }
 
   /// Marks a chat as noticed, clearing unread badges in core.

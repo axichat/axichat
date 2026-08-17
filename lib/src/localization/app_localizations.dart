@@ -11879,6 +11879,8 @@ abstract class AppLocalizations {
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
   String get authStorageLocked;
 
+  String get authCredentialStorageUnavailable;
+
   /// No description provided for @authLoginCredentialsStorageFailed.
   ///
   /// In en, this message translates to:
@@ -12793,13 +12795,10 @@ abstract class AppLocalizations {
   /// **'Tap to view free/busy.'**
   String get calendarAvailabilityCardShareSubtitle;
 
-  /// No description provided for @calendarAvailabilityViewerSourceLabel.
   ///
   /// In en, this message translates to:
-  /// **'Compare with'**
   String get calendarAvailabilityViewerSourceLabel;
 
-  /// No description provided for @calendarAvailabilityViewerPersonalLabel.
   ///
   /// In en, this message translates to:
   /// **'Personal calendar'**
@@ -12939,8 +12938,6 @@ abstract class AppLocalizations {
 
   String get meetingsUpcomingTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsHistoryTab;
 
   ///
@@ -12963,6 +12960,8 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get meetingAllDayLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingTimeZoneLabel;
 
   String get meetingLocationFieldLabel;

@@ -7070,6 +7070,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le stockage est verrouillé par une autre instance d’Axichat. Fermez les autres fenêtres ou processus et réessayez.';
 
   @override
+  String get authCredentialStorageUnavailable =>
+      'Le stockage sécurisé des identifiants est indisponible. Relancez Axichat pour réessayer.';
+
+  @override
   String get authLoginCredentialsStorageFailed =>
       'Cet appareil n’a pas pu stocker les identifiants de connexion. La prochaine fois que vous ouvrirez l’application, vous devrez peut-être vous reconnecter.';
 

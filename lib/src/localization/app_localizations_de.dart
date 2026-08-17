@@ -7053,6 +7053,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der Speicher ist durch eine andere Axichat-Instanz gesperrt. Schließe andere Fenster oder Prozesse und versuche es erneut.';
 
   @override
+  String get authCredentialStorageUnavailable =>
+      'Der sichere Anmeldedatenspeicher ist nicht verfügbar. Starte Axichat neu, um es erneut zu versuchen.';
+
+  @override
   String get authLoginCredentialsStorageFailed =>
       'Dieses Gerät konnte die Anmeldedaten nicht speichern. Wenn du die App das nächste Mal öffnest, musst du dich möglicherweise erneut anmelden.';
 

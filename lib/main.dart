@@ -48,9 +48,8 @@ Future<void> main(List<String> args) async {
     capability: capability,
     policy: policy,
   );
-  final Future<AuthBootstrap> authBootstrapFuture = resolveAuthBootstrap(
-    credentialStore,
-  );
+  final Future<bool> credentialStorageAvailabilityFuture = credentialStore
+      .verifyAvailability();
 
   _registerThirdPartyLicenses();
 
@@ -88,7 +87,12 @@ Future<void> main(List<String> args) async {
 
   await notificationInitFuture;
 
-  final AuthBootstrap authBootstrap = await authBootstrapFuture;
+  final logoutBarrierStore = LogoutBarrierStore(baseStorage);
+  final AuthBootstrap authBootstrap = await resolveAuthBootstrap(
+    credentialStore,
+    credentialStorageAvailable: await credentialStorageAvailabilityFuture,
+    logoutBarrierStore: logoutBarrierStore,
+  );
   final Widget app = _PhoneOrientationPolicy(
     child: capability.usesPlatformForegroundService
         ? WithForegroundTask(

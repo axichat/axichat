@@ -6936,6 +6936,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Storage is locked by another Axichat instance. Close other windows or processes and try again.';
 
   @override
+  String get authCredentialStorageUnavailable =>
+      'Secure credential storage is unavailable. Relaunch Axichat to try again.';
+
+  @override
   String get authLoginCredentialsStorageFailed =>
       'This device failed to store login credentials. Next time you open the app, you may have to sign in again.';
 

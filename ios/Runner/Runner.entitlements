@@ -6,5 +6,7 @@
 	<array>
 		<string>group.im.axi.axichat.shared</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array/>
 </dict>
 </plist>
