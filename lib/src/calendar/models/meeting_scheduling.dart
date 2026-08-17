@@ -7,12 +7,13 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 enum MeetingRole {
   organizer,
@@ -51,43 +52,30 @@ enum MeetingLifecycle {
       this == MeetingLifecycle.accepted ||
       this == MeetingLifecycle.tentative;
 
+  bool get appearsOnCalendar =>
+      isScheduled || this == MeetingLifecycle.needsAction;
+
   int get storageValue => switch (this) {
     MeetingLifecycle.draft => 0,
-    MeetingLifecycle.needsAction => 1,
-    MeetingLifecycle.accepted => 2,
-    MeetingLifecycle.tentative => 3,
-    MeetingLifecycle.declined => 4,
-    MeetingLifecycle.cancelled => 5,
-    MeetingLifecycle.invalid => 6,
-    MeetingLifecycle.scheduled => 7,
+    MeetingLifecycle.scheduled => 1,
+    MeetingLifecycle.needsAction => 2,
+    MeetingLifecycle.accepted => 3,
+    MeetingLifecycle.tentative => 4,
+    MeetingLifecycle.declined => 5,
+    MeetingLifecycle.cancelled => 6,
+    MeetingLifecycle.invalid => 7,
   };
 
   static MeetingLifecycle fromStorage(int value) => switch (value) {
     0 => MeetingLifecycle.draft,
-    1 => MeetingLifecycle.needsAction,
-    2 => MeetingLifecycle.accepted,
-    3 => MeetingLifecycle.tentative,
-    4 => MeetingLifecycle.declined,
-    5 => MeetingLifecycle.cancelled,
-    6 => MeetingLifecycle.invalid,
-    7 => MeetingLifecycle.scheduled,
+    1 => MeetingLifecycle.scheduled,
+    2 => MeetingLifecycle.needsAction,
+    3 => MeetingLifecycle.accepted,
+    4 => MeetingLifecycle.tentative,
+    5 => MeetingLifecycle.declined,
+    6 => MeetingLifecycle.cancelled,
+    7 => MeetingLifecycle.invalid,
     _ => throw ArgumentError.value(value, 'value', 'Unknown meeting lifecycle'),
-  };
-}
-
-enum MeetingItemOrigin {
-  generated,
-  promotedPrivate;
-
-  int get storageValue => switch (this) {
-    MeetingItemOrigin.generated => 0,
-    MeetingItemOrigin.promotedPrivate => 1,
-  };
-
-  static MeetingItemOrigin fromStorage(int value) => switch (value) {
-    0 => MeetingItemOrigin.generated,
-    1 => MeetingItemOrigin.promotedPrivate,
-    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting origin'),
   };
 }
 
@@ -96,6 +84,10 @@ enum MeetingRevisionDisposition {
   duplicate,
   stale,
   invalid;
+
+  bool get appearsForSourceMessage =>
+      this == MeetingRevisionDisposition.applied ||
+      this == MeetingRevisionDisposition.duplicate;
 
   int get storageValue => switch (this) {
     MeetingRevisionDisposition.applied => 0,
@@ -114,52 +106,6 @@ enum MeetingRevisionDisposition {
       'value',
       'Unknown meeting revision disposition',
     ),
-  };
-}
-
-enum MeetingDeliveryState {
-  pending,
-  sending,
-  sent,
-  failed;
-
-  int get storageValue => switch (this) {
-    MeetingDeliveryState.pending => 0,
-    MeetingDeliveryState.sending => 1,
-    MeetingDeliveryState.sent => 2,
-    MeetingDeliveryState.failed => 3,
-  };
-
-  static MeetingDeliveryState fromStorage(int value) => switch (value) {
-    0 => MeetingDeliveryState.pending,
-    1 => MeetingDeliveryState.sending,
-    2 => MeetingDeliveryState.sent,
-    3 => MeetingDeliveryState.failed,
-    _ => throw ArgumentError.value(value, 'value', 'Unknown delivery state'),
-  };
-}
-
-enum MeetingCalendarAction {
-  none,
-  upsert,
-  markCancelled,
-  remove;
-
-  bool get mutatesCalendar => this != MeetingCalendarAction.none;
-
-  int get storageValue => switch (this) {
-    MeetingCalendarAction.none => 0,
-    MeetingCalendarAction.upsert => 1,
-    MeetingCalendarAction.markCancelled => 2,
-    MeetingCalendarAction.remove => 3,
-  };
-
-  static MeetingCalendarAction fromStorage(int value) => switch (value) {
-    0 => MeetingCalendarAction.none,
-    1 => MeetingCalendarAction.upsert,
-    2 => MeetingCalendarAction.markCancelled,
-    3 => MeetingCalendarAction.remove,
-    _ => throw ArgumentError.value(value, 'value', 'Unknown calendar action'),
   };
 }
 
@@ -212,20 +158,18 @@ class MeetingRecord {
     required this.sequence,
     required this.dtStamp,
     required this.canonicalIcs,
-    required this.localProjectionIcs,
-    required this.calendarAction,
-    required this.itemOrigin,
-    required this.projectionRevision,
-    required this.appliedProjectionRevision,
     required this.updatedAt,
     this.warnings = const <CalendarSchedulingWarning>{},
     this.responseStatus,
-    this.scheduledItemId,
     this.sourceStanzaId,
     this.sourceDeltaMsgId,
     this.sourceChatJid,
     this.operationId,
     this.operationIcs,
+    this.pendingRecipientAddresses = const <String>{},
+    this.reminders,
+    this.convertedTask,
+    this.convertedDayEvent,
   });
 
   final MeetingKey key;
@@ -237,23 +181,68 @@ class MeetingRecord {
   final int sequence;
   final DateTime dtStamp;
   final String canonicalIcs;
-  final String localProjectionIcs;
-  final MeetingCalendarAction calendarAction;
-  final MeetingItemOrigin itemOrigin;
-  final int projectionRevision;
-  final int appliedProjectionRevision;
   final DateTime updatedAt;
   final Set<CalendarSchedulingWarning> warnings;
-  final String? scheduledItemId;
   final String? sourceStanzaId;
   final int? sourceDeltaMsgId;
   final String? sourceChatJid;
   final String? operationId;
   final String? operationIcs;
+  final Set<String> pendingRecipientAddresses;
+  final ReminderPreferences? reminders;
+  final CalendarTask? convertedTask;
+  final DayEvent? convertedDayEvent;
 
-  bool get hasPendingCalendarMutation =>
-      calendarAction.mutatesCalendar &&
-      appliedProjectionRevision < projectionRevision;
+  String? get convertedItemId => convertedTask?.id ?? convertedDayEvent?.id;
+
+  MeetingRecord copyWith({
+    MeetingKey? key,
+    String? organizerAddress,
+    MeetingRole? role,
+    MeetingLifecycle? lifecycle,
+    CalendarParticipantStatus? responseStatus,
+    CalendarMethod? method,
+    int? sequence,
+    DateTime? dtStamp,
+    String? canonicalIcs,
+    DateTime? updatedAt,
+    Set<CalendarSchedulingWarning>? warnings,
+    String? sourceStanzaId,
+    int? sourceDeltaMsgId,
+    String? sourceChatJid,
+    String? operationId,
+    String? operationIcs,
+    bool clearOperation = false,
+    Set<String>? pendingRecipientAddresses,
+    ReminderPreferences? reminders,
+    CalendarTask? convertedTask,
+    DayEvent? convertedDayEvent,
+  }) {
+    return MeetingRecord(
+      key: key ?? this.key,
+      organizerAddress: organizerAddress ?? this.organizerAddress,
+      role: role ?? this.role,
+      lifecycle: lifecycle ?? this.lifecycle,
+      responseStatus: responseStatus ?? this.responseStatus,
+      method: method ?? this.method,
+      sequence: sequence ?? this.sequence,
+      dtStamp: dtStamp ?? this.dtStamp,
+      canonicalIcs: canonicalIcs ?? this.canonicalIcs,
+      updatedAt: updatedAt ?? this.updatedAt,
+      warnings: warnings ?? this.warnings,
+      sourceStanzaId: sourceStanzaId ?? this.sourceStanzaId,
+      sourceDeltaMsgId: sourceDeltaMsgId ?? this.sourceDeltaMsgId,
+      sourceChatJid: sourceChatJid ?? this.sourceChatJid,
+      operationId: clearOperation ? null : operationId ?? this.operationId,
+      operationIcs: clearOperation ? null : operationIcs ?? this.operationIcs,
+      pendingRecipientAddresses: clearOperation
+          ? const <String>{}
+          : pendingRecipientAddresses ?? this.pendingRecipientAddresses,
+      reminders: reminders ?? this.reminders,
+      convertedTask: convertedTask ?? this.convertedTask,
+      convertedDayEvent: convertedDayEvent ?? this.convertedDayEvent,
+    );
+  }
 }
 
 @immutable
@@ -261,22 +250,32 @@ class MeetingDetails {
   const MeetingDetails({
     required this.meeting,
     this.participants = const <MeetingParticipantRecord>[],
-    this.deliveries = const <MeetingDeliveryRecord>[],
     this.pendingRemovedAttendees = const <CalendarAttendee>[],
     this.scheduling,
-    this.canonicalScheduling,
     this.localAccountAddress,
+    this.revisions = const <MeetingRevisionRecord>[],
     this.sourceRevision,
   });
 
   final MeetingRecord meeting;
   final List<MeetingParticipantRecord> participants;
-  final List<MeetingDeliveryRecord> deliveries;
   final List<CalendarAttendee> pendingRemovedAttendees;
   final CalendarSchedulingMessage? scheduling;
-  final CalendarSchedulingMessage? canonicalScheduling;
   final String? localAccountAddress;
+  final List<MeetingRevisionRecord> revisions;
   final MeetingRevisionRecord? sourceRevision;
+
+  MeetingDetails forSourceRevision(MeetingRevisionRecord revision) {
+    return MeetingDetails(
+      meeting: meeting,
+      participants: participants,
+      pendingRemovedAttendees: pendingRemovedAttendees,
+      scheduling: scheduling,
+      localAccountAddress: localAccountAddress,
+      revisions: revisions,
+      sourceRevision: revision,
+    );
+  }
 
   bool get hasPendingGuestRemoval =>
       pendingRemovedAttendees.isNotEmpty &&
@@ -294,25 +293,6 @@ class MeetingDetails {
             CalendarSchedulingWarning.senderOrganizerMismatch,
           ) ==
           true;
-
-  MeetingDeliveryRecord? latestDeliveryFor({
-    required String address,
-    required CalendarMethod method,
-    required int sequence,
-  }) {
-    MeetingDeliveryRecord? latest;
-    for (final delivery in deliveries) {
-      if (delivery.method != method ||
-          delivery.sequence != sequence ||
-          !sameBareAddress(delivery.recipientAddress, address)) {
-        continue;
-      }
-      if (latest == null || delivery.updatedAt.isAfter(latest.updatedAt)) {
-        latest = delivery;
-      }
-    }
-    return latest;
-  }
 
   CalendarTask? get _presentedTask {
     final CalendarTask? task = scheduling?.model?.tasks.values.firstOrNull;
@@ -355,6 +335,14 @@ class MeetingDetails {
     return model != null && model.tasks.isEmpty && model.dayEvents.isNotEmpty;
   }
 
+  bool get isRecurring {
+    if (scheduling?.recurrenceId != null) {
+      return false;
+    }
+    return _presentedTask?.hasRecurrenceData == true ||
+        _presentedDayEvent?.recurrence != null;
+  }
+
   String? get location {
     return _presentedTask?.location ?? _presentedDayEvent?.location;
   }
@@ -389,6 +377,173 @@ class MeetingDetails {
       boundary.day,
     ).add(const Duration(days: 1));
   }
+
+  Iterable<MeetingOccurrence> occurrencesWithin(
+    DateTime rangeStart,
+    DateTime rangeEnd,
+  ) sync* {
+    if (!meeting.lifecycle.appearsOnCalendar) {
+      return;
+    }
+    final CalendarTask? task = _presentedTask;
+    if (task != null) {
+      final Iterable<CalendarTask> occurrences =
+          scheduling?.recurrenceId == null && task.hasRecurrenceData
+          ? task.scheduledOccurrencesWithin(rangeStart, rangeEnd)
+          : <CalendarTask>[task];
+      for (final CalendarTask occurrence in occurrences) {
+        final DateTime? occurrenceStart = occurrence.scheduledTime;
+        if (occurrenceStart == null) {
+          continue;
+        }
+        final DateTime occurrenceEnd =
+            occurrence.effectiveEndDate ?? occurrenceStart;
+        if (occurrenceEnd.isBefore(rangeStart) ||
+            occurrenceStart.isAfter(rangeEnd)) {
+          continue;
+        }
+        yield MeetingOccurrence(
+          meeting: this,
+          id: '${meeting.key.value}:${occurrence.id}',
+          title: occurrence.title,
+          start: occurrenceStart,
+          end: occurrenceEnd,
+          description: occurrence.description,
+          location: occurrence.location,
+          url: occurrence.icsMeta?.url,
+          reminders: meeting.reminders,
+          isAllDay: false,
+        );
+      }
+      return;
+    }
+    final DayEvent? dayEvent = _presentedDayEvent;
+    if (dayEvent == null) {
+      return;
+    }
+    final Iterable<DayEvent> occurrences =
+        scheduling?.recurrenceId == null && dayEvent.recurrence != null
+        ? dayEvent.occurrencesWithin(rangeStart, rangeEnd)
+        : <DayEvent>[dayEvent];
+    for (final DayEvent occurrence in occurrences) {
+      if (occurrence.normalizedEnd.isBefore(rangeStart) ||
+          occurrence.normalizedStart.isAfter(rangeEnd)) {
+        continue;
+      }
+      yield MeetingOccurrence(
+        meeting: this,
+        id: '${meeting.key.value}:${occurrence.id}',
+        title: occurrence.title,
+        start: occurrence.normalizedStart,
+        end: occurrence.normalizedEnd,
+        description: occurrence.description,
+        location: occurrence.location,
+        url: occurrence.icsMeta?.url,
+        reminders: meeting.reminders,
+        isAllDay: true,
+      );
+    }
+  }
+}
+
+Iterable<MeetingOccurrence> meetingOccurrencesForRanges(
+  Iterable<MeetingDetails> meetings, {
+  required DateTime Function(MeetingDetails meeting) rangeStartFor,
+  required DateTime Function(MeetingDetails meeting) rangeEndFor,
+}) sync* {
+  final List<MeetingDetails> meetingList = meetings.toList(growable: false);
+  final Map<({int deltaAccountId, String uid}), Set<int>> recurrenceExceptions =
+      <({int deltaAccountId, String uid}), Set<int>>{};
+  for (final MeetingDetails meeting in meetingList) {
+    if (meeting.meeting.key.recurrenceId.isEmpty) {
+      continue;
+    }
+    final CalendarDateTime? recurrenceId = meeting.scheduling?.recurrenceId;
+    if (recurrenceId == null) {
+      continue;
+    }
+    recurrenceExceptions
+        .putIfAbsent((
+          deltaAccountId: meeting.meeting.key.deltaAccountId,
+          uid: meeting.meeting.key.uid,
+        ), () => <int>{})
+        .add(recurrenceId.value.microsecondsSinceEpoch);
+  }
+
+  for (final MeetingDetails meeting in meetingList) {
+    final Set<int>? excludedOccurrenceStarts =
+        meeting.meeting.key.recurrenceId.isEmpty
+        ? recurrenceExceptions[(
+            deltaAccountId: meeting.meeting.key.deltaAccountId,
+            uid: meeting.meeting.key.uid,
+          )]
+        : null;
+    for (final MeetingOccurrence occurrence in meeting.occurrencesWithin(
+      rangeStartFor(meeting),
+      rangeEndFor(meeting),
+    )) {
+      final String? occurrenceKey = occurrenceKeyFrom(occurrence.id);
+      if (excludedOccurrenceStarts != null &&
+          occurrenceKey != null &&
+          excludedOccurrenceStarts.contains(int.tryParse(occurrenceKey))) {
+        continue;
+      }
+      yield occurrence;
+    }
+  }
+}
+
+@immutable
+class MeetingOccurrence {
+  const MeetingOccurrence({
+    required this.meeting,
+    required this.id,
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.isAllDay,
+    this.description,
+    this.location,
+    this.url,
+    this.reminders,
+  });
+
+  final MeetingDetails meeting;
+  final String id;
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final bool isAllDay;
+  final String? description;
+  final String? location;
+  final String? url;
+  final ReminderPreferences? reminders;
+
+  CalendarTask get calendarTask {
+    return CalendarTask(
+      id: 'meeting-grid-$id',
+      title: title,
+      description: description,
+      scheduledTime: start,
+      duration: end.difference(start),
+      createdAt: meeting.meeting.updatedAt,
+      modifiedAt: meeting.meeting.updatedAt,
+      location: location,
+      endDate: end,
+      reminders: reminders,
+    );
+  }
+
+  bool occursOn(DateTime date) {
+    final DateTime dayStart = DateTime(date.year, date.month, date.day);
+    if (isAllDay) {
+      final DateTime firstDay = DateTime(start.year, start.month, start.day);
+      final DateTime lastDay = DateTime(end.year, end.month, end.day);
+      return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
+    }
+    final DateTime dayEnd = dayStart.add(const Duration(days: 1));
+    return start.isBefore(dayEnd) && end.isAfter(dayStart);
+  }
 }
 
 @immutable
@@ -396,14 +551,12 @@ class MeetingReadRecord {
   const MeetingReadRecord({
     required this.meeting,
     required this.participants,
-    this.deliveries = const <MeetingDeliveryRecord>[],
-    this.sourceRevision,
+    required this.revisions,
   });
 
   final MeetingRecord meeting;
   final List<MeetingParticipantRecord> participants;
-  final List<MeetingDeliveryRecord> deliveries;
-  final MeetingRevisionRecord? sourceRevision;
+  final List<MeetingRevisionRecord> revisions;
 }
 
 @immutable
@@ -425,33 +578,6 @@ class MeetingParticipantRecord {
   final bool rsvp;
   final int? lastReplySequence;
   final DateTime? lastReplyDtStamp;
-}
-
-@immutable
-class MeetingDeliveryRecord {
-  const MeetingDeliveryRecord({
-    required this.deliveryKey,
-    required this.meetingKey,
-    required this.operationId,
-    required this.method,
-    required this.sequence,
-    required this.recipientAddress,
-    required this.state,
-    required this.updatedAt,
-    this.deltaMsgId,
-    this.errorCode,
-  });
-
-  final String deliveryKey;
-  final String meetingKey;
-  final String operationId;
-  final CalendarMethod method;
-  final int sequence;
-  final String recipientAddress;
-  final MeetingDeliveryState state;
-  final DateTime updatedAt;
-  final int? deltaMsgId;
-  final String? errorCode;
 }
 
 @immutable

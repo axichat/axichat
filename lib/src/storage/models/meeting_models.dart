@@ -34,17 +34,14 @@ class Meetings extends Table {
 
   TextColumn get canonicalIcs => text()();
 
-  TextColumn get localProjectionIcs => text().withDefault(const Constant(''))();
+  TextColumn get remindersJson => text().nullable()();
 
-  IntColumn get calendarAction => integer()();
+  TextColumn get convertedTaskJson => text().nullable()();
 
-  IntColumn get itemOrigin => integer().withDefault(const Constant(0))();
+  TextColumn get convertedDayEventJson => text().nullable()();
 
-  IntColumn get projectionRevision => integer()();
-
-  IntColumn get appliedProjectionRevision => integer()();
-
-  TextColumn get scheduledItemId => text().nullable()();
+  TextColumn get pendingRecipientAddressesJson =>
+      text().withDefault(const Constant('[]'))();
 
   TextColumn get sourceStanzaId => text().nullable()();
 
@@ -125,37 +122,6 @@ class MeetingRevisions extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {sourceKey};
-}
-
-@DataClassName('MeetingDeliveryEntry')
-@TableIndex(
-  name: 'meeting_deliveries_by_meeting',
-  columns: {#meetingKey, #sequence, #method},
-)
-class MeetingDeliveries extends Table {
-  TextColumn get deliveryKey => text()();
-
-  TextColumn get meetingKey =>
-      text().references(Meetings, #meetingKey, onDelete: KeyAction.cascade)();
-
-  TextColumn get operationId => text()();
-
-  IntColumn get method => integer()();
-
-  IntColumn get sequence => integer()();
-
-  TextColumn get recipientAddress => text()();
-
-  IntColumn get state => integer()();
-
-  IntColumn get updatedAtMillis => integer()();
-
-  IntColumn get deltaMsgId => integer().nullable()();
-
-  TextColumn get errorCode => text().nullable()();
-
-  @override
-  Set<Column<Object>> get primaryKey => {deliveryKey};
 }
 
 @DataClassName('MeetingScanCursorEntry')

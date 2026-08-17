@@ -21,7 +21,6 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
@@ -33,7 +32,6 @@ import 'package:axichat/src/calendar/view/grid/calendar_layout.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporter.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
-import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_search.dart';
@@ -2194,16 +2192,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     CalendarTask task,
     CalendarState state,
   ) {
-    final meeting = state.meetingForCalendarItem(task.id);
-    if (meeting != null) {
-      return [
-        TaskContextAction(
-          icon: Icons.groups_outlined,
-          label: context.l10n.meetingDetailsTitle,
-          onSelected: () => showMeetingDetailsPage(context, meeting: meeting),
-        ),
-      ];
-    }
     return [
       TaskContextAction(
         icon: Icons.copy_outlined,
@@ -2508,16 +2496,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     CalendarTask task,
     CalendarState state,
   ) {
-    final meeting = state.meetingForCalendarItem(task.id);
-    if (meeting != null) {
-      return [
-        AxiMenuAction(
-          icon: Icons.groups_outlined,
-          label: context.l10n.meetingDetailsTitle,
-          onPressed: () => showMeetingDetailsPage(context, meeting: meeting),
-        ),
-      ];
-    }
     return [
       AxiMenuAction(
         icon: Icons.copy_outlined,
@@ -3138,7 +3116,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     );
     showMeetingEditorPage(
       context,
-      seed: MeetingEditorSeed.fromTask(
+      seed: MeetingEditorSeed.fromTaskDraft(
         task: CalendarTask(
           id: now.microsecondsSinceEpoch.toString(),
           title: _titleController.text.trim(),
@@ -3165,7 +3143,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           icsMeta: icsMeta,
         ),
         collection: collection,
-        itemOrigin: MeetingItemOrigin.generated,
       ),
       onSent: _resetForm,
       locate: context.read,
@@ -5579,9 +5556,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
 
   @override
   Widget build(BuildContext context) {
-    final hasMeeting = context.watch<B>().state.isMeetingCalendarItem(
-      task.baseId,
-    );
     final Widget baseTile = _SidebarTaskTile<B>(
       host: host,
       task: task,
@@ -5595,9 +5569,6 @@ class _SidebarDraggableTaskTile<B extends BaseCalendarBloc>
       onToggleCompletion: (completed) =>
           host._toggleSidebarTaskCompletion(task, completed),
     );
-    if (hasMeeting) {
-      return baseTile;
-    }
     final Widget fadedTile = Opacity(
       opacity: 0.3,
       child: _SidebarTaskTile<B>(
@@ -5679,7 +5650,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
     this.trailing,
     this.onToggleCompletion,
     this.onTap,
-    this.hasMeeting = false,
   });
 
   final CalendarTask task;
@@ -5690,7 +5660,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
   final Widget? trailing;
   final ValueChanged<bool>? onToggleCompletion;
   final VoidCallback? onTap;
-  final bool hasMeeting;
 
   @override
   Widget build(BuildContext context) {
@@ -5700,7 +5669,6 @@ class _SidebarTaskTileSurface extends StatelessWidget {
       trailing: trailing,
       onToggleCompletion: onToggleCompletion,
       compact: compact,
-      hasMeeting: hasMeeting,
     );
     return TaskTileSurface(
       margin: EdgeInsets.only(
@@ -5788,12 +5756,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
     final bool allowContextMenu = widget.allowContextMenu;
     final bool compact = widget.compact;
     final BorderSide borderSide = context.borderSide;
-    final MeetingDetails? meeting = context
-        .watch<B>()
-        .state
-        .meetingForCalendarItem(task.id);
-    final bool hasMeeting = meeting != null;
-
     final borderColor = task.priorityColor;
     final bool isActive = uiState.activePopoverAnchorToken == _anchorToken;
 
@@ -5812,7 +5774,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
         metadata: metadata,
         trailing: trailing,
         onToggleCompletion: onToggleCompletion,
-        hasMeeting: hasMeeting,
       );
     } else {
       tile = Builder(
@@ -5827,10 +5788,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               metadata: metadata,
               trailing: trailing,
               onToggleCompletion: onToggleCompletion,
-              onTap: meeting == null
-                  ? customTap
-                  : () => showMeetingDetailsPage(tileContext, meeting: meeting),
-              hasMeeting: hasMeeting,
+              onTap: customTap,
             );
           }
 
@@ -5843,10 +5801,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
               metadata: metadata,
               trailing: trailing,
               onToggleCompletion: onToggleCompletion,
-              onTap: meeting == null
-                  ? () => host._showTaskEditSheet(tileContext, task)
-                  : () => showMeetingDetailsPage(tileContext, meeting: meeting),
-              hasMeeting: hasMeeting,
+              onTap: () => host._showTaskEditSheet(tileContext, task),
             );
           }
 
@@ -5863,14 +5818,11 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
             metadata: metadata,
             trailing: trailing,
             onToggleCompletion: onToggleCompletion,
-            hasMeeting: hasMeeting,
-            onTap: meeting == null
-                ? () => host._toggleTaskPopover(
-                    taskId: task.id,
-                    anchorToken: _anchorToken,
-                    controller: controller,
-                  )
-                : () => showMeetingDetailsPage(tileContext, meeting: meeting),
+            onTap: () => host._toggleTaskPopover(
+              taskId: task.id,
+              anchorToken: _anchorToken,
+              controller: controller,
+            ),
           );
 
           return ListenableBuilder(
@@ -6005,10 +5957,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
       );
     }
 
-    if (enableInteraction &&
-        meeting == null &&
-        allowContextMenu &&
-        host._hasPrecisePointerInput) {
+    if (enableInteraction && allowContextMenu && host._hasPrecisePointerInput) {
       tile = _SidebarContextMenuWrapper(
         actions: host._sidebarContextMenuItems(task, context.watch<B>().state),
         child: tile,

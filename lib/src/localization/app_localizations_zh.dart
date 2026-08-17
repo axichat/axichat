@@ -7368,6 +7368,23 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get meetingRescheduleTitle => '重新安排会议？';
+
+  @override
+  String meetingRescheduleMessage(String title) {
+    return '这将更新 $title，并向下方显示的每位来宾发送电子邮件。';
+  }
+
+  @override
+  String get meetingRescheduleCurrentTime => '当前时间';
+
+  @override
+  String get meetingRescheduleNewTime => '新时间';
+
+  @override
+  String get meetingRescheduleAction => '重新安排';
+
+  @override
   String meetingCancelSubject(String title) {
     return '已取消：$title';
   }
@@ -15147,6 +15164,23 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String meetingUpdateBody(String title) {
     return '會議已更新：$title';
   }
+
+  @override
+  String get meetingRescheduleTitle => '重新安排會議？';
+
+  @override
+  String meetingRescheduleMessage(String title) {
+    return '這將更新 $title，並向下方顯示的每位來賓發送電子郵件。';
+  }
+
+  @override
+  String get meetingRescheduleCurrentTime => '目前時間';
+
+  @override
+  String get meetingRescheduleNewTime => '新時間';
+
+  @override
+  String get meetingRescheduleAction => '重新安排';
 
   @override
   String meetingCancelSubject(String title) {

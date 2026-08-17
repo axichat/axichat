@@ -521,9 +521,6 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
 
     final List<CalendarTask> matches = <CalendarTask>[];
     for (final CalendarTask task in tasks.values) {
-      if (state.isMeetingCalendarItem(task.id)) {
-        continue;
-      }
       if (excludedBaseIds.contains(baseTaskIdFrom(task.id))) {
         continue;
       }

@@ -283,16 +283,10 @@ abstract class CalendarEvent with _$CalendarEvent {
   }) = CalendarCriticalPathReordered;
 }
 
-final class CalendarMeetingMutationsUpdated implements CalendarEvent {
-  const CalendarMeetingMutationsUpdated(this.meetings);
+final class CalendarMeetingsUpdated implements CalendarEvent {
+  const CalendarMeetingsUpdated(this.meetings);
 
   final List<MeetingDetails> meetings;
-}
-
-final class CalendarScheduledMeetingsUpdated implements CalendarEvent {
-  const CalendarScheduledMeetingsUpdated(this.meetings);
-
-  final Map<String, List<MeetingDetails>> meetings;
 }
 
 final class CalendarMeetingConfigurationChanged implements CalendarEvent {

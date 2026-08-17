@@ -98,6 +98,9 @@ abstract class CalendarExperienceState<
   @protected
   BuildContext get calendarModalContext;
 
+  @protected
+  bool get usesCompactMonthGrid => false;
+
   @override
   void initState() {
     super.initState();
@@ -216,6 +219,7 @@ abstract class CalendarExperienceState<
         final Widget calendarSurface = isMonthView
             ? CalendarMonthHost(
                 state: state,
+                compactGrid: usesCompactMonthGrid,
                 onEvent: (event) => context.read<B>().add(event),
               )
             : CalendarGridHost<B>(

@@ -498,6 +498,9 @@ class _ResizableTaskBody extends StatelessWidget {
       0.0,
       double.infinity,
     );
+    final double contentEndPadding = overlay == null
+        ? padding
+        : padding + context.sizing.menuItemIconSize + spacing.xs;
 
     if (innerHeight <= 10) {
       final Widget compactBody = Container(
@@ -510,7 +513,7 @@ class _ResizableTaskBody extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(
                 padding + accentWidth + accentPadding,
                 padding,
-                padding,
+                contentEndPadding,
                 padding,
               ),
               child: Align(
@@ -657,7 +660,7 @@ class _ResizableTaskBody extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(
                 padding + accentWidth + accentPadding,
                 padding,
-                padding,
+                contentEndPadding,
                 padding,
               ),
               child: SingleChildScrollView(

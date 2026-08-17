@@ -13,7 +13,6 @@ import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -458,7 +457,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
     );
     showMeetingEditorPage(
       context,
-      seed: MeetingEditorSeed.fromTask(
+      seed: MeetingEditorSeed.fromTaskDraft(
         task: CalendarTask(
           id: now.microsecondsSinceEpoch.toString(),
           title: title,
@@ -482,7 +481,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
           icsMeta: icsMeta,
         ),
         collection: collection,
-        itemOrigin: MeetingItemOrigin.generated,
       ),
       onSent: _dismissModal,
       locate: widget.locate,

@@ -39,6 +39,7 @@ import 'package:axichat/src/calendar/view/shell/chat_calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
 import 'package:axichat/src/calendar/view/tasks/task_view_sheet.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
@@ -2624,20 +2625,23 @@ class _ChatState extends State<Chat> {
         : _isOneTimeAttachmentAllowed(messageModel.stanzaID);
     final locate = context.read;
     String? meetingAttachmentId;
-    if (!meetingSourceAlreadyRendered) {
-      for (final attachmentId in attachmentIds) {
-        if (_metadataFor(
-              state: state,
-              metadataId: attachmentId,
-            )?.hasDeclaredMimeType('text/calendar') ==
-            true) {
-          meetingAttachmentId = attachmentId;
-          break;
-        }
+    for (final attachmentId in attachmentIds) {
+      if (_metadataFor(
+            state: state,
+            metadataId: attachmentId,
+          )?.hasDeclaredMimeType('text/calendar') ==
+          true) {
+        meetingAttachmentId = attachmentId;
+        break;
       }
     }
-    for (var index = 0; index < attachmentIds.length; index += 1) {
-      final attachmentId = attachmentIds[index];
+    final visibleAttachmentIds = meetingSourceAlreadyRendered
+        ? attachmentIds
+              .where((attachmentId) => attachmentId != meetingAttachmentId)
+              .toList(growable: false)
+        : attachmentIds;
+    for (var index = 0; index < visibleAttachmentIds.length; index += 1) {
+      final attachmentId = visibleAttachmentIds[index];
       final downloadResolution = resolveAttachmentDownloadResolution(
         message: messageModel,
         metadataId: attachmentId,
@@ -2683,10 +2687,13 @@ class _ChatState extends State<Chat> {
         () => context.read<ChatBloc>().reloadFileMetadata(attachmentId),
       );
       final hasAttachmentAbove =
-          index > 0 || hasBubbleAnchor || chainsFromPreviousMessage;
+          index > 0 ||
+          meetingSourceAlreadyRendered ||
+          hasBubbleAnchor ||
+          chainsFromPreviousMessage;
       final hasAttachmentBelow =
-          index < attachmentIds.length - 1 ||
-          (chainsIntoNextMessage && index == attachmentIds.length - 1);
+          index < visibleAttachmentIds.length - 1 ||
+          (chainsIntoNextMessage && index == visibleAttachmentIds.length - 1);
       final attachmentShape = _attachmentSurfaceShape(
         context: context,
         isSelf: isSelfBubble,
@@ -2728,6 +2735,8 @@ class _ChatState extends State<Chat> {
                 deltaAccountId: messageModel.deltaAccountId,
                 sourceStanzaId: messageModel.stanzaID,
                 actionsEnabled: !widget.readOnly,
+                onOpen: (meeting) =>
+                    showMeetingDetailsPage(context, meeting: meeting),
                 fallback: attachmentPreview,
               )
             : attachmentPreview,
@@ -3286,6 +3295,8 @@ class _ChatState extends State<Chat> {
           deltaAccountId: messageModel.deltaAccountId,
           sourceStanzaId: messageModel.stanzaID,
           actionsEnabled: meetingActionsEnabled,
+          onOpen: (meeting) =>
+              showMeetingDetailsPage(context, meeting: meeting),
           fallback: CalendarFragmentCard(
             fragment: CalendarFragment.task(task: calendarTaskIcs),
             footerDetails: taskFooterDetails,
@@ -3317,6 +3328,8 @@ class _ChatState extends State<Chat> {
           deltaAccountId: messageModel.deltaAccountId,
           sourceStanzaId: messageModel.stanzaID,
           actionsEnabled: meetingActionsEnabled,
+          onOpen: (meeting) =>
+              showMeetingDetailsPage(context, meeting: meeting),
           fallback: fragmentCard,
         ),
         shape: calendarMessageCardShape,

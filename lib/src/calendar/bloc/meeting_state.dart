@@ -43,6 +43,16 @@ final class MeetingActionState extends Equatable {
   final MeetingFailure? failure;
   final Map<String, FanOutRecipientState> recipientStates;
 
+  bool matches({
+    required MeetingActionKind actionKind,
+    required String meetingKey,
+    CalendarParticipantStatus? attendeeStatus,
+  }) {
+    return kind == actionKind &&
+        this.meetingKey == meetingKey &&
+        (attendeeStatus == null || responseStatus == attendeeStatus);
+  }
+
   @override
   List<Object?> get props => [
     kind,
@@ -61,9 +71,7 @@ final class MeetingState extends Equatable {
     this.requests = const <MeetingDetails>[],
     this.upcoming = const <MeetingDetails>[],
     this.history = const <MeetingDetails>[],
-    this.meetingsBySource =
-        const <({int deltaAccountId, String stanzaId}), List<MeetingDetails>>{},
-    this.actionsByKey = const <String, MeetingActionState>{},
+    this.action,
   });
 
   final bool schedulingEnabled;
@@ -71,13 +79,9 @@ final class MeetingState extends Equatable {
   final List<MeetingDetails> requests;
   final List<MeetingDetails> upcoming;
   final List<MeetingDetails> history;
-  final Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>
-  meetingsBySource;
-  final Map<String, MeetingActionState> actionsByKey;
+  final MeetingActionState? action;
 
   int get pendingRequestCount => requests.length;
-
-  MeetingActionState? actionFor(String actionKey) => actionsByKey[actionKey];
 
   MeetingDetails? meetingForKey(String meetingKey) {
     for (final meeting in <MeetingDetails>[
@@ -92,15 +96,36 @@ final class MeetingState extends Equatable {
     return null;
   }
 
+  List<MeetingDetails> meetingsForSource({
+    required int deltaAccountId,
+    required String stanzaId,
+  }) {
+    final matches = <MeetingDetails>[];
+    for (final meeting in <MeetingDetails>[
+      ...requests,
+      ...upcoming,
+      ...history,
+    ]) {
+      if (meeting.meeting.key.deltaAccountId != deltaAccountId) {
+        continue;
+      }
+      for (final revision in meeting.revisions) {
+        if (revision.disposition.appearsForSourceMessage &&
+            revision.sourceStanzaId == stanzaId) {
+          matches.add(meeting.forSourceRevision(revision));
+        }
+      }
+    }
+    return matches;
+  }
+
   MeetingState copyWith({
     bool? schedulingEnabled,
     MeetingStartup? startup,
     List<MeetingDetails>? requests,
     List<MeetingDetails>? upcoming,
     List<MeetingDetails>? history,
-    Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>?
-    meetingsBySource,
-    Map<String, MeetingActionState>? actionsByKey,
+    MeetingActionState? action,
   }) {
     return MeetingState(
       schedulingEnabled: schedulingEnabled ?? this.schedulingEnabled,
@@ -108,8 +133,7 @@ final class MeetingState extends Equatable {
       requests: requests ?? this.requests,
       upcoming: upcoming ?? this.upcoming,
       history: history ?? this.history,
-      meetingsBySource: meetingsBySource ?? this.meetingsBySource,
-      actionsByKey: actionsByKey ?? this.actionsByKey,
+      action: action ?? this.action,
     );
   }
 
@@ -120,7 +144,6 @@ final class MeetingState extends Equatable {
     requests,
     upcoming,
     history,
-    meetingsBySource,
-    actionsByKey,
+    action,
   ];
 }

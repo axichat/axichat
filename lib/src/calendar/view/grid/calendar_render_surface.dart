@@ -14,6 +14,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_layout.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
@@ -89,8 +90,8 @@ class CalendarSurfaceController {
 
   CalendarLayoutMetrics? get resolvedMetrics => _renderObject?.metrics;
 
-  bool containsTaskAt(Offset localPosition) =>
-      _renderObject?.containsTaskAt(localPosition) ?? false;
+  bool containsCalendarItemAt(Offset localPosition) =>
+      _renderObject?.containsCalendarItemAt(localPosition) ?? false;
 
   Rect? columnBoundsForDate(DateTime date) =>
       _renderObject?.columnBoundsForDate(date);
@@ -354,6 +355,12 @@ class CalendarSurfaceTaskEntry
       parentData.task = task;
       needsLayout = true;
     }
+    if (parentData.meeting != null || parentData.meetingDate != null) {
+      parentData
+        ..meeting = null
+        ..meetingDate = null;
+      needsLayout = true;
+    }
     if (!identical(parentData.bindings, bindings)) {
       parentData.bindings = bindings;
     }
@@ -370,8 +377,45 @@ class CalendarSurfaceTaskEntry
   Type get debugTypicalAncestorWidgetClass => CalendarRenderSurface;
 }
 
+class CalendarSurfaceMeetingEntry
+    extends ParentDataWidget<CalendarSurfaceParentData> {
+  const CalendarSurfaceMeetingEntry({
+    super.key,
+    required this.meeting,
+    required this.date,
+    required super.child,
+  });
+
+  final MeetingOccurrence meeting;
+  final DateTime date;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final CalendarSurfaceParentData parentData =
+        renderObject.parentData! as CalendarSurfaceParentData;
+    if (parentData.meeting == meeting &&
+        parentData.meetingDate == date &&
+        parentData.task == null &&
+        parentData.bindings == null) {
+      return;
+    }
+    parentData
+      ..meeting = meeting
+      ..meetingDate = date
+      ..task = null
+      ..bindings = null;
+    final RenderObject? parent = renderObject.parent;
+    parent?.markNeedsLayout();
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => CalendarRenderSurface;
+}
+
 class CalendarSurfaceParentData extends ContainerBoxParentData<RenderBox> {
   CalendarTask? task;
+  MeetingOccurrence? meeting;
+  DateTime? meetingDate;
   CalendarTaskEntryBindings? bindings;
   CalendarTaskGeometry geometry = CalendarTaskGeometry.empty;
 }
@@ -1376,6 +1420,8 @@ class RenderCalendarSurface extends RenderBox
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
       final CalendarTask? task = parentData.task;
+      final MeetingOccurrence? meeting = parentData.meeting;
+      final DateTime? meetingDate = parentData.meetingDate;
 
       CalendarTaskGeometry geometry = CalendarTaskGeometry.empty;
       if (task != null && task.scheduledTime != null) {
@@ -1383,7 +1429,7 @@ class RenderCalendarSurface extends RenderBox
         final _DayColumnGeometry? columnGeometry = _geometryForDate(scheduled);
         if (columnGeometry != null) {
           final OverlapInfo overlap =
-              overlapMap[task.id] ??
+              overlapMap['task:${task.id}'] ??
               const OverlapInfo(columnIndex: 0, totalColumns: 1);
 
           final CalendarTaskLayout? layout = resolveCalendarTaskLayout(
@@ -1426,6 +1472,74 @@ class RenderCalendarSurface extends RenderBox
             parentData.offset = rect.topLeft;
             parentData.geometry = geometry;
             nextGeometries[task.id] = geometry;
+          }
+        }
+      } else if (meeting != null && meetingDate != null && !meeting.isAllDay) {
+        final _DayColumnGeometry? columnGeometry = _geometryForDate(
+          meetingDate,
+        );
+        if (columnGeometry != null) {
+          final DateTime visibleStart = DateTime(
+            meetingDate.year,
+            meetingDate.month,
+            meetingDate.day,
+            startHour,
+          );
+          final DateTime visibleEnd = DateTime(
+            meetingDate.year,
+            meetingDate.month,
+            meetingDate.day,
+            endHour,
+          );
+          final DateTime clippedStart = meeting.start.isBefore(visibleStart)
+              ? visibleStart
+              : meeting.start;
+          final DateTime clippedEnd = meeting.end.isAfter(visibleEnd)
+              ? visibleEnd
+              : meeting.end;
+          if (clippedEnd.isAfter(clippedStart)) {
+            final OverlapInfo overlap =
+                overlapMap['meeting:${meeting.id}:${meetingDate.microsecondsSinceEpoch}'] ??
+                const OverlapInfo(columnIndex: 0, totalColumns: 1);
+            final double top = resolvedMetrics.verticalOffsetForMinutes(
+              clippedStart.difference(visibleStart).inMinutes.toDouble(),
+            );
+            final double height = math.max(
+              layoutTheme.eventMinHeight,
+              resolvedMetrics.heightForDuration(
+                clippedEnd.difference(clippedStart),
+              ),
+            );
+            final Rect rect = Rect.fromLTWH(
+              columnGeometry.bounds.left +
+                  calendarEventLeftOffset(
+                    theme: layoutTheme,
+                    dayWidth: columnGeometry.bounds.width,
+                    overlap: overlap,
+                  ),
+              top,
+              math.min(
+                calendarEventWidth(
+                  theme: layoutTheme,
+                  dayWidth: columnGeometry.bounds.width,
+                  overlap: overlap,
+                  isDayView: isDayView,
+                  spanDays: 1,
+                ),
+                columnGeometry.bounds.width,
+              ),
+              height,
+            );
+            child.layout(BoxConstraints.tight(rect.size), parentUsesSize: true);
+            parentData
+              ..offset = rect.topLeft
+              ..geometry = CalendarTaskGeometry(
+                rect: rect,
+                narrowedWidth: rect.width,
+                splitWidthFactor: 1,
+                columnDate: columnGeometry.date,
+              );
+            geometry = parentData.geometry;
           }
         }
       }
@@ -1506,30 +1620,50 @@ class RenderCalendarSurface extends RenderBox
   }
 
   Map<String, OverlapInfo> _computeOverlapMap() {
-    final Map<DateTime, Map<String, CalendarTask>> grouped =
-        <DateTime, Map<String, CalendarTask>>{};
+    final Map<DateTime, List<({String id, DateTime start, DateTime end})>>
+    grouped = <DateTime, List<({String id, DateTime start, DateTime end})>>{};
     RenderBox? child = firstChild;
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
       final CalendarTask? task = parentData.task;
       if (task != null && task.scheduledTime != null) {
+        final DateTime start = task.scheduledTime!;
         final DateTime normalized = DateTime(
-          task.scheduledTime!.year,
-          task.scheduledTime!.month,
-          task.scheduledTime!.day,
+          start.year,
+          start.month,
+          start.day,
         );
-        final tasksForDate = grouped.putIfAbsent(
-          normalized,
-          () => <String, CalendarTask>{},
+        grouped.putIfAbsent(normalized, () => []).add((
+          id: 'task:${task.id}',
+          start: start,
+          end:
+              task.effectiveEndDate ??
+              start.add(task.duration ?? const Duration(hours: 1)),
+        ));
+      }
+      final MeetingOccurrence? meeting = parentData.meeting;
+      final DateTime? meetingDate = parentData.meetingDate;
+      if (meeting != null && meetingDate != null && !meeting.isAllDay) {
+        final DateTime normalized = DateTime(
+          meetingDate.year,
+          meetingDate.month,
+          meetingDate.day,
         );
-        tasksForDate.putIfAbsent(task.id, () => task);
+        final DateTime dayEnd = normalized.add(const Duration(days: 1));
+        grouped.putIfAbsent(normalized, () => []).add((
+          id: 'meeting:${meeting.id}:${normalized.microsecondsSinceEpoch}',
+          start: meeting.start.isBefore(normalized)
+              ? normalized
+              : meeting.start,
+          end: meeting.end.isAfter(dayEnd) ? dayEnd : meeting.end,
+        ));
       }
       child = childAfter(child);
     }
 
     final Map<String, OverlapInfo> overlaps = <String, OverlapInfo>{};
-    grouped.forEach((_, tasksById) {
-      overlaps.addAll(calculateOverlapColumns(tasksById.values.toList()));
+    grouped.forEach((_, entries) {
+      overlaps.addAll(calculateTimedOverlapColumns(entries));
     });
     return overlaps;
   }
@@ -2099,11 +2233,15 @@ class RenderCalendarSurface extends RenderBox
     return MatrixUtils.transformRect(copy, rect);
   }
 
-  bool containsTaskAt(Offset localPosition) {
-    for (final CalendarTaskGeometry geometry in _taskGeometries.values) {
-      if (geometry.rect.contains(localPosition)) {
+  bool containsCalendarItemAt(Offset localPosition) {
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final CalendarSurfaceParentData parentData =
+          child.parentData! as CalendarSurfaceParentData;
+      if (parentData.geometry.rect.contains(localPosition)) {
         return true;
       }
+      child = childAfter(child);
     }
     return false;
   }
@@ -2115,22 +2253,20 @@ class RenderCalendarSurface extends RenderBox
     while (child != null) {
       final parentData = child.parentData as CalendarSurfaceParentData;
       final CalendarTask? task = parentData.task;
-      if (task == null) {
-        child = childAfter(child);
-        continue;
+      if (task != null && task.scheduledTime != null && task.id != draggingId) {
+        final DateTime taskStart = task.scheduledTime!;
+        final DateTime taskEnd =
+            task.effectiveEndDate ??
+            taskStart.add(task.duration ?? const Duration(hours: 1));
+        if (previewStart.isBefore(taskEnd) && previewEnd.isAfter(taskStart)) {
+          return true;
+        }
       }
-      if (draggingId != null && task.id == draggingId) {
-        child = childAfter(child);
-        continue;
-      }
-      final DateTime? taskStart = task.scheduledTime;
-      if (taskStart == null) {
-        child = childAfter(child);
-        continue;
-      }
-      final Duration taskDuration = task.duration ?? const Duration(hours: 1);
-      final DateTime taskEnd = taskStart.add(taskDuration);
-      if (previewStart.isBefore(taskEnd) && previewEnd.isAfter(taskStart)) {
+      final MeetingOccurrence? meeting = parentData.meeting;
+      if (meeting != null &&
+          !meeting.isAllDay &&
+          previewStart.isBefore(meeting.end) &&
+          previewEnd.isAfter(meeting.start)) {
         return true;
       }
       child = childAfter(child);

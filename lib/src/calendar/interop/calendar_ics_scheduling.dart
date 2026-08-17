@@ -183,6 +183,78 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     return projected.copyWith(checksum: projected.calculateChecksum());
   }
 
+  bool hasSameSchedulingContent(
+    CalendarSchedulingMessage? first,
+    CalendarSchedulingMessage? second, {
+    bool includeAttendees = true,
+  }) {
+    if (first?.model == null || second?.model == null) {
+      return false;
+    }
+    return _comparableSchedulingContent(
+          first!,
+          includeAttendees: includeAttendees,
+        ) ==
+        _comparableSchedulingContent(
+          second!,
+          includeAttendees: includeAttendees,
+        );
+  }
+
+  String _comparableSchedulingContent(
+    CalendarSchedulingMessage scheduling, {
+    required bool includeAttendees,
+  }) {
+    final sourceModel = scheduling.model!;
+    final projectedModel = localSchedulingProjection(sourceModel);
+    final task = projectedModel.tasks.values.firstOrNull;
+    final dayEvent = projectedModel.dayEvents.values.firstOrNull;
+    final collection = projectedModel.collection;
+    final canonicalTask = task?.copyWith(
+      recurrence: _canonicalSchedulingRecurrence(task.recurrence),
+      occurrenceOverrides: _canonicalSchedulingOverrides(
+        this,
+        task.occurrenceOverrides,
+        collection,
+      ),
+    );
+    final canonicalDayEvent = dayEvent?.copyWith(
+      recurrence: _canonicalSchedulingRecurrence(dayEvent.recurrence),
+    );
+    final canonicalTimeZones = collection?.timeZones.toList(growable: false)
+      ?..sort((first, second) => first.tzid.compareTo(second.tzid));
+    final canonicalModel = projectedModel.copyWith(
+      tasks: canonicalTask == null
+          ? const <String, CalendarTask>{}
+          : <String, CalendarTask>{canonicalTask.id: canonicalTask},
+      dayEvents: canonicalDayEvent == null
+          ? const <String, DayEvent>{}
+          : <String, DayEvent>{canonicalDayEvent.id: canonicalDayEvent},
+      collection: collection?.copyWith(timeZones: canonicalTimeZones!),
+    );
+    final attendeeAddresses = includeAttendees
+        ? scheduling.attendees
+              .map((attendee) => normalizedAddressKeyOrEmpty(attendee.address))
+              .toSet()
+              .toList(growable: false)
+        : <String>['attendee@example.com'];
+    attendeeAddresses.sort();
+    final encoded = encodeScheduling(
+      method: CalendarMethod.request,
+      uid: 'material@example.com',
+      sequence: 0,
+      dtStamp: DateTime.utc(2000),
+      organizer: const CalendarOrganizer(address: 'organizer@example.com'),
+      attendees: attendeeAddresses
+          .map((address) => CalendarAttendee(address: address))
+          .toList(growable: false),
+      model: canonicalModel,
+      recurrenceId: scheduling.recurrenceId,
+      recurrenceRange: scheduling.recurrenceRange,
+    );
+    return encoded;
+  }
+
   CalendarSchedulingMessage decodeScheduling(String data) {
     final CalendarRawComponent root = _IcsParser().parse(data);
     final CalendarRawComponent? calendar = _findComponent(
@@ -341,6 +413,33 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
             _ => throw const FormatException('A CANCEL has an invalid STATUS'),
           }
         : null;
+    var requestModel = method.isRequest ? decode(data) : null;
+    if (requestModel != null &&
+        requestModel.tasks.isEmpty &&
+        requestModel.dayEvents.isEmpty &&
+        recurrenceId != null) {
+      final collection = requestModel.collection?.copyWith(
+        rawComponents: requestModel.collection!.rawComponents
+            .where((component) => component.name != _icsComponentVevent)
+            .toList(growable: false),
+      );
+      if (_isAllDayComponent(primary)) {
+        final parsed = _parseDayEventComponent(primary);
+        requestModel = requestModel.copyWith(
+          dayEvents: <String, DayEvent>{parsed.event.id: parsed.event},
+          collection: collection,
+        );
+      } else {
+        final parsed = _parseTaskComponent(primary, isEvent: true);
+        requestModel = requestModel.copyWith(
+          tasks: <String, CalendarTask>{parsed.task.id: parsed.task},
+          collection: collection,
+        );
+      }
+      requestModel = requestModel.copyWith(
+        checksum: requestModel.calculateChecksum(),
+      );
+    }
     return CalendarSchedulingMessage(
       method: method,
       uid: eventUids.first!,
@@ -349,7 +448,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       organizer: organizer,
       attendees: List<CalendarAttendee>.unmodifiable(meta.attendees),
       cancellationScope: cancellationScope,
-      model: method.isRequest ? decode(data) : null,
+      model: requestModel,
       recurrenceId: recurrenceId,
       recurrenceRange: rangeValue == null
           ? null
@@ -536,6 +635,84 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     writer.endComponent(_icsComponentVcalendar);
     return writer.toString();
   }
+}
+
+RecurrenceRule? _canonicalSchedulingRecurrence(RecurrenceRule? recurrence) {
+  if (recurrence == null) {
+    return null;
+  }
+  List<int>? sortedIntegers(List<int>? values) {
+    if (values == null) {
+      return null;
+    }
+    return values.toList(growable: false)..sort();
+  }
+
+  final byDays = recurrence.byDays?.toList(growable: false)
+    ?..sort((first, second) {
+      final weekdayComparison = first.weekday.isoValue.compareTo(
+        second.weekday.isoValue,
+      );
+      if (weekdayComparison != 0) {
+        return weekdayComparison;
+      }
+      return (first.position ?? 0).compareTo(second.position ?? 0);
+    });
+  final rDates = recurrence.rDates.toList(growable: false)
+    ..sort(_compareSchedulingDateTimes);
+  final exDates = recurrence.exDates.toList(growable: false)
+    ..sort(_compareSchedulingDateTimes);
+  return recurrence.copyWith(
+    byWeekdays: sortedIntegers(recurrence.byWeekdays),
+    bySeconds: sortedIntegers(recurrence.bySeconds),
+    byMinutes: sortedIntegers(recurrence.byMinutes),
+    byHours: sortedIntegers(recurrence.byHours),
+    byDays: byDays,
+    byMonthDays: sortedIntegers(recurrence.byMonthDays),
+    byYearDays: sortedIntegers(recurrence.byYearDays),
+    byWeekNumbers: sortedIntegers(recurrence.byWeekNumbers),
+    byMonths: sortedIntegers(recurrence.byMonths),
+    bySetPositions: sortedIntegers(recurrence.bySetPositions),
+    rDates: rDates,
+    exDates: exDates,
+  );
+}
+
+Map<String, TaskOccurrenceOverride> _canonicalSchedulingOverrides(
+  CalendarIcsCodec codec,
+  Map<String, TaskOccurrenceOverride> overrides,
+  CalendarCollection? collection,
+) {
+  final entries = overrides.entries.toList(growable: false)
+    ..sort((first, second) {
+      final firstIdentity = codec.schedulingRecurrenceIdentity(
+        first.value.recurrenceId,
+        collection,
+      );
+      final secondIdentity = codec.schedulingRecurrenceIdentity(
+        second.value.recurrenceId,
+        collection,
+      );
+      return (firstIdentity ?? first.key).compareTo(
+        secondIdentity ?? second.key,
+      );
+    });
+  return Map<String, TaskOccurrenceOverride>.fromEntries(entries);
+}
+
+int _compareSchedulingDateTimes(
+  CalendarDateTime first,
+  CalendarDateTime second,
+) {
+  String key(CalendarDateTime value) => <Object?>[
+    value.isAllDay,
+    value.isFloating,
+    value.tzid,
+    value.value.isUtc,
+    value.value.toIso8601String(),
+  ].join('|');
+
+  return key(first).compareTo(key(second));
 }
 
 CalendarDateTime? _taskSchedulingStart(

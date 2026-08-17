@@ -9,16 +9,17 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
-import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 
 class CalendarMonthHost extends StatelessWidget {
   const CalendarMonthHost({
     super.key,
     required this.state,
+    required this.compactGrid,
     required this.onEvent,
   });
 
   final CalendarState state;
+  final bool compactGrid;
   final ValueChanged<CalendarEvent> onEvent;
 
   @override
@@ -33,6 +34,7 @@ class CalendarMonthHost extends StatelessWidget {
     return CalendarMonthView(
       state: state,
       visibleEvents: visibleEvents,
+      compactGrid: compactGrid,
       onDateSelected: (DateTime date) =>
           onEvent(CalendarEvent.dateSelected(date: date)),
       onCreateEvent: (DateTime date) =>
@@ -54,13 +56,6 @@ class CalendarMonthHost extends StatelessWidget {
     final DayEvent? persistedEvent = existing == null
         ? null
         : state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
-    final meeting = existing == null
-        ? null
-        : state.meetingForCalendarItem(existing.id);
-    if (meeting != null) {
-      showMeetingDetailsPage(context, meeting: meeting);
-      return;
-    }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: initialDate,

@@ -2,14 +2,12 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
-import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -20,6 +18,7 @@ class CalendarMonthView extends StatelessWidget {
     super.key,
     required this.state,
     this.visibleEvents,
+    required this.compactGrid,
     required this.onDateSelected,
     required this.onCreateEvent,
     required this.onEditEvent,
@@ -27,6 +26,7 @@ class CalendarMonthView extends StatelessWidget {
 
   final CalendarState state;
   final List<DayEvent>? visibleEvents;
+  final bool compactGrid;
   final ValueChanged<DateTime> onDateSelected;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
@@ -39,18 +39,15 @@ class CalendarMonthView extends StatelessWidget {
       grid,
       visibleEvents,
     );
-    final Set<String> meetingCalendarItemIds = state
-        .meetingsByScheduledItemId
-        .keys
-        .toSet();
+    final Map<DateTime, List<MeetingOccurrence>> meetingsByDate =
+        _meetingsForGrid(grid);
     final ShadColorScheme colors = context.colorScheme;
     final BorderSide border = BorderSide(
       color: colors.border.withValues(alpha: 0.35),
     );
     final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
     final bool chatCalendar =
-        _isChatCalendar(context) &&
-        spec.sizeClass != CalendarSizeClass.expanded;
+        compactGrid && spec.sizeClass != CalendarSizeClass.expanded;
     final Border gridBorder = chatCalendar
         ? Border(
             right: BorderSide(color: border.color),
@@ -79,7 +76,7 @@ class CalendarMonthView extends StatelessWidget {
                         selectedDate: state.selectedDate,
                         today: DateTime.now(),
                         eventsByDate: eventsByDate,
-                        meetingCalendarItemIds: meetingCalendarItemIds,
+                        meetingsByDate: meetingsByDate,
                         onDateSelected: onDateSelected,
                         onCreateEvent: onCreateEvent,
                         onEditEvent: onEditEvent,
@@ -123,13 +120,36 @@ class CalendarMonthView extends StatelessWidget {
     return byDate;
   }
 
-  bool _isChatCalendar(BuildContext context) {
-    try {
-      context.read<ChatCalendarBloc>();
-      return true;
-    } catch (_) {
-      return false;
+  Map<DateTime, List<MeetingOccurrence>> _meetingsForGrid(_MonthGrid grid) {
+    final Map<DateTime, List<MeetingOccurrence>> byDate =
+        <DateTime, List<MeetingOccurrence>>{};
+    for (final MeetingOccurrence meeting in state.meetingOccurrences) {
+      DateTime cursor = DateTime(
+        meeting.start.year,
+        meeting.start.month,
+        meeting.start.day,
+      );
+      final DateTime lastDate = DateTime(
+        meeting.end.year,
+        meeting.end.month,
+        meeting.end.day,
+      );
+      while (!cursor.isAfter(lastDate)) {
+        if (meeting.occursOn(cursor) &&
+            !cursor.isBefore(grid.start) &&
+            !cursor.isAfter(grid.end)) {
+          byDate.putIfAbsent(cursor, () => <MeetingOccurrence>[]).add(meeting);
+        }
+        cursor = cursor.add(const Duration(days: 1));
+      }
     }
+    for (final List<MeetingOccurrence> meetings in byDate.values) {
+      meetings.sort(
+        (MeetingOccurrence a, MeetingOccurrence b) =>
+            a.start.compareTo(b.start),
+      );
+    }
+    return byDate;
   }
 }
 
@@ -239,7 +259,7 @@ class _MonthWeekRow extends StatelessWidget {
     required this.selectedDate,
     required this.today,
     required this.eventsByDate,
-    required this.meetingCalendarItemIds,
+    required this.meetingsByDate,
     required this.onDateSelected,
     required this.onCreateEvent,
     required this.onEditEvent,
@@ -250,7 +270,7 @@ class _MonthWeekRow extends StatelessWidget {
   final DateTime selectedDate;
   final DateTime today;
   final Map<DateTime, List<DayEvent>> eventsByDate;
-  final Set<String> meetingCalendarItemIds;
+  final Map<DateTime, List<MeetingOccurrence>> meetingsByDate;
   final ValueChanged<DateTime> onDateSelected;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
@@ -269,7 +289,9 @@ class _MonthWeekRow extends StatelessWidget {
                 events:
                     eventsByDate[DateTime(day.year, day.month, day.day)] ??
                     const <DayEvent>[],
-                meetingCalendarItemIds: meetingCalendarItemIds,
+                meetings:
+                    meetingsByDate[DateTime(day.year, day.month, day.day)] ??
+                    const <MeetingOccurrence>[],
                 onSelected: onDateSelected,
                 onCreateEvent: onCreateEvent,
                 onEditEvent: onEditEvent,
@@ -292,7 +314,7 @@ class _MonthDayTile extends StatelessWidget {
     required this.isToday,
     required this.isSelected,
     required this.events,
-    required this.meetingCalendarItemIds,
+    required this.meetings,
     required this.onSelected,
     required this.onCreateEvent,
     required this.onEditEvent,
@@ -303,7 +325,7 @@ class _MonthDayTile extends StatelessWidget {
   final bool isToday;
   final bool isSelected;
   final List<DayEvent> events;
-  final Set<String> meetingCalendarItemIds;
+  final List<MeetingOccurrence> meetings;
   final ValueChanged<DateTime> onSelected;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
@@ -334,8 +356,17 @@ class _MonthDayTile extends StatelessWidget {
       vertical: spacing.xs,
     );
 
-    final List<DayEvent> visible = events.take(_maxVisibleEvents).toList();
-    final int overflow = events.length - visible.length;
+    final List<MeetingOccurrence> visibleMeetings = meetings
+        .take(_maxVisibleEvents)
+        .toList(growable: false);
+    final List<DayEvent> visibleEvents = events
+        .take(_maxVisibleEvents - visibleMeetings.length)
+        .toList(growable: false);
+    final int overflow =
+        meetings.length +
+        events.length -
+        visibleMeetings.length -
+        visibleEvents.length;
 
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
@@ -392,14 +423,20 @@ class _MonthDayTile extends StatelessWidget {
                         ],
                       ),
                       SizedBox(height: spacing.xs),
-                      ...visible.map(
+                      ...visibleMeetings.map(
+                        (MeetingOccurrence meeting) => _MeetingBullet(
+                          meeting: meeting,
+                          onTap: () => showMeetingDetailsPage(
+                            context,
+                            meeting: meeting.meeting,
+                          ),
+                        ),
+                      ),
+                      ...visibleEvents.map(
                         (DayEvent event) => _DayEventBullet(
                           event: event,
                           onTap: () => onEditEvent(event),
                           dimmed: !inMonth,
-                          hasMeeting: meetingCalendarItemIds.contains(
-                            baseTaskIdFrom(event.id),
-                          ),
                         ),
                       ),
                       if (overflow > 0)
@@ -428,13 +465,11 @@ class _DayEventBullet extends StatelessWidget {
   const _DayEventBullet({
     required this.event,
     required this.onTap,
-    required this.hasMeeting,
     this.dimmed = false,
   });
 
   final DayEvent event;
   final VoidCallback onTap;
-  final bool hasMeeting;
   final bool dimmed;
 
   @override
@@ -495,7 +530,6 @@ class _DayEventBullet extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (hasMeeting) const MeetingCalendarItemMarker(),
                       ],
                     ),
                   ),
@@ -503,6 +537,33 @@ class _DayEventBullet extends StatelessWidget {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MeetingBullet extends StatelessWidget {
+  const _MeetingBullet({required this.meeting, required this.onTap});
+
+  final MeetingOccurrence meeting;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.spacing.xxs),
+      child: AxiListButton(
+        onPressed: onTap,
+        leading: Icon(
+          Icons.groups_outlined,
+          size: context.sizing.menuItemIconSize,
+        ),
+        child: Text(
+          meeting.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.labelSm.strong,
         ),
       ),
     );

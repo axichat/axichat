@@ -8,6 +8,7 @@ import 'dart:ui';
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
@@ -63,7 +64,6 @@ class CalendarReminderController {
        _now = now ?? DateTime.now;
 
   static const String _payloadPrefix = 'axichat-calendar-reminder-v1:';
-
   final NotificationService _notificationService;
   final DateTime Function() _now;
   final Map<String, Map<int, DateTime>> _scheduledTimesByEntry = {};
@@ -118,10 +118,6 @@ class CalendarReminderController {
         await _requestReminderSchedulingPermissionWithSettings();
     await retryPendingPermissionBlockedReminders();
     return reminderSchedulingPermissionGranted;
-  }
-
-  Future<bool> requestSyncedReminderPermissions() {
-    return requestReminderPermissions();
   }
 
   Future<void> retryPendingPermissionBlockedReminders() async {
@@ -244,6 +240,7 @@ class CalendarReminderController {
   Future<CalendarReminderSyncResult> syncWithTasks(
     Iterable<CalendarTask> tasks, {
     Iterable<DayEvent> dayEvents = const [],
+    Iterable<MeetingDetails> meetings = const [],
     ReminderPermissionRequestMode permissionRequestMode =
         ReminderPermissionRequestMode.none,
   }) async {
@@ -262,6 +259,11 @@ class CalendarReminderController {
           _taskKey(subject.id): subject,
       for (final DayEvent event in dayEvents)
         _dayEventKey(event.id): _ReminderSubject.dayEvent(event),
+      for (final _ReminderSubject subject in _meetingReminderSubjectsForSync(
+        meetings,
+        now: subjectNow,
+      ))
+        _meetingKey(subject.id): subject,
     };
 
     final DateTime cleanupNow = _now();
@@ -358,6 +360,47 @@ class CalendarReminderController {
         instance,
         id: _taskReminderSubjectId(task: task, instance: instance),
       );
+    }
+  }
+
+  Iterable<_ReminderSubject> _meetingReminderSubjectsForSync(
+    Iterable<MeetingDetails> meetings, {
+    required DateTime now,
+  }) sync* {
+    final List<MeetingDetails> reminderMeetings = meetings
+        .where((MeetingDetails meeting) {
+          final ReminderPreferences reminders =
+              meeting.meeting.reminders ?? ReminderPreferences.defaults();
+          return maxRecurringTaskReminderInstances(reminders) > 0;
+        })
+        .toList(growable: false);
+    final Map<String, int> emittedByMeeting = <String, int>{};
+    for (final MeetingOccurrence occurrence in meetingOccurrencesForRanges(
+      reminderMeetings,
+      rangeStartFor: (MeetingDetails meeting) =>
+          meeting.isRecurring ? now : meeting.start ?? now,
+      rangeEndFor: (MeetingDetails meeting) {
+        if (!meeting.isRecurring) {
+          return meeting.end ?? meeting.start ?? now;
+        }
+        final ReminderPreferences reminders =
+            meeting.meeting.reminders ?? ReminderPreferences.defaults();
+        return now.add(
+          recurringTaskReminderLookahead + maxTaskReminderOffset(reminders),
+        );
+      },
+    )) {
+      final MeetingDetails meeting = occurrence.meeting;
+      final ReminderPreferences reminders =
+          meeting.meeting.reminders ?? ReminderPreferences.defaults();
+      final int maxInstances = maxRecurringTaskReminderInstances(reminders);
+      final String meetingKey = meeting.meeting.key.value;
+      if (meeting.isRecurring &&
+          (emittedByMeeting[meetingKey] ?? 0) >= maxInstances) {
+        continue;
+      }
+      emittedByMeeting[meetingKey] = (emittedByMeeting[meetingKey] ?? 0) + 1;
+      yield _ReminderSubject.meeting(occurrence);
     }
   }
 
@@ -631,7 +674,43 @@ class CalendarReminderController {
       task: (CalendarTask task) => _reminderScheduleForTask(task, now, l10n),
       dayEvent: (DayEvent event) =>
           _reminderScheduleForDayEvent(event, now, l10n),
+      meeting: (MeetingOccurrence meeting) =>
+          _reminderScheduleForMeeting(meeting, now, l10n),
     );
+  }
+
+  List<_ScheduledReminder> _reminderScheduleForMeeting(
+    MeetingOccurrence meeting,
+    DateTime now,
+    AppLocalizations l10n,
+  ) {
+    final ReminderPreferences preferences =
+        meeting.reminders ?? ReminderPreferences.defaults();
+    if (!preferences.isEnabled || preferences.startOffsets.isEmpty) {
+      return const <_ScheduledReminder>[];
+    }
+    final List<_ScheduledReminder> reminders = <_ScheduledReminder>[];
+    for (final Duration lead in preferences.startOffsets) {
+      final DateTime time = meeting.start.toLocal().subtract(lead);
+      if (!time.isAfter(now)) {
+        continue;
+      }
+      final String label = lead == Duration.zero
+          ? l10n.calendarReminderStartingNow
+          : l10n.calendarReminderStartsIn(_humanizeDuration(l10n, lead));
+      reminders.add(
+        _ScheduledReminder(
+          time: time,
+          anchor: ReminderAnchor.start,
+          anchorTime: meeting.start.toLocal(),
+          offset: lead,
+          title: '${meeting.title} — $label',
+          body: meeting.description,
+        ),
+      );
+    }
+    reminders.sort((a, b) => a.time.compareTo(b.time));
+    return reminders;
   }
 
   List<_ScheduledReminder> _reminderScheduleForDayEvent(
@@ -708,6 +787,8 @@ class CalendarReminderController {
 
   String _dayEventKey(String id) => 'day:$id';
 
+  String _meetingKey(String id) => 'meeting:$id';
+
   String _humanizeDuration(AppLocalizations l10n, Duration duration) {
     final int totalMinutes = max((duration.inSeconds / 60).ceil(), 1);
     final int days = totalMinutes ~/ Duration.minutesPerDay;
@@ -761,6 +842,7 @@ class _ReminderSubject {
   _ReminderSubject.task(CalendarTask value, {String? id})
     : task = value,
       dayEvent = null,
+      meeting = null,
       id = id ?? value.id,
       kind = 'task',
       payloadId =
@@ -769,12 +851,23 @@ class _ReminderSubject {
   _ReminderSubject.dayEvent(DayEvent value)
     : task = null,
       dayEvent = value,
+      meeting = null,
       id = value.id,
       kind = 'day',
       payloadId = '${CalendarReminderController._payloadPrefix}day:${value.id}';
 
+  _ReminderSubject.meeting(MeetingOccurrence value)
+    : task = null,
+      dayEvent = null,
+      meeting = value,
+      id = value.id,
+      kind = 'meeting',
+      payloadId =
+          '${CalendarReminderController._payloadPrefix}meeting:${value.id}';
+
   final CalendarTask? task;
   final DayEvent? dayEvent;
+  final MeetingOccurrence? meeting;
   final String id;
   final String kind;
   final String payloadId;
@@ -782,10 +875,14 @@ class _ReminderSubject {
   T when<T>({
     required T Function(CalendarTask task) task,
     required T Function(DayEvent event) dayEvent,
+    required T Function(MeetingOccurrence meeting) meeting,
   }) {
     if (this.task != null) {
       return task(this.task!);
     }
-    return dayEvent(this.dayEvent!);
+    if (this.dayEvent != null) {
+      return dayEvent(this.dayEvent!);
+    }
+    return meeting(this.meeting!);
   }
 }

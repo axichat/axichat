@@ -7904,6 +7904,23 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get meetingRescheduleTitle => 'Replanifier la réunion ?';
+
+  @override
+  String meetingRescheduleMessage(String title) {
+    return 'Cela mettra à jour $title et enverra un e-mail à chaque invité affiché ci-dessous.';
+  }
+
+  @override
+  String get meetingRescheduleCurrentTime => 'Horaire actuel';
+
+  @override
+  String get meetingRescheduleNewTime => 'Nouvel horaire';
+
+  @override
+  String get meetingRescheduleAction => 'Replanifier';
+
+  @override
   String meetingCancelSubject(String title) {
     return 'Annulée : $title';
   }

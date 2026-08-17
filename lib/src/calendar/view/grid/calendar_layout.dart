@@ -521,21 +521,32 @@ DateTime _resolveOverlapEnd(CalendarTask task, DateTime start) {
 }
 
 Map<String, OverlapInfo> calculateOverlapColumns(List<CalendarTask> tasks) {
-  final List<_OverlapCandidate> sortedTasks =
-      tasks.where((task) => task.scheduledTime != null).map((task) {
-        final DateTime scheduled = task.scheduledTime!;
-        final DateTime normalizedStart = _stripSubMinute(scheduled);
-        final DateTime rawEnd = _resolveOverlapEnd(task, scheduled);
-        final DateTime normalizedEnd = _stripSubMinute(rawEnd);
-        final DateTime effectiveEnd = normalizedEnd.isAfter(normalizedStart)
-            ? normalizedEnd
-            : normalizedStart;
-        return _OverlapCandidate(
-          taskId: task.id,
-          start: normalizedStart,
-          end: effectiveEnd,
-        );
-      }).toList()..sort((a, b) => a.start.compareTo(b.start));
+  return calculateTimedOverlapColumns(
+    tasks.where((task) => task.scheduledTime != null).map((task) {
+      final DateTime scheduled = task.scheduledTime!;
+      return (
+        id: task.id,
+        start: scheduled,
+        end: _resolveOverlapEnd(task, scheduled),
+      );
+    }),
+  );
+}
+
+Map<String, OverlapInfo> calculateTimedOverlapColumns(
+  Iterable<({String id, DateTime start, DateTime end})> entries,
+) {
+  final List<_OverlapCandidate> sortedTasks = entries.map((entry) {
+    final DateTime normalizedStart = _stripSubMinute(entry.start);
+    final DateTime normalizedEnd = _stripSubMinute(entry.end);
+    return _OverlapCandidate(
+      taskId: entry.id,
+      start: normalizedStart,
+      end: normalizedEnd.isAfter(normalizedStart)
+          ? normalizedEnd
+          : normalizedStart,
+    );
+  }).toList()..sort((a, b) => a.start.compareTo(b.start));
 
   final List<_ActiveTask> active = <_ActiveTask>[];
   final Map<String, _MutableOverlapInfo> overlapMap =

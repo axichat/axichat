@@ -10,9 +10,11 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
@@ -24,12 +26,12 @@ import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_surface;
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -251,6 +253,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       AlwaysStoppedAnimation<int>(0);
   Ticker? _edgeAutoScrollTicker;
   final Map<String, CalendarTask> _visibleTasks = <String, CalendarTask>{};
+  final Map<String, MeetingOccurrence> _visibleMeetingsByTaskId =
+      <String, MeetingOccurrence>{};
   final CalendarSurfaceController _surfaceController =
       CalendarSurfaceController();
   final Map<String, EditTaskCloseController> _editCloseControllersByTaskId =
@@ -1505,11 +1509,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   Future<void> _showTaskEditSheet(CalendarTask task) async {
-    final meeting = widget.state.meetingForCalendarItem(task.id);
-    if (meeting != null) {
-      showMeetingDetailsPage(context, meeting: meeting);
-      return;
-    }
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
       return;
     }
@@ -1809,7 +1808,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
     final Offset localPosition = renderObject.globalToLocal(globalPosition);
-    if (_surfaceController.containsTaskAt(localPosition)) {
+    if (_surfaceController.containsCalendarItemAt(localPosition)) {
       _hideGridContextMenu();
       return;
     }
@@ -1885,7 +1884,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
     final Offset localPosition = renderObject.globalToLocal(globalPosition);
     if (localPosition.dx <= renderObject.layoutTheme.timeColumnWidth ||
-        _surfaceController.containsTaskAt(localPosition)) {
+        _surfaceController.containsCalendarItemAt(localPosition)) {
       return null;
     }
     final DateTime? slot = _surfaceController.slotForOffset(localPosition);
@@ -2066,6 +2065,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required double stepHeight,
     required double hourHeight,
     required int dragTipOrder,
+    MeetingOccurrence? meeting,
   }) {
     final CalendarLayoutTheme layoutTheme = CalendarLayoutTheme.fromContext(
       context,
@@ -2073,12 +2073,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final bool hasMouse = _hasMouseInput;
     final bool enableContextMenus = hasMouse;
     return CalendarTaskEntryBindings(
-      isSelectionMode: _isSelectionMode,
-      isSelected: _isTaskSelected(task),
-      isPopoverOpen: _taskPopoverController.isPopoverOpen(task.id),
+      isSelectionMode: meeting == null && _isSelectionMode,
+      isSelected: meeting == null && _isTaskSelected(task),
+      isPopoverOpen:
+          meeting == null && _taskPopoverController.isPopoverOpen(task.id),
       splitPreviewAnimationDuration: layoutTheme.splitPreviewAnimationDuration,
       contextMenuGroupId: _contextMenuGroupId,
-      contextMenuBuilderFactory: enableContextMenus
+      contextMenuBuilderFactory: enableContextMenus && meeting == null
           ? (menuController) => _taskContextMenuBuilder(
               task: task,
               menuController: menuController,
@@ -2091,7 +2092,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       cancelBucketHoverNotifier: _cancelBucketHoverNotifier,
       composeWindowDragRegionHoverNotifier:
           _composeWindowDragRegionHoverNotifier,
-      callbacks: _taskCallbacks(task),
+      callbacks: meeting == null
+          ? _taskCallbacks(task)
+          : _meetingCallbacks(meeting),
       geometryProvider: _surfaceController.geometryForTask,
       globalRectProvider: _surfaceController.globalRectForTask,
       stepHeight: stepHeight,
@@ -2122,6 +2125,22 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onTap: _onScheduledTaskTapped,
       onToggleCompletion: (target, completed) =>
           _setTaskCompletion(target, completed),
+    );
+  }
+
+  CalendarTaskTileCallbacks _meetingCallbacks(MeetingOccurrence meeting) {
+    return CalendarTaskTileCallbacks(
+      onResizePreview: _handleResizePreview,
+      onResizeEnd: _handleResizeCommit,
+      onResizePointerMove: _handleResizeAutoScroll,
+      onDragStarted: _handleTaskDragStarted,
+      resolveDragOriginSlot: (task) => _computeOriginSlot(task.scheduledTime),
+      onDragUpdate: _handleTaskDragUpdate,
+      onDragEnded: _handleTaskDragEnded,
+      onEnterSelectionMode: () {},
+      onToggleSelection: () {},
+      onTap: (_, _) =>
+          showMeetingDetailsPage(context, meeting: meeting.meeting),
     );
   }
 
@@ -2174,13 +2193,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _onScheduledTaskTapped(CalendarTask task, Rect bounds) {
-    final MeetingDetails? meeting = widget.state.meetingForCalendarItem(
-      task.id,
-    );
-    if (meeting != null) {
-      showMeetingDetailsPage(context, meeting: meeting);
-      return;
-    }
     if (_shouldUseSheetMenus(context)) {
       _showTaskEditSheet(task);
       return;
@@ -2500,6 +2512,15 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   void _handleResizeCommit(CalendarTask task) {
     _taskInteractionController.clearResizePreview(task.id);
     _stopEdgeAutoScroll();
+    final meeting = _visibleMeetingsByTaskId[task.id];
+    if (meeting != null && task.scheduledTime != null) {
+      _showMeetingRescheduleConfirmation(
+        meeting: meeting,
+        newStart: task.scheduledTime!,
+        newEnd: task.effectiveEndDate ?? meeting.end,
+      );
+      return;
+    }
     final DateTime? scheduled = task.scheduledTime;
     if (widget.onTaskDragEnd != null && scheduled != null) {
       final CalendarTask? original = widget.state.model.tasks[task.baseId];
@@ -2839,6 +2860,16 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   void _handleTaskDrop(CalendarTask task, DateTime dropTime) {
+    final meeting = _visibleMeetingsByTaskId[task.id];
+    if (meeting != null) {
+      _handleTaskDragEnded(task);
+      _showMeetingRescheduleConfirmation(
+        meeting: meeting,
+        newStart: dropTime,
+        newEnd: dropTime.add(meeting.end.difference(meeting.start)),
+      );
+      return;
+    }
     final CalendarTask? resolved =
         _resolveTaskForId(task.id, widget.state) ?? _visibleTasks[task.id];
     if (resolved == null) {
@@ -2851,6 +2882,47 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!handled) {
       widget.onTaskDragEnd?.call(resolved, dropTime);
     }
+  }
+
+  void _showMeetingRescheduleConfirmation({
+    required MeetingOccurrence meeting,
+    required DateTime newStart,
+    required DateTime newEnd,
+  }) {
+    final attendees =
+        meeting.meeting.scheduling?.attendees ?? const <CalendarAttendee>[];
+    if (attendees.isEmpty) {
+      FeedbackSystem.showError(context, context.l10n.meetingSendFailed);
+      return;
+    }
+    final visibleRecipients = attendees
+        .map(
+          (attendee) => EmailRecipientIntent(
+            address: attendee.address,
+            displayName: attendee.commonName ?? '',
+            shareSignatureEnabled: false,
+            recipientKey: ComposerRecipientKey(
+              normalizedAddressKeyOrEmpty(attendee.address),
+            ),
+          ),
+        )
+        .toList(growable: false);
+    final locate = context.read;
+    unawaited(
+      showFadeScaleDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => BlocProvider<MeetingBloc>.value(
+          value: locate<MeetingBloc>(),
+          child: _MeetingRescheduleDialog(
+            meeting: meeting,
+            newStart: newStart,
+            newEnd: newEnd,
+            visibleRecipients: visibleRecipients,
+          ),
+        ),
+      ),
+    );
   }
 
   void _maybeAutoScroll() {
@@ -2987,16 +3059,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     bool stripTaskKeyword = false,
   }) {
     final l10n = context.l10n;
-    final meeting = state.meetingForCalendarItem(task.id);
-    if (meeting != null) {
-      return <TaskContextAction>[
-        TaskContextAction(
-          icon: Icons.groups_outlined,
-          label: l10n.meetingDetailsTitle,
-          onSelected: () => showMeetingDetailsPage(context, meeting: meeting),
-        ),
-      ];
-    }
     final List<TaskContextAction> actions = <TaskContextAction>[
       TaskContextAction(
         icon: Icons.copy_outlined,
@@ -3477,13 +3539,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final DayEvent? persistedEvent = existing == null
         ? null
         : widget.state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
-    final meeting = existing == null
-        ? null
-        : widget.state.meetingForCalendarItem(existing.id);
-    if (meeting != null) {
-      showMeetingDetailsPage(context, meeting: meeting);
-      return;
-    }
     final DayEventEditorResult? result = await showDayEventEditor(
       context: context,
       initialDate: date,
@@ -3749,12 +3804,15 @@ class _CalendarWeekView extends StatelessWidget {
                           ),
                           child: DayEventsStrip(
                             events: selectedDayEvents,
-                            meetingCalendarItemIds: gridState
-                                .widget
-                                .state
-                                .meetingsByScheduledItemId
-                                .keys
-                                .toSet(),
+                            meetings: gridState.widget.state.meetingOccurrences
+                                .where(
+                                  (MeetingOccurrence meeting) =>
+                                      meeting.isAllDay &&
+                                      meeting.occursOn(
+                                        gridState.widget.state.selectedDate,
+                                      ),
+                                )
+                                .toList(growable: false),
                             onAdd: () => gridState._openDayEventEditor(
                               date: gridState.widget.state.selectedDate,
                             ),
@@ -3887,21 +3945,21 @@ class DayEventsStrip extends StatelessWidget {
   const DayEventsStrip({
     super.key,
     required this.events,
+    required this.meetings,
     required this.onAdd,
     required this.onEdit,
-    this.meetingCalendarItemIds = const <String>{},
   });
 
   final List<DayEvent> events;
+  final List<MeetingOccurrence> meetings;
   final VoidCallback onAdd;
   final ValueChanged<DayEvent> onEdit;
-  final Set<String> meetingCalendarItemIds;
 
   @override
   Widget build(BuildContext context) {
     final ShadColorScheme colors = context.colorScheme;
     final ShadTextTheme textTheme = context.textTheme;
-    final bool hasEvents = events.isNotEmpty;
+    final bool hasEvents = events.isNotEmpty || meetings.isNotEmpty;
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
@@ -3941,14 +3999,13 @@ class DayEventsStrip extends StatelessWidget {
               style: textTheme.label.copyWith(color: colors.mutedForeground),
             )
           else ...[
+            ...meetings.map(
+              (MeetingOccurrence meeting) =>
+                  _AllDayMeetingRow(meeting: meeting),
+            ),
             ...events.map(
-              (DayEvent event) => _DayEventBulletRow(
-                event: event,
-                onTap: () => onEdit(event),
-                hasMeeting: meetingCalendarItemIds.contains(
-                  baseTaskIdFrom(event.id),
-                ),
-              ),
+              (DayEvent event) =>
+                  _DayEventBulletRow(event: event, onTap: () => onEdit(event)),
             ),
           ],
         ],
@@ -3957,16 +4014,38 @@ class DayEventsStrip extends StatelessWidget {
   }
 }
 
+class _AllDayMeetingRow extends StatelessWidget {
+  const _AllDayMeetingRow({required this.meeting});
+
+  final MeetingOccurrence meeting;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.spacing.xxs),
+      child: AxiListButton(
+        leading: Icon(
+          Icons.groups_outlined,
+          size: context.sizing.menuItemIconSize,
+        ),
+        onPressed: () =>
+            showMeetingDetailsPage(context, meeting: meeting.meeting),
+        child: Text(
+          meeting.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.labelSm.strong,
+        ),
+      ),
+    );
+  }
+}
+
 class _DayEventBulletRow extends StatelessWidget {
-  const _DayEventBulletRow({
-    required this.event,
-    required this.onTap,
-    required this.hasMeeting,
-  });
+  const _DayEventBulletRow({required this.event, required this.onTap});
 
   final DayEvent event;
   final VoidCallback onTap;
-  final bool hasMeeting;
 
   @override
   Widget build(BuildContext context) {
@@ -4020,7 +4099,6 @@ class _DayEventBulletRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (hasMeeting) const MeetingCalendarItemMarker(),
                     ],
                   ),
                 ),
@@ -4114,6 +4192,7 @@ class _CalendarGridContent extends StatelessWidget {
           resolvedMetrics,
         );
         final List<Widget> taskEntries = <Widget>[];
+        gridState._visibleMeetingsByTaskId.clear();
         for (final DateTime date in columns) {
           final List<CalendarTask> tasks = weekTasks == null
               ? gridState._getTasksForDay(date)
@@ -4121,9 +4200,6 @@ class _CalendarGridContent extends StatelessWidget {
           for (final CalendarTask task in tasks) {
             gridState._visibleTasks[task.id] = task;
             visibleTaskIds.add(task.id);
-            final bool hasMeeting = gridState.widget.state
-                .isMeetingCalendarItem(task.baseId);
-
             final CalendarTaskEntryBindings bindings = gridState
                 ._createTaskBindings(
                   task: task,
@@ -4148,9 +4224,66 @@ class _CalendarGridContent extends StatelessWidget {
                   task: task,
                   isDayView: isDayView,
                   bindings: bindings,
-                  readOnly: hasMeeting,
-                  hasMeeting: hasMeeting,
                 ),
+              ),
+            );
+          }
+        }
+        for (final DateTime date in columns) {
+          for (final MeetingOccurrence meeting
+              in gridState.widget.state.meetingOccurrences.where(
+                (MeetingOccurrence meeting) =>
+                    !meeting.isAllDay && meeting.occursOn(date),
+              )) {
+            if (meeting.meeting.meeting.role.canManage &&
+                meeting.meeting.meeting.lifecycle ==
+                    MeetingLifecycle.scheduled &&
+                meeting.meeting.meeting.operationId == null &&
+                gridState.widget.state.meetingSchedulingEnabled &&
+                meeting.start.year == date.year &&
+                meeting.start.month == date.month &&
+                meeting.start.day == date.day) {
+              final task = meeting.calendarTask;
+              gridState._visibleTasks[task.id] = task;
+              gridState._visibleMeetingsByTaskId[task.id] = meeting;
+              visibleTaskIds.add(task.id);
+              final bindings = gridState._createTaskBindings(
+                task: task,
+                stepHeight: stepHeight,
+                hourHeight: resolvedHourHeight,
+                dragTipOrder: taskEntries.length,
+                meeting: meeting,
+              );
+              taskEntries.add(
+                CalendarSurfaceTaskEntry(
+                  key: ValueKey<String>(
+                    'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
+                  ),
+                  task: task,
+                  bindings: bindings,
+                  child: CalendarTaskSurface(
+                    task: task,
+                    isDayView: isDayView,
+                    bindings: bindings,
+                    supportsTaskActions: false,
+                    accentColorOverride: context.colorScheme.mutedForeground,
+                    overlay: Icon(
+                      Icons.groups_outlined,
+                      size: context.sizing.menuItemIconSize,
+                    ),
+                  ),
+                ),
+              );
+              continue;
+            }
+            taskEntries.add(
+              CalendarSurfaceMeetingEntry(
+                key: ValueKey<String>(
+                  'calendar-meeting-${meeting.id}-${date.microsecondsSinceEpoch}',
+                ),
+                meeting: meeting,
+                date: date,
+                child: _CalendarMeetingSurface(meeting: meeting),
               ),
             );
           }
@@ -4282,6 +4415,190 @@ class _CalendarGridContent extends StatelessWidget {
           child: touchAwareSurface,
         );
       },
+    );
+  }
+}
+
+class _CalendarMeetingSurface extends StatelessWidget {
+  const _CalendarMeetingSurface({required this.meeting});
+
+  final MeetingOccurrence meeting;
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiListButton(
+      backgroundColor: context.colorScheme.mutedForeground.withValues(
+        alpha: context.motion.tapHoverAlpha,
+      ),
+      foregroundColor: context.colorScheme.mutedForeground,
+      leading: Icon(
+        Icons.groups_outlined,
+        size: context.sizing.menuItemIconSize,
+      ),
+      onPressed: () =>
+          showMeetingDetailsPage(context, meeting: meeting.meeting),
+      child: Text(
+        meeting.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: context.textTheme.labelSm.strong,
+      ),
+    );
+  }
+}
+
+class _MeetingRescheduleDialog extends StatelessWidget {
+  const _MeetingRescheduleDialog({
+    required this.meeting,
+    required this.newStart,
+    required this.newEnd,
+    required this.visibleRecipients,
+  });
+
+  final MeetingOccurrence meeting;
+  final DateTime newStart;
+  final DateTime newEnd;
+  final List<EmailRecipientIntent> visibleRecipients;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final materialLocalizations = MaterialLocalizations.of(context);
+    final currentTime = l10n.commonRangeLabel(
+      l10n.commonDateTimeLabel(
+        materialLocalizations.formatMediumDate(meeting.start),
+        TimeFormatter.formatTime(meeting.start),
+      ),
+      l10n.commonDateTimeLabel(
+        materialLocalizations.formatMediumDate(meeting.end),
+        TimeFormatter.formatTime(meeting.end),
+      ),
+    );
+    final newTime = l10n.commonRangeLabel(
+      l10n.commonDateTimeLabel(
+        materialLocalizations.formatMediumDate(newStart),
+        TimeFormatter.formatTime(newStart),
+      ),
+      l10n.commonDateTimeLabel(
+        materialLocalizations.formatMediumDate(newEnd),
+        TimeFormatter.formatTime(newEnd),
+      ),
+    );
+    return BlocConsumer<MeetingBloc, MeetingState>(
+      listenWhen: (previous, current) {
+        final previousAction = previous.action;
+        final currentAction = current.action;
+        return previousAction != currentAction &&
+            currentAction?.matches(
+                  actionKind: MeetingActionKind.update,
+                  meetingKey: meeting.meeting.meeting.key.value,
+                ) ==
+                true &&
+            currentAction?.status.isTerminal == true;
+      },
+      listener: (context, state) {
+        if (state.action?.status.isSuccess == true) {
+          FeedbackSystem.showSuccess(context, l10n.meetingRequestSent);
+          Navigator.of(context).pop();
+          return;
+        }
+        FeedbackSystem.showError(context, l10n.meetingSendFailed);
+      },
+      builder: (context, state) {
+        final action =
+            state.action?.matches(
+                  actionKind: MeetingActionKind.update,
+                  meetingKey: meeting.meeting.meeting.key.value,
+                ) ==
+                true
+            ? state.action
+            : null;
+        final sending = action?.status.isSending == true;
+        final pop = Navigator.of(context).pop;
+        return AxiDialog(
+          constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+          title: Text(
+            l10n.meetingRescheduleTitle,
+            style: context.modalHeaderTextStyle,
+          ),
+          actions: [
+            AxiButton.outline(
+              onPressed: sending ? null : pop,
+              child: Text(l10n.commonCancel),
+            ),
+            AxiButton.primary(
+              loading: sending,
+              onPressed: sending
+                  ? null
+                  : () => context.read<MeetingBloc>().add(
+                      MeetingRescheduleSendRequested(
+                        meetingKey: meeting.meeting.meeting.key.value,
+                        currentStart: meeting.start,
+                        currentEnd: meeting.end,
+                        newStart: newStart,
+                        newEnd: newEnd,
+                        visibleRecipients: visibleRecipients,
+                        subject: l10n.meetingUpdateSubject(meeting.title),
+                        body: l10n.meetingUpdateBody(meeting.title),
+                      ),
+                    ),
+              child: Text(l10n.meetingRescheduleAction),
+            ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.m,
+            children: [
+              Text(
+                l10n.meetingRescheduleMessage(meeting.title),
+                style: context.textTheme.small,
+              ),
+              _MeetingRescheduleTime(
+                label: l10n.meetingRescheduleCurrentTime,
+                value: currentTime,
+              ),
+              _MeetingRescheduleTime(
+                label: l10n.meetingRescheduleNewTime,
+                value: newTime,
+              ),
+              Wrap(
+                spacing: context.spacing.xs,
+                runSpacing: context.spacing.xs,
+                children: [
+                  for (final recipient in visibleRecipients)
+                    AxiStatusChip(
+                      label: recipient.displayName.trim().isEmpty
+                          ? recipient.address
+                          : '${recipient.displayName} <${recipient.address}>',
+                    ),
+                ],
+              ),
+              if (action?.status.isFailure == true)
+                Text(l10n.meetingSendFailed, style: context.textTheme.small),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MeetingRescheduleTime extends StatelessWidget {
+  const _MeetingRescheduleTime({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.xxs,
+      children: [
+        Text(label, style: context.textTheme.label),
+        Text(value, style: context.textTheme.small),
+      ],
     );
   }
 }

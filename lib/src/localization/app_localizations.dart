@@ -13055,6 +13055,16 @@ abstract class AppLocalizations {
 
   String meetingUpdateBody(String title);
 
+  String get meetingRescheduleTitle;
+
+  String meetingRescheduleMessage(String title);
+
+  String get meetingRescheduleCurrentTime;
+
+  String get meetingRescheduleNewTime;
+
+  String get meetingRescheduleAction;
+
   String meetingCancelSubject(String title);
 
   String meetingCancelBody(String title);

@@ -169,17 +169,6 @@ Iterable<CalendarTask> taskReminderInstancesForSync({
   }
 
   var yieldedFutureInstances = 0;
-  final Set<String> yieldedIds = <String>{};
-  final CalendarTask? baseInstance = task.baseOccurrenceInstance();
-  if (baseInstance != null && hasFutureReminder(baseInstance)) {
-    yieldedIds.add(baseInstance.id);
-    yield baseInstance;
-    yieldedFutureInstances += 1;
-    if (yieldedFutureInstances >= maxInstances) {
-      return;
-    }
-  }
-
   final Duration lookback = recurringTaskReminderLookback(
     reminders,
     scheduledTime: task.scheduledTime,
@@ -188,13 +177,10 @@ Iterable<CalendarTask> taskReminderInstancesForSync({
   final Duration maxOffset = maxTaskReminderOffset(reminders);
   final DateTime rangeStart = now.subtract(lookback);
   final DateTime rangeEnd = now.add(recurringTaskReminderLookahead + maxOffset);
-  for (final CalendarTask occurrence in task.occurrencesWithin(
+  for (final CalendarTask occurrence in task.scheduledOccurrencesWithin(
     rangeStart,
     rangeEnd,
   )) {
-    if (!yieldedIds.add(occurrence.id)) {
-      continue;
-    }
     if (!hasFutureReminder(occurrence)) {
       continue;
     }

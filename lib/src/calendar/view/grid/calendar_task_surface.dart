@@ -12,7 +12,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
-import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_draggable.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
@@ -109,14 +108,18 @@ class CalendarTaskSurface extends StatefulWidget {
     required this.isDayView,
     required this.bindings,
     this.readOnly = false,
-    this.hasMeeting = false,
+    this.supportsTaskActions = true,
+    this.accentColorOverride,
+    this.overlay,
   });
 
   final CalendarTask task;
   final bool isDayView;
   final CalendarTaskEntryBindings bindings;
   final bool readOnly;
-  final bool hasMeeting;
+  final bool supportsTaskActions;
+  final Color? accentColorOverride;
+  final Widget? overlay;
 
   @override
   State<CalendarTaskSurface> createState() => _CalendarTaskSurfaceState();
@@ -250,7 +253,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     final CalendarTaskEntryBindings bindings = widget.bindings;
     final ShadThemeData shadTheme = ShadTheme.of(context);
 
-    final TaskContextMenuBuilder? contextMenuBuilder = widget.readOnly
+    final TaskContextMenuBuilder? contextMenuBuilder =
+        widget.readOnly || !widget.supportsTaskActions
         ? null
         : bindings.contextMenuBuilderFactory(_menuController);
 
@@ -269,7 +273,9 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               task,
             );
             final bool isHoverTarget =
-                !widget.readOnly && dropHoverTaskId == task.id;
+                !widget.readOnly &&
+                widget.supportsTaskActions &&
+                dropHoverTaskId == task.id;
             final CalendarTask? previewTaskCandidate = _previewTaskCandidate(
               preview: preview,
               task: task,
@@ -313,8 +319,14 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 isPopoverOpen: bindings.isPopoverOpen,
                 enableInteractions: enableInteractions,
                 enableMutations: enableMutations,
-                isSelectionMode: enableMutations && bindings.isSelectionMode,
-                isSelected: enableMutations && bindings.isSelected,
+                isSelectionMode:
+                    enableMutations &&
+                    widget.supportsTaskActions &&
+                    bindings.isSelectionMode,
+                isSelected:
+                    enableMutations &&
+                    widget.supportsTaskActions &&
+                    bindings.isSelected,
                 contextMenuController: _menuController,
                 contextMenuGroupId: bindings.contextMenuGroupId,
                 contextMenuBuilder: contextMenuBuilder,
@@ -322,10 +334,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                     enableMutations && bindings.enableContextMenuLongPress,
                 resizeHandleExtent: bindings.resizeHandleExtent,
                 touchHoldDelay: bindings.longPressToDragDelay,
-                overlay: widget.hasMeeting
-                    ? const MeetingCalendarItemMarker()
-                    : null,
-                onToggleSelection: enableMutations
+                onToggleSelection: enableMutations && widget.supportsTaskActions
                     ? () {
                         if (bindings.isSelectionMode &&
                             bindings.isSelected &&
@@ -341,14 +350,17 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                     : null,
                 onTap: enableInteractions && taskTap != null
                     ? (task, bounds) {
-                        if (!widget.readOnly) {
+                        if (!widget.readOnly && widget.supportsTaskActions) {
                           notifyCalendarTaskDragTipTaskPickedUp(context);
                         }
                         taskTap(task, bounds);
                       }
                     : null,
+                accentColorOverride: widget.accentColorOverride,
+                overlay: widget.overlay,
               );
-              final Widget dragTipTarget = widget.readOnly
+              final Widget dragTipTarget =
+                  widget.readOnly || !widget.supportsTaskActions
                   ? resizable
                   : CalendarTaskDragTipCandidate(
                       source: CalendarTaskDragTipSource.grid,
@@ -377,6 +389,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                       baseHeight: height,
                       isDayView: widget.isDayView,
                       shadTheme: shadTheme,
+                      accentColorOverride: widget.accentColorOverride,
+                      overlay: widget.overlay,
                     ),
                 enabled: enableMutations,
                 childWhenDragging: const SizedBox.expand(),
@@ -392,7 +406,9 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
               return const SizedBox.expand();
             }
 
-            if (previewTaskCandidate != null && !isDraggingTask) {
+            if (widget.supportsTaskActions &&
+                previewTaskCandidate != null &&
+                !isDraggingTask) {
               final double occupantWidth = math.min(
                 primaryWidth,
                 geometry.rect.width,
@@ -416,6 +432,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 width: useSideBySide ? ghostWidth : width,
                 isDayView: widget.isDayView,
                 keySuffix: '-preview',
+                accentColorOverride: widget.accentColorOverride,
+                overlay: widget.overlay,
               );
 
               if (useSideBySide) {
@@ -534,6 +552,8 @@ class _CalendarTaskPreviewGhost extends StatelessWidget {
     required this.height,
     required this.isDayView,
     required this.keySuffix,
+    this.accentColorOverride,
+    this.overlay,
   });
 
   final TaskInteractionController interactionController;
@@ -543,6 +563,8 @@ class _CalendarTaskPreviewGhost extends StatelessWidget {
   final double height;
   final bool isDayView;
   final String keySuffix;
+  final Color? accentColorOverride;
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
@@ -563,6 +585,8 @@ class _CalendarTaskPreviewGhost extends StatelessWidget {
       enableInteractions: false,
       isSelectionMode: false,
       isSelected: false,
+      accentColorOverride: accentColorOverride,
+      overlay: overlay,
     );
   }
 }
@@ -576,6 +600,8 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
     required this.baseHeight,
     required this.isDayView,
     required this.shadTheme,
+    this.accentColorOverride,
+    this.overlay,
   });
 
   final TaskInteractionController interactionController;
@@ -585,6 +611,8 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
   final double baseHeight;
   final bool isDayView;
   final ShadThemeData shadTheme;
+  final Color? accentColorOverride;
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
@@ -609,6 +637,8 @@ class _CalendarTaskDragFeedback extends StatelessWidget {
           enableInteractions: false,
           isSelectionMode: false,
           isSelected: false,
+          accentColorOverride: accentColorOverride,
+          overlay: overlay,
         ),
       ),
     );

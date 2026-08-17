@@ -106,8 +106,8 @@ abstract class CalendarState with _$CalendarState {
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
     @Default(false) bool meetingSchedulingEnabled,
-    @Default(<String, List<MeetingDetails>>{})
-    Map<String, List<MeetingDetails>> meetingsByScheduledItemId,
+    @Default(<MeetingDetails>[]) List<MeetingDetails> meetings,
+    @Default(<MeetingOccurrence>[]) List<MeetingOccurrence> meetingOccurrences,
   }) = _CalendarState;
 
   factory CalendarState.initial({bool meetingSchedulingEnabled = false}) =>
@@ -119,17 +119,8 @@ abstract class CalendarState with _$CalendarState {
 }
 
 extension CalendarStateExtensions on CalendarState {
-  Set<String> get _meetingTaskIds => meetingsByScheduledItemId.keys
-      .map(baseTaskIdFrom)
-      .where(model.tasks.containsKey)
-      .toSet();
-
-  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) =>
-      model.alertBadgeCounts(
-        now,
-        acknowledgedKeys: acknowledgedCalendarAlertKeys,
-        excludedTaskIds: _meetingTaskIds,
-      );
+  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) => model
+      .alertBadgeCounts(now, acknowledgedKeys: acknowledgedCalendarAlertKeys);
 
   Set<String> dueCalendarAlertKeys({
     required CalendarAlertBadgeBucket bucket,
@@ -138,82 +129,31 @@ extension CalendarStateExtensions on CalendarState {
     now: now,
     bucket: bucket,
     acknowledgedKeys: acknowledgedCalendarAlertKeys,
-    excludedTaskIds: _meetingTaskIds,
   );
 
   Set<String> retainedCalendarAlertAcknowledgmentKeys(DateTime now) =>
       model.retainedCalendarAlertAcknowledgmentKeys(
         now,
         acknowledgedCalendarAlertKeys,
-        excludedTaskIds: _meetingTaskIds,
       );
 
-  List<CalendarTask> get unscheduledTasks => model.tasks.values
-      .where((task) => task.isUnscheduled && !isMeetingCalendarItem(task.id))
-      .toList();
+  List<CalendarTask> get unscheduledTasks =>
+      model.tasks.values.where((task) => task.isUnscheduled).toList();
 
-  List<CalendarTask> get reminderTasks => model.tasks.values
-      .where((task) => task.isReminder && !isMeetingCalendarItem(task.id))
-      .toList();
+  List<CalendarTask> get reminderTasks =>
+      model.tasks.values.where((task) => task.isReminder).toList();
 
-  List<CalendarTask> get scheduledTasks => model.tasks.values
-      .where((task) => task.isScheduled && !isMeetingCalendarItem(task.id))
-      .toList();
+  List<CalendarTask> get scheduledTasks =>
+      model.tasks.values.where((task) => task.isScheduled).toList();
 
-  List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths
-      .map(_criticalPathWithoutMeetings)
-      .where((path) => path.taskIds.isNotEmpty)
-      .toList(growable: false);
+  List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths;
 
-  CalendarModel get modelForExport {
-    final criticalPaths = <String, CalendarCriticalPath>{};
-    for (final entry in model.criticalPaths.entries) {
-      final filtered = _criticalPathWithoutMeetings(entry.value);
-      if (filtered.taskIds.isNotEmpty) {
-        criticalPaths[entry.key] = filtered;
-      }
-    }
-    final updated = model.copyWith(criticalPaths: criticalPaths);
-    return updated.copyWith(checksum: updated.calculateChecksum());
-  }
+  CalendarModel get modelForExport => model;
 
-  List<MeetingDetails> meetingsForCalendarItem(String itemId) =>
-      meetingsByScheduledItemId[baseTaskIdFrom(itemId)] ??
-      const <MeetingDetails>[];
-
-  MeetingDetails? meetingForCalendarItem(String itemId) {
-    final meetings = meetingsForCalendarItem(itemId);
-    if (meetings.isEmpty) {
-      return null;
-    }
-    final occurrenceKey = occurrenceKeyFrom(itemId);
-    if (occurrenceKey != null) {
-      final occurrenceMicros = int.tryParse(occurrenceKey);
-      if (occurrenceMicros != null) {
-        final occurrenceMeeting = meetings
-            .where(
-              (meeting) =>
-                  meeting
-                      .scheduling
-                      ?.recurrenceId
-                      ?.value
-                      .microsecondsSinceEpoch ==
-                  occurrenceMicros,
-            )
-            .firstOrNull;
-        if (occurrenceMeeting != null) {
-          return occurrenceMeeting;
-        }
-      }
-    }
-    return meetings
-            .where((meeting) => meeting.scheduling?.recurrenceId == null)
-            .firstOrNull ??
-        meetings.first;
-  }
-
-  bool isMeetingCalendarItem(String itemId) =>
-      meetingsForCalendarItem(itemId).isNotEmpty;
+  MeetingOccurrence? meetingOccurrenceForId(String occurrenceId) =>
+      meetingOccurrences
+          .where((occurrence) => occurrence.id == occurrenceId)
+          .firstOrNull;
 
   CalendarCriticalPath? get focusedCriticalPath {
     final String? targetId = focusedCriticalPathId;
@@ -224,25 +164,13 @@ extension CalendarStateExtensions on CalendarState {
     if (path == null || path.isArchived) {
       return null;
     }
-    final filtered = _criticalPathWithoutMeetings(path);
-    return filtered.taskIds.isEmpty ? null : filtered;
+    return path;
   }
-
-  CalendarCriticalPath _criticalPathWithoutMeetings(
-    CalendarCriticalPath path,
-  ) => path.copyWith(
-    taskIds: path.taskIds
-        .where((id) => !isMeetingCalendarItem(id))
-        .toList(growable: false),
-  );
 
   bool isTaskInFocusedPath(CalendarTask task) {
     final CalendarCriticalPath? focus = focusedCriticalPath;
     if (focus == null) {
       return true;
-    }
-    if (isMeetingCalendarItem(task.id)) {
-      return false;
     }
     if (focus.taskIds.isEmpty) {
       return false;
@@ -316,87 +244,12 @@ extension CalendarStateExtensions on CalendarState {
       rangeEnd.microsecond,
     );
 
-    final results = <CalendarTask>[];
-    final emittedIds = <String>{};
-
-    for (final task in model.tasks.values) {
-      final baseInstance = task.baseOccurrenceInstance();
-      if (baseInstance != null && baseInstance.scheduledTime != null) {
-        final baseStart = baseInstance.scheduledTime!;
-        final baseEnd = baseInstance.effectiveEndDate ?? baseStart;
-        if (_overlapsRange(
-          baseStart,
-          baseEnd,
-          normalizedStart,
-          normalizedEnd,
-        )) {
-          results.add(baseInstance);
-          emittedIds.add(baseInstance.id);
-        }
-      }
-
-      if (!task.hasRecurrenceData) {
-        continue;
-      }
-
-      final generated = task.occurrencesWithin(normalizedStart, normalizedEnd);
-      for (final occurrence in generated) {
-        if (emittedIds.contains(occurrence.id)) {
-          continue;
-        }
-        final occurrenceStart = occurrence.scheduledTime;
-        if (occurrenceStart == null) continue;
-        final occurrenceEnd = occurrence.effectiveEndDate ?? occurrenceStart;
-        if (_overlapsRange(
-          occurrenceStart,
-          occurrenceEnd,
-          normalizedStart,
-          normalizedEnd,
-        )) {
-          results.add(occurrence);
-          emittedIds.add(occurrence.id);
-        }
-      }
-
-      if (task.occurrenceOverrides.isNotEmpty) {
-        for (final MapEntry<String, TaskOccurrenceOverride> entry
-            in task.occurrenceOverrides.entries) {
-          final override = entry.value;
-          if (override.isCancelled == true) {
-            continue;
-          }
-          final DateTime? originalStart = task.originalStartForOccurrenceKey(
-            entry.key,
-          );
-          if (originalStart == null) {
-            continue;
-          }
-          final CalendarTask instance = task.createOccurrenceInstance(
-            originalStart: originalStart,
-            occurrenceKey: entry.key,
-            override: override,
-          );
-          if (emittedIds.contains(instance.id)) {
-            continue;
-          }
-          final DateTime? overrideStart = instance.scheduledTime;
-          if (overrideStart == null) {
-            continue;
-          }
-          final DateTime overrideEnd =
-              instance.effectiveEndDate ?? overrideStart;
-          if (_overlapsRange(
-            overrideStart,
-            overrideEnd,
-            normalizedStart,
-            normalizedEnd,
-          )) {
-            results.add(instance);
-            emittedIds.add(instance.id);
-          }
-        }
-      }
-    }
+    final results = model.tasks.values
+        .expand(
+          (task) =>
+              task.scheduledOccurrencesWithin(normalizedStart, normalizedEnd),
+        )
+        .toList(growable: false);
 
     results.sort((a, b) {
       final aTime = a.scheduledTime;
@@ -442,7 +295,6 @@ extension CalendarStateExtensions on CalendarState {
   CalendarTask? currentTaskAt(DateTime moment) {
     CalendarTask? active;
     for (final task in model.tasks.values) {
-      if (isMeetingCalendarItem(task.id)) continue;
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -463,7 +315,6 @@ extension CalendarStateExtensions on CalendarState {
   DateTime? nextCurrentTaskBoundaryAfter(DateTime moment) {
     DateTime? nextBoundary;
     for (final task in model.tasks.values) {
-      if (isMeetingCalendarItem(task.id)) continue;
       if (task.isCompleted) continue;
       final start = task.scheduledTime;
       if (start == null) continue;
@@ -482,22 +333,10 @@ extension CalendarStateExtensions on CalendarState {
   }
 
   List<CalendarCriticalPath> criticalPathsForTask(CalendarTask task) {
-    if (isMeetingCalendarItem(task.id)) {
-      return const <CalendarCriticalPath>[];
-    }
     final String baseId = baseTaskIdFrom(task.id);
     return criticalPaths
         .where((path) => path.taskIds.any((id) => baseTaskIdFrom(id) == baseId))
         .toList();
-  }
-
-  bool _overlapsRange(
-    DateTime eventStart,
-    DateTime eventEnd,
-    DateTime rangeStart,
-    DateTime rangeEnd,
-  ) {
-    return !eventEnd.isBefore(rangeStart) && !eventStart.isAfter(rangeEnd);
   }
 }
 
@@ -610,25 +449,13 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
       return;
     }
 
-    final Map<String, CalendarTask> candidates = <String, CalendarTask>{};
-    final CalendarTask? baseInstance = task.baseOccurrenceInstance();
-    if (baseInstance != null) {
-      candidates[baseInstance.id] = baseInstance;
-    } else {
-      candidates[task.id] = task;
-    }
-
     final Duration maxOffset = _maxReminderOffset(task.effectiveReminders);
     final DateTime rangeStart = now.subtract(const Duration(days: 366));
     final DateTime rangeEnd = now.add(maxOffset);
-    for (final CalendarTask occurrence in task.occurrencesWithin(
+    for (final CalendarTask candidate in task.scheduledOccurrencesWithin(
       rangeStart,
       rangeEnd,
     )) {
-      candidates[occurrence.id] = occurrence;
-    }
-
-    for (final CalendarTask candidate in candidates.values) {
       yield* _dueAlertsForSingleTask(candidate, now);
     }
   }

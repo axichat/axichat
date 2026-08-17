@@ -47,6 +47,9 @@ class ChatCalendarWidget extends StatefulWidget {
 
 class _ChatCalendarWidgetState
     extends CalendarExperienceState<ChatCalendarWidget, ChatCalendarBloc> {
+  @override
+  bool get usesCompactMonthGrid => true;
+
   bool _initialLayoutSyncDone = false;
   bool _mobileInitialScrollSynced = false;
   bool _desktopInitialViewSynced = false;

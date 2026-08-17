@@ -230,23 +230,11 @@ extension CalendarTaskInstanceX on CalendarTask {
 
     if (hasRule) {
       final DateTime rangeLimit = inclusiveEnd ?? rangeEnd;
-      final Iterable<DateTime> generated = recurrence.usesYearlyExpansion
-          ? _yearlyOccurrencesWithin(
-              baseStart: scheduled,
-              rule: recurrence,
-              rangeEnd: rangeLimit,
-            )
-          : recurrence.usesMonthlyExpansion
-          ? _monthlyOccurrencesWithin(
-              baseStart: scheduled,
-              rule: recurrence,
-              rangeEnd: rangeLimit,
-            )
-          : _simpleOccurrencesWithin(
-              baseStart: scheduled,
-              rule: recurrence,
-              rangeEnd: rangeLimit,
-            );
+      final Iterable<DateTime> generated = _recurrenceCandidates(
+        baseStart: scheduled,
+        rule: recurrence,
+        rangeEnd: rangeLimit,
+      );
 
       var generatedCount = _baseOccurrenceCount;
       for (final DateTime next in generated) {
@@ -353,6 +341,62 @@ extension CalendarTaskInstanceX on CalendarTask {
     return results;
   }
 
+  List<CalendarTask> scheduledOccurrencesWithin(
+    DateTime rangeStart,
+    DateTime rangeEnd,
+  ) {
+    final instances = <String, CalendarTask>{};
+
+    void addIfVisible(CalendarTask instance) {
+      final start = instance.scheduledTime;
+      if (start == null) {
+        return;
+      }
+      final end = instance.effectiveEndDate ?? start;
+      if (!end.isBefore(rangeStart) && !start.isAfter(rangeEnd)) {
+        instances[instance.id] = instance;
+      }
+    }
+
+    final base = baseOccurrenceInstance();
+    if (base != null) {
+      addIfVisible(base);
+    }
+    for (final occurrence in occurrencesWithin(rangeStart, rangeEnd)) {
+      addIfVisible(occurrence);
+    }
+    for (final entry in occurrenceOverrides.entries) {
+      if (entry.value.isCancelled == true) {
+        continue;
+      }
+      final originalStart = originalStartForOccurrenceKey(entry.key);
+      if (originalStart == null) {
+        continue;
+      }
+      addIfVisible(
+        createOccurrenceInstance(
+          originalStart: originalStart,
+          occurrenceKey: entry.key,
+          override: entry.value,
+        ),
+      );
+    }
+
+    final result = instances.values.toList(growable: false);
+    result.sort((first, second) {
+      final firstStart = first.scheduledTime;
+      final secondStart = second.scheduledTime;
+      if (firstStart == null) {
+        return secondStart == null ? 0 : 1;
+      }
+      if (secondStart == null) {
+        return -1;
+      }
+      return firstStart.compareTo(secondStart);
+    });
+    return result;
+  }
+
   DateTime? get finiteRecurrenceEnd {
     final DateTime? start = scheduledTime;
     if (start == null) {
@@ -371,7 +415,7 @@ extension CalendarTaskInstanceX on CalendarTask {
 
     var rangeEnd = _recurrenceUntilLimit(recurrence) ?? start;
     if (!recurrence.isNone && recurrence.count != null) {
-      rangeEnd = _recurrenceCountLimit(start: start, recurrence: recurrence);
+      rangeEnd = _maximumIcalendarDate(start);
     }
     for (final CalendarDateTime rDate in recurrence.rDates) {
       if (rDate.value.isAfter(rangeEnd)) {
@@ -542,67 +586,11 @@ extension DayEventRecurrenceX on DayEvent {
   }
 }
 
-DateTime _recurrenceCountLimit({
-  required DateTime start,
-  required RecurrenceRule recurrence,
-}) {
-  final int remaining = max(_zeroValue, (recurrence.count ?? 1) - 1);
-  final int interval = max(_minInterval, recurrence.interval);
-  final DateTime maximumIcalendarDate = DateTime(
-    9999,
-    DateTime.december,
-    31,
-    23,
-    59,
-    59,
-    999,
-    999,
-  );
-  final int remainingDays = maximumIcalendarDate.difference(start).inDays;
-  final int remainingMonths =
-      (maximumIcalendarDate.year - start.year) * _monthsPerYear +
-      maximumIcalendarDate.month -
-      start.month;
-  if (recurrence.frequency == RecurrenceFrequency.daily &&
-      remaining > remainingDays ~/ interval) {
-    return maximumIcalendarDate;
+DateTime _maximumIcalendarDate(DateTime source) {
+  if (source.isUtc) {
+    return DateTime.utc(9999, DateTime.december, 31, 23, 59, 59, 999, 999);
   }
-  if (recurrence.frequency == RecurrenceFrequency.weekdays &&
-      remaining > remainingDays ~/ interval) {
-    return maximumIcalendarDate;
-  }
-  if (recurrence.frequency == RecurrenceFrequency.weekly &&
-      remaining > remainingDays ~/ _daysPerWeek ~/ interval) {
-    return maximumIcalendarDate;
-  }
-  if (recurrence.frequency == RecurrenceFrequency.monthly &&
-      remaining > remainingMonths ~/ interval) {
-    return maximumIcalendarDate;
-  }
-  if (recurrence.frequency == RecurrenceFrequency.yearly &&
-      remaining > remainingMonths ~/ _monthsPerYear ~/ interval) {
-    return maximumIcalendarDate;
-  }
-  return switch (recurrence.frequency) {
-    RecurrenceFrequency.none => start,
-    RecurrenceFrequency.daily => start.add(
-      Duration(days: remaining * interval),
-    ),
-    RecurrenceFrequency.weekdays => _addWeekdays(start, remaining * interval),
-    RecurrenceFrequency.weekly => start.add(
-      Duration(days: remaining * interval * _daysPerWeek),
-    ),
-    RecurrenceFrequency.monthly => _addMonths(
-      start,
-      remaining * interval,
-      start.day,
-    ),
-    RecurrenceFrequency.yearly => _addMonths(
-      start,
-      remaining * interval * _monthsPerYear,
-      start.day,
-    ),
-  };
+  return DateTime(9999, DateTime.december, 31, 23, 59, 59, 999, 999);
 }
 
 DateTime _extendRangeEnd(DateTime rangeEnd, Duration shift) {
@@ -671,32 +659,55 @@ DateTime? _nextOccurrence(
   }
 }
 
-Iterable<DateTime> _simpleOccurrencesWithin({
+Iterable<DateTime> _recurrenceCandidates({
   required DateTime baseStart,
   required RecurrenceRule rule,
   required DateTime rangeEnd,
 }) {
-  final List<DateTime> results = <DateTime>[];
+  if (rule.usesYearlyExpansion) {
+    return _yearlyOccurrencesWithin(
+      baseStart: baseStart,
+      rule: rule,
+      rangeEnd: rangeEnd,
+    );
+  }
+  if (rule.usesMonthlyExpansion) {
+    return _monthlyOccurrencesWithin(
+      baseStart: baseStart,
+      rule: rule,
+      rangeEnd: rangeEnd,
+    );
+  }
+  return _simpleOccurrencesWithin(
+    baseStart: baseStart,
+    rule: rule,
+    rangeEnd: rangeEnd,
+  );
+}
+
+Iterable<DateTime> _simpleOccurrencesWithin({
+  required DateTime baseStart,
+  required RecurrenceRule rule,
+  required DateTime rangeEnd,
+}) sync* {
   var current = baseStart;
   while (true) {
     final DateTime? next = _nextOccurrence(current, rule, baseStart);
     if (next == null || next.isAfter(rangeEnd)) {
       break;
     }
-    results.add(next);
+    yield next;
     current = next;
   }
-  return results;
 }
 
 Iterable<DateTime> _monthlyOccurrencesWithin({
   required DateTime baseStart,
   required RecurrenceRule rule,
   required DateTime rangeEnd,
-}) {
+}) sync* {
   final int interval = max(_minInterval, rule.interval);
   final List<int>? allowedMonths = _resolveMonthlyMonths(rule.byMonths);
-  final List<DateTime> results = <DateTime>[];
   var current = baseStart;
 
   while (!current.isAfter(rangeEnd)) {
@@ -718,25 +729,21 @@ Iterable<DateTime> _monthlyOccurrencesWithin({
         if (candidate.isAfter(rangeEnd)) {
           continue;
         }
-        results.add(candidate);
+        yield candidate;
       }
     }
     current = _addMonths(current, interval, baseStart.day);
   }
-
-  results.sort();
-  return results;
 }
 
 Iterable<DateTime> _yearlyOccurrencesWithin({
   required DateTime baseStart,
   required RecurrenceRule rule,
   required DateTime rangeEnd,
-}) {
+}) sync* {
   final int interval = max(_minInterval, rule.interval);
   final int baseYear = baseStart.year;
   final int lastYear = rangeEnd.year;
-  final List<DateTime> results = <DateTime>[];
 
   for (var year = baseYear; year <= lastYear; year += interval) {
     final List<DateTime> candidates = _yearlyCandidatesForYear(
@@ -751,11 +758,9 @@ Iterable<DateTime> _yearlyOccurrencesWithin({
       if (candidate.isAfter(rangeEnd)) {
         continue;
       }
-      results.add(candidate);
+      yield candidate;
     }
   }
-
-  return results;
 }
 
 List<int>? _resolveMonthlyMonths(List<int>? byMonths) {
@@ -1100,16 +1105,27 @@ List<int> _allDaysInMonth(int daysInMonth) {
 }
 
 DateTime _withBaseTime(DateTime date, DateTime baseStart) {
-  return DateTime(
-    date.year,
-    date.month,
-    date.day,
-    baseStart.hour,
-    baseStart.minute,
-    baseStart.second,
-    baseStart.millisecond,
-    baseStart.microsecond,
-  );
+  return baseStart.isUtc
+      ? DateTime.utc(
+          date.year,
+          date.month,
+          date.day,
+          baseStart.hour,
+          baseStart.minute,
+          baseStart.second,
+          baseStart.millisecond,
+          baseStart.microsecond,
+        )
+      : DateTime(
+          date.year,
+          date.month,
+          date.day,
+          baseStart.hour,
+          baseStart.minute,
+          baseStart.second,
+          baseStart.millisecond,
+          baseStart.microsecond,
+        );
 }
 
 List<DateTime> _uniqueSortedDates(List<DateTime> dates) {
@@ -1368,16 +1384,27 @@ DateTime _addMonths(DateTime start, int months, int desiredDay) {
   final lastDay = _daysInMonth(year, month);
   final day = min(desiredDay, lastDay);
 
-  return DateTime(
-    year,
-    month,
-    day,
-    start.hour,
-    start.minute,
-    start.second,
-    start.millisecond,
-    start.microsecond,
-  );
+  return start.isUtc
+      ? DateTime.utc(
+          year,
+          month,
+          day,
+          start.hour,
+          start.minute,
+          start.second,
+          start.millisecond,
+          start.microsecond,
+        )
+      : DateTime(
+          year,
+          month,
+          day,
+          start.hour,
+          start.minute,
+          start.second,
+          start.millisecond,
+          start.microsecond,
+        );
 }
 
 DateTime _nextWeeklyOccurrence(

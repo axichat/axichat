@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
@@ -27,22 +26,6 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-class MeetingCalendarItemMarker extends StatelessWidget {
-  const MeetingCalendarItemMarker({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiTooltip(
-      builder: (_) => Text(context.l10n.meetingDetailsTitle),
-      child: Icon(
-        Icons.groups_outlined,
-        size: context.sizing.menuItemIconSize,
-        color: context.colorScheme.primary,
-      ),
-    );
-  }
-}
-
 class MeetingCard extends StatelessWidget {
   const MeetingCard({
     super.key,
@@ -52,6 +35,7 @@ class MeetingCard extends StatelessWidget {
     this.actionsEnabled = false,
     this.onResponse,
     this.onCancel,
+    this.onOpen,
   });
 
   final MeetingDetails meetingDetails;
@@ -60,6 +44,7 @@ class MeetingCard extends StatelessWidget {
   final bool actionsEnabled;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final VoidCallback? onCancel;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -94,25 +79,7 @@ class MeetingCard extends StatelessWidget {
               ? attendee.address
               : context.l10n.commonRangeLabel(
                   attendee.address,
-                  details
-                              .latestDeliveryFor(
-                                address: participant.address,
-                                method: CalendarMethod.request,
-                                sequence: meeting.sequence,
-                              )
-                              ?.state ==
-                          MeetingDeliveryState.failed
-                      ? context.l10n.commonRangeLabel(
-                          _meetingParticipantStatusLabel(
-                            context,
-                            participant.status,
-                          ),
-                          context.l10n.meetingSendFailed,
-                        )
-                      : _meetingParticipantStatusLabel(
-                          context,
-                          participant.status,
-                        ),
+                  _meetingParticipantStatusLabel(context, participant.status),
                 );
         })
         .toList(growable: false);
@@ -143,6 +110,21 @@ class MeetingCard extends StatelessWidget {
         !details.hasPendingGuestRemoval &&
         actionsEnabled &&
         onCancel != null;
+    if (compact) {
+      return _CompactMeetingCard(
+        title: title,
+        lifecycle: meeting.lifecycle,
+        range: range,
+        location: location,
+        hasWarning: details.hasSenderIdentityWarning,
+        action: action,
+        canRespond: canRespond,
+        canManage: canManage,
+        onResponse: onResponse,
+        onCancel: onCancel,
+        onOpen: onOpen,
+      );
+    }
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -150,14 +132,7 @@ class MeetingCard extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                title,
-                maxLines: compact ? 2 : null,
-                overflow: compact ? TextOverflow.ellipsis : null,
-                style: context.textTheme.h4,
-              ),
-            ),
+            Expanded(child: Text(title, style: context.textTheme.h4)),
             SizedBox(width: context.spacing.s),
             AxiStatusChip(
               label: _meetingStatusLabel(context, meeting.lifecycle),
@@ -184,8 +159,6 @@ class MeetingCard extends StatelessWidget {
           SizedBox(height: context.spacing.xs),
           Text(
             context.l10n.meetingAttendeesLabel(attendeeLabels.join(', ')),
-            maxLines: compact ? 2 : null,
-            overflow: compact ? TextOverflow.ellipsis : null,
             style: context.textTheme.small,
           ),
         ],
@@ -193,7 +166,7 @@ class MeetingCard extends StatelessWidget {
           SizedBox(height: context.spacing.xs),
           Text(range, style: context.textTheme.small),
         ],
-        if (details.canonicalScheduling?.model?.collection?.timeZone
+        if (details.scheduling?.model?.collection?.timeZone
             case final timeZone?) ...[
           SizedBox(height: context.spacing.xs),
           Text(
@@ -230,12 +203,7 @@ class MeetingCard extends StatelessWidget {
         ],
         if (description != null && description.isNotEmpty) ...[
           SizedBox(height: context.spacing.xs),
-          Text(
-            description,
-            maxLines: compact ? 3 : null,
-            overflow: compact ? TextOverflow.ellipsis : null,
-            style: context.textTheme.small,
-          ),
+          Text(description, style: context.textTheme.small),
         ],
         if (meeting.lifecycle == MeetingLifecycle.invalid ||
             details.scheduling == null) ...[
@@ -310,12 +278,145 @@ class MeetingCard extends StatelessWidget {
         ],
       ],
     );
-    if (!compact) {
-      return content;
-    }
+    return content;
+  }
+}
+
+class _CompactMeetingCard extends StatelessWidget {
+  const _CompactMeetingCard({
+    required this.title,
+    required this.lifecycle,
+    required this.range,
+    required this.location,
+    required this.hasWarning,
+    required this.action,
+    required this.canRespond,
+    required this.canManage,
+    required this.onResponse,
+    required this.onCancel,
+    required this.onOpen,
+  });
+
+  final String title;
+  final MeetingLifecycle lifecycle;
+  final String? range;
+  final String? location;
+  final bool hasWarning;
+  final MeetingActionState? action;
+  final bool canRespond;
+  final bool canManage;
+  final ValueChanged<CalendarParticipantStatus>? onResponse;
+  final VoidCallback? onCancel;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
     return AxiModalSurface(
-      padding: EdgeInsets.all(context.spacing.m),
-      child: content,
+      padding: EdgeInsets.all(context.spacing.s),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.s,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.groups_outlined,
+                size: context.sizing.menuItemIconSize,
+                color: context.colorScheme.mutedForeground,
+              ),
+              SizedBox(width: context.spacing.s),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.label,
+                ),
+              ),
+              SizedBox(width: context.spacing.s),
+              AxiStatusChip(
+                label: _meetingStatusLabel(context, lifecycle),
+                tone: _meetingStatusTone(lifecycle),
+              ),
+            ],
+          ),
+          if (range != null)
+            Text(
+              range!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small,
+            ),
+          if (location?.isNotEmpty == true)
+            Text(
+              context.l10n.meetingLocationLabel(location!),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small,
+            ),
+          if (hasWarning)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.shield_outlined,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+                SizedBox(width: context.spacing.xs),
+                Expanded(
+                  child: Text(
+                    context.l10n.meetingRelayWarning,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.small,
+                  ),
+                ),
+              ],
+            ),
+          Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              if (onOpen != null)
+                AxiButton.ghost(
+                  size: AxiButtonSize.sm,
+                  onPressed: onOpen,
+                  child: Text(context.l10n.meetingDetailsTitle),
+                ),
+              if (canRespond)
+                for (final response in const [
+                  CalendarParticipantStatus.accepted,
+                  CalendarParticipantStatus.tentative,
+                  CalendarParticipantStatus.declined,
+                ])
+                  _MeetingResponseButton(
+                    status: response,
+                    loading:
+                        action?.status.isSending == true &&
+                        action?.kind == MeetingActionKind.response &&
+                        action?.responseStatus == response,
+                    disabled: action?.status.isSending == true,
+                    onPressed: () => onResponse!(response),
+                  ),
+              if (canManage)
+                _MeetingOrganizerButton(
+                  loading:
+                      action?.status.isSending == true &&
+                      action?.kind == MeetingActionKind.cancellation,
+                  disabled: action?.status.isSending == true,
+                  onPressed: onCancel!,
+                ),
+            ],
+          ),
+          if (action?.status.isFailure == true)
+            Text(
+              _meetingFailureLabel(context, action?.failure),
+              style: context.textTheme.small,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -326,22 +427,27 @@ class MeetingActionCard extends StatelessWidget {
     required this.meetingDetails,
     this.compact = false,
     this.actionsEnabled = true,
+    this.onOpen,
   });
 
   final MeetingDetails meetingDetails;
   final bool compact;
   final bool actionsEnabled;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final actionKey = _meetingActionKey(meetingDetails.meeting);
     return BlocSelector<
       MeetingBloc,
       MeetingState,
       ({MeetingActionState? action, bool schedulingEnabled})
     >(
       selector: (state) => (
-        action: state.actionFor(actionKey),
+        action:
+            state.action?.meetingKey == meetingDetails.meeting.key.value &&
+                state.action?.status.isSending == true
+            ? state.action
+            : null,
         schedulingEnabled: state.schedulingEnabled,
       ),
       builder: (context, presentation) {
@@ -379,6 +485,7 @@ class MeetingActionCard extends StatelessWidget {
                 .map(_recipientFromAttendee)
                 .toList(growable: false),
           ),
+          onOpen: onOpen,
         );
       },
     );
@@ -392,23 +499,24 @@ class MeetingSourceMessageCard extends StatelessWidget {
     required this.sourceStanzaId,
     required this.fallback,
     required this.actionsEnabled,
+    this.onOpen,
   });
 
   final int deltaAccountId;
   final String sourceStanzaId;
   final Widget fallback;
   final bool actionsEnabled;
+  final ValueChanged<MeetingDetails>? onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<MeetingBloc, MeetingState, List<MeetingDetails>?>(
-      selector: (state) =>
-          state.meetingsBySource[(
-            deltaAccountId: deltaAccountId,
-            stanzaId: sourceStanzaId,
-          )],
+    return BlocSelector<MeetingBloc, MeetingState, List<MeetingDetails>>(
+      selector: (state) => state.meetingsForSource(
+        deltaAccountId: deltaAccountId,
+        stanzaId: sourceStanzaId,
+      ),
       builder: (context, meetings) {
-        if (meetings == null || meetings.isEmpty) {
+        if (meetings.isEmpty) {
           return fallback;
         }
         return Column(
@@ -420,6 +528,7 @@ class MeetingSourceMessageCard extends StatelessWidget {
                 meetingDetails: meetings[index],
                 compact: true,
                 actionsEnabled: actionsEnabled,
+                onOpen: onOpen == null ? null : () => onOpen!(meetings[index]),
               ),
             ],
           ],
@@ -599,8 +708,6 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
   final Object _recipientTextInputTapRegionGroup = Object();
   bool _confirmationPending = false;
 
-  String get _actionKey => _meetingActionKey(widget.details.meeting);
-
   @override
   void initState() {
     super.initState();
@@ -632,8 +739,8 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
     );
     return BlocListener<MeetingBloc, MeetingState>(
       listenWhen: (previous, current) {
-        final previousAction = previous.actionFor(_actionKey);
-        final currentAction = current.actionFor(_actionKey);
+        final previousAction = _matchingAction(previous);
+        final currentAction = _matchingAction(current);
         return previousAction != currentAction &&
             currentAction?.status.isTerminal == true;
       },
@@ -645,7 +752,7 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
             ({MeetingActionState? action, bool schedulingEnabled})
           >(
             selector: (state) => (
-              action: state.actionFor(_actionKey),
+              action: _matchingAction(state),
               schedulingEnabled: state.schedulingEnabled,
             ),
             builder: (context, presentation) {
@@ -781,7 +888,6 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
         }
         context.read<MeetingBloc>().add(
           MeetingResponseSendRequested(
-            actionKey: _actionKey,
             meetingKey: meeting.key.value,
             status: status,
             visibleRecipients: visibleRecipients,
@@ -792,7 +898,6 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
       case MeetingActionKind.cancellation:
         context.read<MeetingBloc>().add(
           MeetingCancellationSendRequested(
-            actionKey: _actionKey,
             meetingKey: meeting.key.value,
             visibleRecipients: visibleRecipients,
             subject: context.l10n.meetingCancelSubject(title),
@@ -824,8 +929,7 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
   }
 
   void _handleAction(BuildContext context, MeetingState state) {
-    final action = state.actionFor(_actionKey);
-    context.read<MeetingBloc>().add(MeetingActionAcknowledged(_actionKey));
+    final action = _matchingAction(state);
     if (action?.status.isSuccess == true) {
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
       Navigator.of(context).pop();
@@ -835,6 +939,19 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
       context,
       _meetingFailureLabel(context, action?.failure),
     );
+  }
+
+  MeetingActionState? _matchingAction(MeetingState state) {
+    final action = state.action;
+    if (action?.matches(
+          actionKind: widget.kind,
+          meetingKey: widget.details.meeting.key.value,
+          attendeeStatus: widget.responseStatus,
+        ) ==
+        true) {
+      return action;
+    }
+    return null;
   }
 }
 
@@ -888,8 +1005,6 @@ ComposerRecipient _recipientFromAttendee(CalendarAttendee attendee) {
     ),
   );
 }
-
-String _meetingActionKey(MeetingRecord meeting) => meeting.key.value;
 
 String _meetingTitle(MeetingDetails details, CalendarModel? requestModel) {
   final task = requestModel?.tasks.values.firstOrNull;

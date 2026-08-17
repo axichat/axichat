@@ -4,12 +4,16 @@
 // ignore_for_file: avoid_renaming_method_parameters
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
@@ -70,47 +74,6 @@ class MessageDeltaSnapshot {
   final String stanzaId;
   final int? deltaMsgId;
   final bool displayed;
-}
-
-final class LinkedXmppReplyContext {
-  LinkedXmppReplyContext({
-    required this.principalJid,
-    required Iterable<String> sourceAccountJids,
-    required this.principalXmppMessageExists,
-  }) : sourceAccountJids = List<String>.unmodifiable(sourceAccountJids);
-
-  final String principalJid;
-  final List<String> sourceAccountJids;
-  final bool principalXmppMessageExists;
-
-  bool get requiresConfirmation =>
-      sourceAccountJids.isNotEmpty && !principalXmppMessageExists;
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) {
-      return true;
-    }
-    if (other is! LinkedXmppReplyContext ||
-        principalJid != other.principalJid ||
-        principalXmppMessageExists != other.principalXmppMessageExists ||
-        sourceAccountJids.length != other.sourceAccountJids.length) {
-      return false;
-    }
-    for (var index = 0; index < sourceAccountJids.length; index += 1) {
-      if (sourceAccountJids[index] != other.sourceAccountJids[index]) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    principalJid,
-    principalXmppMessageExists,
-    Object.hashAll(sourceAccountJids),
-  );
 }
 
 final class _LegacyReplyReferenceMessage {
@@ -197,13 +160,6 @@ final class MdsDisplayedCursor {
 abstract interface class XmppDatabase implements Database {
   Stream<List<MeetingReadRecord>> watchMeetingPageDetails();
 
-  Stream<Map<({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>>
-  watchMeetingSourceDetails();
-
-  Stream<Map<String, List<MeetingReadRecord>>> watchScheduledMeetingDetails();
-
-  Stream<List<MeetingReadRecord>> watchPendingMeetingCalendarMutations();
-
   Future<List<Message>> getEmailMessagesForMeetingScan({
     required int deltaAccountId,
     required int afterDeltaMsgId,
@@ -219,16 +175,9 @@ abstract interface class XmppDatabase implements Database {
 
   Future<MeetingRecord?> getMeeting(String meetingKey);
 
-  Future<MeetingRecord?> getPendingOrganizerMeetingForScheduledItem({
-    required int deltaAccountId,
-    required String scheduledItemId,
-  });
-
   Future<List<MeetingParticipantRecord>> getMeetingParticipants(
     String meetingKey,
   );
-
-  Future<List<MeetingDeliveryRecord>> getMeetingDeliveries(String meetingKey);
 
   Future<MeetingRevisionRecord?> getMeetingRevision(String sourceKey);
 
@@ -245,13 +194,6 @@ abstract interface class XmppDatabase implements Database {
     MeetingRecord? meeting,
     List<MeetingParticipantRecord>? participants,
     required MeetingRevisionRecord revision,
-  });
-
-  Future<void> upsertMeetingDelivery(MeetingDeliveryRecord delivery);
-
-  Future<void> acknowledgeMeetingCalendarMutation({
-    required String meetingKey,
-    required int projectionRevision,
   });
 
   Future<String?> loadLegacyOmemoState({
@@ -317,11 +259,6 @@ abstract interface class XmppDatabase implements Database {
   Future<void> deleteLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation,
   );
-
-  Stream<LinkedXmppReplyContext> watchLinkedXmppReplyContext({
-    required String chatJid,
-    required String principalJid,
-  });
 
   Stream<List<Message>> watchChatMessages(
     String jid, {
@@ -2514,7 +2451,6 @@ class EmailSpamlistAccessor
     Meetings,
     MeetingParticipants,
     MeetingRevisions,
-    MeetingDeliveries,
     MeetingScanCursors,
   ],
   daos: [
@@ -3071,30 +3007,7 @@ WHERE transport IS NULL
           await m.createTable(meetings);
           await m.createTable(meetingParticipants);
           await m.createTable(meetingRevisions);
-          await m.createTable(meetingDeliveries);
           await m.createTable(meetingScanCursors);
-        }
-        if (from >= 78 && from < 81) {
-          await m.addColumn(meetings, meetings.localProjectionIcs);
-          await m.addColumn(
-            meetingRevisions,
-            meetingRevisions.replyingAttendeeAddress,
-          );
-          await m.addColumn(
-            meetingRevisions,
-            meetingRevisions.replyingAttendeeStatus,
-          );
-          await m.addColumn(meetingRevisions, meetingRevisions.warningMask);
-          final existingMeetings = await select(meetings).get();
-          for (final meeting in existingMeetings) {
-            await (update(
-              meetings,
-            )..where((row) => row.meetingKey.equals(meeting.meetingKey))).write(
-              MeetingsCompanion(
-                localProjectionIcs: Value(meeting.canonicalIcs),
-              ),
-            );
-          }
         }
         if (from < 58) {
           await _rebuildEmailChatAccountsForMultipleDeltaChats();
@@ -3206,179 +3119,31 @@ WHERE transport IS NULL
     );
   }
 
-  Expression<bool> get _activeMeetingRevision =>
-      meetingRevisions.disposition.equals(
-        MeetingRevisionDisposition.applied.storageValue,
-      ) |
-      meetingRevisions.disposition.equals(
-        MeetingRevisionDisposition.duplicate.storageValue,
-      );
-
   JoinedSelectStatement<HasResultSet, dynamic> get _meetingPageDetailsQuery =>
       select(meetings).join([
-          leftOuterJoin(
-            meetingParticipants,
-            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-          leftOuterJoin(
-            meetingDeliveries,
-            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-        ])
-        ..where(
-          (meetings.lifecycle
-                      .equals(MeetingLifecycle.draft.storageValue)
-                      .not() |
-                  meetings.operationId.isNotNull()) &
-              meetings.lifecycle
-                  .equals(MeetingLifecycle.invalid.storageValue)
-                  .not(),
-        )
-        ..orderBy([
-          OrderingTerm.desc(meetings.updatedAtMillis),
-          OrderingTerm.asc(meetingParticipants.address),
-        ]);
+        leftOuterJoin(
+          meetingParticipants,
+          meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
+        ),
+        leftOuterJoin(
+          meetingRevisions,
+          meetingRevisions.meetingKey.equalsExp(meetings.meetingKey) &
+              meetingRevisions.disposition.isIn(<int>[
+                MeetingRevisionDisposition.applied.storageValue,
+                MeetingRevisionDisposition.duplicate.storageValue,
+              ]),
+        ),
+      ])..where(
+        (meetings.lifecycle.equals(MeetingLifecycle.draft.storageValue).not() |
+                meetings.operationId.isNotNull()) &
+            meetings.lifecycle
+                .equals(MeetingLifecycle.invalid.storageValue)
+                .not(),
+      );
 
   @override
   Stream<List<MeetingReadRecord>> watchMeetingPageDetails() =>
       _meetingPageDetailsQuery.watch().map(_meetingReadRecordsFromTypedRows);
-
-  JoinedSelectStatement<HasResultSet, dynamic> get _meetingSourceDetailsQuery =>
-      select(meetingRevisions).join([
-          innerJoin(
-            meetings,
-            meetings.meetingKey.equalsExp(meetingRevisions.meetingKey),
-          ),
-          leftOuterJoin(
-            meetingParticipants,
-            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-          leftOuterJoin(
-            meetingDeliveries,
-            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-        ])
-        ..where(
-          meetingRevisions.sourceStanzaId.isNotNull() & _activeMeetingRevision,
-        )
-        ..orderBy([
-          OrderingTerm.asc(meetingRevisions.receivedAtMillis),
-          OrderingTerm.asc(meetingParticipants.address),
-        ]);
-
-  @override
-  Stream<Map<({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>>
-  watchMeetingSourceDetails() => _meetingSourceDetailsQuery.watch().map((rows) {
-    final grouped =
-        <({int deltaAccountId, String stanzaId}), List<TypedResult>>{};
-    for (final row in rows) {
-      final revision = row.readTable(meetingRevisions);
-      final source = (
-        deltaAccountId: revision.deltaAccountId,
-        stanzaId: revision.sourceStanzaId!,
-      );
-      grouped.putIfAbsent(source, () => <TypedResult>[]).add(row);
-    }
-    return <({int deltaAccountId, String stanzaId}), List<MeetingReadRecord>>{
-      for (final entry in grouped.entries)
-        entry.key: _meetingSourceReadRecordsFromTypedRows(entry.value),
-    };
-  });
-
-  JoinedSelectStatement<HasResultSet, dynamic>
-  get _scheduledMeetingDetailsQuery =>
-      select(meetings).join([
-          leftOuterJoin(
-            meetingParticipants,
-            meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-          leftOuterJoin(
-            meetingDeliveries,
-            meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
-          ),
-        ])
-        ..where(
-          meetings.scheduledItemId.isNotNull() &
-              meetings.lifecycle
-                  .equals(MeetingLifecycle.draft.storageValue)
-                  .not() &
-              meetings.lifecycle
-                  .equals(MeetingLifecycle.invalid.storageValue)
-                  .not(),
-        )
-        ..orderBy([
-          OrderingTerm.desc(meetings.updatedAtMillis),
-          OrderingTerm.asc(meetingParticipants.address),
-        ]);
-
-  @override
-  Stream<Map<String, List<MeetingReadRecord>>> watchScheduledMeetingDetails() =>
-      _scheduledMeetingDetailsQuery.watch().map((rows) {
-        final records = _meetingReadRecordsFromTypedRows(rows);
-        final meetingsByScheduledItemId = <String, List<MeetingReadRecord>>{};
-        for (final record in records) {
-          final scheduledItemId = record.meeting.scheduledItemId;
-          if (scheduledItemId == null) {
-            continue;
-          }
-          meetingsByScheduledItemId
-              .putIfAbsent(scheduledItemId, () => <MeetingReadRecord>[])
-              .add(record);
-        }
-        return meetingsByScheduledItemId;
-      });
-
-  @override
-  Stream<List<MeetingReadRecord>> watchPendingMeetingCalendarMutations() {
-    final query =
-        select(meetings).join([
-            leftOuterJoin(
-              meetingParticipants,
-              meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
-            ),
-            leftOuterJoin(
-              meetingDeliveries,
-              meetingDeliveries.meetingKey.equalsExp(meetings.meetingKey),
-            ),
-          ])
-          ..where(
-            meetings.calendarAction
-                    .equals(MeetingCalendarAction.none.storageValue)
-                    .not() &
-                meetings.appliedProjectionRevision.isSmallerThan(
-                  meetings.projectionRevision,
-                ),
-          )
-          ..orderBy([
-            OrderingTerm.asc(meetings.updatedAtMillis),
-            OrderingTerm.asc(meetingParticipants.address),
-          ]);
-    return query.watch().map(_meetingReadRecordsFromTypedRows);
-  }
-
-  @override
-  Future<List<Message>> getEmailMessagesForMeetingScan({
-    required int deltaAccountId,
-    required int afterDeltaMsgId,
-    required int limit,
-  }) {
-    if (limit <= 0 || afterDeltaMsgId < 0) {
-      return Future<List<Message>>.value(const <Message>[]);
-    }
-    return (select(messages)
-          ..where(
-            (tbl) =>
-                tbl.deltaAccountId.equals(deltaAccountId) &
-                tbl.deltaMsgId.isBiggerThanValue(afterDeltaMsgId) &
-                tbl.deltaChatId.isNotNull(),
-          )
-          ..orderBy([
-            (tbl) => OrderingTerm.asc(tbl.deltaMsgId),
-            (tbl) => OrderingTerm.asc(tbl.id),
-          ])
-          ..limit(limit))
-        .get();
-  }
 
   Selectable<LinkedXmppAccount> _linkedXmppAccountsQuery(String principalJid) {
     final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
@@ -3678,6 +3443,30 @@ WHERE transport IS NULL
   }
 
   @override
+  Future<List<Message>> getEmailMessagesForMeetingScan({
+    required int deltaAccountId,
+    required int afterDeltaMsgId,
+    required int limit,
+  }) {
+    if (limit <= 0 || afterDeltaMsgId < 0) {
+      return Future<List<Message>>.value(const <Message>[]);
+    }
+    return (select(messages)
+          ..where(
+            (table) =>
+                table.deltaAccountId.equals(deltaAccountId) &
+                table.deltaMsgId.isBiggerThanValue(afterDeltaMsgId) &
+                table.deltaChatId.isNotNull(),
+          )
+          ..orderBy([
+            (table) => OrderingTerm.asc(table.deltaMsgId),
+            (table) => OrderingTerm.asc(table.id),
+          ])
+          ..limit(limit))
+        .get();
+  }
+
+  @override
   Future<int> getMeetingScanCursor(int deltaAccountId) async {
     final entry =
         await (select(meetingScanCursors)
@@ -3708,26 +3497,6 @@ WHERE transport IS NULL
   }
 
   @override
-  Future<MeetingRecord?> getPendingOrganizerMeetingForScheduledItem({
-    required int deltaAccountId,
-    required String scheduledItemId,
-  }) async {
-    final query = select(meetings)
-      ..where(
-        (table) =>
-            table.deltaAccountId.equals(deltaAccountId) &
-            table.scheduledItemId.equals(scheduledItemId) &
-            table.localRole.equals(MeetingRole.organizer.storageValue) &
-            (table.lifecycle.equals(MeetingLifecycle.draft.storageValue) |
-                table.operationId.isNotNull()),
-      )
-      ..orderBy([(table) => OrderingTerm.desc(table.updatedAtMillis)])
-      ..limit(1);
-    final entry = await query.getSingleOrNull();
-    return entry == null ? null : _meetingRecordFromEntry(entry);
-  }
-
-  @override
   Future<List<MeetingParticipantRecord>> getMeetingParticipants(
     String meetingKey,
   ) async {
@@ -3740,18 +3509,6 @@ WHERE transport IS NULL
   }
 
   @override
-  Future<List<MeetingDeliveryRecord>> getMeetingDeliveries(
-    String meetingKey,
-  ) async {
-    final entries =
-        await (select(meetingDeliveries)
-              ..where((table) => table.meetingKey.equals(meetingKey))
-              ..orderBy([(table) => OrderingTerm.desc(table.updatedAtMillis)]))
-            .get();
-    return entries.map(_meetingDeliveryFromEntry).toList(growable: false);
-  }
-
-  @override
   Future<MeetingRevisionRecord?> getMeetingRevision(String sourceKey) async {
     final entry = await (select(
       meetingRevisions,
@@ -3761,9 +3518,7 @@ WHERE transport IS NULL
 
   @override
   Future<void> upsertMeeting(MeetingRecord meeting) async {
-    await into(
-      meetings,
-    ).insertOnConflictUpdate(_meetingEntry(meeting).toCompanion(false));
+    await into(meetings).insertOnConflictUpdate(_meetingCompanion(meeting));
   }
 
   @override
@@ -3810,61 +3565,49 @@ WHERE transport IS NULL
     });
   }
 
-  @override
-  Future<void> upsertMeetingDelivery(MeetingDeliveryRecord delivery) async {
-    await into(meetingDeliveries).insertOnConflictUpdate(
-      _meetingDeliveryEntry(delivery).toCompanion(false),
-    );
-  }
-
-  @override
-  Future<void> acknowledgeMeetingCalendarMutation({
-    required String meetingKey,
-    required int projectionRevision,
-  }) async {
-    await (update(meetings)..where(
-          (table) =>
-              table.meetingKey.equals(meetingKey) &
-              table.projectionRevision.equals(projectionRevision),
-        ))
-        .write(
-          MeetingsCompanion(
-            appliedProjectionRevision: Value(projectionRevision),
-            updatedAtMillis: Value(DateTime.timestamp().millisecondsSinceEpoch),
-          ),
-        );
-  }
-
-  MeetingEntry _meetingEntry(MeetingRecord meeting) => MeetingEntry(
-    meetingKey: meeting.key.value,
-    deltaAccountId: meeting.key.deltaAccountId,
-    uid: meeting.key.uid,
-    recurrenceId: meeting.key.recurrenceId,
-    organizerAddress: meeting.organizerAddress,
-    localRole: meeting.role.storageValue,
-    lifecycle: meeting.lifecycle.storageValue,
-    responseStatus: meeting.responseStatus?.storageValue,
-    method: meeting.method.storageValue,
-    sequence: meeting.sequence,
-    dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
-    canonicalIcs: meeting.canonicalIcs,
-    localProjectionIcs: meeting.localProjectionIcs,
-    calendarAction: meeting.calendarAction.storageValue,
-    itemOrigin: meeting.itemOrigin.storageValue,
-    projectionRevision: meeting.projectionRevision,
-    appliedProjectionRevision: meeting.appliedProjectionRevision,
-    scheduledItemId: meeting.scheduledItemId,
-    sourceStanzaId: meeting.sourceStanzaId,
-    sourceDeltaMsgId: meeting.sourceDeltaMsgId,
-    sourceChatJid: meeting.sourceChatJid,
-    operationId: meeting.operationId,
-    operationIcs: meeting.operationIcs,
-    warningMask: meeting.warnings.fold<int>(
-      0,
-      (mask, warning) => mask | warning.storageMask,
-    ),
-    updatedAtMillis: meeting.updatedAt.millisecondsSinceEpoch,
-  );
+  MeetingsCompanion _meetingCompanion(MeetingRecord meeting) =>
+      MeetingsCompanion.insert(
+        meetingKey: meeting.key.value,
+        deltaAccountId: meeting.key.deltaAccountId,
+        uid: meeting.key.uid,
+        recurrenceId: meeting.key.recurrenceId,
+        organizerAddress: meeting.organizerAddress,
+        localRole: meeting.role.storageValue,
+        lifecycle: meeting.lifecycle.storageValue,
+        responseStatus: Value(meeting.responseStatus?.storageValue),
+        method: meeting.method.storageValue,
+        sequence: meeting.sequence,
+        dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
+        canonicalIcs: meeting.canonicalIcs,
+        remindersJson: Value(
+          meeting.reminders == null
+              ? null
+              : jsonEncode(meeting.reminders!.toJson()),
+        ),
+        convertedTaskJson: Value(
+          meeting.convertedTask == null
+              ? null
+              : jsonEncode(meeting.convertedTask!.toJson()),
+        ),
+        convertedDayEventJson: Value(
+          meeting.convertedDayEvent == null
+              ? null
+              : jsonEncode(meeting.convertedDayEvent!.toJson()),
+        ),
+        pendingRecipientAddressesJson: Value(
+          jsonEncode(meeting.pendingRecipientAddresses.toList()..sort()),
+        ),
+        sourceStanzaId: Value(meeting.sourceStanzaId),
+        sourceDeltaMsgId: Value(meeting.sourceDeltaMsgId),
+        sourceChatJid: Value(meeting.sourceChatJid),
+        operationId: Value(meeting.operationId),
+        operationIcs: Value(meeting.operationIcs),
+        warningMask: meeting.warnings.fold<int>(
+          0,
+          (mask, warning) => mask | warning.storageMask,
+        ),
+        updatedAtMillis: meeting.updatedAt.millisecondsSinceEpoch,
+      );
 
   MeetingRecord _meetingRecordFromEntry(MeetingEntry entry) {
     final responseStatus = entry.responseStatus;
@@ -3888,14 +3631,25 @@ WHERE transport IS NULL
         isUtc: true,
       ),
       canonicalIcs: entry.canonicalIcs,
-      localProjectionIcs: entry.localProjectionIcs.isEmpty
-          ? entry.canonicalIcs
-          : entry.localProjectionIcs,
-      calendarAction: MeetingCalendarAction.fromStorage(entry.calendarAction),
-      itemOrigin: MeetingItemOrigin.fromStorage(entry.itemOrigin),
-      projectionRevision: entry.projectionRevision,
-      appliedProjectionRevision: entry.appliedProjectionRevision,
-      scheduledItemId: entry.scheduledItemId,
+      reminders: entry.remindersJson == null
+          ? null
+          : ReminderPreferences.fromJson(
+              jsonDecode(entry.remindersJson!) as Map<String, dynamic>,
+            ),
+      convertedTask: entry.convertedTaskJson == null
+          ? null
+          : CalendarTask.fromJson(
+              jsonDecode(entry.convertedTaskJson!) as Map<String, dynamic>,
+            ),
+      convertedDayEvent: entry.convertedDayEventJson == null
+          ? null
+          : DayEvent.fromJson(
+              jsonDecode(entry.convertedDayEventJson!) as Map<String, dynamic>,
+            ),
+      pendingRecipientAddresses:
+          (jsonDecode(entry.pendingRecipientAddressesJson) as List<dynamic>)
+              .cast<String>()
+              .toSet(),
       sourceStanzaId: entry.sourceStanzaId,
       sourceDeltaMsgId: entry.sourceDeltaMsgId,
       sourceChatJid: entry.sourceChatJid,
@@ -3917,7 +3671,7 @@ WHERE transport IS NULL
   ) {
     final meetingByKey = <String, MeetingRecord>{};
     final participants = <String, Map<String, MeetingParticipantRecord>>{};
-    final deliveries = <String, Map<String, MeetingDeliveryRecord>>{};
+    final revisions = <String, Map<String, MeetingRevisionRecord>>{};
     for (final row in rows) {
       final meeting = _meetingRecordFromEntry(row.readTable(meetings));
       meetingByKey.putIfAbsent(meeting.key.value, () => meeting);
@@ -3930,13 +3684,13 @@ WHERE transport IS NULL
           participant,
         );
       }
-      final delivery = row.readTableOrNull(meetingDeliveries);
-      if (delivery != null) {
-        deliveries.putIfAbsent(
+      final revision = row.readTableOrNull(meetingRevisions);
+      if (revision != null) {
+        revisions.putIfAbsent(
           meeting.key.value,
-          () => <String, MeetingDeliveryRecord>{},
-        )[delivery.deliveryKey] = _meetingDeliveryFromEntry(
-          delivery,
+          () => <String, MeetingRevisionRecord>{},
+        )[revision.sourceKey] = _meetingRevisionFromEntry(
+          revision,
         );
       }
     }
@@ -3949,32 +3703,13 @@ WHERE transport IS NULL
                   growable: false,
                 ) ??
                 const <MeetingParticipantRecord>[],
-            deliveries:
-                deliveries[meeting.key.value]?.values.toList(growable: false) ??
-                const <MeetingDeliveryRecord>[],
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  List<MeetingReadRecord> _meetingSourceReadRecordsFromTypedRows(
-    List<TypedResult> rows,
-  ) {
-    final records = _meetingReadRecordsFromTypedRows(rows);
-    final revisionsByMeetingKey = <String, MeetingRevisionRecord>{};
-    for (final row in rows) {
-      final revision = _meetingRevisionFromEntry(
-        row.readTable(meetingRevisions),
-      );
-      revisionsByMeetingKey[revision.meetingKey] = revision;
-    }
-    return records
-        .map(
-          (record) => MeetingReadRecord(
-            meeting: record.meeting,
-            participants: record.participants,
-            deliveries: record.deliveries,
-            sourceRevision: revisionsByMeetingKey[record.meeting.key.value],
+            revisions:
+                (<MeetingRevisionRecord>[
+                  ...?revisions[meeting.key.value]?.values,
+                ]..sort(
+                  (first, second) =>
+                      second.receivedAt.compareTo(first.receivedAt),
+                )),
           ),
         )
         .toList(growable: false);
@@ -4011,38 +3746,6 @@ WHERE transport IS NULL
       lastReplyDtStamp: lastReplyDtStamp == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(lastReplyDtStamp, isUtc: true),
-    );
-  }
-
-  MeetingDeliveryEntry _meetingDeliveryEntry(MeetingDeliveryRecord delivery) =>
-      MeetingDeliveryEntry(
-        deliveryKey: delivery.deliveryKey,
-        meetingKey: delivery.meetingKey,
-        operationId: delivery.operationId,
-        method: delivery.method.storageValue,
-        sequence: delivery.sequence,
-        recipientAddress: delivery.recipientAddress,
-        state: delivery.state.storageValue,
-        updatedAtMillis: delivery.updatedAt.millisecondsSinceEpoch,
-        deltaMsgId: delivery.deltaMsgId,
-        errorCode: delivery.errorCode,
-      );
-
-  MeetingDeliveryRecord _meetingDeliveryFromEntry(MeetingDeliveryEntry entry) {
-    return MeetingDeliveryRecord(
-      deliveryKey: entry.deliveryKey,
-      meetingKey: entry.meetingKey,
-      operationId: entry.operationId,
-      method: CalendarMethod.fromStorage(entry.method),
-      sequence: entry.sequence,
-      recipientAddress: entry.recipientAddress,
-      state: MeetingDeliveryState.fromStorage(entry.state),
-      updatedAt: DateTime.fromMillisecondsSinceEpoch(
-        entry.updatedAtMillis,
-        isUtc: true,
-      ),
-      deltaMsgId: entry.deltaMsgId,
-      errorCode: entry.errorCode,
     );
   }
 
@@ -4712,65 +4415,6 @@ WHERE stanza_i_d = ?
         ),
       );
     });
-  }
-
-  @override
-  Stream<LinkedXmppReplyContext> watchLinkedXmppReplyContext({
-    required String chatJid,
-    required String principalJid,
-  }) {
-    final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
-    final normalizedSenderJid = messages.senderJid.trim().lower();
-    final query =
-        select(messages).join([
-          leftOuterJoin(
-            fileMetadata,
-            fileMetadata.id.equalsExp(messages.fileMetadataID),
-          ),
-        ])..where(
-          messages.chatJid.equals(chatJid) &
-              messages.deltaChatId.isNull() &
-              messages.deltaMsgId.isNull() &
-              messages.pseudoMessageType.isNull() &
-              (messages.sourceAccountJid.isNotNull() |
-                  normalizedSenderJid.equals(normalizedPrincipalJid)) &
-              _timelineDisplayableMessageExpression(messages),
-        );
-    return query.watch().map((rows) {
-      final sourceAccountJids = <String>{};
-      var principalXmppMessageExists = false;
-      for (final row in rows) {
-        final message = row.readTable(messages);
-        final metadata = row.readTableOrNull(fileMetadata);
-        final body = message.body?.trim();
-        if (isMultiDeviceSyncMessage(
-              subject: message.subject,
-              body: message.body,
-            ) ||
-            metadata?.isCalendarSnapshot == true ||
-            body != null &&
-                body.isNotEmpty &&
-                CalendarSyncMessage.isCalendarSyncEnvelope(body)) {
-          continue;
-        }
-        final sourceAccountJid = normalizedBareAddressValue(
-          message.sourceAccountJid,
-        );
-        if (sourceAccountJid != null && sourceAccountJid.isNotEmpty) {
-          sourceAccountJids.add(sourceAccountJid);
-          continue;
-        }
-        if (message.isFromAccount(normalizedPrincipalJid)) {
-          principalXmppMessageExists = true;
-        }
-      }
-      final sortedSourceAccountJids = sourceAccountJids.toList()..sort();
-      return LinkedXmppReplyContext(
-        principalJid: normalizedPrincipalJid,
-        sourceAccountJids: sortedSourceAccountJids,
-        principalXmppMessageExists: principalXmppMessageExists,
-      );
-    }).distinct();
   }
 
   @override
