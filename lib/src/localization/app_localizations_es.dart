@@ -7312,6 +7312,68 @@ class AppLocalizationsEs extends AppLocalizations {
       'Error al publicar el avatar';
 
   @override
+  String get xmppOperationOmemoInitializationStart =>
+      'Preparando el cifrado...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess => 'Cifrado listo';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure =>
+      'Error al configurar el cifrado';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart =>
+      'Actualizando el dispositivo de cifrado...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess =>
+      'Dispositivo de cifrado actualizado';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure =>
+      'Error al actualizar el dispositivo de cifrado';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart =>
+      'Actualizando los dispositivos de cifrado...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess =>
+      'Dispositivos de cifrado actualizados';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure =>
+      'Error al actualizar los dispositivos de cifrado';
+
+  @override
+  String get xmppOperationOmemoSessionStart => 'Preparando la sesión segura...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => 'Sesión segura lista';
+
+  @override
+  String get xmppOperationOmemoSessionFailure =>
+      'Error al configurar la sesión segura';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label ($succeeded/$total)';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart =>
+      'Rotando las preclaves de cifrado...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess =>
+      'Preclaves de cifrado rotadas';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure =>
+      'Error al rotar las preclaves de cifrado';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capacidades';
 
   @override

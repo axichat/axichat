@@ -28,6 +28,7 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/settings/view/settings_controls.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
@@ -421,6 +422,10 @@ class _ProfileBodyState extends State<_ProfileBody> {
                                     ),
                             ),
                     ),
+                  ),
+                  const Material(
+                    type: MaterialType.transparency,
+                    child: XmppOperationOverlay(offsetForOpenChat: false),
                   ),
                 ],
               ),

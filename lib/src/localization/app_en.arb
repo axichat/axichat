@@ -3462,6 +3462,29 @@
   "xmppOperationSelfAvatarPublishStart": "Publishing avatar...",
   "xmppOperationSelfAvatarPublishSuccess": "Avatar published",
   "xmppOperationSelfAvatarPublishFailure": "Avatar publish failed",
+  "xmppOperationOmemoInitializationStart": "Preparing encryption...",
+  "xmppOperationOmemoInitializationSuccess": "Encryption ready",
+  "xmppOperationOmemoInitializationFailure": "Encryption setup failed",
+  "xmppOperationOmemoDeviceMaintenanceStart": "Updating encryption device...",
+  "xmppOperationOmemoDeviceMaintenanceSuccess": "Encryption device updated",
+  "xmppOperationOmemoDeviceMaintenanceFailure": "Encryption device update failed",
+  "xmppOperationOmemoDeviceRefreshStart": "Refreshing encryption devices...",
+  "xmppOperationOmemoDeviceRefreshSuccess": "Encryption devices refreshed",
+  "xmppOperationOmemoDeviceRefreshFailure": "Encryption device refresh failed",
+  "xmppOperationOmemoSessionStart": "Preparing secure session...",
+  "xmppOperationOmemoSessionSuccess": "Secure session ready",
+  "xmppOperationOmemoSessionFailure": "Secure session setup failed",
+  "xmppOperationProgressSummary": "{label} ({succeeded}/{total})",
+  "@xmppOperationProgressSummary": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "succeeded": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "xmppOperationOmemoPreKeyRotationStart": "Rotating encryption pre-keys...",
+  "xmppOperationOmemoPreKeyRotationSuccess": "Encryption pre-keys rotated",
+  "xmppOperationOmemoPreKeyRotationFailure": "Encryption pre-key rotation failed",
   "chatSettingsCapabilitiesTitle": "Capabilities",
   "chatSettingsCapabilitiesUpdated": "Last checked: {timestamp}",
   "@chatSettingsCapabilitiesUpdated": {

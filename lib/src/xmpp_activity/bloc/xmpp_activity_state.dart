@@ -19,6 +19,7 @@ class XmppOperation {
     required this.startedAt,
     this.status = XmppOperationStatus.inProgress,
     this.triggerRevision = 0,
+    this.targetProgress,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class XmppOperation {
   final DateTime startedAt;
   final XmppOperationStatus status;
   final int triggerRevision;
+  final ({int succeeded, int total})? targetProgress;
 
   XmppOperationLabelKey get labelKey => switch (status) {
     XmppOperationStatus.inProgress => switch (kind) {
@@ -50,6 +52,15 @@ class XmppOperation {
       XmppOperationKind.mucJoin => XmppOperationLabelKey.mucJoinStart,
       XmppOperationKind.selfAvatarPublish =>
         XmppOperationLabelKey.selfAvatarPublishStart,
+      XmppOperationKind.omemoInitialization =>
+        XmppOperationLabelKey.omemoInitializationStart,
+      XmppOperationKind.omemoDeviceMaintenance =>
+        XmppOperationLabelKey.omemoDeviceMaintenanceStart,
+      XmppOperationKind.omemoDeviceRefresh =>
+        XmppOperationLabelKey.omemoDeviceRefreshStart,
+      XmppOperationKind.omemoSession => XmppOperationLabelKey.omemoSessionStart,
+      XmppOperationKind.omemoPreKeyRotation =>
+        XmppOperationLabelKey.omemoPreKeyRotationStart,
     },
     XmppOperationStatus.success => switch (kind) {
       XmppOperationKind.pubSubBookmarks =>
@@ -74,6 +85,16 @@ class XmppOperation {
       XmppOperationKind.mucJoin => XmppOperationLabelKey.mucJoinSuccess,
       XmppOperationKind.selfAvatarPublish =>
         XmppOperationLabelKey.selfAvatarPublishSuccess,
+      XmppOperationKind.omemoInitialization =>
+        XmppOperationLabelKey.omemoInitializationSuccess,
+      XmppOperationKind.omemoDeviceMaintenance =>
+        XmppOperationLabelKey.omemoDeviceMaintenanceSuccess,
+      XmppOperationKind.omemoDeviceRefresh =>
+        XmppOperationLabelKey.omemoDeviceRefreshSuccess,
+      XmppOperationKind.omemoSession =>
+        XmppOperationLabelKey.omemoSessionSuccess,
+      XmppOperationKind.omemoPreKeyRotation =>
+        XmppOperationLabelKey.omemoPreKeyRotationSuccess,
     },
     XmppOperationStatus.failure => switch (kind) {
       XmppOperationKind.pubSubBookmarks =>
@@ -98,6 +119,16 @@ class XmppOperation {
       XmppOperationKind.mucJoin => XmppOperationLabelKey.mucJoinFailure,
       XmppOperationKind.selfAvatarPublish =>
         XmppOperationLabelKey.selfAvatarPublishFailure,
+      XmppOperationKind.omemoInitialization =>
+        XmppOperationLabelKey.omemoInitializationFailure,
+      XmppOperationKind.omemoDeviceMaintenance =>
+        XmppOperationLabelKey.omemoDeviceMaintenanceFailure,
+      XmppOperationKind.omemoDeviceRefresh =>
+        XmppOperationLabelKey.omemoDeviceRefreshFailure,
+      XmppOperationKind.omemoSession =>
+        XmppOperationLabelKey.omemoSessionFailure,
+      XmppOperationKind.omemoPreKeyRotation =>
+        XmppOperationLabelKey.omemoPreKeyRotationFailure,
     },
   };
 
@@ -105,12 +136,14 @@ class XmppOperation {
     XmppOperationStatus? status,
     DateTime? startedAt,
     int? triggerRevision,
+    ({int succeeded, int total})? targetProgress,
   }) => XmppOperation(
     id: id,
     kind: kind,
     startedAt: startedAt ?? this.startedAt,
     status: status ?? this.status,
     triggerRevision: triggerRevision ?? this.triggerRevision,
+    targetProgress: targetProgress ?? this.targetProgress,
   );
 }
 
@@ -162,4 +195,19 @@ enum XmppOperationLabelKey {
   selfAvatarPublishStart,
   selfAvatarPublishSuccess,
   selfAvatarPublishFailure,
+  omemoInitializationStart,
+  omemoInitializationSuccess,
+  omemoInitializationFailure,
+  omemoDeviceMaintenanceStart,
+  omemoDeviceMaintenanceSuccess,
+  omemoDeviceMaintenanceFailure,
+  omemoDeviceRefreshStart,
+  omemoDeviceRefreshSuccess,
+  omemoDeviceRefreshFailure,
+  omemoSessionStart,
+  omemoSessionSuccess,
+  omemoSessionFailure,
+  omemoPreKeyRotationStart,
+  omemoPreKeyRotationSuccess,
+  omemoPreKeyRotationFailure,
 }

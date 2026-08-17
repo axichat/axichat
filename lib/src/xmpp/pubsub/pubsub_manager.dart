@@ -61,6 +61,10 @@ class PubSubManager extends mox.PubSubManager {
   static const String _spamNode = 'urn:axi:spam';
   static const String _addressBlockNode = 'urn:axi:address-blocklist';
   static const String _calendarSnapshotNode = 'urn:axi:calendar:personal';
+  static const String _legacyOmemoDeviceListNode =
+      'eu.siacs.conversations.axolotl.devicelist';
+  static const String _legacyOmemoBundleNodePrefix =
+      'eu.siacs.conversations.axolotl.bundles:';
   static const String _jidAttr = 'jid';
   static const String _subIdAttr = 'subid';
   static const String _subscriptionAttr = 'subscription';
@@ -125,10 +129,13 @@ class PubSubManager extends mox.PubSubManager {
     return _refreshSupport(selfJid: selfJid, demoOffline: demoOffline);
   }
 
-  XmppOperationKind _operationKindForNode(String? node) {
+  XmppOperationKind? _operationKindForNode(String? node) {
     final trimmed = node?.trim();
     if (trimmed == null || trimmed.isEmpty) {
       return XmppOperationKind.pubSubFetch;
+    }
+    if (_isOmemoPubSubNode(trimmed)) {
+      return null;
     }
     return switch (trimmed) {
       _bookmarksNode => XmppOperationKind.pubSubBookmarks,
@@ -143,6 +150,12 @@ class PubSubManager extends mox.PubSubManager {
       _ => XmppOperationKind.pubSubFetch,
     };
   }
+
+  bool _isOmemoPubSubNode(String node) =>
+      node == mox.omemoDevicesXmlns ||
+      node == mox.omemoBundlesXmlns ||
+      node == _legacyOmemoDeviceListNode ||
+      node.startsWith(_legacyOmemoBundleNodePrefix);
 
   XmppOperationEvent _operationStartEvent(XmppOperationKind kind) =>
       XmppOperationEvent(kind: kind, stage: XmppOperationStage.start);
@@ -285,7 +298,7 @@ class PubSubManager extends mox.PubSubManager {
     logger.fine('PubSub publish start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
@@ -320,7 +333,7 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
@@ -363,7 +376,7 @@ class PubSubManager extends mox.PubSubManager {
     logger.fine('PubSub subscribe start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     final subscriberJid = _subscriberBareJid(attrs);
@@ -429,7 +442,7 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return moxlib.Result(subscriptionInfo);
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
@@ -443,8 +456,10 @@ class PubSubManager extends mox.PubSubManager {
   }) async {
     logger.fine('PubSub unsubscribe start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (operationKind != null) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     final subscriberJid = _subscriberBareJid(attrs);
     var success = false;
     try {
@@ -472,7 +487,9 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (operationKind != null) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -507,7 +524,7 @@ class PubSubManager extends mox.PubSubManager {
   }) async {
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
@@ -552,7 +569,7 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return const moxlib.Result(true);
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
@@ -766,8 +783,10 @@ class PubSubManager extends mox.PubSubManager {
       return const moxlib.Result(true);
     }
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (operationKind != null) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     final affiliationsBuilder = mox.XmlBuilder(_affiliationsTag)
       ..attr(_nodeAttr, (node));
@@ -807,7 +826,9 @@ class PubSubManager extends mox.PubSubManager {
       success = true;
       return const moxlib.Result(true);
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (operationKind != null) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -821,7 +842,7 @@ class PubSubManager extends mox.PubSubManager {
     logger.fine('PubSub getItems start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
@@ -842,7 +863,7 @@ class PubSubManager extends mox.PubSubManager {
       );
       return result;
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
@@ -856,8 +877,10 @@ class PubSubManager extends mox.PubSubManager {
   ) async {
     logger.fine('PubSub getItem start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
-    final attrs = getAttributes()
-      ..sendEvent(_operationStartEvent(operationKind));
+    final attrs = getAttributes();
+    if (operationKind != null) {
+      attrs.sendEvent(_operationStartEvent(operationKind));
+    }
     var success = false;
     try {
       final result = await super.getItem(jid, node, id);
@@ -872,7 +895,9 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      if (operationKind != null) {
+        attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
+      }
     }
   }
 
@@ -885,7 +910,7 @@ class PubSubManager extends mox.PubSubManager {
     logger.fine('PubSub createNode start. node=${_safeNodeLabel(nodeId)}.');
     final operationKind = _operationKindForNode(nodeId);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
@@ -903,7 +928,7 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }
@@ -921,7 +946,7 @@ class PubSubManager extends mox.PubSubManager {
     );
     final operationKind = _operationKindForNode(nodeId);
     final attrs = getAttributes();
-    if (emitOperationEvents) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
@@ -945,7 +970,7 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      if (emitOperationEvents) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }

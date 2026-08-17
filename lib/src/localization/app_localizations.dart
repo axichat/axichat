@@ -12323,6 +12323,38 @@ abstract class AppLocalizations {
   /// **'Avatar publish failed'**
   String get xmppOperationSelfAvatarPublishFailure;
 
+  String get xmppOperationOmemoInitializationStart;
+
+  String get xmppOperationOmemoInitializationSuccess;
+
+  String get xmppOperationOmemoInitializationFailure;
+
+  String get xmppOperationOmemoDeviceMaintenanceStart;
+
+  String get xmppOperationOmemoDeviceMaintenanceSuccess;
+
+  String get xmppOperationOmemoDeviceMaintenanceFailure;
+
+  String get xmppOperationOmemoDeviceRefreshStart;
+
+  String get xmppOperationOmemoDeviceRefreshSuccess;
+
+  String get xmppOperationOmemoDeviceRefreshFailure;
+
+  String get xmppOperationOmemoSessionStart;
+
+  String get xmppOperationOmemoSessionSuccess;
+
+  String get xmppOperationOmemoSessionFailure;
+
+  String xmppOperationProgressSummary(String label, int succeeded, int total);
+
+  String get xmppOperationOmemoPreKeyRotationStart;
+
+  String get xmppOperationOmemoPreKeyRotationSuccess;
+
+  String get xmppOperationOmemoPreKeyRotationFailure;
+
   /// No description provided for @chatSettingsCapabilitiesTitle.
   ///
   /// In en, this message translates to:
@@ -12879,72 +12911,56 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get calendarParticipantStatusDeclined;
 
-  ///
-  /// In en, this message translates to:
   String get calendarParticipantStatusTentative;
 
-  ///
-  /// In en, this message translates to:
   String get calendarParticipantStatusDelegated;
 
-  ///
-  /// In en, this message translates to:
   String get calendarParticipantStatusCompleted;
 
-  ///
-  /// In en, this message translates to:
   String get calendarParticipantStatusInProcess;
 
-  ///
-  /// In en, this message translates to:
   String get calendarInvitationStatusTitle;
 
-  ///
-  /// In en, this message translates to:
   String get calendarInvitationMethodLabel;
 
-  ///
-  /// In en, this message translates to:
   String get calendarInvitationSequenceLabel;
 
-  ///
-  /// In en, this message translates to:
   String get calendarInvitationRequestStatusLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingRequestsTitle;
 
-  ///
-  /// In en, this message translates to:
   String get meetingRequestsEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsTitle;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsNewAction;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsRequestsTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsUpcomingTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsHistoryTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsUpcomingEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsHistoryEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingGuestsLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingGuestAddressHint;
 
+  ///
+  /// In en, this message translates to:
   String get meetingAllDayLabel;
 
   String get meetingTimeZoneLabel;
@@ -12975,25 +12991,42 @@ abstract class AppLocalizations {
 
   String meetingLocationLabel(String location);
 
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
   String get meetingAcceptAction;
 
+  ///
+  /// In en, this message translates to:
   String get meetingRespondAction;
 
+  ///
+  /// In en, this message translates to:
+  /// **'Tentative'**
   String get meetingTentativeAction;
 
+  ///
+  /// In en, this message translates to:
   String get meetingDeclineAction;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusDraft;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusScheduled;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusNeedsAction;
 
   ///
   /// In en, this message translates to:
-  /// **'Accepted'**
   String get meetingStatusAccepted;
 
+  ///
+  /// In en, this message translates to:
   String get meetingStatusTentative;
 
   ///

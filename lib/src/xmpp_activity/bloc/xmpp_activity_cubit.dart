@@ -88,24 +88,23 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       final operationId = _startOperation(event.kind);
       final batch = _activeOperations[key];
       if (batch == null) {
-        _activeOperations[key] = _XmppOperationBatch(
+        final created = _XmppOperationBatch(
           operationId: operationId,
-          pendingCount: 1,
           startedAt: now,
-        );
+        )..start(event.trackingTarget);
+        _activeOperations[key] = created;
+        _updateTargetProgress(operationId, created.targetProgress);
         return;
       }
       _cancelCompletion(operationId);
-      if (batch.pendingCount == 0) {
-        batch
-          ..hadFailure = false
-          ..hadSuccess = false
-          ..startedAt = now;
+      if (!batch.hasPending) {
+        batch.startedAt = now;
         _refreshOperationStartTime(operationId, startedAt: now);
       }
       batch
         ..operationId = operationId
-        ..pendingCount += 1;
+        ..start(event.trackingTarget);
+      _updateTargetProgress(operationId, batch.targetProgress);
       return;
     }
 
@@ -117,19 +116,16 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       return;
     }
 
-    if (batch.pendingCount <= 0) {
+    if (!batch.finish(event.trackingTarget, isSuccess: event.isSuccess)) {
       _logger.fine(
         'Received XMPP activity end without active count: ${event.kind}.',
       );
       return;
     }
 
-    batch
-      ..pendingCount -= 1
-      ..hadSuccess = batch.hadSuccess || event.isSuccess
-      ..hadFailure = batch.hadFailure || !event.isSuccess;
+    _updateTargetProgress(batch.operationId, batch.targetProgress);
 
-    if (batch.pendingCount > 0) {
+    if (batch.hasPending) {
       return;
     }
 
@@ -173,6 +169,24 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     _updateOperation(id, status: XmppOperationStatus.failure);
   }
 
+  void _updateTargetProgress(
+    String id,
+    ({int succeeded, int total})? targetProgress,
+  ) {
+    if (targetProgress == null) {
+      return;
+    }
+    final operations = List<XmppOperation>.of(_operations);
+    final index = operations.indexWhere((item) => item.id == id);
+    if (index == -1 || operations[index].targetProgress == targetProgress) {
+      return;
+    }
+    operations[index] = operations[index].copyWith(
+      targetProgress: targetProgress,
+    );
+    _setOperations(operations);
+  }
+
   void _scheduleCompletion({
     required _XmppOperationKey key,
     required _XmppOperationBatch batch,
@@ -190,12 +204,11 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       final current = _activeOperations[key];
       if (current == null ||
           current.operationId != id ||
-          current.pendingCount > 0 ||
+          current.hasPending ||
           current.completionToken != token) {
         return;
       }
-      final isSuccess = current.hadSuccess || !current.hadFailure;
-      _applyCompletion(key: key, id: id, isSuccess: isSuccess);
+      _applyCompletion(key: key, id: id, isSuccess: current.isSuccess);
     });
   }
 
@@ -397,13 +410,11 @@ class _XmppOperationKey {
 }
 
 class _XmppOperationBatch {
-  _XmppOperationBatch({
-    required this.operationId,
-    required this.pendingCount,
-    required this.startedAt,
-  }) : hadFailure = false,
-       hadSuccess = false,
-       completionToken = 0;
+  _XmppOperationBatch({required this.operationId, required this.startedAt})
+    : pendingCount = 0,
+      hadFailure = false,
+      hadSuccess = false,
+      completionToken = 0;
 
   String operationId;
   int pendingCount;
@@ -411,9 +422,87 @@ class _XmppOperationBatch {
   bool hadSuccess;
   DateTime startedAt;
   int completionToken;
+  final Map<({String? jid, int? deviceId}), _XmppOperationTargetBatch>
+  targetBatches = <({String? jid, int? deviceId}), _XmppOperationTargetBatch>{};
+
+  bool get hasPending =>
+      pendingCount > 0 ||
+      targetBatches.values.any((target) => target.pendingCount > 0);
+
+  bool get isSuccess =>
+      (hadSuccess || !hadFailure) &&
+      targetBatches.values.every(
+        (target) => target.hadSuccess && !target.hadFailure,
+      );
+
+  ({int succeeded, int total})? get targetProgress => targetBatches.isEmpty
+      ? null
+      : (
+          succeeded: targetBatches.values
+              .where(
+                (target) =>
+                    target.pendingCount == 0 &&
+                    target.hadSuccess &&
+                    !target.hadFailure,
+              )
+              .length,
+          total: targetBatches.length,
+        );
+
+  void start(({String? jid, int? deviceId})? trackingTarget) {
+    if (trackingTarget == null) {
+      if (pendingCount == 0) {
+        hadFailure = false;
+        hadSuccess = false;
+      }
+      pendingCount += 1;
+      return;
+    }
+
+    final target = targetBatches.putIfAbsent(
+      trackingTarget,
+      _XmppOperationTargetBatch.new,
+    );
+    if (target.pendingCount == 0) {
+      target
+        ..hadFailure = false
+        ..hadSuccess = false;
+    }
+    target.pendingCount += 1;
+  }
+
+  bool finish(
+    ({String? jid, int? deviceId})? trackingTarget, {
+    required bool isSuccess,
+  }) {
+    if (trackingTarget == null) {
+      if (pendingCount <= 0) {
+        return false;
+      }
+      pendingCount -= 1;
+      hadSuccess = hadSuccess || isSuccess;
+      hadFailure = hadFailure || !isSuccess;
+      return true;
+    }
+
+    final target = targetBatches[trackingTarget];
+    if (target == null || target.pendingCount <= 0) {
+      return false;
+    }
+    target.pendingCount -= 1;
+    target.hadSuccess = target.hadSuccess || isSuccess;
+    target.hadFailure = target.hadFailure || !isSuccess;
+    return true;
+  }
 
   int bumpCompletionToken() {
     completionToken += 1;
     return completionToken;
   }
+}
+
+class _XmppOperationTargetBatch {
+  int pendingCount = 0;
+  bool hadFailure = false;
+  bool hadSuccess = false;
 }

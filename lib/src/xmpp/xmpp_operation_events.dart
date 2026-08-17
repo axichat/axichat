@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 enum XmppOperationKind {
@@ -18,9 +19,55 @@ enum XmppOperationKind {
   mamFetch,
   mucCreate,
   mucJoin,
-  selfAvatarPublish;
+  selfAvatarPublish,
+  omemoInitialization,
+  omemoDeviceMaintenance,
+  omemoDeviceRefresh,
+  omemoSession,
+  omemoPreKeyRotation;
 
   bool get canStartWhileDisconnected => this == XmppOperationKind.draftSave;
+}
+
+extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
+  XmppOperationEvent? toXmppOperationEvent() {
+    if (operation == mox.OmemoActivityOperation.persistRatchets &&
+        deviceId == null) {
+      return null;
+    }
+    final XmppOperationKind kind = switch (operation) {
+      mox.OmemoActivityOperation.initializeRuntime =>
+        XmppOperationKind.omemoInitialization,
+      mox.OmemoActivityOperation.generateDevice ||
+      mox.OmemoActivityOperation.publishDeviceBundle ||
+      mox.OmemoActivityOperation.regenerateDevice =>
+        XmppOperationKind.omemoDeviceMaintenance,
+      mox.OmemoActivityOperation.fetchDeviceList ||
+      mox.OmemoActivityOperation.fetchBundlesBatch ||
+      mox.OmemoActivityOperation.retrieveAllBundles =>
+        XmppOperationKind.omemoDeviceRefresh,
+      mox.OmemoActivityOperation.fetchDeviceBundle ||
+      mox.OmemoActivityOperation.persistRatchets ||
+      mox.OmemoActivityOperation.removeRatchets ||
+      mox.OmemoActivityOperation.resetSession ||
+      mox.OmemoActivityOperation.resetAllSessions ||
+      mox.OmemoActivityOperation.sendEmptyMessage =>
+        XmppOperationKind.omemoSession,
+      mox.OmemoActivityOperation.rotatePreKeys =>
+        XmppOperationKind.omemoPreKeyRotation,
+    };
+    return XmppOperationEvent(
+      kind: kind,
+      stage: switch (stage) {
+        mox.OmemoActivityStage.start => XmppOperationStage.start,
+        mox.OmemoActivityStage.end => XmppOperationStage.end,
+      },
+      isSuccess: error == null,
+      trackingTarget: kind == XmppOperationKind.omemoSession
+          ? (jid: normalizedAddressKey(jid) ?? jid, deviceId: deviceId)
+          : null,
+    );
+  }
 }
 
 enum XmppOperationStage { start, end }
@@ -35,9 +82,11 @@ final class XmppOperationEvent extends mox.XmppEvent {
     required this.kind,
     required this.stage,
     this.isSuccess = true,
+    this.trackingTarget,
   });
 
   final XmppOperationKind kind;
   final XmppOperationStage stage;
   final bool isSuccess;
+  final ({String? jid, int? deviceId})? trackingTarget;
 }

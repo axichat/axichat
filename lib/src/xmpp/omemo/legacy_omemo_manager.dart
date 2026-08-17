@@ -283,26 +283,32 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _retractOwnBundle(_engine.deviceId);
   }
 
-  Future<void> _retractOwnBundle(int deviceId) async {
-    final result = await _pubSubManager().retract(
-      mox.JID.fromString(_engine.accountJid),
-      _pepCodec.bundleNode(deviceId),
-      LegacyOmemoPepCodec.currentItemId,
-    );
-    if (result.isType<mox.PubSubError>() &&
-        result.get<mox.PubSubError>() is! mox.ItemNotFoundError) {
-      throw LegacyOmemoException(
-        LegacyOmemoFailure.pepUnavailable,
-        cause: result.get<mox.PubSubError>(),
+  Future<void> _retractOwnBundle(int deviceId) => _runWithActivity(
+    mox.OmemoActivityOperation.publishDeviceBundle,
+    () async {
+      final result = await _pubSubManager().retract(
+        mox.JID.fromString(_engine.accountJid),
+        _pepCodec.bundleNode(deviceId),
+        LegacyOmemoPepCodec.currentItemId,
       );
-    }
-  }
+      if (result.isType<mox.PubSubError>() &&
+          result.get<mox.PubSubError>() is! mox.ItemNotFoundError) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.pepUnavailable,
+          cause: result.get<mox.PubSubError>(),
+        );
+      }
+    },
+    jid: _engine.accountJid,
+    deviceId: deviceId,
+  );
 
   Future<void> _publishOwnDeviceList({
     required mox.JID ownJid,
     required LegacyOmemoDeviceList deviceList,
-  }) async {
-    await _ensureOwnPepItem(
+  }) => _runWithActivity(
+    mox.OmemoActivityOperation.publishDeviceBundle,
+    () => _ensureOwnPepItem(
       pubSubManager: _pubSubManager(),
       ownJid: ownJid,
       node: LegacyOmemoPepCodec.deviceListNode,
@@ -311,8 +317,10 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         _pepCodec.decodeDeviceList(payload).deviceIds,
         deviceList.deviceIds,
       ),
-    );
-  }
+    ),
+    jid: _engine.accountJid,
+    deviceId: _engine.deviceId,
+  );
 
   Future<void> prepareSessions(String peerJid) async {
     final normalizedPeerJid = _normalizedLegacyOmemoManagerJid(peerJid);
@@ -359,8 +367,11 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     required String? label,
   }) => _engine.setLabel(address: address, label: label);
 
-  Future<void> removeSessions(String bareJid) =>
-      _engine.removeSessions(bareJid);
+  Future<void> removeSessions(String bareJid) => _runWithActivity(
+    mox.OmemoActivityOperation.resetAllSessions,
+    () => _engine.removeSessions(bareJid),
+    jid: bareJid,
+  );
 
   Future<void> regenerateDevice() => _withPublicationAccess(_regenerateDevice);
 
@@ -369,7 +380,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
       _engine.accountJid,
       allowMissing: true,
     );
-    await _engine.regenerateDevice(reservedDeviceIds: published.deviceIds);
+    await _runWithActivity(
+      mox.OmemoActivityOperation.regenerateDevice,
+      () => _engine.regenerateDevice(reservedDeviceIds: published.deviceIds),
+      jid: _engine.accountJid,
+      deviceId: _engine.deviceId,
+    );
     await _ensureOwnDevicePublished(publishedDeviceList: published);
   }
 

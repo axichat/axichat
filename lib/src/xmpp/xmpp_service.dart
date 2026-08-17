@@ -704,8 +704,6 @@ abstract interface class XmppBase {
 
   void emitMailPushHint(XmppMailPushHint hint) {}
 
-  Stream<mox.OmemoActivityEvent> get omemoActivityStream;
-
   void emitOmemoActivity(mox.OmemoActivityEvent event) {}
 
   bool get demoOfflineMode;
@@ -1205,8 +1203,6 @@ class XmppService extends XmppBase
       StreamController<XmppOperationEvent>.broadcast();
   StreamController<XmppMailPushHint> _mailPushHintController =
       StreamController<XmppMailPushHint>.broadcast(sync: true);
-  StreamController<mox.OmemoActivityEvent> _omemoActivityController =
-      StreamController<mox.OmemoActivityEvent>.broadcast();
   StreamSubscription<mox.OmemoActivityEvent>? _omemoActivitySubscription;
   late final StreamSubscription<List<String>>
   _foregroundNotificationShownSubscription;
@@ -1255,15 +1251,14 @@ class XmppService extends XmppBase
   }
 
   @override
-  Stream<mox.OmemoActivityEvent> get omemoActivityStream =>
-      _omemoActivityController.stream;
-
-  @override
   bool get demoOfflineMode => _demoOfflineMode;
 
   @override
   void emitOmemoActivity(mox.OmemoActivityEvent event) {
-    _omemoActivityController.add(event);
+    final operationEvent = event.toXmppOperationEvent();
+    if (operationEvent != null) {
+      emitXmppOperation(operationEvent);
+    }
   }
 
   @override
@@ -2457,7 +2452,7 @@ class XmppService extends XmppBase
   Future<void> _attachOmemoActivityStream() async {
     await _omemoActivitySubscription?.cancel();
     _omemoActivitySubscription = _connection.omemoActivityStream.listen(
-      _omemoActivityController.add,
+      emitOmemoActivity,
     );
   }
 
@@ -4639,10 +4634,6 @@ class XmppService extends XmppBase
         sync: true,
       );
     }
-    if (_omemoActivityController.isClosed) {
-      _omemoActivityController =
-          StreamController<mox.OmemoActivityEvent>.broadcast();
-    }
     if (_spamSyncUpdateController.isClosed) {
       _spamSyncUpdateController =
           StreamController<anti_abuse.SpamSyncUpdate>.broadcast();
@@ -4678,9 +4669,6 @@ class XmppService extends XmppBase
     }
     if (!_mailPushHintController.isClosed) {
       await _mailPushHintController.close();
-    }
-    if (!_omemoActivityController.isClosed) {
-      await _omemoActivityController.close();
     }
     if (!_spamSyncUpdateController.isClosed) {
       await _spamSyncUpdateController.close();

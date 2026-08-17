@@ -7182,6 +7182,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get xmppOperationSelfAvatarPublishFailure => 'Avatar publish failed';
 
   @override
+  String get xmppOperationOmemoInitializationStart => 'Preparing encryption...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess => 'Encryption ready';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure =>
+      'Encryption setup failed';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart =>
+      'Updating encryption device...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess =>
+      'Encryption device updated';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure =>
+      'Encryption device update failed';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart =>
+      'Refreshing encryption devices...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess =>
+      'Encryption devices refreshed';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure =>
+      'Encryption device refresh failed';
+
+  @override
+  String get xmppOperationOmemoSessionStart => 'Preparing secure session...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => 'Secure session ready';
+
+  @override
+  String get xmppOperationOmemoSessionFailure => 'Secure session setup failed';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label ($succeeded/$total)';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart =>
+      'Rotating encryption pre-keys...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess =>
+      'Encryption pre-keys rotated';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure =>
+      'Encryption pre-key rotation failed';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capabilities';
 
   @override

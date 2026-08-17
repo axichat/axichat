@@ -33,7 +33,6 @@ import 'package:axichat/src/localization/app_locale_resolution.dart';
 import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
-import 'package:axichat/src/omemo_activity/bloc/omemo_activity_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/routes.dart';
@@ -336,11 +335,6 @@ class _AxichatState extends State<Axichat> {
                                 accountJid,
                               );
                             },
-                      ),
-                    ),
-                    BlocProvider(
-                      create: (context) => OmemoActivityCubit(
-                        xmppBase: context.read<XmppService>(),
                       ),
                     ),
                     BlocProvider(

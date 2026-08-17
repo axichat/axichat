@@ -159,7 +159,8 @@ class _XmppOperationOverlayState extends State<XmppOperationOverlay>
     final statusChanged =
         updated.status != entry.operation.status ||
         updated.startedAt != entry.operation.startedAt ||
-        updated.triggerRevision != entry.operation.triggerRevision;
+        updated.triggerRevision != entry.operation.triggerRevision ||
+        updated.targetProgress != entry.operation.targetProgress;
     entry.operation = updated;
     if (updated.status == XmppOperationStatus.inProgress) {
       _cancelExitTimer(updated.id);
@@ -593,7 +594,15 @@ class _XmppOperationToast extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final l10n = context.l10n;
-    final statusLabel = _resolveOperationLabel(l10n, operation.labelKey);
+    final operationLabel = _resolveOperationLabel(l10n, operation.labelKey);
+    final statusLabel = switch (operation.targetProgress) {
+      (:final succeeded, :final total) => l10n.xmppOperationProgressSummary(
+        operationLabel,
+        succeeded,
+        total,
+      ),
+      null => operationLabel,
+    };
     final isFailure = operation.status == XmppOperationStatus.failure;
     final surfaceColor = isFailure ? colorScheme.destructive : colorScheme.card;
     final textColor = isFailure
@@ -957,5 +966,35 @@ String _resolveOperationLabel(
       l10n.xmppOperationSelfAvatarPublishSuccess,
     XmppOperationLabelKey.selfAvatarPublishFailure =>
       l10n.xmppOperationSelfAvatarPublishFailure,
+    XmppOperationLabelKey.omemoInitializationStart =>
+      l10n.xmppOperationOmemoInitializationStart,
+    XmppOperationLabelKey.omemoInitializationSuccess =>
+      l10n.xmppOperationOmemoInitializationSuccess,
+    XmppOperationLabelKey.omemoInitializationFailure =>
+      l10n.xmppOperationOmemoInitializationFailure,
+    XmppOperationLabelKey.omemoDeviceMaintenanceStart =>
+      l10n.xmppOperationOmemoDeviceMaintenanceStart,
+    XmppOperationLabelKey.omemoDeviceMaintenanceSuccess =>
+      l10n.xmppOperationOmemoDeviceMaintenanceSuccess,
+    XmppOperationLabelKey.omemoDeviceMaintenanceFailure =>
+      l10n.xmppOperationOmemoDeviceMaintenanceFailure,
+    XmppOperationLabelKey.omemoDeviceRefreshStart =>
+      l10n.xmppOperationOmemoDeviceRefreshStart,
+    XmppOperationLabelKey.omemoDeviceRefreshSuccess =>
+      l10n.xmppOperationOmemoDeviceRefreshSuccess,
+    XmppOperationLabelKey.omemoDeviceRefreshFailure =>
+      l10n.xmppOperationOmemoDeviceRefreshFailure,
+    XmppOperationLabelKey.omemoSessionStart =>
+      l10n.xmppOperationOmemoSessionStart,
+    XmppOperationLabelKey.omemoSessionSuccess =>
+      l10n.xmppOperationOmemoSessionSuccess,
+    XmppOperationLabelKey.omemoSessionFailure =>
+      l10n.xmppOperationOmemoSessionFailure,
+    XmppOperationLabelKey.omemoPreKeyRotationStart =>
+      l10n.xmppOperationOmemoPreKeyRotationStart,
+    XmppOperationLabelKey.omemoPreKeyRotationSuccess =>
+      l10n.xmppOperationOmemoPreKeyRotationSuccess,
+    XmppOperationLabelKey.omemoPreKeyRotationFailure =>
+      l10n.xmppOperationOmemoPreKeyRotationFailure,
   };
 }

@@ -7326,6 +7326,70 @@ class AppLocalizationsDe extends AppLocalizations {
       'Veröffentlichung des Avatars fehlgeschlagen';
 
   @override
+  String get xmppOperationOmemoInitializationStart =>
+      'Verschlüsselung wird vorbereitet...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess =>
+      'Verschlüsselung bereit';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure =>
+      'Einrichtung der Verschlüsselung fehlgeschlagen';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart =>
+      'Verschlüsselungsgerät wird aktualisiert...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess =>
+      'Verschlüsselungsgerät aktualisiert';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure =>
+      'Aktualisierung des Verschlüsselungsgeräts fehlgeschlagen';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart =>
+      'Verschlüsselungsgeräte werden aktualisiert...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess =>
+      'Verschlüsselungsgeräte aktualisiert';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure =>
+      'Aktualisierung der Verschlüsselungsgeräte fehlgeschlagen';
+
+  @override
+  String get xmppOperationOmemoSessionStart =>
+      'Sichere Sitzung wird vorbereitet...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => 'Sichere Sitzung bereit';
+
+  @override
+  String get xmppOperationOmemoSessionFailure =>
+      'Einrichtung der sicheren Sitzung fehlgeschlagen';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label ($succeeded/$total)';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart =>
+      'Verschlüsselungs-Pre-Keys werden rotiert...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess =>
+      'Verschlüsselungs-Pre-Keys rotiert';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure =>
+      'Rotation der Verschlüsselungs-Pre-Keys fehlgeschlagen';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Funktionen';
 
   @override

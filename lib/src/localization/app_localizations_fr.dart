@@ -7346,6 +7346,69 @@ class AppLocalizationsFr extends AppLocalizations {
       'Échec de la publication de l’avatar';
 
   @override
+  String get xmppOperationOmemoInitializationStart =>
+      'Préparation du chiffrement...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess => 'Chiffrement prêt';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure =>
+      'Échec de la configuration du chiffrement';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart =>
+      'Mise à jour de l’appareil de chiffrement...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess =>
+      'Appareil de chiffrement mis à jour';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure =>
+      'Échec de la mise à jour de l’appareil de chiffrement';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart =>
+      'Actualisation des appareils de chiffrement...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess =>
+      'Appareils de chiffrement actualisés';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure =>
+      'Échec de l’actualisation des appareils de chiffrement';
+
+  @override
+  String get xmppOperationOmemoSessionStart =>
+      'Préparation de la session sécurisée...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => 'Session sécurisée prête';
+
+  @override
+  String get xmppOperationOmemoSessionFailure =>
+      'Échec de la configuration de la session sécurisée';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label ($succeeded/$total)';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart =>
+      'Rotation des préclés de chiffrement...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess =>
+      'Préclés de chiffrement renouvelées';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure =>
+      'Échec de la rotation des préclés de chiffrement';
+
+  @override
   String get chatSettingsCapabilitiesTitle => 'Capacités';
 
   @override

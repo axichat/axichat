@@ -6854,6 +6854,56 @@ class AppLocalizationsZh extends AppLocalizations {
   String get xmppOperationSelfAvatarPublishFailure => '头像发布失败';
 
   @override
+  String get xmppOperationOmemoInitializationStart => '正在准备加密...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess => '加密已就绪';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure => '加密设置失败';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart => '正在更新加密设备...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess => '加密设备已更新';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure => '加密设备更新失败';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart => '正在刷新加密设备...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess => '加密设备已刷新';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure => '加密设备刷新失败';
+
+  @override
+  String get xmppOperationOmemoSessionStart => '正在准备安全会话...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => '安全会话已就绪';
+
+  @override
+  String get xmppOperationOmemoSessionFailure => '安全会话设置失败';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label（$succeeded/$total）';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart => '正在轮换加密预密钥...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess => '加密预密钥已轮换';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure => '加密预密钥轮换失败';
+
+  @override
   String get chatSettingsCapabilitiesTitle => '功能';
 
   @override
@@ -14651,6 +14701,56 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get xmppOperationSelfAvatarPublishFailure => '發佈頭像失敗';
+
+  @override
+  String get xmppOperationOmemoInitializationStart => '正在準備加密...';
+
+  @override
+  String get xmppOperationOmemoInitializationSuccess => '加密已就緒';
+
+  @override
+  String get xmppOperationOmemoInitializationFailure => '加密設定失敗';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceStart => '正在更新加密裝置...';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceSuccess => '加密裝置已更新';
+
+  @override
+  String get xmppOperationOmemoDeviceMaintenanceFailure => '加密裝置更新失敗';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshStart => '正在重新整理加密裝置...';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshSuccess => '加密裝置已重新整理';
+
+  @override
+  String get xmppOperationOmemoDeviceRefreshFailure => '加密裝置重新整理失敗';
+
+  @override
+  String get xmppOperationOmemoSessionStart => '正在準備安全工作階段...';
+
+  @override
+  String get xmppOperationOmemoSessionSuccess => '安全工作階段已就緒';
+
+  @override
+  String get xmppOperationOmemoSessionFailure => '安全工作階段設定失敗';
+
+  @override
+  String xmppOperationProgressSummary(String label, int succeeded, int total) {
+    return '$label（$succeeded/$total）';
+  }
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationStart => '正在輪換加密預先金鑰...';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationSuccess => '加密預先金鑰已輪換';
+
+  @override
+  String get xmppOperationOmemoPreKeyRotationFailure => '加密預先金鑰輪換失敗';
 
   @override
   String get chatSettingsCapabilitiesTitle => '功能';
