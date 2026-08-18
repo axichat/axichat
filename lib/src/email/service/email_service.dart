@@ -11906,52 +11906,38 @@ class EmailService {
     }
   }
 
-  Future<bool> persistActiveCredentials({required String jid}) async {
+  Future<bool> persistSessionCredentials({required String jid}) async {
     final String scope = _scopeForJid(jid);
-    if (_activeAccount == null || _activeCredentialScope != scope) {
-      return false;
-    }
-    if (_activeAccount!.password.isEmpty) {
+    final credentials = sessionCredentials;
+    if (credentials == null ||
+        credentials.password.isEmpty ||
+        _scopeForJid(credentials.address) != scope) {
       return false;
     }
     final addressKey = _addressKeyForScope(scope);
     final passwordKey = _passwordKeyForScope(scope);
-    final provisionedKey = _provisionedKeyForScope(scope);
-    var succeeded = await _credentialStore.write(
+    var persisted = await _credentialStore.write(
       key: addressKey,
-      value: _activeAccount!.address,
+      value: credentials.address,
     );
     if (!await _credentialStore.write(
       key: passwordKey,
-      value: _activeAccount!.password,
+      value: credentials.password,
     )) {
-      succeeded = false;
+      persisted = false;
     }
-    if (!await _credentialStore.write(
-      key: provisionedKey,
-      value: _credentialTrueValue,
-    )) {
-      succeeded = false;
-    }
-    _credentialSession.markEphemerallyProvisioned(scope);
-    await _markConnectionOverridesApplied(
-      scope: scope,
-      persistCredentials: true,
-      connectionOverrides: _buildConnectionConfig(_activeAccount!.address),
-    );
-    final storedValues = await Future.wait<CredentialReadResult>([
+    final [
+      storedAddress,
+      storedPassword,
+    ] = await Future.wait<CredentialReadResult>([
       _credentialStore.readResult(key: addressKey),
       _credentialStore.readResult(key: passwordKey),
-      _credentialStore.readResult(key: provisionedKey),
-      _credentialStore.readResult(key: _connectionOverrideKeyForScope(scope)),
     ]);
-    bool matches(CredentialReadResult result, String expected) =>
-        result is CredentialReadValue && result.value == expected;
-    return succeeded &&
-        matches(storedValues[0], _activeAccount!.address) &&
-        matches(storedValues[1], _activeAccount!.password) &&
-        matches(storedValues[2], _credentialTrueValue) &&
-        matches(storedValues[3], _credentialTrueValue);
+    return persisted &&
+        storedAddress is CredentialReadValue &&
+        storedAddress.value == credentials.address &&
+        storedPassword is CredentialReadValue &&
+        storedPassword.value == credentials.password;
   }
 
   Future<bool> clearStoredCredentials({
@@ -15582,16 +15568,13 @@ final class _EmailCredentialRuntimeSession {
     required String? password,
   }) {
     final normalizedAddress = address.trim();
-    final normalizedPassword = password?.trim();
-    if (normalizedAddress.isEmpty ||
-        normalizedPassword == null ||
-        normalizedPassword.isEmpty) {
+    if (normalizedAddress.isEmpty || password == null || password.isEmpty) {
       sessionCredentials = null;
       return;
     }
     sessionCredentials = EmailAccount(
       address: normalizedAddress,
-      password: normalizedPassword,
+      password: password,
     );
   }
 

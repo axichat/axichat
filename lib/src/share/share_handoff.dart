@@ -76,6 +76,8 @@ final class ShareComposerSeedQueue {
     return true;
   }
 
+  void clear() => _pendingByJid.clear();
+
   void dispose() {
     unawaited(_controller.close());
   }

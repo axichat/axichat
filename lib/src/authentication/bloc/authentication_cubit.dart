@@ -1146,6 +1146,30 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
   }
 
+  Future<({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})>
+  _shutdownExplicitLogoutServices({required String? jid}) async {
+    final xmppTokenCleanupFuture = _clearXmppSessionTokensForLogout();
+    final emailShutdownFuture = endpointConfig.smtpEnabled
+        ? _shutdownEmailForLogout(jid: jid)
+        : Future.value((
+            durableCleanupSucceeded: true,
+            runtimeOwnershipReleased: true,
+          ));
+    final shutdownResults = await Future.wait<Object>([
+      xmppTokenCleanupFuture,
+      emailShutdownFuture,
+    ]);
+    final xmppTokensCleared = shutdownResults[0] as bool;
+    final emailShutdown =
+        shutdownResults[1]
+            as ({bool durableCleanupSucceeded, bool runtimeOwnershipReleased});
+    return (
+      durableCleanupSucceeded:
+          xmppTokensCleared && emailShutdown.durableCleanupSucceeded,
+      runtimeOwnershipReleased: emailShutdown.runtimeOwnershipReleased,
+    );
+  }
+
   Future<void> _persistSkippedPasswordSecrets({
     required bool passwordWasSkipped,
     required String? rawPassword,
@@ -1944,7 +1968,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
-    final provisioningStatus = await _ensureEmailProvisioned(
+    await _ensureEmailProvisioned(
       displayName: displayName,
       databasePrefix: secrets.prefix!,
       databasePassphrase: secrets.passphrase!,
@@ -1957,14 +1981,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       persistCredentials: rememberMe,
       emailReconnectGeneration: emailReconnectGeneration,
     );
-    if (provisioningStatus == _ProvisioningStatus.ready) {
-      await _finalizePendingLogoutAfterEmailRecovery(
-        jid: jid,
-        rememberMe: rememberMe,
-        databaseSecrets: secrets,
-        emailReconnectGeneration: emailReconnectGeneration,
-      );
-    }
     final fatalError = _lastEmailProvisioningError;
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
@@ -2700,12 +2716,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           pendingAvatar: pendingAvatar,
           signupWelcomeTitle: signupWelcomeTitle,
           signupWelcomeBody: signupWelcomeBody,
-          clearPendingLogoutBarrierOnSuccess: pendingLogout && !smtpEnabled,
+          clearPendingLogoutBarrierOnSuccess: pendingLogout,
         );
         authenticationCommitted = true;
         Future<void>(() async {
           try {
-            final provisioningStatus = await _provisionEmailWithRetry(
+            await _provisionEmailWithRetry(
               displayName: displayName,
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
@@ -2719,54 +2735,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
               mode: emailProvisioningMode,
               emailReconnectGeneration: emailReconnectGeneration,
             );
-            if (!provisioningStatus.shouldAbort &&
-                pendingLogout &&
-                smtpEnabled &&
-                state.allowsAuthenticatedOperations &&
-                sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
-              final credentialsFinalized = await _persistLoginSecrets(
-                config: config,
-                jid: accountJid,
-                rememberMe: rememberMe,
-                verifyCorePersistence: true,
-                password: effectivePassword,
-                passwordPreHashed: passwordPreHashed,
-                passwordWasSkipped: effectivePasswordWasSkipped,
-                skippedPasswordRaw: skippedPasswordRaw,
-                databasePrefixStorageKey: databasePrefixStorageKey,
-                databasePrefix: ensuredDatabasePrefix,
-                databasePassphraseStorageKey: databasePassphraseStorageKey,
-                databasePassphrase: ensuredDatabasePassphrase,
-              );
-              if (!credentialsFinalized ||
-                  !_emailReconnectGenerationIsCurrent(
-                    emailReconnectGeneration,
-                  ) ||
-                  !state.allowsAuthenticatedOperations ||
-                  !sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
-                return;
-              }
-              final linkedCredentialsFinalized =
-                  await _linkedXmppInboxService
-                      ?.configurePrincipalCredentialPersistence(
-                        principalJid: accountJid,
-                        persistCredentials: rememberMe,
-                      ) ??
-                  true;
-              if (linkedCredentialsFinalized &&
-                  _emailReconnectGenerationIsCurrent(
-                    emailReconnectGeneration,
-                  ) &&
-                  state.allowsAuthenticatedOperations &&
-                  sameNormalizedAddressValue(_xmppService.myJid, accountJid)) {
-                if (!await _clearPendingLogoutBarrier()) {
-                  _log.warning(
-                    'Failed to clear logout barrier after deferred credential '
-                    'finalization.',
-                  );
-                }
-              }
-            }
           } on Exception catch (error, stackTrace) {
             _log.warning(
               'Deferred email provisioning failed',
@@ -3258,7 +3226,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? signupWelcomeTitle,
     String? signupWelcomeBody,
   }) async {
-    final coreLoginSecretsPersisted = await _persistLoginSecrets(
+    final loginSecretsPersisted = await _persistLoginSecrets(
       config: config,
       jid: jid,
       rememberMe: rememberMe,
@@ -3307,7 +3275,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           )
         : rememberMe &&
               reportRememberMePersistenceFailure &&
-              !coreLoginSecretsPersisted
+              !loginSecretsPersisted
         ? const AuthKeyMessage(AuthMessageKey.loginCredentialsStorageFailed)
         : null;
     final AuthenticationComplete completedState = fromSignup
@@ -3323,10 +3291,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
     if (clearPendingLogoutBarrierOnSuccess) {
-      if (!coreLoginSecretsPersisted || !linkedXmppCredentialsAvailable) {
+      if (!loginSecretsPersisted) {
         _log.warning(
-          'Leaving logout barrier in place because credential finalization '
-          'did not succeed.',
+          'Leaving logout barrier in place because credential '
+          'finalization did not succeed.',
         );
       } else if (!await _clearPendingLogoutBarrier()) {
         _log.warning(
@@ -3389,13 +3357,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         finalized = false;
       }
       if (config.smtpEnabled) {
-        final emailCredentialsCleared =
-            await _emailService?.clearStoredCredentials(
-              jid: jid,
-              preserveActiveSession: true,
-            ) ??
-            false;
-        if (!emailCredentialsCleared) {
+        final smtpCredentialsCleared = await _emailService
+            ?.clearStoredCredentials(jid: jid, preserveActiveSession: true);
+        if (smtpCredentialsCleared != true) {
           finalized = false;
         }
       }
@@ -3417,9 +3381,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       databasePassphraseStorageKey: databasePassphraseStorageKey,
       databasePassphrase: databasePassphrase,
     );
-    final emailCredentialsPersisted =
-        !config.smtpEnabled ||
-        await _emailService?.persistActiveCredentials(jid: jid) == true;
+    var loginSecretsPersisted = true;
+    if (config.smtpEnabled &&
+        await _emailService?.persistSessionCredentials(jid: jid) != true) {
+      loginSecretsPersisted = false;
+    }
     await _credentialStore.write(key: jidStorageKey, value: jid);
     await _persistPasswordCredentials(
       password: password,
@@ -3430,7 +3396,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       rawPassword: skippedPasswordRaw,
     );
     if (!verifyCorePersistence) {
-      return emailCredentialsPersisted;
+      return loginSecretsPersisted;
     }
     final storedValuesMatch = await _storedCoreLoginSecretsMatch(
       jid: jid,
@@ -3443,82 +3409,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       databasePassphraseStorageKey: databasePassphraseStorageKey,
       databasePassphrase: databasePassphrase,
     );
-    if (storedValuesMatch && emailCredentialsPersisted) {
-      return true;
+    if (!storedValuesMatch) {
+      loginSecretsPersisted = false;
     }
-    _log.warning('Failed to finalize login credentials completely.');
-    return false;
-  }
-
-  Future<void> _finalizePendingLogoutAfterEmailRecovery({
-    required String jid,
-    required bool rememberMe,
-    required _DatabaseSecrets databaseSecrets,
-    required int emailReconnectGeneration,
-  }) async {
-    if (!_hasPendingLogoutBarrier() ||
-        !_emailReconnectGenerationIsCurrent(emailReconnectGeneration) ||
-        !state.allowsAuthenticatedOperations ||
-        !sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      return;
+    if (!loginSecretsPersisted) {
+      _log.warning('Failed to persist login credentials completely.');
     }
-    final password = rememberMe ? _xmppService.saltedPassword : null;
-    if (rememberMe && (password == null || password.isEmpty)) {
-      _log.warning(
-        'Leaving logout barrier in place because the fresh XMPP credential '
-        'is unavailable after email recovery.',
-      );
-      return;
-    }
-    final passphraseKey = databaseSecrets.passphraseKey;
-    if (passphraseKey == null) {
-      _log.warning(
-        'Leaving logout barrier in place because the database credential key '
-        'is unavailable after email recovery.',
-      );
-      return;
-    }
-    final skippedPasswordRaw = _passwordWasSkipped
-        ? await _readStoredSkippedPasswordRaw()
-        : null;
-    final credentialsFinalized = await _persistLoginSecrets(
-      config: endpointConfig,
-      jid: jid,
-      rememberMe: rememberMe,
-      verifyCorePersistence: true,
-      password: password,
-      passwordPreHashed: rememberMe,
-      passwordWasSkipped: _passwordWasSkipped,
-      skippedPasswordRaw: skippedPasswordRaw,
-      databasePrefixStorageKey: databaseSecrets.prefixKey,
-      databasePrefix: databaseSecrets.prefix!,
-      databasePassphraseStorageKey: passphraseKey,
-      databasePassphrase: databaseSecrets.passphrase!,
-    );
-    if (!credentialsFinalized ||
-        !_emailReconnectGenerationIsCurrent(emailReconnectGeneration) ||
-        !state.allowsAuthenticatedOperations ||
-        !sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      return;
-    }
-    final linkedCredentialsFinalized =
-        await _linkedXmppInboxService?.configurePrincipalCredentialPersistence(
-          principalJid: jid,
-          persistCredentials: rememberMe,
-        ) ??
-        true;
-    if (!linkedCredentialsFinalized ||
-        !_emailReconnectGenerationIsCurrent(emailReconnectGeneration) ||
-        !state.allowsAuthenticatedOperations ||
-        !sameNormalizedAddressValue(_xmppService.myJid, jid)) {
-      return;
-    }
-    if (!await _clearPendingLogoutBarrier()) {
-      _log.warning(
-        'Failed to clear logout barrier after recovered email credential '
-        'finalization.',
-      );
-    }
+    return loginSecretsPersisted;
   }
 
   Future<void> _persistDatabaseSecrets({
@@ -4049,6 +3946,22 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           ? AuthenticationExplicitLogoutInProgress(config: stateSnapshot.config)
           : AuthenticationSessionEnding(config: stateSnapshot.config),
     );
+    if (reason == _AuthenticationSessionEndReason.explicitLogout) {
+      final logoutBarrierPersisted = await _runLoggedLogoutStep(
+        'persist logout barrier',
+        _persistPendingLogoutBarrier,
+      );
+      if (!logoutBarrierPersisted) {
+        _log.warning(
+          'Logout barrier could not be confirmed; restoring the active '
+          'session without starting cleanup.',
+        );
+        if (state is AuthenticationExplicitLogoutInProgress) {
+          _emit(stateSnapshot, config: stateSnapshot.config);
+        }
+        return;
+      }
+    }
     final runtimeOwnershipReleased = await _shutdownAuthenticationSession(
       reason: reason,
       expectedJid: expectedJid,
@@ -4076,34 +3989,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     required String? expectedJid,
   }) async {
     _invalidateEmailReconnectGeneration();
-    Future<bool>? xmppTokenCleanupFuture;
-    Future<({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})>?
-    emailShutdownFuture;
-    if (reason.severity == LogoutSeverity.normal) {
-      final barrierConfirmation = Completer<void>();
-      xmppTokenCleanupFuture = _clearXmppSessionTokensForLogout().whenComplete(
-        () => barrierConfirmation.future,
-      );
-      if (endpointConfig.smtpEnabled) {
-        emailShutdownFuture = _shutdownEmailForLogout(
-          jid: expectedJid,
-        ).whenComplete(() => barrierConfirmation.future);
-      }
-      final logoutBarrierPersisted = await _runLoggedLogoutStep(
-        'persist logout barrier',
-        _persistPendingLogoutBarrier,
-      );
-      if (!logoutBarrierPersisted) {
-        throw StateError('Failed to confirm the foundational logout barrier.');
-      }
-      barrierConfirmation.complete();
-    }
+    final Future<
+      ({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})
+    >?
+    explicitLogoutServiceShutdownFuture =
+        reason.severity == LogoutSeverity.normal
+        ? _shutdownExplicitLogoutServices(jid: expectedJid)
+        : null;
     final cleanupFuture =
         _finishAuthenticationSessionShutdown(
           reason: reason,
           expectedJid: expectedJid,
-          xmppTokenCleanupFuture: xmppTokenCleanupFuture,
-          emailShutdownFuture: emailShutdownFuture,
+          explicitLogoutServiceShutdownFuture:
+              explicitLogoutServiceShutdownFuture,
         ).timeout(
           _logoutCleanupTimeout,
           onTimeout: () {
@@ -4136,9 +4034,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _finishAuthenticationSessionShutdown({
     required _AuthenticationSessionEndReason reason,
     required String? expectedJid,
-    Future<bool>? xmppTokenCleanupFuture,
     Future<({bool durableCleanupSucceeded, bool runtimeOwnershipReleased})>?
-    emailShutdownFuture,
+    explicitLogoutServiceShutdownFuture,
   }) async {
     final severity = reason.severity;
     final logoutJid = expectedJid;
@@ -4161,20 +4058,15 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         }
       }
       if (severity == LogoutSeverity.normal) {
-        if (!await xmppTokenCleanupFuture!) {
+        final explicitLogoutServiceShutdown =
+            await explicitLogoutServiceShutdownFuture!;
+        if (!explicitLogoutServiceShutdown.durableCleanupSucceeded) {
           durableCleanupSucceeded = false;
         }
-      }
-      if (emailShutdownFuture != null) {
-        final emailShutdown = await emailShutdownFuture;
-        if (!emailShutdown.durableCleanupSucceeded) {
-          durableCleanupSucceeded = false;
-        }
-        if (!emailShutdown.runtimeOwnershipReleased) {
+        if (!explicitLogoutServiceShutdown.runtimeOwnershipReleased) {
           runtimeOwnershipReleased = false;
         }
-      } else if (severity != LogoutSeverity.normal &&
-          endpointConfig.smtpEnabled) {
+      } else if (endpointConfig.smtpEnabled) {
         try {
           final emailDurableCleanupSucceeded = await _runLoggedLogoutStep(
             'email shutdown',

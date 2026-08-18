@@ -40,6 +40,7 @@ import 'package:axichat/src/contacts/bloc/contacts_cubit.dart';
 import 'package:axichat/src/contacts/view/contacts_list.dart';
 import 'package:axichat/src/demo/demo_calendar.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_button.dart';
 import 'package:axichat/src/draft/view/compose_window.dart';
@@ -1898,7 +1899,6 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
       return;
     }
     final String body = payload.text?.trim() ?? _emptyShareBody;
@@ -1912,7 +1912,6 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
       }
       if (chats == null) {
@@ -1935,7 +1934,6 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
       }
       if (body.isEmpty && attachments.isEmpty) {
@@ -1954,22 +1952,25 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) {
         return;
       }
-      if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-        await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-        return;
-      }
       await locate<ShareIntentCubit>().consumeIfCurrent(payload);
       return;
     }
-    final List<String> attachmentMetadataIds = await _persistSharedAttachments(
-      messageService: locate<XmppService>(),
+    final preparedAttachments = await prepareSharedAttachments(
       attachments: payload.attachments,
+      optimize: true,
     );
     if (!mounted) {
       return;
     }
     if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
-      await locate<ShareIntentCubit>().consumeIfCurrent(payload);
+      return;
+    }
+    final attachmentMetadataIds = await locate<DraftCubit>()
+        .persistDraftAttachmentMetadata(preparedAttachments);
+    if (!mounted) {
+      return;
+    }
+    if (!locate<AuthenticationCubit>().state.allowsAuthenticatedOperations) {
       return;
     }
     if (body.isEmpty && attachmentMetadataIds.isEmpty) {
@@ -1983,20 +1984,6 @@ class _HomeScreenState extends State<HomeScreen> {
       attachmentMetadataIds: attachmentMetadataIds,
     );
     await locate<ShareIntentCubit>().consumeIfCurrent(payload);
-  }
-
-  Future<List<String>> _persistSharedAttachments({
-    required MessageService messageService,
-    required List<ShareAttachmentPayload> attachments,
-  }) async {
-    final prepared = await prepareSharedAttachments(
-      attachments: attachments,
-      optimize: true,
-    );
-    if (prepared.isEmpty) {
-      return const <String>[];
-    }
-    return messageService.persistDraftAttachmentMetadata(prepared);
   }
 
   @override
@@ -2032,10 +2019,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final bottomNavIndex = homeShellScope?.bottomNavIndex;
     final calendarBottomDragSession = homeShellScope?.calendarBottomDragSession;
     final tabs = homeShellScope?.tabs ?? const <HomeTabEntry>[];
-    return BlocListener<ShareIntentCubit, ShareIntentState>(
-      listener: (context, _) {
-        _queueShareIntentHandling();
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<AuthenticationCubit, AuthenticationState>(
+          listenWhen: (previous, current) =>
+              previous is AuthenticationExplicitLogoutInProgress &&
+              current.allowsAuthenticatedOperations,
+          listener: (context, _) => _queueShareIntentHandling(),
+        ),
+        BlocListener<ShareIntentCubit, ShareIntentState>(
+          listener: (context, _) => _queueShareIntentHandling(),
+        ),
+      ],
       child: _HomeExitPopGuard(
         homeTabIndex: homeTabIndex,
         bottomNavIndex: bottomNavIndex,

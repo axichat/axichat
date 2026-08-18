@@ -279,6 +279,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     return _messageService.loadDraftAttachments(metadataIds);
   }
 
+  Future<List<String>> persistDraftAttachmentMetadata(
+    List<Attachment> attachments,
+  ) async {
+    return _messageService.persistDraftAttachmentMetadata(attachments);
+  }
+
   Future<composer_attachment_staging.ComposerAttachmentStage>
   stageComposerAttachment({
     required AttachmentImportSource source,
