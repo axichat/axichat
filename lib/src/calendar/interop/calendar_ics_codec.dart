@@ -23,7 +23,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 
@@ -230,7 +229,7 @@ class CalendarIcsCodec {
 
   String encode(CalendarModel model) {
     if (model.availabilityOverlays.isNotEmpty) {
-      tz_data.initializeTimeZones();
+      _initializeTimeZonesIfNeeded();
     }
     final writer = _IcsWriter(StringBuffer());
     final CalendarCollection? collection = model.collection;
@@ -369,6 +368,12 @@ class CalendarIcsCodec {
       checksum: '',
     );
     return model.copyWith(checksum: model.calculateChecksum());
+  }
+}
+
+void _initializeTimeZonesIfNeeded() {
+  if (tz.timeZoneDatabase.locations.isEmpty) {
+    tz_data.initializeTimeZones();
   }
 }
 
@@ -1578,9 +1583,9 @@ _ParsedComponent _parseTaskComponent(
   );
 
   final List<CalendarAlarm> alarms = _parseAlarms(component.components);
-  final ReminderPreferences reminders = remindersFromAlarms(
+  final ReminderPreferences reminders = ReminderPreferences.splitAlarms(
     alarms,
-  ).normalized();
+  ).reminders.normalized();
 
   final RecurrenceRule? recurrence = _parseRecurrence(properties);
   final bool hasRecurrenceData =
@@ -1724,9 +1729,9 @@ _ParsedDayEvent _parseDayEventComponent(CalendarRawComponent component) {
   final RecurrenceRule? recurrence = _parseRecurrence(properties);
 
   final List<CalendarAlarm> alarms = _parseAlarms(component.components);
-  final ReminderPreferences reminders = remindersFromAlarms(
+  final ReminderPreferences reminders = ReminderPreferences.splitAlarms(
     alarms,
-  ).normalized();
+  ).reminders.normalized();
 
   final DateTime createdAt = meta.created ?? meta.dtStamp ?? DateTime.now();
   final DateTime modifiedAt = meta.lastModified ?? meta.dtStamp ?? createdAt;
@@ -3453,7 +3458,7 @@ void _writeTaskComponent(
     }
   }
 
-  final List<CalendarAlarm> alarms = resolveAlarmsForExport(
+  final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: task.reminders,
   );
@@ -3692,7 +3697,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
   _writeDateList(writer, _icsPropertyExdate, recurrence.exDates);
 
-  final List<CalendarAlarm> alarms = resolveAlarmsForExport(
+  final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: event.reminders,
   );

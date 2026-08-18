@@ -22,8 +22,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
-import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
 import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
@@ -1160,7 +1158,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
     final List<CalendarTask> reminderCapableTasks = tasks
         .where(
-          (task) => taskCanHaveReminders(
+          (task) => ReminderPreferences.supportsAnchors(
             scheduledTime: task.scheduledTime,
             deadline: task.deadline,
           ),
@@ -3023,10 +3021,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         _draftController.url != null ||
         _draftController.geo != null ||
         _draftController.advancedAlarms.isNotEmpty;
-    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
-      advancedAlarms: _draftController.advancedAlarms,
-      reminders: _draftController.reminders,
-    );
+    final List<CalendarAlarm> mergedAlarms = _draftController.reminders
+        .mergeWithAdvancedAlarms(_draftController.advancedAlarms);
     final List<CalendarAlarm>? alarms = hasIcsMetaFields
         ? resolveAlarmOverride(base: null, alarms: mergedAlarms)
         : null;
@@ -3098,10 +3094,8 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _openMeetingEditor(CalendarCollection? collection) {
     final DateTime now = DateTime.now();
     final DateTime? scheduledTime = _draftController.startTime;
-    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
-      advancedAlarms: _draftController.advancedAlarms,
-      reminders: _draftController.reminders,
-    );
+    final List<CalendarAlarm> mergedAlarms = _draftController.reminders
+        .mergeWithAdvancedAlarms(_draftController.advancedAlarms);
     final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
       base: null,
       status: _draftController.status,
@@ -3478,7 +3472,7 @@ class _SelectionPanel<B extends BaseCalendarBloc> extends StatelessWidget {
     final bool completionIndeterminate =
         hasTasks && anyCompleted && !allCompleted;
     final bool hasReminderCapableTasks = tasks.any(
-      (task) => taskCanHaveReminders(
+      (task) => ReminderPreferences.supportsAnchors(
         scheduledTime: task.scheduledTime,
         deadline: task.deadline,
       ),

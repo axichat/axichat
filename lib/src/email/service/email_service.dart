@@ -4694,11 +4694,13 @@ class EmailService {
         ? null
         : await db.getMessageShareById(shareId);
     final existingParticipants = <MessageParticipantData>[];
+    final existingCopies = <MessageCopyData>[];
     final existingShareId = existingShare?.shareId ?? shareId;
     if (existingShareId != null) {
       existingParticipants.addAll(
         await db.getParticipantsForShare(existingShareId),
       );
+      existingCopies.addAll(await db.getMessageCopiesForShare(existingShareId));
     }
     final effectiveShareId =
         shareId ?? existingShare?.shareId ?? ShareTokenCodec.generateShareId();
@@ -4769,6 +4771,18 @@ class EmailService {
           deltaAccountId: senderDeltaAccountId,
         );
         final chatId = binding.deltaChatId;
+        for (final MessageCopyData copy in existingCopies) {
+          if (copy.dcChatId == chatId &&
+              copy.dcAccountId == binding.deltaAccountId) {
+            return (
+              chatJid: entry.jid,
+              chat: binding.chat,
+              state: FanOutRecipientState.sent,
+              msgId: copy.dcMsgId,
+              error: null,
+            );
+          }
+        }
         final mode = _outgoingEncryptionModeForAccount(binding.account);
         int msgId;
         if (hasAttachment) {
@@ -4795,6 +4809,7 @@ class EmailService {
                     attachment: updatedAttachment,
                     method: calendarMethod,
                     subject: effectiveSubject,
+                    shareId: effectiveShareId,
                     captionOverride: captionPayload.displayText,
                     htmlCaption: captionPayload.htmlBody,
                     quotingStanzaId: quotedStanzaId,
@@ -4926,6 +4941,7 @@ class EmailService {
     required CalendarMethod method,
     required String subject,
     required String body,
+    required String shareId,
     String? htmlBody,
     String? quotedStanzaId,
     int? quotedDeltaMsgId,
@@ -4937,6 +4953,7 @@ class EmailService {
     tokenAsSignature: false,
     subject: subject,
     body: body,
+    shareId: shareId,
     quotedStanzaId: quotedStanzaId,
     calendarMethod: method,
     quotedDeltaMsgId: quotedDeltaMsgId,
@@ -14740,17 +14757,16 @@ class EmailService {
     return _transport.getMessageRfc822Body(deltaId, accountId: accountId);
   }
 
-  Future<CalendarSchedulingMimePart?> getMessageCalendarAttachment(
-    Message message,
-  ) async {
-    final int? deltaId = message.deltaMsgId;
+  Future<({CalendarSchedulingMimePart? part, bool pendingDownload})>
+  getMessageCalendarAttachment(Message message) async {
+    final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
-      return null;
+      return (part: null, pendingDownload: false);
     }
     await _ensureReady();
-    final int? accountId = await _storedDeltaAccountIdForBodyHydration(message);
+    final accountId = await _storedDeltaAccountIdForBodyHydration(message);
     if (accountId == null) {
-      return null;
+      return (part: null, pendingDownload: false);
     }
     final deltaMessage = await _loadDeltaMessageForStoredLocator(
       message: message,
@@ -14761,30 +14777,37 @@ class EmailService {
           message: message,
           deltaMessage: deltaMessage,
         )) {
-      return null;
+      return (part: null, pendingDownload: false);
+    }
+    if (deltaMessage.needsDownload &&
+        declaredCalendarContentType(deltaMessage) != null) {
+      return (part: null, pendingDownload: true);
     }
     final part = await declaredCalendarAttachmentPart(deltaMessage);
     if (part == null) {
-      return null;
+      return (part: null, pendingDownload: false);
     }
-    return CalendarSchedulingMimePart(
-      body: part.body,
-      partIndex: 0,
-      mimeMethod: CalendarMethod.fromIcsValue(
-        part.mimeMethod?.trim().toUpperCase(),
+    return (
+      part: CalendarSchedulingMimePart(
+        body: part.body,
+        partIndex: 0,
+        mimeMethod: CalendarMethod.fromIcsValue(
+          part.mimeMethod?.trim().toUpperCase(),
+        ),
+        rawMimeMethod: part.mimeMethod,
+        charset: part.charset,
       ),
-      rawMimeMethod: part.mimeMethod,
-      charset: part.charset,
+      pendingDownload: false,
     );
   }
 
   Future<String?> getMessageSenderAddress(Message message) async {
-    final int? deltaId = message.deltaMsgId;
+    final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) {
       return null;
     }
     await _ensureReady();
-    final int? accountId = await _storedDeltaAccountIdForBodyHydration(message);
+    final accountId = await _storedDeltaAccountIdForBodyHydration(message);
     if (accountId == null) {
       return null;
     }

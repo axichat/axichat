@@ -8,13 +8,14 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'calendar_availability.dart';
-import 'calendar_collection.dart';
-import 'calendar_critical_path.dart';
-import 'calendar_ics_meta.dart';
-import 'calendar_journal.dart';
-import 'day_event.dart';
-import 'calendar_task.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/models/calendar_availability.dart';
+import 'package:axichat/src/calendar/models/calendar_collection.dart';
+import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/calendar_journal.dart';
+import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
 
 part 'calendar_model.freezed.dart';
 part 'calendar_model.g.dart';
@@ -69,6 +70,15 @@ abstract class CalendarModel with _$CalendarModel {
   }
 
   const CalendarModel._();
+
+  Iterable<Reminder> remindersAfter(DateTime now) sync* {
+    for (final CalendarTask task in tasks.values) {
+      yield* task.reminderInstancesAfter(now);
+    }
+    for (final DayEvent event in dayEvents.values) {
+      yield* event.reminderInstancesAfter(now);
+    }
+  }
 
   String calculateChecksum() {
     final sortedTasks = Map.fromEntries(

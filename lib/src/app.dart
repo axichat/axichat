@@ -307,6 +307,17 @@ class _AxichatState extends State<Axichat> {
                             .read<SettingsCubit>()
                             .state
                             .endpointConfig,
+                        initialState:
+                            context
+                                .read<AuthBootstrap>()
+                                .credentialStorageAvailable
+                            ? null
+                            : AuthenticationCredentialStorageUnavailable(
+                                config: context
+                                    .read<SettingsCubit>()
+                                    .state
+                                    .endpointConfig,
+                              ),
                         readStickyReconnectBackgroundPreference: () => context
                             .read<SettingsCubit>()
                             .backgroundMessagingEnabledForAccount(
@@ -437,6 +448,24 @@ class _AxichatState extends State<Axichat> {
                   ],
                   child: MultiBlocListener(
                     listeners: [
+                      if (widget._storageManager.guestStorage != null)
+                        BlocListener<
+                          NotificationRequestCubit,
+                          NotificationRequestState
+                        >(
+                          listenWhen: (previous, current) =>
+                              (previous.hasNotificationDisplayPermission ==
+                                      false &&
+                                  current.hasNotificationDisplayPermission ==
+                                      true) ||
+                              (previous.hasReminderSchedulingPermission ==
+                                      false &&
+                                  current.hasReminderSchedulingPermission ==
+                                      true),
+                          listener: (context, state) => context
+                              .read<GuestCalendarBloc>()
+                              .add(const CalendarEvent.dataChanged()),
+                        ),
                       BlocListener<SettingsCubit, SettingsState>(
                         listenWhen: (previous, current) =>
                             previous.endpointConfig != current.endpointConfig,
@@ -1256,13 +1285,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     fireAndForget(
       () => context.read<NotificationRequestCubit>().handleLifecycleResume(),
       operationName: 'NotificationRequestCubit.handleLifecycleResume',
-    );
-    fireAndForget(
-      () => context
-          .read<CalendarReminderController>()
-          .retryPendingPermissionBlockedReminders(),
-      operationName:
-          'CalendarReminderController.retryPendingPermissionBlockedReminders',
     );
     _syncSystemShareTargets(context, null);
     _handleNotificationIntent();

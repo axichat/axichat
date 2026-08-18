@@ -24,8 +24,6 @@ import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
-import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
@@ -320,8 +318,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       final List<CalendarAlarm> existingAlarms = List<CalendarAlarm>.from(
         task.icsMeta?.alarms ?? _emptyAdvancedAlarms,
       );
-      final AlarmReminderSplit split = splitAlarmsWithFallback(
-        alarms: existingAlarms,
+      final ({
+        ReminderPreferences reminders,
+        List<CalendarAlarm> advancedAlarms,
+      })
+      split = ReminderPreferences.splitAlarms(
+        existingAlarms,
         fallback: fallbackReminders,
       );
       _reminders = split.reminders;
@@ -438,13 +440,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     return seriesTask.copyWith(occurrenceOverrides: overrides);
   }
 
-  AlarmReminderSplit _splitTaskAlarms(CalendarTask task) {
+  ({ReminderPreferences reminders, List<CalendarAlarm> advancedAlarms})
+  _splitTaskAlarms(CalendarTask task) {
     final ReminderPreferences fallbackReminders = task.effectiveReminders;
     final List<CalendarAlarm> existingAlarms = List<CalendarAlarm>.from(
       task.icsMeta?.alarms ?? _emptyAdvancedAlarms,
     );
-    return splitAlarmsWithFallback(
-      alarms: existingAlarms,
+    return ReminderPreferences.splitAlarms(
+      existingAlarms,
       fallback: fallbackReminders,
     );
   }
@@ -581,7 +584,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         !listEquals(_checklistController.items, baseTask.checklist)) {
       return true;
     }
-    final AlarmReminderSplit baseSplit = _splitTaskAlarms(baseTask);
+    final baseSplit = _splitTaskAlarms(baseTask);
     if (_reminders != baseSplit.reminders ||
         !listEquals(_advancedAlarms, baseSplit.advancedAlarms)) {
       return true;
@@ -857,8 +860,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                     value: _reminders,
                     onChanged: (value) => _updateDraft(() {
                       _markTouched(_TaskEditField.reminders);
-                      _reminders = taskReminderPreferencesForAnchors(
-                        value,
+                      _reminders = value.forAnchors(
                         scheduledTime: _startTime,
                         deadline: _deadline,
                       );
@@ -1081,12 +1083,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                                 value: _reminders,
                                 onChanged: (value) => _updateDraft(() {
                                   _markTouched(_TaskEditField.reminders);
-                                  _reminders =
-                                      taskReminderPreferencesForAnchors(
-                                        value,
-                                        scheduledTime: _startTime,
-                                        deadline: _deadline,
-                                      );
+                                  _reminders = value.forAnchors(
+                                    scheduledTime: _startTime,
+                                    deadline: _deadline,
+                                  );
                                 }),
                                 onPermissionRequested:
                                     _requestReminderPermissions,
@@ -1275,16 +1275,20 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       widget.task.scheduledTime?.weekday ??
       DateTime.now().weekday;
 
-  bool get _canHaveReminders =>
-      taskCanHaveReminders(scheduledTime: _startTime, deadline: _deadline);
-
-  bool get _showBothReminderAnchors => taskShowsBothReminderAnchors(
+  bool get _canHaveReminders => ReminderPreferences.supportsAnchors(
     scheduledTime: _startTime,
     deadline: _deadline,
   );
 
-  ReminderAnchor get _reminderAnchor =>
-      taskReminderAnchor(scheduledTime: _startTime, deadline: _deadline);
+  bool get _showBothReminderAnchors => ReminderPreferences.showsBothAnchors(
+    scheduledTime: _startTime,
+    deadline: _deadline,
+  );
+
+  ReminderAnchor get _reminderAnchor => ReminderPreferences.anchorFor(
+    scheduledTime: _startTime,
+    deadline: _deadline,
+  );
 
   void _handleStartChanged(DateTime? value) {
     _updateDraft(() {
@@ -1348,8 +1352,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     bool markRemindersTouched = true,
     bool markAdvancedAlarmsTouched = true,
   }) {
-    final ReminderPreferences normalized = taskReminderPreferencesForAnchors(
-      _reminders,
+    final ReminderPreferences normalized = _reminders.forAnchors(
       scheduledTime: _startTime,
       deadline: _deadline,
     );
@@ -1455,7 +1458,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final DateTime? deadline = deadlineTouched
         ? nextDeadline
         : baseTask.deadline;
-    final bool canHaveTaskReminders = taskCanHaveReminders(
+    final bool canHaveTaskReminders = ReminderPreferences.supportsAnchors(
       scheduledTime: scheduledTime,
       deadline: deadline,
     );
@@ -1475,10 +1478,9 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final bool advancedAlarmsTouched = _isTouched(
       _TaskEditField.advancedAlarms,
     );
-    final AlarmReminderSplit baseSplit = _splitTaskAlarms(baseTask);
+    final baseSplit = _splitTaskAlarms(baseTask);
     final ReminderPreferences remindersForAlarms =
-        taskReminderPreferencesForAnchors(
-          remindersTouched ? _reminders : baseSplit.reminders,
+        (remindersTouched ? _reminders : baseSplit.reminders).forAnchors(
           scheduledTime: scheduledTime,
           deadline: deadline,
         );
@@ -1494,10 +1496,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         advancedAlarmsTouched ||
         (hasBaseIcsAlarms && (!canHaveTaskReminders || removedReminderAnchor));
     final List<CalendarAlarm>? alarmsOverride = shouldUpdateAlarms
-        ? mergeAdvancedAlarms(
-            advancedAlarms: advancedAlarmsForMerge,
-            reminders: remindersForAlarms,
-          )
+        ? remindersForAlarms.mergeWithAdvancedAlarms(advancedAlarmsForMerge)
         : null;
     final ReminderPreferences? remindersField =
         remindersTouched || !canHaveTaskReminders
@@ -1566,17 +1565,17 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
       final CalendarTask? seriesTask = _resolveLatestSeriesSnapshot();
       if (seriesTask != null) {
-        final AlarmReminderSplit seriesSplit = _splitTaskAlarms(seriesTask);
+        final seriesSplit = _splitTaskAlarms(seriesTask);
         final DateTime? seriesDeadline = deadlineTouched
             ? nextDeadline
             : seriesTask.deadline;
-        final bool seriesCanHaveTaskReminders = taskCanHaveReminders(
-          scheduledTime: seriesTask.scheduledTime,
-          deadline: seriesDeadline,
-        );
+        final bool seriesCanHaveTaskReminders =
+            ReminderPreferences.supportsAnchors(
+              scheduledTime: seriesTask.scheduledTime,
+              deadline: seriesDeadline,
+            );
         final ReminderPreferences seriesRemindersForAlarms =
-            taskReminderPreferencesForAnchors(
-              remindersTouched ? _reminders : seriesSplit.reminders,
+            (remindersTouched ? _reminders : seriesSplit.reminders).forAnchors(
               scheduledTime: seriesTask.scheduledTime,
               deadline: seriesDeadline,
             );
@@ -1598,9 +1597,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                 (!seriesCanHaveTaskReminders || seriesRemovedReminderAnchor));
         final List<CalendarAlarm>? seriesAlarmsOverride =
             shouldUpdateSeriesAlarms
-            ? mergeAdvancedAlarms(
-                advancedAlarms: seriesAdvancedAlarmsForMerge,
-                reminders: seriesRemindersForAlarms,
+            ? seriesRemindersForAlarms.mergeWithAdvancedAlarms(
+                seriesAdvancedAlarmsForMerge,
               )
             : null;
         final ReminderPreferences? seriesReminders =

@@ -16,7 +16,6 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
@@ -75,7 +74,7 @@ class CalendarBloc extends BaseCalendarBloc {
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
     _meetingSubscription = _meetingSchedulingService
-        ?.watchMeetingPageDetails()
+        ?.watchMeetingCalendarDetails()
         .listen((meetings) => add(CalendarMeetingsUpdated(meetings)));
   }
 
@@ -595,20 +594,7 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarRemoteModelApplied event,
     Emitter<CalendarState> emit,
   ) async {
-    final CalendarModel before = state.model;
-    final ReminderPermissionRequestMode reminderPermissionRequestMode =
-        modelChangeShouldRequestReminderSchedulingPermission(
-          before: before,
-          after: event.model,
-        )
-        ? ReminderPermissionRequestMode.synced
-        : ReminderPermissionRequestMode.none;
     emitModel(event.model, emit, lastSyncTime: nextSyncTimestamp());
-    await syncRemindersForModel(
-      event.model,
-      emit,
-      permissionRequestMode: reminderPermissionRequestMode,
-    );
   }
 
   Future<void> _onRemoteTaskApplied(
@@ -617,45 +603,18 @@ class CalendarBloc extends BaseCalendarBloc {
   ) async {
     switch (event.operation) {
       case 'add':
-        final CalendarModel before = state.model;
-        final CalendarModel updatedModel = before.replaceTasks(
+        final CalendarModel updatedModel = state.model.replaceTasks(
           <String, CalendarTask>{event.task.id: event.task},
         );
-        final ReminderPermissionRequestMode reminderPermissionRequestMode =
-            modelChangeShouldRequestReminderSchedulingPermission(
-              before: before,
-              after: updatedModel,
-            )
-            ? ReminderPermissionRequestMode.synced
-            : ReminderPermissionRequestMode.none;
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await syncRemindersForModel(
-          updatedModel,
-          emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
       case 'update':
-        final CalendarModel before = state.model;
-        final CalendarModel updatedModel = before.updateTask(event.task);
-        final ReminderPermissionRequestMode reminderPermissionRequestMode =
-            modelChangeShouldRequestReminderSchedulingPermission(
-              before: before,
-              after: updatedModel,
-            )
-            ? ReminderPermissionRequestMode.synced
-            : ReminderPermissionRequestMode.none;
+        final CalendarModel updatedModel = state.model.updateTask(event.task);
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await syncRemindersForModel(
-          updatedModel,
-          emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
       case 'delete':
         final CalendarModel updatedModel = state.model.deleteTask(
           event.task.id,
         );
         emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
-        await syncRemindersForModel(updatedModel, emit);
       default:
         SafeLogging.debugLog(
           'Unknown remote operation: ${event.operation}',

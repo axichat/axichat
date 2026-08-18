@@ -62,12 +62,14 @@ class PendingNotificationReference {
     this.title,
     this.body,
     this.payload,
+    this.awaitingSchedulingPermission = false,
   });
 
   final int id;
   final String? title;
   final String? body;
   final String? payload;
+  final bool awaitingSchedulingPermission;
 }
 
 class NotificationStrings {
@@ -219,6 +221,8 @@ class NotificationService {
   bool _schedulingUnsupported = false;
   bool _launchDetailsUnsupported = false;
   final Map<int, Timer> _inAppTimers = {};
+  final Map<int, PendingNotificationReference> _inAppNotificationReferences =
+      {};
   Completer<void>? _initializationCompleter;
   bool _foregroundCheckUnavailable = false;
   final WindowRateLimiter _messageNotificationGlobalLimiter = WindowRateLimiter(
@@ -791,6 +795,7 @@ class NotificationService {
         body: body,
         payload: payload,
         urgency: urgency,
+        awaitingSchedulingPermission: false,
       );
       return;
     }
@@ -805,6 +810,7 @@ class NotificationService {
         body: body,
         payload: payload,
         urgency: urgency,
+        awaitingSchedulingPermission: true,
       );
       return;
     }
@@ -833,6 +839,7 @@ class NotificationService {
         body: body,
         payload: payload,
         urgency: urgency,
+        awaitingSchedulingPermission: false,
       );
     }
   }
@@ -849,29 +856,36 @@ class NotificationService {
     try {
       final List<PendingNotificationRequest> requests = await _plugin
           .pendingNotificationRequests();
-      return <PendingNotificationReference>[
-        for (final PendingNotificationRequest request in requests)
-          PendingNotificationReference(
-            id: request.id,
-            title: request.title,
-            body: request.body,
-            payload: request.payload,
-          ),
-      ];
+      final Map<int, PendingNotificationReference> pending =
+          <int, PendingNotificationReference>{
+            for (final PendingNotificationRequest request in requests)
+              request.id: PendingNotificationReference(
+                id: request.id,
+                title: request.title,
+                body: request.body,
+                payload: request.payload,
+              ),
+            ..._inAppNotificationReferences,
+          };
+      return List<PendingNotificationReference>.unmodifiable(pending.values);
     } on UnimplementedError catch (error, stackTrace) {
       _log.warning(
         'Pending notification requests are unavailable on this platform.',
         error,
         stackTrace,
       );
-      return const <PendingNotificationReference>[];
+      return List<PendingNotificationReference>.unmodifiable(
+        _inAppNotificationReferences.values,
+      );
     } on MissingPluginException catch (error, stackTrace) {
       _log.warning(
         'Pending notification requests plugin unavailable.',
         error,
         stackTrace,
       );
-      return const <PendingNotificationReference>[];
+      return List<PendingNotificationReference>.unmodifiable(
+        _inAppNotificationReferences.values,
+      );
     }
   }
 
@@ -910,6 +924,7 @@ class NotificationService {
     required int id,
     required DateTime scheduledAt,
     required String title,
+    required bool awaitingSchedulingPermission,
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
@@ -928,6 +943,7 @@ class NotificationService {
     }
     _inAppTimers[id] = Timer(delay, () async {
       _inAppTimers.remove(id);
+      _inAppNotificationReferences.remove(id);
       await _fireImmediate(
         id: id,
         title: title,
@@ -936,6 +952,13 @@ class NotificationService {
         urgency: urgency,
       );
     });
+    _inAppNotificationReferences[id] = PendingNotificationReference(
+      id: id,
+      title: title,
+      body: body,
+      payload: payload,
+      awaitingSchedulingPermission: awaitingSchedulingPermission,
+    );
   }
 
   Future<void> _fireImmediate({
@@ -957,6 +980,7 @@ class NotificationService {
 
   void _cancelInAppTimer(int id) {
     _inAppTimers.remove(id)?.cancel();
+    _inAppNotificationReferences.remove(id);
   }
 
   Future<void> _ensureTimeZones({bool force = false}) async {

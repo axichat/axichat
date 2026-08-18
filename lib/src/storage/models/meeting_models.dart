@@ -6,7 +6,7 @@ import 'package:drift/drift.dart';
 @DataClassName('MeetingEntry')
 @TableIndex(
   name: 'meeting_identity',
-  columns: {#deltaAccountId, #uid, #recurrenceId},
+  columns: {#deltaAccountId, #uid},
   unique: true,
 )
 class Meetings extends Table {
@@ -15,8 +15,6 @@ class Meetings extends Table {
   IntColumn get deltaAccountId => integer()();
 
   TextColumn get uid => text()();
-
-  TextColumn get recurrenceId => text()();
 
   TextColumn get organizerAddress => text()();
 
@@ -34,11 +32,9 @@ class Meetings extends Table {
 
   TextColumn get canonicalIcs => text()();
 
-  TextColumn get remindersJson => text().nullable()();
+  TextColumn get localReminderOverrideJson => text().nullable()();
 
-  TextColumn get convertedTaskJson => text().nullable()();
-
-  TextColumn get convertedDayEventJson => text().nullable()();
+  TextColumn get sourceCalendarItemId => text().nullable()();
 
   TextColumn get pendingRecipientAddressesJson =>
       text().withDefault(const Constant('[]'))();
@@ -82,13 +78,13 @@ class MeetingParticipants extends Table {
   Set<Column<Object>> get primaryKey => {meetingKey, address};
 }
 
-@DataClassName('MeetingRevisionEntry')
+@DataClassName('MeetingMessageEntry')
 @TableIndex(
-  name: 'meeting_revision_content',
+  name: 'meeting_message_content',
   columns: {#deltaAccountId, #deltaMsgId, #partIndex, #contentHash},
   unique: true,
 )
-class MeetingRevisions extends Table {
+class MeetingMessages extends Table {
   TextColumn get sourceKey => text()();
 
   TextColumn get meetingKey =>

@@ -89,7 +89,8 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   final NotificationService _notificationService;
   final ForegroundRuntimeController _foregroundRuntimeController;
   final AppLifecycleState? Function() _lifecycleStateProvider;
-  CancelableOperation<bool>? _refreshPermissionsOperation;
+  CancelableOperation<({bool all, bool display, bool reminderScheduling})>?
+  _refreshPermissionsOperation;
   Future<NotificationPermissionRequestResult>? _requestPermissionsFuture;
   CancelableOperation<ForegroundActivationResult>? _enableForegroundOperation;
   CancelableOperation<bool>? _disableForegroundOperation;
@@ -404,19 +405,33 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   Future<void> refreshPermissions() async {
     _refreshPermissionsOperation?.cancel();
     emit(state.copyWith(isCheckingPermissions: true));
-    final operation = CancelableOperation<bool>.fromFuture(
-      _notificationService.hasAllNotificationPermissions(),
-    );
+    final operation =
+        CancelableOperation<
+          ({bool all, bool display, bool reminderScheduling})
+        >.fromFuture(
+          (() async => (
+            all: await _notificationService.hasAllNotificationPermissions(),
+            display: await _notificationService
+                .hasNotificationDisplayPermission(),
+            reminderScheduling: await _notificationService
+                .hasReminderSchedulingPermission(),
+          ))(),
+        );
     _refreshPermissionsOperation = operation;
-    bool? hasPermissions;
+    ({bool all, bool display, bool reminderScheduling})? permissions;
     try {
-      hasPermissions = await operation.valueOrCancellation();
+      permissions = await operation.valueOrCancellation();
     } finally {
       if (_refreshPermissionsOperation == operation) {
         _refreshPermissionsOperation = null;
         emit(
           state.copyWith(
-            hasPermissions: hasPermissions ?? state.hasPermissions,
+            hasPermissions: permissions?.all ?? state.hasPermissions,
+            hasNotificationDisplayPermission:
+                permissions?.display ?? state.hasNotificationDisplayPermission,
+            hasReminderSchedulingPermission:
+                permissions?.reminderScheduling ??
+                state.hasReminderSchedulingPermission,
             isCheckingPermissions: false,
           ),
         );

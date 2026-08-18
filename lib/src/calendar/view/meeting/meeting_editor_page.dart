@@ -6,17 +6,13 @@ import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
-import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
-import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
-import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
@@ -34,7 +30,6 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
@@ -100,13 +95,12 @@ class MeetingEditorSeed {
     this.end,
     this.allDay = false,
     this.reminders,
-    this.recurrence,
     this.collection,
     this.initialGuests = const <CalendarAttendee>[],
-    this.originalGuests,
-    this.convertedTask,
-    this.convertedDayEvent,
+    this.sourceTask,
+    this.sourceDayEvent,
     this.existingMeetingKey,
+    this.showTypeChoice = false,
   });
 
   factory MeetingEditorSeed.fromTask({
@@ -118,12 +112,22 @@ class MeetingEditorSeed {
       description: task.description,
       location: task.location,
       meetingUrl: task.icsMeta?.url,
-      start: task.scheduledTime,
-      end: task.effectiveEndDate,
+      start: task.scheduledTime == null
+          ? null
+          : CalendarDateTime(
+              value: task.scheduledTime!,
+              tzid: collection?.timeZone ?? tz.local.name,
+            ),
+      end: task.effectiveEndDate == null
+          ? null
+          : CalendarDateTime(
+              value: task.effectiveEndDate!,
+              tzid: collection?.timeZone ?? tz.local.name,
+            ),
       reminders: task.reminders,
-      recurrence: task.recurrence,
       collection: collection,
-      convertedTask: task,
+      sourceTask: task,
+      showTypeChoice: true,
       initialGuests: task.icsMeta?.attendees ?? const <CalendarAttendee>[],
     );
   }
@@ -137,12 +141,22 @@ class MeetingEditorSeed {
       description: task.description,
       location: task.location,
       meetingUrl: task.icsMeta?.url,
-      start: task.scheduledTime,
-      end: task.effectiveEndDate,
+      start: task.scheduledTime == null
+          ? null
+          : CalendarDateTime(
+              value: task.scheduledTime!,
+              tzid: collection?.timeZone ?? tz.local.name,
+            ),
+      end: task.effectiveEndDate == null
+          ? null
+          : CalendarDateTime(
+              value: task.effectiveEndDate!,
+              tzid: collection?.timeZone ?? tz.local.name,
+            ),
       reminders: task.reminders,
-      recurrence: task.recurrence,
       collection: collection,
       initialGuests: task.icsMeta?.attendees ?? const <CalendarAttendee>[],
+      showTypeChoice: true,
     );
   }
 
@@ -155,13 +169,21 @@ class MeetingEditorSeed {
       description: event.description,
       location: event.location,
       meetingUrl: event.icsMeta?.url,
-      start: event.normalizedStart,
-      end: event.normalizedEnd,
+      start: CalendarDateTime(
+        value: event.normalizedStart,
+        tzid: collection?.timeZone ?? tz.local.name,
+        isAllDay: true,
+      ),
+      end: CalendarDateTime(
+        value: event.normalizedEnd,
+        tzid: collection?.timeZone ?? tz.local.name,
+        isAllDay: true,
+      ),
       allDay: true,
       reminders: event.reminders,
-      recurrence: event.recurrence,
       collection: collection,
-      convertedDayEvent: event,
+      sourceDayEvent: event,
+      showTypeChoice: true,
       initialGuests: event.icsMeta?.attendees ?? const <CalendarAttendee>[],
     );
   }
@@ -175,29 +197,37 @@ class MeetingEditorSeed {
     final dayEvent = model?.dayEvents.values.firstOrNull;
     final attendees =
         details.scheduling?.attendees ?? const <CalendarAttendee>[];
-    final pendingRemovedAttendees = details.pendingRemovedAttendees;
+    final String timeZone =
+        model?.collection?.timeZone ??
+        (task?.scheduledTime?.isUtc == true ? tz.UTC.name : tz.local.name);
     return MeetingEditorSeed(
       title: details.title ?? '',
       description: details.description,
       location: details.location,
       meetingUrl: task?.icsMeta?.url ?? dayEvent?.icsMeta?.url,
-      start: details.start,
-      end: details.end,
-      allDay: details.isAllDay,
-      reminders: task?.reminders ?? dayEvent?.reminders,
-      recurrence: task?.recurrence ?? dayEvent?.recurrence,
-      collection: model?.collection ?? collection,
-      initialGuests: attendees
-          .where(
-            (attendee) => !pendingRemovedAttendees.any(
-              (removed) => sameBareAddress(removed.address, attendee.address),
+      start: task?.scheduledTime != null
+          ? CalendarDateTime(value: task!.scheduledTime!, tzid: timeZone)
+          : dayEvent == null
+          ? null
+          : CalendarDateTime(
+              value: dayEvent.normalizedStart,
+              tzid: timeZone,
+              isAllDay: true,
             ),
-          )
-          .toList(growable: false),
-      originalGuests: attendees,
-      convertedTask: details.meeting.convertedTask,
-      convertedDayEvent: details.meeting.convertedDayEvent,
-      existingMeetingKey: details.meeting.key.value,
+      end: task?.effectiveEndDate != null
+          ? CalendarDateTime(value: task!.effectiveEndDate!, tzid: timeZone)
+          : dayEvent == null
+          ? null
+          : CalendarDateTime(
+              value: dayEvent.normalizedEnd,
+              tzid: timeZone,
+              isAllDay: true,
+            ),
+      allDay: details.isAllDay,
+      reminders: details.effectiveReminders,
+      collection: model?.collection ?? collection,
+      initialGuests: attendees,
+      existingMeetingKey: details.record.key.value,
     );
   }
 
@@ -205,17 +235,16 @@ class MeetingEditorSeed {
   final String? description;
   final String? location;
   final String? meetingUrl;
-  final DateTime? start;
-  final DateTime? end;
+  final CalendarDateTime? start;
+  final CalendarDateTime? end;
   final bool allDay;
   final ReminderPreferences? reminders;
-  final RecurrenceRule? recurrence;
   final CalendarCollection? collection;
   final List<CalendarAttendee> initialGuests;
-  final List<CalendarAttendee>? originalGuests;
-  final CalendarTask? convertedTask;
-  final DayEvent? convertedDayEvent;
+  final CalendarTask? sourceTask;
+  final DayEvent? sourceDayEvent;
   final String? existingMeetingKey;
+  final bool showTypeChoice;
 }
 
 void showMeetingEditorPage(
@@ -260,20 +289,17 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
   late final String _collectionId;
   late final String _componentId;
   late List<ComposerRecipient> _guests;
-  late List<ComposerRecipient> _originalGuests;
   late String? _existingMeetingKey;
   late DateTime _start;
   late DateTime _end;
   late bool _allDay;
   late ReminderPreferences _reminders;
-  late RecurrenceFormValue _recurrence;
   bool _confirmationPending = false;
   final Object _guestInputGroup = Object();
 
   @override
   void initState() {
     super.initState();
-    tz_data.initializeTimeZones();
     final now = DateTime.now();
     _titleController = TextEditingController(text: widget.seed.title);
     _descriptionController = TextEditingController(
@@ -282,25 +308,24 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
     _locationController = TextEditingController(text: widget.seed.location);
     _meetingUrlController = TextEditingController(text: widget.seed.meetingUrl);
     _timeZoneController = TextEditingController(
-      text: widget.seed.collection?.timeZone ?? tz.local.name,
+      text:
+          widget.seed.start?.tzid ??
+          widget.seed.collection?.timeZone ??
+          tz.local.name,
     );
     _collectionId = widget.seed.collection?.id ?? const Uuid().v4();
     _componentId =
-        widget.seed.convertedTask?.id ??
-        widget.seed.convertedDayEvent?.id ??
+        widget.seed.sourceTask?.id ??
+        widget.seed.sourceDayEvent?.id ??
         const Uuid().v4();
     _existingMeetingKey = widget.seed.existingMeetingKey;
     _guests = widget.seed.initialGuests
         .map(_recipientFromAttendee)
         .toList(growable: false);
-    _originalGuests = (widget.seed.originalGuests ?? widget.seed.initialGuests)
-        .map(_recipientFromAttendee)
-        .toList(growable: false);
-    _start = widget.seed.start ?? now;
-    _end = widget.seed.end ?? _start.add(const Duration(hours: 1));
+    _start = widget.seed.start?.value ?? now;
+    _end = widget.seed.end?.value ?? _start.add(const Duration(hours: 1));
     _allDay = widget.seed.allDay;
     _reminders = widget.seed.reminders ?? ReminderPreferences.defaults();
-    _recurrence = RecurrenceFormValue.fromRule(widget.seed.recurrence);
   }
 
   @override
@@ -315,8 +340,7 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final meetingState = context.watch<MeetingBloc>().state;
-    final action = _currentAction(meetingState);
+    final action = _currentAction(context.watch<MeetingBloc>().state);
     final bool interactionDisabled =
         _confirmationPending || action?.status.isSending == true;
     final rosterItems =
@@ -324,17 +348,18 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
         (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
             as List<RosterItem>?) ??
         const <RosterItem>[];
-    final profileState = context.watch<ProfileCubit>().state;
-    final chatsState = context.watch<ChatsCubit>().state;
-    final String? selfJid = profileState.jid.trim().isEmpty
+    final String? selfJid =
+        context.watch<ProfileCubit>().state.jid.trim().isEmpty
         ? null
-        : profileState.jid.trim();
+        : context.watch<ProfileCubit>().state.jid.trim();
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParseOrNull(path: profileState.avatarPath, hash: null),
-      hydrating: profileState.avatarHydrating,
+      avatar: Avatar.tryParseOrNull(
+        path: context.watch<ProfileCubit>().state.avatarPath,
+        hash: null,
+      ),
+      hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
     );
-    final removedGuests = _removedGuests();
     return BlocListener<MeetingBloc, MeetingState>(
       listenWhen: (previous, current) {
         final previousAction = _currentAction(previous);
@@ -352,15 +377,16 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _MeetingEditorHeader(
-                  title: widget.seed.existingMeetingKey == null
+                  title: _existingMeetingKey == null
                       ? context.l10n.meetingsNewAction
                       : context.l10n.meetingEditAction,
-                  actionLabel: widget.seed.existingMeetingKey == null
+                  actionLabel: _existingMeetingKey == null
                       ? context.l10n.meetingSendInvitationAction
                       : context.l10n.meetingSendUpdateAction,
                   loading: action?.status.isSending == true,
                   enabled:
-                      meetingState.schedulingEnabled && !interactionDisabled,
+                      context.watch<MeetingBloc>().state.schedulingEnabled &&
+                      !interactionDisabled,
                   onSend: _send,
                 ),
                 Expanded(
@@ -371,8 +397,7 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
                     ),
                     children: [
                       if (_existingMeetingKey == null &&
-                          (widget.seed.convertedTask != null ||
-                              widget.seed.convertedDayEvent != null)) ...[
+                          widget.seed.showTypeChoice) ...[
                         TaskMeetingTypeChoice(
                           value: CalendarComposerItemType.meeting,
                           enabled: !interactionDisabled,
@@ -399,10 +424,15 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
                       SizedBox(height: context.spacing.xs),
                       RecipientChipsBar(
                         recipients: _guests,
-                        availableChats: chatsState.recipientChats,
+                        availableChats: context
+                            .watch<ChatsCubit>()
+                            .state
+                            .recipientChats,
                         rosterItems: rosterItems,
-                        databaseSuggestionAddresses:
-                            chatsState.recipientAddressSuggestions,
+                        databaseSuggestionAddresses: context
+                            .watch<ChatsCubit>()
+                            .state
+                            .recipientAddressSuggestions,
                         selfJid: selfJid,
                         selfIdentity: selfIdentity,
                         latestStatuses:
@@ -418,39 +448,12 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
                         collapsedByDefault: false,
                         allowAddressTargets: true,
                         showSuggestionsWhenEmpty: true,
-                        readOnly: interactionDisabled,
+                        readOnly:
+                            interactionDisabled || _existingMeetingKey != null,
                         tapRegionGroup: _guestInputGroup,
                         onRecipientAdded: _addGuest,
                         onRecipientRemoved: _removeGuest,
                       ),
-                      if (removedGuests.isNotEmpty) ...[
-                        SizedBox(height: context.spacing.s),
-                        RecipientChipsBar(
-                          recipients: removedGuests,
-                          availableChats: chatsState.recipientChats,
-                          rosterItems: rosterItems,
-                          selfJid: selfJid,
-                          selfIdentity: selfIdentity,
-                          latestStatuses:
-                              action?.recipientStates.map(
-                                (key, value) =>
-                                    MapEntry(ComposerRecipientKey(key), value),
-                              ) ??
-                              const <
-                                ComposerRecipientKey,
-                                FanOutRecipientState
-                              >{},
-                          visibilityLabel:
-                              context.l10n.meetingRemovedRecipientsLabel,
-                          collapsedByDefault: false,
-                          allowAddressTargets: false,
-                          showSuggestionsWhenEmpty: false,
-                          readOnly: true,
-                          tapRegionGroup: _guestInputGroup,
-                          onRecipientAdded: (_) => false,
-                          onRecipientRemoved: (_) {},
-                        ),
-                      ],
                       SizedBox(height: context.spacing.l),
                       AxiListButton(
                         selected: _allDay,
@@ -514,22 +517,6 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
                         groupId: _guestInputGroup,
                       ),
                       SizedBox(height: context.spacing.l),
-                      TaskRecurrenceSection(
-                        title: context.l10n.calendarRepeatLabel,
-                        value: _recurrence,
-                        onChanged: (value) =>
-                            setState(() => _recurrence = value),
-                        referenceStart: _start,
-                        fallbackWeekday: _start.weekday,
-                        chipSpacing: context.spacing.s,
-                        chipRunSpacing: context.spacing.s,
-                        weekdaySpacing: context.spacing.s,
-                        advancedSectionSpacing: context.spacing.m,
-                        endSpacing: context.spacing.m,
-                        fieldGap: context.spacing.m,
-                        enabled: !interactionDisabled,
-                      ),
-                      SizedBox(height: context.spacing.l),
                       ReminderPreferencesField(
                         value: _reminders,
                         onChanged: (value) =>
@@ -541,7 +528,9 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
                       if (action?.status.isFailure == true) ...[
                         SizedBox(height: context.spacing.m),
                         Text(
-                          context.l10n.meetingSendFailed,
+                          action?.failure == MeetingFailure.invalidMeeting
+                              ? context.l10n.meetingScheduleRequired
+                              : context.l10n.meetingSendFailed,
                           style: context.textTheme.small,
                         ),
                       ],
@@ -621,167 +610,27 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
     return visible;
   }
 
-  List<ComposerRecipient> _removedGuests() {
-    final currentAddresses = _guests
-        .map((guest) => guest.target.preferredEmailAddress)
-        .whereType<String>()
-        .toList(growable: false);
-    return _originalGuests
-        .where(
-          (guest) => !currentAddresses.any(
-            (address) =>
-                sameBareAddress(address, guest.target.preferredEmailAddress),
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  CalendarModel _meetingModel() {
-    final title = _titleController.text.trim();
-    final description = _descriptionController.text.trim();
-    final location = _locationController.text.trim();
-    final meetingUrl = _meetingUrlController.text.trim();
-    final timeZone = _timeZoneController.text.trim();
-    final recurrence = _wireRecurrence(
-      _recurrence.toRule(start: _start),
-      timeZone,
-    );
-    final meta = CalendarIcsMeta(url: meetingUrl.isEmpty ? null : meetingUrl);
-    final scheduledStart = _allDay
-        ? _start
-        : _wallTimeInTimeZone(_start, timeZone);
-    final scheduledEnd = _allDay ? _end : _wallTimeInTimeZone(_end, timeZone);
-    final collection = widget.seed.collection == null
-        ? CalendarCollection(
-            id: _collectionId,
-            name: title,
-            timeZone: timeZone.isEmpty ? null : timeZone,
-          )
-        : widget.seed.collection!.copyWith(
-            timeZone: timeZone.isEmpty ? null : timeZone,
-          );
-    final base = CalendarModel.empty().copyWith(collection: collection);
-    if (_allDay) {
-      final convertedDayEvent = widget.seed.convertedDayEvent;
-      final now = DateTime.now();
-      final dayEvent = DayEvent(
-        id: _componentId,
-        title: title,
-        startDate: scheduledStart,
-        endDate: scheduledEnd,
-        description: description.isEmpty ? null : description,
-        reminders: _reminders,
-        createdAt: convertedDayEvent?.createdAt ?? now,
-        modifiedAt: now,
-        icsMeta: meta,
-        location: location.isEmpty ? null : location,
-        recurrence: recurrence?.isNone == true ? null : recurrence,
-      );
-      return base.addDayEvent(dayEvent.normalizedCopy());
-    }
-    final convertedTask = widget.seed.convertedTask;
-    final now = DateTime.now();
-    return base.addTask(
-      CalendarTask(
-        id: _componentId,
-        title: title,
-        description: description.isEmpty ? null : description,
-        scheduledTime: scheduledStart,
-        duration: scheduledEnd.difference(scheduledStart),
-        endDate: scheduledEnd,
-        isCompleted: false,
-        createdAt: convertedTask?.createdAt ?? now,
-        modifiedAt: now,
-        location: location.isEmpty ? null : location,
-        recurrence: recurrence?.isNone == true ? null : recurrence,
-        occurrenceOverrides: _wireOccurrenceOverrides(convertedTask, timeZone),
-        reminders: _reminders,
-        icsMeta: meta,
+  MeetingDraft _meetingDraft() {
+    return MeetingDraft(
+      componentId: _componentId,
+      collectionId: _collectionId,
+      title: _titleController.text,
+      description: _descriptionController.text,
+      location: _locationController.text,
+      url: _meetingUrlController.text,
+      start: CalendarDateTime(
+        value: _start,
+        tzid: _timeZoneController.text.trim(),
+        isAllDay: _allDay,
       ),
+      end: CalendarDateTime(
+        value: _end,
+        tzid: _timeZoneController.text.trim(),
+        isAllDay: _allDay,
+      ),
+      reminders: _reminders,
+      collection: widget.seed.collection,
     );
-  }
-
-  DateTime _wallTimeInTimeZone(DateTime value, String timeZone) {
-    final zoned = tz.TZDateTime.from(value.toUtc(), tz.getLocation(timeZone));
-    return DateTime(
-      zoned.year,
-      zoned.month,
-      zoned.day,
-      zoned.hour,
-      zoned.minute,
-      zoned.second,
-      zoned.millisecond,
-      zoned.microsecond,
-    );
-  }
-
-  CalendarDateTime _wireCalendarDateTime(
-    CalendarDateTime value,
-    String timeZone,
-  ) {
-    if (value.isAllDay || value.isFloating) {
-      return value;
-    }
-    return value.copyWith(
-      value: _wallTimeInTimeZone(value.value, timeZone),
-      tzid: timeZone,
-      isFloating: false,
-    );
-  }
-
-  RecurrenceRule? _wireRecurrence(RecurrenceRule? recurrence, String timeZone) {
-    if (recurrence == null) {
-      return null;
-    }
-    return recurrence.copyWith(
-      until: recurrence.untilIsDate
-          ? recurrence.until
-          : recurrence.until?.toUtc(),
-      rDates: recurrence.rDates
-          .map((value) => _wireCalendarDateTime(value, timeZone))
-          .toList(growable: false),
-      exDates: recurrence.exDates
-          .map((value) => _wireCalendarDateTime(value, timeZone))
-          .toList(growable: false),
-    );
-  }
-
-  Map<String, TaskOccurrenceOverride> _wireOccurrenceOverrides(
-    CalendarTask? source,
-    String timeZone,
-  ) {
-    if (source == null) {
-      return const <String, TaskOccurrenceOverride>{};
-    }
-    final overrides = <String, TaskOccurrenceOverride>{};
-    for (final entry in source.occurrenceOverrides.entries) {
-      final originalStart = source.originalStartForOccurrenceKey(entry.key);
-      final localRecurrenceId =
-          entry.value.recurrenceId ??
-          (originalStart == null
-              ? null
-              : CalendarDateTime(value: originalStart));
-      final recurrenceId = localRecurrenceId == null
-          ? null
-          : _wireCalendarDateTime(localRecurrenceId, timeZone);
-      overrides[recurrenceId?.value.microsecondsSinceEpoch.toString() ??
-          entry.key] = TaskOccurrenceOverride(
-        scheduledTime: entry.value.scheduledTime == null
-            ? null
-            : _wallTimeInTimeZone(entry.value.scheduledTime!, timeZone),
-        duration: entry.value.duration,
-        endDate: entry.value.endDate == null
-            ? null
-            : _wallTimeInTimeZone(entry.value.endDate!, timeZone),
-        isCancelled: entry.value.isCancelled,
-        title: entry.value.title,
-        description: entry.value.description,
-        location: entry.value.location,
-        recurrenceId: recurrenceId,
-        range: entry.value.range,
-      );
-    }
-    return overrides;
   }
 
   Future<void> _send() async {
@@ -799,19 +648,9 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
       return;
     }
     final meetingKey = _existingMeetingKey;
-    final removedRecipients = meetingKey == null
-        ? const <EmailRecipientIntent>[]
-        : _visibleRecipients(_removedGuests());
-    if (removedRecipients == null) {
-      FeedbackSystem.showError(context, context.l10n.meetingSendFailed);
-      return;
-    }
     final confirmedRecipientAddresses = <String>[];
     final confirmedRecipientKeys = <String>{};
-    for (final recipient in <EmailRecipientIntent>[
-      ...visibleRecipients,
-      ...removedRecipients,
-    ]) {
+    for (final recipient in visibleRecipients) {
       final recipientKey = normalizedAddressKeyOrEmpty(recipient.address);
       if (confirmedRecipientKeys.add(recipientKey)) {
         confirmedRecipientAddresses.add(recipient.address);
@@ -837,15 +676,15 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
     if (!mounted || !confirmed) {
       return;
     }
-    if (widget.seed.existingMeetingKey == null) {
+    if (meetingKey == null) {
       context.read<MeetingBloc>().add(
         MeetingInvitationSendRequested(
-          model: _meetingModel(),
+          draft: _meetingDraft(),
           visibleRecipients: visibleRecipients,
           subject: context.l10n.meetingRequestSubject(title),
           body: body,
-          convertedTask: widget.seed.convertedTask,
-          convertedDayEvent: widget.seed.convertedDayEvent,
+          sourceTask: widget.seed.sourceTask,
+          sourceDayEvent: widget.seed.sourceDayEvent,
           existingMeetingKey: meetingKey,
         ),
       );
@@ -853,10 +692,9 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
     }
     context.read<MeetingBloc>().add(
       MeetingUpdateSendRequested(
-        meetingKey: widget.seed.existingMeetingKey!,
-        model: _meetingModel(),
+        meetingKey: meetingKey,
+        draft: _meetingDraft(),
         visibleRecipients: visibleRecipients,
-        visibleRemovedRecipients: removedRecipients,
         subject: context.l10n.meetingUpdateSubject(title),
         body: body,
       ),
@@ -864,65 +702,46 @@ class _MeetingEditorPageState extends State<MeetingEditorPage> {
   }
 
   bool _timeZoneIsValid() {
-    final timeZone = _timeZoneController.text.trim();
-    if (timeZone.isEmpty) {
-      return false;
-    }
-    if (widget.seed.collection?.timeZones.any(
-          (definition) => definition.tzid == timeZone,
-        ) ==
-        true) {
-      return true;
-    }
-    try {
-      tz.getLocation(timeZone);
-      return true;
-    } on tz.LocationNotFoundException {
-      return false;
-    }
+    return _timeZoneController.text.trim().isNotEmpty;
   }
 
   void _handleAction(BuildContext context, MeetingState state) {
     final action = _currentAction(state);
+    if (action != null) {
+      context.read<MeetingBloc>().add(
+        MeetingActionAcknowledged(action.operationKey),
+      );
+    }
     if (action?.status.isSuccess == true) {
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
       Navigator.of(context).pop();
       widget.onSent?.call();
       return;
     }
-    final removedGuests = _removedGuests();
-    if (action?.meetingKey != null &&
-        !removedGuests.any(
-          (guest) =>
-              action?.recipientStates[normalizedAddressKeyOrEmpty(
-                guest.target.preferredEmailAddress ?? '',
-              )] !=
-              FanOutRecipientState.sent,
-        )) {
-      setState(() {
-        _existingMeetingKey = action!.meetingKey;
-        _originalGuests = List<ComposerRecipient>.from(_guests);
-      });
+    if (action?.meetingKey != null) {
+      setState(() => _existingMeetingKey = action!.meetingKey);
     }
-    FeedbackSystem.showError(context, context.l10n.meetingSendFailed);
+    FeedbackSystem.showError(
+      context,
+      action?.failure == MeetingFailure.invalidMeeting
+          ? context.l10n.meetingScheduleRequired
+          : context.l10n.meetingSendFailed,
+    );
   }
 
   MeetingActionState? _currentAction(MeetingState state) {
-    final action = state.action;
-    if (widget.seed.existingMeetingKey == null) {
+    final String operationKey = _existingMeetingKey ?? 'new:$_componentId';
+    final action = state.actionFor(operationKey);
+    if (_existingMeetingKey == null) {
       return action?.kind == MeetingActionKind.invitation ? action : null;
     }
-    final meetingKey = _existingMeetingKey;
-    if (meetingKey != null) {
-      return action?.matches(
-                actionKind: MeetingActionKind.update,
-                meetingKey: meetingKey,
-              ) ==
-              true
-          ? action
-          : null;
-    }
-    return null;
+    return action?.matches(
+              actionKind: MeetingActionKind.update,
+              meetingKey: operationKey,
+            ) ==
+            true
+        ? action
+        : null;
   }
 }
 

@@ -16,7 +16,6 @@ import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
-import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
@@ -388,10 +387,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
       base: null,
       categories: _formController.categories,
     );
-    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
-      advancedAlarms: _formController.advancedAlarms,
-      reminders: _formController.reminders,
-    );
+    final List<CalendarAlarm> mergedAlarms = _formController.reminders
+        .mergeWithAdvancedAlarms(_formController.advancedAlarms);
     final List<CalendarAlarm>? alarms = resolveAlarmOverride(
       base: null,
       alarms: mergedAlarms,
@@ -439,10 +436,8 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final String description = _descriptionController.text.trim();
     final DateTime? start = _formController.startTime;
     final DateTime now = DateTime.now();
-    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
-      advancedAlarms: _formController.advancedAlarms,
-      reminders: _formController.reminders,
-    );
+    final List<CalendarAlarm> mergedAlarms = _formController.reminders
+        .mergeWithAdvancedAlarms(_formController.advancedAlarms);
     final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
       base: null,
       status: _formController.status,

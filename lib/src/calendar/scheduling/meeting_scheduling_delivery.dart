@@ -20,6 +20,20 @@ extension _MeetingSchedulingDelivery on MeetingSchedulingService {
       meeting.key.deltaAccountId,
       visibleRecipients,
     );
+    FanOutSendReport failureReport(Object error) => FanOutSendReport(
+      shareId: operationId,
+      statuses: <FanOutRecipientStatus>[
+        for (final EmailRecipientIntent recipient in recipients)
+          FanOutRecipientStatus(
+            recipientKey: recipient.recipientKey,
+            requestedTarget: FanOutRecipientTargetSnapshot.fromIntent(
+              recipient,
+            ),
+            state: FanOutRecipientState.failed,
+            error: error,
+          ),
+      ],
+    );
     Directory? directory;
     File? file;
     try {
@@ -39,20 +53,21 @@ extension _MeetingSchedulingDelivery on MeetingSchedulingService {
           mimeType: 'text/calendar',
         ),
         method: method,
+        shareId: operationId,
         subject: subject,
         body: body,
         htmlBody: htmlBody,
         quotedStanzaId: quotedStanzaId,
         quotedDeltaMsgId: quotedDeltaMsgId,
       );
-    } on EmailServiceException {
-      throw const MeetingSchedulingSendException();
-    } on EmailProvisioningException {
-      throw const MeetingSchedulingSendException();
-    } on FanOutValidationException {
-      throw const MeetingSchedulingSendException();
-    } on FileSystemException {
-      throw const MeetingSchedulingSendException();
+    } on EmailServiceException catch (error) {
+      return failureReport(error);
+    } on EmailProvisioningException catch (error) {
+      return failureReport(error);
+    } on FanOutValidationException catch (error) {
+      return failureReport(error);
+    } on FileSystemException catch (error) {
+      return failureReport(error);
     } finally {
       try {
         if (file != null) {

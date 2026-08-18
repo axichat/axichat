@@ -247,7 +247,7 @@ extension CalendarStateExtensions on CalendarState {
     final results = model.tasks.values
         .expand(
           (task) =>
-              task.scheduledOccurrencesWithin(normalizedStart, normalizedEnd),
+              task.occurrencesIntersecting(normalizedStart, normalizedEnd),
         )
         .toList(growable: false);
 
@@ -283,7 +283,7 @@ extension CalendarStateExtensions on CalendarState {
     final List<DayEvent> events = model.dayEvents.values
         .expand(
           (DayEvent event) =>
-              event.occurrencesWithin(normalizedStart, normalizedEnd),
+              event.occurrencesIntersecting(normalizedStart, normalizedEnd),
         )
         .toList();
     events.sort((a, b) => a.normalizedStart.compareTo(b.normalizedStart));
@@ -452,7 +452,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
     final Duration maxOffset = _maxReminderOffset(task.effectiveReminders);
     final DateTime rangeStart = now.subtract(const Duration(days: 366));
     final DateTime rangeEnd = now.add(maxOffset);
-    for (final CalendarTask candidate in task.scheduledOccurrencesWithin(
+    for (final CalendarTask candidate in task.occurrencesIntersecting(
       rangeStart,
       rangeEnd,
     )) {

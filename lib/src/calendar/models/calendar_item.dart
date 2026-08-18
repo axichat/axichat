@@ -3,7 +3,7 @@
 
 import 'package:hive_ce/hive.dart';
 
-import 'calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 
 part 'calendar_item.g.dart';
 

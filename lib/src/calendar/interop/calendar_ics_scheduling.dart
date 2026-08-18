@@ -4,6 +4,41 @@
 part of 'calendar_ics_codec.dart';
 
 extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
+  CalendarDateTime schedulingWallTime({
+    required DateTime localInstant,
+    required String timeZone,
+  }) {
+    final String normalizedTimeZone = timeZone.trim();
+    if (normalizedTimeZone.isEmpty) {
+      throw const FormatException('Scheduling time zone is required');
+    }
+    _initializeTimeZonesIfNeeded();
+    final tz.Location location;
+    try {
+      location = tz.getLocation(normalizedTimeZone);
+    } on tz.LocationNotFoundException {
+      throw const FormatException('Unsupported scheduling time zone');
+    }
+    final tz.TZDateTime zoned = tz.TZDateTime.from(
+      localInstant.toUtc(),
+      location,
+    );
+    return CalendarDateTime(
+      value: DateTime(
+        zoned.year,
+        zoned.month,
+        zoned.day,
+        zoned.hour,
+        zoned.minute,
+        zoned.second,
+        zoned.millisecond,
+        zoned.microsecond,
+      ),
+      tzid: normalizedTimeZone,
+      isFloating: false,
+    );
+  }
+
   CalendarModel withSchedulingTimeZoneDefinition(CalendarModel model) {
     final collection = model.collection;
     final timeZone = collection?.timeZone?.trim();
@@ -80,7 +115,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       ).subtract(definitionOffset);
     }
     if (initializeTimeZoneDatabase) {
-      tz_data.initializeTimeZones();
+      _initializeTimeZonesIfNeeded();
     }
     try {
       return tz.TZDateTime(
@@ -607,7 +642,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     if (requestedTimeZone != null &&
         !includesTimeZoneDefinition &&
         !preservesRecurringWallTime) {
-      tz_data.initializeTimeZones();
+      _initializeTimeZonesIfNeeded();
       try {
         utcLocation = tz.getLocation(requestedTimeZone);
       } on tz.LocationNotFoundException {
@@ -875,7 +910,7 @@ Duration? _timeZoneOffsetForWallTime(
       );
       candidates.addAll(
         recurrenceTask
-            .occurrencesWithin(
+            .occurrencesIntersecting(
               wallClock(start),
               DateTime.utc(resolvedWallTime.year + 1),
             )
@@ -925,7 +960,7 @@ CalendarTimeZoneDefinition? _generatedTimeZoneDefinition(
   String timeZone,
   CalendarModel model,
 ) {
-  tz_data.initializeTimeZones();
+  _initializeTimeZonesIfNeeded();
   final tz.Location location;
   try {
     location = tz.getLocation(timeZone);

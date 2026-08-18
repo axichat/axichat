@@ -6,6 +6,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
@@ -18,7 +19,6 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
-import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
@@ -38,15 +38,6 @@ class _CalendarUndoSnapshot {
   final Set<String> selectedTaskIds;
   final String? focusedCriticalPathId;
 }
-
-typedef _FutureReminderSignature = ({
-  String kind,
-  String id,
-  DateTime? start,
-  DateTime? deadline,
-  RecurrenceRule? recurrence,
-  ReminderPreferences reminders,
-});
 
 abstract class BaseCalendarBloc
     extends HydratedBloc<CalendarEvent, CalendarState> {
@@ -72,6 +63,10 @@ abstract class BaseCalendarBloc
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
     on<CalendarReminderPermissionsRequested>(_onReminderPermissionsRequested);
+    on<CalendarReminderSourcesChanged>(
+      _onReminderSourcesChanged,
+      transformer: sequential(),
+    );
     on<CalendarTaskAdded>(_onTaskAdded);
     on<CalendarTaskUpdated>(_onTaskUpdated);
     on<CalendarTaskInteractionAcknowledged>(_onTaskInteractionAcknowledged);
@@ -130,6 +125,26 @@ abstract class BaseCalendarBloc
     on<CalendarCriticalPathReordered>(_onCriticalPathReordered);
     on<CalendarMeetingConfigurationChanged>(_onMeetingConfigurationChanged);
     on<CalendarMeetingsUpdated>(_onMeetingsUpdated);
+    _reminderStateSubscription = stream
+        .map(
+          (CalendarState state) =>
+              (model: state.model, meetings: state.meetings),
+        )
+        .distinct()
+        .listen(
+          (sources) => add(
+            CalendarReminderSourcesChanged(
+              model: sources.model,
+              meetings: sources.meetings,
+            ),
+          ),
+        );
+    add(
+      CalendarReminderSourcesChanged(
+        model: state.model,
+        meetings: state.meetings,
+      ),
+    );
   }
 
   final CalendarReminderController? _reminderController;
@@ -138,7 +153,11 @@ abstract class BaseCalendarBloc
   final String _storageId;
   final Storage _storage;
   bool _meetingSchedulingEnabled;
-  Future<void> _reminderSyncQueue = Future<void>.value();
+  Timer? _reminderRefreshTimer;
+  late final StreamSubscription<
+    ({CalendarModel model, List<MeetingDetails> meetings})
+  >
+  _reminderStateSubscription;
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
       ListQueue<_CalendarUndoSnapshot>();
@@ -149,6 +168,8 @@ abstract class BaseCalendarBloc
 
   @override
   String get storagePrefix => _storagePrefix;
+
+  String get _reminderSourceId => '$_storagePrefix:$_storageId';
 
   @override
   CalendarState? fromJson(Map<String, dynamic> json) {
@@ -187,14 +208,6 @@ abstract class BaseCalendarBloc
         '$runtimeType received an unregistered storage instance for prefix "$storagePrefix".',
       );
     }
-  }
-
-  ReminderPermissionRequestMode _userInitiatedReminderPermissionRequestMode(
-    bool shouldRequest,
-  ) {
-    return shouldRequest
-        ? ReminderPermissionRequestMode.userInitiated
-        : ReminderPermissionRequestMode.none;
   }
 
   void acknowledgeTaskInteraction(String taskId) {
@@ -332,7 +345,6 @@ abstract class BaseCalendarBloc
       focusedCriticalPathSpecified: true,
       isLoading: false,
     );
-    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   void _emitSelectionState({
@@ -361,7 +373,6 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     emitModel(state.model, emit, selectedDate: state.selectedDate);
-    await _syncRemindersForModel(model: state.model, emit: emit);
   }
 
   Future<void> _onDataChanged(
@@ -371,17 +382,68 @@ abstract class BaseCalendarBloc
     // When hydration restores or an explicit refresh is requested, recompute
     // reminder snapshots without mutating the model.
     emitModel(state.model, emit, selectedDate: state.selectedDate);
-    await _syncRemindersForModel(model: state.model, emit: emit);
+    add(
+      CalendarReminderSourcesChanged(
+        model: state.model,
+        meetings: state.meetings,
+      ),
+    );
   }
 
   Future<void> _onReminderPermissionsRequested(
     CalendarReminderPermissionsRequested event,
     Emitter<CalendarState> emit,
   ) async {
-    try {
-      await _reminderController?.requestReminderPermissions();
-    } on Exception catch (error) {
-      logError('Failed to request calendar reminder permissions', error);
+    if (await _reminderController?.requestReminderPermissions() == true) {
+      emit(state.copyWith(syncWarning: null));
+      add(
+        CalendarReminderSourcesChanged(
+          model: state.model,
+          meetings: state.meetings,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onReminderSourcesChanged(
+    CalendarReminderSourcesChanged event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final DateTime now = _now();
+    final ({bool permissionNeeded, DateTime? refreshAt})? result =
+        await _reminderController?.syncSource(
+          sourceId: _reminderSourceId,
+          reminders: <Reminder>[
+            ...event.model.remindersAfter(now),
+            ...event.meetings.remindersAfter(now),
+          ],
+        );
+    _reminderRefreshTimer?.cancel();
+    final DateTime? refreshAt = result?.refreshAt;
+    if (refreshAt != null) {
+      _reminderRefreshTimer = Timer(refreshAt.difference(_now()), () {
+        add(
+          CalendarReminderSourcesChanged(
+            model: state.model,
+            meetings: state.meetings,
+          ),
+        );
+      });
+    } else {
+      _reminderRefreshTimer = null;
+    }
+    final bool permissionNeeded = result?.permissionNeeded ?? false;
+    if (permissionNeeded) {
+      emit(
+        state.copyWith(
+          syncWarning: const CalendarSyncWarning(
+            type: CalendarSyncWarningType.reminderNotificationsDisabled,
+          ),
+        ),
+      );
+    } else if (state.syncWarning?.type ==
+        CalendarSyncWarningType.reminderNotificationsDisabled) {
+      emit(state.copyWith(syncWarning: null));
     }
   }
 
@@ -393,10 +455,7 @@ abstract class BaseCalendarBloc
     CalendarModel updatedModel = state.model;
     String? lastAddedPathId;
     String? lastAddedTaskId;
-    ReminderPermissionRequestMode reminderPermissionRequestMode =
-        ReminderPermissionRequestMode.none;
     bool taskAddAttempted = false;
-    bool taskAdded = false;
     try {
       if (event.title.trim().isEmpty) {
         throw const CalendarValidationException(
@@ -444,12 +503,10 @@ abstract class BaseCalendarBloc
       final ReminderPreferences parsedReminders = _normalizeReminders(
         event.reminders,
       );
-      final ReminderPreferences resolvedReminders =
-          taskReminderPreferencesForAnchors(
-            parsedReminders,
-            scheduledTime: scheduledTime,
-            deadline: deadline,
-          );
+      final ReminderPreferences resolvedReminders = parsedReminders.forAnchors(
+        scheduledTime: scheduledTime,
+        deadline: deadline,
+      );
       final DateTime? computedEndDate =
           event.endDate ??
           (scheduledTime != null && duration != null
@@ -477,10 +534,6 @@ abstract class BaseCalendarBloc
 
       createdTask = task;
       updatedModel = state.model.addTask(task);
-      reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _hasFutureTaskReminder(task, now),
-          );
       var updatedPaths = const <CalendarCriticalPath>[];
       if (event.queuedCriticalPathIds.isNotEmpty) {
         final result = await _applyQueuedCriticalPathAdds(
@@ -507,13 +560,7 @@ abstract class BaseCalendarBloc
       );
       taskAddAttempted = true;
       await onTaskAdded(task);
-      taskAdded = true;
       await _syncCriticalPathUpdates(updatedPaths);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       if (createdTask == null) {
         _emitTaskCreationError(error, 'Failed to add task', emit);
@@ -529,14 +576,6 @@ abstract class BaseCalendarBloc
       );
       if (!taskAddAttempted) {
         await onTaskAdded(createdTask);
-        taskAdded = true;
-      }
-      if (taskAdded) {
-        await _syncRemindersForModel(
-          model: updatedModel,
-          emit: emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
       }
     }
   }
@@ -579,8 +618,7 @@ abstract class BaseCalendarBloc
       final ReminderPreferences parsedReminders = _normalizeReminders(
         event.task.reminders,
       );
-      final ReminderPreferences reminders = taskReminderPreferencesForAnchors(
-        parsedReminders,
+      final ReminderPreferences reminders = parsedReminders.forAnchors(
         scheduledTime: scheduledTime,
         deadline: deadline,
       );
@@ -605,24 +643,9 @@ abstract class BaseCalendarBloc
         reminders: reminders,
       );
       final updatedModel = state.model.updateTask(updatedTask);
-      final bool requestReminderSchedulingPermission =
-          _taskUpdateShouldRequestReminderSchedulingPermission(
-            before: existingTask,
-            after: updatedTask,
-            now: now,
-          );
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          requestReminderSchedulingPermission
-          ? ReminderPermissionRequestMode.userInitiated
-          : ReminderPermissionRequestMode.none;
       emitModel(updatedModel, emit, isLoading: false);
 
       await onTaskUpdated(updatedTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       await _handleError(error, 'Failed to update task', emit);
     }
@@ -696,7 +719,6 @@ abstract class BaseCalendarBloc
         );
 
         await onTaskDeleted(task);
-        await _syncRemindersForModel(model: updatedModel, emit: emit);
         return;
       }
 
@@ -729,7 +751,6 @@ abstract class BaseCalendarBloc
         emitModel(updatedModel, emit, isLoading: false);
 
         await onTaskUpdated(updatedTask);
-        await _syncRemindersForModel(model: updatedModel, emit: emit);
         return;
       }
 
@@ -754,7 +775,6 @@ abstract class BaseCalendarBloc
       );
 
       await onTaskDeleted(deletedTask);
-      await _syncRemindersForModel(model: updatedModel, emit: emit);
     } catch (error) {
       await _handleError(error, 'Failed to delete task', emit);
     }
@@ -780,22 +800,9 @@ abstract class BaseCalendarBloc
         modifiedAt: now,
       );
       final updatedModel = state.model.updateTask(updatedTask);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _taskUpdateShouldRequestReminderSchedulingPermission(
-              before: existingTask,
-              after: updatedTask,
-              now: now,
-            ),
-          );
       emitModel(updatedModel, emit, isLoading: false);
 
       await onTaskCompleted(updatedTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       await _handleError(error, 'Failed to update task completion', emit);
     }
@@ -836,22 +843,9 @@ abstract class BaseCalendarBloc
         final CalendarModel updatedModel = state.model.updateTask(
           scheduledTask,
         );
-        final ReminderPermissionRequestMode reminderPermissionRequestMode =
-            _userInitiatedReminderPermissionRequestMode(
-              _taskUpdateShouldRequestReminderSchedulingPermission(
-                before: task,
-                after: scheduledTask,
-                now: now,
-              ),
-            );
         emitModel(updatedModel, emit);
 
         await onTaskUpdated(scheduledTask);
-        await _syncRemindersForModel(
-          model: updatedModel,
-          emit: emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
         return;
       }
 
@@ -869,22 +863,9 @@ abstract class BaseCalendarBloc
       final updatedTask = shifted.copyWith(modifiedAt: now);
       _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _taskUpdateShouldRequestReminderSchedulingPermission(
-              before: task,
-              after: updatedTask,
-              now: now,
-            ),
-          );
       emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       logError('Failed to drop task', error);
       emit(state.copyWith(error: error.toString()));
@@ -937,22 +918,9 @@ abstract class BaseCalendarBloc
       );
       _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _taskUpdateShouldRequestReminderSchedulingPermission(
-              before: task,
-              after: updatedTask,
-              now: now,
-            ),
-          );
       emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       logError('Failed to resize task', error);
       emit(state.copyWith(error: error.toString()));
@@ -1015,23 +983,9 @@ abstract class BaseCalendarBloc
       );
       _recordUndoSnapshot();
       final updatedModel = state.model.updateTask(updatedTask);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _occurrenceUpdateShouldRequestReminderSchedulingPermission(
-              beforeBase: task,
-              afterBase: updatedTask,
-              occurrenceId: event.occurrenceId,
-              now: now,
-            ),
-          );
       emitModel(updatedModel, emit);
 
       await onTaskUpdated(updatedTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       logError('Failed to update occurrence', error);
       emit(state.copyWith(error: error.toString()));
@@ -1156,23 +1110,10 @@ abstract class BaseCalendarBloc
           model = model.replaceTasks(updates);
           model = model.addTask(createdTask);
 
-          final ReminderPermissionRequestMode reminderPermissionRequestMode =
-              _userInitiatedReminderPermissionRequestMode(
-                _taskSplitShouldRequestReminderSchedulingPermission(
-                  updates: updates,
-                  createdTask: createdTask,
-                  now: now,
-                ),
-              );
           emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
           await onTaskUpdated(updatedBase);
           await onTaskAdded(createdTask);
-          await _syncRemindersForModel(
-            model: model,
-            emit: emit,
-            permissionRequestMode: reminderPermissionRequestMode,
-          );
           return;
         }
       }
@@ -1199,23 +1140,10 @@ abstract class BaseCalendarBloc
         model = model.replaceTasks(updates);
         model = model.addTask(createdTask);
 
-        final ReminderPermissionRequestMode reminderPermissionRequestMode =
-            _userInitiatedReminderPermissionRequestMode(
-              _taskSplitShouldRequestReminderSchedulingPermission(
-                updates: updates,
-                createdTask: createdTask,
-                now: now,
-              ),
-            );
         emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
         await onTaskUpdated(updatedOccurrence);
         await onTaskAdded(createdTask);
-        await _syncRemindersForModel(
-          model: model,
-          emit: emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
         return;
       }
 
@@ -1244,23 +1172,10 @@ abstract class BaseCalendarBloc
       model = model.replaceTasks(updates);
       model = model.addTask(createdTask);
 
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _taskSplitShouldRequestReminderSchedulingPermission(
-              updates: updates,
-              createdTask: createdTask,
-              now: now,
-            ),
-          );
       emitModel(model, emit, selectedTaskIds: state.selectedTaskIds);
 
       await onTaskUpdated(updatedBaseTask);
       await onTaskAdded(createdTask);
-      await _syncRemindersForModel(
-        model: model,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       logError('Failed to split task', error);
       emit(state.copyWith(error: error.toString()));
@@ -1323,10 +1238,6 @@ abstract class BaseCalendarBloc
           ? <String>{...state.selectedTaskIds, newTask.id}
           : state.selectedTaskIds;
 
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _hasFutureTaskReminder(newTask, now),
-          );
       emitModel(
         updatedModel,
         emit,
@@ -1335,11 +1246,6 @@ abstract class BaseCalendarBloc
       );
 
       await onTaskAdded(newTask);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       logError('Failed to repeat task', error);
       emit(state.copyWith(error: error.toString()));
@@ -1380,18 +1286,8 @@ abstract class BaseCalendarBloc
       );
 
       final CalendarModel updatedModel = state.model.addDayEvent(dayEvent);
-      final DateTime now = _now();
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _hasFutureDayEventReminder(dayEvent, now),
-          );
       emitModel(updatedModel, emit, isLoading: false);
       await onDayEventAdded(dayEvent);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       if (snapshotRecorded) {
         await _restoreLastUndoSnapshot(emit);
@@ -1431,21 +1327,8 @@ abstract class BaseCalendarBloc
       final DateTime now = _now();
       final DayEvent normalized = event.event.normalizedCopy(modifiedAt: now);
       final CalendarModel updatedModel = state.model.updateDayEvent(normalized);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _dayEventUpdateShouldRequestReminderSchedulingPermission(
-              before: existing,
-              after: normalized,
-              now: now,
-            ),
-          );
       emitModel(updatedModel, emit, isLoading: false);
       await onDayEventUpdated(normalized);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       if (snapshotRecorded) {
         await _restoreLastUndoSnapshot(emit);
@@ -1474,7 +1357,6 @@ abstract class BaseCalendarBloc
       );
       emitModel(updatedModel, emit, isLoading: false);
       await onDayEventDeleted(deleted);
-      await _syncRemindersForModel(model: updatedModel, emit: emit);
     } catch (error) {
       if (snapshotRecorded) {
         await _restoreLastUndoSnapshot(emit);
@@ -1582,10 +1464,7 @@ abstract class BaseCalendarBloc
     CalendarModel updatedModel = state.model;
     String? lastAddedPathId;
     String? lastAddedTaskId;
-    ReminderPermissionRequestMode reminderPermissionRequestMode =
-        ReminderPermissionRequestMode.none;
     bool taskAddAttempted = false;
-    bool taskAdded = false;
     try {
       if (event.text.trim().isEmpty) {
         throw const CalendarValidationException(
@@ -1612,12 +1491,9 @@ abstract class BaseCalendarBloc
       _recordUndoSnapshot();
 
       final now = _now();
-      final ReminderPreferences resolvedReminders =
-          taskReminderPreferencesForAnchors(
-            _normalizeReminders(event.reminders),
-            scheduledTime: null,
-            deadline: event.deadline,
-          );
+      final ReminderPreferences resolvedReminders = _normalizeReminders(
+        event.reminders,
+      ).forAnchors(scheduledTime: null, deadline: event.deadline);
       final task = CalendarTask.create(
         title: event.text.trim(),
         description: _normalizeOptionalText(event.description),
@@ -1629,10 +1505,6 @@ abstract class BaseCalendarBloc
 
       createdTask = task;
       updatedModel = state.model.addTask(task);
-      reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _hasFutureTaskReminder(task, now),
-          );
       var updatedPaths = const <CalendarCriticalPath>[];
       if (event.queuedCriticalPathIds.isNotEmpty) {
         final result = await _applyQueuedCriticalPathAdds(
@@ -1659,13 +1531,7 @@ abstract class BaseCalendarBloc
       );
       taskAddAttempted = true;
       await onTaskAdded(task);
-      taskAdded = true;
       await _syncCriticalPathUpdates(updatedPaths);
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       if (createdTask == null) {
         _emitTaskCreationError(error, 'Failed to add quick task', emit);
@@ -1681,14 +1547,6 @@ abstract class BaseCalendarBloc
       );
       if (!taskAddAttempted) {
         await onTaskAdded(createdTask);
-        taskAdded = true;
-      }
-      if (taskAdded) {
-        await _syncRemindersForModel(
-          model: updatedModel,
-          emit: emit,
-          permissionRequestMode: reminderPermissionRequestMode,
-        );
       }
     }
   }
@@ -1889,7 +1747,6 @@ abstract class BaseCalendarBloc
     for (final task in mergedUpdates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(model: updatedModel, emit: emit);
   }
 
   Future<void> _onSelectionDescriptionChanged(
@@ -1984,7 +1841,6 @@ abstract class BaseCalendarBloc
     for (final task in mergedUpdates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(model: updatedModel, emit: emit);
   }
 
   Future<void> _onSelectionLocationChanged(
@@ -2265,27 +2121,11 @@ abstract class BaseCalendarBloc
     }
 
     final updatedModel = state.model.replaceTasks(mergedUpdates);
-    final ReminderPermissionRequestMode reminderPermissionRequestMode =
-        _userInitiatedReminderPermissionRequestMode(
-          _taskReplacementShouldRequestReminderSchedulingPermission(
-                updates: mergedUpdates,
-                now: now,
-              ) ||
-              _occurrenceReplacementShouldRequestReminderSchedulingPermission(
-                updates: mergedUpdates,
-                now: now,
-              ),
-        );
     emitModel(updatedModel, emit, selectedTaskIds: state.selectedTaskIds);
 
     for (final task in mergedUpdates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(
-      model: updatedModel,
-      emit: emit,
-      permissionRequestMode: reminderPermissionRequestMode,
-    );
   }
 
   Future<void> _onSelectionRemindersChanged(
@@ -2311,18 +2151,16 @@ abstract class BaseCalendarBloc
       if (task == null) {
         continue;
       }
-      if (!taskCanHaveReminders(
+      if (!ReminderPreferences.supportsAnchors(
         scheduledTime: task.scheduledTime,
         deadline: task.deadline,
       )) {
         continue;
       }
-      final ReminderPreferences taskReminders =
-          taskReminderPreferencesForSelectionAnchors(
-            normalized,
-            scheduledTime: task.scheduledTime,
-            deadline: task.deadline,
-          );
+      final ReminderPreferences taskReminders = normalized.forSelectionAnchors(
+        scheduledTime: task.scheduledTime,
+        deadline: task.deadline,
+      );
       if (task.effectiveReminders == taskReminders) {
         continue;
       }
@@ -2332,14 +2170,7 @@ abstract class BaseCalendarBloc
       return;
     }
     _recordUndoSnapshot();
-    final bool requestReminderSchedulingPermission = updates.values.any(
-      (task) => _hasFutureTaskReminder(task, now),
-    );
     final CalendarModel updatedModel = state.model.replaceTasks(updates);
-    final ReminderPermissionRequestMode reminderPermissionRequestMode =
-        _userInitiatedReminderPermissionRequestMode(
-          requestReminderSchedulingPermission,
-        );
     emitModel(
       updatedModel,
       emit,
@@ -2350,11 +2181,6 @@ abstract class BaseCalendarBloc
     for (final task in updates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(
-      model: updatedModel,
-      emit: emit,
-      permissionRequestMode: reminderPermissionRequestMode,
-    );
   }
 
   Set<String> _selectionGroupFor(String id) => <String>{id};
@@ -2631,14 +2457,7 @@ abstract class BaseCalendarBloc
         ).copyWith(modifiedAt: now);
         existingIds.add(next.id);
       }
-      final bool requestReminderSchedulingPermission = additions.values.any(
-        (task) => _hasFutureTaskReminder(task, now),
-      );
       final updatedModel = state.model.replaceTasks(additions);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            requestReminderSchedulingPermission,
-          );
       emitModel(
         updatedModel,
         emit,
@@ -2652,11 +2471,6 @@ abstract class BaseCalendarBloc
       for (final task in additions.values) {
         await onTaskAdded(task);
       }
-      await _syncRemindersForModel(
-        model: updatedModel,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       _emitImportError(error, 'Failed to import tasks', emit);
     }
@@ -2677,15 +2491,10 @@ abstract class BaseCalendarBloc
         ),
       );
       _recordUndoSnapshot();
-      final now = _now();
       final CalendarModel importModel = _modelWithNormalizedTaskReminders(
         event.model,
       );
       final merged = state.model.mergeWith(importModel);
-      final ReminderPermissionRequestMode reminderPermissionRequestMode =
-          _userInitiatedReminderPermissionRequestMode(
-            _modelHasFutureReminder(importModel, now),
-          );
       emitModel(
         merged,
         emit,
@@ -2697,11 +2506,6 @@ abstract class BaseCalendarBloc
         lastImportedModelChecksum: merged.checksum,
       );
       await onModelImported(merged);
-      await _syncRemindersForModel(
-        model: merged,
-        emit: emit,
-        permissionRequestMode: reminderPermissionRequestMode,
-      );
     } catch (error) {
       _emitImportError(error, 'Failed to import calendar', emit);
     }
@@ -3116,17 +2920,6 @@ abstract class BaseCalendarBloc
     }
 
     final updatedModel = state.model.replaceTasks(mergedUpdates);
-    final ReminderPermissionRequestMode reminderPermissionRequestMode =
-        _userInitiatedReminderPermissionRequestMode(
-          _taskReplacementShouldRequestReminderSchedulingPermission(
-                updates: mergedUpdates,
-                now: now,
-              ) ||
-              _occurrenceReplacementShouldRequestReminderSchedulingPermission(
-                updates: mergedUpdates,
-                now: now,
-              ),
-        );
     emitModel(
       updatedModel,
       emit,
@@ -3137,11 +2930,6 @@ abstract class BaseCalendarBloc
     for (final task in mergedUpdates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(
-      model: updatedModel,
-      emit: emit,
-      permissionRequestMode: reminderPermissionRequestMode,
-    );
   }
 
   Future<void> _onSelectionDeleted(
@@ -3232,7 +3020,6 @@ abstract class BaseCalendarBloc
     for (final task in baseTasksToDelete) {
       await onTaskDeleted(task);
     }
-    await _syncRemindersForModel(model: model, emit: emit);
   }
 
   Future<void> _onSelectionRecurrenceChanged(
@@ -3305,13 +3092,6 @@ abstract class BaseCalendarBloc
     _recordUndoSnapshot();
 
     final updatedModel = state.model.replaceTasks(updates);
-    final ReminderPermissionRequestMode reminderPermissionRequestMode =
-        _userInitiatedReminderPermissionRequestMode(
-          _taskReplacementShouldRequestReminderSchedulingPermission(
-            updates: updates,
-            now: now,
-          ),
-        );
     emitModel(
       updatedModel,
       emit,
@@ -3322,11 +3102,6 @@ abstract class BaseCalendarBloc
     for (final task in updates.values) {
       await onTaskUpdated(task);
     }
-    await _syncRemindersForModel(
-      model: updatedModel,
-      emit: emit,
-      permissionRequestMode: reminderPermissionRequestMode,
-    );
   }
 
   Future<void> _onUndoRequested(
@@ -3357,7 +3132,6 @@ abstract class BaseCalendarBloc
       focusedCriticalPathId: previousSnapshot.focusedCriticalPathId,
       focusedCriticalPathSpecified: true,
     );
-    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   Future<void> _onRedoRequested(
@@ -3388,7 +3162,6 @@ abstract class BaseCalendarBloc
       focusedCriticalPathId: nextSnapshot.focusedCriticalPathId,
       focusedCriticalPathSpecified: true,
     );
-    await _syncRemindersForModel(model: restoredModel, emit: emit);
   }
 
   void _onViewChanged(CalendarViewChanged event, Emitter<CalendarState> emit) {
@@ -3464,20 +3237,18 @@ abstract class BaseCalendarBloc
     final originalModel = state.model;
     var model = originalModel;
     for (final details in event.meetings) {
-      final itemId = details.meeting.convertedItemId;
+      final itemId = details.record.sourceCalendarItemId;
       if (itemId == null ||
           itemId.isEmpty ||
-          details.meeting.lifecycle == MeetingLifecycle.draft ||
-          details.meeting.lifecycle == MeetingLifecycle.invalid ||
-          details.meeting.operationId != null) {
+          details.record.lifecycle == MeetingLifecycle.draft ||
+          details.record.lifecycle == MeetingLifecycle.invalid ||
+          details.record.operationId != null) {
         continue;
       }
-      if (details.meeting.convertedTask != null &&
-          model.tasks.containsKey(itemId)) {
+      if (model.tasks.containsKey(itemId)) {
         model = model.deleteTask(itemId);
       }
-      if (details.meeting.convertedDayEvent != null &&
-          model.dayEvents.containsKey(itemId)) {
+      if (model.dayEvents.containsKey(itemId)) {
         model = model.deleteDayEvent(itemId);
       }
     }
@@ -3487,11 +3258,6 @@ abstract class BaseCalendarBloc
     if (model.checksum != originalModel.checksum) {
       await onModelImported(model);
     }
-    await _syncRemindersForModel(
-      model: model,
-      emit: emit,
-      permissionRequestMode: ReminderPermissionRequestMode.synced,
-    );
   }
 
   Future<void> _handleError(
@@ -3535,7 +3301,7 @@ abstract class BaseCalendarBloc
         rangeEnd = rangeStart.add(const Duration(days: 1));
       case CalendarView.week:
         rangeStart = state.weekStart;
-        rangeEnd = state.weekEnd;
+        rangeEnd = rangeStart.add(const Duration(days: 7));
       case CalendarView.month:
         final DateTime monthStart = DateTime(
           state.selectedDate.year,
@@ -3552,23 +3318,11 @@ abstract class BaseCalendarBloc
           Duration(days: DateTime.sunday - monthEnd.weekday + 1),
         );
     }
-    final occurrences =
-        meetingOccurrencesForRanges(
-          state.meetings,
-          rangeStartFor: (MeetingDetails meeting) => rangeStart,
-          rangeEndFor: (MeetingDetails meeting) => rangeEnd,
-        ).toList(growable: false)..sort((first, second) {
-          final startComparison = first.start.compareTo(second.start);
-          return startComparison != 0
-              ? startComparison
-              : first.title.compareTo(second.title);
-        });
-    return List<MeetingOccurrence>.unmodifiable(occurrences);
+    return state.meetings.occurrencesIntersecting(rangeStart, rangeEnd);
   }
 
   CalendarTask _taskWithNormalizedReminderAnchors(CalendarTask task) {
-    final ReminderPreferences normalized = taskReminderPreferencesForAnchors(
-      task.effectiveReminders,
+    final ReminderPreferences normalized = task.effectiveReminders.forAnchors(
       scheduledTime: task.scheduledTime,
       deadline: task.deadline,
     );
@@ -3604,253 +3358,6 @@ abstract class BaseCalendarBloc
     return normalizedModel.copyWith(
       checksum: normalizedModel.calculateChecksum(),
     );
-  }
-
-  bool _modelHasFutureReminder(CalendarModel model, DateTime now) {
-    return model.tasks.values.any(
-          (task) => _hasFutureTaskReminder(task, now),
-        ) ||
-        model.dayEvents.values.any(
-          (event) => _hasFutureDayEventReminder(event, now),
-        );
-  }
-
-  bool _hasFutureTaskReminder(CalendarTask task, DateTime now) {
-    if (task.isCompleted) {
-      return false;
-    }
-    if (task.hasRecurrenceData) {
-      return taskReminderInstancesForSync(
-        task: task,
-        now: now,
-        hasFutureReminder: (CalendarTask instance) =>
-            _hasFutureSingleTaskReminder(instance, now),
-      ).isNotEmpty;
-    }
-    return _hasFutureSingleTaskReminder(task, now);
-  }
-
-  bool _hasFutureSingleTaskReminder(CalendarTask task, DateTime now) {
-    if (task.isCompleted) {
-      return false;
-    }
-    final ReminderPreferences reminders =
-        taskReminderPreferencesForSelectionAnchors(
-          task.effectiveReminders,
-          scheduledTime: task.scheduledTime,
-          deadline: task.deadline,
-        );
-    if (!reminders.isEnabled) {
-      return false;
-    }
-    final DateTime? scheduledTime = task.scheduledTime;
-    if (scheduledTime != null) {
-      for (final Duration offset in reminders.startOffsets) {
-        if (scheduledTime.subtract(offset).isAfter(now)) {
-          return true;
-        }
-      }
-    }
-    final DateTime? deadline = task.deadline;
-    if (deadline != null) {
-      for (final Duration offset in reminders.deadlineOffsets) {
-        if (deadline.subtract(offset).isAfter(now)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  bool _hasFutureDayEventReminder(DayEvent event, DateTime now) {
-    final ReminderPreferences reminders = event.effectiveReminders;
-    if (!reminders.isEnabled) {
-      return false;
-    }
-    final DateTime start = event.normalizedStart;
-    for (final Duration offset in reminders.startOffsets) {
-      if (start.subtract(offset).isAfter(now)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  bool _taskUpdateShouldRequestReminderSchedulingPermission({
-    required CalendarTask before,
-    required CalendarTask after,
-    required DateTime now,
-  }) {
-    if (!_hasFutureTaskReminder(after, now)) {
-      return false;
-    }
-    if (!_hasFutureTaskReminder(before, now)) {
-      return true;
-    }
-    return before.effectiveReminders != after.effectiveReminders ||
-        before.scheduledTime != after.scheduledTime ||
-        before.deadline != after.deadline ||
-        before.recurrence != after.recurrence;
-  }
-
-  bool _taskReplacementShouldRequestReminderSchedulingPermission({
-    required Map<String, CalendarTask> updates,
-    required DateTime now,
-  }) {
-    for (final MapEntry<String, CalendarTask> entry in updates.entries) {
-      final CalendarTask after = entry.value;
-      final CalendarTask? before = state.model.tasks[entry.key];
-      if (before == null) {
-        if (_hasFutureTaskReminder(after, now)) {
-          return true;
-        }
-        continue;
-      }
-      if (_taskUpdateShouldRequestReminderSchedulingPermission(
-        before: before,
-        after: after,
-        now: now,
-      )) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  @protected
-  bool modelChangeShouldRequestReminderSchedulingPermission({
-    required CalendarModel before,
-    required CalendarModel after,
-  }) {
-    final DateTime now = _now();
-    return _futureReminderSignatures(
-      after,
-      now,
-    ).difference(_futureReminderSignatures(before, now)).isNotEmpty;
-  }
-
-  Set<_FutureReminderSignature> _futureReminderSignatures(
-    CalendarModel model,
-    DateTime now,
-  ) {
-    return <_FutureReminderSignature>{
-      for (final CalendarTask task in model.tasks.values)
-        for (final CalendarTask instance in taskReminderInstancesForSync(
-          task: task,
-          now: now,
-          hasFutureReminder: (CalendarTask instance) =>
-              _hasFutureSingleTaskReminder(instance, now),
-        ))
-          if (_hasFutureSingleTaskReminder(instance, now))
-            (
-              kind: 'task',
-              id: instance.id,
-              start: instance.scheduledTime,
-              deadline: instance.deadline,
-              recurrence: instance.recurrence,
-              reminders: taskReminderPreferencesForSelectionAnchors(
-                instance.effectiveReminders,
-                scheduledTime: instance.scheduledTime,
-                deadline: instance.deadline,
-              ),
-            ),
-      for (final DayEvent event in model.dayEvents.values)
-        if (_hasFutureDayEventReminder(event, now))
-          (
-            kind: 'dayEvent',
-            id: event.id,
-            start: event.normalizedStart,
-            deadline: null,
-            recurrence: null,
-            reminders: event.effectiveReminders,
-          ),
-    };
-  }
-
-  bool _taskSplitShouldRequestReminderSchedulingPermission({
-    required Map<String, CalendarTask> updates,
-    required CalendarTask? createdTask,
-    required DateTime now,
-  }) {
-    if (_taskReplacementShouldRequestReminderSchedulingPermission(
-      updates: updates,
-      now: now,
-    )) {
-      return true;
-    }
-    if (_occurrenceReplacementShouldRequestReminderSchedulingPermission(
-      updates: updates,
-      now: now,
-    )) {
-      return true;
-    }
-    final CalendarTask? created = createdTask;
-    return created != null && _hasFutureTaskReminder(created, now);
-  }
-
-  bool _occurrenceReplacementShouldRequestReminderSchedulingPermission({
-    required Map<String, CalendarTask> updates,
-    required DateTime now,
-  }) {
-    for (final MapEntry<String, CalendarTask> entry in updates.entries) {
-      final CalendarTask? beforeBase = state.model.tasks[entry.key];
-      final CalendarTask afterBase = entry.value;
-      if (beforeBase == null) {
-        continue;
-      }
-      final Set<String> occurrenceKeys = <String>{
-        ...beforeBase.occurrenceOverrides.keys,
-        ...afterBase.occurrenceOverrides.keys,
-      };
-      for (final String occurrenceKey in occurrenceKeys) {
-        final String occurrenceId = '${afterBase.baseId}::$occurrenceKey';
-        if (_occurrenceUpdateShouldRequestReminderSchedulingPermission(
-          beforeBase: beforeBase,
-          afterBase: afterBase,
-          occurrenceId: occurrenceId,
-          now: now,
-        )) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  bool _occurrenceUpdateShouldRequestReminderSchedulingPermission({
-    required CalendarTask beforeBase,
-    required CalendarTask afterBase,
-    required String occurrenceId,
-    required DateTime now,
-  }) {
-    final CalendarTask? after = afterBase.occurrenceForId(occurrenceId);
-    if (after == null) {
-      return false;
-    }
-    final CalendarTask? before = beforeBase.occurrenceForId(occurrenceId);
-    if (before == null) {
-      return _hasFutureTaskReminder(after, now);
-    }
-    return _taskUpdateShouldRequestReminderSchedulingPermission(
-      before: before,
-      after: after,
-      now: now,
-    );
-  }
-
-  bool _dayEventUpdateShouldRequestReminderSchedulingPermission({
-    required DayEvent before,
-    required DayEvent after,
-    required DateTime now,
-  }) {
-    if (!_hasFutureDayEventReminder(after, now)) {
-      return false;
-    }
-    if (!_hasFutureDayEventReminder(before, now)) {
-      return true;
-    }
-    return before.effectiveReminders != after.effectiveReminders ||
-        before.normalizedStart != after.normalizedStart;
   }
 
   @protected
@@ -3946,95 +3453,6 @@ abstract class BaseCalendarBloc
           state.lastCriticalPathTaskAddedTaskId,
     );
     emit(nextState);
-  }
-
-  Future<void> _syncRemindersForModel({
-    required CalendarModel model,
-    required Emitter<CalendarState> emit,
-    ReminderPermissionRequestMode permissionRequestMode =
-        ReminderPermissionRequestMode.none,
-  }) {
-    return _queueReminderSync(
-      model: model,
-      permissionRequestMode: permissionRequestMode,
-      emit: emit,
-    );
-  }
-
-  @protected
-  Future<void> syncRemindersForModel(
-    CalendarModel model,
-    Emitter<CalendarState> emit, {
-    ReminderPermissionRequestMode permissionRequestMode =
-        ReminderPermissionRequestMode.none,
-  }) {
-    return _syncRemindersForModel(
-      model: model,
-      emit: emit,
-      permissionRequestMode: permissionRequestMode,
-    );
-  }
-
-  Future<void> _queueReminderSync({
-    required CalendarModel model,
-    required ReminderPermissionRequestMode permissionRequestMode,
-    required Emitter<CalendarState> emit,
-  }) async {
-    final Future<void> previous = _reminderSyncQueue;
-    final completer = Completer<void>();
-    _reminderSyncQueue = completer.future;
-    try {
-      await previous;
-      await _runReminderSyncForModel(
-        model: model,
-        permissionRequestMode: permissionRequestMode,
-        emit: emit,
-      );
-    } finally {
-      completer.complete();
-    }
-  }
-
-  Future<void> _runReminderSyncForModel({
-    required CalendarModel model,
-    required ReminderPermissionRequestMode permissionRequestMode,
-    required Emitter<CalendarState> emit,
-  }) async {
-    try {
-      final CalendarReminderSyncResult? result = await _reminderController
-          ?.syncWithTasks(
-            model.tasks.values,
-            dayEvents: model.dayEvents.values,
-            meetings: state.meetings,
-            permissionRequestMode: permissionRequestMode,
-          );
-      if (_shouldRaiseReminderDisplayPermissionWarning(
-        permissionRequestMode: permissionRequestMode,
-        result: result,
-      )) {
-        emit(
-          state.copyWith(
-            syncWarning: const CalendarSyncWarning(
-              type: CalendarSyncWarningType.reminderNotificationsDisabled,
-            ),
-          ),
-        );
-      }
-    } on Exception catch (error) {
-      logError('Failed to sync calendar reminders', error);
-    }
-  }
-
-  bool _shouldRaiseReminderDisplayPermissionWarning({
-    required ReminderPermissionRequestMode permissionRequestMode,
-    required CalendarReminderSyncResult? result,
-  }) {
-    if (result?.notificationPermissionNeeded != true) {
-      return false;
-    }
-    return permissionRequestMode ==
-            ReminderPermissionRequestMode.userInitiated ||
-        permissionRequestMode == ReminderPermissionRequestMode.synced;
   }
 
   void _emitTaskCreationError(
@@ -4243,7 +3661,8 @@ abstract class BaseCalendarBloc
 
   @override
   Future<void> close() async {
-    await _reminderSyncQueue;
+    _reminderRefreshTimer?.cancel();
+    await _reminderStateSubscription.cancel();
     return super.close();
   }
 

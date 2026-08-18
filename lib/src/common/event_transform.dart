@@ -12,3 +12,17 @@ EventTransformer<E> blocThrottle<E>(Duration duration) =>
 
 EventTransformer<E> blocDebounce<E>(Duration duration) =>
     (events, mapper) => droppable<E>().call(events.debounce(duration), mapper);
+
+EventTransformer<E> dedupeConcurrentBy<E, K>(K Function(E event) keyOf) {
+  final Set<K> activeKeys = <K>{};
+  return (events, mapper) => events
+      .where((E event) => activeKeys.add(keyOf(event)))
+      .concurrentAsyncExpand((E event) async* {
+        final K key = keyOf(event);
+        try {
+          yield* mapper(event);
+        } finally {
+          activeKeys.remove(key);
+        }
+      });
+}

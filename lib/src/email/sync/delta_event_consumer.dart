@@ -4872,28 +4872,12 @@ final class DeltaCalendarAttachment {
 Future<DeltaCalendarAttachment?> declaredCalendarAttachmentPart(
   DeltaMessage delta,
 ) async {
-  final rawMimeType = delta.fileMime?.trim();
   final path = delta.filePath?.trim();
-  if (rawMimeType == null ||
-      rawMimeType.isEmpty ||
+  final ContentType? contentType = declaredCalendarContentType(delta);
+  if (contentType == null ||
       path == null ||
       path.isEmpty ||
       delta.needsDownload) {
-    return null;
-  }
-  final ContentType contentType;
-  try {
-    contentType = ContentType.parse(rawMimeType);
-  } on FormatException {
-    return null;
-  }
-  if (contentType.mimeType.toLowerCase() != 'text/calendar') {
-    return null;
-  }
-  final component = contentType.parameters['component']?.trim();
-  if (component != null &&
-      component.isNotEmpty &&
-      component.toUpperCase() != 'VEVENT') {
     return null;
   }
   final file = File(path);
@@ -4923,6 +4907,29 @@ Future<DeltaCalendarAttachment?> declaredCalendarAttachmentPart(
     mimeMethod: contentType.parameters['method'],
     charset: contentType.charset,
   );
+}
+
+ContentType? declaredCalendarContentType(DeltaMessage delta) {
+  final String? rawMimeType = delta.fileMime?.trim();
+  if (rawMimeType == null || rawMimeType.isEmpty) {
+    return null;
+  }
+  final ContentType contentType;
+  try {
+    contentType = ContentType.parse(rawMimeType);
+  } on FormatException {
+    return null;
+  }
+  if (contentType.mimeType.toLowerCase() != 'text/calendar') {
+    return null;
+  }
+  final String? component = contentType.parameters['component']?.trim();
+  if (component != null &&
+      component.isNotEmpty &&
+      component.toUpperCase() != 'VEVENT') {
+    return null;
+  }
+  return contentType;
 }
 
 String _normalizedAddress(String? address, int chatId) {

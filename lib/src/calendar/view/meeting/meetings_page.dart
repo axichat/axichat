@@ -139,7 +139,7 @@ class _MeetingsPageState extends State<MeetingsPage>
 
   void _selectMeeting(MeetingDetails meeting) {
     if (ResponsiveHelper.isExpanded(context)) {
-      setState(() => _selectedMeetingKey = meeting.meeting.key.value);
+      setState(() => _selectedMeetingKey = meeting.record.key.value);
       return;
     }
     showMeetingDetailsPage(context, meeting: meeting);
@@ -230,7 +230,7 @@ class _MeetingsTab extends StatelessWidget {
       );
     }
     final selected = entries
-        .where((entry) => entry.meeting.key.value == selectedMeetingKey)
+        .where((entry) => entry.record.key.value == selectedMeetingKey)
         .firstOrNull;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,7 +240,7 @@ class _MeetingsTab extends StatelessWidget {
           child: _MeetingsList(
             entries: entries,
             selectedMeetingKey:
-                selected?.meeting.key.value ?? entries.first.meeting.key.value,
+                selected?.record.key.value ?? entries.first.record.key.value,
             onSelected: onSelected,
           ),
         ),
@@ -277,7 +277,7 @@ class _MeetingsList extends StatelessWidget {
         final entry = entries[index];
         return _MeetingListEntry(
           meeting: entry,
-          selected: entry.meeting.key.value == selectedMeetingKey,
+          selected: entry.record.key.value == selectedMeetingKey,
           onPressed: () => onSelected(entry),
         );
       },
@@ -298,37 +298,39 @@ class _MeetingListEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final start = meeting.start;
-    return AxiListButton(
-      selected: selected,
-      onPressed: onPressed,
-      leading: Icon(
-        Icons.groups_outlined,
-        size: context.sizing.menuItemIconSize,
-      ),
-      trailing: Icon(
-        Icons.chevron_right,
-        size: context.sizing.menuItemIconSize,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            meeting.title ?? meeting.meeting.key.uid,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.label,
-          ),
-          SizedBox(height: context.spacing.xxs),
-          Text(
-            start == null
-                ? _meetingLifecycleLabel(context, meeting.meeting.lifecycle)
-                : TimeFormatter.formatFriendlyDateTime(context.l10n, start),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small,
-          ),
-        ],
+    return BlocSelector<MeetingBloc, MeetingState, DateTime?>(
+      selector: (state) => state.presentationStartFor(meeting),
+      builder: (context, start) => AxiListButton(
+        selected: selected,
+        onPressed: onPressed,
+        leading: Icon(
+          Icons.groups_outlined,
+          size: context.sizing.menuItemIconSize,
+        ),
+        trailing: Icon(
+          Icons.chevron_right,
+          size: context.sizing.menuItemIconSize,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              meeting.title ?? meeting.record.key.uid,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.label,
+            ),
+            SizedBox(height: context.spacing.xxs),
+            Text(
+              start == null
+                  ? _meetingLifecycleLabel(context, meeting.record.lifecycle)
+                  : TimeFormatter.formatFriendlyDateTime(context.l10n, start),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -346,7 +348,6 @@ void showMeetingDetailsPage(
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
-          BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
           BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
           BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
           BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
@@ -370,64 +371,63 @@ class MeetingDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentMeeting =
-        context.watch<MeetingBloc>().state.meetingForKey(
-          meeting.meeting.key.value,
-        ) ??
-        meeting;
-    final content = ListView(
-      padding: EdgeInsets.all(context.spacing.m),
-      children: [
-        if (currentMeeting.meeting.role.canManage &&
-            currentMeeting.meeting.lifecycle != MeetingLifecycle.cancelled &&
-            !currentMeeting.hasPendingCancellation) ...[
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: _MeetingEditButton(meeting: currentMeeting),
-          ),
-          SizedBox(height: context.spacing.m),
-        ],
-        MeetingActionCard(meetingDetails: currentMeeting),
-      ],
-    );
-    if (embedded) {
-      return content;
-    }
-    return Scaffold(
-      backgroundColor: context.colorScheme.background,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return BlocSelector<MeetingBloc, MeetingState, MeetingDetails?>(
+      selector: (state) => state.meetingForKey(meeting.record.key.value),
+      builder: (context, selectedMeeting) {
+        final MeetingDetails currentMeeting = selectedMeeting ?? meeting;
+        final Widget content = ListView(
+          padding: EdgeInsets.all(context.spacing.m),
           children: [
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.m,
-                vertical: context.spacing.s,
+            if (currentMeeting.canEdit) ...[
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _MeetingEditButton(meeting: currentMeeting),
               ),
-              decoration: BoxDecoration(
-                border: Border(bottom: context.borderSide),
-              ),
-              child: Row(
-                children: [
-                  AxiIconButton.ghost(
-                    iconData: Icons.arrow_back,
-                    tooltip: context.l10n.commonBack,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  SizedBox(width: context.spacing.s),
-                  Expanded(
-                    child: Text(
-                      context.l10n.meetingDetailsTitle,
-                      style: context.textTheme.h3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: content),
+              SizedBox(height: context.spacing.m),
+            ],
+            MeetingActionCard(meetingDetails: currentMeeting),
           ],
-        ),
-      ),
+        );
+        if (embedded) {
+          return content;
+        }
+        return Scaffold(
+          backgroundColor: context.colorScheme.background,
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.m,
+                    vertical: context.spacing.s,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: context.borderSide),
+                  ),
+                  child: Row(
+                    children: [
+                      AxiIconButton.ghost(
+                        iconData: Icons.arrow_back,
+                        tooltip: context.l10n.commonBack,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      SizedBox(width: context.spacing.s),
+                      Expanded(
+                        child: Text(
+                          context.l10n.meetingDetailsTitle,
+                          style: context.textTheme.h3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(child: content),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -441,27 +441,23 @@ class _MeetingEditButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocSelector<MeetingBloc, MeetingState, bool>(
       selector: (state) => state.schedulingEnabled,
-      builder: (context, schedulingEnabled) =>
-          BlocSelector<CalendarBloc, CalendarState, CalendarCollection?>(
-            selector: (state) => state.model.collection,
-            builder: (context, collection) => AxiButton.outline(
-              onPressed: schedulingEnabled
-                  ? () => showMeetingEditorPage(
-                      context,
-                      seed: MeetingEditorSeed.fromMeeting(
-                        details: meeting,
-                        collection: collection,
-                      ),
-                      locate: context.read,
-                    )
-                  : null,
-              leading: Icon(
-                Icons.edit_outlined,
-                size: context.sizing.menuItemIconSize,
-              ),
-              child: Text(context.l10n.meetingEditAction),
-            ),
-          ),
+      builder: (context, schedulingEnabled) => AxiButton.outline(
+        onPressed: schedulingEnabled
+            ? () => showMeetingEditorPage(
+                context,
+                seed: MeetingEditorSeed.fromMeeting(
+                  details: meeting,
+                  collection: null,
+                ),
+                locate: context.read,
+              )
+            : null,
+        leading: Icon(
+          Icons.edit_outlined,
+          size: context.sizing.menuItemIconSize,
+        ),
+        child: Text(context.l10n.meetingEditAction),
+      ),
     );
   }
 }

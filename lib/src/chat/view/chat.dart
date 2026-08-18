@@ -2612,6 +2612,7 @@ class _ChatState extends State<Chat> {
     required bool isEmailChat,
     required bool attachmentsBlockedForChat,
     required bool meetingSourceAlreadyRendered,
+    required String sourceText,
     required Message messageModel,
     required ChatState state,
     required Object bubbleContentKey,
@@ -2735,6 +2736,7 @@ class _ChatState extends State<Chat> {
                 deltaAccountId: messageModel.deltaAccountId,
                 sourceStanzaId: messageModel.stanzaID,
                 actionsEnabled: !widget.readOnly,
+                sourceText: sourceText,
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: attachmentPreview,
@@ -3295,6 +3297,7 @@ class _ChatState extends State<Chat> {
           deltaAccountId: messageModel.deltaAccountId,
           sourceStanzaId: messageModel.stanzaID,
           actionsEnabled: meetingActionsEnabled,
+          sourceText: trimmedRenderedText,
           onOpen: (meeting) =>
               showMeetingDetailsPage(context, meeting: meeting),
           fallback: CalendarFragmentCard(
@@ -3328,6 +3331,7 @@ class _ChatState extends State<Chat> {
           deltaAccountId: messageModel.deltaAccountId,
           sourceStanzaId: messageModel.stanzaID,
           actionsEnabled: meetingActionsEnabled,
+          sourceText: trimmedRenderedText,
           onOpen: (meeting) =>
               showMeetingDetailsPage(context, meeting: meeting),
           fallback: fragmentCard,
@@ -4075,6 +4079,11 @@ class _ChatState extends State<Chat> {
         meetingSourceAlreadyRendered:
             timelineMessageItem.calendarTaskIcs != null ||
             timelineMessageItem.calendarFragment != null,
+        sourceText:
+            (isEmailMessage
+                    ? ChatSubjectCodec.previewBodyText(messageText)
+                    : messageText)
+                .trim(),
         messageModel: messageModel,
         state: state,
         bubbleContentKey: bubbleContentKey,

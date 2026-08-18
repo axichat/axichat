@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 const _occurrenceSeparator = '::';
 const int _baseOccurrenceCount = 1;
@@ -68,6 +69,21 @@ extension RecurrenceRuleMonthlyExpansionX on RecurrenceRule {
 }
 
 extension CalendarTaskInstanceX on CalendarTask {
+  bool intersectsInterval(DateTime rangeStart, DateTime rangeEnd) {
+    final DateTime? start = scheduledTime;
+    if (start == null || rangeEnd.isBefore(rangeStart)) {
+      return false;
+    }
+    final DateTime end = effectiveEndDate ?? start;
+    if (rangeEnd.isAtSameMomentAs(rangeStart)) {
+      return !start.isAfter(rangeStart) && !end.isBefore(rangeStart);
+    }
+    if (end.isAtSameMomentAs(start)) {
+      return !start.isBefore(rangeStart) && start.isBefore(rangeEnd);
+    }
+    return end.isAfter(rangeStart) && start.isBefore(rangeEnd);
+  }
+
   /// True if this task represents a generated occurrence rather than the
   /// persisted base record.
   bool get isOccurrence =>
@@ -201,9 +217,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
   }
 
-  /// Produces additional instances of this task within the requested range
-  /// based on its recurrence rule.
-  List<CalendarTask> occurrencesWithin(DateTime rangeStart, DateTime rangeEnd) {
+  List<CalendarTask> _additionalOccurrencesThrough(DateTime rangeEnd) {
     final recurrence = effectiveRecurrence;
     final scheduled = scheduledTime;
 
@@ -276,10 +290,6 @@ extension CalendarTaskInstanceX on CalendarTask {
           continue;
         }
 
-        if (actualStart.isBefore(rangeStart)) {
-          continue;
-        }
-
         results.add(
           _copyForOccurrence(
             originalStart: next,
@@ -317,7 +327,7 @@ extension CalendarTaskInstanceX on CalendarTask {
           continue;
         }
         final DateTime actualStart = override?.scheduledTime ?? originalStart;
-        if (actualStart.isBefore(rangeStart) || actualStart.isAfter(rangeEnd)) {
+        if (actualStart.isAfter(rangeEnd)) {
           continue;
         }
         results.add(
@@ -341,19 +351,14 @@ extension CalendarTaskInstanceX on CalendarTask {
     return results;
   }
 
-  List<CalendarTask> scheduledOccurrencesWithin(
+  List<CalendarTask> occurrencesIntersecting(
     DateTime rangeStart,
     DateTime rangeEnd,
   ) {
     final instances = <String, CalendarTask>{};
 
     void addIfVisible(CalendarTask instance) {
-      final start = instance.scheduledTime;
-      if (start == null) {
-        return;
-      }
-      final end = instance.effectiveEndDate ?? start;
-      if (!end.isBefore(rangeStart) && !start.isAfter(rangeEnd)) {
+      if (instance.intersectsInterval(rangeStart, rangeEnd)) {
         instances[instance.id] = instance;
       }
     }
@@ -362,7 +367,7 @@ extension CalendarTaskInstanceX on CalendarTask {
     if (base != null) {
       addIfVisible(base);
     }
-    for (final occurrence in occurrencesWithin(rangeStart, rangeEnd)) {
+    for (final occurrence in _additionalOccurrencesThrough(rangeEnd)) {
       addIfVisible(occurrence);
     }
     for (final entry in occurrenceOverrides.entries) {
@@ -397,15 +402,209 @@ extension CalendarTaskInstanceX on CalendarTask {
     return result;
   }
 
+  CalendarTask? nextOccurrenceAtOrAfter(DateTime instant) =>
+      _nextConcreteOccurrence(instant, includeOngoing: true);
+
+  CalendarTask? nextOccurrenceStartingAtOrAfter(DateTime instant) =>
+      _nextConcreteOccurrence(instant, includeOngoing: false);
+
+  DateTime? get _terminalFutureCancellationStart {
+    DateTime? latestStart;
+    TaskOccurrenceOverride? latestOverride;
+    for (final MapEntry<String, TaskOccurrenceOverride> entry
+        in occurrenceOverrides.entries) {
+      if (entry.value.range?.isThisAndFuture != true) {
+        continue;
+      }
+      final DateTime? originalStart = _rangeOriginalStart(
+        key: entry.key,
+        override: entry.value,
+      );
+      if (originalStart != null &&
+          (latestStart == null || originalStart.isAfter(latestStart))) {
+        latestStart = originalStart;
+        latestOverride = entry.value;
+      }
+    }
+    return latestOverride?.isCancelled == true ? latestStart : null;
+  }
+
+  CalendarTask? _nextConcreteOccurrence(
+    DateTime instant, {
+    required bool includeOngoing,
+  }) {
+    if (scheduledTime == null) {
+      return null;
+    }
+    CalendarTask? result;
+
+    void consider(CalendarTask occurrence) {
+      final DateTime? start = occurrence.scheduledTime;
+      if (start == null) {
+        return;
+      }
+      if (includeOngoing) {
+        final DateTime end = occurrence.effectiveEndDate ?? start;
+        if (end.isAtSameMomentAs(start)) {
+          if (start.isBefore(instant)) {
+            return;
+          }
+        } else if (!end.isAfter(instant)) {
+          return;
+        }
+      } else if (start.isBefore(instant)) {
+        return;
+      }
+      final DateTime? resultStart = result?.scheduledTime;
+      if (resultStart != null && !start.isBefore(resultStart)) {
+        return;
+      }
+      result = occurrence;
+    }
+
+    if (!hasRecurrenceData) {
+      consider(this);
+      return result;
+    }
+    final CalendarTask? base = baseOccurrenceInstance();
+    if (base != null) {
+      consider(base);
+    }
+
+    final RecurrenceRule recurrence = effectiveRecurrence;
+    final Set<String> exDateKeys = _calendarDateTimeKeys(recurrence.exDates);
+    final Set<String> explicitKeys = <String>{};
+    for (final CalendarDateTime rDate in recurrence.rDates) {
+      final DateTime originalStart = rDate.value;
+      final String key = _occurrenceKeyFromDateTime(originalStart);
+      if (!explicitKeys.add(key)) {
+        continue;
+      }
+      final _OverrideResolution resolution = _resolveOccurrenceOverride(
+        originalStart: originalStart,
+        occurrenceKey: key,
+        overrides: occurrenceOverrides,
+        exDateKeys: exDateKeys,
+      );
+      if (!resolution.isExcluded) {
+        consider(
+          createOccurrenceInstance(
+            originalStart: originalStart,
+            occurrenceKey: key,
+            override: resolution.override,
+          ),
+        );
+      }
+    }
+    for (final MapEntry<String, TaskOccurrenceOverride> entry
+        in occurrenceOverrides.entries) {
+      if (entry.value.isCancelled == true) {
+        continue;
+      }
+      final DateTime? originalStart = originalStartForOccurrenceKey(entry.key);
+      if (originalStart != null) {
+        consider(
+          createOccurrenceInstance(
+            originalStart: originalStart,
+            occurrenceKey: entry.key,
+            override: entry.value,
+          ),
+        );
+      }
+    }
+
+    if (recurrence.isNone) {
+      return result;
+    }
+    final DateTime naturalRangeEnd =
+        _recurrenceUntilLimit(recurrence) ??
+        _maximumIcalendarDate(scheduledTime!);
+    final DateTime? cancellationStart = _terminalFutureCancellationStart;
+    final DateTime rangeEnd =
+        cancellationStart != null && cancellationStart.isBefore(naturalRangeEnd)
+        ? cancellationStart
+        : naturalRangeEnd;
+    final Duration maximumEarlierShift = _futureRangeBackwardShift(
+      occurrenceOverrides,
+    );
+    var generatedCount = _baseOccurrenceCount;
+    for (final DateTime originalStart in _recurrenceCandidates(
+      baseStart: scheduledTime!,
+      rule: recurrence,
+      rangeEnd: rangeEnd,
+    )) {
+      generatedCount += 1;
+      if (recurrence.count case final int count when generatedCount > count) {
+        break;
+      }
+      final String key = _occurrenceKeyFromDateTime(originalStart);
+      if (explicitKeys.add(key)) {
+        final _OverrideResolution resolution = _resolveOccurrenceOverride(
+          originalStart: originalStart,
+          occurrenceKey: key,
+          overrides: occurrenceOverrides,
+          exDateKeys: exDateKeys,
+        );
+        if (!resolution.isExcluded) {
+          consider(
+            createOccurrenceInstance(
+              originalStart: originalStart,
+              occurrenceKey: key,
+              override: resolution.override,
+            ),
+          );
+        }
+      }
+      final DateTime? resultStart = result?.scheduledTime;
+      if (resultStart != null &&
+          originalStart.isAfter(resultStart.add(maximumEarlierShift))) {
+        break;
+      }
+    }
+    return result;
+  }
+
+  Iterable<CalendarTask> reminderInstancesAfter(DateTime now) sync* {
+    if (!hasRecurrenceData || scheduledTime == null) {
+      if (hasScheduledReminderAfter(now)) {
+        yield this;
+      }
+      return;
+    }
+    final ReminderPreferences preferences = effectiveReminders
+        .forSelectionAnchors(scheduledTime: scheduledTime, deadline: deadline);
+    if (preferences.maxRecurringInstances == 0) {
+      return;
+    }
+    DateTime cursor = now.subtract(
+      preferences.lookback(scheduledTime: scheduledTime, deadline: deadline),
+    );
+    var emitted = 0;
+    while (emitted < preferences.maxRecurringInstances) {
+      final CalendarTask? occurrence = nextOccurrenceStartingAtOrAfter(cursor);
+      final DateTime? occurrenceStart = occurrence?.scheduledTime;
+      if (occurrence == null || occurrenceStart == null) {
+        return;
+      }
+      if (occurrence.hasScheduledReminderAfter(now)) {
+        yield occurrence;
+        emitted += 1;
+      }
+      cursor = occurrenceStart.add(const Duration(microseconds: 1));
+    }
+  }
+
   DateTime? get finiteRecurrenceEnd {
     final DateTime? start = scheduledTime;
     if (start == null) {
       return null;
     }
     final RecurrenceRule recurrence = effectiveRecurrence;
+    final DateTime? cancellationStart = _terminalFutureCancellationStart;
     if (!recurrence.isNone &&
         recurrence.until == null &&
-        recurrence.count == null) {
+        recurrence.count == null &&
+        cancellationStart == null) {
       return null;
     }
     if (recurrence.frequency == RecurrenceFrequency.none &&
@@ -422,11 +621,14 @@ extension CalendarTaskInstanceX on CalendarTask {
         rangeEnd = rDate.value;
       }
     }
+    if (cancellationStart != null && cancellationStart.isBefore(rangeEnd)) {
+      rangeEnd = cancellationStart;
+    }
 
     final baseOccurrence = baseOccurrenceInstance();
     final occurrences = <CalendarTask>[
       ?baseOccurrence,
-      ...occurrencesWithin(start, rangeEnd),
+      ..._additionalOccurrencesThrough(rangeEnd),
     ];
     DateTime? terminalEnd;
     for (final occurrence in occurrences) {
@@ -516,35 +718,86 @@ extension CalendarTaskInstanceX on CalendarTask {
 }
 
 extension DayEventRecurrenceX on DayEvent {
-  List<DayEvent> occurrencesWithin(DateTime rangeStart, DateTime rangeEnd) {
+  Duration get _recurrenceSpan =>
+      normalizedEnd.add(const Duration(days: 1)).difference(normalizedStart);
+
+  CalendarTask get _recurrenceProjection => CalendarTask.create(
+    title: title,
+    scheduledTime: normalizedStart,
+    duration: _recurrenceSpan,
+    endDate: normalizedStart.add(_recurrenceSpan),
+    recurrence: recurrence,
+  ).copyWith(id: id, createdAt: createdAt, modifiedAt: modifiedAt);
+
+  DayEvent _dayEventFromOccurrence(CalendarTask occurrence) {
+    final DateTime occurrenceStart = occurrence.scheduledTime!;
+    final DateTime exclusiveEnd =
+        occurrence.effectiveEndDate ?? occurrenceStart.add(_recurrenceSpan);
+    return copyWith(
+      id: occurrence.id,
+      startDate: occurrenceStart,
+      endDate: exclusiveEnd.subtract(const Duration(days: 1)),
+    );
+  }
+
+  DayEvent? nextOccurrenceAtOrAfter(DateTime instant) {
+    if (recurrence == null || recurrence!.isNone) {
+      return normalizedEnd.add(const Duration(days: 1)).isAfter(instant)
+          ? this
+          : null;
+    }
+    final CalendarTask? occurrence = _recurrenceProjection
+        .nextOccurrenceAtOrAfter(instant);
+    if (occurrence?.scheduledTime == null) {
+      return null;
+    }
+    return _dayEventFromOccurrence(occurrence!);
+  }
+
+  DayEvent? nextOccurrenceStartingAtOrAfter(DateTime instant) {
+    if (recurrence == null || recurrence!.isNone) {
+      return normalizedStart.isBefore(instant) ? null : this;
+    }
+    final CalendarTask? occurrence = _recurrenceProjection
+        .nextOccurrenceStartingAtOrAfter(instant);
+    if (occurrence?.scheduledTime == null) {
+      return null;
+    }
+    return _dayEventFromOccurrence(occurrence!);
+  }
+
+  DayEvent? occurrenceForRecurrenceId(DateTime recurrenceId) {
     final RecurrenceRule? rule = recurrence;
     if (rule == null || rule.isNone) {
-      return !normalizedEnd.isBefore(rangeStart) &&
-              !normalizedStart.isAfter(rangeEnd)
+      return normalizedStart.isAtSameMomentAs(recurrenceId) ? this : null;
+    }
+    final CalendarTask? occurrence = _recurrenceProjection.occurrenceForId(
+      '$id$_occurrenceSeparator${recurrenceId.microsecondsSinceEpoch}',
+    );
+    if (occurrence?.scheduledTime == null) {
+      return null;
+    }
+    return _dayEventFromOccurrence(occurrence!);
+  }
+
+  List<DayEvent> occurrencesIntersecting(
+    DateTime rangeStart,
+    DateTime rangeEnd,
+  ) {
+    final RecurrenceRule? rule = recurrence;
+    if (rule == null || rule.isNone) {
+      return _dayEventIntervalIntersects(
+            normalizedStart,
+            normalizedEnd.add(const Duration(days: 1)),
+            rangeStart,
+            rangeEnd,
+          )
           ? <DayEvent>[this]
           : const <DayEvent>[];
     }
 
-    final Duration span = normalizedEnd.difference(normalizedStart);
-    final CalendarTask recurrenceProjection = CalendarTask.create(
-      title: title,
-      scheduledTime: normalizedStart,
-      duration: span,
-      endDate: normalizedEnd,
-      recurrence: rule,
-    ).copyWith(id: id, createdAt: createdAt, modifiedAt: modifiedAt);
-    final List<CalendarTask> taskOccurrences = <CalendarTask>[];
-    final CalendarTask? baseOccurrence = recurrenceProjection
-        .baseOccurrenceInstance();
-    if (baseOccurrence != null) {
-      taskOccurrences.add(baseOccurrence);
-    }
-    taskOccurrences.addAll(
-      recurrenceProjection.occurrencesWithin(
-        rangeStart.subtract(span),
-        rangeEnd,
-      ),
-    );
+    final List<CalendarTask> taskOccurrences = _recurrenceProjection
+        .occurrencesIntersecting(rangeStart, rangeEnd);
 
     final Set<String> emittedIds = <String>{};
     final List<DayEvent> occurrences = <DayEvent>[];
@@ -553,18 +806,18 @@ extension DayEventRecurrenceX on DayEvent {
       if (occurrenceStart == null || !emittedIds.add(taskOccurrence.id)) {
         continue;
       }
-      final DateTime occurrenceEnd = occurrenceStart.add(span);
-      if (occurrenceEnd.isBefore(rangeStart) ||
-          occurrenceStart.isAfter(rangeEnd)) {
+      final DateTime occurrenceEnd =
+          taskOccurrence.effectiveEndDate ??
+          occurrenceStart.add(_recurrenceSpan);
+      if (!_dayEventIntervalIntersects(
+        occurrenceStart,
+        occurrenceEnd,
+        rangeStart,
+        rangeEnd,
+      )) {
         continue;
       }
-      occurrences.add(
-        copyWith(
-          id: taskOccurrence.id,
-          startDate: occurrenceStart,
-          endDate: occurrenceEnd,
-        ),
-      );
+      occurrences.add(_dayEventFromOccurrence(taskOccurrence));
     }
     occurrences.sort(
       (DayEvent first, DayEvent second) =>
@@ -573,17 +826,53 @@ extension DayEventRecurrenceX on DayEvent {
     return occurrences;
   }
 
-  DateTime? get finiteRecurrenceEnd {
-    final Duration span = normalizedEnd.difference(normalizedStart);
-    final CalendarTask recurrenceProjection = CalendarTask.create(
-      title: title,
-      scheduledTime: normalizedStart,
-      duration: span,
-      endDate: normalizedEnd,
-      recurrence: recurrence,
-    );
-    return recurrenceProjection.finiteRecurrenceEnd;
+  Iterable<DayEvent> reminderInstancesAfter(DateTime now) sync* {
+    if (recurrence == null || recurrence!.isNone) {
+      if (hasScheduledReminderAfter(now)) {
+        yield this;
+      }
+      return;
+    }
+    final ReminderPreferences preferences = effectiveReminders
+        .forSelectionAnchors(scheduledTime: normalizedStart, deadline: null);
+    if (preferences.maxRecurringInstances == 0) {
+      return;
+    }
+    DateTime cursor = now.subtract(preferences.maxOffset);
+    var emitted = 0;
+    while (emitted < preferences.maxRecurringInstances) {
+      final DayEvent? occurrence = nextOccurrenceStartingAtOrAfter(cursor);
+      if (occurrence == null) {
+        return;
+      }
+      if (occurrence.hasScheduledReminderAfter(now)) {
+        yield occurrence;
+        emitted += 1;
+      }
+      cursor = occurrence.normalizedStart.add(const Duration(microseconds: 1));
+    }
   }
+
+  DateTime? get finiteRecurrenceEnd {
+    return _recurrenceProjection.finiteRecurrenceEnd?.subtract(
+      const Duration(days: 1),
+    );
+  }
+}
+
+bool _dayEventIntervalIntersects(
+  DateTime start,
+  DateTime end,
+  DateTime rangeStart,
+  DateTime rangeEnd,
+) {
+  if (rangeEnd.isBefore(rangeStart)) {
+    return false;
+  }
+  if (rangeEnd.isAtSameMomentAs(rangeStart)) {
+    return !rangeStart.isBefore(start) && rangeStart.isBefore(end);
+  }
+  return end.isAfter(rangeStart) && start.isBefore(rangeEnd);
 }
 
 DateTime _maximumIcalendarDate(DateTime source) {

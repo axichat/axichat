@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_item.dart';
+import 'package:axichat/src/calendar/models/calendar_meeting.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
@@ -19,7 +20,7 @@ const int _dayEventRecurrenceField = 10;
 
 @freezed
 @HiveType(typeId: 40)
-abstract class DayEvent with _$DayEvent implements CalendarItemBase {
+abstract class DayEvent with _$DayEvent, Reminder implements CalendarItemBase {
   const factory DayEvent({
     @HiveField(0) required String id,
     @HiveField(1) required String title,
@@ -32,12 +33,42 @@ abstract class DayEvent with _$DayEvent implements CalendarItemBase {
     @HiveField(_dayEventIcsMetaField) CalendarIcsMeta? icsMeta,
     @HiveField(_dayEventLocationField) String? location,
     @HiveField(_dayEventRecurrenceField) RecurrenceRule? recurrence,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    CalendarMeeting? meeting,
   }) = _DayEvent;
 
   const DayEvent._();
 
   @override
   CalendarItemType get itemType => CalendarItemType.event;
+
+  @override
+  String get reminderId => id;
+
+  @override
+  ReminderKind get reminderKind =>
+      meeting == null ? ReminderKind.dayEvent : ReminderKind.meeting;
+
+  @override
+  String get reminderTitle => title;
+
+  @override
+  String? get reminderBody => description;
+
+  @override
+  ReminderPreferences get reminderPreferences => effectiveReminders;
+
+  @override
+  DateTime get reminderStart => normalizedStart;
+
+  @override
+  DateTime? get reminderDeadline => null;
+
+  @override
+  bool get reminderActive =>
+      meeting?.lifecycle.appearsOnCalendar ??
+      icsMeta?.status?.isCancelled != true;
 
   factory DayEvent.fromJson(Map<String, dynamic> json) =>
       _$DayEventFromJson(json);

@@ -7,7 +7,6 @@ import 'dart:io';
 
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
-import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
@@ -15,7 +14,6 @@ import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -62,10 +60,6 @@ final class MeetingSchedulingInvalidModelException
   const MeetingSchedulingInvalidModelException();
 }
 
-final class MeetingSchedulingSendException extends MeetingSchedulingException {
-  const MeetingSchedulingSendException();
-}
-
 final class MeetingSchedulingService {
   MeetingSchedulingService({
     required Future<XmppDatabase> Function() databaseBuilder,
@@ -105,6 +99,7 @@ final class MeetingSchedulingService {
     _calendarAttachmentSubscription ??= _emailService.calendarAttachmentMessages
         .asyncMap((attachment) async {
           await ingestMessage(attachment.message, attachment.calendarPart);
+          await scanHistoricalMessages();
         })
         .listen(null);
     _emailReadySubscription ??= _emailService.readyTransitionStream
@@ -124,6 +119,31 @@ final class MeetingSchedulingService {
     return _databaseBuilder()
         .asStream()
         .asyncExpand((database) => database.watchMeetingPageDetails())
+        .map((records) => records.map(_meetingDetails).toList(growable: false));
+  }
+
+  Stream<List<MeetingDetails>> watchMeetingCalendarDetails() {
+    return _databaseBuilder()
+        .asStream()
+        .asyncExpand((database) => database.watchMeetingCalendarRecords())
+        .map(
+          (records) => records
+              .map(
+                (meeting) => _meetingDetails(
+                  MeetingReadRecord(
+                    meeting: meeting,
+                    participants: const <MeetingParticipantRecord>[],
+                  ),
+                ),
+              )
+              .toList(growable: false),
+        );
+  }
+
+  Stream<List<MeetingDetails>> watchMeetingSourceDetails() {
+    return _databaseBuilder()
+        .asStream()
+        .asyncExpand((database) => database.watchMeetingSourceDetails())
         .map((records) => records.map(_meetingDetails).toList(growable: false));
   }
 
@@ -179,18 +199,29 @@ final class MeetingSchedulingService {
     required int historicalBatchSize,
   }) async {
     var cursor = await database.getMeetingScanCursor(deltaAccountId);
+    var scanPosition = cursor;
+    int? firstPendingDeltaMsgId;
     while (true) {
       final messages = await database.getEmailMessagesForMeetingScan(
         deltaAccountId: deltaAccountId,
-        afterDeltaMsgId: cursor,
+        afterDeltaMsgId: scanPosition,
         limit: historicalBatchSize,
       );
       for (final message in messages) {
+        final deltaMsgId = message.deltaMsgId;
+        if (deltaMsgId == null) {
+          continue;
+        }
+        scanPosition = deltaMsgId;
         try {
-          final part = await _emailService.getMessageCalendarAttachment(
+          final attachment = await _emailService.getMessageCalendarAttachment(
             message,
           );
-          if (part != null) {
+          if (attachment.pendingDownload) {
+            firstPendingDeltaMsgId ??= deltaMsgId;
+            continue;
+          }
+          if (attachment.part != null) {
             final senderAddress = await _emailService.getMessageSenderAddress(
               message,
             );
@@ -198,7 +229,7 @@ final class MeetingSchedulingService {
               senderAddress == null
                   ? message
                   : message.copyWith(senderJid: senderAddress),
-              part,
+              attachment.part!,
             );
           }
         } on EmailServiceException catch (error, stackTrace) {
@@ -216,11 +247,13 @@ final class MeetingSchedulingService {
           );
           return false;
         }
-        cursor = message.deltaMsgId ?? cursor;
-        await database.setMeetingScanCursor(
-          deltaAccountId: deltaAccountId,
-          lastDeltaMsgId: cursor,
-        );
+        if (firstPendingDeltaMsgId == null) {
+          cursor = deltaMsgId;
+          await database.setMeetingScanCursor(
+            deltaAccountId: deltaAccountId,
+            lastDeltaMsgId: cursor,
+          );
+        }
       }
       if (messages.length < historicalBatchSize) {
         return true;
@@ -268,6 +301,11 @@ final class MeetingSchedulingService {
     } on FormatException {
       return;
     }
+    if (scheduling.recurrenceId != null ||
+        scheduling.cancellationScope ==
+            CalendarCancellationScope.attendeeRemoval) {
+      return;
+    }
     final rawMimeMethod = part.rawMimeMethod?.trim();
     final charset = part.charset?.trim().toLowerCase();
     if (rawMimeMethod == null ||
@@ -281,17 +319,14 @@ final class MeetingSchedulingService {
       return;
     }
     final database = await _databaseBuilder();
-    final identity = await _meetingIdentity(
-      database: database,
+    final key = MeetingKey.create(
       deltaAccountId: message.deltaAccountId,
-      scheduling: scheduling,
+      uid: scheduling.uid,
     );
-    if (!identity.recurrenceResolvable ||
-        (scheduling.isRequest &&
-            !_codec.schedulingTimeZoneIsResolvable(scheduling.model))) {
+    if (scheduling.isRequest &&
+        !_codec.schedulingTimeZoneIsResolvable(scheduling.model)) {
       return;
     }
-    final key = identity.key;
     final contentHash = sha256.convert(utf8.encode(part.body)).toString();
     final sourceKey = sha256
         .convert(
@@ -305,18 +340,10 @@ final class MeetingSchedulingService {
           ),
         )
         .toString();
-    if (await database.getMeetingRevision(sourceKey) != null) {
+    if (await database.getMeetingMessage(sourceKey) != null) {
       return;
     }
-    final exactExisting = await database.getMeeting(key.value);
-    MeetingRecord? inheritedSeries;
-    if (exactExisting == null && scheduling.recurrenceId != null) {
-      final series = identity.series;
-      if (series != null && !scheduling.isReply) {
-        inheritedSeries = series;
-      }
-    }
-    final existing = exactExisting ?? inheritedSeries;
+    final existing = await database.getMeeting(key.value);
     if (existing != null &&
         await _outboundSchedulingAlreadyApplied(
           database: database,
@@ -324,13 +351,13 @@ final class MeetingSchedulingService {
           scheduling: scheduling,
           localAddress: localAddress,
         )) {
-      await database.upsertMeetingRevision(
-        _revision(
+      await database.upsertMeetingMessage(
+        _messageRecord(
           sourceKey: sourceKey,
           meetingKey: existing.key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.applied,
+          disposition: MeetingMessageDisposition.applied,
           message: message,
           partIndex: part.partIndex,
           receivedAt: _now().toUtc(),
@@ -341,8 +368,7 @@ final class MeetingSchedulingService {
     if (scheduling.isRequest) {
       await _applyOutboundRequest(
         database: database,
-        exactExisting: exactExisting,
-        inheritedSeries: inheritedSeries,
+        existing: existing,
         key: key,
         scheduling: scheduling,
         message: message,
@@ -356,7 +382,7 @@ final class MeetingSchedulingService {
     if (scheduling.isReply) {
       await _applyOutboundReply(
         database: database,
-        existing: exactExisting,
+        existing: existing,
         key: key,
         scheduling: scheduling,
         message: message,
@@ -369,8 +395,7 @@ final class MeetingSchedulingService {
     }
     await _applyOutboundCancel(
       database: database,
-      exactExisting: exactExisting,
-      inheritedSeries: inheritedSeries,
+      existing: existing,
       key: key,
       scheduling: scheduling,
       message: message,
@@ -423,8 +448,7 @@ final class MeetingSchedulingService {
 
   Future<void> _applyOutboundRequest({
     required XmppDatabase database,
-    required MeetingRecord? exactExisting,
-    required MeetingRecord? inheritedSeries,
+    required MeetingRecord? existing,
     required MeetingKey key,
     required CalendarSchedulingMessage scheduling,
     required Message message,
@@ -440,26 +464,17 @@ final class MeetingSchedulingService {
     )) {
       return;
     }
-    final existing = exactExisting ?? inheritedSeries;
     final disposition = _requestDisposition(
       existing: existing,
       scheduling: scheduling,
       contentHash: contentHash,
     );
     final receivedAt = _now().toUtc();
-    if (disposition != MeetingRevisionDisposition.applied) {
-      await database.applyMeetingRevision(
-        meeting: exactExisting == null && inheritedSeries != null
-            ? _inheritedOccurrenceMeeting(
-                key: key,
-                series: inheritedSeries,
-                receivedAt: receivedAt,
-                recurrenceScheduling: scheduling,
-              )
-            : null,
-        revision: _revision(
+    if (disposition != MeetingMessageDisposition.applied) {
+      await database.applyMeetingMessage(
+        message: _messageRecord(
           sourceKey: sourceKey,
-          meetingKey: key.value,
+          meetingKey: existing?.key.value ?? key.value,
           contentHash: contentHash,
           scheduling: scheduling,
           disposition: disposition,
@@ -470,18 +485,9 @@ final class MeetingSchedulingService {
       );
       return;
     }
-    final targetExisting =
-        exactExisting ??
-        (inheritedSeries == null
-            ? null
-            : _inheritedOccurrenceMeeting(
-                key: key,
-                series: inheritedSeries,
-                receivedAt: receivedAt,
-              ));
-    await database.applyMeetingRevision(
+    await database.applyMeetingMessage(
       meeting:
-          targetExisting?.copyWith(
+          existing?.copyWith(
             organizerAddress: normalizedAddressKeyOrEmpty(
               scheduling.organizer.address,
             ),
@@ -510,14 +516,13 @@ final class MeetingSchedulingService {
             sequence: scheduling.sequence,
             dtStamp: scheduling.dtStamp.toUtc(),
             canonicalIcs: scheduling.rawIcs,
-            reminders: _meetingReminders(scheduling.model),
             sourceStanzaId: message.stanzaID,
             sourceDeltaMsgId: message.deltaMsgId,
             sourceChatJid: message.chatJid,
             updatedAt: receivedAt,
           ),
       participants: _participantRecords(key.value, scheduling.attendees),
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
         meetingKey: key.value,
         contentHash: contentHash,
@@ -578,13 +583,13 @@ final class MeetingSchedulingService {
                     !scheduling.dtStamp.isAfter(previous.lastReplyDtStamp!))));
     final receivedAt = _now().toUtc();
     if (stale) {
-      await database.upsertMeetingRevision(
-        _revision(
+      await database.upsertMeetingMessage(
+        _messageRecord(
           sourceKey: sourceKey,
           meetingKey: key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.stale,
+          disposition: MeetingMessageDisposition.stale,
           message: message,
           partIndex: partIndex,
           receivedAt: receivedAt,
@@ -607,7 +612,7 @@ final class MeetingSchedulingService {
       CalendarParticipantStatus.declined => MeetingLifecycle.declined,
       _ => throw const MeetingSchedulingInvalidResponseException(),
     };
-    await database.applyMeetingRevision(
+    await database.applyMeetingMessage(
       meeting: existing.copyWith(
         lifecycle: lifecycle,
         responseStatus: status,
@@ -617,12 +622,12 @@ final class MeetingSchedulingService {
         updatedAt: receivedAt,
       ),
       participants: participants,
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
         meetingKey: key.value,
         contentHash: contentHash,
         scheduling: scheduling,
-        disposition: MeetingRevisionDisposition.applied,
+        disposition: MeetingMessageDisposition.applied,
         message: message,
         partIndex: partIndex,
         receivedAt: receivedAt,
@@ -632,8 +637,7 @@ final class MeetingSchedulingService {
 
   Future<void> _applyOutboundCancel({
     required XmppDatabase database,
-    required MeetingRecord? exactExisting,
-    required MeetingRecord? inheritedSeries,
+    required MeetingRecord? existing,
     required MeetingKey key,
     required CalendarSchedulingMessage scheduling,
     required Message message,
@@ -642,7 +646,6 @@ final class MeetingSchedulingService {
     required int partIndex,
     required String localAddress,
   }) async {
-    final existing = exactExisting ?? inheritedSeries;
     if (existing == null ||
         !existing.role.canManage ||
         !_senderMatchesParticipant(
@@ -658,19 +661,11 @@ final class MeetingSchedulingService {
       contentHash: contentHash,
     );
     final receivedAt = _now().toUtc();
-    if (disposition != MeetingRevisionDisposition.applied) {
-      await database.applyMeetingRevision(
-        meeting: exactExisting == null && inheritedSeries != null
-            ? _inheritedOccurrenceMeeting(
-                key: key,
-                series: inheritedSeries,
-                receivedAt: receivedAt,
-                recurrenceScheduling: scheduling,
-              )
-            : null,
-        revision: _revision(
+    if (disposition != MeetingMessageDisposition.applied) {
+      await database.applyMeetingMessage(
+        message: _messageRecord(
           sourceKey: sourceKey,
-          meetingKey: key.value,
+          meetingKey: existing.key.value,
           contentHash: contentHash,
           scheduling: scheduling,
           disposition: disposition,
@@ -681,47 +676,21 @@ final class MeetingSchedulingService {
       );
       return;
     }
-    if (scheduling.cancellationScope ==
-        CalendarCancellationScope.attendeeRemoval) {
-      await database.upsertMeetingRevision(
-        _revision(
-          sourceKey: sourceKey,
-          meetingKey: existing.key.value,
-          contentHash: contentHash,
-          scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.applied,
-          message: message,
-          partIndex: partIndex,
-          receivedAt: receivedAt,
-        ),
-      );
-      return;
-    }
-    final targetMeeting =
-        exactExisting ??
-        _inheritedOccurrenceMeeting(
-          key: key,
-          series: existing,
-          receivedAt: receivedAt,
-        );
-    await database.applyMeetingRevision(
-      meeting: targetMeeting.copyWith(
+    await database.applyMeetingMessage(
+      meeting: existing.copyWith(
         role: MeetingRole.organizer,
         lifecycle: MeetingLifecycle.cancelled,
         method: CalendarMethod.cancel,
         sequence: scheduling.sequence,
         dtStamp: scheduling.dtStamp.toUtc(),
-        canonicalIcs: _canonicalRequestForCancellation(
-          existing: existing,
-          scheduling: scheduling,
-        ),
+        canonicalIcs: existing.canonicalIcs,
         sourceStanzaId: message.stanzaID,
         sourceDeltaMsgId: message.deltaMsgId,
         sourceChatJid: message.chatJid,
         clearOperation: true,
         updatedAt: receivedAt,
       ),
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
         meetingKey: key.value,
         contentHash: contentHash,
@@ -735,12 +704,12 @@ final class MeetingSchedulingService {
   }
 
   Future<({String meetingKey, FanOutSendReport report})> sendRequest({
-    required CalendarModel model,
+    required MeetingDraft draft,
     required List<EmailRecipientIntent> visibleRecipients,
     required String subject,
     required String body,
-    CalendarTask? convertedTask,
-    DayEvent? convertedDayEvent,
+    CalendarTask? sourceTask,
+    DayEvent? sourceDayEvent,
     String? existingMeetingKey,
     String? htmlBody,
   }) async {
@@ -748,12 +717,21 @@ final class MeetingSchedulingService {
     if (deltaAccountId == null) {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
+    final CalendarModel model;
+    try {
+      model = _calendarModelFromDraft(
+        draft,
+        sourceTask: sourceTask,
+        sourceDayEvent: sourceDayEvent,
+      );
+    } on FormatException {
+      throw const MeetingSchedulingInvalidModelException();
+    }
     final meeting = await _saveDraft(
       deltaAccountId: deltaAccountId,
       model: model,
       visibleRecipients: visibleRecipients,
-      convertedTask: convertedTask,
-      convertedDayEvent: convertedDayEvent,
+      sourceCalendarItemId: sourceTask?.id ?? sourceDayEvent?.id,
       existingMeetingKey: existingMeetingKey,
     );
     return (
@@ -770,83 +748,35 @@ final class MeetingSchedulingService {
 
   Future<({String meetingKey, FanOutSendReport report})> sendUpdate({
     required String meetingKey,
-    required CalendarModel model,
+    required MeetingDraft draft,
     required List<EmailRecipientIntent> visibleRecipients,
-    required List<EmailRecipientIntent> visibleRemovedRecipients,
     required String subject,
     required String body,
     String? htmlBody,
   }) async {
-    _validateMeetingModel(model);
     final database = await _databaseBuilder();
     var meeting = await database.getMeeting(meetingKey);
     if (meeting == null || !meeting.role.canManage) {
       throw const MeetingSchedulingNotFoundException();
     }
-    final activeAddresses = _validatedRecipients(visibleRecipients).toSet();
-    final removedAddresses = visibleRemovedRecipients.isEmpty
-        ? const <String>{}
-        : _validatedRecipients(visibleRemovedRecipients).toSet();
-    if (activeAddresses.any(removedAddresses.contains)) {
-      throw const MeetingSchedulingInvalidRecipientsException();
-    }
-    final previousAddresses = (await database.getMeetingParticipants(
-      meetingKey,
-    )).map((participant) => participant.address).toSet();
-    var statuses = <FanOutRecipientStatus>[];
-    if (previousAddresses.difference(activeAddresses).length !=
-            removedAddresses.length ||
-        !previousAddresses
-            .difference(activeAddresses)
-            .containsAll(removedAddresses)) {
-      throw const MeetingSchedulingInvalidRecipientsException();
-    } else if (removedAddresses.isNotEmpty) {
-      final cancellationReport = await _sendAttendeeRemovalCancellation(
-        meeting: meeting,
-        visibleRemovedRecipients: visibleRemovedRecipients,
-        subject: subject,
-        body: body,
-        htmlBody: htmlBody,
+    final CalendarSchedulingMessage? current = _decodeCanonicalRequest(meeting);
+    final CalendarModel model;
+    try {
+      model = _calendarModelFromDraft(
+        draft,
+        sourceTask: current?.model?.tasks.values.firstOrNull,
+        sourceDayEvent: current?.model?.dayEvents.values.firstOrNull,
       );
-      statuses = <FanOutRecipientStatus>[
-        ...statuses,
-        ...cancellationReport.statuses,
-      ];
-      if (cancellationReport.hasFailures) {
-        return (
-          meetingKey: meetingKey,
-          report: FanOutSendReport(
-            shareId: cancellationReport.shareId,
-            statuses: statuses,
-          ),
-        );
-      }
-      meeting =
-          await database.getMeeting(meetingKey) ??
-          (throw const MeetingSchedulingNotFoundException());
+    } on FormatException {
+      throw const MeetingSchedulingInvalidModelException();
     }
-
-    final draft = await _saveDraft(
-      deltaAccountId: meeting.key.deltaAccountId,
+    return _sendUpdateModel(
+      meeting: meeting,
       model: model,
-      visibleRecipients: visibleRecipients,
-      existingMeetingKey: meetingKey,
-    );
-    final requestReport = await _sendStoredRequest(
-      meetingKey: draft.key.value,
       visibleRecipients: visibleRecipients,
       subject: subject,
       body: body,
       htmlBody: htmlBody,
-      revisionAlreadyAdvanced: removedAddresses.isNotEmpty,
-    );
-    statuses.addAll(requestReport.statuses);
-    return (
-      meetingKey: meetingKey,
-      report: FanOutSendReport(
-        shareId: requestReport.shareId,
-        statuses: statuses,
-      ),
     );
   }
 
@@ -868,41 +798,41 @@ final class MeetingSchedulingService {
     if (meeting == null || !meeting.role.canManage) {
       throw const MeetingSchedulingNotFoundException();
     }
-    if (meeting.operationId != null && meeting.method.isRequest) {
-      final report = await _sendStoredRequest(
-        meetingKey: meetingKey,
-        visibleRecipients: visibleRecipients,
-        subject: subject,
-        body: body,
-        allowPendingCanonicalMismatch: true,
-      );
-      if (report.hasFailures) {
-        final pending = await database.getMeeting(meetingKey);
-        if (pending != null && pending.operationId != null) {
-          await database.upsertMeeting(
-            pending.copyWith(
-              canonicalIcs: meeting.canonicalIcs,
-              reminders: meeting.reminders,
-              updatedAt: _now(),
-            ),
-          );
-        }
-      }
-      return (meetingKey: meetingKey, report: report);
+    if (meeting.operationId != null) {
+      throw const MeetingSchedulingInvalidModelException();
     }
-    final scheduling = _decodeStoredRequest(meeting);
+    final scheduling = _decodeCanonicalRequest(meeting);
     final model = scheduling?.model;
     if (model == null) {
       throw const MeetingSchedulingInvalidModelException();
     }
-    final delta = newStart.difference(currentStart);
-    final duration = newEnd.difference(newStart);
     final task = model.tasks.values.firstOrNull;
     final CalendarModel updated;
     if (task != null) {
-      final shiftedStart = task.scheduledTime?.add(delta);
-      final shiftedEnd = task.effectiveEndDate?.add(delta);
-      final updatedTask = task.copyWith(
+      final String? timeZone = model.collection?.timeZone;
+      final DateTime wallCurrentStart = timeZone == null
+          ? currentStart
+          : _codec
+                .schedulingWallTime(
+                  localInstant: currentStart,
+                  timeZone: timeZone,
+                )
+                .value;
+      final DateTime wallNewStart = timeZone == null
+          ? newStart
+          : _codec
+                .schedulingWallTime(localInstant: newStart, timeZone: timeZone)
+                .value;
+      final DateTime wallNewEnd = timeZone == null
+          ? newEnd
+          : _codec
+                .schedulingWallTime(localInstant: newEnd, timeZone: timeZone)
+                .value;
+      final Duration delta = wallNewStart.difference(wallCurrentStart);
+      final Duration duration = wallNewEnd.difference(wallNewStart);
+      final DateTime? shiftedStart = task.scheduledTime?.add(delta);
+      final DateTime? shiftedEnd = task.effectiveEndDate?.add(delta);
+      final CalendarTask updatedTask = task.copyWith(
         scheduledTime: shiftedStart,
         duration: duration,
         endDate: shiftedStart == null ? shiftedEnd : shiftedStart.add(duration),
@@ -913,6 +843,7 @@ final class MeetingSchedulingService {
         lastModified: _now(),
       );
     } else {
+      final Duration delta = newStart.difference(currentStart);
       final event = model.dayEvents.values.firstOrNull;
       if (event == null) {
         throw const MeetingSchedulingInvalidModelException();
@@ -928,11 +859,10 @@ final class MeetingSchedulingService {
       );
     }
     final rescheduled = updated.copyWith(checksum: updated.calculateChecksum());
-    final result = await sendUpdate(
-      meetingKey: meetingKey,
+    final result = await _sendUpdateModel(
+      meeting: meeting,
       model: rescheduled,
       visibleRecipients: visibleRecipients,
-      visibleRemovedRecipients: const <EmailRecipientIntent>[],
       subject: subject,
       body: body,
     );
@@ -942,7 +872,7 @@ final class MeetingSchedulingService {
         await database.upsertMeeting(
           pending.copyWith(
             canonicalIcs: meeting.canonicalIcs,
-            reminders: meeting.reminders,
+            localReminderOverride: meeting.localReminderOverride,
             updatedAt: _now(),
           ),
         );
@@ -951,96 +881,130 @@ final class MeetingSchedulingService {
     return result;
   }
 
-  Future<FanOutSendReport> _sendAttendeeRemovalCancellation({
+  Future<({String meetingKey, FanOutSendReport report})> _sendUpdateModel({
     required MeetingRecord meeting,
-    required List<EmailRecipientIntent> visibleRemovedRecipients,
+    required CalendarModel model,
+    required List<EmailRecipientIntent> visibleRecipients,
     required String subject,
     required String body,
     String? htmlBody,
   }) async {
+    _validateMeetingModel(model);
     final database = await _databaseBuilder();
-    final stored = _decodeCanonicalRequest(meeting);
-    if (stored == null) {
+    if (!meeting.role.canManage) {
       throw const MeetingSchedulingNotFoundException();
     }
-    final pending = _matchingPendingOperation(
-      meeting: meeting,
-      method: CalendarMethod.cancel,
-      visibleRecipients: visibleRemovedRecipients,
-      cancellationScope: CalendarCancellationScope.attendeeRemoval,
+    final String meetingKey = meeting.key.value;
+    final activeAddresses = _validatedRecipients(visibleRecipients).toSet();
+    final previousAddresses = (await database.getMeetingParticipants(
+      meetingKey,
+    )).map((participant) => participant.address).toSet();
+    if (activeAddresses.length != previousAddresses.length ||
+        !activeAddresses.containsAll(previousAddresses)) {
+      throw const MeetingSchedulingInvalidRecipientsException();
+    }
+
+    final savedDraft = await _saveDraft(
+      deltaAccountId: meeting.key.deltaAccountId,
+      model: model,
+      visibleRecipients: visibleRecipients,
+      existingMeetingKey: meetingKey,
     );
-    final operationId = pending == null
-        ? const Uuid().v4()
-        : meeting.operationId!;
-    final sequence = pending?.sequence ?? meeting.sequence + 1;
-    final attemptedAt = _now().toUtc();
-    final dtStamp = pending?.dtStamp ?? attemptedAt;
-    final attendees =
-        pending?.attendees ??
-        _attendeesFromVisibleRecipients(visibleRemovedRecipients);
-    final ics =
-        pending?.rawIcs ??
-        _codec.encodeScheduling(
-          method: CalendarMethod.cancel,
-          cancellationScope: CalendarCancellationScope.attendeeRemoval,
-          uid: meeting.key.uid,
-          sequence: sequence,
-          dtStamp: dtStamp,
-          organizer: CalendarOrganizer(address: meeting.organizerAddress),
-          attendees: attendees,
-          recurrenceId: stored.recurrenceId,
-          recurrenceRange: stored.recurrenceRange,
-        );
-    final pendingMeeting = meeting.copyWith(
-      method: CalendarMethod.cancel,
-      sequence: sequence,
-      dtStamp: dtStamp,
-      operationId: operationId,
-      operationIcs: ics,
-      pendingRecipientAddresses: pending == null
-          ? _validatedRecipients(visibleRemovedRecipients).toSet()
-          : meeting.pendingRecipientAddresses,
-      updatedAt: attemptedAt,
-    );
-    final delivery = await _deliverOperation(
-      database: database,
-      meeting: pendingMeeting,
-      method: CalendarMethod.cancel,
-      operationId: operationId,
-      ics: ics,
-      visibleRecipients: visibleRemovedRecipients,
+    final requestReport = await _sendStoredRequest(
+      meetingKey: savedDraft.key.value,
+      visibleRecipients: visibleRecipients,
       subject: subject,
       body: body,
       htmlBody: htmlBody,
     );
-    if (delivery.meeting.pendingRecipientAddresses.isEmpty) {
-      await database.upsertMeeting(
-        delivery.meeting.copyWith(
-          method: CalendarMethod.request,
-          clearOperation: true,
-          updatedAt: attemptedAt,
-        ),
-      );
+    return (meetingKey: meetingKey, report: requestReport);
+  }
+
+  CalendarModel _calendarModelFromDraft(
+    MeetingDraft draft, {
+    CalendarTask? sourceTask,
+    DayEvent? sourceDayEvent,
+  }) {
+    if (draft.title.trim().isEmpty ||
+        draft.timeZone.trim().isEmpty ||
+        sourceTask != null && sourceDayEvent != null ||
+        (draft.allDay
+            ? draft.end.value.isBefore(draft.start.value)
+            : !draft.end.value.isAfter(draft.start.value))) {
+      throw const MeetingSchedulingInvalidModelException();
     }
-    return delivery.report;
+    final DateTime now = _now();
+    final String title = draft.title.trim();
+    final String? description = _nonEmpty(draft.description);
+    final String? location = _nonEmpty(draft.location);
+    final CalendarIcsMeta meta =
+        (sourceTask?.icsMeta ??
+                sourceDayEvent?.icsMeta ??
+                const CalendarIcsMeta())
+            .copyWith(url: _nonEmpty(draft.url));
+    final CalendarCollection collection =
+        (draft.collection ??
+                CalendarCollection(id: draft.collectionId, name: title))
+            .copyWith(name: title, timeZone: draft.timeZone.trim());
+    final CalendarModel base = CalendarModel.empty().copyWith(
+      collection: collection,
+    );
+    if (draft.allDay) {
+      final DayEvent dayEvent = DayEvent(
+        id: draft.componentId,
+        title: title,
+        startDate: draft.start.value,
+        endDate: draft.end.value,
+        description: description,
+        reminders: draft.reminders.normalized(),
+        createdAt: sourceDayEvent?.createdAt ?? sourceTask?.createdAt ?? now,
+        modifiedAt: now,
+        icsMeta: meta,
+        location: location,
+        recurrence: sourceDayEvent?.recurrence ?? sourceTask?.recurrence,
+      ).normalizedCopy();
+      return base.addDayEvent(dayEvent);
+    }
+    final CalendarTask task = CalendarTask(
+      id: draft.componentId,
+      title: title,
+      description: description,
+      scheduledTime: draft.start.value,
+      duration: draft.end.value.difference(draft.start.value),
+      endDate: draft.end.value,
+      isCompleted: false,
+      createdAt: sourceTask?.createdAt ?? sourceDayEvent?.createdAt ?? now,
+      modifiedAt: now,
+      location: location,
+      recurrence: sourceTask?.recurrence ?? sourceDayEvent?.recurrence,
+      occurrenceOverrides:
+          sourceTask?.occurrenceOverrides ??
+          const <String, TaskOccurrenceOverride>{},
+      reminders: draft.reminders.normalized(),
+      icsMeta: meta,
+    );
+    return base.addTask(task);
+  }
+
+  String? _nonEmpty(String? value) {
+    final String? trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
   Future<MeetingRecord> _saveDraft({
     required int deltaAccountId,
     required CalendarModel model,
     required List<EmailRecipientIntent> visibleRecipients,
-    CalendarTask? convertedTask,
-    DayEvent? convertedDayEvent,
+    String? sourceCalendarItemId,
     String? existingMeetingKey,
-    CalendarDateTime? recurrenceId,
-    RecurrenceRange? recurrenceRange,
   }) async {
-    if (convertedTask != null && convertedDayEvent != null) {
-      throw const MeetingSchedulingInvalidModelException();
-    }
     _validateMeetingModel(model);
     _validatedRecipients(visibleRecipients);
-    final canonicalModel = _codec.withSchedulingTimeZoneDefinition(model);
+    final ReminderPreferences? localReminderOverride = _localReminderOverride(
+      model,
+    );
+    final CalendarModel wireModel = _modelWithoutLocalReminders(model);
+    final canonicalModel = _codec.withSchedulingTimeZoneDefinition(wireModel);
     if (!_codec.schedulingTimeZoneIsResolvable(canonicalModel)) {
       throw const MeetingSchedulingInvalidModelException();
     }
@@ -1059,20 +1023,9 @@ final class MeetingSchedulingService {
       throw const MeetingSchedulingInvalidRecipientsException();
     }
     final uid = existing?.key.uid ?? const Uuid().v4();
-    final resolvedRecurrenceId =
-        recurrenceId ??
-        (existing == null
-            ? null
-            : _decodeCanonicalRequest(existing)?.recurrenceId);
-    final recurrenceKey = _recurrenceKey(
-      resolvedRecurrenceId,
-      canonicalModel.collection,
-    );
-    final key = MeetingKey.create(
-      deltaAccountId: deltaAccountId,
-      uid: uid,
-      recurrenceId: recurrenceKey,
-    );
+    final key =
+        existing?.key ??
+        MeetingKey.create(deltaAccountId: deltaAccountId, uid: uid);
     var attendees = _attendeesFromVisibleRecipients(visibleRecipients);
     final now = _now().toUtc();
     final sequence = existing?.sequence ?? 0;
@@ -1084,8 +1037,6 @@ final class MeetingSchedulingService {
       organizer: CalendarOrganizer(address: organizerAddress),
       attendees: attendees,
       model: canonicalModel,
-      recurrenceId: resolvedRecurrenceId,
-      recurrenceRange: recurrenceRange,
     );
     if (existing != null &&
         _codec.hasSameSchedulingContent(
@@ -1121,8 +1072,6 @@ final class MeetingSchedulingService {
         organizer: CalendarOrganizer(address: organizerAddress),
         attendees: attendees,
         model: canonicalModel,
-        recurrenceId: resolvedRecurrenceId,
-        recurrenceRange: recurrenceRange,
       );
     }
     if (existing?.operationId != null) {
@@ -1134,10 +1083,7 @@ final class MeetingSchedulingService {
           )) {
         return existing;
       }
-      existing = existing.copyWith(
-        method: CalendarMethod.request,
-        updatedAt: now,
-      );
+      throw const MeetingSchedulingInvalidModelException();
     }
     final meeting =
         existing?.copyWith(
@@ -1148,9 +1094,9 @@ final class MeetingSchedulingService {
           sequence: sequence,
           dtStamp: now,
           canonicalIcs: canonicalIcs,
-          reminders: _meetingReminders(model),
-          convertedTask: convertedTask,
-          convertedDayEvent: convertedDayEvent,
+          localReminderOverride: localReminderOverride,
+          clearLocalReminderOverride: localReminderOverride == null,
+          sourceCalendarItemId: sourceCalendarItemId,
           updatedAt: now,
         ) ??
         MeetingRecord(
@@ -1163,9 +1109,8 @@ final class MeetingSchedulingService {
           sequence: sequence,
           dtStamp: now,
           canonicalIcs: canonicalIcs,
-          reminders: _meetingReminders(model),
-          convertedTask: convertedTask,
-          convertedDayEvent: convertedDayEvent,
+          localReminderOverride: localReminderOverride,
+          sourceCalendarItemId: sourceCalendarItemId,
           updatedAt: now,
         );
     await database.upsertMeeting(meeting);
@@ -1182,8 +1127,6 @@ final class MeetingSchedulingService {
     required String subject,
     required String body,
     String? htmlBody,
-    bool revisionAlreadyAdvanced = false,
-    bool allowPendingCanonicalMismatch = false,
   }) async {
     final database = await _databaseBuilder();
     final meeting = await database.getMeeting(meetingKey);
@@ -1203,13 +1146,12 @@ final class MeetingSchedulingService {
       meeting: meeting,
       method: CalendarMethod.request,
       visibleRecipients: visibleRecipients,
-      requireCanonicalMatch: !allowPendingCanonicalMismatch,
+      requireCanonicalMatch: true,
     );
     final sequence =
         pending?.sequence ??
-        ((meeting.lifecycle == MeetingLifecycle.draft &&
-                    meeting.operationId == null) ||
-                revisionAlreadyAdvanced
+        (meeting.lifecycle == MeetingLifecycle.draft &&
+                meeting.operationId == null
             ? meeting.sequence
             : meeting.sequence + 1);
     final operationId = pending == null
@@ -1266,19 +1208,155 @@ final class MeetingSchedulingService {
       htmlBody: htmlBody,
     );
     if (delivery.meeting.pendingRecipientAddresses.isEmpty) {
-      await database.upsertMeeting(
-        delivery.meeting.copyWith(
-          lifecycle: MeetingLifecycle.scheduled,
-          responseStatus: CalendarParticipantStatus.accepted,
-          canonicalIcs: allowPendingCanonicalMismatch
-              ? ics
-              : delivery.meeting.canonicalIcs,
-          clearOperation: true,
-          updatedAt: attemptedAt,
-        ),
+      await _completeDeliveredOperation(
+        database: database,
+        meeting: delivery.meeting,
+        operation: _codec.decodeScheduling(ics),
+        completedAt: attemptedAt,
       );
     }
     return delivery.report;
+  }
+
+  Future<({String meetingKey, FanOutSendReport report})> retry({
+    required String meetingKey,
+    required List<EmailRecipientIntent> visibleRecipients,
+    required String subject,
+    required String body,
+    String? htmlBody,
+  }) async {
+    final XmppDatabase database = await _databaseBuilder();
+    final MeetingRecord? meeting = await database.getMeeting(meetingKey);
+    final String? operationIcs = meeting?.operationIcs;
+    if (meeting == null ||
+        meeting.operationId == null ||
+        operationIcs == null) {
+      throw const MeetingSchedulingNotFoundException();
+    }
+    final CalendarSchedulingMessage operation;
+    try {
+      operation = _codec.decodeScheduling(operationIcs);
+    } on FormatException {
+      throw const MeetingSchedulingInvalidModelException();
+    }
+    if ((!operation.isRequest && !operation.isReply && !operation.isCancel) ||
+        operation.isReply && operation.attendees.singleOrNull?.status == null ||
+        operation.isCancel &&
+            operation.cancellationScope !=
+                CalendarCancellationScope.entireEvent) {
+      throw const MeetingSchedulingInvalidModelException();
+    }
+    final Set<String> recipientAddresses = _validatedRecipients(
+      visibleRecipients,
+    ).toSet();
+    if (recipientAddresses.length != meeting.pendingRecipientAddresses.length ||
+        !recipientAddresses.containsAll(meeting.pendingRecipientAddresses)) {
+      throw const MeetingSchedulingInvalidRecipientsException();
+    }
+    final attemptedAt = _now().toUtc();
+    final delivery = await _deliverOperation(
+      database: database,
+      meeting: meeting,
+      method: operation.method,
+      operationId: meeting.operationId!,
+      ics: operationIcs,
+      visibleRecipients: visibleRecipients,
+      subject: subject,
+      body: body,
+      htmlBody: htmlBody,
+      quotedStanzaId: operation.isReply ? meeting.sourceStanzaId : null,
+      quotedDeltaMsgId: operation.isReply ? meeting.sourceDeltaMsgId : null,
+    );
+    if (delivery.meeting.pendingRecipientAddresses.isEmpty) {
+      await _completeDeliveredOperation(
+        database: database,
+        meeting: delivery.meeting,
+        operation: operation,
+        completedAt: attemptedAt,
+      );
+    }
+    return (meetingKey: meetingKey, report: delivery.report);
+  }
+
+  Future<void> _completeDeliveredOperation({
+    required XmppDatabase database,
+    required MeetingRecord meeting,
+    required CalendarSchedulingMessage operation,
+    required DateTime completedAt,
+  }) async {
+    if (operation.isRequest) {
+      await database.upsertMeeting(
+        meeting.copyWith(
+          lifecycle: MeetingLifecycle.scheduled,
+          responseStatus: CalendarParticipantStatus.accepted,
+          method: CalendarMethod.request,
+          sequence: operation.sequence,
+          dtStamp: operation.dtStamp,
+          canonicalIcs: operation.rawIcs,
+          clearOperation: true,
+          updatedAt: completedAt,
+        ),
+      );
+      return;
+    }
+    if (operation.isCancel) {
+      await database.upsertMeeting(
+        meeting.copyWith(
+          lifecycle: MeetingLifecycle.cancelled,
+          method: CalendarMethod.cancel,
+          sequence: operation.sequence,
+          dtStamp: operation.dtStamp,
+          clearOperation: true,
+          updatedAt: completedAt,
+        ),
+      );
+      return;
+    }
+    final CalendarParticipantStatus status = operation.attendees.single.status!;
+    final CalendarSchedulingMessage? canonical = _decodeCanonicalRequest(
+      meeting,
+    );
+    if (canonical == null) {
+      throw const MeetingSchedulingInvalidModelException();
+    }
+    final String localAddress = _requiredLocalAddress(
+      meeting.key.deltaAccountId,
+    );
+    final List<MeetingParticipantRecord> participants = await database
+        .getMeetingParticipants(meeting.key.value);
+    await database.upsertMeeting(
+      meeting.copyWith(
+        lifecycle: switch (status) {
+          CalendarParticipantStatus.accepted => MeetingLifecycle.accepted,
+          CalendarParticipantStatus.tentative => MeetingLifecycle.tentative,
+          CalendarParticipantStatus.declined => MeetingLifecycle.declined,
+          _ => throw const MeetingSchedulingInvalidResponseException(),
+        },
+        responseStatus: status,
+        method: canonical.method,
+        dtStamp: canonical.dtStamp,
+        clearOperation: true,
+        updatedAt: completedAt,
+      ),
+    );
+    await database.replaceMeetingParticipants(
+      meeting.key.value,
+      participants
+          .map(
+            (participant) => sameBareAddress(participant.address, localAddress)
+                ? MeetingParticipantRecord(
+                    meetingKey: participant.meetingKey,
+                    address: participant.address,
+                    role: participant.role,
+                    status: status,
+                    rsvp: false,
+                    lastReplySequence: operation.sequence,
+                    lastReplyDtStamp: operation.dtStamp,
+                  )
+                : participant,
+          )
+          .toList(growable: false),
+    );
   }
 
   Future<FanOutSendReport> respond({
@@ -1372,40 +1450,11 @@ final class MeetingSchedulingService {
       quotedDeltaMsgId: meeting.sourceDeltaMsgId,
     );
     if (delivery.meeting.pendingRecipientAddresses.isEmpty) {
-      final lifecycle = switch (status) {
-        CalendarParticipantStatus.accepted => MeetingLifecycle.accepted,
-        CalendarParticipantStatus.tentative => MeetingLifecycle.tentative,
-        CalendarParticipantStatus.declined => MeetingLifecycle.declined,
-        _ => throw const MeetingSchedulingInvalidResponseException(),
-      };
-      await database.upsertMeeting(
-        delivery.meeting.copyWith(
-          lifecycle: lifecycle,
-          responseStatus: status,
-          method: stored.method,
-          dtStamp: stored.dtStamp,
-          clearOperation: true,
-          updatedAt: attemptedAt,
-        ),
-      );
-      await database.replaceMeetingParticipants(
-        meeting.key.value,
-        participants
-            .map(
-              (participant) =>
-                  sameBareAddress(participant.address, localAddress)
-                  ? MeetingParticipantRecord(
-                      meetingKey: participant.meetingKey,
-                      address: participant.address,
-                      role: participant.role,
-                      status: status,
-                      rsvp: false,
-                      lastReplySequence: meeting.sequence,
-                      lastReplyDtStamp: dtStamp,
-                    )
-                  : participant,
-            )
-            .toList(growable: false),
+      await _completeDeliveredOperation(
+        database: database,
+        meeting: delivery.meeting,
+        operation: _codec.decodeScheduling(ics),
+        completedAt: attemptedAt,
       );
     }
     return delivery.report;
@@ -1486,12 +1535,11 @@ final class MeetingSchedulingService {
       htmlBody: htmlBody,
     );
     if (delivery.meeting.pendingRecipientAddresses.isEmpty) {
-      await database.upsertMeeting(
-        delivery.meeting.copyWith(
-          lifecycle: MeetingLifecycle.cancelled,
-          clearOperation: true,
-          updatedAt: attemptedAt,
-        ),
+      await _completeDeliveredOperation(
+        database: database,
+        meeting: delivery.meeting,
+        operation: _codec.decodeScheduling(ics),
+        completedAt: attemptedAt,
       );
     }
     return delivery.report;
@@ -1506,6 +1554,11 @@ final class MeetingSchedulingService {
     try {
       scheduling = _codec.decodeScheduling(part.body);
     } on FormatException {
+      return;
+    }
+    if (scheduling.recurrenceId != null ||
+        scheduling.cancellationScope ==
+            CalendarCancellationScope.attendeeRemoval) {
       return;
     }
     final warnings = <CalendarSchedulingWarning>{};
@@ -1555,34 +1608,18 @@ final class MeetingSchedulingService {
         )
         .toString();
     final database = await _databaseBuilder();
-    if (await database.getMeetingRevision(sourceKey) != null) {
+    if (await database.getMeetingMessage(sourceKey) != null) {
       return;
     }
-    final identity = await _meetingIdentity(
-      database: database,
+    final key = MeetingKey.create(
       deltaAccountId: message.deltaAccountId,
-      scheduling: scheduling,
+      uid: scheduling.uid,
     );
-    if (!identity.recurrenceResolvable ||
-        (scheduling.isRequest &&
-            !_codec.schedulingTimeZoneIsResolvable(scheduling.model))) {
+    if (scheduling.isRequest &&
+        !_codec.schedulingTimeZoneIsResolvable(scheduling.model)) {
       warnings.add(CalendarSchedulingWarning.unsupportedTimeZone);
     }
-    final key = identity.key;
-    final exactExisting = await database.getMeeting(key.value);
-    MeetingRecord? inheritedSeries;
-    if (exactExisting == null && scheduling.recurrenceId != null) {
-      final series = identity.series;
-      if (series != null &&
-          (!scheduling.isReply ||
-              _isKnownRecurrenceIdentity(
-                series: series,
-                recurrenceId: scheduling.recurrenceId!,
-              ))) {
-        inheritedSeries = series;
-      }
-    }
-    final existing = exactExisting ?? inheritedSeries;
+    final existing = await database.getMeeting(key.value);
     if (existing != null &&
         !sameBareAddress(
           existing.organizerAddress,
@@ -1617,8 +1654,8 @@ final class MeetingSchedulingService {
         (scheduling.isReply && role != MeetingRole.organizer);
     final receivedAt = _now().toUtc();
     if (invalid) {
-      await database.applyMeetingRevision(
-        meeting: exactExisting == null
+      await database.applyMeetingMessage(
+        meeting: existing == null
             ? _invalidMeeting(
                 key: key,
                 scheduling: scheduling,
@@ -1628,12 +1665,12 @@ final class MeetingSchedulingService {
                 receivedAt: receivedAt,
               )
             : null,
-        revision: _revision(
+        message: _messageRecord(
           sourceKey: sourceKey,
           meetingKey: key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.invalid,
+          disposition: MeetingMessageDisposition.invalid,
           message: message,
           partIndex: part.partIndex,
           receivedAt: receivedAt,
@@ -1642,8 +1679,6 @@ final class MeetingSchedulingService {
       );
       return;
     }
-    final inheritedFromSeries =
-        exactExisting == null && inheritedSeries != null;
     if (scheduling.isRequest) {
       await _applyRequest(
         database: database,
@@ -1657,7 +1692,6 @@ final class MeetingSchedulingService {
         partIndex: part.partIndex,
         receivedAt: receivedAt,
         role: role,
-        inheritedFromSeries: inheritedFromSeries,
       );
       return;
     }
@@ -1673,7 +1707,6 @@ final class MeetingSchedulingService {
         partIndex: part.partIndex,
         receivedAt: receivedAt,
         warnings: warnings,
-        inheritedFromSeries: inheritedFromSeries,
       );
       return;
     }
@@ -1689,7 +1722,6 @@ final class MeetingSchedulingService {
       partIndex: part.partIndex,
       receivedAt: receivedAt,
       role: role,
-      inheritedFromSeries: inheritedFromSeries,
     );
   }
 
@@ -1705,26 +1737,17 @@ final class MeetingSchedulingService {
     required int partIndex,
     required DateTime receivedAt,
     required MeetingRole role,
-    required bool inheritedFromSeries,
   }) async {
     final disposition = _requestDisposition(
       existing: existing,
       scheduling: scheduling,
       contentHash: contentHash,
     );
-    if (disposition != MeetingRevisionDisposition.applied) {
-      await database.applyMeetingRevision(
-        meeting: inheritedFromSeries
-            ? _inheritedOccurrenceMeeting(
-                key: key,
-                series: existing!,
-                receivedAt: receivedAt,
-                recurrenceScheduling: scheduling,
-              )
-            : null,
-        revision: _revision(
+    if (disposition != MeetingMessageDisposition.applied) {
+      await database.applyMeetingMessage(
+        message: _messageRecord(
           sourceKey: sourceKey,
-          meetingKey: key.value,
+          meetingKey: existing?.key.value ?? key.value,
           contentHash: contentHash,
           scheduling: scheduling,
           disposition: disposition,
@@ -1755,15 +1778,8 @@ final class MeetingSchedulingService {
       MeetingLifecycle.declined => CalendarParticipantStatus.declined,
       _ => CalendarParticipantStatus.needsAction,
     };
-    final targetExisting = inheritedFromSeries
-        ? _inheritedOccurrenceMeeting(
-            key: key,
-            series: existing!,
-            receivedAt: receivedAt,
-          )
-        : existing;
     final meeting =
-        targetExisting?.copyWith(
+        existing?.copyWith(
           organizerAddress: normalizedAddressKeyOrEmpty(
             scheduling.organizer.address,
           ),
@@ -1793,7 +1809,6 @@ final class MeetingSchedulingService {
           sequence: scheduling.sequence,
           dtStamp: scheduling.dtStamp.toUtc(),
           canonicalIcs: scheduling.rawIcs,
-          reminders: _meetingReminders(scheduling.model),
           sourceStanzaId: message.stanzaID,
           sourceDeltaMsgId: message.deltaMsgId,
           sourceChatJid: message.chatJid,
@@ -1827,10 +1842,10 @@ final class MeetingSchedulingService {
         );
       }
     }
-    await database.applyMeetingRevision(
+    await database.applyMeetingMessage(
       meeting: meeting,
       participants: participants,
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
         meetingKey: key.value,
         contentHash: contentHash,
@@ -1855,10 +1870,9 @@ final class MeetingSchedulingService {
     required int partIndex,
     required DateTime receivedAt,
     required Set<CalendarSchedulingWarning> warnings,
-    required bool inheritedFromSeries,
   }) async {
     if (existing == null || !existing.role.canManage) {
-      await database.applyMeetingRevision(
+      await database.applyMeetingMessage(
         meeting: existing == null
             ? _invalidMeeting(
                 key: key,
@@ -1869,12 +1883,12 @@ final class MeetingSchedulingService {
                 receivedAt: receivedAt,
               )
             : null,
-        revision: _revision(
+        message: _messageRecord(
           sourceKey: sourceKey,
           meetingKey: existing?.key.value ?? key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.invalid,
+          disposition: MeetingMessageDisposition.invalid,
           message: message,
           partIndex: partIndex,
           receivedAt: receivedAt,
@@ -1884,29 +1898,9 @@ final class MeetingSchedulingService {
       return;
     }
     final attendee = scheduling.attendees.single;
-    final targetMeeting = inheritedFromSeries
-        ? _inheritedOccurrenceMeeting(
-            key: key,
-            series: existing,
-            receivedAt: receivedAt,
-            recurrenceScheduling: scheduling,
-          )
-        : existing;
-    final participants =
-        (await database.getMeetingParticipants(existing.key.value))
-            .map((participant) {
-              if (!inheritedFromSeries) {
-                return participant;
-              }
-              return MeetingParticipantRecord(
-                meetingKey: key.value,
-                address: participant.address,
-                role: participant.role,
-                status: participant.status,
-                rsvp: participant.rsvp,
-              );
-            })
-            .toList(growable: false);
+    final participants = await database.getMeetingParticipants(
+      existing.key.value,
+    );
     final participantIndex = participants.indexWhere(
       (participant) => sameBareAddress(participant.address, attendee.address),
     );
@@ -1915,13 +1909,13 @@ final class MeetingSchedulingService {
         (!attendee.status!.isAccepted &&
             !attendee.status!.isTentative &&
             !attendee.status!.isDeclined)) {
-      await database.applyMeetingRevision(
-        revision: _revision(
+      await database.applyMeetingMessage(
+        message: _messageRecord(
           sourceKey: sourceKey,
           meetingKey: existing.key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.invalid,
+          disposition: MeetingMessageDisposition.invalid,
           message: message,
           partIndex: partIndex,
           receivedAt: receivedAt,
@@ -1931,13 +1925,13 @@ final class MeetingSchedulingService {
       return;
     }
     if (scheduling.sequence > existing.sequence) {
-      await database.applyMeetingRevision(
-        revision: _revision(
+      await database.applyMeetingMessage(
+        message: _messageRecord(
           sourceKey: sourceKey,
           meetingKey: existing.key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.invalid,
+          disposition: MeetingMessageDisposition.invalid,
           message: message,
           partIndex: partIndex,
           receivedAt: receivedAt,
@@ -1974,27 +1968,27 @@ final class MeetingSchedulingService {
         lastReplyDtStamp: scheduling.dtStamp.toUtc(),
       );
     }
-    await database.applyMeetingRevision(
+    await database.applyMeetingMessage(
       meeting: stale || duplicate
           ? null
-          : targetMeeting.copyWith(
+          : existing.copyWith(
               warnings: <CalendarSchedulingWarning>{
-                ...targetMeeting.warnings,
+                ...existing.warnings,
                 ...warnings,
               },
               updatedAt: receivedAt,
             ),
       participants: stale || duplicate ? null : participants,
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
-        meetingKey: stale || duplicate ? existing.key.value : key.value,
+        meetingKey: existing.key.value,
         contentHash: contentHash,
         scheduling: scheduling,
         disposition: duplicate
-            ? MeetingRevisionDisposition.duplicate
+            ? MeetingMessageDisposition.duplicate
             : stale
-            ? MeetingRevisionDisposition.stale
-            : MeetingRevisionDisposition.applied,
+            ? MeetingMessageDisposition.stale
+            : MeetingMessageDisposition.applied,
         message: message,
         partIndex: partIndex,
         receivedAt: receivedAt,
@@ -2015,10 +2009,9 @@ final class MeetingSchedulingService {
     required int partIndex,
     required DateTime receivedAt,
     required MeetingRole role,
-    required bool inheritedFromSeries,
   }) async {
     if (existing == null) {
-      await database.applyMeetingRevision(
+      await database.applyMeetingMessage(
         meeting: _invalidMeeting(
           key: key,
           scheduling: scheduling,
@@ -2027,12 +2020,12 @@ final class MeetingSchedulingService {
           message: message,
           receivedAt: receivedAt,
         ),
-        revision: _revision(
+        message: _messageRecord(
           sourceKey: sourceKey,
           meetingKey: key.value,
           contentHash: contentHash,
           scheduling: scheduling,
-          disposition: MeetingRevisionDisposition.invalid,
+          disposition: MeetingMessageDisposition.invalid,
           message: message,
           partIndex: partIndex,
           receivedAt: receivedAt,
@@ -2046,48 +2039,31 @@ final class MeetingSchedulingService {
       scheduling: scheduling,
       contentHash: contentHash,
     );
-    await database.applyMeetingRevision(
-      meeting: disposition == MeetingRevisionDisposition.applied
-          ? (inheritedFromSeries
-                    ? _inheritedOccurrenceMeeting(
-                        key: key,
-                        series: existing,
-                        receivedAt: receivedAt,
-                      )
-                    : existing)
-                .copyWith(
-                  organizerAddress: normalizedAddressKeyOrEmpty(
-                    scheduling.organizer.address,
-                  ),
-                  lifecycle: MeetingLifecycle.cancelled,
-                  method: CalendarMethod.cancel,
-                  sequence: scheduling.sequence,
-                  dtStamp: scheduling.dtStamp.toUtc(),
-                  canonicalIcs: _canonicalRequestForCancellation(
-                    existing: existing,
-                    scheduling: scheduling,
-                  ),
-                  sourceStanzaId: message.stanzaID,
-                  sourceDeltaMsgId: message.deltaMsgId,
-                  sourceChatJid: message.chatJid,
-                  warnings: <CalendarSchedulingWarning>{
-                    ...existing.warnings,
-                    ...warnings,
-                  },
-                  clearOperation: true,
-                  updatedAt: receivedAt,
-                )
-          : inheritedFromSeries
-          ? _inheritedOccurrenceMeeting(
-              key: key,
-              series: existing,
-              receivedAt: receivedAt,
-              recurrenceScheduling: scheduling,
+    await database.applyMeetingMessage(
+      meeting: disposition == MeetingMessageDisposition.applied
+          ? existing.copyWith(
+              organizerAddress: normalizedAddressKeyOrEmpty(
+                scheduling.organizer.address,
+              ),
+              lifecycle: MeetingLifecycle.cancelled,
+              method: CalendarMethod.cancel,
+              sequence: scheduling.sequence,
+              dtStamp: scheduling.dtStamp.toUtc(),
+              canonicalIcs: existing.canonicalIcs,
+              sourceStanzaId: message.stanzaID,
+              sourceDeltaMsgId: message.deltaMsgId,
+              sourceChatJid: message.chatJid,
+              warnings: <CalendarSchedulingWarning>{
+                ...existing.warnings,
+                ...warnings,
+              },
+              clearOperation: true,
+              updatedAt: receivedAt,
             )
           : null,
-      revision: _revision(
+      message: _messageRecord(
         sourceKey: sourceKey,
-        meetingKey: key.value,
+        meetingKey: existing.key.value,
         contentHash: contentHash,
         scheduling: scheduling,
         disposition: disposition,
@@ -2099,12 +2075,12 @@ final class MeetingSchedulingService {
     );
   }
 
-  MeetingRevisionRecord _revision({
+  MeetingMessageRecord _messageRecord({
     required String sourceKey,
     required String meetingKey,
     required String contentHash,
     required CalendarSchedulingMessage scheduling,
-    required MeetingRevisionDisposition disposition,
+    required MeetingMessageDisposition disposition,
     required Message message,
     required int partIndex,
     required DateTime receivedAt,
@@ -2112,7 +2088,7 @@ final class MeetingSchedulingService {
         const <CalendarSchedulingWarning>{},
   }) {
     final attendee = scheduling.isReply ? scheduling.attendees.single : null;
-    return MeetingRevisionRecord(
+    return MeetingMessageRecord(
       sourceKey: sourceKey,
       meetingKey: meetingKey,
       contentHash: contentHash,
@@ -2160,135 +2136,7 @@ final class MeetingSchedulingService {
     );
   }
 
-  MeetingRecord _inheritedOccurrenceMeeting({
-    required MeetingKey key,
-    required MeetingRecord series,
-    required DateTime receivedAt,
-    CalendarSchedulingMessage? recurrenceScheduling,
-  }) {
-    return MeetingRecord(
-      key: key,
-      organizerAddress: series.organizerAddress,
-      role: series.role,
-      lifecycle: series.lifecycle,
-      responseStatus: series.responseStatus,
-      method: CalendarMethod.request,
-      sequence: series.sequence,
-      dtStamp: series.dtStamp,
-      canonicalIcs: recurrenceScheduling == null
-          ? series.canonicalIcs
-          : _canonicalRequestForOccurrence(
-              series: series,
-              recurrenceScheduling: recurrenceScheduling,
-            ),
-      reminders: series.reminders,
-      warnings: series.warnings,
-      updatedAt: receivedAt,
-    );
-  }
-
-  String _canonicalRequestForOccurrence({
-    required MeetingRecord series,
-    required CalendarSchedulingMessage recurrenceScheduling,
-  }) {
-    final stored = _decodeCanonicalRequest(series);
-    if (stored?.model == null || recurrenceScheduling.recurrenceId == null) {
-      return series.canonicalIcs;
-    }
-    return _codec.encodeScheduling(
-      method: CalendarMethod.request,
-      uid: stored!.uid,
-      sequence: series.sequence,
-      dtStamp: series.dtStamp,
-      organizer: stored.organizer,
-      attendees: stored.attendees,
-      model: stored.model,
-      recurrenceId: recurrenceScheduling.recurrenceId,
-      recurrenceRange: recurrenceScheduling.recurrenceRange,
-    );
-  }
-
-  bool _isKnownRecurrenceIdentity({
-    required MeetingRecord series,
-    required CalendarDateTime recurrenceId,
-  }) {
-    final scheduling = _decodeCanonicalRequest(series);
-    final canonicalModel = scheduling?.model;
-    if (canonicalModel == null) {
-      return false;
-    }
-    final recurrenceInstant = recurrenceId.isAllDay || recurrenceId.isFloating
-        ? recurrenceId.value
-        : _codec
-              .resolveSchedulingDateTime(
-                recurrenceId,
-                canonicalModel.collection,
-              )
-              ?.toLocal();
-    if (recurrenceInstant == null) {
-      return false;
-    }
-    final localModel = _codec.localSchedulingProjection(canonicalModel);
-    final task = localModel.tasks.values.firstOrNull;
-    if (task != null) {
-      return _taskContainsRecurrence(task, recurrenceInstant);
-    }
-    final event = localModel.dayEvents.values.firstOrNull;
-    if (event == null || event.recurrence == null) {
-      return false;
-    }
-    final recurrenceTask = CalendarTask.create(
-      title: event.title,
-      scheduledTime: event.normalizedStart,
-      recurrence: event.recurrence,
-    );
-    return _taskContainsRecurrence(recurrenceTask, recurrenceInstant);
-  }
-
-  bool _taskContainsRecurrence(CalendarTask task, DateTime recurrenceId) {
-    if (!task.hasRecurrenceData) {
-      return false;
-    }
-    final occurrenceKey = recurrenceId.microsecondsSinceEpoch.toString();
-    if (task.baseOccurrenceInstance()?.occurrenceKey == occurrenceKey) {
-      return true;
-    }
-    final override = task.occurrenceOverrides[occurrenceKey];
-    if (override != null) {
-      return override.isCancelled != true;
-    }
-    return task
-        .occurrencesWithin(recurrenceId, recurrenceId)
-        .any((occurrence) => occurrence.occurrenceKey == occurrenceKey);
-  }
-
-  String _canonicalRequestForCancellation({
-    required MeetingRecord? existing,
-    required CalendarSchedulingMessage scheduling,
-  }) {
-    if (existing == null || scheduling.recurrenceId == null) {
-      return existing?.canonicalIcs ?? scheduling.rawIcs;
-    }
-    final stored = _decodeCanonicalRequest(existing);
-    if (stored?.model == null) {
-      return existing.canonicalIcs;
-    }
-    return _codec.encodeScheduling(
-      method: CalendarMethod.request,
-      uid: scheduling.uid,
-      sequence: scheduling.sequence,
-      dtStamp: scheduling.dtStamp,
-      organizer: scheduling.organizer,
-      attendees: scheduling.attendees.isEmpty
-          ? stored!.attendees
-          : scheduling.attendees,
-      model: stored!.model,
-      recurrenceId: scheduling.recurrenceId,
-      recurrenceRange: scheduling.recurrenceRange,
-    );
-  }
-
-  MeetingRevisionDisposition _cancelDisposition({
+  MeetingMessageDisposition _cancelDisposition({
     required MeetingRecord? existing,
     required CalendarSchedulingMessage scheduling,
     required String contentHash,
@@ -2296,10 +2144,10 @@ final class MeetingSchedulingService {
     if (existing?.lifecycle == MeetingLifecycle.cancelled &&
         scheduling.sequence == existing!.sequence &&
         scheduling.dtStamp.isAtSameMomentAs(existing.dtStamp)) {
-      return MeetingRevisionDisposition.duplicate;
+      return MeetingMessageDisposition.duplicate;
     }
     if (existing != null && scheduling.sequence < existing.sequence) {
-      return MeetingRevisionDisposition.stale;
+      return MeetingMessageDisposition.stale;
     }
     return _requestDisposition(
       existing: existing,
@@ -2308,29 +2156,29 @@ final class MeetingSchedulingService {
     );
   }
 
-  MeetingRevisionDisposition _requestDisposition({
+  MeetingMessageDisposition _requestDisposition({
     required MeetingRecord? existing,
     required CalendarSchedulingMessage scheduling,
     required String contentHash,
   }) {
     if (existing == null || existing.lifecycle == MeetingLifecycle.invalid) {
-      return MeetingRevisionDisposition.applied;
+      return MeetingMessageDisposition.applied;
     }
     if ((existing.lifecycle == MeetingLifecycle.cancelled &&
             scheduling.sequence <= existing.sequence) ||
         scheduling.sequence < existing.sequence ||
         (scheduling.sequence == existing.sequence &&
             scheduling.dtStamp.isBefore(existing.dtStamp))) {
-      return MeetingRevisionDisposition.stale;
+      return MeetingMessageDisposition.stale;
     }
     if (scheduling.sequence == existing.sequence &&
         scheduling.dtStamp.isAtSameMomentAs(existing.dtStamp)) {
       return sha256.convert(utf8.encode(existing.canonicalIcs)).toString() ==
               contentHash
-          ? MeetingRevisionDisposition.duplicate
-          : MeetingRevisionDisposition.stale;
+          ? MeetingMessageDisposition.duplicate
+          : MeetingMessageDisposition.stale;
     }
-    return MeetingRevisionDisposition.applied;
+    return MeetingMessageDisposition.applied;
   }
 
   Future<({MeetingRecord meeting, FanOutSendReport report})> _deliverOperation({
@@ -2502,20 +2350,25 @@ final class MeetingSchedulingService {
   }
 
   void _validateMeetingModel(CalendarModel model) {
-    if (model.tasks.length + model.dayEvents.length != 1) {
+    if (model.tasks.length + model.dayEvents.length != 1 ||
+        !_codec.schedulingTimeZoneIsResolvable(model)) {
       throw const MeetingSchedulingInvalidModelException();
     }
     final task = model.tasks.values.firstOrNull;
     if (task != null) {
       final start = task.scheduledTime;
       final end = task.effectiveEndDate;
-      if (start == null || end == null || !end.isAfter(start)) {
+      if (task.title.trim().isEmpty ||
+          start == null ||
+          end == null ||
+          !end.isAfter(start)) {
         throw const MeetingSchedulingInvalidModelException();
       }
       return;
     }
     final event = model.dayEvents.values.single;
-    if (event.normalizedEnd.isBefore(event.normalizedStart)) {
+    if (event.title.trim().isEmpty ||
+        event.normalizedEnd.isBefore(event.normalizedStart)) {
       throw const MeetingSchedulingInvalidModelException();
     }
   }
@@ -2648,45 +2501,25 @@ final class MeetingSchedulingService {
   }
 
   MeetingDetails _meetingDetails(MeetingReadRecord record) {
-    final scheduling = _decodeStoredRequest(record.meeting);
-    final sourceRevision = record.revisions
-        .where(
-          (revision) =>
-              revision.sourceStanzaId == record.meeting.sourceStanzaId,
-        )
-        .firstOrNull;
+    final scheduling = _decodeCanonicalRequest(record.meeting);
     return MeetingDetails(
-      meeting: record.meeting,
+      record: record.meeting,
       participants: record.participants,
-      pendingRemovedAttendees: _pendingRemovedAttendees(record.meeting),
       scheduling: scheduling == null
           ? null
-          : _schedulingWithParticipantStatuses(scheduling, record.participants),
+          : _schedulingWithParticipantStatuses(
+              scheduling,
+              record.meeting,
+              record.participants,
+            ),
       localAccountAddress: _localAddress(record.meeting.key.deltaAccountId),
-      revisions: record.revisions,
-      sourceRevision: sourceRevision,
+      sourceMessage: record.sourceMessage,
     );
-  }
-
-  List<CalendarAttendee> _pendingRemovedAttendees(MeetingRecord meeting) {
-    final operationIcs = meeting.operationIcs;
-    if (meeting.operationId == null ||
-        !meeting.method.isCancel ||
-        operationIcs == null) {
-      return const <CalendarAttendee>[];
-    }
-    try {
-      final operation = _codec.decodeScheduling(operationIcs);
-      return operation.isCancel
-          ? List<CalendarAttendee>.unmodifiable(operation.attendees)
-          : const <CalendarAttendee>[];
-    } on FormatException {
-      return const <CalendarAttendee>[];
-    }
   }
 
   CalendarSchedulingMessage _schedulingWithParticipantStatuses(
     CalendarSchedulingMessage scheduling,
+    MeetingRecord meeting,
     List<MeetingParticipantRecord> participants,
   ) {
     final participantsByAddress = <String, MeetingParticipantRecord>{
@@ -2711,6 +2544,13 @@ final class MeetingSchedulingService {
         .toList(growable: false);
     final storedModel = scheduling.model;
     CalendarModel? model = storedModel;
+    final CalendarMeeting calendarMeeting = CalendarMeeting(
+      key: meeting.key.value,
+      role: meeting.role,
+      lifecycle: meeting.lifecycle,
+      responseStatus: meeting.responseStatus,
+      hasPendingDelivery: meeting.operationId != null,
+    );
     if (storedModel != null && storedModel.tasks.isNotEmpty) {
       final tasks = <String, CalendarTask>{
         for (final entry in storedModel.tasks.entries)
@@ -2718,6 +2558,7 @@ final class MeetingSchedulingService {
             icsMeta: (entry.value.icsMeta ?? const CalendarIcsMeta()).copyWith(
               attendees: attendees,
             ),
+            meeting: calendarMeeting,
           ),
       };
       final updated = storedModel.copyWith(tasks: tasks);
@@ -2729,6 +2570,7 @@ final class MeetingSchedulingService {
             icsMeta: (entry.value.icsMeta ?? const CalendarIcsMeta()).copyWith(
               attendees: attendees,
             ),
+            meeting: calendarMeeting,
           ),
       };
       final updated = storedModel.copyWith(dayEvents: dayEvents);
@@ -2758,123 +2600,28 @@ final class MeetingSchedulingService {
     }
   }
 
-  CalendarSchedulingMessage? _decodeStoredRequest(MeetingRecord meeting) {
-    try {
-      final decoded = _decodeCanonicalRequest(meeting);
-      final canonicalModel = decoded?.model;
-      if (decoded == null || canonicalModel == null) {
-        return null;
-      }
-      final localModel = _modelWithReminders(
-        _codec.localSchedulingProjection(canonicalModel),
-        meeting.reminders,
-      );
-      final recurrenceId = decoded.recurrenceId;
-      CalendarDateTime? localRecurrenceId = recurrenceId;
-      if (recurrenceId != null &&
-          !recurrenceId.isAllDay &&
-          !recurrenceId.isFloating) {
-        final resolvedRecurrence = _codec.resolveSchedulingDateTime(
-          recurrenceId,
-          canonicalModel.collection,
-        );
-        if (resolvedRecurrence == null) {
-          return null;
-        }
-        localRecurrenceId = recurrenceId.copyWith(
-          value: resolvedRecurrence.toLocal(),
-        );
-      }
-      return CalendarSchedulingMessage(
-        method: decoded.method,
-        uid: decoded.uid,
-        sequence: decoded.sequence,
-        dtStamp: decoded.dtStamp,
-        organizer: decoded.organizer,
-        attendees: decoded.attendees,
-        cancellationScope: decoded.cancellationScope,
-        rawIcs: decoded.rawIcs,
-        model: localModel,
-        recurrenceId: localRecurrenceId,
-        recurrenceRange: decoded.recurrenceRange,
-      );
-    } on FormatException {
-      return null;
-    }
-  }
-
-  ReminderPreferences? _meetingReminders(CalendarModel? model) {
+  ReminderPreferences? _localReminderOverride(CalendarModel? model) {
     return model?.tasks.values.firstOrNull?.reminders ??
         model?.dayEvents.values.firstOrNull?.reminders;
   }
 
-  CalendarModel _modelWithReminders(
-    CalendarModel model,
-    ReminderPreferences? reminders,
-  ) {
-    final task = model.tasks.values.firstOrNull;
+  CalendarModel _modelWithoutLocalReminders(CalendarModel model) {
+    final CalendarTask? task = model.tasks.values.firstOrNull;
     if (task != null) {
-      final updatedTask = task.copyWith(reminders: reminders);
-      final updated = model.copyWith(
+      final CalendarTask updatedTask = task.copyWith(reminders: null);
+      final CalendarModel updated = model.copyWith(
         tasks: <String, CalendarTask>{updatedTask.id: updatedTask},
       );
       return updated.copyWith(checksum: updated.calculateChecksum());
     }
-    final event = model.dayEvents.values.firstOrNull;
+    final DayEvent? event = model.dayEvents.values.firstOrNull;
     if (event == null) {
       return model;
     }
-    final updatedEvent = event.copyWith(reminders: reminders);
-    final updated = model.copyWith(
+    final DayEvent updatedEvent = event.copyWith(reminders: null);
+    final CalendarModel updated = model.copyWith(
       dayEvents: <String, DayEvent>{updatedEvent.id: updatedEvent},
     );
     return updated.copyWith(checksum: updated.calculateChecksum());
-  }
-
-  String _recurrenceKey(
-    CalendarDateTime? recurrenceId,
-    CalendarCollection? collection,
-  ) {
-    if (recurrenceId == null) {
-      return '';
-    }
-    return _codec.schedulingRecurrenceIdentity(recurrenceId, collection) ??
-        (throw const FormatException('Unsupported recurrence time zone'));
-  }
-
-  Future<({MeetingKey key, MeetingRecord? series, bool recurrenceResolvable})>
-  _meetingIdentity({
-    required XmppDatabase database,
-    required int deltaAccountId,
-    required CalendarSchedulingMessage scheduling,
-  }) async {
-    final seriesKey = MeetingKey.create(
-      deltaAccountId: deltaAccountId,
-      uid: scheduling.uid,
-    );
-    if (scheduling.recurrenceId == null) {
-      return (key: seriesKey, series: null, recurrenceResolvable: true);
-    }
-    final series = await database.getMeeting(seriesKey.value);
-    final collection =
-        scheduling.model?.collection ??
-        (series == null
-            ? null
-            : _decodeCanonicalRequest(series)?.model?.collection);
-    final recurrenceIdentity = _codec.schedulingRecurrenceIdentity(
-      scheduling.recurrenceId,
-      collection,
-    );
-    return (
-      key: MeetingKey.create(
-        deltaAccountId: deltaAccountId,
-        uid: scheduling.uid,
-        recurrenceId:
-            recurrenceIdentity ??
-            'unresolved:${sha256.convert(utf8.encode(jsonEncode(scheduling.recurrenceId!.toJson())))}',
-      ),
-      series: series,
-      recurrenceResolvable: recurrenceIdentity != null,
-    );
   }
 }

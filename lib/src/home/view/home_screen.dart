@@ -54,6 +54,7 @@ import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
@@ -1148,16 +1149,38 @@ class HomeRouteHost extends StatelessWidget {
                           .read<MeetingSchedulingService>(),
                     )..add(const CalendarEvent.started());
                   },
-                  child: BlocListener<SettingsCubit, SettingsState>(
-                    listenWhen: (previous, current) =>
-                        previous.endpointConfig.smtpEnabled !=
-                        current.endpointConfig.smtpEnabled,
-                    listener: (context, state) =>
-                        context.read<CalendarBloc>().add(
-                          CalendarMeetingConfigurationChanged(
-                            schedulingEnabled: state.endpointConfig.smtpEnabled,
-                          ),
-                        ),
+                  child: MultiBlocListener(
+                    listeners: [
+                      BlocListener<SettingsCubit, SettingsState>(
+                        listenWhen: (previous, current) =>
+                            previous.endpointConfig.smtpEnabled !=
+                            current.endpointConfig.smtpEnabled,
+                        listener: (context, state) =>
+                            context.read<CalendarBloc>().add(
+                              CalendarMeetingConfigurationChanged(
+                                schedulingEnabled:
+                                    state.endpointConfig.smtpEnabled,
+                              ),
+                            ),
+                      ),
+                      BlocListener<
+                        NotificationRequestCubit,
+                        NotificationRequestState
+                      >(
+                        listenWhen: (previous, current) =>
+                            (previous.hasNotificationDisplayPermission ==
+                                    false &&
+                                current.hasNotificationDisplayPermission ==
+                                    true) ||
+                            (previous.hasReminderSchedulingPermission ==
+                                    false &&
+                                current.hasReminderSchedulingPermission ==
+                                    true),
+                        listener: (context, state) => context
+                            .read<CalendarBloc>()
+                            .add(const CalendarEvent.dataChanged()),
+                      ),
+                    ],
                     child: shell,
                   ),
                 );

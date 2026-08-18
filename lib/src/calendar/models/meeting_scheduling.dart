@@ -8,103 +8,44 @@ import 'package:flutter/foundation.dart';
 
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_meeting.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 
-enum MeetingRole {
-  organizer,
-  attendee,
-  informational;
+export 'package:axichat/src/calendar/models/calendar_meeting.dart';
 
-  bool get canRespond => this == MeetingRole.attendee;
-  bool get canManage => this == MeetingRole.organizer;
-
-  int get storageValue => switch (this) {
-    MeetingRole.organizer => 0,
-    MeetingRole.attendee => 1,
-    MeetingRole.informational => 2,
-  };
-
-  static MeetingRole fromStorage(int value) => switch (value) {
-    0 => MeetingRole.organizer,
-    1 => MeetingRole.attendee,
-    2 => MeetingRole.informational,
-    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting role'),
-  };
-}
-
-enum MeetingLifecycle {
-  draft,
-  scheduled,
-  needsAction,
-  accepted,
-  tentative,
-  declined,
-  cancelled,
-  invalid;
-
-  bool get isScheduled =>
-      this == MeetingLifecycle.scheduled ||
-      this == MeetingLifecycle.accepted ||
-      this == MeetingLifecycle.tentative;
-
-  bool get appearsOnCalendar =>
-      isScheduled || this == MeetingLifecycle.needsAction;
-
-  int get storageValue => switch (this) {
-    MeetingLifecycle.draft => 0,
-    MeetingLifecycle.scheduled => 1,
-    MeetingLifecycle.needsAction => 2,
-    MeetingLifecycle.accepted => 3,
-    MeetingLifecycle.tentative => 4,
-    MeetingLifecycle.declined => 5,
-    MeetingLifecycle.cancelled => 6,
-    MeetingLifecycle.invalid => 7,
-  };
-
-  static MeetingLifecycle fromStorage(int value) => switch (value) {
-    0 => MeetingLifecycle.draft,
-    1 => MeetingLifecycle.scheduled,
-    2 => MeetingLifecycle.needsAction,
-    3 => MeetingLifecycle.accepted,
-    4 => MeetingLifecycle.tentative,
-    5 => MeetingLifecycle.declined,
-    6 => MeetingLifecycle.cancelled,
-    7 => MeetingLifecycle.invalid,
-    _ => throw ArgumentError.value(value, 'value', 'Unknown meeting lifecycle'),
-  };
-}
-
-enum MeetingRevisionDisposition {
+enum MeetingMessageDisposition {
   applied,
   duplicate,
   stale,
   invalid;
 
-  bool get appearsForSourceMessage =>
-      this == MeetingRevisionDisposition.applied ||
-      this == MeetingRevisionDisposition.duplicate;
+  bool get appearsInChat =>
+      this == MeetingMessageDisposition.applied ||
+      this == MeetingMessageDisposition.duplicate;
 
   int get storageValue => switch (this) {
-    MeetingRevisionDisposition.applied => 0,
-    MeetingRevisionDisposition.duplicate => 1,
-    MeetingRevisionDisposition.stale => 2,
-    MeetingRevisionDisposition.invalid => 3,
+    MeetingMessageDisposition.applied => 0,
+    MeetingMessageDisposition.duplicate => 1,
+    MeetingMessageDisposition.stale => 2,
+    MeetingMessageDisposition.invalid => 3,
   };
 
-  static MeetingRevisionDisposition fromStorage(int value) => switch (value) {
-    0 => MeetingRevisionDisposition.applied,
-    1 => MeetingRevisionDisposition.duplicate,
-    2 => MeetingRevisionDisposition.stale,
-    3 => MeetingRevisionDisposition.invalid,
+  static MeetingMessageDisposition fromStorage(int value) => switch (value) {
+    0 => MeetingMessageDisposition.applied,
+    1 => MeetingMessageDisposition.duplicate,
+    2 => MeetingMessageDisposition.stale,
+    3 => MeetingMessageDisposition.invalid,
     _ => throw ArgumentError.value(
       value,
       'value',
-      'Unknown meeting revision disposition',
+      'Unknown meeting message disposition',
     ),
   };
 }
@@ -115,36 +56,61 @@ class MeetingKey {
     required this.value,
     required this.deltaAccountId,
     required this.uid,
-    required this.recurrenceId,
   });
 
   factory MeetingKey.create({
     required int deltaAccountId,
     required String uid,
-    String? recurrenceId,
   }) {
     final String normalizedUid = uid.trim();
     if (normalizedUid.isEmpty) {
       throw ArgumentError.value(uid, 'uid', 'UID must not be empty');
     }
-    final String normalizedRecurrenceId = recurrenceId?.trim() ?? '';
     final String source = <Object>[
       deltaAccountId,
       normalizedUid,
-      normalizedRecurrenceId,
     ].join('\u001f');
     return MeetingKey(
       value: sha256.convert(utf8.encode(source)).toString(),
       deltaAccountId: deltaAccountId,
       uid: normalizedUid,
-      recurrenceId: normalizedRecurrenceId,
     );
   }
 
   final String value;
   final int deltaAccountId;
   final String uid;
-  final String recurrenceId;
+}
+
+@immutable
+class MeetingDraft {
+  const MeetingDraft({
+    required this.componentId,
+    required this.collectionId,
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.reminders,
+    this.description,
+    this.location,
+    this.url,
+    this.collection,
+  });
+
+  final String componentId;
+  final String collectionId;
+  final String title;
+  final String? description;
+  final String? location;
+  final String? url;
+  final CalendarDateTime start;
+  final CalendarDateTime end;
+  final ReminderPreferences reminders;
+  final CalendarCollection? collection;
+
+  bool get allDay => start.isAllDay;
+
+  String get timeZone => start.tzid?.trim() ?? '';
 }
 
 @immutable
@@ -167,9 +133,8 @@ class MeetingRecord {
     this.operationId,
     this.operationIcs,
     this.pendingRecipientAddresses = const <String>{},
-    this.reminders,
-    this.convertedTask,
-    this.convertedDayEvent,
+    this.localReminderOverride,
+    this.sourceCalendarItemId,
   });
 
   final MeetingKey key;
@@ -189,11 +154,8 @@ class MeetingRecord {
   final String? operationId;
   final String? operationIcs;
   final Set<String> pendingRecipientAddresses;
-  final ReminderPreferences? reminders;
-  final CalendarTask? convertedTask;
-  final DayEvent? convertedDayEvent;
-
-  String? get convertedItemId => convertedTask?.id ?? convertedDayEvent?.id;
+  final ReminderPreferences? localReminderOverride;
+  final String? sourceCalendarItemId;
 
   MeetingRecord copyWith({
     MeetingKey? key,
@@ -214,9 +176,9 @@ class MeetingRecord {
     String? operationIcs,
     bool clearOperation = false,
     Set<String>? pendingRecipientAddresses,
-    ReminderPreferences? reminders,
-    CalendarTask? convertedTask,
-    DayEvent? convertedDayEvent,
+    ReminderPreferences? localReminderOverride,
+    bool clearLocalReminderOverride = false,
+    String? sourceCalendarItemId,
   }) {
     return MeetingRecord(
       key: key ?? this.key,
@@ -238,9 +200,10 @@ class MeetingRecord {
       pendingRecipientAddresses: clearOperation
           ? const <String>{}
           : pendingRecipientAddresses ?? this.pendingRecipientAddresses,
-      reminders: reminders ?? this.reminders,
-      convertedTask: convertedTask ?? this.convertedTask,
-      convertedDayEvent: convertedDayEvent ?? this.convertedDayEvent,
+      localReminderOverride: clearLocalReminderOverride
+          ? null
+          : localReminderOverride ?? this.localReminderOverride,
+      sourceCalendarItemId: sourceCalendarItemId ?? this.sourceCalendarItemId,
     );
   }
 }
@@ -248,73 +211,146 @@ class MeetingRecord {
 @immutable
 class MeetingDetails {
   const MeetingDetails({
-    required this.meeting,
+    required this.record,
     this.participants = const <MeetingParticipantRecord>[],
-    this.pendingRemovedAttendees = const <CalendarAttendee>[],
     this.scheduling,
     this.localAccountAddress,
-    this.revisions = const <MeetingRevisionRecord>[],
-    this.sourceRevision,
+    this.sourceMessage,
   });
 
-  final MeetingRecord meeting;
+  final MeetingRecord record;
   final List<MeetingParticipantRecord> participants;
-  final List<CalendarAttendee> pendingRemovedAttendees;
   final CalendarSchedulingMessage? scheduling;
   final String? localAccountAddress;
-  final List<MeetingRevisionRecord> revisions;
-  final MeetingRevisionRecord? sourceRevision;
+  final MeetingMessageRecord? sourceMessage;
 
-  MeetingDetails forSourceRevision(MeetingRevisionRecord revision) {
-    return MeetingDetails(
-      meeting: meeting,
-      participants: participants,
-      pendingRemovedAttendees: pendingRemovedAttendees,
-      scheduling: scheduling,
-      localAccountAddress: localAccountAddress,
-      revisions: revisions,
-      sourceRevision: revision,
+  CalendarIcsCodec get _codec => const CalendarIcsCodec();
+
+  DateTime _utcWallClock(DateTime value) => DateTime.utc(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+    value.second,
+    value.millisecond,
+    value.microsecond,
+  );
+
+  DateTime _localWallClock(DateTime value) => DateTime(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+    value.second,
+    value.millisecond,
+    value.microsecond,
+  );
+
+  CalendarDateTime _utcWallCalendarDateTime(CalendarDateTime value) =>
+      value.copyWith(value: _utcWallClock(value.value));
+
+  CalendarTask _recurrenceTaskOnUtcWallClock(
+    CalendarTask task,
+    String? timeZone,
+  ) {
+    final RecurrenceRule? recurrence = task.recurrence;
+    DateTime? until = recurrence?.until;
+    if (until != null &&
+        recurrence?.untilIsDate == false &&
+        until.isUtc &&
+        timeZone != null) {
+      until = _codec
+          .schedulingWallTime(localInstant: until, timeZone: timeZone)
+          .value;
+    }
+    final Map<String, TaskOccurrenceOverride> overrides =
+        <String, TaskOccurrenceOverride>{};
+    for (final MapEntry<String, TaskOccurrenceOverride> entry
+        in task.occurrenceOverrides.entries) {
+      final DateTime? originalStart =
+          entry.value.recurrenceId?.value ??
+          task.originalStartForOccurrenceKey(entry.key);
+      final String key = originalStart == null
+          ? entry.key
+          : _utcWallClock(originalStart).microsecondsSinceEpoch.toString();
+      overrides[key] = entry.value.copyWith(
+        scheduledTime: entry.value.scheduledTime == null
+            ? null
+            : _utcWallClock(entry.value.scheduledTime!),
+        endDate: entry.value.endDate == null
+            ? null
+            : _utcWallClock(entry.value.endDate!),
+        recurrenceId: entry.value.recurrenceId == null
+            ? null
+            : _utcWallCalendarDateTime(entry.value.recurrenceId!),
+      );
+    }
+    return task.copyWith(
+      scheduledTime: task.scheduledTime == null
+          ? null
+          : _utcWallClock(task.scheduledTime!),
+      endDate: task.endDate == null ? null : _utcWallClock(task.endDate!),
+      recurrence: recurrence?.copyWith(
+        until: until == null ? null : _utcWallClock(until),
+        rDates: recurrence.rDates
+            .map(_utcWallCalendarDateTime)
+            .toList(growable: false),
+        exDates: recurrence.exDates
+            .map(_utcWallCalendarDateTime)
+            .toList(growable: false),
+      ),
+      occurrenceOverrides: overrides,
     );
   }
 
-  bool get hasPendingGuestRemoval =>
-      pendingRemovedAttendees.isNotEmpty &&
-      pendingRemovedAttendees.length < (scheduling?.attendees.length ?? 0);
-
-  bool get hasPendingCancellation =>
-      pendingRemovedAttendees.isNotEmpty &&
-      pendingRemovedAttendees.length == (scheduling?.attendees.length ?? 0);
+  CalendarModel? get _localModel {
+    final CalendarModel? canonical = scheduling?.model;
+    if (canonical == null) {
+      return null;
+    }
+    return _codec.localSchedulingProjection(canonical);
+  }
 
   bool get hasSenderIdentityWarning =>
-      meeting.warnings.contains(
+      record.warnings.contains(
         CalendarSchedulingWarning.senderOrganizerMismatch,
       ) ||
-      sourceRevision?.warnings.contains(
+      sourceMessage?.warnings.contains(
             CalendarSchedulingWarning.senderOrganizerMismatch,
           ) ==
           true;
 
+  bool get canEdit =>
+      record.role.canManage &&
+      record.operationId == null &&
+      record.lifecycle != MeetingLifecycle.cancelled &&
+      record.lifecycle != MeetingLifecycle.invalid;
+
+  bool get canSendResponse =>
+      record.role.canRespond &&
+      record.operationId == null &&
+      record.lifecycle != MeetingLifecycle.cancelled &&
+      record.lifecycle != MeetingLifecycle.invalid &&
+      scheduling != null;
+
+  bool get canCancel =>
+      record.role.canManage &&
+      record.operationId == null &&
+      record.lifecycle != MeetingLifecycle.draft &&
+      record.lifecycle != MeetingLifecycle.cancelled &&
+      record.lifecycle != MeetingLifecycle.invalid &&
+      scheduling?.attendees.isNotEmpty == true;
+
+  bool get canRetry => record.operationId != null;
+
   CalendarTask? get _presentedTask {
-    final CalendarTask? task = scheduling?.model?.tasks.values.firstOrNull;
-    final recurrenceId = scheduling?.recurrenceId;
-    if (task == null || recurrenceId == null || !task.hasRecurrenceData) {
-      return task;
-    }
-    final String occurrenceId =
-        '${task.id}::${recurrenceId.value.microsecondsSinceEpoch}';
-    return task.occurrenceForId(occurrenceId) ?? task;
+    return _localModel?.tasks.values.firstOrNull;
   }
 
   DayEvent? get _presentedDayEvent {
-    final DayEvent? event = scheduling?.model?.dayEvents.values.firstOrNull;
-    final recurrenceId = scheduling?.recurrenceId;
-    if (event == null || recurrenceId == null || event.recurrence == null) {
-      return event;
-    }
-    return event
-            .occurrencesWithin(recurrenceId.value, recurrenceId.value)
-            .firstOrNull ??
-        event;
+    return _localModel?.dayEvents.values.firstOrNull;
   }
 
   String? get title {
@@ -336,9 +372,6 @@ class MeetingDetails {
   }
 
   bool get isRecurring {
-    if (scheduling?.recurrenceId != null) {
-      return false;
-    }
     return _presentedTask?.hasRecurrenceData == true ||
         _presentedDayEvent?.recurrence != null;
   }
@@ -355,19 +388,21 @@ class MeetingDetails {
     return _presentedTask?.description ?? _presentedDayEvent?.description;
   }
 
+  ReminderPreferences get effectiveReminders =>
+      record.localReminderOverride ??
+      _presentedTask?.effectiveReminders ??
+      _presentedDayEvent?.effectiveReminders ??
+      ReminderPreferences.defaults();
+
   DateTime? get historyBoundary {
     final DateTime? boundary;
-    if (scheduling?.recurrenceId != null) {
-      boundary = end ?? start;
-    } else {
-      final CalendarTask? task = _presentedTask;
-      final DayEvent? event = _presentedDayEvent;
-      boundary = task?.hasRecurrenceData == true
-          ? task!.finiteRecurrenceEnd
-          : event?.recurrence != null
-          ? event!.finiteRecurrenceEnd
-          : end ?? start;
-    }
+    final CalendarTask? task = _presentedTask;
+    final DayEvent? event = _presentedDayEvent;
+    boundary = task?.hasRecurrenceData == true
+        ? task!.finiteRecurrenceEnd
+        : event?.recurrence != null
+        ? event!.finiteRecurrenceEnd
+        : end ?? start;
     if (boundary == null || !isAllDay) {
       return boundary;
     }
@@ -378,40 +413,207 @@ class MeetingDetails {
     ).add(const Duration(days: 1));
   }
 
-  Iterable<MeetingOccurrence> occurrencesWithin(
+  MeetingOccurrence? nextOccurrenceAtOrAfter(DateTime instant) =>
+      _nextOccurrence(instant, includeOngoing: true);
+
+  MeetingOccurrence? nextOccurrenceStartingAtOrAfter(DateTime instant) =>
+      _nextOccurrence(instant, includeOngoing: false);
+
+  MeetingOccurrence? _nextOccurrence(
+    DateTime instant, {
+    required bool includeOngoing,
+  }) {
+    if (!record.lifecycle.appearsOnCalendar) {
+      return null;
+    }
+    final CalendarModel? canonicalModel = scheduling?.model;
+    final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
+    if (storedTask != null) {
+      final String? timeZone = canonicalModel?.collection?.timeZone;
+      final bool usesUtc =
+          timeZone == null && storedTask.scheduledTime?.isUtc == true;
+      final bool isFloating = timeZone == null && !usesUtc;
+      final CalendarTask task = _recurrenceTaskOnUtcWallClock(
+        storedTask,
+        timeZone,
+      );
+      final DateTime wallInstant = _utcWallClock(
+        timeZone == null
+            ? usesUtc
+                  ? instant.toUtc()
+                  : instant
+            : _codec
+                  .schedulingWallTime(localInstant: instant, timeZone: timeZone)
+                  .value,
+      );
+      final CalendarTask? occurrence = includeOngoing
+          ? task.nextOccurrenceAtOrAfter(wallInstant)
+          : task.nextOccurrenceStartingAtOrAfter(wallInstant);
+      final DateTime? wallStart = occurrence?.scheduledTime;
+      if (occurrence == null || wallStart == null) {
+        return null;
+      }
+      final DateTime wallEnd = occurrence.effectiveEndDate ?? wallStart;
+      final DateTime? resolvedStart = _codec.resolveSchedulingDateTime(
+        CalendarDateTime(
+          value: isFloating ? _localWallClock(wallStart) : wallStart,
+          tzid: timeZone,
+          isFloating: isFloating,
+        ),
+        canonicalModel?.collection,
+      );
+      final DateTime? resolvedEnd = _codec.resolveSchedulingDateTime(
+        CalendarDateTime(
+          value: isFloating ? _localWallClock(wallEnd) : wallEnd,
+          tzid: timeZone,
+          isFloating: isFloating,
+        ),
+        canonicalModel?.collection,
+      );
+      if (resolvedStart == null || resolvedEnd == null) {
+        return null;
+      }
+      return MeetingOccurrence(
+        details: this,
+        id: '${record.key.value}:${occurrence.id}',
+        recurrenceKey: occurrence.occurrenceKey,
+        title: occurrence.title,
+        start: resolvedStart.toLocal(),
+        end: resolvedEnd.toLocal(),
+        description: occurrence.description,
+        location: occurrence.location,
+        url: occurrence.icsMeta?.url,
+        reminders: effectiveReminders,
+        isAllDay: false,
+      );
+    }
+    final DayEvent? dayEvent = _presentedDayEvent;
+    if (dayEvent == null) {
+      return null;
+    }
+    final DateTime calendarDay = DateTime(
+      instant.year,
+      instant.month,
+      instant.day,
+    );
+    final DateTime day = !includeOngoing && instant.isAfter(calendarDay)
+        ? calendarDay.add(const Duration(days: 1))
+        : calendarDay;
+    final DayEvent? occurrence = includeOngoing
+        ? dayEvent.nextOccurrenceAtOrAfter(day)
+        : dayEvent.nextOccurrenceStartingAtOrAfter(day);
+    if (occurrence == null) {
+      return null;
+    }
+    return MeetingOccurrence(
+      details: this,
+      id: '${record.key.value}:${occurrence.id}',
+      recurrenceKey: occurrenceKeyFrom(occurrence.id),
+      title: occurrence.title,
+      start: occurrence.normalizedStart,
+      end: occurrence.normalizedEnd,
+      description: occurrence.description,
+      location: occurrence.location,
+      url: occurrence.icsMeta?.url,
+      reminders: effectiveReminders,
+      isAllDay: true,
+    );
+  }
+
+  Iterable<MeetingOccurrence> occurrencesIntersecting(
     DateTime rangeStart,
     DateTime rangeEnd,
   ) sync* {
-    if (!meeting.lifecycle.appearsOnCalendar) {
+    if (!record.lifecycle.appearsOnCalendar) {
       return;
     }
-    final CalendarTask? task = _presentedTask;
-    if (task != null) {
-      final Iterable<CalendarTask> occurrences =
-          scheduling?.recurrenceId == null && task.hasRecurrenceData
-          ? task.scheduledOccurrencesWithin(rangeStart, rangeEnd)
-          : <CalendarTask>[task];
+    final CalendarModel? canonicalModel = scheduling?.model;
+    final CalendarTask? storedTask = canonicalModel?.tasks.values.firstOrNull;
+    CalendarTask? canonicalTask;
+    if (storedTask != null) {
+      canonicalTask = _recurrenceTaskOnUtcWallClock(
+        storedTask,
+        canonicalModel?.collection?.timeZone,
+      );
+    }
+    if (canonicalTask != null) {
+      final String? timeZone = canonicalModel?.collection?.timeZone;
+      final bool usesUtc =
+          timeZone == null && storedTask?.scheduledTime?.isUtc == true;
+      final bool isFloating = timeZone == null && !usesUtc;
+      final DateTime wallRangeStart = _utcWallClock(
+        timeZone == null
+            ? usesUtc
+                  ? rangeStart.toUtc()
+                  : rangeStart
+            : _codec
+                  .schedulingWallTime(
+                    localInstant: rangeStart,
+                    timeZone: timeZone,
+                  )
+                  .value,
+      );
+      final DateTime wallRangeEnd = _utcWallClock(
+        timeZone == null
+            ? usesUtc
+                  ? rangeEnd.toUtc()
+                  : rangeEnd
+            : _codec
+                  .schedulingWallTime(
+                    localInstant: rangeEnd,
+                    timeZone: timeZone,
+                  )
+                  .value,
+      );
+      final Iterable<CalendarTask> occurrences = canonicalTask.hasRecurrenceData
+          ? canonicalTask.occurrencesIntersecting(wallRangeStart, wallRangeEnd)
+          : <CalendarTask>[canonicalTask];
       for (final CalendarTask occurrence in occurrences) {
-        final DateTime? occurrenceStart = occurrence.scheduledTime;
-        if (occurrenceStart == null) {
+        final DateTime? wallStart = occurrence.scheduledTime;
+        if (wallStart == null) {
           continue;
         }
-        final DateTime occurrenceEnd =
-            occurrence.effectiveEndDate ?? occurrenceStart;
-        if (occurrenceEnd.isBefore(rangeStart) ||
-            occurrenceStart.isAfter(rangeEnd)) {
+        final DateTime wallEnd = occurrence.effectiveEndDate ?? wallStart;
+        final DateTime? resolvedStart = _codec.resolveSchedulingDateTime(
+          CalendarDateTime(
+            value: isFloating ? _localWallClock(wallStart) : wallStart,
+            tzid: timeZone,
+            isFloating: isFloating,
+          ),
+          canonicalModel?.collection,
+        );
+        final DateTime? resolvedEnd = _codec.resolveSchedulingDateTime(
+          CalendarDateTime(
+            value: isFloating ? _localWallClock(wallEnd) : wallEnd,
+            tzid: timeZone,
+            isFloating: isFloating,
+          ),
+          canonicalModel?.collection,
+        );
+        if (resolvedStart == null || resolvedEnd == null) {
+          continue;
+        }
+        final DateTime occurrenceStart = resolvedStart.toLocal();
+        final DateTime occurrenceEnd = resolvedEnd.toLocal();
+        final bool intersects = occurrenceStart.isAtSameMomentAs(occurrenceEnd)
+            ? !occurrenceStart.isBefore(rangeStart) &&
+                  occurrenceStart.isBefore(rangeEnd)
+            : occurrenceStart.isBefore(rangeEnd) &&
+                  occurrenceEnd.isAfter(rangeStart);
+        if (!intersects) {
           continue;
         }
         yield MeetingOccurrence(
-          meeting: this,
-          id: '${meeting.key.value}:${occurrence.id}',
+          details: this,
+          id: '${record.key.value}:${occurrence.id}',
+          recurrenceKey: occurrence.occurrenceKey,
           title: occurrence.title,
           start: occurrenceStart,
           end: occurrenceEnd,
           description: occurrence.description,
           location: occurrence.location,
           url: occurrence.icsMeta?.url,
-          reminders: meeting.reminders,
+          reminders: effectiveReminders,
           isAllDay: false,
         );
       }
@@ -421,74 +623,72 @@ class MeetingDetails {
     if (dayEvent == null) {
       return;
     }
-    final Iterable<DayEvent> occurrences =
-        scheduling?.recurrenceId == null && dayEvent.recurrence != null
-        ? dayEvent.occurrencesWithin(rangeStart, rangeEnd)
-        : <DayEvent>[dayEvent];
-    for (final DayEvent occurrence in occurrences) {
-      if (occurrence.normalizedEnd.isBefore(rangeStart) ||
-          occurrence.normalizedStart.isAfter(rangeEnd)) {
-        continue;
-      }
+    for (final DayEvent occurrence in dayEvent.occurrencesIntersecting(
+      rangeStart,
+      rangeEnd,
+    )) {
+      final String? recurrenceKey = occurrenceKeyFrom(occurrence.id);
       yield MeetingOccurrence(
-        meeting: this,
-        id: '${meeting.key.value}:${occurrence.id}',
+        details: this,
+        id: '${record.key.value}:${occurrence.id}',
         title: occurrence.title,
         start: occurrence.normalizedStart,
         end: occurrence.normalizedEnd,
+        recurrenceKey: recurrenceKey,
         description: occurrence.description,
         location: occurrence.location,
         url: occurrence.icsMeta?.url,
-        reminders: meeting.reminders,
+        reminders: effectiveReminders,
         isAllDay: true,
       );
     }
   }
 }
 
-Iterable<MeetingOccurrence> meetingOccurrencesForRanges(
-  Iterable<MeetingDetails> meetings, {
-  required DateTime Function(MeetingDetails meeting) rangeStartFor,
-  required DateTime Function(MeetingDetails meeting) rangeEndFor,
-}) sync* {
-  final List<MeetingDetails> meetingList = meetings.toList(growable: false);
-  final Map<({int deltaAccountId, String uid}), Set<int>> recurrenceExceptions =
-      <({int deltaAccountId, String uid}), Set<int>>{};
-  for (final MeetingDetails meeting in meetingList) {
-    if (meeting.meeting.key.recurrenceId.isEmpty) {
-      continue;
-    }
-    final CalendarDateTime? recurrenceId = meeting.scheduling?.recurrenceId;
-    if (recurrenceId == null) {
-      continue;
-    }
-    recurrenceExceptions
-        .putIfAbsent((
-          deltaAccountId: meeting.meeting.key.deltaAccountId,
-          uid: meeting.meeting.key.uid,
-        ), () => <int>{})
-        .add(recurrenceId.value.microsecondsSinceEpoch);
+extension MeetingDetailsCollection on Iterable<MeetingDetails> {
+  List<MeetingOccurrence> occurrencesIntersecting(
+    DateTime rangeStart,
+    DateTime rangeEnd,
+  ) {
+    final List<MeetingOccurrence> occurrences = expand(
+      (MeetingDetails meeting) =>
+          meeting.occurrencesIntersecting(rangeStart, rangeEnd),
+    ).toList(growable: false);
+    occurrences.sort((first, second) {
+      final int startComparison = first.start.compareTo(second.start);
+      return startComparison != 0
+          ? startComparison
+          : first.id.compareTo(second.id);
+    });
+    return List<MeetingOccurrence>.unmodifiable(occurrences);
   }
 
-  for (final MeetingDetails meeting in meetingList) {
-    final Set<int>? excludedOccurrenceStarts =
-        meeting.meeting.key.recurrenceId.isEmpty
-        ? recurrenceExceptions[(
-            deltaAccountId: meeting.meeting.key.deltaAccountId,
-            uid: meeting.meeting.key.uid,
-          )]
-        : null;
-    for (final MeetingOccurrence occurrence in meeting.occurrencesWithin(
-      rangeStartFor(meeting),
-      rangeEndFor(meeting),
-    )) {
-      final String? occurrenceKey = occurrenceKeyFrom(occurrence.id);
-      if (excludedOccurrenceStarts != null &&
-          occurrenceKey != null &&
-          excludedOccurrenceStarts.contains(int.tryParse(occurrenceKey))) {
+  Iterable<Reminder> remindersAfter(DateTime now) sync* {
+    for (final MeetingDetails meeting in this) {
+      final int limit = meeting.effectiveReminders.maxRecurringInstances;
+      if (limit == 0) {
         continue;
       }
-      yield occurrence;
+      var cursor = now.subtract(meeting.effectiveReminders.maxOffset);
+      var emitted = 0;
+      while (emitted < limit) {
+        final MeetingOccurrence? occurrence = meeting
+            .nextOccurrenceStartingAtOrAfter(cursor);
+        if (occurrence == null) {
+          break;
+        }
+        if (occurrence.calendarTask.hasScheduledReminderAfter(now)) {
+          yield occurrence.calendarTask;
+          emitted += 1;
+        }
+        cursor = occurrence.isAllDay
+            ? DateTime(
+                occurrence.start.year,
+                occurrence.start.month,
+                occurrence.start.day,
+              ).add(const Duration(days: 1))
+            : occurrence.start.add(const Duration(microseconds: 1));
+      }
     }
   }
 }
@@ -496,28 +696,39 @@ Iterable<MeetingOccurrence> meetingOccurrencesForRanges(
 @immutable
 class MeetingOccurrence {
   const MeetingOccurrence({
-    required this.meeting,
+    required this.details,
     required this.id,
     required this.title,
     required this.start,
     required this.end,
     required this.isAllDay,
+    this.recurrenceKey,
     this.description,
     this.location,
     this.url,
     this.reminders,
   });
 
-  final MeetingDetails meeting;
+  final MeetingDetails details;
   final String id;
   final String title;
   final DateTime start;
   final DateTime end;
   final bool isAllDay;
+  final String? recurrenceKey;
   final String? description;
   final String? location;
   final String? url;
   final ReminderPreferences? reminders;
+
+  CalendarMeeting get calendarMeeting => CalendarMeeting(
+    key: details.record.key.value,
+    role: details.record.role,
+    lifecycle: details.record.lifecycle,
+    responseStatus: details.record.responseStatus,
+    hasPendingDelivery: details.record.operationId != null,
+    occurrenceKey: recurrenceKey,
+  );
 
   CalendarTask get calendarTask {
     return CalendarTask(
@@ -526,13 +737,27 @@ class MeetingOccurrence {
       description: description,
       scheduledTime: start,
       duration: end.difference(start),
-      createdAt: meeting.meeting.updatedAt,
-      modifiedAt: meeting.meeting.updatedAt,
+      createdAt: details.record.updatedAt,
+      modifiedAt: details.record.updatedAt,
       location: location,
       endDate: end,
       reminders: reminders,
+      meeting: calendarMeeting,
     );
   }
+
+  DayEvent get calendarDayEvent => DayEvent(
+    id: 'meeting-grid-$id',
+    title: title,
+    startDate: start,
+    endDate: end,
+    description: description,
+    reminders: reminders,
+    createdAt: details.record.updatedAt,
+    modifiedAt: details.record.updatedAt,
+    location: location,
+    meeting: calendarMeeting,
+  );
 
   bool occursOn(DateTime date) {
     final DateTime dayStart = DateTime(date.year, date.month, date.day);
@@ -542,6 +767,9 @@ class MeetingOccurrence {
       return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
     }
     final DateTime dayEnd = dayStart.add(const Duration(days: 1));
+    if (end.isAtSameMomentAs(start)) {
+      return !start.isBefore(dayStart) && start.isBefore(dayEnd);
+    }
     return start.isBefore(dayEnd) && end.isAfter(dayStart);
   }
 }
@@ -551,12 +779,12 @@ class MeetingReadRecord {
   const MeetingReadRecord({
     required this.meeting,
     required this.participants,
-    required this.revisions,
+    this.sourceMessage,
   });
 
   final MeetingRecord meeting;
   final List<MeetingParticipantRecord> participants;
-  final List<MeetingRevisionRecord> revisions;
+  final MeetingMessageRecord? sourceMessage;
 }
 
 @immutable
@@ -581,8 +809,8 @@ class MeetingParticipantRecord {
 }
 
 @immutable
-class MeetingRevisionRecord {
-  const MeetingRevisionRecord({
+class MeetingMessageRecord {
+  const MeetingMessageRecord({
     required this.sourceKey,
     required this.meetingKey,
     required this.contentHash,
@@ -606,7 +834,7 @@ class MeetingRevisionRecord {
   final CalendarMethod method;
   final int sequence;
   final DateTime dtStamp;
-  final MeetingRevisionDisposition disposition;
+  final MeetingMessageDisposition disposition;
   final DateTime receivedAt;
   final int deltaAccountId;
   final int deltaMsgId;

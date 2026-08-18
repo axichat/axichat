@@ -10,7 +10,6 @@ import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/reminders/alarm_reminder_bridge.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
@@ -147,8 +146,9 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
     final List<CalendarAlarm> existingAlarms = List<CalendarAlarm>.from(
       widget.existing?.icsMeta?.alarms ?? _emptyAdvancedAlarms,
     );
-    final AlarmReminderSplit split = splitAlarmsWithFallback(
-      alarms: existingAlarms,
+    final ({ReminderPreferences reminders, List<CalendarAlarm> advancedAlarms})
+    split = ReminderPreferences.splitAlarms(
+      existingAlarms,
       fallback: fallbackReminders,
     );
     _reminders = split.reminders;
@@ -399,9 +399,8 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       base: widget.existing?.icsMeta,
       categories: _categories,
     );
-    final List<CalendarAlarm> mergedAlarms = mergeAdvancedAlarms(
-      advancedAlarms: _advancedAlarms,
-      reminders: _reminders,
+    final List<CalendarAlarm> mergedAlarms = _reminders.mergeWithAdvancedAlarms(
+      _advancedAlarms,
     );
     final List<CalendarAlarm>? alarms = resolveAlarmOverride(
       base: widget.existing?.icsMeta,

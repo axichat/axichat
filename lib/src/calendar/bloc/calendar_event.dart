@@ -283,6 +283,16 @@ abstract class CalendarEvent with _$CalendarEvent {
   }) = CalendarCriticalPathReordered;
 }
 
+final class CalendarReminderSourcesChanged implements CalendarEvent {
+  const CalendarReminderSourcesChanged({
+    required this.model,
+    required this.meetings,
+  });
+
+  final CalendarModel model;
+  final List<MeetingDetails> meetings;
+}
+
 final class CalendarMeetingsUpdated implements CalendarEvent {
   const CalendarMeetingsUpdated(this.meetings);
 

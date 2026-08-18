@@ -3,7 +3,6 @@
 
 import 'dart:async';
 
-import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
@@ -11,10 +10,11 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/common/event_transform.dart';
+import 'package:axichat/src/email/models/fan_out_recipient_status.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:bloc/bloc.dart';
-import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:equatable/equatable.dart';
 
 part 'meeting_event.dart';
@@ -31,15 +31,24 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     on<MeetingStarted>(_onStarted);
     on<MeetingConfigurationChanged>(_onConfigurationChanged);
     on<_MeetingPageUpdated>(_onMeetingPageUpdated);
+    on<_MeetingSourceDetailsUpdated>(_onMeetingSourceDetailsUpdated);
     on<_MeetingClassificationBoundaryReached>(_onClassificationBoundaryReached);
-    on<MeetingSendRequested>(_onSendRequested, transformer: sequential());
+    on<MeetingActionAcknowledged>(_onActionAcknowledged);
+    on<MeetingSendRequested>(
+      _onSendRequested,
+      transformer: dedupeConcurrentBy(
+        (MeetingSendRequested event) => event.operationKey,
+      ),
+    );
   }
 
   final MeetingSchedulingService _schedulingService;
   final DateTime Function() _now;
   StreamSubscription<List<MeetingDetails>>? _meetingPageSubscription;
+  StreamSubscription<List<MeetingDetails>>? _meetingSourceSubscription;
   Timer? _classificationTimer;
-  List<MeetingDetails> _meetingPage = const <MeetingDetails>[];
+  List<MeetingDetails>? _meetingPage;
+  List<MeetingDetails> _sourceDetails = const <MeetingDetails>[];
 
   void _onConfigurationChanged(
     MeetingConfigurationChanged event,
@@ -62,7 +71,20 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     _meetingPageSubscription = _schedulingService
         .watchMeetingPageDetails()
         .listen((meetings) => add(_MeetingPageUpdated(meetings)));
+    _meetingSourceSubscription = _schedulingService
+        .watchMeetingSourceDetails()
+        .listen((meetings) => add(_MeetingSourceDetailsUpdated(meetings)));
     await _schedulingService.start();
+  }
+
+  void _onMeetingSourceDetailsUpdated(
+    _MeetingSourceDetailsUpdated event,
+    Emitter<MeetingState> emit,
+  ) {
+    _sourceDetails = List<MeetingDetails>.unmodifiable(event.meetings);
+    if (_meetingPage != null) {
+      _emitMeetingPage(emit);
+    }
   }
 
   void _onMeetingPageUpdated(
@@ -81,19 +103,32 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   }
 
   void _emitMeetingPage(Emitter<MeetingState> emit) {
+    final List<MeetingDetails> meetingPage =
+        _meetingPage ?? const <MeetingDetails>[];
     final requests = <MeetingDetails>[];
     final upcoming = <MeetingDetails>[];
     final history = <MeetingDetails>[];
+    final presentationStarts = <String, DateTime>{};
     final now = _now();
     DateTime? nextBoundary;
-    for (final meeting in _meetingPage) {
-      if (_isMeetingHistory(meeting, now)) {
+    for (final meeting in meetingPage) {
+      final bool isHistory = _isMeetingHistory(meeting, now);
+      if (isHistory) {
         history.add(meeting);
-      } else if (meeting.meeting.role.canRespond &&
-          meeting.meeting.lifecycle == MeetingLifecycle.needsAction) {
+      } else if (meeting.record.role.canRespond &&
+          meeting.record.lifecycle == MeetingLifecycle.needsAction) {
         requests.add(meeting);
       } else {
         upcoming.add(meeting);
+      }
+      final MeetingOccurrence? occurrence = isHistory
+          ? null
+          : meeting.nextOccurrenceAtOrAfter(now);
+      final DateTime? presentationStart = isHistory
+          ? meeting.historyBoundary ?? meeting.start
+          : occurrence?.start ?? meeting.start;
+      if (presentationStart != null) {
+        presentationStarts[meeting.record.key.value] = presentationStart;
       }
       final boundary = _historyBoundary(meeting);
       if (boundary != null && boundary.isAfter(now)) {
@@ -101,16 +136,85 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           nextBoundary = boundary;
         }
       }
+      final DateTime? occurrenceBoundary = occurrence == null
+          ? null
+          : occurrence.isAllDay
+          ? DateTime(
+              occurrence.end.year,
+              occurrence.end.month,
+              occurrence.end.day,
+            ).add(const Duration(days: 1))
+          : occurrence.end;
+      if (occurrenceBoundary != null && occurrenceBoundary.isAfter(now)) {
+        if (nextBoundary == null || occurrenceBoundary.isBefore(nextBoundary)) {
+          nextBoundary = occurrenceBoundary;
+        }
+      }
     }
-    requests.sort(_compareMeetingStartAscending);
-    upcoming.sort(_compareMeetingStartAscending);
-    history.sort(_compareMeetingStartDescending);
+    requests.sort(
+      (first, second) =>
+          _compareMeetingStartAscending(first, second, presentationStarts),
+    );
+    upcoming.sort(
+      (first, second) =>
+          _compareMeetingStartAscending(first, second, presentationStarts),
+    );
+    history.sort(
+      (first, second) =>
+          -_compareMeetingStartAscending(first, second, presentationStarts),
+    );
+    final List<MeetingDetails> orderedMeetings = <MeetingDetails>[
+      ...requests,
+      ...upcoming,
+      ...history,
+    ];
+    final Map<String, int> meetingOrder = <String, int>{
+      for (final MapEntry<int, MeetingDetails> entry
+          in orderedMeetings.asMap().entries)
+        entry.value.record.key.value: entry.key,
+    };
+    final Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>
+    sourceMeetings =
+        <({int deltaAccountId, String stanzaId}), List<MeetingDetails>>{};
+    for (final MeetingDetails meeting in _sourceDetails) {
+      final String? stanzaId = meeting.sourceMessage?.sourceStanzaId;
+      if (stanzaId == null ||
+          !meeting.sourceMessage!.disposition.appearsInChat ||
+          !meetingOrder.containsKey(meeting.record.key.value)) {
+        continue;
+      }
+      sourceMeetings
+          .putIfAbsent((
+            deltaAccountId: meeting.record.key.deltaAccountId,
+            stanzaId: stanzaId,
+          ), () => <MeetingDetails>[])
+          .add(meeting);
+    }
+    for (final List<MeetingDetails> sourceEntries in sourceMeetings.values) {
+      sourceEntries.sort((first, second) {
+        final int meetingComparison = meetingOrder[first.record.key.value]!
+            .compareTo(meetingOrder[second.record.key.value]!);
+        return meetingComparison != 0
+            ? meetingComparison
+            : second.sourceMessage!.receivedAt.compareTo(
+                first.sourceMessage!.receivedAt,
+              );
+      });
+    }
     emit(
       state.copyWith(
         startup: MeetingStartup.ready,
         requests: List<MeetingDetails>.unmodifiable(requests),
         upcoming: List<MeetingDetails>.unmodifiable(upcoming),
         history: List<MeetingDetails>.unmodifiable(history),
+        presentationStarts: Map<String, DateTime>.unmodifiable(
+          presentationStarts,
+        ),
+        sourceMeetings:
+            <({int deltaAccountId, String stanzaId}), List<MeetingDetails>>{
+              for (final entry in sourceMeetings.entries)
+                entry.key: List<MeetingDetails>.unmodifiable(entry.value),
+            },
       ),
     );
     _classificationTimer?.cancel();
@@ -123,7 +227,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   }
 
   bool _isMeetingHistory(MeetingDetails details, DateTime now) {
-    final lifecycle = details.meeting.lifecycle;
+    final lifecycle = details.record.lifecycle;
     if (lifecycle == MeetingLifecycle.cancelled ||
         lifecycle == MeetingLifecycle.declined ||
         lifecycle == MeetingLifecycle.invalid) {
@@ -140,9 +244,10 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   int _compareMeetingStartAscending(
     MeetingDetails first,
     MeetingDetails second,
+    Map<String, DateTime> presentationStarts,
   ) {
-    final firstStart = first.start;
-    final secondStart = second.start;
+    final firstStart = presentationStarts[first.record.key.value];
+    final secondStart = presentationStarts[second.record.key.value];
     if (firstStart == null) {
       return secondStart == null ? 0 : 1;
     }
@@ -152,174 +257,81 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     return firstStart.compareTo(secondStart);
   }
 
-  int _compareMeetingStartDescending(
-    MeetingDetails first,
-    MeetingDetails second,
-  ) => -_compareMeetingStartAscending(first, second);
+  void _onActionAcknowledged(
+    MeetingActionAcknowledged event,
+    Emitter<MeetingState> emit,
+  ) {
+    if (!state.actionsByKey.containsKey(event.operationKey)) {
+      return;
+    }
+    final Map<String, MeetingActionState> actions =
+        Map<String, MeetingActionState>.from(state.actionsByKey)
+          ..remove(event.operationKey);
+    emit(state.copyWith(actionsByKey: actions));
+  }
 
   Future<void> _onSendRequested(
     MeetingSendRequested event,
     Emitter<MeetingState> emit,
-  ) {
-    return switch (event) {
-      MeetingInvitationSendRequested() => _onInvitationSendRequested(
-        event,
-        emit,
-      ),
-      MeetingUpdateSendRequested() => _onUpdateSendRequested(event, emit),
-      MeetingRescheduleSendRequested() => _onRescheduleSendRequested(
-        event,
-        emit,
-      ),
-      MeetingResponseSendRequested() => _onResponseSendRequested(event, emit),
-      MeetingCancellationSendRequested() => _onCancellationSendRequested(
-        event,
-        emit,
-      ),
-    };
-  }
-
-  Future<void> _onInvitationSendRequested(
-    MeetingInvitationSendRequested event,
-    Emitter<MeetingState> emit,
   ) async {
-    if (_rejectDisabledScheduling(emit, kind: MeetingActionKind.invitation)) {
+    if (!state.schedulingEnabled) {
+      _emitFailure(emit, event, MeetingFailure.sendFailed);
       return;
     }
-    _emitSending(
+    _emitAction(
       emit,
-      kind: MeetingActionKind.invitation,
-      visibleRecipients: event.visibleRecipients,
+      event.operationKey,
+      MeetingActionState(
+        operationKey: event.operationKey,
+        kind: event.actionKind,
+        status: MeetingActionStatus.sending,
+        meetingKey: event.targetMeetingKey,
+        responseStatus: event.attendeeResponse,
+        recipientStates: <String, FanOutRecipientState>{
+          for (final EmailRecipientIntent recipient in event.actionRecipients)
+            normalizedAddressKeyOrEmpty(recipient.address):
+                FanOutRecipientState.sending,
+        },
+      ),
     );
     try {
-      final result = await _schedulingService.sendRequest(
-        model: event.model,
+      final ({String meetingKey, FanOutSendReport report}) result =
+          await _performSend(event);
+      _emitReport(emit, event, result);
+    } on MeetingSchedulingNotFoundException {
+      _emitFailure(emit, event, MeetingFailure.notFound);
+    } on MeetingSchedulingInvalidRecipientsException {
+      _emitFailure(emit, event, MeetingFailure.invalidRecipients);
+    } on MeetingSchedulingInvalidModelException {
+      _emitFailure(emit, event, MeetingFailure.invalidMeeting);
+    } on MeetingSchedulingInvalidResponseException {
+      _emitFailure(emit, event, MeetingFailure.invalidResponse);
+    }
+  }
+
+  Future<({String meetingKey, FanOutSendReport report})> _performSend(
+    MeetingSendRequested event,
+  ) async {
+    return switch (event) {
+      MeetingInvitationSendRequested() => await _schedulingService.sendRequest(
+        draft: event.draft,
         visibleRecipients: event.visibleRecipients,
         subject: event.subject,
         body: event.body,
-        convertedTask: event.convertedTask,
-        convertedDayEvent: event.convertedDayEvent,
+        sourceTask: event.sourceTask,
+        sourceDayEvent: event.sourceDayEvent,
         existingMeetingKey: event.existingMeetingKey,
         htmlBody: event.htmlBody,
-      );
-      _emitReport(
-        emit,
-        kind: MeetingActionKind.invitation,
-        meetingKey: result.meetingKey,
-        visibleRecipients: event.visibleRecipients,
-        report: result.report,
-      );
-    } on MeetingSchedulingNotFoundException {
-      _emitFailure(emit, MeetingActionKind.invitation, MeetingFailure.notFound);
-    } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.invitation,
-        MeetingFailure.invalidRecipients,
-      );
-    } on MeetingSchedulingInvalidModelException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.invitation,
-        MeetingFailure.invalidMeeting,
-      );
-    } on MeetingSchedulingSendException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.invitation,
-        MeetingFailure.sendFailed,
-      );
-    }
-  }
-
-  Future<void> _onUpdateSendRequested(
-    MeetingUpdateSendRequested event,
-    Emitter<MeetingState> emit,
-  ) async {
-    if (_rejectDisabledScheduling(
-      emit,
-      kind: MeetingActionKind.update,
-      meetingKey: event.meetingKey,
-    )) {
-      return;
-    }
-    final visibleRecipients = <EmailRecipientIntent>[
-      ...event.visibleRecipients,
-      ...event.visibleRemovedRecipients,
-    ];
-    _emitSending(
-      emit,
-      kind: MeetingActionKind.update,
-      meetingKey: event.meetingKey,
-      visibleRecipients: visibleRecipients,
-    );
-    try {
-      final result = await _schedulingService.sendUpdate(
+      ),
+      MeetingUpdateSendRequested() => await _schedulingService.sendUpdate(
         meetingKey: event.meetingKey,
-        model: event.model,
+        draft: event.draft,
         visibleRecipients: event.visibleRecipients,
-        visibleRemovedRecipients: event.visibleRemovedRecipients,
         subject: event.subject,
         body: event.body,
         htmlBody: event.htmlBody,
-      );
-      _emitReport(
-        emit,
-        kind: MeetingActionKind.update,
-        meetingKey: result.meetingKey,
-        visibleRecipients: visibleRecipients,
-        report: result.report,
-      );
-    } on MeetingSchedulingNotFoundException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.notFound,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.invalidRecipients,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingInvalidModelException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.invalidMeeting,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingSendException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.sendFailed,
-        meetingKey: event.meetingKey,
-      );
-    }
-  }
-
-  Future<void> _onRescheduleSendRequested(
-    MeetingRescheduleSendRequested event,
-    Emitter<MeetingState> emit,
-  ) async {
-    if (_rejectDisabledScheduling(
-      emit,
-      kind: MeetingActionKind.update,
-      meetingKey: event.meetingKey,
-    )) {
-      return;
-    }
-    _emitSending(
-      emit,
-      kind: MeetingActionKind.update,
-      meetingKey: event.meetingKey,
-      visibleRecipients: event.visibleRecipients,
-    );
-    try {
-      final result = await _schedulingService.reschedule(
+      ),
+      MeetingRescheduleSendRequested() => await _schedulingService.reschedule(
         meetingKey: event.meetingKey,
         currentStart: event.currentStart,
         currentEnd: event.currentEnd,
@@ -328,268 +340,103 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         visibleRecipients: event.visibleRecipients,
         subject: event.subject,
         body: event.body,
-      );
-      _emitReport(
-        emit,
-        kind: MeetingActionKind.update,
-        meetingKey: result.meetingKey,
-        visibleRecipients: event.visibleRecipients,
-        report: result.report,
-      );
-    } on MeetingSchedulingNotFoundException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.notFound,
+      ),
+      MeetingResponseSendRequested() => (
         meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.invalidRecipients,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingInvalidModelException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.invalidMeeting,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingSendException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.update,
-        MeetingFailure.sendFailed,
-        meetingKey: event.meetingKey,
-      );
-    }
-  }
-
-  Future<void> _onResponseSendRequested(
-    MeetingResponseSendRequested event,
-    Emitter<MeetingState> emit,
-  ) async {
-    if (_rejectDisabledScheduling(
-      emit,
-      kind: MeetingActionKind.response,
-      meetingKey: event.meetingKey,
-      responseStatus: event.status,
-    )) {
-      return;
-    }
-    _emitSending(
-      emit,
-      kind: MeetingActionKind.response,
-      meetingKey: event.meetingKey,
-      responseStatus: event.status,
-      visibleRecipients: event.visibleRecipients,
-    );
-    try {
-      final report = await _schedulingService.respond(
-        meetingKey: event.meetingKey,
-        status: event.status,
-        visibleRecipients: event.visibleRecipients,
-        subject: event.subject,
-        body: event.body,
-        htmlBody: event.htmlBody,
-      );
-      _emitReport(
-        emit,
-        kind: MeetingActionKind.response,
-        meetingKey: event.meetingKey,
-        responseStatus: event.status,
-        visibleRecipients: event.visibleRecipients,
-        report: report,
-      );
-    } on MeetingSchedulingNotFoundException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.response,
-        MeetingFailure.notFound,
-        meetingKey: event.meetingKey,
-        responseStatus: event.status,
-      );
-    } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.response,
-        MeetingFailure.invalidRecipients,
-        meetingKey: event.meetingKey,
-        responseStatus: event.status,
-      );
-    } on MeetingSchedulingInvalidResponseException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.response,
-        MeetingFailure.invalidResponse,
-        meetingKey: event.meetingKey,
-        responseStatus: event.status,
-      );
-    } on MeetingSchedulingSendException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.response,
-        MeetingFailure.sendFailed,
-        meetingKey: event.meetingKey,
-        responseStatus: event.status,
-      );
-    }
-  }
-
-  Future<void> _onCancellationSendRequested(
-    MeetingCancellationSendRequested event,
-    Emitter<MeetingState> emit,
-  ) async {
-    if (_rejectDisabledScheduling(
-      emit,
-      kind: MeetingActionKind.cancellation,
-      meetingKey: event.meetingKey,
-    )) {
-      return;
-    }
-    _emitSending(
-      emit,
-      kind: MeetingActionKind.cancellation,
-      meetingKey: event.meetingKey,
-      visibleRecipients: event.visibleRecipients,
-    );
-    try {
-      final report = await _schedulingService.cancel(
-        meetingKey: event.meetingKey,
-        visibleRecipients: event.visibleRecipients,
-        subject: event.subject,
-        body: event.body,
-        htmlBody: event.htmlBody,
-      );
-      _emitReport(
-        emit,
-        kind: MeetingActionKind.cancellation,
-        meetingKey: event.meetingKey,
-        visibleRecipients: event.visibleRecipients,
-        report: report,
-      );
-    } on MeetingSchedulingNotFoundException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.cancellation,
-        MeetingFailure.notFound,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingInvalidRecipientsException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.cancellation,
-        MeetingFailure.invalidRecipients,
-        meetingKey: event.meetingKey,
-      );
-    } on MeetingSchedulingSendException {
-      _emitFailure(
-        emit,
-        MeetingActionKind.cancellation,
-        MeetingFailure.sendFailed,
-        meetingKey: event.meetingKey,
-      );
-    }
-  }
-
-  void _emitSending(
-    Emitter<MeetingState> emit, {
-    required MeetingActionKind kind,
-    required List<EmailRecipientIntent> visibleRecipients,
-    String? meetingKey,
-    CalendarParticipantStatus? responseStatus,
-  }) {
-    emit(
-      state.copyWith(
-        action: MeetingActionState(
-          kind: kind,
-          status: MeetingActionStatus.sending,
-          meetingKey: meetingKey,
-          responseStatus: responseStatus,
-          recipientStates: <String, FanOutRecipientState>{
-            for (final recipient in visibleRecipients)
-              normalizedAddressKeyOrEmpty(recipient.address):
-                  FanOutRecipientState.sending,
-          },
+        report: await _schedulingService.respond(
+          meetingKey: event.meetingKey,
+          status: event.status,
+          visibleRecipients: event.visibleRecipients,
+          subject: event.subject,
+          body: event.body,
+          htmlBody: event.htmlBody,
         ),
       ),
-    );
-  }
-
-  bool _rejectDisabledScheduling(
-    Emitter<MeetingState> emit, {
-    required MeetingActionKind kind,
-    String? meetingKey,
-    CalendarParticipantStatus? responseStatus,
-  }) {
-    if (state.schedulingEnabled) {
-      return false;
-    }
-    _emitFailure(
-      emit,
-      kind,
-      MeetingFailure.sendFailed,
-      meetingKey: meetingKey,
-      responseStatus: responseStatus,
-    );
-    return true;
+      MeetingCancellationSendRequested() => (
+        meetingKey: event.meetingKey,
+        report: await _schedulingService.cancel(
+          meetingKey: event.meetingKey,
+          visibleRecipients: event.visibleRecipients,
+          subject: event.subject,
+          body: event.body,
+          htmlBody: event.htmlBody,
+        ),
+      ),
+      MeetingRetrySendRequested() => await _schedulingService.retry(
+        meetingKey: event.meetingKey,
+        visibleRecipients: event.visibleRecipients,
+        subject: event.subject,
+        body: event.body,
+        htmlBody: event.htmlBody,
+      ),
+    };
   }
 
   void _emitReport(
-    Emitter<MeetingState> emit, {
-    required MeetingActionKind kind,
-    required String meetingKey,
-    required List<EmailRecipientIntent> visibleRecipients,
-    required FanOutSendReport report,
-    CalendarParticipantStatus? responseStatus,
-  }) {
-    emit(
-      state.copyWith(
-        action: MeetingActionState(
-          kind: kind,
-          status: report.hasFailures
-              ? MeetingActionStatus.failure
-              : MeetingActionStatus.success,
-          meetingKey: meetingKey,
-          responseStatus: responseStatus,
-          failure: report.hasFailures ? MeetingFailure.sendFailed : null,
-          recipientStates: <String, FanOutRecipientState>{
-            for (final recipient in visibleRecipients)
-              normalizedAddressKeyOrEmpty(recipient.address):
-                  report.statuses
-                      .where(
-                        (status) =>
-                            status.recipientKey == recipient.recipientKey,
-                      )
-                      .firstOrNull
-                      ?.state ??
-                  (report.hasFailures
-                      ? FanOutRecipientState.queued
-                      : FanOutRecipientState.sent),
-          },
-        ),
+    Emitter<MeetingState> emit,
+    MeetingSendRequested event,
+    ({String meetingKey, FanOutSendReport report}) result,
+  ) {
+    _emitAction(
+      emit,
+      event.operationKey,
+      MeetingActionState(
+        operationKey: event.operationKey,
+        kind: event.actionKind,
+        status: result.report.hasFailures
+            ? MeetingActionStatus.failure
+            : MeetingActionStatus.success,
+        meetingKey: result.meetingKey,
+        responseStatus: event.attendeeResponse,
+        failure: result.report.hasFailures ? MeetingFailure.sendFailed : null,
+        recipientStates: <String, FanOutRecipientState>{
+          for (final EmailRecipientIntent recipient in event.actionRecipients)
+            normalizedAddressKeyOrEmpty(recipient.address):
+                result.report.statuses
+                    .where(
+                      (FanOutRecipientStatus status) =>
+                          status.recipientKey == recipient.recipientKey,
+                    )
+                    .firstOrNull
+                    ?.state ??
+                (result.report.hasFailures
+                    ? FanOutRecipientState.queued
+                    : FanOutRecipientState.sent),
+        },
       ),
     );
   }
 
   void _emitFailure(
     Emitter<MeetingState> emit,
-    MeetingActionKind kind,
-    MeetingFailure failure, {
-    String? meetingKey,
-    CalendarParticipantStatus? responseStatus,
-  }) {
+    MeetingSendRequested event,
+    MeetingFailure failure,
+  ) {
+    _emitAction(
+      emit,
+      event.operationKey,
+      MeetingActionState(
+        operationKey: event.operationKey,
+        kind: event.actionKind,
+        status: MeetingActionStatus.failure,
+        meetingKey: event.targetMeetingKey,
+        responseStatus: event.attendeeResponse,
+        failure: failure,
+      ),
+    );
+  }
+
+  void _emitAction(
+    Emitter<MeetingState> emit,
+    String operationKey,
+    MeetingActionState action,
+  ) {
     emit(
       state.copyWith(
-        action: MeetingActionState(
-          kind: kind,
-          status: MeetingActionStatus.failure,
-          meetingKey: meetingKey,
-          responseStatus: responseStatus,
-          failure: failure,
-        ),
+        actionsByKey: <String, MeetingActionState>{
+          ...state.actionsByKey,
+          operationKey: action,
+        },
       ),
     );
   }
@@ -598,6 +445,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   Future<void> close() async {
     _classificationTimer?.cancel();
     await _meetingPageSubscription?.cancel();
+    await _meetingSourceSubscription?.cancel();
     return super.close();
   }
 }

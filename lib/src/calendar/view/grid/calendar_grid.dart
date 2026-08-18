@@ -2140,7 +2140,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onEnterSelectionMode: () {},
       onToggleSelection: () {},
       onTap: (_, _) =>
-          showMeetingDetailsPage(context, meeting: meeting.meeting),
+          showMeetingDetailsPage(context, meeting: meeting.details),
     );
   }
 
@@ -2890,7 +2890,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime newEnd,
   }) {
     final attendees =
-        meeting.meeting.scheduling?.attendees ?? const <CalendarAttendee>[];
+        meeting.details.scheduling?.attendees ?? const <CalendarAttendee>[];
     if (attendees.isEmpty) {
       FeedbackSystem.showError(context, context.l10n.meetingSendFailed);
       return;
@@ -4029,7 +4029,7 @@ class _AllDayMeetingRow extends StatelessWidget {
           size: context.sizing.menuItemIconSize,
         ),
         onPressed: () =>
-            showMeetingDetailsPage(context, meeting: meeting.meeting),
+            showMeetingDetailsPage(context, meeting: meeting.details),
         child: Text(
           meeting.title,
           maxLines: 1,
@@ -4235,10 +4235,7 @@ class _CalendarGridContent extends StatelessWidget {
                 (MeetingOccurrence meeting) =>
                     !meeting.isAllDay && meeting.occursOn(date),
               )) {
-            if (meeting.meeting.meeting.role.canManage &&
-                meeting.meeting.meeting.lifecycle ==
-                    MeetingLifecycle.scheduled &&
-                meeting.meeting.meeting.operationId == null &&
+            if (meeting.calendarMeeting.canReschedule &&
                 gridState.widget.state.meetingSchedulingEnabled &&
                 meeting.start.year == date.year &&
                 meeting.start.month == date.month &&
@@ -4436,7 +4433,7 @@ class _CalendarMeetingSurface extends StatelessWidget {
         size: context.sizing.menuItemIconSize,
       ),
       onPressed: () =>
-          showMeetingDetailsPage(context, meeting: meeting.meeting),
+          showMeetingDetailsPage(context, meeting: meeting.details),
       child: Text(
         meeting.title,
         maxLines: 2,
@@ -4462,6 +4459,7 @@ class _MeetingRescheduleDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String meetingKey = meeting.details.record.key.value;
     final l10n = context.l10n;
     final materialLocalizations = MaterialLocalizations.of(context);
     final currentTime = l10n.commonRangeLabel(
@@ -4486,18 +4484,20 @@ class _MeetingRescheduleDialog extends StatelessWidget {
     );
     return BlocConsumer<MeetingBloc, MeetingState>(
       listenWhen: (previous, current) {
-        final previousAction = previous.action;
-        final currentAction = current.action;
+        final previousAction = previous.actionFor(meetingKey);
+        final currentAction = current.actionFor(meetingKey);
         return previousAction != currentAction &&
             currentAction?.matches(
                   actionKind: MeetingActionKind.update,
-                  meetingKey: meeting.meeting.meeting.key.value,
+                  meetingKey: meetingKey,
                 ) ==
                 true &&
             currentAction?.status.isTerminal == true;
       },
       listener: (context, state) {
-        if (state.action?.status.isSuccess == true) {
+        final action = state.actionFor(meetingKey);
+        context.read<MeetingBloc>().add(MeetingActionAcknowledged(meetingKey));
+        if (action?.status.isSuccess == true) {
           FeedbackSystem.showSuccess(context, l10n.meetingRequestSent);
           Navigator.of(context).pop();
           return;
@@ -4506,12 +4506,14 @@ class _MeetingRescheduleDialog extends StatelessWidget {
       },
       builder: (context, state) {
         final action =
-            state.action?.matches(
-                  actionKind: MeetingActionKind.update,
-                  meetingKey: meeting.meeting.meeting.key.value,
-                ) ==
+            state
+                    .actionFor(meetingKey)
+                    ?.matches(
+                      actionKind: MeetingActionKind.update,
+                      meetingKey: meetingKey,
+                    ) ==
                 true
-            ? state.action
+            ? state.actionFor(meetingKey)
             : null;
         final sending = action?.status.isSending == true;
         final pop = Navigator.of(context).pop;
@@ -4532,7 +4534,7 @@ class _MeetingRescheduleDialog extends StatelessWidget {
                   ? null
                   : () => context.read<MeetingBloc>().add(
                       MeetingRescheduleSendRequested(
-                        meetingKey: meeting.meeting.meeting.key.value,
+                        meetingKey: meetingKey,
                         currentStart: meeting.start,
                         currentEnd: meeting.end,
                         newStart: newStart,

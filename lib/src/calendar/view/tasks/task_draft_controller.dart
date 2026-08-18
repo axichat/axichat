@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/reminders/task_reminder_policy.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
@@ -38,18 +37,15 @@ class TaskDraftController extends ChangeNotifier {
        _recurrence = initialRecurrence,
        _isImportant = initialImportant,
        _isUrgent = initialUrgent,
-       _reminders = taskReminderPreferencesForAnchors(
-         initialReminders ?? ReminderPreferences.defaults(),
-         scheduledTime: initialStart,
-         deadline: initialDeadline,
-       ),
+       _reminders = (initialReminders ?? ReminderPreferences.defaults())
+           .forAnchors(scheduledTime: initialStart, deadline: initialDeadline),
        _status = initialStatus,
        _transparency = initialTransparency,
        _categories = _normalizeCategories(initialCategories),
        _url = _normalizeUrl(initialUrl),
        _geo = initialGeo,
        _advancedAlarms =
-           taskCanHaveReminders(
+           ReminderPreferences.supportsAnchors(
              scheduledTime: initialStart,
              deadline: initialDeadline,
            )
@@ -77,14 +73,18 @@ class TaskDraftController extends ChangeNotifier {
   DateTime? get deadline => _deadline;
   RecurrenceFormValue get recurrence => _recurrence;
   ReminderPreferences get reminders => _reminders;
-  bool get canHaveReminders =>
-      taskCanHaveReminders(scheduledTime: _startTime, deadline: _deadline);
-  bool get showBothReminderAnchors => taskShowsBothReminderAnchors(
+  bool get canHaveReminders => ReminderPreferences.supportsAnchors(
     scheduledTime: _startTime,
     deadline: _deadline,
   );
-  ReminderAnchor get reminderAnchor =>
-      taskReminderAnchor(scheduledTime: _startTime, deadline: _deadline);
+  bool get showBothReminderAnchors => ReminderPreferences.showsBothAnchors(
+    scheduledTime: _startTime,
+    deadline: _deadline,
+  );
+  ReminderAnchor get reminderAnchor => ReminderPreferences.anchorFor(
+    scheduledTime: _startTime,
+    deadline: _deadline,
+  );
   CalendarIcsStatus? get status => _status;
   CalendarTransparency? get transparency => _transparency;
   List<String> get categories => List<String>.unmodifiable(_categories);
@@ -178,8 +178,7 @@ class TaskDraftController extends ChangeNotifier {
   }
 
   void setReminders(ReminderPreferences value) {
-    final ReminderPreferences normalized = taskReminderPreferencesForAnchors(
-      value,
+    final ReminderPreferences normalized = value.forAnchors(
       scheduledTime: _startTime,
       deadline: _deadline,
     );
@@ -312,8 +311,7 @@ class TaskDraftController extends ChangeNotifier {
 
   bool _normalizeRemindersForAnchors() {
     bool didChange = false;
-    final ReminderPreferences normalized = taskReminderPreferencesForAnchors(
-      _reminders,
+    final ReminderPreferences normalized = _reminders.forAnchors(
       scheduledTime: _startTime,
       deadline: _deadline,
     );

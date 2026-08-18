@@ -407,7 +407,7 @@ class _CalendarWidgetState
                       context: context,
                       selectedView: state.viewMode,
                       includeWeek: includeWeekViewAction,
-                      onChanged: (view) => calendarBloc.add(
+                      onChanged: (view) => context.read<CalendarBloc>().add(
                         CalendarEvent.viewChanged(view: view),
                       ),
                     ),

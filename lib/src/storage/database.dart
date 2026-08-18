@@ -10,8 +10,6 @@ import 'dart:io';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
 import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
-import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
@@ -160,6 +158,10 @@ final class MdsDisplayedCursor {
 abstract interface class XmppDatabase implements Database {
   Stream<List<MeetingReadRecord>> watchMeetingPageDetails();
 
+  Stream<List<MeetingRecord>> watchMeetingCalendarRecords();
+
+  Stream<List<MeetingReadRecord>> watchMeetingSourceDetails();
+
   Future<List<Message>> getEmailMessagesForMeetingScan({
     required int deltaAccountId,
     required int afterDeltaMsgId,
@@ -179,7 +181,7 @@ abstract interface class XmppDatabase implements Database {
     String meetingKey,
   );
 
-  Future<MeetingRevisionRecord?> getMeetingRevision(String sourceKey);
+  Future<MeetingMessageRecord?> getMeetingMessage(String sourceKey);
 
   Future<void> upsertMeeting(MeetingRecord meeting);
 
@@ -188,12 +190,12 @@ abstract interface class XmppDatabase implements Database {
     List<MeetingParticipantRecord> participants,
   );
 
-  Future<void> upsertMeetingRevision(MeetingRevisionRecord revision);
+  Future<void> upsertMeetingMessage(MeetingMessageRecord message);
 
-  Future<void> applyMeetingRevision({
+  Future<void> applyMeetingMessage({
     MeetingRecord? meeting,
     List<MeetingParticipantRecord>? participants,
-    required MeetingRevisionRecord revision,
+    required MeetingMessageRecord message,
   });
 
   Future<String?> loadLegacyOmemoState({
@@ -2450,7 +2452,7 @@ class EmailSpamlistAccessor
     EmailSpamlist,
     Meetings,
     MeetingParticipants,
-    MeetingRevisions,
+    MeetingMessages,
     MeetingScanCursors,
   ],
   daos: [
@@ -2555,7 +2557,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 82;
+  int get schemaVersion => 83;
 
   @override
   MigrationStrategy get migration {
@@ -3006,7 +3008,7 @@ WHERE transport IS NULL
         if (from < 78) {
           await m.createTable(meetings);
           await m.createTable(meetingParticipants);
-          await m.createTable(meetingRevisions);
+          await m.createTable(meetingMessages);
           await m.createTable(meetingScanCursors);
         }
         if (from < 58) {
@@ -3110,6 +3112,16 @@ WHERE transport IS NULL
         if (from < 82) {
           await _ensureLinkedXmppSchema(m);
         }
+        if (from >= 78 && from < 83) {
+          await m.deleteTable('meeting_revisions');
+          await m.deleteTable(meetingParticipants.actualTableName);
+          await m.deleteTable(meetingScanCursors.actualTableName);
+          await m.deleteTable(meetings.actualTableName);
+          await m.createTable(meetings);
+          await m.createTable(meetingParticipants);
+          await m.createTable(meetingMessages);
+          await m.createTable(meetingScanCursors);
+        }
       },
       beforeOpen: (_) async {
         await customStatement('PRAGMA foreign_keys = ON');
@@ -3125,14 +3137,6 @@ WHERE transport IS NULL
           meetingParticipants,
           meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
         ),
-        leftOuterJoin(
-          meetingRevisions,
-          meetingRevisions.meetingKey.equalsExp(meetings.meetingKey) &
-              meetingRevisions.disposition.isIn(<int>[
-                MeetingRevisionDisposition.applied.storageValue,
-                MeetingRevisionDisposition.duplicate.storageValue,
-              ]),
-        ),
       ])..where(
         (meetings.lifecycle.equals(MeetingLifecycle.draft.storageValue).not() |
                 meetings.operationId.isNotNull()) &
@@ -3143,7 +3147,48 @@ WHERE transport IS NULL
 
   @override
   Stream<List<MeetingReadRecord>> watchMeetingPageDetails() =>
-      _meetingPageDetailsQuery.watch().map(_meetingReadRecordsFromTypedRows);
+      _meetingPageDetailsQuery.watch().map(_meetingPageRecordsFromTypedRows);
+
+  @override
+  Stream<List<MeetingRecord>> watchMeetingCalendarRecords() =>
+      (select(meetings)..where(
+            (row) =>
+                (row.lifecycle
+                        .equals(MeetingLifecycle.draft.storageValue)
+                        .not() |
+                    row.operationId.isNotNull()) &
+                row.lifecycle
+                    .equals(MeetingLifecycle.invalid.storageValue)
+                    .not(),
+          ))
+          .watch()
+          .map(
+            (entries) =>
+                entries.map(_meetingRecordFromEntry).toList(growable: false),
+          );
+
+  @override
+  Stream<List<MeetingReadRecord>> watchMeetingSourceDetails() =>
+      (select(meetingMessages).join([
+            innerJoin(
+              meetings,
+              meetings.meetingKey.equalsExp(meetingMessages.meetingKey),
+            ),
+            leftOuterJoin(
+              meetingParticipants,
+              meetingParticipants.meetingKey.equalsExp(meetings.meetingKey),
+            ),
+          ])..where(
+            meetingMessages.disposition.isIn(<int>[
+                  MeetingMessageDisposition.applied.storageValue,
+                  MeetingMessageDisposition.duplicate.storageValue,
+                ]) &
+                meetings.lifecycle
+                    .equals(MeetingLifecycle.invalid.storageValue)
+                    .not(),
+          ))
+          .watch()
+          .map(_meetingSourceRecordsFromTypedRows);
 
   Selectable<LinkedXmppAccount> _linkedXmppAccountsQuery(String principalJid) {
     final normalizedPrincipalJid = _normalizeXmppAccountJid(principalJid);
@@ -3509,11 +3554,11 @@ WHERE transport IS NULL
   }
 
   @override
-  Future<MeetingRevisionRecord?> getMeetingRevision(String sourceKey) async {
+  Future<MeetingMessageRecord?> getMeetingMessage(String sourceKey) async {
     final entry = await (select(
-      meetingRevisions,
+      meetingMessages,
     )..where((table) => table.sourceKey.equals(sourceKey))).getSingleOrNull();
-    return entry == null ? null : _meetingRevisionFromEntry(entry);
+    return entry == null ? null : _meetingMessageFromEntry(entry);
   }
 
   @override
@@ -3542,26 +3587,26 @@ WHERE transport IS NULL
   }
 
   @override
-  Future<void> upsertMeetingRevision(MeetingRevisionRecord revision) async {
-    await into(meetingRevisions).insertOnConflictUpdate(
-      _meetingRevisionEntry(revision).toCompanion(false),
-    );
+  Future<void> upsertMeetingMessage(MeetingMessageRecord message) async {
+    await into(
+      meetingMessages,
+    ).insertOnConflictUpdate(_meetingMessageEntry(message).toCompanion(false));
   }
 
   @override
-  Future<void> applyMeetingRevision({
+  Future<void> applyMeetingMessage({
     MeetingRecord? meeting,
     List<MeetingParticipantRecord>? participants,
-    required MeetingRevisionRecord revision,
+    required MeetingMessageRecord message,
   }) async {
     await transaction(() async {
       if (meeting != null) {
         await upsertMeeting(meeting);
       }
       if (participants != null) {
-        await replaceMeetingParticipants(revision.meetingKey, participants);
+        await replaceMeetingParticipants(message.meetingKey, participants);
       }
-      await upsertMeetingRevision(revision);
+      await upsertMeetingMessage(message);
     });
   }
 
@@ -3570,7 +3615,6 @@ WHERE transport IS NULL
         meetingKey: meeting.key.value,
         deltaAccountId: meeting.key.deltaAccountId,
         uid: meeting.key.uid,
-        recurrenceId: meeting.key.recurrenceId,
         organizerAddress: meeting.organizerAddress,
         localRole: meeting.role.storageValue,
         lifecycle: meeting.lifecycle.storageValue,
@@ -3579,21 +3623,12 @@ WHERE transport IS NULL
         sequence: meeting.sequence,
         dtstampMillis: meeting.dtStamp.millisecondsSinceEpoch,
         canonicalIcs: meeting.canonicalIcs,
-        remindersJson: Value(
-          meeting.reminders == null
+        localReminderOverrideJson: Value(
+          meeting.localReminderOverride == null
               ? null
-              : jsonEncode(meeting.reminders!.toJson()),
+              : jsonEncode(meeting.localReminderOverride!.toJson()),
         ),
-        convertedTaskJson: Value(
-          meeting.convertedTask == null
-              ? null
-              : jsonEncode(meeting.convertedTask!.toJson()),
-        ),
-        convertedDayEventJson: Value(
-          meeting.convertedDayEvent == null
-              ? null
-              : jsonEncode(meeting.convertedDayEvent!.toJson()),
-        ),
+        sourceCalendarItemId: Value(meeting.sourceCalendarItemId),
         pendingRecipientAddressesJson: Value(
           jsonEncode(meeting.pendingRecipientAddresses.toList()..sort()),
         ),
@@ -3616,7 +3651,6 @@ WHERE transport IS NULL
         value: entry.meetingKey,
         deltaAccountId: entry.deltaAccountId,
         uid: entry.uid,
-        recurrenceId: entry.recurrenceId,
       ),
       organizerAddress: entry.organizerAddress,
       role: MeetingRole.fromStorage(entry.localRole),
@@ -3631,21 +3665,13 @@ WHERE transport IS NULL
         isUtc: true,
       ),
       canonicalIcs: entry.canonicalIcs,
-      reminders: entry.remindersJson == null
+      localReminderOverride: entry.localReminderOverrideJson == null
           ? null
           : ReminderPreferences.fromJson(
-              jsonDecode(entry.remindersJson!) as Map<String, dynamic>,
+              jsonDecode(entry.localReminderOverrideJson!)
+                  as Map<String, dynamic>,
             ),
-      convertedTask: entry.convertedTaskJson == null
-          ? null
-          : CalendarTask.fromJson(
-              jsonDecode(entry.convertedTaskJson!) as Map<String, dynamic>,
-            ),
-      convertedDayEvent: entry.convertedDayEventJson == null
-          ? null
-          : DayEvent.fromJson(
-              jsonDecode(entry.convertedDayEventJson!) as Map<String, dynamic>,
-            ),
+      sourceCalendarItemId: entry.sourceCalendarItemId,
       pendingRecipientAddresses:
           (jsonDecode(entry.pendingRecipientAddressesJson) as List<dynamic>)
               .cast<String>()
@@ -3666,12 +3692,11 @@ WHERE transport IS NULL
     );
   }
 
-  List<MeetingReadRecord> _meetingReadRecordsFromTypedRows(
+  List<MeetingReadRecord> _meetingPageRecordsFromTypedRows(
     List<TypedResult> rows,
   ) {
     final meetingByKey = <String, MeetingRecord>{};
     final participants = <String, Map<String, MeetingParticipantRecord>>{};
-    final revisions = <String, Map<String, MeetingRevisionRecord>>{};
     for (final row in rows) {
       final meeting = _meetingRecordFromEntry(row.readTable(meetings));
       meetingByKey.putIfAbsent(meeting.key.value, () => meeting);
@@ -3684,15 +3709,6 @@ WHERE transport IS NULL
           participant,
         );
       }
-      final revision = row.readTableOrNull(meetingRevisions);
-      if (revision != null) {
-        revisions.putIfAbsent(
-          meeting.key.value,
-          () => <String, MeetingRevisionRecord>{},
-        )[revision.sourceKey] = _meetingRevisionFromEntry(
-          revision,
-        );
-      }
     }
     return meetingByKey.values
         .map(
@@ -3703,13 +3719,49 @@ WHERE transport IS NULL
                   growable: false,
                 ) ??
                 const <MeetingParticipantRecord>[],
-            revisions:
-                (<MeetingRevisionRecord>[
-                  ...?revisions[meeting.key.value]?.values,
-                ]..sort(
-                  (first, second) =>
-                      second.receivedAt.compareTo(first.receivedAt),
-                )),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  List<MeetingReadRecord> _meetingSourceRecordsFromTypedRows(
+    List<TypedResult> rows,
+  ) {
+    final Map<String, MeetingRecord> meetingsBySource =
+        <String, MeetingRecord>{};
+    final Map<String, MeetingMessageRecord> messagesBySource =
+        <String, MeetingMessageRecord>{};
+    final Map<String, Map<String, MeetingParticipantRecord>> participants =
+        <String, Map<String, MeetingParticipantRecord>>{};
+    for (final TypedResult row in rows) {
+      final MeetingMessageRecord message = _meetingMessageFromEntry(
+        row.readTable(meetingMessages),
+      );
+      meetingsBySource.putIfAbsent(
+        message.sourceKey,
+        () => _meetingRecordFromEntry(row.readTable(meetings)),
+      );
+      messagesBySource.putIfAbsent(message.sourceKey, () => message);
+      final MeetingParticipantEntry? participant = row.readTableOrNull(
+        meetingParticipants,
+      );
+      if (participant != null) {
+        participants.putIfAbsent(
+          message.sourceKey,
+          () => <String, MeetingParticipantRecord>{},
+        )[participant.address] = _meetingParticipantFromEntry(
+          participant,
+        );
+      }
+    }
+    return meetingsBySource.entries
+        .map(
+          (MapEntry<String, MeetingRecord> entry) => MeetingReadRecord(
+            meeting: entry.value,
+            participants:
+                participants[entry.key]?.values.toList(growable: false) ??
+                const <MeetingParticipantRecord>[],
+            sourceMessage: messagesBySource[entry.key],
           ),
         )
         .toList(growable: false);
@@ -3749,30 +3801,30 @@ WHERE transport IS NULL
     );
   }
 
-  MeetingRevisionEntry _meetingRevisionEntry(MeetingRevisionRecord revision) =>
-      MeetingRevisionEntry(
-        sourceKey: revision.sourceKey,
-        meetingKey: revision.meetingKey,
-        contentHash: revision.contentHash,
-        method: revision.method.storageValue,
-        sequence: revision.sequence,
-        dtstampMillis: revision.dtStamp.millisecondsSinceEpoch,
-        disposition: revision.disposition.storageValue,
-        receivedAtMillis: revision.receivedAt.millisecondsSinceEpoch,
-        deltaAccountId: revision.deltaAccountId,
-        deltaMsgId: revision.deltaMsgId,
-        partIndex: revision.partIndex,
-        sourceStanzaId: revision.sourceStanzaId,
-        replyingAttendeeAddress: revision.replyingAttendeeAddress,
-        replyingAttendeeStatus: revision.replyingAttendeeStatus?.storageValue,
-        warningMask: revision.warnings.fold<int>(
+  MeetingMessageEntry _meetingMessageEntry(MeetingMessageRecord message) =>
+      MeetingMessageEntry(
+        sourceKey: message.sourceKey,
+        meetingKey: message.meetingKey,
+        contentHash: message.contentHash,
+        method: message.method.storageValue,
+        sequence: message.sequence,
+        dtstampMillis: message.dtStamp.millisecondsSinceEpoch,
+        disposition: message.disposition.storageValue,
+        receivedAtMillis: message.receivedAt.millisecondsSinceEpoch,
+        deltaAccountId: message.deltaAccountId,
+        deltaMsgId: message.deltaMsgId,
+        partIndex: message.partIndex,
+        sourceStanzaId: message.sourceStanzaId,
+        replyingAttendeeAddress: message.replyingAttendeeAddress,
+        replyingAttendeeStatus: message.replyingAttendeeStatus?.storageValue,
+        warningMask: message.warnings.fold<int>(
           0,
           (mask, warning) => mask | warning.storageMask,
         ),
       );
 
-  MeetingRevisionRecord _meetingRevisionFromEntry(MeetingRevisionEntry entry) {
-    return MeetingRevisionRecord(
+  MeetingMessageRecord _meetingMessageFromEntry(MeetingMessageEntry entry) {
+    return MeetingMessageRecord(
       sourceKey: entry.sourceKey,
       meetingKey: entry.meetingKey,
       contentHash: entry.contentHash,
@@ -3782,7 +3834,7 @@ WHERE transport IS NULL
         entry.dtstampMillis,
         isUtc: true,
       ),
-      disposition: MeetingRevisionDisposition.fromStorage(entry.disposition),
+      disposition: MeetingMessageDisposition.fromStorage(entry.disposition),
       receivedAt: DateTime.fromMillisecondsSinceEpoch(
         entry.receivedAtMillis,
         isUtc: true,

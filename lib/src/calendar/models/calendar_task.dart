@@ -9,12 +9,13 @@ import 'package:hive_ce/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/common/ui/ui.dart';
-import 'calendar_checklist_item.dart';
-import 'calendar_date_time.dart';
-import 'calendar_ics_meta.dart';
-import 'calendar_ics_raw.dart';
-import 'calendar_item.dart';
-import 'reminder_preferences.dart';
+import 'package:axichat/src/calendar/models/calendar_checklist_item.dart';
+import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
+import 'package:axichat/src/calendar/models/calendar_item.dart';
+import 'package:axichat/src/calendar/models/calendar_meeting.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 
 export 'calendar_checklist_item.dart';
 
@@ -190,6 +191,22 @@ abstract class RecurrenceRule with _$RecurrenceRule {
   );
 
   bool get isNone => frequency == RecurrenceFrequency.none;
+
+  bool hasSameEditableValues(RecurrenceRule? other) {
+    if (other == null) {
+      return false;
+    }
+    return copyWith(
+          untilIsDate: false,
+          weekStart: null,
+          rawProperties: _emptyCalendarRawProperties,
+        ) ==
+        other.copyWith(
+          untilIsDate: false,
+          weekStart: null,
+          rawProperties: _emptyCalendarRawProperties,
+        );
+  }
 }
 
 @HiveType(typeId: 31)
@@ -206,7 +223,9 @@ enum TaskPriority {
 
 @freezed
 @HiveType(typeId: 30)
-abstract class CalendarTask with _$CalendarTask implements CalendarItemBase {
+abstract class CalendarTask
+    with _$CalendarTask, Reminder
+    implements CalendarItemBase {
   const factory CalendarTask({
     @HiveField(0) required String id,
     @HiveField(1) required String title,
@@ -236,6 +255,9 @@ abstract class CalendarTask with _$CalendarTask implements CalendarItemBase {
     @HiveField(_calendarTaskReadField, defaultValue: false)
     @Default(false)
     bool isRead,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    CalendarMeeting? meeting,
   }) = _CalendarTask;
 
   factory CalendarTask.fromJson(Map<String, dynamic> json) =>
@@ -245,6 +267,33 @@ abstract class CalendarTask with _$CalendarTask implements CalendarItemBase {
 
   @override
   CalendarItemType get itemType => CalendarItemType.task;
+
+  @override
+  String get reminderId => id;
+
+  @override
+  ReminderKind get reminderKind =>
+      meeting == null ? ReminderKind.task : ReminderKind.meeting;
+
+  @override
+  String get reminderTitle => title;
+
+  @override
+  String? get reminderBody => description;
+
+  @override
+  ReminderPreferences get reminderPreferences => effectiveReminders;
+
+  @override
+  DateTime? get reminderStart => scheduledTime;
+
+  @override
+  DateTime? get reminderDeadline => deadline;
+
+  @override
+  bool get reminderActive =>
+      meeting?.lifecycle.appearsOnCalendar ??
+      (!isCompleted && icsMeta?.status?.isCancelled != true);
 
   factory CalendarTask.create({
     required String title,

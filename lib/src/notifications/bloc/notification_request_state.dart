@@ -6,6 +6,8 @@ part of 'notification_request_cubit.dart';
 class NotificationRequestState {
   const NotificationRequestState({
     this.hasPermissions,
+    this.hasNotificationDisplayPermission,
+    this.hasReminderSchedulingPermission,
     this.isCheckingPermissions = false,
     this.isRequestingPermissions = false,
     this.isEnablingForeground = false,
@@ -16,6 +18,8 @@ class NotificationRequestState {
   });
 
   final bool? hasPermissions;
+  final bool? hasNotificationDisplayPermission;
+  final bool? hasReminderSchedulingPermission;
   final bool isCheckingPermissions;
   final bool isRequestingPermissions;
   final bool isEnablingForeground;
@@ -33,6 +37,8 @@ class NotificationRequestState {
 
   NotificationRequestState copyWith({
     bool? hasPermissions,
+    bool? hasNotificationDisplayPermission,
+    bool? hasReminderSchedulingPermission,
     bool? isCheckingPermissions,
     bool? isRequestingPermissions,
     bool? isEnablingForeground,
@@ -43,6 +49,12 @@ class NotificationRequestState {
   }) {
     return NotificationRequestState(
       hasPermissions: hasPermissions ?? this.hasPermissions,
+      hasNotificationDisplayPermission:
+          hasNotificationDisplayPermission ??
+          this.hasNotificationDisplayPermission,
+      hasReminderSchedulingPermission:
+          hasReminderSchedulingPermission ??
+          this.hasReminderSchedulingPermission,
       isCheckingPermissions:
           isCheckingPermissions ?? this.isCheckingPermissions,
       isRequestingPermissions:

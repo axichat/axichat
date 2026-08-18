@@ -23,32 +23,90 @@ final class _MeetingPageUpdated extends MeetingEvent {
   final List<MeetingDetails> meetings;
 }
 
+final class _MeetingSourceDetailsUpdated extends MeetingEvent {
+  const _MeetingSourceDetailsUpdated(this.meetings);
+
+  final List<MeetingDetails> meetings;
+}
+
 final class _MeetingClassificationBoundaryReached extends MeetingEvent {
   const _MeetingClassificationBoundaryReached();
 }
 
+final class MeetingActionAcknowledged extends MeetingEvent {
+  const MeetingActionAcknowledged(this.operationKey);
+
+  final String operationKey;
+}
+
 sealed class MeetingSendRequested extends MeetingEvent {
   const MeetingSendRequested();
+
+  String get operationKey => switch (this) {
+    MeetingInvitationSendRequested(:final existingMeetingKey, :final draft) =>
+      existingMeetingKey ?? 'new:${draft.componentId}',
+    MeetingUpdateSendRequested(:final meetingKey) => meetingKey,
+    MeetingRescheduleSendRequested(:final meetingKey) => meetingKey,
+    MeetingResponseSendRequested(:final meetingKey) => meetingKey,
+    MeetingCancellationSendRequested(:final meetingKey) => meetingKey,
+    MeetingRetrySendRequested(:final meetingKey) => meetingKey,
+  };
+
+  String? get targetMeetingKey => switch (this) {
+    MeetingInvitationSendRequested(:final existingMeetingKey) =>
+      existingMeetingKey,
+    MeetingUpdateSendRequested(:final meetingKey) => meetingKey,
+    MeetingRescheduleSendRequested(:final meetingKey) => meetingKey,
+    MeetingResponseSendRequested(:final meetingKey) => meetingKey,
+    MeetingCancellationSendRequested(:final meetingKey) => meetingKey,
+    MeetingRetrySendRequested(:final meetingKey) => meetingKey,
+  };
+
+  MeetingActionKind get actionKind => switch (this) {
+    MeetingInvitationSendRequested() => MeetingActionKind.invitation,
+    MeetingUpdateSendRequested() => MeetingActionKind.update,
+    MeetingRescheduleSendRequested() => MeetingActionKind.update,
+    MeetingResponseSendRequested() => MeetingActionKind.response,
+    MeetingCancellationSendRequested() => MeetingActionKind.cancellation,
+    MeetingRetrySendRequested() => MeetingActionKind.retry,
+  };
+
+  CalendarParticipantStatus? get attendeeResponse => switch (this) {
+    MeetingResponseSendRequested(:final status) => status,
+    _ => null,
+  };
+
+  List<EmailRecipientIntent> get actionRecipients => switch (this) {
+    MeetingUpdateSendRequested(:final visibleRecipients) => visibleRecipients,
+    MeetingInvitationSendRequested(:final visibleRecipients) =>
+      visibleRecipients,
+    MeetingRescheduleSendRequested(:final visibleRecipients) =>
+      visibleRecipients,
+    MeetingResponseSendRequested(:final visibleRecipients) => visibleRecipients,
+    MeetingCancellationSendRequested(:final visibleRecipients) =>
+      visibleRecipients,
+    MeetingRetrySendRequested(:final visibleRecipients) => visibleRecipients,
+  };
 }
 
 final class MeetingInvitationSendRequested extends MeetingSendRequested {
   const MeetingInvitationSendRequested({
-    required this.model,
+    required this.draft,
     required this.visibleRecipients,
     required this.subject,
     required this.body,
-    this.convertedTask,
-    this.convertedDayEvent,
+    this.sourceTask,
+    this.sourceDayEvent,
     this.existingMeetingKey,
     this.htmlBody,
   });
 
-  final CalendarModel model;
+  final MeetingDraft draft;
   final List<EmailRecipientIntent> visibleRecipients;
   final String subject;
   final String body;
-  final CalendarTask? convertedTask;
-  final DayEvent? convertedDayEvent;
+  final CalendarTask? sourceTask;
+  final DayEvent? sourceDayEvent;
   final String? existingMeetingKey;
   final String? htmlBody;
 }
@@ -56,18 +114,16 @@ final class MeetingInvitationSendRequested extends MeetingSendRequested {
 final class MeetingUpdateSendRequested extends MeetingSendRequested {
   const MeetingUpdateSendRequested({
     required this.meetingKey,
-    required this.model,
+    required this.draft,
     required this.visibleRecipients,
-    required this.visibleRemovedRecipients,
     required this.subject,
     required this.body,
     this.htmlBody,
   });
 
   final String meetingKey;
-  final CalendarModel model;
+  final MeetingDraft draft;
   final List<EmailRecipientIntent> visibleRecipients;
-  final List<EmailRecipientIntent> visibleRemovedRecipients;
   final String subject;
   final String body;
   final String? htmlBody;
@@ -115,6 +171,22 @@ final class MeetingResponseSendRequested extends MeetingSendRequested {
 
 final class MeetingCancellationSendRequested extends MeetingSendRequested {
   const MeetingCancellationSendRequested({
+    required this.meetingKey,
+    required this.visibleRecipients,
+    required this.subject,
+    required this.body,
+    this.htmlBody,
+  });
+
+  final String meetingKey;
+  final List<EmailRecipientIntent> visibleRecipients;
+  final String subject;
+  final String body;
+  final String? htmlBody;
+}
+
+final class MeetingRetrySendRequested extends MeetingSendRequested {
+  const MeetingRetrySendRequested({
     required this.meetingKey,
     required this.visibleRecipients,
     required this.subject,

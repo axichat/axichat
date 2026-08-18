@@ -428,7 +428,7 @@ class _MonthDayTile extends StatelessWidget {
                           meeting: meeting,
                           onTap: () => showMeetingDetailsPage(
                             context,
-                            meeting: meeting.meeting,
+                            meeting: meeting.details,
                           ),
                         ),
                       ),
