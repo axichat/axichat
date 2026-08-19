@@ -569,8 +569,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     final requestedStreamRevision = _streamRevision;
     final scheduled = _publishPendingBundleAfterDelay();
     _scheduledBundlePublication = scheduled;
-    unawaited(
-      scheduled.then((shouldRetry) {
+    unawaited(() async {
+      try {
+        final shouldRetry = await scheduled;
         if (!identical(_scheduledBundlePublication, scheduled)) return;
         _scheduledBundlePublication = null;
         if (shouldRetry ||
@@ -579,8 +580,12 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
                     _streamRevision != requestedStreamRevision))) {
           _scheduleBundlePublication();
         }
-      }),
-    );
+      } finally {
+        if (identical(_scheduledBundlePublication, scheduled)) {
+          _scheduledBundlePublication = null;
+        }
+      }
+    }());
   }
 
   Future<bool> _publishPendingBundleAfterDelay() async {
