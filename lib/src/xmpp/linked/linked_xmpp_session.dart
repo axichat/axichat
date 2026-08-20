@@ -43,10 +43,8 @@ final class _LinkedXmppSession {
   buildInboundEncryptionManagers;
   final void Function(LinkedXmppAccountStatus status) onStatus;
   final Logger _log = Logger('LinkedXmppSession');
-  final _LinkedXmppOperationQueue _bootstrapOperations =
-      _LinkedXmppOperationQueue();
-  final _LinkedXmppOperationQueue _closeOperations =
-      _LinkedXmppOperationQueue();
+  final AsyncQueue _bootstrapOperations = AsyncQueue();
+  final AsyncQueue _closeOperations = AsyncQueue();
   final Map<
     String,
     ({
@@ -76,6 +74,7 @@ final class _LinkedXmppSession {
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
   bool _bootstrapOnNegotiation = false;
   XmppConnection? _connection;
+  _LinkedXmppPresenceManager? _presenceManager;
   StreamIterator<mox.XmppEvent>? _eventIterator;
   Future<void>? _eventPump;
   Future<void>? _connectionSetup;
@@ -203,13 +202,14 @@ final class _LinkedXmppSession {
           ) ??
           const <mox.XmppManagerBase>[];
       _throwIfStopped();
+      final presenceManager = _LinkedXmppPresenceManager();
       await connection.registerManagers(<mox.XmppManagerBase>[
         _mamIngestionBarrier,
         mox.DiscoManager(const <mox.Identity>[
           mox.Identity(category: 'client', type: 'pc'),
         ]),
         XmppKeepAliveManager(),
-        mox.PresenceManager(),
+        presenceManager,
         PubSubManager(),
         mox.CarbonsManager(),
         ...encryptionManagers,
@@ -237,6 +237,7 @@ final class _LinkedXmppSession {
       _throwIfStopped();
 
       _connection = connection;
+      _presenceManager = presenceManager;
       _omemoActivitySubscription = connection.omemoActivityStream.listen(
         messageService.emitOmemoActivity,
       );
@@ -306,6 +307,7 @@ final class _LinkedXmppSession {
   Future<void> _close() async {
     _phase = _LinkedXmppSessionPhase.stopped;
     _pingController?.stop();
+    _presenceManager?.discardPendingInitialPresence();
     _negotiatedStreamEpoch += 1;
     if (!_stopped.isCompleted) {
       _stopped.complete();
@@ -358,6 +360,7 @@ final class _LinkedXmppSession {
       } finally {
         final connection = _connection;
         _connection = null;
+        _presenceManager = null;
         _connectionSetup = null;
         _initialConnect = null;
         _eventPump = null;
@@ -446,12 +449,14 @@ final class _LinkedXmppSession {
         if (event.state == mox.XmppConnectionState.connecting &&
             _phase != _LinkedXmppSessionPhase.initialConnecting) {
           _pingController?.stop();
+          _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.connecting);
         } else if ((event.state == mox.XmppConnectionState.error ||
             event.state == mox.XmppConnectionState.notConnected)) {
           _pingController?.stop();
+          _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.error);
@@ -469,7 +474,7 @@ final class _LinkedXmppSession {
           _bootstrapResults.add(
             _bootstrapOperations.run(() async {
               try {
-                await _bootstrap(streamEpoch);
+                await _bootstrap(streamEpoch, event);
               } on LinkedXmppAccountException {
                 if (_isCurrentStream(streamEpoch)) rethrow;
               } on LegacyOmemoException {
@@ -527,7 +532,10 @@ final class _LinkedXmppSession {
     }
   }
 
-  Future<void> _bootstrap(int streamEpoch) async {
+  Future<void> _bootstrap(
+    int streamEpoch,
+    mox.StreamNegotiationsDoneEvent negotiation,
+  ) async {
     final connection = _connection;
     if (connection == null || !_isCurrentStream(streamEpoch)) {
       return;
@@ -567,9 +575,17 @@ final class _LinkedXmppSession {
       _resolveOmemoReadiness(legacyOmemo),
     ]);
     if (!_isCurrentStream(streamEpoch)) return;
-    _phase = _LinkedXmppSessionPhase.connected;
     final archiveSynchronized = readiness.first;
     final omemoReady = readiness.last;
+    final presenceManager = _presenceManager;
+    if (presenceManager == null) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    await presenceManager.releaseInitialPresence(negotiation);
+    if (!_isCurrentStream(streamEpoch)) return;
+    _phase = _LinkedXmppSessionPhase.connected;
     onStatus(
       !archiveSynchronized
           ? LinkedXmppAccountStatus.archiveError
@@ -827,7 +843,8 @@ final class _LinkedXmppSession {
       'encrypted',
       xmlns: LegacyOmemoCodec.namespace,
     );
-    return encrypted != null && encrypted.findTags('payload').isEmpty;
+    return encrypted != null &&
+        const LegacyOmemoCodec().isKeyTransport(encrypted);
   }
 
   Future<void> _onMamMessageIngested({
@@ -907,6 +924,67 @@ final class _LinkedXmppSession {
         LinkedXmppAccountFailure.connection,
       );
     }
+  }
+}
+
+enum _LinkedXmppAvailability { withheld, announced }
+
+final class _LinkedXmppPresenceManager extends mox.PresenceManager {
+  mox.StreamNegotiationsDoneEvent? _pendingInitialPresence;
+  _LinkedXmppAvailability _availability = _LinkedXmppAvailability.withheld;
+
+  @override
+  List<mox.StanzaHandler> getIncomingStanzaHandlers() => <mox.StanzaHandler>[
+    mox.StanzaHandler(
+      stanzaTag: 'presence',
+      priority: mox.PresenceManager.presenceHandlerPriority + 1,
+      callback: _gatePresenceProbe,
+    ),
+    ...super.getIncomingStanzaHandlers(),
+  ];
+
+  @override
+  Future<void> onXmppEvent(mox.XmppEvent event) async {
+    if (event is mox.StreamNegotiationsDoneEvent) {
+      if (!event.resumed) {
+        _availability = _LinkedXmppAvailability.withheld;
+      }
+      if (_availability == _LinkedXmppAvailability.withheld) {
+        _pendingInitialPresence = event;
+        return;
+      }
+    }
+    await super.onXmppEvent(event);
+  }
+
+  Future<void> releaseInitialPresence(
+    mox.StreamNegotiationsDoneEvent negotiation,
+  ) async {
+    if (_availability == _LinkedXmppAvailability.announced) return;
+    if (!identical(_pendingInitialPresence, negotiation)) return;
+    if (negotiation.resumed) {
+      await sendInitialPresence();
+    } else {
+      await super.onXmppEvent(negotiation);
+    }
+    if (!identical(_pendingInitialPresence, negotiation)) return;
+    _pendingInitialPresence = null;
+    _availability = _LinkedXmppAvailability.announced;
+  }
+
+  void discardPendingInitialPresence() {
+    _pendingInitialPresence = null;
+  }
+
+  Future<mox.StanzaHandlerData> _gatePresenceProbe(
+    mox.Stanza stanza,
+    mox.StanzaHandlerData state,
+  ) async {
+    if (_availability == _LinkedXmppAvailability.withheld &&
+        stanza.type == 'probe') {
+      state.done = true;
+    }
+    return state;
   }
 }
 

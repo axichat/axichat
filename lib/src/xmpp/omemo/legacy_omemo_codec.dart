@@ -38,6 +38,11 @@ final class LegacyOmemoCodec {
     ],
   );
 
+  bool isKeyTransport(mox.XMLNode encrypted) =>
+      encrypted.tag == 'encrypted' &&
+      encrypted.xmlns == namespace &&
+      encrypted.findTags('payload').isEmpty;
+
   LegacyOmemoEnvelope decode(mox.XMLNode encrypted) {
     if (encrypted.tag != 'encrypted' || encrypted.xmlns != namespace) {
       throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);

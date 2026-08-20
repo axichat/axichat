@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -64,24 +65,6 @@ final class LinkedXmppAccountException implements Exception {
 
 enum _LinkedXmppInboxLifecycle { inactive, active, closed }
 
-final class _LinkedXmppOperationQueue {
-  Future<void> _tail = Future<void>.value();
-
-  Future<T> run<T>(Future<T> Function() operation) {
-    final previous = _tail;
-    final completion = Completer<void>();
-    _tail = completion.future;
-    return () async {
-      try {
-        await previous;
-        return await operation();
-      } finally {
-        completion.complete();
-      }
-    }();
-  }
-}
-
 final class LinkedXmppInboxService {
   LinkedXmppInboxService({
     required XmppService principalService,
@@ -106,7 +89,7 @@ final class LinkedXmppInboxService {
   )?
   _buildInboundEncryptionManagers;
   final Logger _log = Logger('LinkedXmppInboxService');
-  final _LinkedXmppOperationQueue _operations = _LinkedXmppOperationQueue();
+  final AsyncQueue _operations = AsyncQueue();
   final Map<String, _LinkedXmppSession> _sessions =
       <String, _LinkedXmppSession>{};
   final Map<String, Future<void>> _sessionStarts = <String, Future<void>>{};

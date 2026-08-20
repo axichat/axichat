@@ -636,6 +636,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     final fromJid = mox.JID.fromString(from);
     if (isMucJid(fromJid.toBare().toString())) return state;
+    final isKeyTransport = _codec.isKeyTransport(encrypted);
 
     try {
       final envelope = _codec.decode(encrypted);
@@ -672,6 +673,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         ..encrypted = true
         ..encryptionError = null;
     } on LegacyOmemoException catch (error, stackTrace) {
+      if (isKeyTransport) {
+        logger.fine(
+          'Skipping an undecryptable legacy OMEMO key transport.',
+          error,
+          stackTrace,
+        );
+        return state;
+      }
       logger.fine(
         'Passing an undecryptable legacy OMEMO message to ingestion.',
         error,

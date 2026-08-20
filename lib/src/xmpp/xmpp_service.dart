@@ -43,6 +43,7 @@ import 'package:axichat/src/common/generate_random.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart' as anti_abuse;
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/network_availability.dart';
 import 'package:axichat/src/common/network_safety.dart';
 import 'package:axichat/src/common/safe_logging.dart';
@@ -1771,6 +1772,9 @@ class XmppService extends XmppBase
     mox.StreamNegotiationsDoneEvent event,
   ) async {
     _ensureNetworkAvailabilityListener();
+    if (_mamStreamAbortSignal.isCompleted) {
+      _mamStreamAbortSignal = Completer<void>();
+    }
     _hasMamNegotiatedStream = true;
     _mamNegotiationResumed = event.resumed;
     _mamGlobalSyncCompletedSinceConnect = false;

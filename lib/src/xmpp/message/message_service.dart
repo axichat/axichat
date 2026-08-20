@@ -896,21 +896,15 @@ class MamPageResult {
 final class _ChatMamSession {
   _ChatMamSession({this.chatJid});
 
+  final AsyncQueue _archiveOperations = AsyncQueue();
   String? chatJid;
   String? beforeId;
   int? totalCount;
   bool complete = false;
   bool catchUpCompleted = false;
-  Future<void> _archiveTail = Future<void>.value();
 
-  Future<T> runArchiveOperation<T>(Future<T> Function() operation) {
-    final scheduled = _archiveTail.then((_) => operation());
-    _archiveTail = scheduled
-        .then<void>((_) {})
-        .onError<mox.StanzaError>((_, _) {})
-        .onError<Exception>((_, _) {});
-    return scheduled;
-  }
+  Future<T> runArchiveOperation<T>(Future<T> Function() operation) =>
+      _archiveOperations.run(operation);
 }
 
 final class _CalendarMamSession {
@@ -5900,6 +5894,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const _calendarSyncMamWorkOutcomeLimit = 1000;
   bool _mamGlobalSyncInFlight = false;
   Object? _mamGlobalSyncOwner;
+  Completer<void> _mamStreamAbortSignal = Completer<void>();
   bool _hasMamNegotiatedStream = false;
   bool _mamNegotiationResumed = false;
   bool _mamGlobalSyncCompletedSinceConnect = false;
@@ -10253,6 +10248,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _clearMamNegotiationState() {
+    if (!_mamStreamAbortSignal.isCompleted) {
+      _mamStreamAbortSignal.complete();
+    }
     if (_hasMamNegotiatedStream ||
         _mamNegotiationResumed ||
         _mamGlobalSyncCompletedSinceConnect ||
@@ -11050,15 +11048,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required mox.ResultSetManagement rsm,
   }) async {
     final hardTimeout = _mamQueryTimeout + _mamQueryFallbackTimeout;
+    final streamAbortSignal = _mamStreamAbortSignal;
+    if (streamAbortSignal.isCompleted) {
+      throw XmppDisconnectedException();
+    }
+    final streamAbort = streamAbortSignal.future.then<mox.MAMQueryResult?>(
+      (_) => throw XmppDisconnectedException(),
+    );
     try {
-      return await mamManager
-          .queryArchive(
-            to: to,
-            options: options,
-            rsm: rsm,
-            timeout: _mamQueryTimeout,
-          )
-          .timeout(hardTimeout);
+      return await Future.any<mox.MAMQueryResult?>(
+        <Future<mox.MAMQueryResult?>>[
+          mamManager
+              .queryArchive(
+                to: to,
+                options: options,
+                rsm: rsm,
+                timeout: _mamQueryTimeout,
+              )
+              .timeout(hardTimeout),
+          streamAbort,
+        ],
+      );
     } on TimeoutException catch (error, stackTrace) {
       _log.warning(_mamQueryHardTimeoutLog, error, stackTrace);
       rethrow;

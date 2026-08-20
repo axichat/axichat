@@ -8,13 +8,13 @@ final class AsyncQueue {
 
   Future<void> get pending => _tail;
 
-  Future<void> run(Future<void> Function() action) async {
+  Future<T> run<T>(Future<T> Function() action) async {
     final previous = _tail;
     final completer = Completer<void>();
     _tail = completer.future;
-    await previous;
     try {
-      await action();
+      await previous;
+      return await action();
     } finally {
       completer.complete();
     }
