@@ -627,11 +627,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     }
     _lifecycleListener = AppLifecycleListener(
-      onResume: () async {
-        await _handleLifecycleResumed();
-      },
-      onShow: () async {
-        await _handleLifecycleShown();
+      onResume: () {
+        fireAndForget(
+          _handleLifecycleResumed,
+          operationName: 'ChatBloc.handleLifecycleResumed',
+          loggerName: 'ChatBloc',
+        );
       },
     );
   }
@@ -748,10 +749,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _handleLifecycleResumed() async {
     await _syncEmailChatNoticeForActiveChat();
     await _queueReadStateSync(allowSend: true);
-  }
-
-  Future<void> _handleLifecycleShown() async {
-    await _queueReadStateSync(allowSend: true, syncEmailSeen: false);
   }
 
   Future<void> _syncEmailChatNoticeForActiveChat() async {

@@ -142,29 +142,11 @@ class CredentialStore
     }
   }
 
-  static RegisteredCredentialKey registerKey(String key) {
-    final cached = RegisteredCredentialKey._keyCache[key];
-    if (cached != null) return cached;
-
-    for (final existing in RegisteredCredentialKey._registeredKeys) {
-      if (existing.value != key) continue;
-      RegisteredCredentialKey._keyCache[key] = existing;
-      return existing;
-    }
-
-    final created = RegisteredCredentialKey._(key);
-    RegisteredCredentialKey._keyCache[key] = created;
-
-    final uniqueByValue = <String, RegisteredCredentialKey>{};
-    for (final existing in RegisteredCredentialKey._registeredKeys.toList()) {
-      uniqueByValue.putIfAbsent(existing.value, () => existing);
-    }
-    RegisteredCredentialKey._registeredKeys
-      ..clear()
-      ..addAll(uniqueByValue.values);
-
-    return created;
-  }
+  static RegisteredCredentialKey registerKey(String key) =>
+      RegisteredCredentialKey._keyCache.putIfAbsent(
+        key,
+        () => RegisteredCredentialKey._(key),
+      );
 
   @override
   Future<String?> read({required RegisteredCredentialKey key}) async {

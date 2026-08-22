@@ -616,8 +616,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   late final AppLifecycleListener _lifecycleListener = AppLifecycleListener(
     onStateChange: _handleLifecycleStateChange,
     onResume: _handleLifecycleResume,
-    onShow: _handleLifecycleResume,
-    onRestart: _handleLifecycleResume,
     onExitRequested: _handleExitRequested,
   );
 
@@ -1297,7 +1295,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       operationName: 'NotificationRequestCubit.handleLifecycleResume',
     );
     _syncSystemShareTargets(context, null);
-    _handleNotificationIntent();
+    fireAndForget(
+      _handleNotificationIntent,
+      operationName: 'MaterialAxichat.handleNotificationIntentOnResume',
+    );
     fireAndForget(
       _handleShareIntent,
       operationName: 'MaterialAxichat.handleShareIntentOnResume',
@@ -1503,7 +1504,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
         is AuthenticationExplicitLogoutInProgress) {
       return;
     }
-    _handleNotificationIntent();
+    fireAndForget(
+      _handleNotificationIntent,
+      operationName: 'MaterialAxichat.handleNotificationTapPayload',
+    );
   }
 
   String? _normalizedNotificationPayload(String? payload) {
@@ -1635,7 +1639,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
       if (_notificationIntentHandling) {
         return;
       }
-      _handleNotificationIntent();
+      fireAndForget(
+        _handleNotificationIntent,
+        operationName: 'MaterialAxichat.handleNotificationIntentAfterRoute',
+      );
     }
     if (!_shareIntentAwaitingRoute || !_isOnHomeRoute()) {
       return;
