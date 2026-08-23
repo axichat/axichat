@@ -180,6 +180,7 @@ class _ChatCalendarWidgetState
   @override
   Widget buildMobileHeader(
     BuildContext context,
+    CalendarState state,
     bool showingPrimary,
     Widget navigation,
     Widget? errorBanner,
@@ -194,8 +195,12 @@ class _ChatCalendarWidgetState
         ),
       );
       headerChildren.add(navContent);
-    } else if (errorBanner != null) {
-      headerChildren.add(errorBanner);
+    } else {
+      headerChildren.add(
+        CalendarNavSurface(
+          child: buildTaskPageMobileHeader(context, state, errorBanner),
+        ),
+      );
     }
     if (headerChildren.isEmpty) {
       return const SizedBox.shrink();
@@ -206,6 +211,10 @@ class _ChatCalendarWidgetState
       children: headerChildren,
     );
   }
+
+  @override
+  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state) =>
+      CalendarTransferMenu(state: state, ghost: true);
 
   @override
   Widget buildScaffoldBody(

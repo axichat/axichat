@@ -1278,6 +1278,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarDeadlineLabel => 'Fecha límite';
 
   @override
+  String get calendarInlineReminderDeadlineRequired =>
+      'Elige una fecha y hora límite.';
+
+  @override
   String get calendarRepeatLabel => 'Repetir';
 
   @override
@@ -1875,10 +1879,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarSelectionRemove => 'Quitar de la selección';
 
   @override
-  String get calendarAdvancedHide => 'Ocultar opciones avanzadas';
-
-  @override
-  String get calendarAdvancedShow => 'Mostrar opciones avanzadas';
+  String get calendarAdvancedLabel => 'Avanzado';
 
   @override
   String get calendarTaskDetailsSection => 'Detalles';
@@ -4069,15 +4070,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarCriticalPathShareSuccess => 'Ruta crítica compartida.';
 
   @override
-  String get calendarCriticalPathShareChatTypeDirect => 'Chat directo';
-
-  @override
-  String get calendarCriticalPathShareChatTypeGroup => 'Chat grupal';
-
-  @override
-  String get calendarCriticalPathShareChatTypeNote => 'Notas';
-
-  @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
     String _temp0 = intl.Intl.pluralLogic(
       total,
@@ -4720,10 +4712,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get calendarCloseTooltip => 'Cerrar';
-
-  @override
-  String get calendarAddTaskInputHint =>
-      'Añadir tarea... (ej. \"Reunión mañana a las 3pm\")';
 
   @override
   String get calendarBranch => 'Rama';
@@ -8153,7 +8141,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get calendarRecurrenceSecondsLabel => 'Segundos';
 
   @override
-  String get calendarRecurrenceEndHeaderLabel => 'Hasta';
+  String get calendarRecurrenceEndHeaderLabel => 'Fin';
 
   @override
   String get calendarRecurrenceEndModeNever => 'Nunca';

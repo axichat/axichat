@@ -195,6 +195,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final ValueNotifier<int> _popoverBodyRevision = ValueNotifier<int>(
     _initialPopoverRevision,
   );
+  final ShadPopoverController _taskActionsController = ShadPopoverController();
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
   bool _allowRoutePop = false;
@@ -236,6 +237,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     _descriptionController.dispose();
     _locationController.dispose();
     _contentScrollController.dispose();
+    _taskActionsController.dispose();
     _checklistController
       ..removeListener(_refresh)
       ..removeListener(_handleChecklistChanged)
@@ -634,32 +636,47 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   @override
   Widget build(BuildContext context) {
     final bool isSheet = widget.isSheet;
-    final Widget popoverHeader = ValueListenableBuilder<TextEditingValue>(
-      valueListenable: _titleController,
-      builder: (context, value, _) {
-        final bool canSave =
-            TaskTitleValidation.validate(value.text, context.l10n) == null;
-        return AxiSheetHeader(
-          title: Text(context.l10n.calendarEditTaskTitle),
-          onClose: _handleCancel,
-          showCloseButton: false,
-          actions: [
-            AxiIconButton.outline(
-              iconData: Icons.check,
-              tooltip: context.l10n.commonSave,
-              onPressed: canSave ? _handleSave : null,
-              color: calendarPrimaryColor,
-            ),
-            AxiIconButton.outline(
-              iconData: Icons.close,
-              tooltip: context.l10n.calendarCloseTooltip,
-              onPressed: _handleCancel,
-              color: calendarSubtitleColor,
-            ),
-          ],
-        );
-      },
-    );
+    final List<TaskContextAction> inlineActions = widget.inlineActions;
+    final Widget popoverHeader = isSheet
+        ? AxiSheetHeader(
+            title: Text(context.l10n.calendarEditTaskTitle),
+            onClose: _handleCancel,
+            showCloseButton: false,
+            actions: [
+              if (inlineActions.isNotEmpty)
+                _EditTaskActionsMenu(
+                  controller: _taskActionsController,
+                  actions: inlineActions,
+                ),
+            ],
+          )
+        : ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _titleController,
+            builder: (context, value, _) {
+              final bool canSave =
+                  TaskTitleValidation.validate(value.text, context.l10n) ==
+                  null;
+              return AxiSheetHeader(
+                title: Text(context.l10n.calendarEditTaskTitle),
+                onClose: _handleCancel,
+                showCloseButton: false,
+                actions: [
+                  AxiIconButton.outline(
+                    iconData: Icons.check,
+                    tooltip: context.l10n.commonSave,
+                    onPressed: canSave ? _handleSave : null,
+                    color: calendarPrimaryColor,
+                  ),
+                  AxiIconButton.outline(
+                    iconData: Icons.close,
+                    tooltip: context.l10n.calendarCloseTooltip,
+                    onPressed: _handleCancel,
+                    color: calendarSubtitleColor,
+                  ),
+                ],
+              );
+            },
+          );
     final double surfaceRadius = context.radii.container;
     final BorderRadius radius = isSheet
         ? BorderRadius.vertical(top: Radius.circular(surfaceRadius))
@@ -679,12 +696,10 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
     final bool showImportedParticipants =
         icsMeta?.organizer != null || icsMeta?.attendees.isNotEmpty == true;
     final bool showDiagnostics = hasIcsDiagnosticsData(icsMeta);
-    final List<TaskContextAction> inlineActions = widget.inlineActions;
     Widget buildBody({required double keyboardInset}) {
       final double scrollTopPadding = isSheet
           ? context.spacing.s
           : context.spacing.m;
-      final bool showInlineActions = isSheet && inlineActions.isNotEmpty;
       final bool showOccurrenceScope =
           widget.task.isOccurrence && widget.onOccurrenceUpdated != null;
       Widget actionRow() {
@@ -718,12 +733,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
             header: popoverHeader,
             footer: footerActionRow,
             sections: [
-              if (showInlineActions)
-                AxiSheetSection.topActions(
-                  child: _EditTaskInlineActionsSection(
-                    inlineActions: inlineActions,
-                  ),
-                ),
               AxiSheetSection(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -976,19 +985,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final child in <Widget>[
-                            if (showInlineActions) ...[
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  top: context.spacing.s,
-                                ),
-                                child: _EditTaskInlineActionsSection(
-                                  inlineActions: inlineActions,
-                                ),
-                              ),
-                              SizedBox(height: context.spacing.m),
-                              const AxiSheetSectionDivider(),
-                              SizedBox(height: context.spacing.m),
-                            ],
                             _EditTaskTitleField(
                               controller: _titleController,
                               validator: (value) =>
@@ -1776,61 +1772,40 @@ class _TaskPopoverSurface extends StatelessWidget {
   }
 }
 
-class _EditTaskInlineActionsSection extends StatelessWidget {
-  const _EditTaskInlineActionsSection({required this.inlineActions});
+class _EditTaskActionsMenu extends StatelessWidget {
+  const _EditTaskActionsMenu({required this.controller, required this.actions});
 
-  final List<TaskContextAction> inlineActions;
+  final ShadPopoverController controller;
+  final List<TaskContextAction> actions;
 
   @override
   Widget build(BuildContext context) {
-    if (inlineActions.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: context.spacing.s,
-          runSpacing: context.spacing.s,
-          children: inlineActions
-              .map((action) => _EditTaskInlineActionChip(action: action))
-              .toList(growable: false),
-        ),
-      ],
+    final List<AxiMenuAction> menuActions = actions
+        .map(
+          (action) => AxiMenuAction(
+            icon: action.icon,
+            label: action.label,
+            destructive: action.destructive,
+            onPressed: () {
+              controller.hide();
+              action.onSelected();
+            },
+          ),
+        )
+        .toList(growable: false);
+    return AxiPopover(
+      controller: controller,
+      closeOnTapOutside: true,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(actions: menuActions),
+      child: AxiIconButton.outline(
+        iconData: Icons.more_vert,
+        tooltip: context.l10n.commonMoreOptions,
+        onPressed: controller.toggle,
+      ),
     );
-  }
-}
-
-class _EditTaskInlineActionChip extends StatelessWidget {
-  const _EditTaskInlineActionChip({required this.action});
-
-  final TaskContextAction action;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color actionColor = action.destructive
-        ? context.colorScheme.destructive
-        : calendarPrimaryColor;
-    final Widget button = action.destructive
-        ? AxiButton.destructive(
-            widthBehavior: AxiButtonWidth.fit,
-            size: AxiButtonSize.sm,
-            onPressed: action.onSelected,
-            leading: Icon(action.icon, size: context.sizing.iconButtonIconSize),
-            child: Text(action.label),
-          )
-        : AxiButton.outline(
-            widthBehavior: AxiButtonWidth.fit,
-            size: AxiButtonSize.sm,
-            onPressed: action.onSelected,
-            leading: Icon(
-              action.icon,
-              size: context.sizing.iconButtonIconSize,
-              color: actionColor,
-            ),
-            child: Text(action.label),
-          );
-    return button;
   }
 }
 

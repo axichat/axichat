@@ -296,6 +296,7 @@ abstract class CalendarExperienceState<
           safeAreaBottom: useMobileSafeAreaBottom,
           headerBuilder: (context, showingPrimary) => buildMobileHeader(
             context,
+            state,
             showingPrimary,
             navigation,
             errorBanner,
@@ -942,10 +943,41 @@ abstract class CalendarExperienceState<
   /// Header builder for the mobile split scaffold.
   Widget buildMobileHeader(
     BuildContext context,
+    CalendarState state,
     bool showingPrimary,
     Widget navigation,
     Widget? errorBanner,
   );
+
+  @protected
+  Widget buildTaskPageMobileHeader(
+    BuildContext context,
+    CalendarState state,
+    Widget? errorBanner,
+  ) {
+    final VoidCallback? searchAction = buildNavigationSearchAction(
+      context,
+      state,
+      false,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CalendarTaskPageAppBar(
+          state: state,
+          onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+          onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+          onSearchRequested: searchAction,
+          transferMenu: buildTaskPageTransferMenu(context, state),
+        ),
+        ?errorBanner,
+      ],
+    );
+  }
+
+  @protected
+  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state);
 
   /// Builds the body placed underneath the Stack inside the Scaffold.
   Widget buildScaffoldBody(

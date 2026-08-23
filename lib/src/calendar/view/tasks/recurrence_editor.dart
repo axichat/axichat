@@ -1111,7 +1111,7 @@ class _RecurrenceWeekdaySelector extends StatelessWidget {
   }
 }
 
-class _RecurrenceIntervalRow extends StatelessWidget {
+class _RecurrenceIntervalRow extends StatefulWidget {
   const _RecurrenceIntervalRow({
     required this.enabled,
     required this.currentInterval,
@@ -1129,56 +1129,89 @@ class _RecurrenceIntervalRow extends StatelessWidget {
   final ValueChanged<int> onIntervalChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final options = List.generate(12, (index) => index + 1)
-        .map(
-          (value) => AxiDropdownOption<int>(
-            value: value,
-            label: '$value',
-            child: Text('$value'),
-          ),
-        )
-        .toList();
+  State<_RecurrenceIntervalRow> createState() => _RecurrenceIntervalRowState();
+}
 
+class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.currentInterval.toString(),
+  );
+  late final FocusNode _focusNode = FocusNode()..addListener(_handleFocus);
+
+  @override
+  void didUpdateWidget(covariant _RecurrenceIntervalRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus &&
+        oldWidget.currentInterval != widget.currentInterval) {
+      _restoreCurrentInterval();
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_handleFocus)
+      ..dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleFocus() {
+    if (!_focusNode.hasFocus) {
+      _restoreCurrentInterval();
+    }
+  }
+
+  void _restoreCurrentInterval() {
+    final String currentText = widget.currentInterval.toString();
+    if (_controller.text == currentText) {
+      return;
+    }
+    _controller.value = TextEditingValue(
+      text: currentText,
+      selection: TextSelection.collapsed(offset: currentText.length),
+    );
+  }
+
+  void _handleChanged(String value) {
+    final int? interval = int.tryParse(value);
+    if (interval == null || interval < 1) {
+      return;
+    }
+    widget.onIntervalChanged(interval);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
         Text(
           context.l10n.calendarRecurrenceRepeatEveryLabel,
           style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
         ),
-        SizedBox(width: fieldGap),
+        SizedBox(width: widget.fieldGap),
         SizedBox(
-          width: intervalWidth,
-          child: AxiDropdown<int>(
-            enabled: enabled,
-            value: currentInterval.clamp(1, 12).toInt(),
-            onChanged: (newValue) {
-              onIntervalChanged(newValue);
-            },
-            options: options,
-            selectedBuilder: (context, selected) => Text('$selected'),
-            decoration: ShadDecoration(
-              color: calendarContainerColor,
-              border: ShadBorder.all(
-                color: calendarBorderColor,
-                radius: BorderRadius.circular(_recurrenceCompactRadius),
-                width: context.borderSide.width,
-              ),
-            ),
+          width: widget.intervalWidth,
+          child: AxiTextInput(
+            key: const ValueKey('calendar-recurrence-interval-input'),
+            controller: _controller,
+            focusNode: _focusNode,
+            enabled: widget.enabled,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            variant: AxiInputVariant.ghost,
             padding: EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
+              horizontal: context.spacing.xs,
               vertical: context.spacing.s,
             ),
-            trailing: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: _recurrenceIconSmallSize,
-              color: calendarSubtitleColor,
-            ),
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: _handleChanged,
+            onSubmitted: (_) => _restoreCurrentInterval(),
           ),
         ),
-        SizedBox(width: fieldGap),
+        SizedBox(width: widget.fieldGap),
         Text(
-          unitLabel,
+          widget.unitLabel,
           style: context.textTheme.label.copyWith(color: calendarSubtitleColor),
         ),
       ],
@@ -1287,6 +1320,7 @@ class _RecurrenceEndControls extends StatelessWidget {
           SizedBox(
             width: context.sizing.buttonHeightRegular * 4,
             child: AxiTextInput(
+              key: const ValueKey('calendar-recurrence-count-input'),
               controller: countController,
               enabled: enabled,
               keyboardType: TextInputType.number,

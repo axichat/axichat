@@ -146,6 +146,7 @@ class _GuestCalendarWidgetState
   @override
   Widget buildMobileHeader(
     BuildContext context,
+    CalendarState state,
     bool showingPrimary,
     Widget navigation,
     Widget? errorBanner,
@@ -160,8 +161,12 @@ class _GuestCalendarWidgetState
         ),
       );
       children.add(navContent);
-    } else if (errorBanner != null) {
-      children.add(errorBanner);
+    } else {
+      children.add(
+        CalendarNavSurface(
+          child: buildTaskPageMobileHeader(context, state, errorBanner),
+        ),
+      );
     }
     if (children.isEmpty) {
       return const SizedBox.shrink();
@@ -172,6 +177,14 @@ class _GuestCalendarWidgetState
       children: children,
     );
   }
+
+  @override
+  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state) =>
+      _GuestTransferMenu(
+        state: state,
+        showViewActions: false,
+        includeWeekViewAction: false,
+      );
 
   @override
   Widget buildScaffoldBody(

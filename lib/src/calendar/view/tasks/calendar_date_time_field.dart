@@ -419,16 +419,16 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               );
               final actions = AxiSheetActions(
                 children: [
-                  AxiButton.outline(
-                    onPressed: handleCancel,
-                    child: Text(context.l10n.commonCancel),
-                  ),
                   if (_currentValue != null)
                     AxiButton.outline(
                       onPressed: handleClear,
                       child: Text(context.l10n.commonClear),
                     ),
                   const Spacer(),
+                  AxiButton.outline(
+                    onPressed: handleCancel,
+                    child: Text(context.l10n.commonCancel),
+                  ),
                   AxiButton.primary(
                     onPressed: handleDone,
                     child: Text(context.l10n.commonDone),
@@ -1480,18 +1480,17 @@ class _DeadlinePickerActions extends StatelessWidget {
       ),
       child: Row(
         children: [
-          AxiButton.outline(
-            onPressed: onCancel,
-            child: Text(context.l10n.commonCancel),
-          ),
-          if (hasValue && onClear != null) ...[
-            SizedBox(width: spacing.s),
+          if (hasValue && onClear != null)
             AxiButton.outline(
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
             ),
-          ],
           const Spacer(),
+          AxiButton.outline(
+            onPressed: onCancel,
+            child: Text(context.l10n.commonCancel),
+          ),
+          SizedBox(width: spacing.s),
           AxiButton.primary(
             onPressed: onDone,
             child: Text(context.l10n.commonDone),

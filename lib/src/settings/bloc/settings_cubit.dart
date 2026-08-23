@@ -1014,6 +1014,28 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> toggleHideCompletedCriticalPaths(bool hide) async {
+    await _emitLocalSettingsState(
+      state.copyWith(hideCompletedCriticalPaths: hide),
+      changedSettingIds: const {GlobalSettingId.hideCompletedCriticalPaths},
+    );
+  }
+
+  Future<void> toggleHideCompletedTaskPage(bool hide) async {
+    await _emitLocalSettingsState(
+      state.copyWith(
+        hideCompletedUnscheduled: hide,
+        hideCompletedReminders: hide,
+        hideCompletedCriticalPaths: hide,
+      ),
+      changedSettingIds: const {
+        GlobalSettingId.hideCompletedUnscheduled,
+        GlobalSettingId.hideCompletedReminders,
+        GlobalSettingId.hideCompletedCriticalPaths,
+      },
+    );
+  }
+
   Future<void> saveUnscheduledSidebarOrder(List<String> order) async {
     await _emitLocalSettingsState(
       state.copyWith(unscheduledSidebarOrder: List<String>.from(order)),
@@ -1721,6 +1743,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         'hideCompletedScheduled': 'hide_completed_scheduled',
         'hideCompletedUnscheduled': 'hide_completed_unscheduled',
         'hideCompletedReminders': 'hide_completed_reminders',
+        'hideCompletedCriticalPaths': 'hide_completed_critical_paths',
         'unscheduledSidebarOrder': 'unscheduled_sidebar_order',
         'reminderSidebarOrder': 'reminder_sidebar_order',
         'calendarTaskListSortMode': 'calendar_task_list_sort_mode',

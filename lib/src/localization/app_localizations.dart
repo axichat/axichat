@@ -2283,7 +2283,6 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAddTaskTitle.
   ///
   /// In en, this message translates to:
-  /// **'Add Task'**
   String get calendarAddTaskTitle;
 
   /// No description provided for @calendarTaskNameRequired.
@@ -2321,6 +2320,8 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deadline'**
   String get calendarDeadlineLabel;
+
+  String get calendarInlineReminderDeadlineRequired;
 
   /// No description provided for @calendarRepeatLabel.
   ///
@@ -3363,17 +3364,9 @@ abstract class AppLocalizations {
   /// **'Remove from selection'**
   String get calendarSelectionRemove;
 
-  /// No description provided for @calendarAdvancedHide.
   ///
   /// In en, this message translates to:
-  /// **'Hide advanced options'**
-  String get calendarAdvancedHide;
-
-  /// No description provided for @calendarAdvancedShow.
-  ///
-  /// In en, this message translates to:
-  /// **'Show advanced options'**
-  String get calendarAdvancedShow;
+  String get calendarAdvancedLabel;
 
   /// No description provided for @calendarTaskDetailsSection.
   ///
@@ -7114,31 +7107,13 @@ abstract class AppLocalizations {
   /// **'Failed to share critical path.'**
   String get calendarCriticalPathShareFailed;
 
+  ///
+  /// In en, this message translates to:
   String get calendarCriticalPathShareRequiresTwoTasks;
 
-  /// No description provided for @calendarCriticalPathShareSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Critical path shared.'**
   String get calendarCriticalPathShareSuccess;
-
-  /// No description provided for @calendarCriticalPathShareChatTypeDirect.
-  ///
-  /// In en, this message translates to:
-  /// **'Direct chat'**
-  String get calendarCriticalPathShareChatTypeDirect;
-
-  /// No description provided for @calendarCriticalPathShareChatTypeGroup.
-  ///
-  /// In en, this message translates to:
-  /// **'Group chat'**
-  String get calendarCriticalPathShareChatTypeGroup;
-
-  /// No description provided for @calendarCriticalPathShareChatTypeNote.
-  ///
-  /// In en, this message translates to:
-  /// **'Notes'**
-  String get calendarCriticalPathShareChatTypeNote;
 
   /// Summary of completed tasks in a critical path.
   ///
@@ -8213,12 +8188,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close'**
   String get calendarCloseTooltip;
-
-  /// No description provided for @calendarAddTaskInputHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Add task... (e.g., \"Meeting tomorrow at 3pm\")'**
-  String get calendarAddTaskInputHint;
 
   /// No description provided for @calendarBranch.
   ///
@@ -12325,26 +12294,48 @@ abstract class AppLocalizations {
   /// **'Avatar publish failed'**
   String get xmppOperationSelfAvatarPublishFailure;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationStart;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationSuccess;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationFailure;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceMaintenanceStart;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceMaintenanceSuccess;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceMaintenanceFailure;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceRefreshStart;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceRefreshSuccess;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceRefreshFailure;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoSessionStart;
 
+  ///
+  /// In en, this message translates to:
   String get xmppOperationOmemoSessionSuccess;
 
   String get xmppOperationOmemoSessionFailure;
@@ -12357,70 +12348,26 @@ abstract class AppLocalizations {
 
   String get xmppOperationOmemoPreKeyRotationFailure;
 
-  /// No description provided for @chatSettingsCapabilitiesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Capabilities'**
   String get chatSettingsCapabilitiesTitle;
 
-  /// No description provided for @chatSettingsCapabilitiesUpdated.
-  ///
-  /// In en, this message translates to:
-  /// **'Last checked: {timestamp}'**
   String chatSettingsCapabilitiesUpdated(Object timestamp);
 
-  /// No description provided for @chatSettingsCapabilitiesEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No features reported'**
   String get chatSettingsCapabilitiesEmpty;
 
-  /// No description provided for @chatSendAsEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'Send as email'**
   String get chatSendAsEmail;
 
-  /// No description provided for @chatEmailOutboundOverrideTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Send by email'**
   String get chatEmailOutboundOverrideTitle;
 
-  /// No description provided for @chatEmailOutboundOverrideSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'New messages in this chat use email instead of XMPP.'**
   String get chatEmailOutboundOverrideSubtitle;
 
-  /// No description provided for @commonChange.
-  ///
-  /// In en, this message translates to:
-  /// **'Change'**
   String get commonChange;
 
-  /// No description provided for @commonRefresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
   String get commonRefresh;
 
-  /// No description provided for @authForgotUsernameOrPassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Forgot username or password?'**
   String get authForgotUsernameOrPassword;
 
-  /// No description provided for @authAccountRepairRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Account repair is required. Contact support or your server administrator.'**
   String get authAccountRepairRequired;
 
-  /// No description provided for @authIdempotencyConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'This request no longer matches the previous attempt. Check the form and try again.'**
   String get authIdempotencyConflict;
 
   /// No description provided for @authRateLimited.
@@ -12795,10 +12742,13 @@ abstract class AppLocalizations {
   /// **'Tap to view free/busy.'**
   String get calendarAvailabilityCardShareSubtitle;
 
+  /// No description provided for @calendarAvailabilityViewerSourceLabel.
   ///
   /// In en, this message translates to:
+  /// **'Compare with'**
   String get calendarAvailabilityViewerSourceLabel;
 
+  /// No description provided for @calendarAvailabilityViewerPersonalLabel.
   ///
   /// In en, this message translates to:
   /// **'Personal calendar'**
@@ -12910,20 +12860,32 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get calendarParticipantStatusDeclined;
 
+  ///
+  /// In en, this message translates to:
   String get calendarParticipantStatusTentative;
 
+  ///
+  /// In en, this message translates to:
   String get calendarParticipantStatusDelegated;
 
+  ///
+  /// In en, this message translates to:
   String get calendarParticipantStatusCompleted;
 
+  ///
+  /// In en, this message translates to:
   String get calendarParticipantStatusInProcess;
 
   String get calendarInvitationStatusTitle;
 
   String get calendarInvitationMethodLabel;
 
+  ///
+  /// In en, this message translates to:
   String get calendarInvitationSequenceLabel;
 
+  ///
+  /// In en, this message translates to:
   String get calendarInvitationRequestStatusLabel;
 
   String get meetingRequestsTitle;
@@ -12940,28 +12902,16 @@ abstract class AppLocalizations {
 
   String get meetingsHistoryTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsUpcomingEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsHistoryEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingGuestsLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingGuestAddressHint;
 
-  ///
-  /// In en, this message translates to:
   String get meetingAllDayLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingTimeZoneLabel;
 
   String get meetingLocationFieldLabel;
@@ -13436,7 +13386,6 @@ abstract class AppLocalizations {
   /// No description provided for @calendarRecurrenceEndHeaderLabel.
   ///
   /// In en, this message translates to:
-  /// **'Until'**
   String get calendarRecurrenceEndHeaderLabel;
 
   /// No description provided for @calendarRecurrenceEndModeNever.

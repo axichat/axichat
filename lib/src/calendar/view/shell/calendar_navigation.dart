@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -16,6 +17,7 @@ import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 
 DateTime shiftedCalendarDate(CalendarState state, int steps) {
   final DateTime base = state.selectedDate;
@@ -86,6 +88,199 @@ class CalendarNavigationLayoutState {
     includeWeekViewAction,
     useHeaderDateControls,
   );
+}
+
+class CalendarTaskPageAppBar extends StatefulWidget {
+  const CalendarTaskPageAppBar({
+    super.key,
+    required this.state,
+    required this.onUndo,
+    required this.onRedo,
+    required this.onSearchRequested,
+    required this.transferMenu,
+  });
+
+  final CalendarState state;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
+  final VoidCallback? onSearchRequested;
+  final Widget transferMenu;
+
+  @override
+  State<CalendarTaskPageAppBar> createState() => _CalendarTaskPageAppBarState();
+}
+
+class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
+  bool _updatingCompletedVisibility = false;
+
+  Future<void> _toggleCompletedVisibility() async {
+    final settings = context.read<SettingsCubit>().state;
+    setState(() => _updatingCompletedVisibility = true);
+    try {
+      await context.read<SettingsCubit>().toggleHideCompletedTaskPage(
+        !(settings.hideCompletedUnscheduled &&
+            settings.hideCompletedReminders &&
+            settings.hideCompletedCriticalPaths),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _updatingCompletedVisibility = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsCubit>().state;
+    final bool allCompletedHidden =
+        settings.hideCompletedUnscheduled &&
+        settings.hideCompletedReminders &&
+        settings.hideCompletedCriticalPaths;
+    final l10n = context.l10n;
+    return AxiAppBar(
+      showTitle: false,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AxiIconButton.outline(
+            iconData: Icons.search,
+            tooltip: l10n.commonSearch,
+            buttonSize: context.sizing.iconButtonSize,
+            tapTargetSize: context.sizing.iconButtonSize,
+            onPressed: widget.onSearchRequested,
+          ),
+          SizedBox(width: context.spacing.xxs),
+          AxiIconButton.outline(
+            iconData: Icons.undo,
+            tooltip: l10n.calendarUndo,
+            buttonSize: context.sizing.iconButtonSize,
+            tapTargetSize: context.sizing.iconButtonSize,
+            onPressed: widget.state.canUndo ? widget.onUndo : null,
+          ),
+          SizedBox(width: context.spacing.xxs),
+          AxiIconButton.outline(
+            iconData: Icons.redo,
+            tooltip: l10n.calendarRedo,
+            buttonSize: context.sizing.iconButtonSize,
+            tapTargetSize: context.sizing.iconButtonSize,
+            onPressed: widget.state.canRedo ? widget.onRedo : null,
+          ),
+          SizedBox(width: context.spacing.xxs),
+          CalendarTaskSortButton(
+            mode: settings.calendarTaskListSortMode,
+            iconOnly: true,
+            onChanged: (mode) => context
+                .read<SettingsCubit>()
+                .updateCalendarTaskListSortMode(mode),
+          ),
+          SizedBox(width: context.spacing.xxs),
+          AxiIconButton.outline(
+            iconData: allCompletedHidden
+                ? Icons.visibility
+                : Icons.visibility_off,
+            tooltip: allCompletedHidden
+                ? l10n.calendarShowCompleted
+                : l10n.calendarHideCompleted,
+            buttonSize: context.sizing.iconButtonSize,
+            tapTargetSize: context.sizing.iconButtonSize,
+            selected: allCompletedHidden,
+            onPressed: _updatingCompletedVisibility
+                ? null
+                : _toggleCompletedVisibility,
+          ),
+          SizedBox(width: context.spacing.xxs),
+          widget.transferMenu,
+        ],
+      ),
+    );
+  }
+}
+
+class CalendarTaskSortButton extends StatefulWidget {
+  const CalendarTaskSortButton({
+    super.key,
+    required this.mode,
+    required this.onChanged,
+    this.iconOnly = false,
+  });
+
+  final CalendarTaskListSortMode mode;
+  final Future<void> Function(CalendarTaskListSortMode mode) onChanged;
+  final bool iconOnly;
+
+  @override
+  State<CalendarTaskSortButton> createState() => _CalendarTaskSortButtonState();
+}
+
+class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
+  late final ShadPopoverController _controller = ShadPopoverController();
+  bool _updating = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectMode(CalendarTaskListSortMode mode) async {
+    _controller.hide();
+    if (mode == widget.mode) {
+      return;
+    }
+    setState(() => _updating = true);
+    try {
+      await widget.onChanged(mode);
+    } finally {
+      if (mounted) {
+        setState(() => _updating = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final List<AxiMenuAction> actions = CalendarTaskListSortMode.values
+        .map(
+          (mode) => AxiMenuAction(
+            label: mode.label(l10n),
+            icon: mode == widget.mode
+                ? Icons.check
+                : Icons.radio_button_unchecked,
+            enabled: !_updating,
+            onPressed: () => _selectMode(mode),
+          ),
+        )
+        .toList(growable: false);
+    return AxiPopover(
+      controller: _controller,
+      closeOnTapOutside: true,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(actions: actions),
+      child: widget.iconOnly
+          ? AxiIconButton.outline(
+              iconData: Icons.sort,
+              tooltip: l10n.calendarTaskSortTooltip,
+              buttonSize: context.sizing.iconButtonSize,
+              tapTargetSize: context.sizing.iconButtonSize,
+              selected: widget.mode != CalendarTaskListSortMode.manual,
+              onPressed: _updating ? null : _controller.toggle,
+            )
+          : AxiButton.outline(
+              size: AxiButtonSize.sm,
+              tooltip: l10n.calendarTaskSortTooltip,
+              onPressed: _updating ? null : _controller.toggle,
+              leading: Icon(Icons.sort, size: context.sizing.menuItemIconSize),
+              trailing: Icon(
+                Icons.expand_more,
+                size: context.sizing.menuItemIconSize,
+              ),
+              child: Text(widget.mode.label(l10n)),
+            ),
+    );
+  }
 }
 
 class CalendarNavigation extends StatefulWidget {

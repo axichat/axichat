@@ -1230,7 +1230,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Press a message bubble to open options like forwarding, replying, and reacting.';
 
   @override
-  String get calendarAddTaskTitle => 'Add Task';
+  String get calendarAddTaskTitle => 'Add task';
 
   @override
   String get calendarTaskNameRequired => 'Task name *';
@@ -1249,6 +1249,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarDeadlineLabel => 'Deadline';
+
+  @override
+  String get calendarInlineReminderDeadlineRequired =>
+      'Choose a deadline and time.';
 
   @override
   String get calendarRepeatLabel => 'Repeat';
@@ -1839,10 +1843,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarSelectionRemove => 'Remove from selection';
 
   @override
-  String get calendarAdvancedHide => 'Hide advanced options';
-
-  @override
-  String get calendarAdvancedShow => 'Show advanced options';
+  String get calendarAdvancedLabel => 'Advanced';
 
   @override
   String get calendarTaskDetailsSection => 'Details';
@@ -3996,15 +3997,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarCriticalPathShareSuccess => 'Critical path shared.';
 
   @override
-  String get calendarCriticalPathShareChatTypeDirect => 'Direct chat';
-
-  @override
-  String get calendarCriticalPathShareChatTypeGroup => 'Group chat';
-
-  @override
-  String get calendarCriticalPathShareChatTypeNote => 'Notes';
-
-  @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
     String _temp0 = intl.Intl.pluralLogic(
       total,
@@ -4641,10 +4633,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarCloseTooltip => 'Close';
-
-  @override
-  String get calendarAddTaskInputHint =>
-      'Add task... (e.g., \"Meeting tomorrow at 3pm\")';
 
   @override
   String get calendarBranch => 'Branch';
@@ -8009,7 +7997,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarRecurrenceSecondsLabel => 'Seconds';
 
   @override
-  String get calendarRecurrenceEndHeaderLabel => 'Until';
+  String get calendarRecurrenceEndHeaderLabel => 'End';
 
   @override
   String get calendarRecurrenceEndModeNever => 'Never';

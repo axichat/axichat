@@ -172,7 +172,10 @@ class CriticalPathPanel extends StatelessWidget {
         borderRadius: BorderRadius.zero,
         border: Border(bottom: BorderSide(color: colors.border)),
       ),
-      padding: EdgeInsets.all(context.spacing.m),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: isExpanded ? context.spacing.m : context.spacing.s,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -1195,6 +1195,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarDeadlineLabel => '截止日期';
 
   @override
+  String get calendarInlineReminderDeadlineRequired => '选择截止日期和时间。';
+
+  @override
   String get calendarRepeatLabel => '重复';
 
   @override
@@ -1755,10 +1758,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarSelectionRemove => '从选择中移除';
 
   @override
-  String get calendarAdvancedHide => '隐藏高级选项';
-
-  @override
-  String get calendarAdvancedShow => '显示高级选项';
+  String get calendarAdvancedLabel => '高级';
 
   @override
   String get calendarTaskDetailsSection => '详情';
@@ -3842,15 +3842,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarCriticalPathShareSuccess => '关键路径已分享。';
 
   @override
-  String get calendarCriticalPathShareChatTypeDirect => '直接聊天';
-
-  @override
-  String get calendarCriticalPathShareChatTypeGroup => '群聊';
-
-  @override
-  String get calendarCriticalPathShareChatTypeNote => '笔记';
-
-  @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
     String _temp0 = intl.Intl.pluralLogic(
       total,
@@ -4469,9 +4460,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarCloseTooltip => '关闭';
-
-  @override
-  String get calendarAddTaskInputHint => '添加任务...（例如「明天下午3点开会」）';
 
   @override
   String get calendarBranch => '分支';
@@ -7620,7 +7608,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calendarRecurrenceSecondsLabel => '秒';
 
   @override
-  String get calendarRecurrenceEndHeaderLabel => '直到';
+  String get calendarRecurrenceEndHeaderLabel => '结束';
 
   @override
   String get calendarRecurrenceEndModeNever => '从不';
@@ -9046,6 +9034,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarDeadlineLabel => '截止日期';
 
   @override
+  String get calendarInlineReminderDeadlineRequired => '選擇截止日期和時間。';
+
+  @override
   String get calendarRepeatLabel => '重複';
 
   @override
@@ -9606,10 +9597,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarSelectionRemove => '從選取中移除';
 
   @override
-  String get calendarAdvancedHide => '隱藏進階選項';
-
-  @override
-  String get calendarAdvancedShow => '顯示進階選項';
+  String get calendarAdvancedLabel => '進階';
 
   @override
   String get calendarTaskDetailsSection => '詳細資料';
@@ -11694,15 +11682,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarCriticalPathShareSuccess => '關鍵路徑已分享。';
 
   @override
-  String get calendarCriticalPathShareChatTypeDirect => '直接聊天';
-
-  @override
-  String get calendarCriticalPathShareChatTypeGroup => '群組聊天';
-
-  @override
-  String get calendarCriticalPathShareChatTypeNote => '備註';
-
-  @override
   String calendarCriticalPathProgressSummary(int completed, int total) {
     String _temp0 = intl.Intl.pluralLogic(
       total,
@@ -12321,9 +12300,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarCloseTooltip => '關閉';
-
-  @override
-  String get calendarAddTaskInputHint => '新增任務...（例如『明天下午3點開會』）';
 
   @override
   String get calendarBranch => '分支';
@@ -15472,7 +15448,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get calendarRecurrenceSecondsLabel => '秒';
 
   @override
-  String get calendarRecurrenceEndHeaderLabel => '直到';
+  String get calendarRecurrenceEndHeaderLabel => '結束';
 
   @override
   String get calendarRecurrenceEndModeNever => '永不';
