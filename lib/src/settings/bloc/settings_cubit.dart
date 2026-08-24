@@ -69,12 +69,24 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  static const int _settingsEnvelopeVersion = 1;
+  static const int _settingsEnvelopeVersion = 2;
   static const String _settingsEnvelopeVersionKey = 'version';
   static const String _settingsEnvelopeBootstrapKey = 'bootstrap';
   static const String _settingsEnvelopeAccountsKey = 'accounts';
+  static const String _settingsEnvelopeCalendarViewMigrationKey =
+      'device_calendar_view_migration_pending';
   static const String _endpointConfigJsonKey = 'endpoint_config';
   static const String _appIconStyleJsonKey = 'app_icon_style';
+  static const String _hideCompletedScheduledJsonKey =
+      'hide_completed_scheduled';
+  static const String _hideCompletedUnscheduledJsonKey =
+      'hide_completed_unscheduled';
+  static const String _hideCompletedRemindersJsonKey =
+      'hide_completed_reminders';
+  static const String _hideCompletedCriticalPathsJsonKey =
+      'hide_completed_critical_paths';
+  static const String _calendarTaskListSortModeJsonKey =
+      'calendar_task_list_sort_mode';
   static const String _storedLoginJidKeyName = 'jid';
   static const Duration _feedbackPromptInitialDelay = Duration(days: 7);
   static const Duration _feedbackPromptSnoozeDelay = Duration(days: 7);
@@ -110,6 +122,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       <String, Map<String, dynamic>>{};
   Map<String, dynamic>? _legacyAccountSettingsJson;
   String? _activeAccountKey;
+  var _deviceCalendarViewMigrationPending = false;
   bool get canBackgroundMessaging =>
       _capability?.canBackgroundMessaging ?? false;
 
@@ -298,6 +311,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
 
     final storedJson = _accountSettingsJsonByKey[accountKey];
+    if (_deviceCalendarViewMigrationPending) {
+      _migrateDeviceCalendarViewFrom(storedJson);
+    }
     var nextState = storedJson == null
         ? _newAccountSettingsState()
         : _accountStateFromJson(storedJson);
@@ -1197,7 +1213,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     emit(state.markGlobalSettingsLoading(changedSettingIds));
-    final published = await service.updateSettingsSyncSnapshot(snapshot);
+    await service.updateSettingsSyncSnapshot(snapshot);
     if (_activeAccountKey != publishingAccountKey) {
       return;
     }
@@ -1211,22 +1227,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         )
         .toSet();
     if (stillCurrentSettingIds.isEmpty) {
-      if (published) {
-        emit(
-          currentState.copyWith(
-            settingsSyncHasConfirmedSnapshot: true,
-            settingsSyncConfirmedJson: snapshot,
-          ),
-        );
-      }
       return;
     }
-    emit(
-      currentState.clearGlobalSettingsLoading(
-        stillCurrentSettingIds,
-        confirmedSnapshot: published ? snapshot : null,
-      ),
-    );
+    emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
   }
 
   void _handleRemoteSettingsSync(Map<String, dynamic> syncedSettings) {
@@ -1291,6 +1294,22 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     SettingsState nextState,
     Set<GlobalSettingId> changedSettingIds,
   ) {
+    if (changedSettingIds.contains(GlobalSettingId.hideCompletedScheduled) ||
+        changedSettingIds.contains(GlobalSettingId.hideCompletedUnscheduled) ||
+        changedSettingIds.contains(GlobalSettingId.hideCompletedReminders) ||
+        changedSettingIds.contains(
+          GlobalSettingId.hideCompletedCriticalPaths,
+        ) ||
+        changedSettingIds.contains(GlobalSettingId.calendarTaskListSortMode)) {
+      _bootstrapState = _bootstrapState.copyWith(
+        hideCompletedScheduled: nextState.hideCompletedScheduled,
+        hideCompletedUnscheduled: nextState.hideCompletedUnscheduled,
+        hideCompletedReminders: nextState.hideCompletedReminders,
+        hideCompletedCriticalPaths: nextState.hideCompletedCriticalPaths,
+        calendarTaskListSortMode: nextState.calendarTaskListSortMode,
+      );
+      _completeDeviceCalendarViewMigration();
+    }
     if (changedSettingIds.contains(GlobalSettingId.endpointConfig)) {
       _bootstrapState = _bootstrapState.copyWith(
         endpointConfig: nextState.endpointConfig,
@@ -1315,29 +1334,53 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       endpointConfig: state.endpointConfig,
       appIconStyle: state.appIconStyle,
       lowMotion: state.lowMotion,
+      hideCompletedScheduled: state.hideCompletedScheduled,
+      hideCompletedUnscheduled: state.hideCompletedUnscheduled,
+      hideCompletedReminders: state.hideCompletedReminders,
+      hideCompletedCriticalPaths: state.hideCompletedCriticalPaths,
+      unscheduledSidebarOrder: state.unscheduledSidebarOrder,
+      reminderSidebarOrder: state.reminderSidebarOrder,
+      calendarTaskListSortMode: state.calendarTaskListSortMode,
     );
   }
 
   SettingsState _newAccountSettingsState() {
     final defaults = _initialStateFor(_capability);
-    return defaults.copyWith(
-      language: _bootstrapState.language,
-      themeMode: _bootstrapState.themeMode,
-      shadColor: _bootstrapState.shadColor,
-      endpointConfig: _bootstrapState.endpointConfig,
-      appIconStyle: _bootstrapState.appIconStyle,
-      lowMotion: _bootstrapState.lowMotion,
+    return _withBootstrapDeviceSettings(
+      defaults.copyWith(
+        language: _bootstrapState.language,
+        themeMode: _bootstrapState.themeMode,
+        shadColor: _bootstrapState.shadColor,
+        endpointConfig: _bootstrapState.endpointConfig,
+        appIconStyle: _bootstrapState.appIconStyle,
+        lowMotion: _bootstrapState.lowMotion,
+      ),
     );
   }
 
   SettingsState _withBootstrapDeviceSettings(SettingsState state) {
     if (state.endpointConfig == _bootstrapState.endpointConfig &&
-        state.appIconStyle == _bootstrapState.appIconStyle) {
+        state.appIconStyle == _bootstrapState.appIconStyle &&
+        state.hideCompletedScheduled ==
+            _bootstrapState.hideCompletedScheduled &&
+        state.hideCompletedUnscheduled ==
+            _bootstrapState.hideCompletedUnscheduled &&
+        state.hideCompletedReminders ==
+            _bootstrapState.hideCompletedReminders &&
+        state.hideCompletedCriticalPaths ==
+            _bootstrapState.hideCompletedCriticalPaths &&
+        state.calendarTaskListSortMode ==
+            _bootstrapState.calendarTaskListSortMode) {
       return state;
     }
     return state.copyWith(
       endpointConfig: _bootstrapState.endpointConfig,
       appIconStyle: _bootstrapState.appIconStyle,
+      hideCompletedScheduled: _bootstrapState.hideCompletedScheduled,
+      hideCompletedUnscheduled: _bootstrapState.hideCompletedUnscheduled,
+      hideCompletedReminders: _bootstrapState.hideCompletedReminders,
+      hideCompletedCriticalPaths: _bootstrapState.hideCompletedCriticalPaths,
+      calendarTaskListSortMode: _bootstrapState.calendarTaskListSortMode,
     );
   }
 
@@ -1355,7 +1398,44 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   Map<String, dynamic> _accountJsonFromState(SettingsState state) {
     return Map<String, dynamic>.from(state.toJson())
       ..remove(_endpointConfigJsonKey)
-      ..remove(_appIconStyleJsonKey);
+      ..remove(_appIconStyleJsonKey)
+      ..remove(_hideCompletedScheduledJsonKey)
+      ..remove(_hideCompletedUnscheduledJsonKey)
+      ..remove(_hideCompletedRemindersJsonKey)
+      ..remove(_hideCompletedCriticalPathsJsonKey)
+      ..remove(_calendarTaskListSortModeJsonKey);
+  }
+
+  void _migrateDeviceCalendarViewFrom(Map<String, dynamic>? accountJson) {
+    if (accountJson != null &&
+        (accountJson.containsKey(_hideCompletedScheduledJsonKey) ||
+            accountJson.containsKey(_hideCompletedUnscheduledJsonKey) ||
+            accountJson.containsKey(_hideCompletedRemindersJsonKey) ||
+            accountJson.containsKey(_hideCompletedCriticalPathsJsonKey) ||
+            accountJson.containsKey(_calendarTaskListSortModeJsonKey))) {
+      final legacyAccountState = _settingsStateFromStoredJson(accountJson);
+      _bootstrapState = _bootstrapState.copyWith(
+        hideCompletedScheduled: legacyAccountState.hideCompletedScheduled,
+        hideCompletedUnscheduled: legacyAccountState.hideCompletedUnscheduled,
+        hideCompletedReminders: legacyAccountState.hideCompletedReminders,
+        hideCompletedCriticalPaths:
+            legacyAccountState.hideCompletedCriticalPaths,
+        calendarTaskListSortMode: legacyAccountState.calendarTaskListSortMode,
+      );
+    }
+    _completeDeviceCalendarViewMigration();
+  }
+
+  void _completeDeviceCalendarViewMigration() {
+    _deviceCalendarViewMigrationPending = false;
+    for (final accountJson in _accountSettingsJsonByKey.values) {
+      accountJson
+        ..remove(_hideCompletedScheduledJsonKey)
+        ..remove(_hideCompletedUnscheduledJsonKey)
+        ..remove(_hideCompletedRemindersJsonKey)
+        ..remove(_hideCompletedCriticalPathsJsonKey)
+        ..remove(_calendarTaskListSortModeJsonKey);
+    }
   }
 
   Map<String, dynamic> _bootstrapJsonFromState(SettingsState state) {
@@ -1663,6 +1743,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _pendingRemoteSettingsSyncByKey.clear();
       _legacyAccountSettingsJson = _accountJsonFromState(legacyState);
       _activeAccountKey = null;
+      _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
     } catch (_) {
       _bootstrapState = _initialStateFor(
@@ -1672,11 +1753,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _pendingRemoteSettingsSyncByKey.clear();
       _legacyAccountSettingsJson = null;
       _activeAccountKey = null;
+      _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
     }
   }
 
   SettingsState _fromEnvelopeJson(Map<String, dynamic> json) {
+    final storedVersion = json[_settingsEnvelopeVersionKey];
+    _deviceCalendarViewMigrationPending =
+        json[_settingsEnvelopeCalendarViewMigrationKey] == true ||
+        storedVersion is! int ||
+        storedVersion < _settingsEnvelopeVersion;
     final bootstrapJson = _mapFromJsonObject(
       json[_settingsEnvelopeBootstrapKey],
     );
@@ -1689,6 +1776,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _pendingRemoteSettingsSyncByKey.clear();
     _legacyAccountSettingsJson = null;
     _activeAccountKey = null;
+    if (!_deviceCalendarViewMigrationPending) {
+      _completeDeviceCalendarViewMigration();
+    }
     return _bootstrapState;
   }
 
@@ -1821,6 +1911,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _persistVisibleState(state);
     return <String, dynamic>{
       _settingsEnvelopeVersionKey: _settingsEnvelopeVersion,
+      _settingsEnvelopeCalendarViewMigrationKey:
+          _deviceCalendarViewMigrationPending,
       _settingsEnvelopeBootstrapKey: _bootstrapJsonFromState(_bootstrapState),
       _settingsEnvelopeAccountsKey: <String, Map<String, dynamic>>{
         for (final entry in _accountSettingsJsonByKey.entries)

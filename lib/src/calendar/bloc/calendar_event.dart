@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 
 part 'calendar_event.freezed.dart';
 
@@ -66,6 +67,10 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.syncTimestampRecorded() =
       CalendarSyncTimestampRecorded;
+
+  const factory CalendarEvent.snapshotPublishStatusChanged({
+    required CalendarSnapshotPublishStatus status,
+  }) = CalendarSnapshotPublishStatusChanged;
 
   const factory CalendarEvent.remoteModelApplied({
     required CalendarModel model,

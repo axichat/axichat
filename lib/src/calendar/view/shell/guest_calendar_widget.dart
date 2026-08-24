@@ -164,7 +164,22 @@ class _GuestCalendarWidgetState
     } else {
       children.add(
         CalendarNavSurface(
-          child: buildTaskPageMobileHeader(context, state, errorBanner),
+          child: CalendarTaskPageMobileHeader(
+            state: state,
+            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+            onSearchRequested: buildNavigationSearchAction(
+              context,
+              state,
+              false,
+            ),
+            transferMenu: _GuestTransferMenu(
+              state: state,
+              showViewActions: false,
+              includeWeekViewAction: false,
+            ),
+            errorBanner: errorBanner,
+          ),
         ),
       );
     }
@@ -177,14 +192,6 @@ class _GuestCalendarWidgetState
       children: children,
     );
   }
-
-  @override
-  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state) =>
-      _GuestTransferMenu(
-        state: state,
-        showViewActions: false,
-        includeWeekViewAction: false,
-      );
 
   @override
   Widget buildScaffoldBody(

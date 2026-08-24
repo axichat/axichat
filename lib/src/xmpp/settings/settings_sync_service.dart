@@ -10,6 +10,8 @@ const String _settingsSyncSnapshotUpdatedAtKeyName =
     'settings_sync_snapshot_updated_at';
 const String _settingsSyncSnapshotSourceIdKeyName =
     'settings_sync_snapshot_source_id';
+const String _settingsSyncConfirmedSnapshotPayloadKeyName =
+    'settings_sync_confirmed_snapshot_payload';
 const String _settingsSyncSnapshotBootstrapOperationName =
     'SettingsSyncService.syncSettingsSnapshotOnNegotiations';
 
@@ -25,14 +27,60 @@ final _settingsSyncSnapshotUpdatedAtKey = XmppStateStore.registerKey(
 final _settingsSyncSnapshotSourceIdKey = XmppStateStore.registerKey(
   _settingsSyncSnapshotSourceIdKeyName,
 );
+final _settingsSyncConfirmedSnapshotPayloadKey = XmppStateStore.registerKey(
+  _settingsSyncConfirmedSnapshotPayloadKeyName,
+);
 
 enum _SettingsSyncDecision { applyRemote, publishLocal, skip }
+
+extension _SettingsSyncMapMerge on Map<String, dynamic> {
+  Map<String, dynamic> mergeSettingsSyncChanges({
+    required Map<String, dynamic> baseline,
+    required Map<String, dynamic> remote,
+    required bool remoteWinsConflicts,
+  }) {
+    const equality = DeepCollectionEquality();
+    final missing = Object();
+    final keys = <String>{
+      ...baseline.keys,
+      ...this.keys,
+      ...remote.keys,
+    }.toList()..sort();
+    final merged = <String, dynamic>{};
+    for (final key in keys) {
+      final baselineValue = baseline.containsKey(key) ? baseline[key] : missing;
+      final localValue = containsKey(key) ? this[key] : missing;
+      final remoteValue = remote.containsKey(key) ? remote[key] : missing;
+      final localChanged = !equality.equals(localValue, baselineValue);
+      final remoteChanged = !equality.equals(remoteValue, baselineValue);
+      final Object? resolvedValue;
+      if (!localChanged && remoteChanged) {
+        resolvedValue = remoteValue;
+      } else if (localChanged && !remoteChanged) {
+        resolvedValue = localValue;
+      } else if (localChanged && remoteChanged) {
+        resolvedValue = equality.equals(localValue, remoteValue)
+            ? localValue
+            : remoteWinsConflicts
+            ? remoteValue
+            : localValue;
+      } else {
+        resolvedValue = localValue;
+      }
+      if (!identical(resolvedValue, missing)) {
+        merged[key] = resolvedValue;
+      }
+    }
+    return Map<String, dynamic>.unmodifiable(merged);
+  }
+}
 
 mixin SettingsSyncService on XmppBase, BaseStreamService {
   String? _settingsDeviceSourceId;
   String? _settingsSnapshotJson;
   DateTime? _settingsSnapshotUpdatedAt;
   String? _settingsSnapshotSourceId;
+  String? _settingsConfirmedSnapshotJson;
   String? _storedSettingsSnapshotJson;
   DateTime? _storedSettingsSnapshotUpdatedAt;
   String? _storedSettingsSnapshotSourceId;
@@ -51,18 +99,27 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
 
   @override
   Future<void> seedSettingsSyncSnapshot(Map<String, dynamic> settings) async {
-    final encoded = SettingsSyncPayload.encodeSettingsData(settings);
+    await _ensureSettingsSyncStateLoaded();
+    final encoded = SettingsSyncPayload.encodeSettingsData(
+      _settingsSnapshotWithPreservedKeys(settings, preservePendingValues: true),
+    );
     if (encoded == null) {
       return;
     }
+    if (_settingsSnapshotJson != encoded) {
+      _settingsSnapshotUpdatedAt = null;
+      _settingsSnapshotSourceId = null;
+    }
     _settingsSnapshotJson = encoded;
-    await _ensureSettingsSyncStateLoaded();
   }
 
   @override
   Future<bool> updateSettingsSyncSnapshot(Map<String, dynamic> settings) async {
     try {
-      final encoded = SettingsSyncPayload.encodeSettingsData(settings);
+      await _ensureSettingsSyncStateLoaded();
+      final encoded = SettingsSyncPayload.encodeSettingsData(
+        _settingsSnapshotWithPreservedKeys(settings),
+      );
       if (encoded == null) {
         return false;
       }
@@ -126,6 +183,46 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     SettingsSyncPayload remote, {
     SettingsPubSubManager? managerOverride,
   }) async {
+    final local = SettingsSyncPayload.decodeSettingsData(_settingsSnapshotJson);
+    final confirmed = SettingsSyncPayload.decodeSettingsData(
+      _settingsConfirmedSnapshotJson,
+    );
+    if (local != null && confirmed != null) {
+      final decision = _resolveIncomingSettingsSyncDecision(remote);
+      if (const DeepCollectionEquality().equals(local, confirmed)) {
+        switch (decision) {
+          case _SettingsSyncDecision.applyRemote:
+            await _applyRemoteSettingsSync(remote);
+            return true;
+          case _SettingsSyncDecision.publishLocal:
+            return await _publishCurrentSettingsSnapshot(
+              managerOverride: managerOverride,
+            );
+          case _SettingsSyncDecision.skip:
+            return true;
+        }
+      }
+      final merged = local.mergeSettingsSyncChanges(
+        baseline: confirmed,
+        remote: remote.settings,
+        remoteWinsConflicts: decision == _SettingsSyncDecision.applyRemote,
+      );
+      if (const DeepCollectionEquality().equals(merged, remote.settings)) {
+        await _applyRemoteSettingsSync(remote);
+        return true;
+      }
+      final encoded = SettingsSyncPayload.encodeSettingsData(merged);
+      if (encoded == null) {
+        return false;
+      }
+      _settingsSnapshotJson = encoded;
+      _settingsSnapshotUpdatedAt = DateTime.timestamp().toUtc();
+      _settingsSnapshotSourceId = await _ensureSettingsDeviceSourceId();
+      await _persistSettingsSyncStateIfAvailable();
+      return await _publishCurrentSettingsSnapshot(
+        managerOverride: managerOverride,
+      );
+    }
     switch (_resolveIncomingSettingsSyncDecision(remote)) {
       case _SettingsSyncDecision.applyRemote:
         await _applyRemoteSettingsSync(remote);
@@ -147,15 +244,9 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     _settingsSnapshotJson = encoded;
     _settingsSnapshotUpdatedAt = payload.updatedAt.toUtc();
     _settingsSnapshotSourceId = payload.sourceId.trim();
+    _settingsConfirmedSnapshotJson = encoded;
     await _persistSettingsSyncStateIfAvailable();
-    if (_settingsSyncUpdateController.isClosed) {
-      return;
-    }
-    final decoded = SettingsSyncPayload.decodeSettingsData(encoded);
-    if (decoded == null) {
-      return;
-    }
-    _settingsSyncUpdateController.add(decoded);
+    _emitSettingsSyncSnapshot(encoded);
   }
 
   _SettingsSyncDecision _resolveIncomingSettingsSyncDecision(
@@ -287,15 +378,52 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     }
     try {
       await manager.ensureNode();
-      return await manager.publishSettings(
+      final published = await manager.publishSettings(
         SettingsSyncPayload(
           settings: decoded,
           updatedAt: updatedAt,
           sourceId: sourceId,
         ),
       );
+      if (published && _settingsSnapshotJson == snapshotJson) {
+        _settingsConfirmedSnapshotJson = snapshotJson;
+        await _persistSettingsSyncStateIfAvailable();
+        _emitSettingsSyncSnapshot(snapshotJson);
+      }
+      return published;
     } on XmppAbortedException {
       return false;
+    }
+  }
+
+  Map<String, dynamic> _settingsSnapshotWithPreservedKeys(
+    Map<String, dynamic> settings, {
+    bool preservePendingValues = false,
+  }) {
+    final existing = SettingsSyncPayload.decodeSettingsData(
+      _settingsSnapshotJson,
+    );
+    if (existing == null) {
+      return settings;
+    }
+    final confirmed = SettingsSyncPayload.decodeSettingsData(
+      _settingsConfirmedSnapshotJson,
+    );
+    if (preservePendingValues &&
+        confirmed != null &&
+        !const DeepCollectionEquality().equals(existing, confirmed)) {
+      return <String, dynamic>{...settings, ...existing};
+    }
+    return <String, dynamic>{...existing, ...settings};
+  }
+
+  void _emitSettingsSyncSnapshot(String encoded) {
+    if (_settingsSyncUpdateController.isClosed) {
+      return;
+    }
+    final decoded = SettingsSyncPayload.decodeSettingsData(encoded);
+    if (decoded != null) {
+      _settingsSyncUpdateController.add(decoded);
     }
   }
 
@@ -320,6 +448,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       Object? snapshotPayload,
       Object? snapshotUpdatedAt,
       Object? snapshotSourceId,
+      Object? confirmedSnapshotPayload,
     })?
     state;
     try {
@@ -331,6 +460,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
               Object? snapshotPayload,
               Object? snapshotUpdatedAt,
               Object? snapshotSourceId,
+              Object? confirmedSnapshotPayload,
             })
           >(
             (ss) => (
@@ -340,6 +470,9 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
                 key: _settingsSyncSnapshotUpdatedAtKey,
               ),
               snapshotSourceId: ss.read(key: _settingsSyncSnapshotSourceIdKey),
+              confirmedSnapshotPayload: ss.read(
+                key: _settingsSyncConfirmedSnapshotPayloadKey,
+              ),
             ),
           );
     } on XmppAbortedException {
@@ -362,6 +495,9 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     );
     final loadedSnapshotSourceId = _normalizeSettingsSourceId(
       state.snapshotSourceId,
+    );
+    _settingsConfirmedSnapshotJson = _normalizeSettingsSnapshotJson(
+      state.confirmedSnapshotPayload,
     );
     _storedSettingsSnapshotJson = loadedSnapshotJson;
     _storedSettingsSnapshotUpdatedAt = loadedSnapshotUpdatedAt;
@@ -420,6 +556,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     final snapshotJson = _settingsSnapshotJson;
     final snapshotUpdatedAt = _settingsSnapshotUpdatedAt;
     final snapshotSourceId = _settingsSnapshotSourceId?.trim();
+    final confirmedSnapshotJson = _settingsConfirmedSnapshotJson;
     try {
       await _dbOp<XmppStateStore>((ss) async {
         if (deviceSourceId != null && deviceSourceId.isNotEmpty) {
@@ -441,6 +578,12 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
           await ss.write(
             key: _settingsSyncSnapshotSourceIdKey,
             value: snapshotSourceId,
+          );
+        }
+        if (confirmedSnapshotJson != null) {
+          await ss.write(
+            key: _settingsSyncConfirmedSnapshotPayloadKey,
+            value: confirmedSnapshotJson,
           );
         }
       });
@@ -529,6 +672,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     _settingsDeviceSourceId = null;
     _settingsSnapshotUpdatedAt = null;
     _settingsSnapshotSourceId = null;
+    _settingsConfirmedSnapshotJson = null;
     _storedSettingsSnapshotJson = null;
     _storedSettingsSnapshotUpdatedAt = null;
     _storedSettingsSnapshotSourceId = null;

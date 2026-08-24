@@ -8745,7 +8745,8 @@ class _ChatState extends State<Chat> {
                     storageManager.isAuthStorageReady &&
                     storage != null &&
                     chatEntity != null &&
-                    chatEntity.type != ChatType.note;
+                    chatEntity.type != ChatType.note &&
+                    chatEntity.type != ChatType.groupChat;
                 final retryEntry = _lastReportEntryWhere(
                   fanOutReports.entries,
                   (entry) => entry.value.hasFailures,

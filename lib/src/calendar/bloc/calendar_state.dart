@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
@@ -12,7 +13,9 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 
 part 'calendar_state.freezed.dart';
 
@@ -39,9 +42,24 @@ class CalendarSyncWarning {
 enum CalendarSyncWarningType {
   snapshotUnavailable,
   archiveIncomplete,
-  snapshotPublishPending,
-  snapshotPublishBlocked,
   reminderNotificationsDisabled,
+}
+
+enum CalendarTaskCreationError {
+  titleEmpty,
+  titleTooLong,
+  descriptionTooLong,
+  addFailed;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    CalendarTaskCreationError.titleEmpty => l10n.calendarErrorTitleEmpty,
+    CalendarTaskCreationError.titleTooLong => l10n.calendarTaskTitleTooLong(
+      calendarTaskTitleMaxLength,
+    ),
+    CalendarTaskCreationError.descriptionTooLong =>
+      l10n.calendarErrorDescriptionTooLong,
+    CalendarTaskCreationError.addFailed => l10n.calendarErrorAddFailed,
+  };
 }
 
 enum CalendarAlertBadgeBucket {
@@ -80,6 +98,8 @@ abstract class CalendarState with _$CalendarState {
     @Default(false) bool isLoading,
     DateTime? lastSyncTime,
     String? syncError,
+    @Default(CalendarSnapshotPublishStatus.idle)
+    CalendarSnapshotPublishStatus snapshotPublishStatus,
     CalendarSyncWarning? syncWarning,
     String? error,
     @Default(CalendarView.week) CalendarView viewMode,
@@ -95,7 +115,8 @@ abstract class CalendarState with _$CalendarState {
     TaskFocusRequest? pendingFocus,
     String? focusedCriticalPathId,
     @Default(false) bool isTaskCreationSubmitting,
-    String? taskCreationError,
+    CalendarTaskCreationError? taskCreationError,
+    @Default(0) int taskCreationErrorRevision,
     String? lastCreatedTaskId,
     String? importError,
     @Default(<String>[]) List<String> lastImportedTaskIds,

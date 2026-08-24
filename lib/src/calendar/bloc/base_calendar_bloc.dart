@@ -458,22 +458,25 @@ abstract class BaseCalendarBloc
     bool taskAddAttempted = false;
     try {
       if (event.title.trim().isEmpty) {
-        throw const CalendarValidationException(
-          'title',
-          'Title cannot be empty',
+        _emitTaskCreationValidationError(
+          CalendarTaskCreationError.titleEmpty,
+          emit,
         );
+        return;
       }
       if (event.title.length > calendarTaskTitleMaxLength) {
-        throw const CalendarValidationException(
-          'title',
-          'Title too long (max $calendarTaskTitleMaxLength characters)',
+        _emitTaskCreationValidationError(
+          CalendarTaskCreationError.titleTooLong,
+          emit,
         );
+        return;
       }
       if (event.description != null && event.description!.length > 1000) {
-        throw const CalendarValidationException(
-          'description',
-          'Description too long (max 1000 characters)',
+        _emitTaskCreationValidationError(
+          CalendarTaskCreationError.descriptionTooLong,
+          emit,
         );
+        return;
       }
 
       emit(
@@ -1467,10 +1470,11 @@ abstract class BaseCalendarBloc
     bool taskAddAttempted = false;
     try {
       if (event.text.trim().isEmpty) {
-        throw const CalendarValidationException(
-          'text',
-          'Task text cannot be empty',
+        _emitTaskCreationValidationError(
+          CalendarTaskCreationError.titleEmpty,
+          emit,
         );
+        return;
       }
 
       emit(
@@ -3383,7 +3387,7 @@ abstract class BaseCalendarBloc
     String? focusedCriticalPathId,
     bool focusedCriticalPathSpecified = false,
     bool? isTaskCreationSubmitting,
-    String? taskCreationError,
+    CalendarTaskCreationError? taskCreationError,
     String? lastCreatedTaskId,
     String? importError,
     List<String>? lastImportedTaskIds,
@@ -3469,7 +3473,28 @@ abstract class BaseCalendarBloc
         isLoading: false,
         error: errorMessage,
         isTaskCreationSubmitting: false,
-        taskCreationError: errorMessage,
+        taskCreationError: CalendarTaskCreationError.addFailed,
+        taskCreationErrorRevision: state.taskCreationErrorRevision + 1,
+        lastCreatedTaskId: null,
+        isCriticalPathMutating: false,
+        criticalPathMutationError: null,
+        lastCriticalPathTaskAddedPathId: null,
+        lastCriticalPathTaskAddedTaskId: null,
+      ),
+    );
+  }
+
+  void _emitTaskCreationValidationError(
+    CalendarTaskCreationError error,
+    Emitter<CalendarState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        isLoading: false,
+        error: null,
+        isTaskCreationSubmitting: false,
+        taskCreationError: error,
+        taskCreationErrorRevision: state.taskCreationErrorRevision + 1,
         lastCreatedTaskId: null,
         isCriticalPathMutating: false,
         criticalPathMutationError: null,

@@ -24,37 +24,17 @@ class AxiStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final spacing = context.spacing;
     final Color foreground = switch (tone) {
       AxiStatusChipTone.info => colors.primary,
       AxiStatusChipTone.success => colors.green,
       AxiStatusChipTone.warning => colors.warning,
       AxiStatusChipTone.neutral => colors.mutedForeground,
     };
-    final background = Color.alphaBlend(
-      foreground.withValues(alpha: context.motion.tapHoverAlpha),
-      colors.card,
-    );
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: background,
-        shape: SquircleBorder(
-          cornerRadius: context.radii.squircleSm,
-          side: BorderSide(color: foreground, width: context.borderSide.width),
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: spacing.s,
-          vertical: spacing.xs,
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.small.copyWith(color: foreground),
-        ),
-      ),
+    return Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.textTheme.small.copyWith(color: foreground),
     );
   }
 }

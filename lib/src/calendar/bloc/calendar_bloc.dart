@@ -73,6 +73,14 @@ class CalendarBloc extends BaseCalendarBloc {
     on<CalendarSyncPushed>(_onCalendarSyncPushed);
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
+    on<CalendarSnapshotPublishStatusChanged>(_onSnapshotPublishStatusChanged);
+    if (syncManager != null) {
+      add(
+        CalendarEvent.snapshotPublishStatusChanged(
+          status: syncManager.snapshotPublishStatus,
+        ),
+      );
+    }
     _meetingSubscription = _meetingSchedulingService
         ?.watchMeetingCalendarDetails()
         .listen((meetings) => add(CalendarMeetingsUpdated(meetings)));
@@ -167,28 +175,14 @@ class CalendarBloc extends BaseCalendarBloc {
   Future<void> _handleSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
-    switch (status) {
-      case CalendarSnapshotPublishStatus.idle:
-        return;
-      case CalendarSnapshotPublishStatus.pending:
-        add(
-          const CalendarEvent.syncWarningRaised(
-            warning: CalendarSyncWarning(
-              type: CalendarSyncWarningType.snapshotPublishPending,
-            ),
-          ),
-        );
-        return;
-      case CalendarSnapshotPublishStatus.blocked:
-        add(
-          const CalendarEvent.syncWarningRaised(
-            warning: CalendarSyncWarning(
-              type: CalendarSyncWarningType.snapshotPublishBlocked,
-            ),
-          ),
-        );
-        return;
-    }
+    add(CalendarEvent.snapshotPublishStatusChanged(status: status));
+  }
+
+  void _onSnapshotPublishStatusChanged(
+    CalendarSnapshotPublishStatusChanged event,
+    Emitter<CalendarState> emit,
+  ) {
+    emit(state.copyWith(snapshotPublishStatus: event.status));
   }
 
   void _attachCalendarSyncSubscriptions() {
@@ -278,7 +272,7 @@ class CalendarBloc extends BaseCalendarBloc {
     String? focusedCriticalPathId,
     bool focusedCriticalPathSpecified = false,
     bool? isTaskCreationSubmitting,
-    String? taskCreationError,
+    CalendarTaskCreationError? taskCreationError,
     String? lastCreatedTaskId,
     String? importError,
     List<String>? lastImportedTaskIds,

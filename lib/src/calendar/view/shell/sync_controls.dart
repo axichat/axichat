@@ -14,10 +14,12 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
@@ -145,8 +147,8 @@ class SyncControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final CalendarTransferMenu? transferMenu = showTransferMenu
-        ? CalendarTransferMenu(
+    final CalendarTransferMenu<CalendarBloc>? transferMenu = showTransferMenu
+        ? CalendarTransferMenu<CalendarBloc>(
             state: state,
             ghost: transferMenuGhost,
             selected: transferMenuSelected,
@@ -159,7 +161,7 @@ class SyncControls extends StatelessWidget {
   }
 }
 
-class CalendarTransferMenu extends StatefulWidget {
+class CalendarTransferMenu<B extends BaseCalendarBloc> extends StatefulWidget {
   const CalendarTransferMenu({
     super.key,
     required this.state,
@@ -174,10 +176,12 @@ class CalendarTransferMenu extends StatefulWidget {
   final bool selected;
 
   @override
-  State<CalendarTransferMenu> createState() => _CalendarTransferMenuState();
+  State<CalendarTransferMenu<B>> createState() =>
+      _CalendarTransferMenuState<B>();
 }
 
-class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
+class _CalendarTransferMenuState<B extends BaseCalendarBloc>
+    extends State<CalendarTransferMenu<B>> {
   final CalendarTransferService _transferService =
       const CalendarTransferService();
   bool _exporting = false;
@@ -189,7 +193,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
   Widget build(BuildContext context) {
     final bool disabled = state.isSyncing || state.isLoading || _exporting;
     final bool hasCalendarData = state.model.hasCalendarData;
-    return BlocListener<CalendarBloc, CalendarState>(
+    return BlocListener<B, CalendarState>(
       listenWhen: (previous, current) =>
           previous.isLoading != current.isLoading,
       listener: _handleCalendarStateChanged,
@@ -362,7 +366,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
         }
         if (!mounted) return;
         _pendingImport = (taskCount: null, isFullModel: true);
-        context.read<CalendarBloc>().add(
+        context.read<B>().add(
           CalendarEvent.modelImported(model: importedModel),
         );
         return;
@@ -375,9 +379,7 @@ class _CalendarTransferMenuState extends State<CalendarTransferMenu> {
       }
       if (!mounted) return;
       _pendingImport = (taskCount: tasks.length, isFullModel: false);
-      context.read<CalendarBloc>().add(
-        CalendarEvent.tasksImported(tasks: tasks),
-      );
+      context.read<B>().add(CalendarEvent.tasksImported(tasks: tasks));
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(
@@ -407,6 +409,26 @@ class SyncStatusIndicator extends StatelessWidget {
     final sizing = context.sizing;
     if (state.isSyncing) {
       return (l10n.calendarSyncStatusSyncing, const AxiProgressIndicator());
+    }
+    if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
+      return (
+        l10n.calendarSyncStatusFailed,
+        Icon(
+          LucideIcons.cloudAlert,
+          size: sizing.menuItemIconSize,
+          color: calendarDangerColor,
+        ),
+      );
+    }
+    if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
+      return (
+        l10n.settingsSyncStatusNotSynced,
+        Icon(
+          LucideIcons.cloudAlert,
+          size: sizing.menuItemIconSize,
+          color: calendarWarningColor,
+        ),
+      );
     }
     if (state.syncError != null) {
       return (
@@ -519,6 +541,12 @@ List<Widget> _withSyncControlSpacing(List<Widget> children, double gap) {
 
 String _statusTextFor(CalendarState state, AppLocalizations l10n) {
   if (state.isSyncing) return l10n.calendarSyncStatusSyncing;
+  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
+    return l10n.calendarSyncStatusFailed;
+  }
+  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
+    return l10n.settingsSyncStatusNotSynced;
+  }
   if (state.syncError != null) return l10n.calendarSyncStatusFailed;
   if (state.lastSyncTime != null) return l10n.calendarSyncStatusSynced;
   return l10n.calendarSyncStatusIdle;
@@ -526,6 +554,12 @@ String _statusTextFor(CalendarState state, AppLocalizations l10n) {
 
 Color _statusColorFor(BuildContext context, CalendarState state) {
   if (state.isSyncing) return calendarWarningColor;
+  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.blocked) {
+    return calendarDangerColor;
+  }
+  if (state.snapshotPublishStatus == CalendarSnapshotPublishStatus.pending) {
+    return calendarWarningColor;
+  }
   if (state.syncError != null) return calendarDangerColor;
   if (state.lastSyncTime != null) return calendarSuccessColor;
   return context.colorScheme.mutedForeground;

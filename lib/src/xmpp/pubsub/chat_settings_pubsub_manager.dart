@@ -48,7 +48,8 @@ final class ChatSettingsSyncPayload {
 
   String get itemId => itemIdFor(addressKey: addressKey);
 
-  String? get encodedSettings => encodeSettingsData(settings);
+  String? get encodedSettings =>
+      encodeSettingsData(completeSettingsData(settings));
 
   static String itemIdFor({required String addressKey}) {
     final digest = crypto.sha256.convert(utf8.encode(addressKey));
@@ -111,10 +112,7 @@ final class ChatSettingsSyncPayload {
     return Map<String, dynamic>.unmodifiable(settings);
   }
 
-  static ChatSettingsSyncPayload? fromChat(
-    Chat chat, {
-    Set<ChatSettingId> clearedSettings = const <ChatSettingId>{},
-  }) {
+  static ChatSettingsSyncPayload? fromChat(Chat chat) {
     final addressKey = normalizedAddressKey(chat.jid);
     if (addressKey == null || addressKey.isEmpty) {
       return null;
@@ -124,13 +122,9 @@ final class ChatSettingsSyncPayload {
     if (updatedAt == null || sourceId == null || sourceId.isEmpty) {
       return null;
     }
-    final settings = <String, dynamic>{...chat.chatSettingsSyncJson};
-    for (final settingId in clearedSettings) {
-      settings[settingId.syncKey] = null;
-    }
     return ChatSettingsSyncPayload(
       addressKey: addressKey,
-      settings: settings,
+      settings: settingsDataForChat(chat),
       updatedAt: updatedAt.toUtc(),
       sourceId: sourceId,
     );
@@ -176,7 +170,7 @@ final class ChatSettingsSyncPayload {
   }
 
   mox.XMLNode toXml() {
-    final encodedSettings = encodeSettingsData(settings);
+    final encodedSettings = this.encodedSettings;
     if (encodedSettings == null) {
       throw StateError('Chat settings sync payload is not serializable.');
     }
@@ -207,6 +201,25 @@ final class ChatSettingsSyncPayload {
       );
     }
     return next;
+  }
+
+  static Map<String, dynamic> settingsDataForChat(Chat chat) {
+    return Map<String, dynamic>.unmodifiable({
+      for (final settingId in ChatSettingId.syncedSettings)
+        settingId.syncKey: settingId.syncValueFrom(chat),
+    });
+  }
+
+  static Map<String, dynamic> completeSettingsData(
+    Map<String, dynamic> settings, {
+    Map<String, dynamic> fallback = const <String, dynamic>{},
+  }) {
+    return Map<String, dynamic>.unmodifiable({
+      for (final settingId in ChatSettingId.syncedSettings)
+        settingId.syncKey: settings.containsKey(settingId.syncKey)
+            ? settings[settingId.syncKey]
+            : fallback[settingId.syncKey],
+    });
   }
 
   static ChatSettingId? settingIdForKey(String key) {

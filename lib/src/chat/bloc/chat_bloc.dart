@@ -7403,17 +7403,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             mapEquals(next.chat?.chatSettingsSyncJson, publishedSnapshot)
         ? next.chat?.markChatSettingsSyncConfirmed()
         : next.chat;
-    emit(
-      published
-          ? next.copyWith(chat: confirmed)
-          : _attachToast(
-              next,
-              const ChatToast(
-                message: ChatMessageKey.settingsSyncFailure,
-                variant: ChatToastVariant.destructive,
-              ),
-            ),
-    );
+    emit(next.copyWith(chat: confirmed));
   }
 
   Future<void> _onChatSettingSyncRetried(
@@ -7435,17 +7425,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             mapEquals(next.chat?.chatSettingsSyncJson, publishedSnapshot)
         ? next.chat?.markChatSettingsSyncConfirmed()
         : next.chat;
-    emit(
-      published
-          ? next.copyWith(chat: confirmed)
-          : _attachToast(
-              next,
-              const ChatToast(
-                message: ChatMessageKey.settingsSyncFailure,
-                variant: ChatToastVariant.destructive,
-              ),
-            ),
-    );
+    emit(next.copyWith(chat: confirmed));
   }
 
   Future<void> _onChatNotificationPreviewSettingChanged(

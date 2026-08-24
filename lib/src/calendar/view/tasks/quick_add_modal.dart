@@ -276,9 +276,9 @@ class _QuickAddModalState extends State<QuickAddModal> {
     final l10n = context.l10n;
     if (_awaitingTaskCreation && !state.isTaskCreationSubmitting) {
       _awaitingTaskCreation = false;
-      final String? error = state.taskCreationError;
+      final CalendarTaskCreationError? error = state.taskCreationError;
       if (error != null) {
-        _setFormError(error);
+        _setFormError(error.resolve(l10n));
         return;
       }
       final String? createdTaskId = state.lastCreatedTaskId;

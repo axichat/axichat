@@ -42,14 +42,6 @@ class CalendarSyncWarningFeedback {
         l10n.calendarSyncWarningArchiveTitle,
         l10n.calendarSyncWarningArchiveMessage,
       ),
-      CalendarSyncWarningType.snapshotPublishPending => (
-        l10n.calendarSyncWarningArchiveTitle,
-        l10n.calendarSyncWarningArchiveMessage,
-      ),
-      CalendarSyncWarningType.snapshotPublishBlocked => (
-        l10n.calendarSyncWarningSnapshotTitle,
-        l10n.calendarSyncWarningSnapshotMessage,
-      ),
       CalendarSyncWarningType.reminderNotificationsDisabled => (
         l10n.calendarSyncedReminderNoticeTitle,
         l10n.calendarSyncedReminderNoticeMessage,

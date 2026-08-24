@@ -153,23 +153,14 @@ class SettingsControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<SettingsCubit, SettingsState>(
-      listenWhen: (previous, current) =>
-          _settingsSyncPublishFailed(previous, current) ||
-          _appIconUpdateFailed(previous, current),
+      listenWhen: _appIconUpdateFailed,
       listener: (context, state) {
-        if (state.globalSettingStatuses[GlobalSettingId.appIcon]?.isFailure ??
-            false) {
-          ShadToaster.maybeOf(context)?.show(
-            FeedbackToast.error(
-              message: context.l10n.settingsAppIconChangeFailure,
-            ),
-          );
-          context.read<SettingsCubit>().clearAppIconUpdateFailure();
-          return;
-        }
         ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.settingsSyncFailureMessage),
+          FeedbackToast.error(
+            message: context.l10n.settingsAppIconChangeFailure,
+          ),
         );
+        context.read<SettingsCubit>().clearAppIconUpdateFailure();
       },
       builder: (context, state) {
         final spacing = context.spacing;
@@ -1582,17 +1573,6 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
   };
 }
 
-bool _settingsSyncPublishFailed(SettingsState previous, SettingsState current) {
-  for (final settingId in GlobalSettingId.syncedSettings) {
-    if (previous.isGlobalSettingLoading(settingId) &&
-        !current.isGlobalSettingLoading(settingId) &&
-        current.isGlobalSettingNotSynced(settingId)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool _appIconUpdateFailed(SettingsState previous, SettingsState current) {
   return previous.globalSettingStatuses[GlobalSettingId.appIcon]?.isLoading ==
           true &&
@@ -1776,17 +1756,10 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
       _resetting = true;
     });
     try {
-      final published = await context
-          .read<ChatsCubit>()
-          .resetChatSettingOverrides(
-            settingId,
-            chatJids: widget.chats.map((chat) => chat.jid),
-          );
-      if (!published && mounted) {
-        ShadToaster.maybeOf(context)?.show(
-          FeedbackToast.error(message: context.l10n.settingsSyncFailureMessage),
-        );
-      }
+      await context.read<ChatsCubit>().resetChatSettingOverrides(
+        settingId,
+        chatJids: widget.chats.map((chat) => chat.jid),
+      );
     } finally {
       if (mounted) {
         setState(() {

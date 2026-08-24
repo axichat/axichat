@@ -333,7 +333,21 @@ class _CalendarWidgetState
     } else {
       headerChildren.add(
         CalendarNavSurface(
-          child: buildTaskPageMobileHeader(context, state, errorBanner),
+          child: CalendarTaskPageMobileHeader(
+            state: state,
+            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+            onSearchRequested: buildNavigationSearchAction(
+              context,
+              state,
+              false,
+            ),
+            transferMenu: CalendarTransferMenu<CalendarBloc>(
+              state: state,
+              ghost: true,
+            ),
+            errorBanner: errorBanner,
+          ),
         ),
       );
     }
@@ -346,10 +360,6 @@ class _CalendarWidgetState
       children: headerChildren,
     );
   }
-
-  @override
-  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state) =>
-      CalendarTransferMenu(state: state, ghost: true);
 
   @override
   Widget buildScaffoldBody(
@@ -398,7 +408,7 @@ class _CalendarWidgetState
         return BlocSelector<MeetingBloc, MeetingState, int>(
           selector: (meetingState) => meetingState.pendingRequestCount,
           builder: (context, pendingMeetingRequestCount) =>
-              CalendarTransferMenu(
+              CalendarTransferMenu<CalendarBloc>(
                 state: state,
                 ghost: true,
                 additionalActions: [

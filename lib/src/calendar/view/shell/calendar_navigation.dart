@@ -110,6 +110,43 @@ class CalendarTaskPageAppBar extends StatefulWidget {
   State<CalendarTaskPageAppBar> createState() => _CalendarTaskPageAppBarState();
 }
 
+class CalendarTaskPageMobileHeader extends StatelessWidget {
+  const CalendarTaskPageMobileHeader({
+    super.key,
+    required this.state,
+    required this.onUndo,
+    required this.onRedo,
+    required this.onSearchRequested,
+    required this.transferMenu,
+    this.errorBanner,
+  });
+
+  final CalendarState state;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
+  final VoidCallback? onSearchRequested;
+  final Widget transferMenu;
+  final Widget? errorBanner;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CalendarTaskPageAppBar(
+          state: state,
+          onUndo: onUndo,
+          onRedo: onRedo,
+          onSearchRequested: onSearchRequested,
+          transferMenu: transferMenu,
+        ),
+        ?errorBanner,
+      ],
+    );
+  }
+}
+
 class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
   bool _updatingCompletedVisibility = false;
 

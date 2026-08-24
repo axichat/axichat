@@ -1023,10 +1023,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (chat == null || !chat.hasChatSettingsSyncPayload) {
         return true;
       }
-      return _publishChatSettingsForChat(
-        chat,
-        clearedSettings: _clearedUnsyncedChatSettings(chat),
-      );
+      return _publishChatSettingsForChat(chat);
     } on XmppAbortedException {
       return false;
     }
@@ -1081,14 +1078,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       }
       var published = true;
       for (final chat in updatedChats) {
-        final clearedSettings = _clearedUnsyncedChatSettings(chat)
-          ..add(settingId);
-        published =
-            await _publishChatSettingsForChat(
-              chat,
-              clearedSettings: clearedSettings,
-            ) &&
-            published;
+        published = await _publishChatSettingsForChat(chat) && published;
         if (settingId == ChatSettingId.notificationBehavior) {
           await _syncConversationIndexMeta(jid: chat.jid);
         }
@@ -1122,14 +1112,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (updatedChat == null) {
         return false;
       }
-      final clearedSettings = _clearedUnsyncedChatSettings(updatedChat);
-      if (settingId.syncValueFrom(updatedChat) == null) {
-        clearedSettings.add(settingId);
-      }
-      final published = await _publishChatSettingsForChat(
-        updatedChat,
-        clearedSettings: clearedSettings,
-      );
+      final published = await _publishChatSettingsForChat(updatedChat);
       if (_isForegroundNotificationChatSetting(settingId)) {
         scheduleForegroundNotificationSnapshotPublish();
       }
@@ -1173,12 +1156,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return generated;
   }
 
-  Set<ChatSettingId> _clearedUnsyncedChatSettings(Chat chat) {
-    return chat.unsyncedChatSettingIds
-        .where((settingId) => settingId.syncValueFrom(chat) == null)
-        .toSet();
-  }
-
   Future<ChatSettingsPubSubManager?> _chatSettingsManagerForSync() async {
     final support = await refreshPubSubSupport();
     final decision = decidePubSubSupport(
@@ -1191,16 +1168,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Future<bool> _publishChatSettingsForChat(
     Chat chat, {
-    Set<ChatSettingId> clearedSettings = const <ChatSettingId>{},
     ChatSettingsPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
     try {
       final readyChat = await _ensureChatSettingsPayloadIdentity(chat);
-      final payload = ChatSettingsSyncPayload.fromChat(
-        readyChat,
-        clearedSettings: clearedSettings,
-      );
+      final payload = ChatSettingsSyncPayload.fromChat(readyChat);
       if (payload == null) {
         return false;
       }
@@ -1275,6 +1248,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (existing == null) {
         return;
       }
+      final currentPayload = ChatSettingsSyncPayload.fromChat(existing);
+      if (currentPayload?.encodedSettings != encoded ||
+          currentPayload?.updatedAt != payload.updatedAt.toUtc() ||
+          currentPayload?.sourceId.trim() != payload.sourceId.trim()) {
+        return;
+      }
       await db.updateChatSettingsSyncState(
         existing.copyWith(
           chatSettingsConfirmedJson: encoded,
@@ -1293,6 +1272,78 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       (db) => _chatForChatSettingsAddressKey(db, payload.addressKey),
     );
     if (local == null) {
+      return;
+    }
+    final confirmed = ChatSettingsSyncPayload.decodeSettingsData(
+      local.chatSettingsConfirmedJson,
+    );
+    if (confirmed != null && local.chatSettingsConfirmedJson != null) {
+      final completeConfirmed = ChatSettingsSyncPayload.completeSettingsData(
+        confirmed,
+      );
+      final completeLocal = ChatSettingsSyncPayload.settingsDataForChat(local);
+      final completeRemote = ChatSettingsSyncPayload.completeSettingsData(
+        payload.settings,
+        fallback: completeConfirmed,
+      );
+      final confirmedUpdatedAt = local.chatSettingsConfirmedUpdatedAt?.toUtc();
+      final confirmedSourceId = local.chatSettingsConfirmedSourceId?.trim();
+      final remoteUpdatedAt = payload.updatedAt.toUtc();
+      if (confirmedUpdatedAt != null &&
+          confirmedSourceId != null &&
+          confirmedSourceId.isNotEmpty &&
+          (remoteUpdatedAt.isBefore(confirmedUpdatedAt) ||
+              (remoteUpdatedAt == confirmedUpdatedAt &&
+                  payload.sourceId.trim().compareTo(confirmedSourceId) < 0))) {
+        await _publishChatSettingsForChat(
+          local,
+          managerOverride: managerOverride,
+          managerReady: managerOverride != null,
+        );
+        return;
+      }
+      final decision = _resolveChatSettingsSyncDecision(
+        local: local,
+        remote: payload,
+      );
+      final merged = completeLocal.mergeSettingsSyncChanges(
+        baseline: completeConfirmed,
+        remote: completeRemote,
+        remoteWinsConflicts: decision == _ChatSettingsSyncDecision.applyRemote,
+      );
+      if (const DeepCollectionEquality().equals(merged, completeRemote)) {
+        await _saveRemoteChatSettingsSync(
+          local: local,
+          remote: ChatSettingsSyncPayload(
+            addressKey: payload.addressKey,
+            settings: completeRemote,
+            updatedAt: payload.updatedAt,
+            sourceId: payload.sourceId,
+          ),
+        );
+        await _syncConversationIndexMeta(jid: local.jid);
+        scheduleForegroundNotificationSnapshotPublish();
+        return;
+      }
+      final mergedPayload = ChatSettingsSyncPayload(
+        addressKey: payload.addressKey,
+        settings: merged,
+        updatedAt: DateTime.timestamp().toUtc(),
+        sourceId: await _ensureChatSettingsSourceId(),
+      );
+      final mergedChat = mergedPayload.applyToChat(local);
+      await _dbOp<XmppDatabase>(
+        (db) => db.updateChatSettingsSyncState(mergedChat),
+      );
+      if (!const DeepCollectionEquality().equals(merged, completeLocal)) {
+        await _syncConversationIndexMeta(jid: local.jid);
+        scheduleForegroundNotificationSnapshotPublish();
+      }
+      await _publishChatSettingsForChat(
+        mergedChat,
+        managerOverride: managerOverride,
+        managerReady: managerOverride != null,
+      );
       return;
     }
     switch (_resolveChatSettingsSyncDecision(local: local, remote: payload)) {
@@ -1317,7 +1368,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }) {
     final remoteJson = remote.encodedSettings;
     final localJson = ChatSettingsSyncPayload.encodeSettingsData(
-      local.chatSettingsSyncJson,
+      ChatSettingsSyncPayload.settingsDataForChat(local),
     );
     if (remoteJson != null && remoteJson == localJson) {
       return _ChatSettingsSyncDecision.skip;

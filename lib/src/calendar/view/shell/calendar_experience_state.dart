@@ -949,36 +949,6 @@ abstract class CalendarExperienceState<
     Widget? errorBanner,
   );
 
-  @protected
-  Widget buildTaskPageMobileHeader(
-    BuildContext context,
-    CalendarState state,
-    Widget? errorBanner,
-  ) {
-    final VoidCallback? searchAction = buildNavigationSearchAction(
-      context,
-      state,
-      false,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CalendarTaskPageAppBar(
-          state: state,
-          onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
-          onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
-          onSearchRequested: searchAction,
-          transferMenu: buildTaskPageTransferMenu(context, state),
-        ),
-        ?errorBanner,
-      ],
-    );
-  }
-
-  @protected
-  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state);
-
   /// Builds the body placed underneath the Stack inside the Scaffold.
   Widget buildScaffoldBody(
     BuildContext context,

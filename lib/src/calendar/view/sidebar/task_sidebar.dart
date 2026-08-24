@@ -373,6 +373,13 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
+  void _handleTaskFormActivity() {
+    if (_quickTaskError == null) {
+      return;
+    }
+    setState(() => _quickTaskError = null);
+  }
+
   void _handleAdvancedToggle() {
     if (_isTaskFormActionLocked) {
       return;
@@ -496,6 +503,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       _draftController,
       _checklistController,
     ]);
+    _formActivityListenable.addListener(_handleTaskFormActivity);
     _selectionRecurrenceNotifier = ValueNotifier<RecurrenceFormValue>(
       const RecurrenceFormValue(),
     );
@@ -513,6 +521,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _formActivityListenable.removeListener(_handleTaskFormActivity);
     TaskEditSessionTracker.instance.endForOwner(this);
     _titleController.dispose();
     _titleFocusNode.dispose();
@@ -897,11 +906,16 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             _reminderInlineDeadlineMissing,
                         onReminderInlineDeadlineChanged:
                             _updateReminderInlineDeadline,
-                        onAddUnscheduledInline: () => _addInlineTask(
-                          _TaskCreationOrigin.unscheduledInline,
-                        ),
-                        onAddReminderInline: () =>
-                            _addInlineTask(_TaskCreationOrigin.reminderInline),
+                        onAddUnscheduledInline: (restoreTitleFocus) =>
+                            _addInlineTask(
+                              _TaskCreationOrigin.unscheduledInline,
+                              restoreTitleFocus: restoreTitleFocus,
+                            ),
+                        onAddReminderInline: (restoreTitleFocus) =>
+                            _addInlineTask(
+                              _TaskCreationOrigin.reminderInline,
+                              restoreTitleFocus: restoreTitleFocus,
+                            ),
                         inlineAddLocked:
                             _pendingTaskCreation != null ||
                             state.isTaskCreationSubmitting,
@@ -917,6 +931,14 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                             settingsState.hideCompletedUnscheduled,
                         hideCompletedReminders:
                             settingsState.hideCompletedReminders,
+                        unscheduledOrderNotSynced: settingsState
+                            .isGlobalSettingNotSynced(
+                              GlobalSettingId.unscheduledSidebarOrder,
+                            ),
+                        reminderOrderNotSynced: settingsState
+                            .isGlobalSettingNotSynced(
+                              GlobalSettingId.reminderSidebarOrder,
+                            ),
                         taskListSortMode: taskListSortMode,
                         onTaskListSortModeChanged: (mode) => context
                             .read<SettingsCubit>()
@@ -2977,20 +2999,34 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           restoreTitleFocus: pendingTaskCreation.restoreTitleFocus,
           submittedTitleText: pendingTaskCreation.submittedTitleText,
         );
+        if (pendingTaskCreation.restoreTitleFocus) {
+          switch (pendingTaskCreation.origin) {
+            case _TaskCreationOrigin.main:
+              _titleFocusNode.requestFocus();
+            case _TaskCreationOrigin.unscheduledInline:
+              _unscheduledInlineTitleFocusNode.requestFocus();
+            case _TaskCreationOrigin.reminderInline:
+              _reminderInlineTitleFocusNode.requestFocus();
+          }
+        }
       } else if (!state.isTaskCreationSubmitting &&
-          pendingTaskCreation.phase == _TaskCreationPhase.submitting) {
+          (pendingTaskCreation.phase == _TaskCreationPhase.submitting ||
+              state.taskCreationError != null)) {
         _pendingTaskCreation = null;
-        final String? error = state.taskCreationError;
+        final CalendarTaskCreationError? error = state.taskCreationError;
         if (error != null || state.lastCreatedTaskId == null) {
           if (pendingTaskCreation.origin == _TaskCreationOrigin.main) {
             setState(() {
-              _quickTaskError = error ?? context.l10n.calendarErrorAddFailed;
+              _quickTaskError =
+                  error?.resolve(context.l10n) ??
+                  context.l10n.calendarErrorAddFailed;
             });
             _addTaskFormKey.currentState?.validate();
           } else {
             FeedbackSystem.showError(
               context,
-              context.l10n.calendarErrorAddFailed,
+              error?.resolve(context.l10n) ??
+                  context.l10n.calendarErrorAddFailed,
             );
           }
           return;
@@ -3197,7 +3233,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
-  void _addInlineTask(_TaskCreationOrigin origin) {
+  void _addInlineTask(
+    _TaskCreationOrigin origin, {
+    required bool restoreTitleFocus,
+  }) {
     if (_pendingTaskCreation != null ||
         context.read<B>().state.isTaskCreationSubmitting) {
       return;
@@ -3222,7 +3261,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _pendingTaskCreation = (
       origin: origin,
       phase: _TaskCreationPhase.dispatched,
-      restoreTitleFocus: titleFocusNode.hasFocus,
+      restoreTitleFocus: restoreTitleFocus,
       submittedTitleText: titleController.text,
     );
     if (isReminder) {
@@ -4733,6 +4772,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
     required this.reminderInlineSubmitting,
     required this.hideCompletedUnscheduled,
     required this.hideCompletedReminders,
+    required this.unscheduledOrderNotSynced,
+    required this.reminderOrderNotSynced,
     required this.onToggleHideCompletedUnscheduled,
     required this.onToggleHideCompletedReminders,
     required this.taskListSortMode,
@@ -4802,13 +4843,15 @@ class _UnscheduledSidebarContent extends StatelessWidget {
   final DateTime? reminderInlineDeadline;
   final bool reminderInlineDeadlineMissing;
   final ValueChanged<DateTime?> onReminderInlineDeadlineChanged;
-  final VoidCallback onAddUnscheduledInline;
-  final VoidCallback onAddReminderInline;
+  final ValueChanged<bool> onAddUnscheduledInline;
+  final ValueChanged<bool> onAddReminderInline;
   final bool inlineAddLocked;
   final bool unscheduledInlineSubmitting;
   final bool reminderInlineSubmitting;
   final bool hideCompletedUnscheduled;
   final bool hideCompletedReminders;
+  final bool unscheduledOrderNotSynced;
+  final bool reminderOrderNotSynced;
   final ValueChanged<bool> onToggleHideCompletedUnscheduled;
   final ValueChanged<bool> onToggleHideCompletedReminders;
   final CalendarTaskListSortMode taskListSortMode;
@@ -4905,6 +4948,8 @@ class _UnscheduledSidebarContent extends StatelessWidget {
           reminderInlineSubmitting: reminderInlineSubmitting,
           hideCompletedUnscheduled: hideCompletedUnscheduled,
           hideCompletedReminders: hideCompletedReminders,
+          unscheduledOrderNotSynced: unscheduledOrderNotSynced,
+          reminderOrderNotSynced: reminderOrderNotSynced,
           onToggleHideCompletedUnscheduled: onToggleHideCompletedUnscheduled,
           onToggleHideCompletedReminders: onToggleHideCompletedReminders,
           taskListSortMode: taskListSortMode,
@@ -4994,6 +5039,8 @@ class _TaskSectionsPanel extends StatelessWidget {
     required this.reminderInlineSubmitting,
     required this.hideCompletedUnscheduled,
     required this.hideCompletedReminders,
+    required this.unscheduledOrderNotSynced,
+    required this.reminderOrderNotSynced,
     required this.onToggleHideCompletedUnscheduled,
     required this.onToggleHideCompletedReminders,
     required this.taskListSortMode,
@@ -5023,13 +5070,15 @@ class _TaskSectionsPanel extends StatelessWidget {
   final DateTime? reminderInlineDeadline;
   final bool reminderInlineDeadlineMissing;
   final ValueChanged<DateTime?> onReminderInlineDeadlineChanged;
-  final VoidCallback onAddUnscheduledInline;
-  final VoidCallback onAddReminderInline;
+  final ValueChanged<bool> onAddUnscheduledInline;
+  final ValueChanged<bool> onAddReminderInline;
   final bool inlineAddLocked;
   final bool unscheduledInlineSubmitting;
   final bool reminderInlineSubmitting;
   final bool hideCompletedUnscheduled;
   final bool hideCompletedReminders;
+  final bool unscheduledOrderNotSynced;
+  final bool reminderOrderNotSynced;
   final ValueChanged<bool> onToggleHideCompletedUnscheduled;
   final ValueChanged<bool> onToggleHideCompletedReminders;
   final CalendarTaskListSortMode taskListSortMode;
@@ -5076,6 +5125,12 @@ class _TaskSectionsPanel extends StatelessWidget {
           onToggleSection: onToggleSection,
           onSectionDragEnter: onSectionDragEnter,
           onSectionDragLeave: onSectionDragLeave,
+          status: unscheduledOrderNotSynced
+              ? AxiStatusChip(
+                  label: context.l10n.settingsSyncStatusNotSynced,
+                  tone: AxiStatusChipTone.warning,
+                )
+              : null,
           trailing: _HideCompletedToggle(
             key: const ValueKey('calendar-unscheduled-hide-completed'),
             value: hideCompletedUnscheduled,
@@ -5118,6 +5173,12 @@ class _TaskSectionsPanel extends StatelessWidget {
           onToggleSection: onToggleSection,
           onSectionDragEnter: onSectionDragEnter,
           onSectionDragLeave: onSectionDragLeave,
+          status: reminderOrderNotSynced
+              ? AxiStatusChip(
+                  label: context.l10n.settingsSyncStatusNotSynced,
+                  tone: AxiStatusChipTone.warning,
+                )
+              : null,
           trailing: _HideCompletedToggle(
             key: const ValueKey('calendar-reminders-hide-completed'),
             value: hideCompletedReminders,
@@ -5204,6 +5265,7 @@ class _SidebarAccordionSection extends StatelessWidget {
     required this.onTaskDropped,
     required this.onTaskPayloadDropped,
     this.trailing,
+    this.status,
   });
 
   final String title;
@@ -5219,6 +5281,7 @@ class _SidebarAccordionSection extends StatelessWidget {
   final ValueChanged<CalendarTask> onTaskDropped;
   final ValueChanged<CalendarDragPayload> onTaskPayloadDropped;
   final Widget? trailing;
+  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -5272,9 +5335,18 @@ class _SidebarAccordionSection extends StatelessWidget {
                       ),
                       SizedBox(width: context.spacing.xs),
                       Expanded(
-                        child: Text(
-                          title.toUpperCase(),
-                          style: context.textTheme.sectionLabelM,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title.toUpperCase(),
+                              style: context.textTheme.sectionLabelM,
+                            ),
+                            if (status != null) ...[
+                              SizedBox(height: context.spacing.xxs),
+                              status!,
+                            ],
+                          ],
                         ),
                       ),
                       if (trailing != null) ...[
@@ -5598,7 +5670,7 @@ class _SidebarTaskList extends StatelessWidget {
   }
 }
 
-class _InlineTaskAddForm extends StatelessWidget {
+class _InlineTaskAddForm extends StatefulWidget {
   const _InlineTaskAddForm({
     super.key,
     required this.titleController,
@@ -5615,15 +5687,32 @@ class _InlineTaskAddForm extends StatelessWidget {
   final FocusNode titleFocusNode;
   final bool enabled;
   final bool loading;
-  final VoidCallback onSubmit;
+  final ValueChanged<bool> onSubmit;
   final DateTime? deadline;
   final bool deadlineMissing;
   final ValueChanged<DateTime?>? onDeadlineChanged;
 
   @override
+  State<_InlineTaskAddForm> createState() => _InlineTaskAddFormState();
+}
+
+class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
+  bool? _titleFocusedAtPointerDown;
+
+  void _submit() {
+    final bool restoreTitleFocus =
+        _titleFocusedAtPointerDown ?? widget.titleFocusNode.hasFocus;
+    _titleFocusedAtPointerDown = null;
+    widget.onSubmit(restoreTitleFocus);
+    if (restoreTitleFocus) {
+      widget.titleFocusNode.requestFocus();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final bool requiresDeadline = onDeadlineChanged != null;
+    final bool requiresDeadline = widget.onDeadlineChanged != null;
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(top: context.borderSide)),
       child: Padding(
@@ -5635,7 +5724,7 @@ class _InlineTaskAddForm extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ValueListenableBuilder<TextEditingValue>(
-              valueListenable: titleController,
+              valueListenable: widget.titleController,
               builder: (context, value, _) {
                 final bool hasTitle =
                     TaskTitleValidation.validate(value.text, l10n) == null;
@@ -5644,14 +5733,15 @@ class _InlineTaskAddForm extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TaskTextFormField(
-                        controller: titleController,
-                        focusNode: titleFocusNode,
+                        controller: widget.titleController,
+                        focusNode: widget.titleFocusNode,
                         hintText: l10n.calendarTaskTitleHint,
                         textCapitalization: TextCapitalization.sentences,
                         textInputAction: TextInputAction.done,
-                        enabled: enabled,
-                        onFieldSubmitted: hasTitle && enabled && !loading
-                            ? (_) => onSubmit()
+                        enabled: true,
+                        onFieldSubmitted:
+                            hasTitle && widget.enabled && !widget.loading
+                            ? (_) => _submit()
                             : null,
                         validator: (title) =>
                             TaskTitleValidation.validate(title ?? '', l10n),
@@ -5659,24 +5749,36 @@ class _InlineTaskAddForm extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: context.spacing.xs),
-                    AxiIconButton(
-                      key: ValueKey(
-                        requiresDeadline
-                            ? 'calendar-reminder-inline-add-button'
-                            : 'calendar-unscheduled-inline-add-button',
-                      ),
-                      iconData: Icons.add,
-                      tooltip: l10n.commonAdd,
-                      loading: loading,
-                      onPressed: hasTitle && enabled && !loading
-                          ? onSubmit
+                    Listener(
+                      onPointerDown:
+                          hasTitle && widget.enabled && !widget.loading
+                          ? (_) {
+                              _titleFocusedAtPointerDown =
+                                  widget.titleFocusNode.hasFocus;
+                            }
                           : null,
+                      onPointerCancel: (_) {
+                        _titleFocusedAtPointerDown = null;
+                      },
+                      child: AxiIconButton(
+                        key: ValueKey(
+                          requiresDeadline
+                              ? 'calendar-reminder-inline-add-button'
+                              : 'calendar-unscheduled-inline-add-button',
+                        ),
+                        iconData: Icons.add,
+                        tooltip: l10n.commonAdd,
+                        loading: widget.loading,
+                        onPressed: hasTitle && widget.enabled && !widget.loading
+                            ? _submit
+                            : null,
+                      ),
                     ),
                   ],
                 );
               },
             ),
-            TaskFieldCharacterHint(controller: titleController),
+            TaskFieldCharacterHint(controller: widget.titleController),
             if (requiresDeadline) ...[
               SizedBox(height: context.spacing.s),
               TaskSectionHeader(
@@ -5685,12 +5787,12 @@ class _InlineTaskAddForm extends StatelessWidget {
               ),
               SizedBox(height: context.spacing.xs),
               CalendarDateTimeField(
-                value: deadline,
+                value: widget.deadline,
                 placeholder: l10n.calendarDeadlineLabel,
-                enabled: enabled && !loading,
-                onChanged: onDeadlineChanged!,
+                enabled: widget.enabled && !widget.loading,
+                onChanged: widget.onDeadlineChanged!,
               ),
-              if (deadlineMissing) ...[
+              if (widget.deadlineMissing) ...[
                 SizedBox(height: context.spacing.xxs),
                 Text(
                   l10n.calendarInlineReminderDeadlineRequired,
@@ -6392,7 +6494,9 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
           builder: (context, value, _) {
-            final bool canSubmit = widget.validator(value.text) == null;
+            final String? validationError = widget.validator(value.text);
+            final bool canSubmit =
+                TaskTitleValidation.validate(value.text, l10n) == null;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -6413,6 +6517,10 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                     contentPadding: padding,
                     validator: widget.validator,
                     autovalidateMode: widget.autovalidateMode,
+                    errorText:
+                        widget.autovalidateMode == AutovalidateMode.always
+                        ? validationError
+                        : null,
                     variant: AxiInputVariant.ghost,
                   ),
                 ),

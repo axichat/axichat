@@ -83,6 +83,9 @@ class CalendarSyncManager {
   final Future<void> Function(CalendarSnapshotPublishStatus status)?
   _onSnapshotPublishStatusChanged;
 
+  CalendarSnapshotPublishStatus get snapshotPublishStatus =>
+      _readSyncState().snapshotPublishStatus;
+
   /// Handles an incoming calendar sync message.
   Future<bool> onCalendarMessage(CalendarSyncInbound inbound) async {
     final message = inbound.message;

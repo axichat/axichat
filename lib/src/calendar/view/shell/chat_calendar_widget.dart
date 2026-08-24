@@ -198,7 +198,21 @@ class _ChatCalendarWidgetState
     } else {
       headerChildren.add(
         CalendarNavSurface(
-          child: buildTaskPageMobileHeader(context, state, errorBanner),
+          child: CalendarTaskPageMobileHeader(
+            state: state,
+            onUndo: () => calendarBloc.add(const CalendarEvent.undoRequested()),
+            onRedo: () => calendarBloc.add(const CalendarEvent.redoRequested()),
+            onSearchRequested: buildNavigationSearchAction(
+              context,
+              state,
+              false,
+            ),
+            transferMenu: CalendarTransferMenu<ChatCalendarBloc>(
+              state: state,
+              ghost: true,
+            ),
+            errorBanner: errorBanner,
+          ),
         ),
       );
     }
@@ -211,10 +225,6 @@ class _ChatCalendarWidgetState
       children: headerChildren,
     );
   }
-
-  @override
-  Widget buildTaskPageTransferMenu(BuildContext context, CalendarState state) =>
-      CalendarTransferMenu(state: state, ghost: true);
 
   @override
   Widget buildScaffoldBody(
@@ -266,7 +276,7 @@ class _ChatCalendarWidgetState
         final bool includeWeekViewAction =
             overflowScope?.includeWeekViewAction ??
             calendarOverflowViewActionsIncludeWeek(context);
-        return CalendarTransferMenu(
+        return CalendarTransferMenu<ChatCalendarBloc>(
           state: state,
           ghost: true,
           additionalActions: [
