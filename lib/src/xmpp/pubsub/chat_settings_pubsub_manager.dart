@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
+import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
@@ -145,7 +146,8 @@ final class ChatSettingsSyncPayload {
       return null;
     }
     final updatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
-    if (updatedAt == null) {
+    if (updatedAt == null ||
+        !SyncVersion.canAdvanceSecondPrecision(updatedAt)) {
       return null;
     }
     final settings = decodeSettingsData(
@@ -188,7 +190,7 @@ final class ChatSettingsSyncPayload {
 
   Chat applyToChat(Chat chat) {
     var next = chat;
-    for (final entry in settings.entries) {
+    for (final entry in completeSettingsData(settings).entries) {
       final settingId = settingIdForKey(entry.key);
       if (settingId == null) {
         continue;

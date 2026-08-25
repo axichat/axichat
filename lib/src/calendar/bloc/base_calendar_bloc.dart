@@ -457,25 +457,13 @@ abstract class BaseCalendarBloc
     String? lastAddedTaskId;
     bool taskAddAttempted = false;
     try {
-      if (event.title.trim().isEmpty) {
-        _emitTaskCreationValidationError(
-          CalendarTaskCreationError.titleEmpty,
-          emit,
-        );
-        return;
-      }
-      if (event.title.length > calendarTaskTitleMaxLength) {
-        _emitTaskCreationValidationError(
-          CalendarTaskCreationError.titleTooLong,
-          emit,
-        );
-        return;
-      }
-      if (event.description != null && event.description!.length > 1000) {
-        _emitTaskCreationValidationError(
-          CalendarTaskCreationError.descriptionTooLong,
-          emit,
-        );
+      final CalendarTaskCreationError? validationError =
+          _taskCreationValidationError(
+            title: event.title,
+            description: event.description,
+          );
+      if (validationError != null) {
+        _emitTaskCreationValidationError(validationError, emit);
         return;
       }
 
@@ -1469,11 +1457,13 @@ abstract class BaseCalendarBloc
     String? lastAddedTaskId;
     bool taskAddAttempted = false;
     try {
-      if (event.text.trim().isEmpty) {
-        _emitTaskCreationValidationError(
-          CalendarTaskCreationError.titleEmpty,
-          emit,
-        );
+      final CalendarTaskCreationError? validationError =
+          _taskCreationValidationError(
+            title: event.text,
+            description: event.description,
+          );
+      if (validationError != null) {
+        _emitTaskCreationValidationError(validationError, emit);
         return;
       }
 
@@ -3502,6 +3492,22 @@ abstract class BaseCalendarBloc
         lastCriticalPathTaskAddedTaskId: null,
       ),
     );
+  }
+
+  CalendarTaskCreationError? _taskCreationValidationError({
+    required String title,
+    required String? description,
+  }) {
+    if (title.trim().isEmpty) {
+      return CalendarTaskCreationError.titleEmpty;
+    }
+    if (isCalendarTaskTitleTooLong(title)) {
+      return CalendarTaskCreationError.titleTooLong;
+    }
+    if (description != null && description.length > 1000) {
+      return CalendarTaskCreationError.descriptionTooLong;
+    }
+    return null;
   }
 
   void _emitTaskCreationFollowUpError(

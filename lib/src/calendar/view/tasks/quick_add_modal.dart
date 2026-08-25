@@ -555,6 +555,8 @@ class _QuickAddModalShell extends StatelessWidget {
                 listenWhen: (previous, current) =>
                     previous.isTaskCreationSubmitting !=
                         current.isTaskCreationSubmitting ||
+                    previous.taskCreationErrorRevision !=
+                        current.taskCreationErrorRevision ||
                     previous.isCriticalPathMutating !=
                         current.isCriticalPathMutating,
                 listener: onCalendarStateChanged,

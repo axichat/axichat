@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:characters/characters.dart';
+
 const int calendarTaskTitleMaxLength = 300;
+
+int calendarTaskTitleCharacterCount(String title) => title.characters.length;
+
+bool isCalendarTaskTitleTooLong(String title) =>
+    calendarTaskTitleCharacterCount(title) > calendarTaskTitleMaxLength;
+
 const Duration calendarDefaultTaskDuration = Duration(hours: 1);
 const Duration calendarMinimumTaskDuration = Duration(minutes: 15);
 const List<Duration> calendarDefaultStartReminderOffsets = <Duration>[

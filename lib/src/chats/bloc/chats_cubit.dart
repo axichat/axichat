@@ -857,8 +857,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           if (!hasOverride) {
             return chat;
           }
-          final next = settingId.clearOverrideValue(chat);
-          return result.published ? next.markChatSettingsSyncConfirmed() : next;
+          return settingId.clearOverrideValue(chat);
         })
         .toList(growable: false);
     if (!listEquals(items, updatedItems)) {

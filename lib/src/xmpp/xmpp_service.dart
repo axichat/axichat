@@ -12,8 +12,6 @@ import 'dart:ui' as ui;
 
 import 'package:axichat/main.dart';
 import 'package:flutter/foundation.dart';
-import 'package:freezed_annotation/freezed_annotation.dart'
-    show DeepCollectionEquality;
 import 'package:axichat/src/avatar/avatar_decode_safety.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
@@ -56,6 +54,7 @@ import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
+import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';

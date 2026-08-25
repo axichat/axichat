@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:characters/characters.dart';
 import 'package:flutter/services.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
@@ -23,11 +22,11 @@ class TaskTitleValidation {
   }
 
   static bool isTooLong(String raw) {
-    return characterCount(raw) > calendarTaskTitleMaxLength;
+    return isCalendarTaskTitleTooLong(raw);
   }
 
   static int characterCount(String raw) {
-    return raw.characters.length;
+    return calendarTaskTitleCharacterCount(raw);
   }
 
   static TextInputFormatter get inputFormatter =>

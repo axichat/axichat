@@ -7559,38 +7559,30 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chat: currentChat == null ? null : updateLocalChat(currentChat),
           ),
     );
-    final publishedSnapshot = state.chat?.chatSettingsSyncJson;
-    final published = await mutation();
-    final next = state.clearChatSettingLoading(settingId);
-    final confirmed =
-        published &&
-            publishedSnapshot != null &&
-            mapEquals(next.chat?.chatSettingsSyncJson, publishedSnapshot)
-        ? next.chat?.markChatSettingsSyncConfirmed()
-        : next.chat;
-    emit(next.copyWith(chat: confirmed));
+    try {
+      await mutation();
+    } finally {
+      emit(state.clearChatSettingLoading(settingId));
+    }
   }
 
   Future<void> _onChatSettingSyncRetried(
     ChatSettingSyncRetried event,
     Emitter<ChatState> emit,
   ) async {
+    if (state.isChatSettingLoading(event.settingId)) {
+      return;
+    }
     final chat = state.chat;
     if (chat == null) {
       return;
     }
-    if (state.isChatSettingLoading(event.settingId)) return;
     emit(state.markChatSettingLoading(event.settingId));
-    final publishedSnapshot = state.chat?.chatSettingsSyncJson;
-    final published = await _chatsService.retryChatSettingsSync(chat.jid);
-    final next = state.clearChatSettingLoading(event.settingId);
-    final confirmed =
-        published &&
-            publishedSnapshot != null &&
-            mapEquals(next.chat?.chatSettingsSyncJson, publishedSnapshot)
-        ? next.chat?.markChatSettingsSyncConfirmed()
-        : next.chat;
-    emit(next.copyWith(chat: confirmed));
+    try {
+      await _chatsService.retryChatSettingsSync(chat.jid);
+    } finally {
+      emit(state.clearChatSettingLoading(event.settingId));
+    }
   }
 
   Future<void> _onChatNotificationPreviewSettingChanged(

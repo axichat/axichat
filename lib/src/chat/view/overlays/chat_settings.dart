@@ -529,7 +529,7 @@ class _ChatSettingsRow extends StatelessWidget {
       if (statusKind != null)
         Padding(
           padding: EdgeInsets.only(top: spacing.s),
-          child: _ChatSettingStatusControl(
+          child: _ChatSettingStatusText(
             kind: statusKind!,
             retrySettingId: retrySettingId,
           ),
@@ -553,27 +553,8 @@ class _ChatSettingsRow extends StatelessWidget {
 
 enum _ChatSettingStatusKind { notSynced }
 
-class _ChatSettingStatusChip extends StatelessWidget {
-  const _ChatSettingStatusChip({required this.kind});
-
-  final _ChatSettingStatusKind kind;
-
-  @override
-  Widget build(BuildContext context) {
-    return AxiStatusChip(
-      label: switch (kind) {
-        _ChatSettingStatusKind.notSynced =>
-          context.l10n.settingsSyncStatusNotSynced,
-      },
-      tone: switch (kind) {
-        _ChatSettingStatusKind.notSynced => AxiStatusChipTone.warning,
-      },
-    );
-  }
-}
-
-class _ChatSettingStatusControl extends StatelessWidget {
-  const _ChatSettingStatusControl({
+class _ChatSettingStatusText extends StatelessWidget {
+  const _ChatSettingStatusText({
     required this.kind,
     required this.retrySettingId,
   });
@@ -583,21 +564,22 @@ class _ChatSettingStatusControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = switch (kind) {
+      _ChatSettingStatusKind.notSynced =>
+        context.l10n.settingsSyncStatusNotSynced,
+    };
     final settingId = retrySettingId;
-    return Wrap(
-      spacing: context.spacing.s,
-      runSpacing: context.spacing.s,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _ChatSettingStatusChip(kind: kind),
-        if (settingId != null)
-          AxiButton.outline(
-            size: AxiButtonSize.sm,
-            onPressed: () =>
-                context.read<ChatBloc>().add(ChatSettingSyncRetried(settingId)),
-            child: Text(context.l10n.commonRetry),
-          ),
-      ],
+    if (settingId == null) {
+      return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
+    }
+    return AxiButton.link(
+      size: AxiButtonSize.sm,
+      foregroundColor: context.colorScheme.warning,
+      tooltip: context.l10n.commonRetry,
+      semanticLabel: context.l10n.commonRetry,
+      onPressed: () =>
+          context.read<ChatBloc>().add(ChatSettingSyncRetried(settingId)),
+      child: Text(label),
     );
   }
 }

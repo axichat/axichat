@@ -922,30 +922,45 @@ Duration _futureRangeBackwardShift(
 DateTime? _nextOccurrence(
   DateTime current,
   RecurrenceRule rule,
-  DateTime baseStart,
-) {
-  switch (rule.frequency) {
-    case RecurrenceFrequency.none:
-      return null;
-    case RecurrenceFrequency.daily:
-      return current.add(Duration(days: max(_minInterval, rule.interval)));
-    case RecurrenceFrequency.weekdays:
-      return _addWeekdays(current, max(_minInterval, rule.interval));
-    case RecurrenceFrequency.weekly:
-      return _nextWeeklyOccurrence(current, rule, baseStart);
-    case RecurrenceFrequency.monthly:
-      return _addMonths(
-        current,
-        max(_minInterval, rule.interval),
-        baseStart.day,
-      );
-    case RecurrenceFrequency.yearly:
-      return _addMonths(
-        current,
-        max(_minInterval, rule.interval) * _monthsPerYear,
-        baseStart.day,
-      );
+  DateTime baseStart, {
+  DateTime? upperBound,
+}) {
+  final int interval = max(_minInterval, rule.interval);
+  final DateTime? next = switch (rule.frequency) {
+    RecurrenceFrequency.none => null,
+    RecurrenceFrequency.daily => _tryAddDays(
+      current,
+      interval,
+      upperBound: upperBound,
+    ),
+    RecurrenceFrequency.weekdays => _addWeekdays(
+      current,
+      interval,
+      upperBound: upperBound,
+    ),
+    RecurrenceFrequency.weekly => _nextWeeklyOccurrence(
+      current,
+      rule,
+      baseStart,
+      upperBound: upperBound,
+    ),
+    RecurrenceFrequency.monthly => _tryAddMonths(
+      current,
+      interval,
+      baseStart.day,
+      upperBound: upperBound,
+    ),
+    RecurrenceFrequency.yearly => _tryAddYears(
+      current,
+      interval,
+      baseStart.day,
+      upperBound: upperBound,
+    ),
+  };
+  if (next == null || !next.isAfter(current)) {
+    return null;
   }
+  return next;
 }
 
 Iterable<DateTime> _recurrenceCandidates({
@@ -953,24 +968,25 @@ Iterable<DateTime> _recurrenceCandidates({
   required RecurrenceRule rule,
   required DateTime rangeEnd,
 }) {
+  final normalizedRangeEnd = _inTimeBasisOf(rangeEnd, baseStart);
   if (rule.usesYearlyExpansion) {
     return _yearlyOccurrencesWithin(
       baseStart: baseStart,
       rule: rule,
-      rangeEnd: rangeEnd,
+      rangeEnd: normalizedRangeEnd,
     );
   }
   if (rule.usesMonthlyExpansion) {
     return _monthlyOccurrencesWithin(
       baseStart: baseStart,
       rule: rule,
-      rangeEnd: rangeEnd,
+      rangeEnd: normalizedRangeEnd,
     );
   }
   return _simpleOccurrencesWithin(
     baseStart: baseStart,
     rule: rule,
-    rangeEnd: rangeEnd,
+    rangeEnd: normalizedRangeEnd,
   );
 }
 
@@ -981,8 +997,13 @@ Iterable<DateTime> _simpleOccurrencesWithin({
 }) sync* {
   var current = baseStart;
   while (true) {
-    final DateTime? next = _nextOccurrence(current, rule, baseStart);
-    if (next == null || next.isAfter(rangeEnd)) {
+    final DateTime? next = _nextOccurrence(
+      current,
+      rule,
+      baseStart,
+      upperBound: rangeEnd,
+    );
+    if (next == null) {
       break;
     }
     yield next;
@@ -1021,7 +1042,16 @@ Iterable<DateTime> _monthlyOccurrencesWithin({
         yield candidate;
       }
     }
-    current = _addMonths(current, interval, baseStart.day);
+    final DateTime? next = _tryAddMonths(
+      current,
+      interval,
+      baseStart.day,
+      upperBound: rangeEnd,
+    );
+    if (next == null || !next.isAfter(current)) {
+      break;
+    }
+    current = next;
   }
 }
 
@@ -1034,7 +1064,8 @@ Iterable<DateTime> _yearlyOccurrencesWithin({
   final int baseYear = baseStart.year;
   final int lastYear = rangeEnd.year;
 
-  for (var year = baseYear; year <= lastYear; year += interval) {
+  var year = baseYear;
+  while (year <= lastYear) {
     final List<DateTime> candidates = _yearlyCandidatesForYear(
       year: year,
       rule: rule,
@@ -1049,6 +1080,10 @@ Iterable<DateTime> _yearlyOccurrencesWithin({
       }
       yield candidate;
     }
+    if (interval > lastYear - year) {
+      break;
+    }
+    year += interval;
   }
 }
 
@@ -1582,7 +1617,10 @@ DateTime? calculateRecurrenceEndDate({
   }
 
   final normalizedStart = start;
-  final limit = _inclusiveLimitForUnit(normalizedStart, unit, amount);
+  final DateTime? limit = _inclusiveLimitForUnit(normalizedStart, unit, amount);
+  if (limit == null) {
+    return null;
+  }
   final rule = RecurrenceRule(
     frequency: frequency,
     interval: interval,
@@ -1593,8 +1631,13 @@ DateTime? calculateRecurrenceEndDate({
   var last = normalizedStart;
 
   while (true) {
-    final next = _nextOccurrence(current, rule, normalizedStart);
-    if (next == null || next.isAfter(limit)) {
+    final next = _nextOccurrence(
+      current,
+      rule,
+      normalizedStart,
+      upperBound: limit,
+    );
+    if (next == null) {
       break;
     }
     last = next;
@@ -1632,38 +1675,150 @@ DateTime? calculateRecurrenceEndDate({
   }
 }
 
-DateTime _inclusiveLimitForUnit(
+DateTime? _inclusiveLimitForUnit(
   DateTime start,
   RecurrenceEndUnit unit,
   int amount,
 ) {
   switch (unit) {
     case RecurrenceEndUnit.days:
-      return start.add(Duration(days: amount - 1));
+      return _tryAddDays(start, amount - 1);
     case RecurrenceEndUnit.weeks:
-      return start.add(Duration(days: amount * 7 - 1));
+      return _tryAddWeeks(start, amount - 1, trailingDays: _daysPerWeek - 1);
     case RecurrenceEndUnit.months:
-      return _addMonths(start, amount - 1, start.day);
+      return _tryAddMonths(start, amount - 1, start.day);
     case RecurrenceEndUnit.years:
-      return _addMonths(start, amount * 12 - 1, start.day);
+      return _tryAddYears(
+        start,
+        amount - 1,
+        start.day,
+        trailingMonths: _monthsPerYear - 1,
+      );
   }
 }
 
-DateTime _addWeekdays(DateTime start, int weekdays) {
+DateTime? _addWeekdays(DateTime start, int weekdays, {DateTime? upperBound}) {
+  if (weekdays <= 0) {
+    return start;
+  }
+  var normalizedStart = start;
   var remaining = weekdays;
-  var candidate = start;
-
-  while (remaining > 0) {
-    candidate = candidate.add(const Duration(days: 1));
-    final weekday = candidate.weekday;
-    final isWeekend =
-        weekday == DateTime.saturday || weekday == DateTime.sunday;
-    if (!isWeekend) {
-      remaining -= 1;
+  if (start.weekday == DateTime.saturday || start.weekday == DateTime.sunday) {
+    final DateTime? monday = _tryAddDays(
+      start,
+      _daysPerWeek + 1 - start.weekday,
+      upperBound: upperBound,
+    );
+    if (monday == null) {
+      return null;
+    }
+    normalizedStart = monday;
+    remaining -= 1;
+    if (remaining == 0) {
+      return normalizedStart;
     }
   }
+  final int fullWeeks = remaining ~/ DateTime.friday;
+  final int remainingWeekdays = remaining % DateTime.friday;
+  var calendarDays = fullWeeks * _daysPerWeek + remainingWeekdays;
+  if (normalizedStart.weekday + remainingWeekdays > DateTime.friday) {
+    calendarDays += 2;
+  }
+  return _tryAddDays(normalizedStart, calendarDays, upperBound: upperBound);
+}
 
-  return candidate;
+DateTime? _tryAddDays(DateTime start, int days, {DateTime? upperBound}) {
+  if (days < 0) {
+    return null;
+  }
+  if (upperBound != null && days > upperBound.difference(start).inDays) {
+    return null;
+  }
+  try {
+    final DateTime result = start.add(Duration(days: days));
+    if (upperBound != null && result.isAfter(upperBound)) {
+      return null;
+    }
+    return result;
+  } on ArgumentError {
+    return null;
+  }
+}
+
+DateTime? _tryAddWeeks(
+  DateTime start,
+  int weeks, {
+  int trailingDays = 0,
+  DateTime? upperBound,
+}) {
+  if (weeks < 0) {
+    return null;
+  }
+  if (upperBound != null) {
+    final int availableDays = upperBound.difference(start).inDays;
+    if (weeks > (availableDays - trailingDays) ~/ _daysPerWeek) {
+      return null;
+    }
+  }
+  final int days = weeks * _daysPerWeek + trailingDays;
+  if (days < 0) {
+    return null;
+  }
+  return _tryAddDays(start, days, upperBound: upperBound);
+}
+
+DateTime? _tryAddMonths(
+  DateTime start,
+  int months,
+  int desiredDay, {
+  DateTime? upperBound,
+}) {
+  if (months < 0) {
+    return null;
+  }
+  final normalizedUpperBound = upperBound == null
+      ? null
+      : _inTimeBasisOf(upperBound, start);
+  if (normalizedUpperBound != null) {
+    final int availableMonths =
+        (normalizedUpperBound.year - start.year) * _monthsPerYear +
+        normalizedUpperBound.month -
+        start.month;
+    if (months > availableMonths) {
+      return null;
+    }
+  }
+  try {
+    final DateTime result = _addMonths(start, months, desiredDay);
+    if (normalizedUpperBound != null && result.isAfter(normalizedUpperBound)) {
+      return null;
+    }
+    return result;
+  } on ArgumentError {
+    return null;
+  }
+}
+
+DateTime? _tryAddYears(
+  DateTime start,
+  int years,
+  int desiredDay, {
+  int trailingMonths = 0,
+  DateTime? upperBound,
+}) {
+  if (years < 0) {
+    return null;
+  }
+  return _tryAddMonths(
+    start,
+    years * _monthsPerYear + trailingMonths,
+    desiredDay,
+    upperBound: upperBound,
+  );
+}
+
+DateTime _inTimeBasisOf(DateTime value, DateTime reference) {
+  return reference.isUtc ? value.toUtc() : value.toLocal();
 }
 
 DateTime _addMonths(DateTime start, int months, int desiredDay) {
@@ -1696,11 +1851,12 @@ DateTime _addMonths(DateTime start, int months, int desiredDay) {
         );
 }
 
-DateTime _nextWeeklyOccurrence(
+DateTime? _nextWeeklyOccurrence(
   DateTime current,
   RecurrenceRule rule,
-  DateTime baseStart,
-) {
+  DateTime baseStart, {
+  DateTime? upperBound,
+}) {
   final List<int> rawWeekdays = _resolveWeeklyDays(rule, baseStart);
   final weekdays =
       rawWeekdays
@@ -1714,15 +1870,18 @@ DateTime _nextWeeklyOccurrence(
   for (final day in weekdays) {
     if (day > currentWeekday) {
       final delta = day - currentWeekday;
-      return current.add(Duration(days: delta));
+      return _tryAddDays(current, delta, upperBound: upperBound);
     }
   }
 
   final firstDay = weekdays.first;
   final weeksToAdd = max(1, rule.interval);
-  final daysUntilNext =
-      (weeksToAdd * _daysPerWeek) - (currentWeekday - firstDay);
-  return current.add(Duration(days: daysUntilNext));
+  return _tryAddWeeks(
+    current,
+    weeksToAdd,
+    trailingDays: firstDay - currentWeekday,
+    upperBound: upperBound,
+  );
 }
 
 List<int> _resolveWeeklyDays(RecurrenceRule rule, DateTime baseStart) {

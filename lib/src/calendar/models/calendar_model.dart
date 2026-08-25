@@ -8,6 +8,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
+import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -20,7 +21,6 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 part 'calendar_model.freezed.dart';
 part 'calendar_model.g.dart';
 
-const _tombstoneRetentionDays = 30;
 const int _calendarModelCollectionField = 8;
 const int _calendarModelAvailabilityField = 9;
 const int _calendarModelAvailabilityOverlayField = 10;
@@ -538,7 +538,7 @@ abstract class CalendarModel with _$CalendarModel {
     Map<String, DateTime> tombstones,
     DateTime now,
   ) {
-    final cutoff = now.subtract(const Duration(days: _tombstoneRetentionDays));
+    final cutoff = now.subtract(syncTombstoneRetention);
     final result = <String, DateTime>{};
     for (final entry in tombstones.entries) {
       if (entry.value.isAfter(cutoff)) {

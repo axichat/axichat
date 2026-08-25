@@ -6,8 +6,8 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/capability.dart';
-import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
@@ -1155,29 +1155,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         GlobalSettingId.attachmentAutoDownloadArchives,
       },
     );
-  }
-
-  Future<void> retrySettingsSync() async {
-    final service = _xmppService;
-    if (service == null || _activeAccountKey == null) {
-      return;
-    }
-    final changedSettingIds = state.unsyncedGlobalSettingIds.toSet();
-    if (changedSettingIds.isEmpty) {
-      return;
-    }
-    await _publishSettingsSnapshot(
-      service: service,
-      snapshot: state.syncedSettingsJson,
-      changedSettingIds: changedSettingIds,
-    );
-  }
-
-  Future<void> retryGlobalSettingSync(GlobalSettingId settingId) async {
-    if (!state.isGlobalSettingNotSynced(settingId)) {
-      return;
-    }
-    await retrySettingsSync();
   }
 
   Future<void> _emitLocalSettingsState(

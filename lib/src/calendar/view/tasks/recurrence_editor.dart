@@ -2590,7 +2590,11 @@ class _RecurrenceLimitSolver {
       produced < count && produced < _maxIterations;
       produced++
     ) {
-      current = _nextOccurrence(current);
+      final DateTime? next = _nextOccurrence(current);
+      if (next == null) {
+        return null;
+      }
+      current = next;
     }
     return current;
   }
@@ -2602,7 +2606,10 @@ class _RecurrenceLimitSolver {
     var current = anchor;
     var occurrences = 1;
     for (var guard = 0; guard < _maxIterations; guard++) {
-      final next = _nextOccurrence(current);
+      final DateTime? next = _nextOccurrence(current);
+      if (next == null) {
+        break;
+      }
       if (next.isAfter(until)) {
         break;
       }
@@ -2615,19 +2622,21 @@ class _RecurrenceLimitSolver {
     return occurrences;
   }
 
-  DateTime _nextOccurrence(DateTime current) {
-    switch (value.frequency) {
-      case RecurrenceFrequency.none:
-        return current;
-      case RecurrenceFrequency.daily:
-        return current.add(Duration(days: math.max(value.interval, 1)));
-      case RecurrenceFrequency.weekdays:
-      case RecurrenceFrequency.weekly:
-        return _advanceWeekly(current);
-      case RecurrenceFrequency.monthly:
-        return _advanceMonthly(current);
-      case RecurrenceFrequency.yearly:
-        return _advanceYearly(current);
+  DateTime? _nextOccurrence(DateTime current) {
+    try {
+      final DateTime next = switch (value.frequency) {
+        RecurrenceFrequency.none => current,
+        RecurrenceFrequency.daily => current.add(
+          Duration(days: math.max(value.interval, 1)),
+        ),
+        RecurrenceFrequency.weekdays ||
+        RecurrenceFrequency.weekly => _advanceWeekly(current),
+        RecurrenceFrequency.monthly => _advanceMonthly(current),
+        RecurrenceFrequency.yearly => _advanceYearly(current),
+      };
+      return next.isAfter(current) ? next : null;
+    } on ArgumentError {
+      return null;
     }
   }
 

@@ -1042,7 +1042,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           .whereType<String>()
           .toSet();
       final sourceId = await _ensureChatSettingsSourceId();
-      final updatedAt = DateTime.timestamp().toUtc();
       final updatedChats = await _dbOpReturning<XmppDatabase, List<Chat>>((
         db,
       ) async {
@@ -1063,11 +1062,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             .toList(growable: false);
         final updated = <Chat>[];
         for (final chat in targets) {
+          final version = _nextLocalChatSettingsVersion(chat, sourceId);
           final next = settingId.applySyncedValue(
             chat,
             null,
-            updatedAt: updatedAt,
-            sourceId: sourceId,
+            updatedAt: version.updatedAt,
+            sourceId: version.sourceId,
           );
           await db.updateChatSettingsSyncState(next);
           updated.add(next);
@@ -1101,13 +1101,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       final normalizedJid = jid.trim();
       if (normalizedJid.isEmpty) return false;
       final sourceId = await _ensureChatSettingsSourceId();
-      final updatedAt = DateTime.timestamp().toUtc();
       final updatedChat = await _dbOpReturning<XmppDatabase, Chat?>((db) async {
         final existing = await db.getChat(normalizedJid);
         if (existing == null) {
           return null;
         }
-        final next = update(existing, updatedAt, sourceId);
+        final version = _nextLocalChatSettingsVersion(existing, sourceId);
+        final next = update(existing, version.updatedAt, version.sourceId);
         await db.updateChatSettingsSyncState(next);
         return next;
       });
@@ -1174,6 +1174,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     bool managerReady = false,
   }) async {
     try {
+      final publishingAccountJid = myJid;
       final readyChat = await _ensureChatSettingsPayloadIdentity(chat);
       final payload = ChatSettingsSyncPayload.fromChat(readyChat);
       if (payload == null) {
@@ -1190,7 +1191,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         await manager.ensureNode();
       }
       final published = await manager.publishSettings(payload);
-      if (published) {
+      if (published && sameBareAddress(myJid, publishingAccountJid)) {
         await _confirmChatSettingsSync(payload);
       }
       return published;
@@ -1201,19 +1202,38 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Future<Chat> _ensureChatSettingsPayloadIdentity(Chat chat) async {
     final updatedAt = chat.chatSettingsUpdatedAt;
-    final sourceId = chat.chatSettingsSourceId?.trim();
-    if (updatedAt != null && sourceId != null && sourceId.isNotEmpty) {
+    final existingSourceId = chat.chatSettingsSourceId?.trim();
+    if (updatedAt != null &&
+        existingSourceId != null &&
+        existingSourceId.isNotEmpty &&
+        SyncVersion.canAdvanceSecondPrecision(updatedAt)) {
       return chat;
     }
-    if (!chat.hasChatSettingsSyncOverrides) {
+    if (!chat.hasChatSettingsSyncPayload) {
       return chat;
     }
+    final localSourceId = await _ensureChatSettingsSourceId();
+    final version = _nextLocalChatSettingsVersion(chat, localSourceId);
     final next = chat.copyWith(
-      chatSettingsUpdatedAt: DateTime.timestamp().toUtc(),
-      chatSettingsSourceId: await _ensureChatSettingsSourceId(),
+      chatSettingsUpdatedAt: version.updatedAt,
+      chatSettingsSourceId: version.sourceId,
     );
     await _dbOp<XmppDatabase>((db) => db.updateChatSettingsSyncState(next));
     return next;
+  }
+
+  SyncVersion _nextLocalChatSettingsVersion(Chat chat, String sourceId) {
+    final previousUpdatedAt = chat.chatSettingsUpdatedAt;
+    return SyncVersion.nextLocalSecondPrecision(
+      now: DateTime.timestamp(),
+      sourceId: sourceId,
+      previous: previousUpdatedAt == null
+          ? null
+          : SyncVersion.secondPrecision(
+              updatedAt: previousUpdatedAt,
+              sourceId: chat.chatSettingsSourceId ?? '',
+            ),
+    );
   }
 
   Future<Chat?> _chatForChatSettingsAddressKey(
@@ -1250,17 +1270,33 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (existing == null) {
         return;
       }
-      final currentPayload = ChatSettingsSyncPayload.fromChat(existing);
-      if (currentPayload?.encodedSettings != encoded ||
-          currentPayload?.updatedAt != payload.updatedAt.toUtc() ||
-          currentPayload?.sourceId.trim() != payload.sourceId.trim()) {
+      final currentUpdatedAt = existing.chatSettingsUpdatedAt;
+      final currentSourceId = existing.chatSettingsSourceId;
+      if (currentUpdatedAt == null || currentSourceId == null) {
+        return;
+      }
+      final currentVersion = SyncVersion.secondPrecision(
+        updatedAt: currentUpdatedAt,
+        sourceId: currentSourceId,
+      );
+      final publishedVersion = SyncVersion.secondPrecision(
+        updatedAt: payload.updatedAt,
+        sourceId: payload.sourceId,
+      );
+      if (currentVersion != publishedVersion) {
+        return;
+      }
+      final String? currentEncoded = ChatSettingsSyncPayload.encodeSettingsData(
+        ChatSettingsSyncPayload.settingsDataForChat(existing),
+      );
+      if (currentEncoded != encoded) {
         return;
       }
       await db.updateChatSettingsSyncState(
         existing.copyWith(
           chatSettingsConfirmedJson: encoded,
-          chatSettingsConfirmedUpdatedAt: payload.updatedAt.toUtc(),
-          chatSettingsConfirmedSourceId: payload.sourceId,
+          chatSettingsConfirmedUpdatedAt: publishedVersion.updatedAt,
+          chatSettingsConfirmedSourceId: publishedVersion.sourceId,
         ),
       );
     });
@@ -1274,78 +1310,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       (db) => _chatForChatSettingsAddressKey(db, payload.addressKey),
     );
     if (local == null) {
-      return;
-    }
-    final confirmed = ChatSettingsSyncPayload.decodeSettingsData(
-      local.chatSettingsConfirmedJson,
-    );
-    if (confirmed != null && local.chatSettingsConfirmedJson != null) {
-      final completeConfirmed = ChatSettingsSyncPayload.completeSettingsData(
-        confirmed,
-      );
-      final completeLocal = ChatSettingsSyncPayload.settingsDataForChat(local);
-      final completeRemote = ChatSettingsSyncPayload.completeSettingsData(
-        payload.settings,
-        fallback: completeConfirmed,
-      );
-      final confirmedUpdatedAt = local.chatSettingsConfirmedUpdatedAt?.toUtc();
-      final confirmedSourceId = local.chatSettingsConfirmedSourceId?.trim();
-      final remoteUpdatedAt = payload.updatedAt.toUtc();
-      if (confirmedUpdatedAt != null &&
-          confirmedSourceId != null &&
-          confirmedSourceId.isNotEmpty &&
-          (remoteUpdatedAt.isBefore(confirmedUpdatedAt) ||
-              (remoteUpdatedAt == confirmedUpdatedAt &&
-                  payload.sourceId.trim().compareTo(confirmedSourceId) < 0))) {
-        await _publishChatSettingsForChat(
-          local,
-          managerOverride: managerOverride,
-          managerReady: managerOverride != null,
-        );
-        return;
-      }
-      final decision = _resolveChatSettingsSyncDecision(
-        local: local,
-        remote: payload,
-      );
-      final merged = completeLocal.mergeSettingsSyncChanges(
-        baseline: completeConfirmed,
-        remote: completeRemote,
-        remoteWinsConflicts: decision == _ChatSettingsSyncDecision.applyRemote,
-      );
-      if (const DeepCollectionEquality().equals(merged, completeRemote)) {
-        await _saveRemoteChatSettingsSync(
-          local: local,
-          remote: ChatSettingsSyncPayload(
-            addressKey: payload.addressKey,
-            settings: completeRemote,
-            updatedAt: payload.updatedAt,
-            sourceId: payload.sourceId,
-          ),
-        );
-        await _syncConversationIndexMeta(jid: local.jid);
-        scheduleForegroundNotificationSnapshotPublish();
-        return;
-      }
-      final mergedPayload = ChatSettingsSyncPayload(
-        addressKey: payload.addressKey,
-        settings: merged,
-        updatedAt: DateTime.timestamp().toUtc(),
-        sourceId: await _ensureChatSettingsSourceId(),
-      );
-      final mergedChat = mergedPayload.applyToChat(local);
-      await _dbOp<XmppDatabase>(
-        (db) => db.updateChatSettingsSyncState(mergedChat),
-      );
-      if (!const DeepCollectionEquality().equals(merged, completeLocal)) {
-        await _syncConversationIndexMeta(jid: local.jid);
-        scheduleForegroundNotificationSnapshotPublish();
-      }
-      await _publishChatSettingsForChat(
-        mergedChat,
-        managerOverride: managerOverride,
-        managerReady: managerOverride != null,
-      );
       return;
     }
     switch (_resolveChatSettingsSyncDecision(local: local, remote: payload)) {
@@ -1368,13 +1332,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required Chat local,
     required ChatSettingsSyncPayload remote,
   }) {
-    final remoteJson = remote.encodedSettings;
-    final localJson = ChatSettingsSyncPayload.encodeSettingsData(
-      ChatSettingsSyncPayload.settingsDataForChat(local),
-    );
-    if (remoteJson != null && remoteJson == localJson) {
-      return _ChatSettingsSyncDecision.skip;
-    }
     final localUpdatedAt = local.chatSettingsUpdatedAt;
     final localSourceId = local.chatSettingsSourceId?.trim();
     if (localUpdatedAt == null ||
@@ -1382,22 +1339,20 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         localSourceId.isEmpty) {
       return _ChatSettingsSyncDecision.applyRemote;
     }
-    final remoteUpdatedAt = remote.updatedAt.toUtc();
-    final normalizedLocalUpdatedAt = localUpdatedAt.toUtc();
-    if (remoteUpdatedAt.isAfter(normalizedLocalUpdatedAt)) {
+    final comparison =
+        SyncVersion(
+          updatedAt: remote.updatedAt,
+          sourceId: remote.sourceId,
+        ).compareTo(
+          SyncVersion(updatedAt: localUpdatedAt, sourceId: localSourceId),
+        );
+    if (comparison > 0) {
       return _ChatSettingsSyncDecision.applyRemote;
     }
-    if (remoteUpdatedAt.isBefore(normalizedLocalUpdatedAt)) {
+    if (comparison < 0) {
       return _ChatSettingsSyncDecision.publishLocal;
     }
-    final remoteSourceId = remote.sourceId.trim();
-    if (remoteSourceId == localSourceId) {
-      return _ChatSettingsSyncDecision.skip;
-    }
-    if (remoteSourceId.compareTo(localSourceId) > 0) {
-      return _ChatSettingsSyncDecision.applyRemote;
-    }
-    return _ChatSettingsSyncDecision.publishLocal;
+    return _ChatSettingsSyncDecision.skip;
   }
 
   Future<void> _saveRemoteChatSettingsSync({

@@ -807,14 +807,6 @@ extension ChatSettingsSyncModel on Chat {
             sourceId.isNotEmpty);
   }
 
-  Chat markChatSettingsSyncConfirmed() {
-    return copyWith(
-      chatSettingsConfirmedJson: jsonEncode(chatSettingsSyncJson),
-      chatSettingsConfirmedUpdatedAt: chatSettingsUpdatedAt,
-      chatSettingsConfirmedSourceId: chatSettingsSourceId,
-    );
-  }
-
   bool isChatSettingNotSynced(ChatSettingId settingId) {
     final confirmed = chatSettingsConfirmedJson?.trim();
     if (confirmed == null || confirmed.isEmpty) {
