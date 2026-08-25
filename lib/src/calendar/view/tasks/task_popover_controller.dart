@@ -90,12 +90,10 @@ class TaskPopoverController extends ChangeNotifier {
   final Map<String, TaskPopoverLayout> _layouts = {};
 
   String? _activeTaskId;
-  bool _dismissArmed = false;
 
   UnmodifiableMapView<String, TaskPopoverLayout> get layouts =>
       UnmodifiableMapView(_layouts);
   String? get activeTaskId => _activeTaskId;
-  bool get dismissArmed => _dismissArmed;
 
   TaskPopoverLayout layoutFor(String taskId) =>
       _layouts[taskId] ?? defaultTaskPopoverLayout();
@@ -140,24 +138,14 @@ class TaskPopoverController extends ChangeNotifier {
   void activate(String taskId, TaskPopoverLayout layout) {
     _layouts[taskId] = layout;
     _activeTaskId = taskId;
-    _dismissArmed = false;
-    notifyListeners();
-  }
-
-  void markDismissReady() {
-    if (_dismissArmed) {
-      return;
-    }
-    _dismissArmed = true;
     notifyListeners();
   }
 
   void deactivate() {
-    if (_activeTaskId == null && !_dismissArmed) {
+    if (_activeTaskId == null) {
       return;
     }
     _activeTaskId = null;
-    _dismissArmed = false;
     notifyListeners();
   }
 
@@ -165,7 +153,6 @@ class TaskPopoverController extends ChangeNotifier {
   void dispose() {
     _layouts.clear();
     _activeTaskId = null;
-    _dismissArmed = false;
     super.dispose();
   }
 }

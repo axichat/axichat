@@ -87,7 +87,7 @@ Future<String?> saveExportFileWithPicker({
         if (await file.exists()) {
           await file.delete();
         }
-      } on Exception {
+      } on FileSystemException {
         // Export temp cleanup is best-effort.
       }
     }

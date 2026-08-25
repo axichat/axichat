@@ -1,6 +1,11 @@
 part of '../chat.dart';
 
-({Widget actionBar, Widget? reactionManager, VoidCallback? onBubbleTap})
+({
+  Widget actionBar,
+  Widget? reactionManager,
+  VoidCallback? onBubbleTap,
+  List<AxiMenuAction> contextMenuActions,
+})
 _resolveTimelineMessageChromeActions({
   required BuildContext context,
   required ChatTimelineMessageItem timelineMessageItem,
@@ -139,10 +144,105 @@ _resolveTimelineMessageChromeActions({
               : l10n.chatMucReferenceUnavailable,
         )
       : null;
+  final contextMenuActions = multiSelectActive
+      ? const <AxiMenuAction>[]
+      : <AxiMenuAction>[
+          if (callbacks.onResend != null)
+            AxiMenuAction(
+              label: callbacks.resendUsesSendAgainLabel
+                  ? l10n.chatActionSendAgain
+                  : l10n.chatActionResend,
+              icon: LucideIcons.repeat,
+              enabled: !callbacks.resendLoading,
+              leading: callbacks.resendLoading
+                  ? const AxiProgressIndicator()
+                  : null,
+              onPressed: callbacks.resendLoading ? null : callbacks.onResend,
+            ),
+          if (callbacks.onReply != null || callbacks.replyLoading)
+            AxiMenuAction(
+              label: l10n.chatActionReply,
+              icon: LucideIcons.reply,
+              enabled: !callbacks.replyLoading && callbacks.onReply != null,
+              leading: callbacks.replyLoading
+                  ? const AxiProgressIndicator()
+                  : null,
+              onPressed: callbacks.replyLoading ? null : callbacks.onReply,
+            ),
+          if (callbacks.onForward != null)
+            AxiMenuAction(
+              label: l10n.chatActionForward,
+              icon: LucideIcons.forward,
+              onPressed: callbacks.onForward,
+            ),
+          if (callbacks.onEdit != null)
+            AxiMenuAction(
+              label: l10n.chatActionEdit,
+              icon: LucideIcons.pencilLine,
+              onPressed: callbacks.onEdit,
+            ),
+          if (callbacks.onRevokeInvite != null)
+            AxiMenuAction(
+              label: l10n.chatActionRevoke,
+              icon: LucideIcons.ban,
+              destructive: true,
+              onPressed: callbacks.onRevokeInvite,
+            ),
+          if (callbacks.onAddToFolder != null)
+            AxiMenuAction(
+              label: l10n.chatAddMessageToFolder,
+              icon: LucideIcons.folderPlus,
+              onPressed: callbacks.onAddToFolder,
+            ),
+          if (callbacks.onPinToggle != null ||
+              callbacks.pinLoading ||
+              callbacks.pinDisabled)
+            AxiMenuAction(
+              label: isPinActionActive
+                  ? l10n.chatUnpinMessage
+                  : l10n.chatPinMessage,
+              icon: isPinActionActive ? LucideIcons.pinOff : LucideIcons.pin,
+              enabled:
+                  !callbacks.pinLoading &&
+                  !callbacks.pinDisabled &&
+                  callbacks.onPinToggle != null,
+              leading: callbacks.pinLoading
+                  ? const AxiProgressIndicator()
+                  : null,
+              onPressed: callbacks.pinLoading || callbacks.pinDisabled
+                  ? null
+                  : callbacks.onPinToggle,
+            ),
+          AxiMenuAction(
+            label: l10n.chatActionCopy,
+            icon: LucideIcons.copy,
+            onPressed: callbacks.onCopy,
+          ),
+          AxiMenuAction(
+            label: l10n.chatActionShare,
+            icon: LucideIcons.share2,
+            enabled: !shareRequestStatus.isLoading,
+            leading: shareRequestStatus.isLoading
+                ? const AxiProgressIndicator()
+                : null,
+            onPressed: shareRequestStatus.isLoading ? null : callbacks.onShare,
+          ),
+          AxiMenuAction(
+            label: l10n.chatActionAddToCalendar,
+            icon: LucideIcons.calendarPlus,
+            onPressed: callbacks.onAddToCalendar,
+          ),
+          AxiMenuAction(
+            label: l10n.chatActionDetails,
+            icon: LucideIcons.info,
+            onPressed: callbacks.onDetails,
+          ),
+        ];
   return (
     actionBar: actionBar,
     reactionManager: reactionManager,
     onBubbleTap: callbacks.onBubbleTap,
+    contextMenuActions: contextMenuActions,
   );
 }
 
@@ -258,6 +358,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     required this.quotedPreview,
     required this.forwardedPreview,
     required this.actionBar,
+    required this.contextMenuActions,
     required this.reactionManager,
     required this.bubbleWrapper,
     required this.onToggleMultiSelectRequested,
@@ -329,6 +430,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   final Widget? quotedPreview;
   final Widget? forwardedPreview;
   final Widget actionBar;
+  final List<AxiMenuAction> contextMenuActions;
   final Widget? reactionManager;
   final Widget Function(Widget child)? bubbleWrapper;
   final void Function(Message message) onToggleMultiSelectRequested;
@@ -384,6 +486,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       quotedPreview: quotedPreview,
       forwardedPreview: forwardedPreview,
       actionBar: actionBar,
+      contextMenuActions: contextMenuActions,
       reactionManager: reactionManager,
       bubbleWrapper: bubbleWrapper,
       bubbleRegionRegistry: bubbleRegionRegistry,
@@ -422,6 +525,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.quotedPreview,
     required this.forwardedPreview,
     required this.actionBar,
+    required this.contextMenuActions,
     required this.reactionManager,
     required this.bubbleWrapper,
     required this.bubbleRegionRegistry,
@@ -472,6 +576,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final Widget? quotedPreview;
   final Widget? forwardedPreview;
   final Widget actionBar;
+  final List<AxiMenuAction> contextMenuActions;
   final Widget? reactionManager;
   final Widget Function(Widget child)? bubbleWrapper;
   final _BubbleRegionRegistry bubbleRegionRegistry;
@@ -541,6 +646,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       selectionTapRegionGroup: selectionTapRegionGroup,
       animate: animate,
       onBubbleTap: onBubbleTap,
+      contextMenuActions: contextMenuActions,
       onTapOutside: onTapOutside,
       onBubbleSizeChanged: (size) =>
           onBubbleSizeChanged(messageModel.stanzaID, size),

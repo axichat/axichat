@@ -15,6 +15,7 @@ import 'package:axichat/src/avatar/view/signup_avatar_editor_panel.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_selector.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/generate_random.dart';
+import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -1498,42 +1499,57 @@ class _CaptchaImageState extends State<_CaptchaImage> {
 
   @override
   Widget build(BuildContext context) {
-    final image = Image.network(
-      widget.url,
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-      frameBuilder: (context, child, frame, _) {
-        if (frame != null) {
-          _handleImageReady();
-        }
-        return child;
-      },
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) {
-          return child;
-        }
-        return child;
-      },
-      errorBuilder: (context, error, stackTrace) {
-        widget.onError();
-        return const _CaptchaSkeleton();
-      },
-    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+        final image = Image(
+          image: resizeImageProviderToFit(
+            provider: NetworkImage(widget.url),
+            width: resolveImageCacheDimension(
+              logicalExtent: constraints.maxWidth,
+              devicePixelRatio: devicePixelRatio,
+            ),
+            height: resolveImageCacheDimension(
+              logicalExtent: constraints.maxHeight,
+              devicePixelRatio: devicePixelRatio,
+            ),
+          ),
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+          frameBuilder: (context, child, frame, _) {
+            if (frame != null) {
+              _handleImageReady();
+            }
+            return child;
+          },
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) {
+              return child;
+            }
+            return child;
+          },
+          errorBuilder: (context, error, stackTrace) {
+            widget.onError();
+            return const _CaptchaSkeleton();
+          },
+        );
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AnimatedOpacity(
-          opacity: _isReady ? 0 : 1,
-          duration: baseAnimationDuration,
-          child: const _CaptchaSkeleton(),
-        ),
-        AnimatedOpacity(
-          opacity: _isReady ? 1 : 0,
-          duration: baseAnimationDuration,
-          child: image,
-        ),
-      ],
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedOpacity(
+              opacity: _isReady ? 0 : 1,
+              duration: baseAnimationDuration,
+              child: const _CaptchaSkeleton(),
+            ),
+            AnimatedOpacity(
+              opacity: _isReady ? 1 : 0,
+              duration: baseAnimationDuration,
+              child: image,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1571,16 +1587,18 @@ class _CaptchaErrorSurface extends StatelessWidget {
 
 class _CaptchaSkeletonState extends State<_CaptchaSkeleton>
     with SingleTickerProviderStateMixin {
-  static const Duration _minShimmerDuration = Duration(milliseconds: 1200);
-
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: _minShimmerDuration,
-  );
+  late final AnimationController _controller = AnimationController(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _controller.duration = context.motion.shimmerDuration;
+    if (context.reduceOrnamentalMotion) {
+      _controller
+        ..stop()
+        ..value = 0.5;
+      return;
+    }
     if (!_controller.isAnimating) {
       _controller.repeat();
     }

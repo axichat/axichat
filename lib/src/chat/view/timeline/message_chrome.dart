@@ -1056,6 +1056,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       actionBar: actionBar,
       reactionManager: reactionManager,
       onBubbleTap: onBubbleTap,
+      contextMenuActions: contextMenuActions,
     ) = _resolveTimelineMessageChromeActions(
       context: context,
       timelineMessageItem: timelineMessageItem,
@@ -1137,6 +1138,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       quotedPreview: replyPreview,
       forwardedPreview: forwardedPreview,
       actionBar: actionBar,
+      contextMenuActions: contextMenuActions,
       reactionManager: reactionManager,
       bubbleWrapper: bubbleWrapper,
       onToggleMultiSelectRequested: onToggleMultiSelectRequested,
@@ -1951,11 +1953,12 @@ _resolveTimelineMessageActionCallbacks({
   final rowText = timelineMessageItem.rowText;
 
   VoidCallback? onReply;
-  if (canReplyToTimelineMessage(
-    message: messageModel,
-    isGroupChat: chatEntity?.type == ChatType.groupChat,
-    requiresMucReference: requiresMucReference,
-  )) {
+  if (!readOnly &&
+      canReplyToTimelineMessage(
+        message: messageModel,
+        isGroupChat: chatEntity?.type == ChatType.groupChat,
+        requiresMucReference: requiresMucReference,
+      )) {
     onReply = () => onReplyRequested(messageModel);
   }
 
@@ -1978,10 +1981,10 @@ _resolveTimelineMessageActionCallbacks({
 
   VoidCallback? onResend;
   VoidCallback? onEdit;
-  if (canRetry || canSendAgain) {
+  if (!readOnly && (canRetry || canSendAgain)) {
     onResend = () => onResendRequested(messageModel, chat: chatEntity);
   }
-  if (canRetry) {
+  if (!readOnly && canRetry) {
     onEdit = () => unawaited(onEditRequested(messageModel));
   }
 
@@ -2011,7 +2014,7 @@ _resolveTimelineMessageActionCallbacks({
   }
 
   VoidCallback? onRevokeInvite;
-  if (timelineMessageItem.inviteRevokeActionEnabled) {
+  if (!readOnly && timelineMessageItem.inviteRevokeActionEnabled) {
     onRevokeInvite = () => onRevokeInviteRequested(
       messageModel,
       inviteeJidFallback: chatEntity?.jid,
@@ -2048,7 +2051,7 @@ _resolveTimelineMessageActionCallbacks({
     reactionManagerDisabled: reactionManagerDisabled,
     pinDisabled: pinDisabled,
     pinLoading: pinLoading,
-    replyLoading: loadingMucReference,
+    replyLoading: !readOnly && loadingMucReference,
   );
 }
 

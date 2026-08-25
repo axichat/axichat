@@ -21,6 +21,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.listTileOneLineMinHeight,
     required this.listTileTwoLineMinHeight,
     required this.chatTileMinHeight,
+    required this.chatMessageMaxWidth,
     required this.attachmentPreviewExtent,
     required this.attachmentGalleryTileMaxCrossAxisExtent,
     required this.attachmentGalleryTileAspectRatio,
@@ -53,6 +54,11 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     required this.statusIndicatorMinHeight,
     required this.navigationRailCollapsedWidth,
     required this.navigationRailExpandedWidth,
+    required this.desktopPrimaryPaneMinWidth,
+    required this.desktopPrimaryPaneMaxWidth,
+    required this.desktopSecondaryPaneMinWidth,
+    required this.desktopPaneResizeHandleWidth,
+    required this.desktopPaneKeyboardResizeStep,
     required this.calendarZoomCompactHourHeight,
     required this.calendarZoomComfortHourHeight,
     required this.calendarZoomExpandedHourHeight,
@@ -84,6 +90,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double listTileOneLineMinHeight;
   final double listTileTwoLineMinHeight;
   final double chatTileMinHeight;
+  final double chatMessageMaxWidth;
   final double attachmentPreviewExtent;
   final double attachmentGalleryTileMaxCrossAxisExtent;
   final double attachmentGalleryTileAspectRatio;
@@ -116,6 +123,11 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
   final double statusIndicatorMinHeight;
   final double navigationRailCollapsedWidth;
   final double navigationRailExpandedWidth;
+  final double desktopPrimaryPaneMinWidth;
+  final double desktopPrimaryPaneMaxWidth;
+  final double desktopSecondaryPaneMinWidth;
+  final double desktopPaneResizeHandleWidth;
+  final double desktopPaneKeyboardResizeStep;
   final double calendarZoomCompactHourHeight;
   final double calendarZoomComfortHourHeight;
   final double calendarZoomExpandedHourHeight;
@@ -148,6 +160,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? listTileOneLineMinHeight,
     double? listTileTwoLineMinHeight,
     double? chatTileMinHeight,
+    double? chatMessageMaxWidth,
     double? attachmentPreviewExtent,
     double? attachmentGalleryTileMaxCrossAxisExtent,
     double? attachmentGalleryTileAspectRatio,
@@ -180,6 +193,11 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
     double? statusIndicatorMinHeight,
     double? navigationRailCollapsedWidth,
     double? navigationRailExpandedWidth,
+    double? desktopPrimaryPaneMinWidth,
+    double? desktopPrimaryPaneMaxWidth,
+    double? desktopSecondaryPaneMinWidth,
+    double? desktopPaneResizeHandleWidth,
+    double? desktopPaneKeyboardResizeStep,
     double? calendarZoomCompactHourHeight,
     double? calendarZoomComfortHourHeight,
     double? calendarZoomExpandedHourHeight,
@@ -213,6 +231,7 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
       listTileTwoLineMinHeight:
           listTileTwoLineMinHeight ?? this.listTileTwoLineMinHeight,
       chatTileMinHeight: chatTileMinHeight ?? this.chatTileMinHeight,
+      chatMessageMaxWidth: chatMessageMaxWidth ?? this.chatMessageMaxWidth,
       attachmentPreviewExtent:
           attachmentPreviewExtent ?? this.attachmentPreviewExtent,
       attachmentGalleryTileMaxCrossAxisExtent:
@@ -265,6 +284,16 @@ class AxiSizing extends ThemeExtension<AxiSizing> {
           navigationRailCollapsedWidth ?? this.navigationRailCollapsedWidth,
       navigationRailExpandedWidth:
           navigationRailExpandedWidth ?? this.navigationRailExpandedWidth,
+      desktopPrimaryPaneMinWidth:
+          desktopPrimaryPaneMinWidth ?? this.desktopPrimaryPaneMinWidth,
+      desktopPrimaryPaneMaxWidth:
+          desktopPrimaryPaneMaxWidth ?? this.desktopPrimaryPaneMaxWidth,
+      desktopSecondaryPaneMinWidth:
+          desktopSecondaryPaneMinWidth ?? this.desktopSecondaryPaneMinWidth,
+      desktopPaneResizeHandleWidth:
+          desktopPaneResizeHandleWidth ?? this.desktopPaneResizeHandleWidth,
+      desktopPaneKeyboardResizeStep:
+          desktopPaneKeyboardResizeStep ?? this.desktopPaneKeyboardResizeStep,
       calendarZoomCompactHourHeight:
           calendarZoomCompactHourHeight ?? this.calendarZoomCompactHourHeight,
       calendarZoomComfortHourHeight:
@@ -319,6 +348,7 @@ const AxiSizing axiSizing = AxiSizing(
   listTileOneLineMinHeight: 56,
   listTileTwoLineMinHeight: 72,
   chatTileMinHeight: 60,
+  chatMessageMaxWidth: 720,
   attachmentPreviewExtent: 72,
   attachmentGalleryTileMaxCrossAxisExtent: 224,
   attachmentGalleryTileAspectRatio: 1,
@@ -351,6 +381,11 @@ const AxiSizing axiSizing = AxiSizing(
   statusIndicatorMinHeight: 24,
   navigationRailCollapsedWidth: 72,
   navigationRailExpandedWidth: 216,
+  desktopPrimaryPaneMinWidth: 240,
+  desktopPrimaryPaneMaxWidth: 480,
+  desktopSecondaryPaneMinWidth: 360,
+  desktopPaneResizeHandleWidth: 20,
+  desktopPaneKeyboardResizeStep: 24,
   calendarZoomCompactHourHeight: 64,
   calendarZoomComfortHourHeight: 120,
   calendarZoomExpandedHourHeight: 184,
@@ -383,6 +418,7 @@ const AxiSizing axiCompactSizing = AxiSizing(
   listTileOneLineMinHeight: 40,
   listTileTwoLineMinHeight: 52,
   chatTileMinHeight: 48,
+  chatMessageMaxWidth: 720,
   attachmentPreviewExtent: 64,
   attachmentGalleryTileMaxCrossAxisExtent: 192,
   attachmentGalleryTileAspectRatio: 1,
@@ -415,6 +451,11 @@ const AxiSizing axiCompactSizing = AxiSizing(
   statusIndicatorMinHeight: 24,
   navigationRailCollapsedWidth: 56,
   navigationRailExpandedWidth: 176,
+  desktopPrimaryPaneMinWidth: 240,
+  desktopPrimaryPaneMaxWidth: 480,
+  desktopSecondaryPaneMinWidth: 360,
+  desktopPaneResizeHandleWidth: 20,
+  desktopPaneKeyboardResizeStep: 24,
   calendarZoomCompactHourHeight: 52,
   calendarZoomComfortHourHeight: 96,
   calendarZoomExpandedHourHeight: 148,

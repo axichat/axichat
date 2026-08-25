@@ -8199,6 +8199,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
+      event.completion?.complete(false);
       return;
     }
     try {
@@ -8211,6 +8212,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           openChatRequestId: state.openChatRequestId + 1,
         ),
       );
+      event.completion?.complete(true);
     } on EmailServiceException catch (error, stackTrace) {
       _log.safeWarning('Failed to create email chat', error, stackTrace);
       emit(
@@ -8222,6 +8224,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
+      event.completion?.complete(false);
     } on Exception catch (error, stackTrace) {
       _log.safeWarning('Failed to create email chat', error, stackTrace);
       emit(
@@ -8233,6 +8236,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
+      event.completion?.complete(false);
     }
   }
 

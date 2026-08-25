@@ -715,7 +715,9 @@ class _MemberTile extends StatefulWidget {
 class _MemberTileState extends State<_MemberTile> {
   static const Duration _actionTimeout = Duration(seconds: 15);
 
-  bool _showActions = false;
+  late final AxiPopoverController _popoverController = AxiPopoverController();
+  late final AxiPopoverController _contextMenuController =
+      AxiPopoverController();
   String? _loadingActionId;
 
   bool get _hasActionPanel =>
@@ -723,11 +725,11 @@ class _MemberTileState extends State<_MemberTile> {
 
   bool get _actionBusy => _loadingActionId != null;
 
-  void _toggleActions() {
-    if (!_hasActionPanel || _actionBusy) {
-      return;
-    }
-    setState(() => _showActions = !_showActions);
+  @override
+  void dispose() {
+    _popoverController.dispose();
+    _contextMenuController.dispose();
+    super.dispose();
   }
 
   Future<void> _handleMemberAction(_MemberActionSpec action) async {
@@ -748,6 +750,8 @@ class _MemberTileState extends State<_MemberTile> {
     } finally {
       if (mounted) {
         setState(() => _loadingActionId = null);
+        _popoverController.hide();
+        _contextMenuController.hide();
       }
     }
   }
@@ -822,9 +826,24 @@ class _MemberTileState extends State<_MemberTile> {
     final iconButtonSize = sizing.iconButtonSize;
     final iconCutoutThickness = iconButtonSize + (cutoutGap * 2);
     final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
+    final menuActions = actionSpecs
+        .map(
+          (action) => AxiMenuAction(
+            label: action.label,
+            leading: _loadingActionId == action.id
+                ? const AxiProgressIndicator()
+                : Icon(action.icon),
+            destructive: action.destructive,
+            enabled: !_actionBusy,
+            onPressed: () async {
+              await _handleMemberAction(action);
+            },
+          ),
+        )
+        .toList(growable: false);
 
     final tile = AxiListTile(
-      onTap: _hasActionPanel && !_actionBusy ? _toggleActions : null,
+      onTap: _hasActionPanel && !_actionBusy ? _popoverController.toggle : null,
       leading: avatar,
       title: widget.occupant.nick,
       subtitle: widget.subtitle,
@@ -839,34 +858,6 @@ class _MemberTileState extends State<_MemberTile> {
       ),
     );
 
-    final Widget expandedActionsPanel = Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        spacing.m,
-        0,
-        spacing.m,
-        spacing.m,
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: spacing.m),
-        child: _MemberActionPanel(
-          actions: actionSpecs,
-          activeActionId: _loadingActionId,
-          onActionPressed: _handleMemberAction,
-        ),
-      ),
-    );
-    final Widget actionsPanel = !_hasActionPanel
-        ? const SizedBox.shrink()
-        : AnimatedCrossFade(
-            duration: baseAnimationDuration,
-            sizeCurve: Curves.easeInOutCubic,
-            crossFadeState: _showActions
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            firstChild: const SizedBox.shrink(),
-            secondChild: expandedActionsPanel,
-          );
-
     final cutouts = !_hasActionPanel
         ? const <CutoutSpec>[]
         : <CutoutSpec>[
@@ -876,11 +867,19 @@ class _MemberTileState extends State<_MemberTile> {
               depth: iconCutoutDepth,
               thickness: iconCutoutThickness,
               cornerRadius: context.radii.squircle,
-              child: _MemberActionsToggle(
-                backgroundColor: tileBackgroundColor,
-                expanded: _showActions,
-                onPressed: _actionBusy ? null : _toggleActions,
-                l10n: widget.l10n,
+              child: AxiPopover(
+                controller: _popoverController,
+                closeOnTapOutside: true,
+                padding: EdgeInsets.zero,
+                decoration: ShadDecoration.none,
+                shadows: const <BoxShadow>[],
+                popover: (context) => AxiMenu(actions: menuActions),
+                child: _MemberActionsMenuButton(
+                  backgroundColor: tileBackgroundColor,
+                  loading: _actionBusy,
+                  onPressed: _actionBusy ? null : _popoverController.toggle,
+                  l10n: widget.l10n,
+                ),
               ),
             ),
           ];
@@ -893,50 +892,20 @@ class _MemberTileState extends State<_MemberTile> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          return SizedBox(
-            width: maxWidth,
-            child: Column(children: [tile, actionsPanel]),
-          );
+          return SizedBox(width: maxWidth, child: tile);
         },
       ),
     );
-    return tileSurface.withTapBounce(enabled: _hasActionPanel && !_actionBusy);
-  }
-}
-
-class _MemberActionPanel extends StatelessWidget {
-  const _MemberActionPanel({
-    required this.actions,
-    required this.activeActionId,
-    required this.onActionPressed,
-  });
-
-  final List<_MemberActionSpec> actions;
-  final String? activeActionId;
-  final Future<void> Function(_MemberActionSpec action) onActionPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final sizing = context.sizing;
-    final spacing = context.spacing;
-    return Wrap(
-      spacing: spacing.s,
-      runSpacing: spacing.s,
-      alignment: WrapAlignment.start,
-      children: actions.map((action) {
-        final loading = activeActionId == action.id;
-        final builder = action.destructive
-            ? AxiButton.destructive
-            : AxiButton.outline;
-        return builder(
-          onPressed: activeActionId == null
-              ? () => onActionPressed(action)
-              : null,
-          loading: loading,
-          leading: Icon(action.icon, size: sizing.menuItemIconSize),
-          child: Text(action.label),
-        );
-      }).toList(),
+    final interactiveTile = tileSurface.withTapBounce(
+      enabled: _hasActionPanel && !_actionBusy,
+    );
+    if (!_hasActionPanel) {
+      return interactiveTile;
+    }
+    return AxiContextMenuRegion(
+      controller: _contextMenuController,
+      items: [AxiMenu(actions: menuActions)],
+      child: interactiveTile,
     );
   }
 }
@@ -959,16 +928,16 @@ class _MemberActionSpec {
   final Future<void> Function() onPressed;
 }
 
-class _MemberActionsToggle extends StatelessWidget {
-  const _MemberActionsToggle({
+class _MemberActionsMenuButton extends StatelessWidget {
+  const _MemberActionsMenuButton({
     required this.backgroundColor,
-    required this.expanded,
+    required this.loading,
     required this.onPressed,
     required this.l10n,
   });
 
   final Color backgroundColor;
-  final bool expanded;
+  final bool loading;
   final VoidCallback? onPressed;
   final AppLocalizations l10n;
 
@@ -976,28 +945,21 @@ class _MemberActionsToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final sizing = context.sizing;
-    final tooltip = expanded ? l10n.commonClose : l10n.commonMoreOptions;
-    return Semantics(
-      container: true,
-      button: true,
-      toggled: expanded,
-      label: tooltip,
-      onTap: onPressed,
-      child: AxiIconButton(
-        iconData: expanded ? LucideIcons.x : LucideIcons.ellipsisVertical,
-        tooltip: tooltip,
-        semanticLabel: tooltip,
-        onPressed: onPressed,
-        iconSize: sizing.iconButtonIconSize,
-        buttonSize: sizing.iconButtonSize,
-        tapTargetSize: sizing.iconButtonSize,
-        color: colors.mutedForeground,
-        backgroundColor: backgroundColor,
-        borderColor: colors.border,
-        borderWidth: context.borderSide.width,
-        preserveDesktopSurface: true,
-        cornerRadius: context.radii.squircle,
-      ),
+    return AxiIconButton(
+      iconData: LucideIcons.ellipsisVertical,
+      tooltip: l10n.commonMoreOptions,
+      semanticLabel: l10n.commonMoreOptions,
+      onPressed: onPressed,
+      loading: loading,
+      iconSize: sizing.iconButtonIconSize,
+      buttonSize: sizing.iconButtonSize,
+      tapTargetSize: sizing.iconButtonSize,
+      color: colors.mutedForeground,
+      backgroundColor: backgroundColor,
+      borderColor: colors.border,
+      borderWidth: context.borderSide.width,
+      preserveDesktopSurface: true,
+      cornerRadius: context.radii.squircle,
     );
   }
 }

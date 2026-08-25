@@ -157,6 +157,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get homeSplitExpandLeftPane => 'Expandir panel izquierdo';
 
   @override
+  String get homeSplitResizeLeftPane => 'Cambiar tamaño del panel izquierdo';
+
+  @override
+  String homeSplitLeftPaneWidth(int percent) {
+    return 'Ancho del panel izquierdo: $percent %';
+  }
+
+  @override
   String get homeRailCalendar => 'Calendario';
 
   @override

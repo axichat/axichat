@@ -160,6 +160,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get homeSplitExpandLeftPane => 'Développer le volet gauche';
 
   @override
+  String get homeSplitResizeLeftPane => 'Redimensionner le volet gauche';
+
+  @override
+  String homeSplitLeftPaneWidth(int percent) {
+    return 'Largeur du volet gauche : $percent %';
+  }
+
+  @override
   String get homeRailCalendar => 'Calendrier';
 
   @override

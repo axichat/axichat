@@ -250,7 +250,7 @@ class CalendarTaskSortButton extends StatefulWidget {
 }
 
 class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
-  late final ShadPopoverController _controller = ShadPopoverController();
+  late final AxiPopoverController _controller = AxiPopoverController();
   bool _updating = false;
 
   @override

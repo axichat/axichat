@@ -126,6 +126,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     required this.selectionTapRegionGroup,
     required this.animate,
     required this.onBubbleTap,
+    required this.contextMenuActions,
     required this.onBubbleSizeChanged,
     required this.onBubbleLayoutAnimationEnd,
     this.onTapOutside,
@@ -153,6 +154,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   final Object selectionTapRegionGroup;
   final bool animate;
   final VoidCallback? onBubbleTap;
+  final List<AxiMenuAction> contextMenuActions;
   final ValueChanged<Size> onBubbleSizeChanged;
   final VoidCallback onBubbleLayoutAnimationEnd;
   final TapRegionCallback? onTapOutside;
@@ -168,13 +170,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: onBubbleTap,
-        onLongPress: null,
-        onSecondaryTapUp: null,
         child: bubble,
       ),
     );
-    final selectableBubble = _MessageTextSelectionArea(
-      child: interactiveBubble,
+    final selectableBubble = AxiActionContextMenuRegion(
+      actions: contextMenuActions,
+      longPressEnabled: false,
+      child: _MessageTextSelectionArea(child: interactiveBubble),
     );
     final bubbleStack = Column(
       mainAxisSize: MainAxisSize.min,
@@ -305,6 +307,12 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
     return SelectionArea(
       focusNode: _focusNode,
       onSelectionChanged: _handleSelectionChanged,
+      contextMenuBuilder: EnvScope.of(context).isDesktopPlatform
+          ? (context, selectableRegionState) => const SizedBox.shrink()
+          : (context, selectableRegionState) =>
+                AdaptiveTextSelectionToolbar.selectableRegion(
+                  selectableRegionState: selectableRegionState,
+                ),
       child: widget.child,
     );
   }

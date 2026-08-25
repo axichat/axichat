@@ -14,6 +14,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -185,7 +186,14 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           message: l10n.chatsExportTooLargeForDevice,
         ),
       );
-    } catch (_) {
+    } on FileSystemException {
+      showToast?.call(
+        FeedbackToast.error(
+          title: l10n.chatSelectionExportFailedTitle,
+          message: l10n.chatSelectionExportFailedMessage,
+        ),
+      );
+    } on PlatformException {
       showToast?.call(
         FeedbackToast.error(
           title: l10n.chatSelectionExportFailedTitle,
@@ -198,7 +206,7 @@ class _ChatSelectionActionBarState extends State<ChatSelectionActionBar> {
           if (await exportFile.exists()) {
             await exportFile.delete();
           }
-        } on Exception {
+        } on FileSystemException {
           // Export temp cleanup is best-effort.
         }
       }

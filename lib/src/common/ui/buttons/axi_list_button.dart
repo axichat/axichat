@@ -314,6 +314,7 @@ class _AxiListButtonState extends State<AxiListButton> {
             builder: (context, focused, child) =>
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
+              excludeFromSemantics: true,
               cursor: enabled
                   ? (buttonTheme.cursor ?? SystemMouseCursors.click)
                   : MouseCursor.defer,

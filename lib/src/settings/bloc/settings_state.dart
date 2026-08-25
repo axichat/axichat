@@ -50,6 +50,7 @@ enum GlobalSettingId {
   language,
   themeMode,
   colorScheme,
+  desktopLayout,
   appIcon,
   endpointConfig,
   backgroundMessaging,
@@ -86,8 +87,6 @@ enum GlobalSettingId {
 
   static const Set<GlobalSettingId> syncedSettings = {
     language,
-    themeMode,
-    colorScheme,
     chatReadReceipts,
     emailReadReceipts,
     chatSendOnEnter,
@@ -109,6 +108,9 @@ enum GlobalSettingId {
   };
 
   static const Set<GlobalSettingId> deviceOnlySettings = {
+    themeMode,
+    colorScheme,
+    desktopLayout,
     appIcon,
     endpointConfig,
     backgroundMessaging,
@@ -166,8 +168,6 @@ enum GlobalSettingId {
 
 const List<String> _syncedSettingsKeys = <String>[
   'language',
-  'theme_mode',
-  'shad_color',
   'chat_read_receipts',
   'email_read_receipts',
   'chat_send_on_enter',
@@ -194,6 +194,7 @@ abstract class SettingsState with _$SettingsState {
     @Default(AppLanguage.english) AppLanguage language,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default(ShadColor.neutral) ShadColor shadColor,
+    @Default(0.4) double desktopPrimaryPaneFraction,
     @Default(AppIconStyle.whiteOnBlack) AppIconStyle appIconStyle,
     @Default(EndpointConfig()) EndpointConfig endpointConfig,
     @Default(false) bool backgroundMessagingEnabled,

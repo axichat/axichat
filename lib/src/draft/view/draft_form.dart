@@ -10,7 +10,6 @@ import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/attachments/view/pending_attachment_preview.dart';
-import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/common/attachment_drop.dart';
 import 'package:axichat/src/common/attachment_import_source.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
@@ -19,7 +18,6 @@ import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/draft_forwarded_content.dart';
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
@@ -102,8 +100,6 @@ class DraftForm extends StatefulWidget {
 enum _DraftFormCloseAction { save, discard, cancel }
 
 enum _DraftDiscardScope { entireDraft, unsavedChanges }
-
-enum _DraftSendAction { sendAsEmail }
 
 enum _DraftSaveReason { manual, autosave, minimize }
 
@@ -947,8 +943,6 @@ class DraftFormState extends State<DraftForm> {
                             onAttachmentRemove: _handlePendingAttachmentRemoved,
                             onAttachmentPressed:
                                 _handlePendingAttachmentPressed,
-                            onAttachmentLongPressed:
-                                _handlePendingAttachmentLongPressed,
                             onAttachmentPreview: _showAttachmentPreview,
                             readyToSend: readyToSend,
                             sending: sendFlowActive,
@@ -960,14 +954,25 @@ class DraftFormState extends State<DraftForm> {
                                     hasPreparingAttachments
                                 ? null
                                 : _handleSendDraft,
-                            onSendLongPressed:
+                            sendContextMenuActions:
                                 !enabled ||
                                     _addingAttachment ||
                                     _loadingAttachments ||
                                     hasPreparingAttachments ||
                                     !canSendAsEmail
-                                ? null
-                                : _handleSendButtonLongPress,
+                                ? const <AxiMenuAction>[]
+                                : [
+                                    AxiMenuAction(
+                                      label: context.l10n.chatSendAsEmail,
+                                      icon: LucideIcons.mail,
+                                      onPressed: () async {
+                                        _bodyFocusNode.requestFocus();
+                                        await _handleSendDraft(
+                                          forceEmail: true,
+                                        );
+                                      },
+                                    ),
+                                  ],
                             showSendBlockerMessage: showSendBlockerMessage,
                             sendBlockerMessage: sendBlocker,
                             sendErrorMessage: sendBlocker == null
@@ -2636,41 +2641,6 @@ class DraftFormState extends State<DraftForm> {
     return true;
   }
 
-  Future<void> _handleSendButtonLongPress() async {
-    if (_savingDraft || _discardingDraft) {
-      return;
-    }
-    final action = await showAdaptiveBottomSheet<_DraftSendAction>(
-      context: context,
-      preferDialogOnMobile: true,
-      requestFocus: false,
-      surfacePadding: EdgeInsets.zero,
-      builder: (dialogContext) {
-        return AxiSheetScaffold.scroll(
-          header: AxiSheetHeader(
-            title: Text(dialogContext.l10n.commonActions),
-            onClose: () => Navigator.of(dialogContext).maybePop(),
-          ),
-          children: [
-            AxiListButton(
-              leading: const Icon(LucideIcons.mail),
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(_DraftSendAction.sendAsEmail),
-              child: Text(dialogContext.l10n.chatSendAsEmail),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted || _savingDraft || _discardingDraft) {
-      return;
-    }
-    _bodyFocusNode.requestFocus();
-    if (action == _DraftSendAction.sendAsEmail) {
-      await _handleSendDraft(forceEmail: true);
-    }
-  }
-
   Future<void> _handleSendDraft({bool forceEmail = false}) async {
     if (_savingDraft || _discardingDraft) {
       return;
@@ -3218,20 +3188,7 @@ class DraftFormState extends State<DraftForm> {
     if (_savingDraft || _discardingDraft) {
       return;
     }
-    final commandSurface =
-        EnvScope.maybeOf(context)?.commandSurface ?? CommandSurface.sheet;
-    if (commandSurface == CommandSurface.menu) {
-      _showAttachmentPreview(pending);
-      return;
-    }
-    _showPendingAttachmentActions(pending);
-  }
-
-  void _handlePendingAttachmentLongPressed(PendingAttachment pending) {
-    if (_savingDraft || _discardingDraft) {
-      return;
-    }
-    _showPendingAttachmentActions(pending);
+    _showAttachmentPreview(pending);
   }
 
   Future<void> _showAttachmentPreview(PendingAttachment pending) async {
@@ -3243,52 +3200,6 @@ class DraftFormState extends State<DraftForm> {
       onRemove: () => _handlePendingAttachmentRemoved(pending.id),
       removeTooltip: l10n.draftRemoveAttachment,
       closeTooltip: l10n.commonClose,
-    );
-  }
-
-  Future<void> _showPendingAttachmentActions(PendingAttachment pending) async {
-    if (!mounted || _savingDraft || _discardingDraft) return;
-    await showAdaptiveBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      dialogMaxWidth: context.sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
-      builder: (sheetContext) {
-        final attachment = pending.attachment;
-        final sizeLabel = formatBytes(attachment.sizeBytes, context.l10n);
-        final colors = sheetContext.colorScheme;
-        return AxiSheetScaffold.scroll(
-          header: AxiSheetHeader(
-            title: Text(sheetContext.l10n.chatAttachmentTooltip),
-            onClose: () => Navigator.of(sheetContext).maybePop(),
-          ),
-          children: [
-            AxiListTile(
-              leading: Icon(attachmentIcon(attachment), color: colors.primary),
-              title: attachment.fileName,
-              subtitle: sizeLabel,
-              paintSurface: false,
-            ),
-            if (attachment.isImage)
-              AxiListButton(
-                leading: const Icon(LucideIcons.image),
-                onPressed: () {
-                  Navigator.of(sheetContext).pop();
-                  _showAttachmentPreview(pending);
-                },
-                child: Text(sheetContext.l10n.draftAttachmentPreview),
-              ),
-            AxiListButton.destructive(
-              leading: const Icon(LucideIcons.trash2),
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                _handlePendingAttachmentRemoved(pending.id);
-              },
-              child: Text(sheetContext.l10n.draftRemoveAttachment),
-            ),
-          ],
-        );
-      },
     );
   }
 }

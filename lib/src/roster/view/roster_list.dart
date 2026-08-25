@@ -104,13 +104,15 @@ class _RosterListBody extends StatelessWidget {
                   onTap: () =>
                       context.read<ChatsCubit>().openChat(jid: item.jid),
                   menuItems: [
-                    ShadContextMenuItem(
-                      leading: const Icon(LucideIcons.pencilLine),
-                      child: Text(l10n.rosterCompose),
-                      onPressed: () => openComposeDraft(
-                        context,
-                        jids: [item.jid],
-                        attachmentMetadataIds: const <String>[],
+                    AxiMenuItem(
+                      action: AxiMenuAction(
+                        label: l10n.rosterCompose,
+                        leading: const Icon(LucideIcons.pencilLine),
+                        onPressed: () => openComposeDraft(
+                          context,
+                          jids: [item.jid],
+                          attachmentMetadataIds: const <String>[],
+                        ),
                       ),
                     ),
                     BlockMenuItem(

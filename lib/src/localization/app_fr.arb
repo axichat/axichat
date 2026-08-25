@@ -44,6 +44,8 @@
   "homeRailHideMenu": "Masquer le menu",
   "homeSplitCollapseLeftPane": "Réduire le volet gauche",
   "homeSplitExpandLeftPane": "Développer le volet gauche",
+  "homeSplitResizeLeftPane": "Redimensionner le volet gauche",
+  "homeSplitLeftPaneWidth": "Largeur du volet gauche : {percent} %",
   "homeRailCalendar": "Calendrier",
   "homeSyncTooltip": "Synchroniser maintenant",
   "homeSearchPlaceholderTabs": "Rechercher dans les onglets",

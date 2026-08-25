@@ -53,6 +53,19 @@
   "@homeSplitExpandLeftPane": {
     "description": "Tooltip and semantic label for the wide home split divider control that restores the left pane."
   },
+  "homeSplitResizeLeftPane": "Resize left pane",
+  "@homeSplitResizeLeftPane": {
+    "description": "Semantic label for the draggable wide home split divider."
+  },
+  "homeSplitLeftPaneWidth": "Left pane width: {percent}%",
+  "@homeSplitLeftPaneWidth": {
+    "description": "Semantic value announced while resizing the wide home split divider.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "homeRailCalendar": "Calendar",
   "homeSyncTooltip": "Sync now",
   "homeSearchPlaceholderTabs": "Search tabs",

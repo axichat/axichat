@@ -802,10 +802,12 @@ final class ChatRecipientEmailChatRequested extends ChatEvent {
   const ChatRecipientEmailChatRequested({
     required this.recipient,
     required this.failureMessage,
+    this.completion,
   });
 
   final Chat recipient;
   final String failureMessage;
+  final Completer<bool>? completion;
 
   @override
   List<Object?> get props => [recipient, failureMessage];

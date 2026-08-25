@@ -21,7 +21,6 @@ import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/profile/view/contact_export_sheet.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -178,24 +177,6 @@ List<_AffectedModalStory> _affectedModalStories() {
         description:
             'The repaired dialog keeps the input below the header divider.',
         primaryLabel: context.l10n.commonContinue,
-      ),
-    ),
-    _AffectedModalStory(
-      group: 'Shared primitives',
-      name: 'AxiMore action menu',
-      contract: 'short action sheet/dialog',
-      summary:
-          'The short action menu keeps dialog presentation on mobile when requested.',
-      content: (context, close) => _choiceSheet(
-        context,
-        close,
-        title: 'More options',
-        subtitle: 'Action-list sheet using the shared header/body contract.',
-        options: const [
-          _StoryOption('Archive', LucideIcons.archive),
-          _StoryOption('Copy link', LucideIcons.link),
-          _StoryOption('Delete', LucideIcons.trash2, destructive: true),
-        ],
       ),
     ),
     _AffectedModalStory(
@@ -587,23 +568,6 @@ List<_AffectedModalStory> _affectedModalStories() {
         fieldLabel: 'Folder name',
         description: 'The body gutter now travels with the header divider.',
         primaryLabel: 'Create',
-      ),
-    ),
-    _AffectedModalStory(
-      group: 'Contacts and profile',
-      name: 'Contact export',
-      contract: 'actual short picker',
-      summary: 'Contact export uses the short dialog-preferred scaffold.',
-      preferDialogOnMobile: true,
-      actualOpen: (context) => showContactExportFormatSheet(context),
-      content: (context, close) => _choiceSheet(
-        context,
-        close,
-        title: 'Export contacts',
-        options: const [
-          _StoryOption('CSV', LucideIcons.fileSpreadsheet),
-          _StoryOption('vCard', LucideIcons.idCard),
-        ],
       ),
     ),
     _AffectedModalStory(

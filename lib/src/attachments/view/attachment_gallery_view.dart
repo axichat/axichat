@@ -692,7 +692,7 @@ class AttachmentGalleryFileTile extends StatefulWidget {
 }
 
 class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
-  final ShadPopoverController _actionsController = ShadPopoverController();
+  final AxiPopoverController _actionsController = AxiPopoverController();
   _FileTileAction? _activeAction;
   String? _downloadedLocalPath;
 
@@ -757,6 +757,56 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
         (previewKind == AttachmentPreviewKind.pdf ||
             previewKind == AttachmentPreviewKind.text);
     final sendEnabled = metadata.id.trim().isNotEmpty;
+    final menuActions = widget.allowed || hasPath
+        ? <AxiMenuAction>[
+            AxiMenuAction(
+              icon: LucideIcons.save,
+              label: saveLabel,
+              enabled: canResolve && !_busy,
+              onPressed: () {
+                _actionsController.hide();
+                _saveAttachment();
+              },
+            ),
+            AxiMenuAction(
+              icon: LucideIcons.share2,
+              label: shareLabel,
+              enabled: canResolve && !_busy,
+              onPressed: () {
+                _actionsController.hide();
+                _shareAttachment();
+              },
+            ),
+            AxiMenuAction(
+              icon: LucideIcons.send,
+              label: l10n.commonSend,
+              enabled: sendEnabled && !_busy,
+              onPressed: () {
+                _actionsController.hide();
+                _sendAttachment();
+              },
+            ),
+            if (previewEnabled)
+              AxiMenuAction(
+                icon: LucideIcons.eye,
+                label: hasPath
+                    ? l10n.chatAttachmentPreview
+                    : l10n.chatAttachmentDownloadAndPreview,
+                enabled: !_busy,
+                onPressed: () {
+                  _actionsController.hide();
+                  _previewAttachment();
+                },
+              ),
+          ]
+        : <AxiMenuAction>[
+            AxiMenuAction(
+              icon: LucideIcons.download,
+              label: l10n.chatAttachmentLoad,
+              enabled: !_busy,
+              onPressed: widget.onAllowPressed,
+            ),
+          ];
     final tile = AxiModalSurface(
       padding: EdgeInsets.all(spacing.s),
       backgroundColor: colors.card,
@@ -785,49 +835,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
                           decoration: ShadDecoration.none,
                           shadows: const <BoxShadow>[],
                           popover: (context) {
-                            return AxiMenu(
-                              actions: [
-                                AxiMenuAction(
-                                  icon: LucideIcons.save,
-                                  label: saveLabel,
-                                  enabled: canResolve && !_busy,
-                                  onPressed: () {
-                                    _actionsController.hide();
-                                    _saveAttachment();
-                                  },
-                                ),
-                                AxiMenuAction(
-                                  icon: LucideIcons.share2,
-                                  label: shareLabel,
-                                  enabled: canResolve && !_busy,
-                                  onPressed: () {
-                                    _actionsController.hide();
-                                    _shareAttachment();
-                                  },
-                                ),
-                                AxiMenuAction(
-                                  icon: LucideIcons.send,
-                                  label: l10n.commonSend,
-                                  enabled: sendEnabled && !_busy,
-                                  onPressed: () {
-                                    _actionsController.hide();
-                                    _sendAttachment();
-                                  },
-                                ),
-                                if (previewEnabled)
-                                  AxiMenuAction(
-                                    icon: LucideIcons.eye,
-                                    label: hasPath
-                                        ? l10n.chatAttachmentPreview
-                                        : l10n.chatAttachmentDownloadAndPreview,
-                                    enabled: !_busy,
-                                    onPressed: () {
-                                      _actionsController.hide();
-                                      _previewAttachment();
-                                    },
-                                  ),
-                              ],
-                            );
+                            return AxiMenu(actions: menuActions);
                           },
                           child: AxiIconButton.ghost(
                             iconData: Icons.more_horiz,
@@ -880,9 +888,14 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
       ),
     );
 
-    return _AttachmentGalleryTileTapTarget(
+    final tapTarget = _AttachmentGalleryTileTapTarget(
       onTap: widget.metadataPending ? null : _handleTileTap,
       child: tile,
+    );
+    return AxiActionContextMenuRegion(
+      longPressEnabled: false,
+      actions: widget.metadataPending ? const <AxiMenuAction>[] : menuActions,
+      child: tapTarget,
     );
   }
 

@@ -645,8 +645,6 @@ BorderRadius _bubbleBorderRadius({
 
 enum _InlineComposerCloseAction { save, discard, cancel }
 
-enum _ComposerSendAction { saveDraft, sendAsEmail }
-
 final class ChatCompactExitController {
   Object? _owner;
   Future<bool> Function()? _closeAllChats;
@@ -817,7 +815,7 @@ class _ChatState extends State<Chat> {
 
   static bool get _debugCycleComposerBanners => kDebugMode && false;
 
-  late final ShadPopoverController _emojiPopoverController;
+  late final AxiPopoverController _emojiPopoverController;
   late Key _inlineComposerKey;
   late _InlineComposerController _inlineComposerController;
   late ScrollController _scrollController;
@@ -5415,59 +5413,6 @@ class _ChatState extends State<Chat> {
     return true;
   }
 
-  Future<void> _handleSendButtonLongPress({
-    required ChatState chatState,
-    required ChatSettingsSnapshot settingsSnapshot,
-    required bool canSend,
-  }) async {
-    if (widget.readOnly) return;
-    final action = await showAdaptiveBottomSheet<_ComposerSendAction>(
-      context: context,
-      preferDialogOnMobile: true,
-      requestFocus: false,
-      surfacePadding: EdgeInsets.zero,
-      builder: (dialogContext) {
-        return AxiSheetScaffold.scroll(
-          header: AxiSheetHeader(
-            title: Text(dialogContext.l10n.commonActions),
-            onClose: () => Navigator.of(dialogContext).maybePop(),
-          ),
-          children: [
-            AxiListButton(
-              leading: const Icon(LucideIcons.save),
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(_ComposerSendAction.saveDraft),
-              child: Text(dialogContext.l10n.chatSaveAsDraft),
-            ),
-            if (canSend && chatState.canOfferEmailOutboundOverride)
-              AxiListButton(
-                leading: const Icon(LucideIcons.mail),
-                onPressed: () => Navigator.of(
-                  dialogContext,
-                ).pop(_ComposerSendAction.sendAsEmail),
-                child: Text(dialogContext.l10n.chatSendAsEmail),
-              ),
-          ],
-        );
-      },
-    );
-    if (!mounted) return;
-    _inlineComposerController.requestTextFocus();
-    if (action == null) return;
-    switch (action) {
-      case _ComposerSendAction.saveDraft:
-        await _saveComposerAsDraft();
-      case _ComposerSendAction.sendAsEmail:
-        await _handleSendMessage(
-          chatState: chatState,
-          settingsSnapshot: settingsSnapshot,
-          composerHadInputFocus: true,
-          oneShotTransportOverride: MessageTransport.email,
-        );
-    }
-  }
-
   Future<bool> _saveComposerAsDraft() async {
     final l10n = context.l10n;
     await _awaitInlineAttachmentPreparationIfNeeded();
@@ -6179,13 +6124,32 @@ class _ChatState extends State<Chat> {
               settingsSnapshot: settingsSnapshot,
               composerHadInputFocus: _inlineComposerController.hasInputFocus,
             ),
-            onLongPress: widget.readOnly || sending
-                ? null
-                : () => _handleSendButtonLongPress(
-                    chatState: chatState,
-                    settingsSnapshot: settingsSnapshot,
-                    canSend: canSend,
-                  ),
+            contextMenuActions: widget.readOnly || sending
+                ? const <AxiMenuAction>[]
+                : [
+                    AxiMenuAction(
+                      label: context.l10n.chatSaveAsDraft,
+                      icon: LucideIcons.save,
+                      onPressed: () async {
+                        _inlineComposerController.requestTextFocus();
+                        await _saveComposerAsDraft();
+                      },
+                    ),
+                    if (canSend && chatState.canOfferEmailOutboundOverride)
+                      AxiMenuAction(
+                        label: context.l10n.chatSendAsEmail,
+                        icon: LucideIcons.mail,
+                        onPressed: () async {
+                          _inlineComposerController.requestTextFocus();
+                          await _handleSendMessage(
+                            chatState: chatState,
+                            settingsSnapshot: settingsSnapshot,
+                            composerHadInputFocus: true,
+                            oneShotTransportOverride: MessageTransport.email,
+                          );
+                        },
+                      ),
+                  ],
           ),
         ),
       ),
@@ -6682,12 +6646,7 @@ class _ChatState extends State<Chat> {
     _showAttachmentPreview(pending);
   }
 
-  void _handlePendingAttachmentLongPressed(PendingAttachment pending) {
-    if (!mounted) return;
-    _showPendingAttachmentActions(pending);
-  }
-
-  List<Widget> _pendingAttachmentMenuItems(
+  List<AxiMenuAction> _pendingAttachmentMenuItems(
     PendingAttachment pending, {
     required chat_models.Chat? chat,
     required Message? quotedDraft,
@@ -6695,18 +6654,19 @@ class _ChatState extends State<Chat> {
     required ChatSettingsSnapshot settingsSnapshot,
   }) {
     final l10n = context.l10n;
-    final items = <Widget>[];
-    items.add(
-      ShadContextMenuItem(
-        leading: const Icon(LucideIcons.eye),
+    final actions = <AxiMenuAction>[];
+    actions.add(
+      AxiMenuAction(
+        icon: LucideIcons.eye,
+        label: l10n.chatAttachmentView,
         onPressed: () => _showAttachmentPreview(pending),
-        child: Text(l10n.chatAttachmentView),
       ),
     );
     if (pending.status == PendingAttachmentStatus.failed) {
-      items.add(
-        ShadContextMenuItem(
-          leading: const Icon(LucideIcons.refreshCw),
+      actions.add(
+        AxiMenuAction(
+          icon: LucideIcons.refreshCw,
+          label: l10n.chatAttachmentRetry,
           onPressed: () => _retryPendingAttachment(
             pending,
             chat: chat,
@@ -6714,18 +6674,18 @@ class _ChatState extends State<Chat> {
             supportsHttpFileUpload: supportsHttpFileUpload,
             settingsSnapshot: settingsSnapshot,
           ),
-          child: Text(l10n.chatAttachmentRetry),
         ),
       );
     }
-    items.add(
-      ShadContextMenuItem(
-        leading: const Icon(LucideIcons.trash),
+    actions.add(
+      AxiMenuAction(
+        icon: LucideIcons.trash,
+        label: l10n.chatAttachmentRemove,
+        destructive: true,
         onPressed: () => _removePendingAttachment(pending.id),
-        child: Text(l10n.chatAttachmentRemove),
       ),
     );
-    return items;
+    return actions;
   }
 
   Future<void> _showAttachmentPreview(PendingAttachment pending) async {
@@ -6737,97 +6697,6 @@ class _ChatState extends State<Chat> {
       onRemove: () => _removePendingAttachment(pending.id),
       removeTooltip: l10n.chatAttachmentRemove,
       closeTooltip: l10n.commonClose,
-    );
-  }
-
-  Future<void> _showPendingAttachmentActions(PendingAttachment pending) async {
-    if (!mounted) return;
-    final l10n = context.l10n;
-    final locate = context.read;
-    final chatBloc = locate<ChatBloc>();
-    await showAdaptiveBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      dialogMaxWidth: context.sizing.dialogMaxWidth,
-      surfacePadding: EdgeInsets.zero,
-      builder: (sheetContext) {
-        final attachment = pending.attachment;
-        final sizeLabel = formatBytes(attachment.sizeBytes, l10n);
-        final colors = sheetContext.colorScheme;
-        return BlocProvider.value(
-          value: chatBloc,
-          child: Builder(
-            builder: (context) {
-              return AxiSheetScaffold.scroll(
-                header: AxiSheetHeader(
-                  title: Text(l10n.chatAttachmentTooltip),
-                  onClose: () => Navigator.of(sheetContext).maybePop(),
-                ),
-                children: [
-                  AxiListButton(
-                    leading: Icon(
-                      attachmentIcon(attachment),
-                      color: colors.primary,
-                    ),
-                    onPressed: null,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(attachment.fileName),
-                        Text(
-                          sizeLabel,
-                          style: context.textTheme.small.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (attachment.isImage)
-                    AxiListButton(
-                      leading: const Icon(LucideIcons.eye),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        _showAttachmentPreview(pending);
-                      },
-                      child: Text(l10n.chatAttachmentView),
-                    ),
-                  if (pending.status == PendingAttachmentStatus.failed)
-                    AxiListButton(
-                      leading: const Icon(LucideIcons.refreshCw),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        final chatState = context.read<ChatBloc>().state;
-                        final settingsSnapshot = _settingsSnapshotFromState(
-                          context.read<SettingsCubit>().state,
-                        );
-                        unawaited(
-                          _retryPendingAttachment(
-                            pending,
-                            chat: chatState.chat,
-                            quotedDraft: _quotedDraft,
-                            supportsHttpFileUpload:
-                                chatState.supportsHttpFileUpload,
-                            settingsSnapshot: settingsSnapshot,
-                          ),
-                        );
-                      },
-                      child: Text(l10n.chatAttachmentRetry),
-                    ),
-                  AxiListButton(
-                    leading: const Icon(LucideIcons.trash),
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      _removePendingAttachment(pending.id);
-                    },
-                    child: Text(l10n.chatAttachmentRemove),
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
     );
   }
 
@@ -8083,7 +7952,7 @@ class _ChatState extends State<Chat> {
   @override
   void initState() {
     super.initState();
-    _emojiPopoverController = ShadPopoverController();
+    _emojiPopoverController = AxiPopoverController();
     _recreateInlineComposer();
     _attachCompactExitController();
     _scrollController = ScrollController(

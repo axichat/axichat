@@ -351,15 +351,18 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                             alignment: WrapAlignment.center,
                             children: [
                               for (final participant in shareParticipants)
-                                _RecipientChip(
+                                _RecipientActionsChip(
+                                  key: ValueKey<(MessageTransport, String)>((
+                                    participant.defaultTransport,
+                                    normalizedAddressKeyOrEmpty(
+                                      participant.jid,
+                                    ),
+                                  )),
                                   chat: participant,
-                                  onPressed: () => _showRecipientActions(
-                                    context,
-                                    recipient: participant,
-                                    canCreateEmailChat:
-                                        state.emailServiceAvailable &&
-                                        participant.deltaChatId == null,
-                                  ),
+                                  onAddRecipient: widget.onAddRecipient,
+                                  canCreateEmailChat:
+                                      state.emailServiceAvailable &&
+                                      participant.deltaChatId == null,
                                 ),
                             ],
                           ),
@@ -380,15 +383,18 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                             alignment: WrapAlignment.center,
                             children: [
                               for (final participant in shareParticipants)
-                                _RecipientChip(
+                                _RecipientActionsChip(
+                                  key: ValueKey<(MessageTransport, String)>((
+                                    participant.defaultTransport,
+                                    normalizedAddressKeyOrEmpty(
+                                      participant.jid,
+                                    ),
+                                  )),
                                   chat: participant,
-                                  onPressed: () => _showRecipientActions(
-                                    context,
-                                    recipient: participant,
-                                    canCreateEmailChat:
-                                        state.emailServiceAvailable &&
-                                        participant.deltaChatId == null,
-                                  ),
+                                  onAddRecipient: widget.onAddRecipient,
+                                  canCreateEmailChat:
+                                      state.emailServiceAvailable &&
+                                      participant.deltaChatId == null,
                                 ),
                             ],
                           ),
@@ -532,103 +538,6 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
       }
       return true;
     }).toList();
-  }
-
-  Future<void> _showRecipientActions(
-    BuildContext context, {
-    required storage_models.Chat recipient,
-    required bool canCreateEmailChat,
-  }) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final onAddRecipient = widget.onAddRecipient;
-    await showFadeScaleDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final spacing = context.spacing;
-        var creating = false;
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AxiDialog(
-              constraints: BoxConstraints(
-                maxWidth: context.sizing.dialogMaxWidth,
-              ),
-              title: Text(
-                recipient.contactDisplayName ?? recipient.title,
-                style: context.modalHeaderTextStyle,
-              ),
-              actions: [
-                AxiButton(
-                  variant: AxiButtonVariant.outline,
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(context.l10n.commonClose),
-                ),
-              ],
-              child: Column(
-                spacing: spacing.s,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (onAddRecipient != null)
-                    AxiButton(
-                      variant: AxiButtonVariant.secondary,
-                      onPressed: () {
-                        final recipientName =
-                            recipient.contactDisplayName ?? recipient.title;
-                        final added = onAddRecipient(recipient);
-                        if (!added) {
-                          return;
-                        }
-                        final message = context.l10n
-                            .chatMessageAddRecipientSuccess(recipientName);
-                        Navigator.of(dialogContext).pop();
-                        if (messenger != null) {
-                          messenger
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(SnackBar(content: Text(message)));
-                        }
-                      },
-                      child: Text(context.l10n.chatMessageAddRecipients),
-                    ),
-                  AxiButton(
-                    variant: AxiButtonVariant.secondary,
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                      context.read<ChatsCubit>().openChat(jid: recipient.jid);
-                    },
-                    child: Text(context.l10n.chatMessageOpenChat),
-                  ),
-                  if (canCreateEmailChat)
-                    AxiButton(
-                      variant: AxiButtonVariant.secondary,
-                      loading: creating,
-                      onPressed: creating
-                          ? null
-                          : () {
-                              setState(() {
-                                creating = true;
-                              });
-                              Navigator.of(dialogContext).pop();
-                              final recipientName =
-                                  recipient.contactDisplayName ??
-                                  recipient.title;
-                              context.read<ChatBloc>().add(
-                                ChatRecipientEmailChatRequested(
-                                  recipient: recipient,
-                                  failureMessage: context.l10n
-                                      .chatMessageCreateChatFailure(
-                                        recipientName,
-                                      ),
-                                ),
-                              );
-                            },
-                      child: Text(context.l10n.chatMessageCreateChat),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   Future<void> _handleLinkTap(BuildContext context, String url) async {
@@ -1036,6 +945,119 @@ class _RecipientChip extends StatelessWidget {
                 : chat.title,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RecipientActionsChip extends StatefulWidget {
+  const _RecipientActionsChip({
+    super.key,
+    required this.chat,
+    required this.onAddRecipient,
+    required this.canCreateEmailChat,
+  });
+
+  final storage_models.Chat chat;
+  final bool Function(storage_models.Chat recipient)? onAddRecipient;
+  final bool canCreateEmailChat;
+
+  @override
+  State<_RecipientActionsChip> createState() => _RecipientActionsChipState();
+}
+
+class _RecipientActionsChipState extends State<_RecipientActionsChip> {
+  final AxiPopoverController _controller = AxiPopoverController();
+  bool _creatingEmailChat = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final recipientName = widget.chat.contactDisplayName ?? widget.chat.title;
+    final actions = <AxiMenuAction>[
+      if (widget.onAddRecipient != null)
+        AxiMenuAction(
+          label: context.l10n.chatMessageAddRecipients,
+          enabled: !_creatingEmailChat,
+          onPressed: () {
+            if (!widget.onAddRecipient!(widget.chat)) return;
+            _controller.hide();
+            final messenger = ScaffoldMessenger.maybeOf(context);
+            if (messenger == null) return;
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    context.l10n.chatMessageAddRecipientSuccess(recipientName),
+                  ),
+                ),
+              );
+          },
+        ),
+      AxiMenuAction(
+        label: context.l10n.chatMessageOpenChat,
+        enabled: !_creatingEmailChat,
+        onPressed: () {
+          _controller.hide();
+          context.read<ChatsCubit>().openChat(jid: widget.chat.jid);
+        },
+      ),
+      if (widget.canCreateEmailChat)
+        AxiMenuAction(
+          label: context.l10n.chatMessageCreateChat,
+          enabled: !_creatingEmailChat,
+          leading: _creatingEmailChat ? const AxiProgressIndicator() : null,
+          onPressed: _creatingEmailChat
+              ? null
+              : () async {
+                  setState(() {
+                    _creatingEmailChat = true;
+                  });
+                  final completion = Completer<bool>();
+                  context.read<ChatBloc>().add(
+                    ChatRecipientEmailChatRequested(
+                      recipient: widget.chat,
+                      failureMessage: context.l10n.chatMessageCreateChatFailure(
+                        recipientName,
+                      ),
+                      completion: completion,
+                    ),
+                  );
+                  await completion.future;
+                  if (!mounted) return;
+                  setState(() {
+                    _creatingEmailChat = false;
+                  });
+                  _controller.hide();
+                },
+        ),
+    ];
+    return AxiPopover(
+      controller: _controller,
+      closeOnTapOutside: !_creatingEmailChat,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(actions: actions),
+      child: AxiButton(
+        variant: AxiButtonVariant.secondary,
+        onPressed: _creatingEmailChat ? null : _controller.toggle,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.mail, size: sizing.menuItemIconSize),
+            SizedBox(width: spacing.xs),
+            Text(recipientName),
+          ],
+        ),
       ),
     );
   }

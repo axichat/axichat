@@ -25,12 +25,12 @@ class ChatsFilterButton extends StatefulWidget {
 }
 
 class _ChatsFilterButtonState extends State<ChatsFilterButton> {
-  late final ShadPopoverController popoverController;
+  late final AxiPopoverController popoverController;
 
   @override
   void initState() {
     super.initState();
-    popoverController = ShadPopoverController();
+    popoverController = AxiPopoverController();
   }
 
   @override

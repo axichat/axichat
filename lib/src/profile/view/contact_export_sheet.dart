@@ -9,39 +9,77 @@ import 'package:axichat/src/profile/utils/contact_exporter.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-Future<ContactExportFormat?> showContactExportFormatSheet(
-  BuildContext context, {
-  String? title,
-}) {
-  return showAdaptiveBottomSheet<ContactExportFormat>(
-    context: context,
-    useSafeArea: true,
-    preferDialogOnMobile: true,
-    showDragHandle: true,
-    surfacePadding: EdgeInsets.zero,
-    builder: (sheetContext) {
-      final l10n = sheetContext.l10n;
-      final spacing = sheetContext.spacing;
-      final String resolvedTitle = title ?? l10n.profileExportFormatTitle;
-      return AxiSheetScaffold.scroll(
-        header: AxiSheetHeader(
-          title: Text(resolvedTitle),
-          onClose: () => Navigator.of(sheetContext).maybePop(),
-        ),
-        children: [
-          for (final format in ContactExportFormat.values) ...[
-            _ContactExportOption(
+class ContactExportFormatMenuButton extends StatefulWidget {
+  const ContactExportFormatMenuButton({
+    super.key,
+    required this.iconData,
+    required this.label,
+    required this.loading,
+    required this.onSelected,
+  });
+
+  final IconData iconData;
+  final String label;
+  final bool loading;
+  final ValueChanged<ContactExportFormat>? onSelected;
+
+  @override
+  State<ContactExportFormatMenuButton> createState() =>
+      _ContactExportFormatMenuButtonState();
+}
+
+class _ContactExportFormatMenuButtonState
+    extends State<ContactExportFormatMenuButton> {
+  final AxiPopoverController _controller = AxiPopoverController();
+
+  bool get _enabled => !widget.loading && widget.onSelected != null;
+
+  @override
+  void didUpdateWidget(covariant ContactExportFormatMenuButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.isOpen && !_enabled) {
+      _controller.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onSelected = widget.onSelected;
+    return AxiPopover(
+      controller: _controller,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(
+        actions: [
+          for (final format in ContactExportFormat.values)
+            AxiMenuAction(
+              label: format.title(context.l10n),
               icon: format.icon,
-              label: format.title(l10n),
-              description: format.subtitle(l10n),
-              onTap: () => Navigator.of(sheetContext).pop(format),
+              enabled: _enabled,
+              onPressed: _enabled
+                  ? () {
+                      _controller.hide();
+                      onSelected?.call(format);
+                    }
+                  : null,
             ),
-            SizedBox(height: spacing.s),
-          ],
         ],
-      );
-    },
-  );
+      ),
+      child: AxiListButton(
+        leading: Icon(widget.iconData, size: context.sizing.menuItemIconSize),
+        loading: widget.loading,
+        onPressed: _enabled ? _controller.toggle : null,
+        child: Text(widget.label),
+      ),
+    );
+  }
 }
 
 extension ContactExportFormatLabels on ContactExportFormat {
@@ -50,59 +88,8 @@ extension ContactExportFormatLabels on ContactExportFormat {
     ContactExportFormat.vcard => l10n.profileExportFormatVcardTitle,
   };
 
-  String subtitle(AppLocalizations l10n) => switch (this) {
-    ContactExportFormat.csv => l10n.profileExportFormatCsvSubtitle,
-    ContactExportFormat.vcard => l10n.profileExportFormatVcardSubtitle,
-  };
-
   IconData get icon => switch (this) {
     ContactExportFormat.csv => LucideIcons.fileSpreadsheet,
     ContactExportFormat.vcard => LucideIcons.idCard,
   };
-}
-
-class _ContactExportOption extends StatelessWidget {
-  const _ContactExportOption({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String description;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final radii = context.radii;
-    final iconBackground = colors.muted;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: spacing.xxs),
-      child: AxiListTile(
-        leading: DecoratedBox(
-          decoration: BoxDecoration(
-            color: iconBackground,
-            borderRadius: BorderRadius.circular(radii.squircleSm),
-            border: Border.fromBorderSide(context.borderSide),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(spacing.s),
-            child: Icon(
-              icon,
-              size: sizing.menuItemIconSize,
-              color: colors.primary,
-            ),
-          ),
-        ),
-        title: label,
-        subtitle: description,
-        onTap: onTap,
-      ),
-    );
-  }
 }

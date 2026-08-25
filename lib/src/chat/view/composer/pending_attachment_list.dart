@@ -12,7 +12,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class PendingAttachmentList extends StatelessWidget {
@@ -23,8 +22,7 @@ class PendingAttachmentList extends StatelessWidget {
     required this.onRetry,
     required this.onRemove,
     this.onPressed,
-    this.onLongPress,
-    this.contextMenuBuilder,
+    this.contextMenuActionsBuilder,
   });
 
   final bool enabled;
@@ -32,14 +30,13 @@ class PendingAttachmentList extends StatelessWidget {
   final ValueChanged<PendingAttachment> onRetry;
   final ValueChanged<String> onRemove;
   final ValueChanged<PendingAttachment>? onPressed;
-  final ValueChanged<PendingAttachment>? onLongPress;
-  final List<Widget> Function(PendingAttachment pending)? contextMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  contextMenuActionsBuilder;
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final onPressed = this.onPressed;
-    final onLongPress = this.onLongPress;
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
@@ -54,10 +51,9 @@ class PendingAttachmentList extends StatelessWidget {
                 onPressed: !enabled || onPressed == null
                     ? null
                     : () => onPressed(pending),
-                onLongPress: !enabled || onLongPress == null
-                    ? null
-                    : () => onLongPress(pending),
-                contextMenuBuilder: enabled ? contextMenuBuilder : null,
+                contextMenuActionsBuilder: enabled
+                    ? contextMenuActionsBuilder
+                    : null,
               ),
             )
             .toList(),
@@ -96,16 +92,15 @@ class _PendingAttachmentPreview extends StatefulWidget {
     required this.onRetry,
     required this.onRemove,
     this.onPressed,
-    this.onLongPress,
-    this.contextMenuBuilder,
+    this.contextMenuActionsBuilder,
   });
 
   final PendingAttachment pending;
   final VoidCallback? onRetry;
   final VoidCallback? onRemove;
   final VoidCallback? onPressed;
-  final VoidCallback? onLongPress;
-  final List<Widget> Function(PendingAttachment pending)? contextMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  contextMenuActionsBuilder;
 
   @override
   State<_PendingAttachmentPreview> createState() =>
@@ -113,8 +108,7 @@ class _PendingAttachmentPreview extends StatefulWidget {
 }
 
 class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
-  late final ShadContextMenuController _menuController =
-      ShadContextMenuController();
+  late final AxiPopoverController _menuController = AxiPopoverController();
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   Future<FileTypeReport>? _typeReportFuture;
   String? _typeReportPath;
@@ -202,8 +196,8 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
         },
       );
     }
-    final hasGesture = widget.onPressed != null || widget.onLongPress != null;
-    final builder = widget.contextMenuBuilder;
+    final hasGesture = widget.onPressed != null;
+    final builder = widget.contextMenuActionsBuilder;
     if (!hasGesture && builder == null) {
       return preview;
     }
@@ -216,7 +210,6 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
           cursor: SystemMouseCursors.click,
           hoverStrategies: mobileHoverStrategies,
           onTap: widget.onPressed,
-          onLongPress: widget.onLongPress ?? widget.onPressed,
           onTapDown: _bounceController.handleTapDown,
           onTapUp: _bounceController.handleTapUp,
           onTapCancel: _bounceController.handleTapCancel,
@@ -224,41 +217,19 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
         ),
       );
     }
-    var items = <Widget>[];
+    var actions = <AxiMenuAction>[];
     if (builder != null) {
-      items = builder(pending);
+      actions = builder(pending);
     }
-    final hasMenu = items.isNotEmpty;
+    final hasMenu = actions.isNotEmpty;
     if (!hasGesture && !hasMenu) {
       return preview;
     }
     if (hasMenu) {
-      final allowLongPress =
-          widget.onLongPress != null || widget.contextMenuBuilder != null;
-      interactive = Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.contextMenu):
-              _ShowAttachmentMenuIntent(),
-          SingleActivator(LogicalKeyboardKey.f10, shift: true):
-              _ShowAttachmentMenuIntent(),
-        },
-        child: Actions(
-          actions: {
-            _ShowAttachmentMenuIntent:
-                CallbackAction<_ShowAttachmentMenuIntent>(
-                  onInvoke: (_) {
-                    _showMenu();
-                    return null;
-                  },
-                ),
-          },
-          child: AxiContextMenuRegion(
-            controller: _menuController,
-            longPressEnabled: allowLongPress,
-            items: items,
-            child: interactive,
-          ),
-        ),
+      interactive = AxiActionContextMenuRegion(
+        controller: _menuController,
+        actions: actions,
+        child: interactive,
       );
     }
 
@@ -268,8 +239,7 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
     final statusMessage = _statusLabel(pending.status, l10n);
     final hasTapHandler = widget.onPressed != null;
     final semanticsOnTap = widget.onPressed ?? (hasMenu ? _showMenu : null);
-    final semanticsOnLongPress =
-        widget.onLongPress ?? (hasMenu ? _showMenu : null);
+    final semanticsOnLongPress = hasMenu ? _showMenu : null;
     final hint = hasMenu
         ? '$statusMessage. ${l10n.chatAttachmentMenuHint}'
         : statusMessage;
@@ -283,10 +253,6 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
       child: interactive,
     );
   }
-}
-
-class _ShowAttachmentMenuIntent extends Intent {
-  const _ShowAttachmentMenuIntent();
 }
 
 class _PendingImageAttachment extends StatelessWidget {

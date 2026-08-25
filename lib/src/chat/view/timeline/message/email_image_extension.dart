@@ -240,7 +240,7 @@ class _EmailHtmlImage extends StatelessWidget {
     if (src == HtmlContentCodec.blockedRemoteEmailImagePlaceholderDataUri) {
       return _EmailHtmlImageFrame(
         layout: layout,
-        builder: (_, _) => const EmailImagePlaceholder(),
+        builder: (_, _, _, _) => const EmailImagePlaceholder(),
       );
     }
     final embeddedBytes = _embeddedEmailImageBytes(src);
@@ -293,8 +293,18 @@ class _EmailImageLoaderState extends State<_EmailImageLoader> {
         }
         return _EmailHtmlImageFrame(
           layout: widget.layout,
-          builder: (width, height) => Image.memory(
-            bytes,
+          builder: (width, height, decodeWidth, decodeHeight) => Image(
+            image: resizeImageProviderToFit(
+              provider: MemoryImage(bytes),
+              width: resolveImageCacheDimension(
+                logicalExtent: decodeWidth,
+                devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              ),
+              height: resolveImageCacheDimension(
+                logicalExtent: decodeHeight,
+                devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              ),
+            ),
             width: width,
             height: height,
             fit: BoxFit.contain,
@@ -346,8 +356,18 @@ class _EmailEmbeddedImageState extends State<_EmailEmbeddedImage> {
         }
         return _EmailHtmlImageFrame(
           layout: widget.layout,
-          builder: (width, height) => Image.memory(
-            bytes,
+          builder: (width, height, decodeWidth, decodeHeight) => Image(
+            image: resizeImageProviderToFit(
+              provider: MemoryImage(bytes),
+              width: resolveImageCacheDimension(
+                logicalExtent: decodeWidth,
+                devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              ),
+              height: resolveImageCacheDimension(
+                logicalExtent: decodeHeight,
+                devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              ),
+            ),
             width: width,
             height: height,
             fit: BoxFit.contain,
@@ -384,7 +404,13 @@ class _EmailHtmlImageFrame extends StatelessWidget {
   const _EmailHtmlImageFrame({required this.layout, required this.builder});
 
   final _EmailImageLayoutSpec layout;
-  final Widget Function(double? width, double? height) builder;
+  final Widget Function(
+    double? width,
+    double? height,
+    double? decodeWidth,
+    double? decodeHeight,
+  )
+  builder;
 
   @override
   Widget build(BuildContext context) {
@@ -415,9 +441,11 @@ class _EmailHtmlImageFrame extends StatelessWidget {
         final resolvedWidth = width == null
             ? null
             : math.min(width, resolvedMaxWidth);
+        final decodeWidth =
+            resolvedWidth ?? (height == null ? resolvedMaxWidth : null);
         return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: resolvedMaxWidth),
-          child: builder(resolvedWidth, height),
+          child: builder(resolvedWidth, height, decodeWidth, height),
         );
       },
     );

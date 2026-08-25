@@ -2,16 +2,20 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AxiAdaptiveLayout extends StatelessWidget {
   static const Curve _paneResizeCurve = Curves.easeInOutCubic;
   static const Curve _compactSlideCurve = Curves.easeIn;
-  static const double _primaryCollapseHandleWidth = 24;
 
   const AxiAdaptiveLayout({
     super.key,
@@ -28,6 +32,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
     this.secondaryAlignment,
     this.primaryFlex = 4,
     this.secondaryFlex = 6,
+    this.primaryFraction,
+    this.onPrimaryFractionChanged,
+    this.onPrimaryFractionChangeEnd,
     this.primaryCollapsed = false,
     this.onPrimaryCollapsedChanged,
     this.primaryCollapseTooltip,
@@ -54,6 +61,9 @@ class AxiAdaptiveLayout extends StatelessWidget {
   final Alignment? secondaryAlignment;
   final int primaryFlex;
   final int secondaryFlex;
+  final double? primaryFraction;
+  final ValueChanged<double>? onPrimaryFractionChanged;
+  final VoidCallback? onPrimaryFractionChangeEnd;
   final bool primaryCollapsed;
   final ValueChanged<bool>? onPrimaryCollapsedChanged;
   final String? primaryCollapseTooltip;
@@ -95,7 +105,10 @@ class AxiAdaptiveLayout extends StatelessWidget {
         final secondaryAlign =
             secondaryAlignment ??
             (centerSecondary ? Alignment.center : Alignment.topLeft);
-        if (!animatePaneChanges && !showPrimaryCollapseToggle) {
+        if (!animatePaneChanges &&
+            !showPrimaryCollapseToggle &&
+            primaryFraction == null &&
+            onPrimaryFractionChanged == null) {
           return ConstrainedBox(
             constraints: constraints,
             child: Row(
@@ -139,7 +152,32 @@ class AxiAdaptiveLayout extends StatelessWidget {
           return availableWidth * (flexValue / totalFlex);
         }
 
-        final double primaryWidth = widthForFlex(resolvedPrimaryFlex);
+        final preferredPrimaryWidth = showPrimary && !collapsePrimary
+            ? primaryFraction == null
+                  ? widthForFlex(resolvedPrimaryFlex)
+                  : availableWidth * primaryFraction!.clamp(0.0, 1.0).toDouble()
+            : 0.0;
+        final minimumSplitWidth =
+            context.sizing.desktopPrimaryPaneMinWidth +
+            context.sizing.desktopSecondaryPaneMinWidth;
+        final double primaryWidth = !showPrimary
+            ? 0.0
+            : !showSecondary
+            ? availableWidth
+            : collapsePrimary
+            ? 0.0
+            : availableWidth >= minimumSplitWidth
+            ? preferredPrimaryWidth
+                  .clamp(
+                    context.sizing.desktopPrimaryPaneMinWidth,
+                    math.min(
+                      context.sizing.desktopPrimaryPaneMaxWidth,
+                      availableWidth -
+                          context.sizing.desktopSecondaryPaneMinWidth,
+                    ),
+                  )
+                  .toDouble()
+            : preferredPrimaryWidth;
         final double secondaryWidth = showSecondary
             ? (availableWidth - primaryWidth).clamp(0.0, availableWidth)
             : 0.0;
@@ -148,7 +186,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
             : Duration.zero;
         final double collapseHandleStart = collapsePrimary
             ? primaryWidth
-            : (primaryWidth - _primaryCollapseHandleWidth).clamp(
+            : (primaryWidth - context.sizing.iconButtonTapTarget).clamp(
                 0.0,
                 availableWidth,
               );
@@ -190,6 +228,32 @@ class AxiAdaptiveLayout extends StatelessWidget {
                   ),
                 ],
               ),
+              if (onPrimaryFractionChanged != null &&
+                  showPrimary &&
+                  showSecondary &&
+                  availableWidth >= minimumSplitWidth &&
+                  !collapsePrimary)
+                Positioned(
+                  left: primaryWidth,
+                  top: 0,
+                  bottom: 0,
+                  width: context.sizing.desktopPaneResizeHandleWidth,
+                  child: _AxiAdaptivePaneResizer(
+                    key: const ValueKey<String>('axi-adaptive-pane-resizer'),
+                    currentWidth: primaryWidth,
+                    availableWidth: availableWidth,
+                    minimumWidth: context.sizing.desktopPrimaryPaneMinWidth,
+                    maximumWidth: math.min(
+                      context.sizing.desktopPrimaryPaneMaxWidth,
+                      availableWidth -
+                          context.sizing.desktopSecondaryPaneMinWidth,
+                    ),
+                    keyboardResizeStep:
+                        context.sizing.desktopPaneKeyboardResizeStep,
+                    onFractionChanged: onPrimaryFractionChanged!,
+                    onChangeEnd: onPrimaryFractionChangeEnd,
+                  ),
+                ),
               if (showPrimaryCollapseToggle)
                 AnimatedPositioned(
                   duration: paneAnimationDuration,
@@ -197,7 +261,7 @@ class AxiAdaptiveLayout extends StatelessWidget {
                   left: collapseHandleStart,
                   top: 0,
                   bottom: 0,
-                  width: _primaryCollapseHandleWidth,
+                  width: context.sizing.iconButtonTapTarget,
                   child: Center(
                     child: _AxiAdaptivePrimaryCollapseHandle(
                       collapsed: collapsePrimary,
@@ -215,11 +279,167 @@ class AxiAdaptiveLayout extends StatelessWidget {
   }
 }
 
-class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
-  static const double _height = 36;
-  static const double _iconSize = 14;
-  static const double _radius = 7;
+class _AxiAdaptivePaneResizer extends StatefulWidget {
+  const _AxiAdaptivePaneResizer({
+    super.key,
+    required this.currentWidth,
+    required this.availableWidth,
+    required this.minimumWidth,
+    required this.maximumWidth,
+    required this.keyboardResizeStep,
+    required this.onFractionChanged,
+    required this.onChangeEnd,
+  });
 
+  final double currentWidth;
+  final double availableWidth;
+  final double minimumWidth;
+  final double maximumWidth;
+  final double keyboardResizeStep;
+  final ValueChanged<double> onFractionChanged;
+  final VoidCallback? onChangeEnd;
+
+  @override
+  State<_AxiAdaptivePaneResizer> createState() =>
+      _AxiAdaptivePaneResizerState();
+}
+
+class _AxiAdaptivePaneResizerState extends State<_AxiAdaptivePaneResizer> {
+  final _focusNode = FocusNode(debugLabel: 'Axi adaptive pane resizer');
+  double? _dragWidth;
+  var _hovered = false;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() {
+      _hovered = value;
+    });
+  }
+
+  void _resizeTo(double targetWidth) {
+    final width = _clampWidth(targetWidth);
+    if (width == widget.currentWidth) return;
+    widget.onFractionChanged(width / widget.availableWidth);
+    widget.onChangeEnd?.call();
+  }
+
+  void _startDrag(DragStartDetails details) {
+    _focusNode.requestFocus();
+    _dragWidth = _clampWidth(widget.currentWidth);
+  }
+
+  void _updateDrag(DragUpdateDetails details) {
+    final width = _clampWidth(
+      (_dragWidth ?? widget.currentWidth) + details.delta.dx,
+    );
+    _dragWidth = width;
+    widget.onFractionChanged(width / widget.availableWidth);
+  }
+
+  void _endDrag() {
+    _dragWidth = null;
+    widget.onChangeEnd?.call();
+  }
+
+  double _clampWidth(double width) =>
+      width.clamp(widget.minimumWidth, widget.maximumWidth).toDouble();
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      _resizeTo(widget.currentWidth - widget.keyboardResizeStep);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _resizeTo(widget.currentWidth + widget.keyboardResizeStep);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.home) {
+      _resizeTo(widget.minimumWidth);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.end) {
+      _resizeTo(widget.maximumWidth);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Semantics(
+      label: l10n.homeSplitResizeLeftPane,
+      value: l10n.homeSplitLeftPaneWidth(
+        (widget.currentWidth / widget.availableWidth * 100).round(),
+      ),
+      decreasedValue: l10n.homeSplitLeftPaneWidth(
+        (_clampWidth(widget.currentWidth - widget.keyboardResizeStep) /
+                widget.availableWidth *
+                100)
+            .round(),
+      ),
+      increasedValue: l10n.homeSplitLeftPaneWidth(
+        (_clampWidth(widget.currentWidth + widget.keyboardResizeStep) /
+                widget.availableWidth *
+                100)
+            .round(),
+      ),
+      onDecrease: () =>
+          _resizeTo(widget.currentWidth - widget.keyboardResizeStep),
+      onIncrease: () =>
+          _resizeTo(widget.currentWidth + widget.keyboardResizeStep),
+      child: ShadFocusable(
+        focusNode: _focusNode,
+        canRequestFocus: true,
+        onKeyEvent: _handleKeyEvent,
+        builder: (context, focused, child) {
+          return ShadGestureDetector(
+            cursor: SystemMouseCursors.resizeLeftRight,
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            supportedDevices: const <PointerDeviceKind>{
+              PointerDeviceKind.mouse,
+            },
+            hoverStrategies: ShadTheme.of(context).hoverStrategies,
+            onHoverChange: _setHovered,
+            onPanStart: _startDrag,
+            onPanUpdate: _updateDrag,
+            onPanEnd: (_) => _endDrag(),
+            onPanCancel: _endDrag,
+            child: AxiTapBounce(
+              child: Material(
+                color: Colors.transparent,
+                shape: RoundedSuperellipseBorder(borderRadius: context.radius),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: context.borderSide.width,
+                    child: ColoredBox(
+                      color: _hovered || focused
+                          ? context.colorScheme.primary
+                          : Colors.transparent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
   const _AxiAdaptivePrimaryCollapseHandle({
     required this.collapsed,
     required this.onChanged,
@@ -235,110 +455,15 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tooltip = collapsed ? expandTooltip : collapseTooltip;
-    final borderRadius = BorderRadius.horizontal(
-      left: Radius.circular(collapsed ? 0 : _radius),
-      right: Radius.circular(collapsed ? _radius : 0),
-    );
-    final button = _AxiAdaptivePrimaryCollapseButton(
-      collapsed: collapsed,
-      borderRadius: borderRadius,
+    return AxiIconButton.outline(
+      iconData: collapsed ? Icons.chevron_right : Icons.chevron_left,
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      iconSize: context.sizing.iconButtonIconSize,
+      buttonSize: context.sizing.iconButtonSize,
+      tapTargetSize: context.sizing.iconButtonTapTarget,
+      preserveDesktopSurface: true,
       onPressed: () => onChanged(!collapsed),
-    );
-    return Semantics(
-      button: true,
-      enabled: true,
-      label: tooltip,
-      child: tooltip == null
-          ? button
-          : Tooltip(message: tooltip, child: button),
-    );
-  }
-}
-
-class _AxiAdaptivePrimaryCollapseButton extends StatefulWidget {
-  const _AxiAdaptivePrimaryCollapseButton({
-    required this.collapsed,
-    required this.borderRadius,
-    required this.onPressed,
-  });
-
-  final bool collapsed;
-  final BorderRadius borderRadius;
-  final VoidCallback onPressed;
-
-  @override
-  State<_AxiAdaptivePrimaryCollapseButton> createState() =>
-      _AxiAdaptivePrimaryCollapseButtonState();
-}
-
-class _AxiAdaptivePrimaryCollapseButtonState
-    extends State<_AxiAdaptivePrimaryCollapseButton> {
-  var _hovered = false;
-  var _pressed = false;
-
-  void _setHovered(bool value) {
-    if (_hovered == value) {
-      return;
-    }
-    setState(() {
-      _hovered = value;
-    });
-  }
-
-  void _setPressed(bool value) {
-    if (_pressed == value) {
-      return;
-    }
-    setState(() {
-      _pressed = value;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final background = _pressed || _hovered
-        ? Color.alphaBlend(
-            context.colorScheme.secondary.withValues(alpha: 0.72),
-            context.colorScheme.background,
-          )
-        : context.colorScheme.background;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => _setHovered(true),
-      onExit: (_) {
-        _setHovered(false);
-        _setPressed(false);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onPressed,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: widget.borderRadius,
-            border: Border(
-              left: widget.collapsed ? BorderSide.none : context.borderSide,
-              top: context.borderSide,
-              right: widget.collapsed ? context.borderSide : BorderSide.none,
-              bottom: context.borderSide,
-            ),
-          ),
-          child: SizedBox(
-            width: AxiAdaptiveLayout._primaryCollapseHandleWidth,
-            height: _AxiAdaptivePrimaryCollapseHandle._height,
-            child: Center(
-              child: Icon(
-                widget.collapsed ? Icons.chevron_right : Icons.chevron_left,
-                size: _AxiAdaptivePrimaryCollapseHandle._iconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

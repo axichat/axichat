@@ -260,7 +260,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   final Map<String, EditTaskCloseController> _editCloseControllersByTaskId =
       <String, EditTaskCloseController>{};
   final GlobalKey _surfaceKey = GlobalKey(debugLabel: 'calendar-surface');
-  late final ShadPopoverController _gridContextMenuController;
+  late final AxiPopoverController _gridContextMenuController;
   DateTime? _contextMenuSlot;
   double _edgeAutoScrollOffsetPerFrame = 0;
   Timer? _edgeAutoPageTimer;
@@ -335,7 +335,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       onTaskInteracted: _handleTaskInteractionAcknowledged,
       clipboardController: widget.taskClipboardController,
     );
-    _gridContextMenuController = ShadPopoverController();
+    _gridContextMenuController = AxiPopoverController();
     _taskInteractionController.clipboard.addListener(_handleClipboardChanged);
     _taskInteractionController.preview.addListener(_handleDragPreviewChanged);
     _taskInteractionController.interactionSession.addListener(
@@ -2080,11 +2080,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       splitPreviewAnimationDuration: layoutTheme.splitPreviewAnimationDuration,
       contextMenuGroupId: _contextMenuGroupId,
       contextMenuBuilderFactory: enableContextMenus && meeting == null
-          ? (menuController) => _taskContextMenuBuilder(
-              task: task,
-              menuController: menuController,
-            )
-          : (_) => null,
+          ? () => _taskContextMenuBuilder(task: task)
+          : () => null,
       enableContextMenuLongPress: hasMouse,
       resizeHandleExtent: hasMouse ? _desktopHandleExtent : _touchHandleExtent,
       dragTipOrder: dragTipOrder,
@@ -2264,7 +2261,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _taskPopoverController.activate(task.id, layout);
     _ensurePopoverEntry();
     syncAxiSurfaceRegistration();
-    _armPopoverDismissQueue();
   }
 
   EditTaskCloseController _editCloseControllerFor(String taskId) {
@@ -2292,19 +2288,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
   }
 
-  void _armPopoverDismissQueue() {
-    if (!mounted) {
-      return;
-    }
-    _taskPopoverController.markDismissReady();
-  }
-
   void _ensurePopoverEntry() {
     if (_taskPopoverPortalController.isShowing) {
       return;
     }
     _taskPopoverPortalController.show();
-    _armPopoverDismissQueue();
   }
 
   Widget _buildTaskPopoverOverlay(BuildContext overlayContext) {
@@ -2330,44 +2318,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             Positioned.fill(
               child: Listener(
                 behavior: HitTestBehavior.translucent,
-                onPointerDown: (event) {
+                onPointerDown: (_) {
                   final String? currentId = _taskPopoverController.activeTaskId;
-                  if (currentId == null ||
-                      !_taskPopoverController.dismissArmed) {
+                  if (currentId == null) {
                     return;
                   }
-                  final RenderBox? currentOverlayBox =
-                      Overlay.of(overlayContext).context.findRenderObject()
-                          as RenderBox?;
-                  final TaskPopoverLayout popoverLayout = _taskPopoverController
-                      .layoutFor(currentId);
-                  final Offset popoverTopLeft;
-                  final Offset localPosition;
-                  if (currentOverlayBox == null || !currentOverlayBox.hasSize) {
-                    popoverTopLeft = popoverLayout.topLeft;
-                    localPosition = event.position;
-                  } else {
-                    popoverTopLeft = currentOverlayBox.globalToLocal(
-                      popoverLayout.topLeft,
-                    );
-                    localPosition = currentOverlayBox.globalToLocal(
-                      event.position,
-                    );
-                  }
-                  final Rect popoverRect = Rect.fromLTWH(
-                    popoverTopLeft.dx,
-                    popoverTopLeft.dy,
-                    calendarTaskPopoverWidth,
-                    popoverLayout.maxHeight,
+                  unawaited(
+                    _requestCloseTaskPopover(currentId, reason: 'outside-tap'),
                   );
-                  if (!popoverRect.contains(localPosition)) {
-                    unawaited(
-                      _requestCloseTaskPopover(
-                        currentId,
-                        reason: 'outside-tap',
-                      ),
-                    );
-                  }
                 },
               ),
             ),
@@ -2375,125 +2333,130 @@ class _CalendarGridState<T extends BaseCalendarBloc>
               left: offset.dx,
               top: offset.dy,
               width: calendarTaskPopoverWidth,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: layout.maxHeight),
-                child: Material(
-                  color: Colors.transparent,
-                  child: BlocProvider<T>.value(
-                    value: context.read<T>(),
-                    child: BlocBuilder<T, CalendarState>(
-                      builder: (context, state) {
-                        final String baseId = baseTaskIdFrom(taskId);
-                        final CalendarTask? latestTask =
-                            state.model.tasks[baseId];
-                        if (latestTask == null) {
-                          if (mounted) {
-                            _closeTaskPopover(
-                              taskId,
-                              reason: _taskPopoverCloseReasonMissingTask,
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        }
-
-                        final CalendarTask? storedTask =
-                            state.model.tasks[taskId];
-                        final String? occurrenceKey = occurrenceKeyFrom(taskId);
-                        final CalendarTask? occurrenceTask =
-                            storedTask == null && occurrenceKey != null
-                            ? latestTask.occurrenceForId(taskId)
-                            : null;
-                        final CalendarTask displayTask =
-                            storedTask ?? occurrenceTask ?? latestTask;
-                        final bool shouldUpdateOccurrence =
-                            storedTask == null && occurrenceTask != null;
-                        final List<TaskContextAction> inlineActions =
-                            _taskContextActions(
-                              task: displayTask,
-                              state: state,
-                              onTaskDeleted: () => _closeTaskPopover(
-                                taskId,
-                                reason: _taskPopoverCloseReasonTaskDeleted,
-                              ),
-                              includeDeleteAction: false,
-                              includeCompletionAction: false,
-                              includePriorityActions: false,
-                              includeSplitAction: true,
-                              stripTaskKeyword: true,
-                            );
-
-                        return InBoundsFadeScale(
-                          child: EditTaskDropdown<T>(
-                            task: displayTask,
-                            maxHeight: layout.maxHeight,
-                            parentScrollController: _verticalController,
-                            inlineActions: inlineActions,
-                            collectionMethod: state.model.collection?.method,
-                            closeController: _editCloseControllerFor(taskId),
-                            onClose: () => _closeTaskPopover(
-                              taskId,
-                              reason: 'dropdown-close',
-                            ),
-                            scaffoldMessenger: scaffoldMessenger,
-                            locationHelper:
-                                LocationAutocompleteHelper.fromState(state),
-                            onTaskUpdated: (updatedTask) {
-                              context.read<T>().add(
-                                CalendarEvent.taskUpdated(task: updatedTask),
-                              );
-                            },
-                            onOccurrenceUpdated: shouldUpdateOccurrence
-                                ? (
-                                    updatedTask,
-                                    scope, {
-                                    required bool scheduleTouched,
-                                    required bool checklistTouched,
-                                    required bool completionTouched,
-                                  }) {
-                                    if (scheduleTouched ||
-                                        checklistTouched ||
-                                        completionTouched) {
-                                      context.read<T>().add(
-                                        CalendarEvent.taskOccurrenceUpdated(
-                                          taskId: baseId,
-                                          occurrenceId: taskId,
-                                          scheduledTime: scheduleTouched
-                                              ? updatedTask.scheduledTime
-                                              : null,
-                                          duration: scheduleTouched
-                                              ? updatedTask.duration
-                                              : null,
-                                          endDate: scheduleTouched
-                                              ? updatedTask.endDate
-                                              : null,
-                                          isCompleted: completionTouched
-                                              ? updatedTask.isCompleted
-                                              : null,
-                                          checklist: checklistTouched
-                                              ? updatedTask.checklist
-                                              : null,
-                                          range: scheduleTouched
-                                              ? scope.range
-                                              : null,
-                                        ),
-                                      );
-                                    }
-                                  }
-                                : null,
-                            onTaskDeleted: (deletedTaskId) {
-                              context.read<T>().add(
-                                CalendarEvent.taskDeleted(
-                                  taskId: deletedTaskId,
-                                ),
-                              );
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: layout.maxHeight),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: BlocProvider<T>.value(
+                      value: context.read<T>(),
+                      child: BlocBuilder<T, CalendarState>(
+                        builder: (context, state) {
+                          final String baseId = baseTaskIdFrom(taskId);
+                          final CalendarTask? latestTask =
+                              state.model.tasks[baseId];
+                          if (latestTask == null) {
+                            if (mounted) {
                               _closeTaskPopover(
                                 taskId,
-                                reason: _taskPopoverCloseReasonTaskDeleted,
+                                reason: _taskPopoverCloseReasonMissingTask,
                               );
-                            },
-                          ),
-                        );
-                      },
+                            }
+                            return const SizedBox.shrink();
+                          }
+
+                          final CalendarTask? storedTask =
+                              state.model.tasks[taskId];
+                          final String? occurrenceKey = occurrenceKeyFrom(
+                            taskId,
+                          );
+                          final CalendarTask? occurrenceTask =
+                              storedTask == null && occurrenceKey != null
+                              ? latestTask.occurrenceForId(taskId)
+                              : null;
+                          final CalendarTask displayTask =
+                              storedTask ?? occurrenceTask ?? latestTask;
+                          final bool shouldUpdateOccurrence =
+                              storedTask == null && occurrenceTask != null;
+                          final List<TaskContextAction> inlineActions =
+                              _taskContextActions(
+                                task: displayTask,
+                                state: state,
+                                onTaskDeleted: () => _closeTaskPopover(
+                                  taskId,
+                                  reason: _taskPopoverCloseReasonTaskDeleted,
+                                ),
+                                includeDeleteAction: false,
+                                includeCompletionAction: false,
+                                includePriorityActions: false,
+                                includeSplitAction: true,
+                                stripTaskKeyword: true,
+                              );
+
+                          return InBoundsFadeScale(
+                            child: EditTaskDropdown<T>(
+                              task: displayTask,
+                              maxHeight: layout.maxHeight,
+                              parentScrollController: _verticalController,
+                              inlineActions: inlineActions,
+                              collectionMethod: state.model.collection?.method,
+                              closeController: _editCloseControllerFor(taskId),
+                              onClose: () => _closeTaskPopover(
+                                taskId,
+                                reason: 'dropdown-close',
+                              ),
+                              scaffoldMessenger: scaffoldMessenger,
+                              locationHelper:
+                                  LocationAutocompleteHelper.fromState(state),
+                              onTaskUpdated: (updatedTask) {
+                                context.read<T>().add(
+                                  CalendarEvent.taskUpdated(task: updatedTask),
+                                );
+                              },
+                              onOccurrenceUpdated: shouldUpdateOccurrence
+                                  ? (
+                                      updatedTask,
+                                      scope, {
+                                      required bool scheduleTouched,
+                                      required bool checklistTouched,
+                                      required bool completionTouched,
+                                    }) {
+                                      if (scheduleTouched ||
+                                          checklistTouched ||
+                                          completionTouched) {
+                                        context.read<T>().add(
+                                          CalendarEvent.taskOccurrenceUpdated(
+                                            taskId: baseId,
+                                            occurrenceId: taskId,
+                                            scheduledTime: scheduleTouched
+                                                ? updatedTask.scheduledTime
+                                                : null,
+                                            duration: scheduleTouched
+                                                ? updatedTask.duration
+                                                : null,
+                                            endDate: scheduleTouched
+                                                ? updatedTask.endDate
+                                                : null,
+                                            isCompleted: completionTouched
+                                                ? updatedTask.isCompleted
+                                                : null,
+                                            checklist: checklistTouched
+                                                ? updatedTask.checklist
+                                                : null,
+                                            range: scheduleTouched
+                                                ? scope.range
+                                                : null,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  : null,
+                              onTaskDeleted: (deletedTaskId) {
+                                context.read<T>().add(
+                                  CalendarEvent.taskDeleted(
+                                    taskId: deletedTaskId,
+                                  ),
+                                );
+                                _closeTaskPopover(
+                                  taskId,
+                                  reason: _taskPopoverCloseReasonTaskDeleted,
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -3315,10 +3278,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     return stripped.isEmpty ? label : stripped;
   }
 
-  TaskContextMenuBuilder _taskContextMenuBuilder({
-    required CalendarTask task,
-    required ShadPopoverController menuController,
-  }) {
+  TaskContextMenuBuilder _taskContextMenuBuilder({required CalendarTask task}) {
     return (context, request) {
       final List<TaskContextAction> actions = _taskContextActions(
         task: task,
@@ -3326,19 +3286,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
       final List<Widget> menuItems = actions
           .map(
-            (action) => ShadContextMenuItem(
-              leading: Icon(
-                action.icon,
-                color: action.destructive
-                    ? context.colorScheme.destructive
-                    : null,
+            (action) => AxiMenuItem(
+              action: AxiMenuAction(
+                label: action.label,
+                icon: action.icon,
+                destructive: action.destructive,
+                onPressed: action.onSelected,
               ),
-              onPressed: () {
-                request.markCloseIntent();
-                menuController.hide();
-                action.onSelected();
-              },
-              child: Text(action.label),
             ),
           )
           .toList();
@@ -3346,17 +3300,13 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       final DateTime? splitTime = request.splitTime;
       if (splitTime != null) {
         menuItems.add(
-          ShadContextMenuItem(
-            leading: const Icon(Icons.call_split),
-            onPressed: () {
-              request.markCloseIntent();
-              menuController.hide();
-              _splitTask(task, splitTime);
-            },
-            child: Text(
-              context.l10n.calendarSplitTaskAtTime(
+          AxiMenuItem(
+            action: AxiMenuAction(
+              label: context.l10n.calendarSplitTaskAtTime(
                 TimeFormatter.formatTime(splitTime),
               ),
+              leading: const Icon(Icons.call_split),
+              onPressed: () => _splitTask(task, splitTime),
             ),
           ),
         );
@@ -4702,7 +4652,7 @@ class _CalendarGridContextMenu extends StatelessWidget {
     required this.child,
   });
 
-  final ShadContextMenuController controller;
+  final AxiPopoverController controller;
   final Object groupId;
   final Offset? anchor;
   final DateTime? slot;
@@ -4722,7 +4672,7 @@ class _CalendarGridContextMenu extends StatelessWidget {
         controller: controller,
         groupId: groupId,
         anchor: anchor == null ? null : ShadGlobalAnchor(anchor!),
-        onTapOutside: (_) => onHide(),
+        onDismissedOutside: onHide,
         items: _menuItems(context),
         child: child,
       ),
@@ -4737,25 +4687,29 @@ class _CalendarGridContextMenu extends StatelessWidget {
     final List<Widget> items = <Widget>[];
     if (clipboardTemplate != null) {
       items.add(
-        ShadContextMenuItem(
-          leading: const Icon(Icons.content_paste_outlined),
-          onPressed: () {
-            onHide();
-            onPasteTask(targetSlot);
-          },
-          child: Text(context.l10n.calendarPasteTaskHere),
+        AxiMenuItem(
+          action: AxiMenuAction(
+            label: context.l10n.calendarPasteTaskHere,
+            leading: const Icon(Icons.content_paste_outlined),
+            onPressed: () {
+              onHide();
+              onPasteTask(targetSlot);
+            },
+          ),
         ),
       );
     }
     if (onQuickAddTask != null) {
       items.add(
-        ShadContextMenuItem(
-          leading: const Icon(Icons.add_circle_outline),
-          onPressed: () {
-            onHide();
-            onQuickAddTask!(targetSlot);
-          },
-          child: Text(context.l10n.calendarQuickAddTask),
+        AxiMenuItem(
+          action: AxiMenuAction(
+            label: context.l10n.calendarQuickAddTask,
+            leading: const Icon(Icons.add_circle_outline),
+            onPressed: () {
+              onHide();
+              onQuickAddTask!(targetSlot);
+            },
+          ),
         ),
       );
     }

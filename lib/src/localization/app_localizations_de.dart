@@ -159,6 +159,14 @@ class AppLocalizationsDe extends AppLocalizations {
   String get homeSplitExpandLeftPane => 'Linken Bereich ausklappen';
 
   @override
+  String get homeSplitResizeLeftPane => 'Größe des linken Bereichs ändern';
+
+  @override
+  String homeSplitLeftPaneWidth(int percent) {
+    return 'Breite des linken Bereichs: $percent %';
+  }
+
+  @override
   String get homeRailCalendar => 'Kalender';
 
   @override

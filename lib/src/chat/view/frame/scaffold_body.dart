@@ -612,11 +612,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                     final selectionOuterInset =
                         selectionCutoutDepth + (SelectionIndicator.size / 2);
                     final messageRowAvatarReservation = spacing.l;
-                    final baseBubbleMaxWidth =
-                        availableWidth *
-                        (isCompact
-                            ? compactBubbleWidthFraction
-                            : regularBubbleWidthFraction);
+                    final baseBubbleMaxWidth = math.min(
+                      availableWidth *
+                          (isCompact
+                              ? compactBubbleWidthFraction
+                              : regularBubbleWidthFraction),
+                      EnvScope.of(context).isDesktopPlatform
+                          ? context.sizing.chatMessageMaxWidth
+                          : availableWidth,
+                    );
                     final inboundAvatarReservation = isGroupChat
                         ? messageRowAvatarReservation
                         : 0.0;
@@ -962,9 +966,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           onAttachmentRemove: owner._removePendingAttachment,
                           onPendingAttachmentPressed:
                               owner._handlePendingAttachmentPressed,
-                          onPendingAttachmentLongPressed:
-                              owner._handlePendingAttachmentLongPressed,
-                          pendingAttachmentMenuBuilder: (pending) =>
+                          pendingAttachmentMenuActionsBuilder: (pending) =>
                               owner._pendingAttachmentMenuItems(
                                 pending,
                                 chat: chatEntity,
@@ -1055,9 +1057,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           onAttachmentRemove: owner._removePendingAttachment,
                           onPendingAttachmentPressed:
                               owner._handlePendingAttachmentPressed,
-                          onPendingAttachmentLongPressed:
-                              owner._handlePendingAttachmentLongPressed,
-                          pendingAttachmentMenuBuilder: (pending) =>
+                          pendingAttachmentMenuActionsBuilder: (pending) =>
                               owner._pendingAttachmentMenuItems(
                                 pending,
                                 chat: chatEntity,

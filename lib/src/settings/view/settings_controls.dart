@@ -364,13 +364,14 @@ class SettingsControls extends StatelessWidget {
                   ? null
                   : () async => await _handleXmppMessageExport(context),
             ),
-            _SettingsActionButton(
+            ContactExportFormatMenuButton(
               iconData: LucideIcons.users,
               label: exportActionLabel(ProfileExportKind.xmppContacts),
               loading: exportLoading(ProfileExportKind.xmppContacts),
-              onPressed: exportBusy
+              onSelected: exportBusy
                   ? null
-                  : () async => await _handleXmppContactsExport(context),
+                  : (format) async =>
+                        await _handleXmppContactsExport(context, format),
             ),
             _SettingsActionButton(
               iconData: LucideIcons.mail,
@@ -380,13 +381,14 @@ class SettingsControls extends StatelessWidget {
                   ? null
                   : () async => await _handleEmailMessageExport(context),
             ),
-            _SettingsActionButton(
+            ContactExportFormatMenuButton(
               iconData: LucideIcons.userRound,
               label: exportActionLabel(ProfileExportKind.emailContacts),
               loading: exportLoading(ProfileExportKind.emailContacts),
-              onPressed: exportBusy || !emailEnabled
+              onSelected: exportBusy || !emailEnabled
                   ? null
-                  : () async => await _handleEmailContactsExport(context),
+                  : (format) async =>
+                        await _handleEmailContactsExport(context, format),
             ),
             anchors?.appearanceKey == null
                 ? _SettingsSectionHeader(
@@ -1053,13 +1055,10 @@ class SettingsControls extends StatelessWidget {
     );
   }
 
-  Future<void> _handleXmppContactsExport(BuildContext context) async {
-    final ContactExportFormat? format = await showContactExportFormatSheet(
-      context,
-    );
-    if (!context.mounted || format == null) {
-      return;
-    }
+  Future<void> _handleXmppContactsExport(
+    BuildContext context,
+    ContactExportFormat format,
+  ) async {
     final labels = ContactExportLabels(
       csvHeaderName: context.l10n.profileExportCsvHeaderName,
       csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,
@@ -1071,13 +1070,10 @@ class SettingsControls extends StatelessWidget {
     await _handleExportResult(exportUi, result);
   }
 
-  Future<void> _handleEmailContactsExport(BuildContext context) async {
-    final ContactExportFormat? format = await showContactExportFormatSheet(
-      context,
-    );
-    if (!context.mounted || format == null) {
-      return;
-    }
+  Future<void> _handleEmailContactsExport(
+    BuildContext context,
+    ContactExportFormat format,
+  ) async {
     final labels = ContactExportLabels(
       csvHeaderName: context.l10n.profileExportCsvHeaderName,
       csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,

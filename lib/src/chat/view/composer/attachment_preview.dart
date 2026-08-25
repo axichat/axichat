@@ -2044,7 +2044,26 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
                     height: imageSize.height,
                     child: InteractiveViewer(
                       maxScale: sizing.mediaPreviewMaxScale,
-                      child: Image.file(file, fit: BoxFit.contain),
+                      child: Image(
+                        image: resizeImageProviderToFit(
+                          provider: FileImage(file),
+                          width: resolveImageCacheDimension(
+                            logicalExtent:
+                                imageSize.width * sizing.mediaPreviewMaxScale,
+                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                              context,
+                            ),
+                          ),
+                          height: resolveImageCacheDimension(
+                            logicalExtent:
+                                imageSize.height * sizing.mediaPreviewMaxScale,
+                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                              context,
+                            ),
+                          ),
+                        ),
+                        fit: BoxFit.contain,
+                      ),
                     ),
                   ),
                 ),
@@ -2273,7 +2292,7 @@ class _AttachmentDownloadCancelledException implements Exception {
 
 class _FileAttachmentState extends State<_FileAttachment> {
   _FileAttachmentAction? _activeAction;
-  late final ShadPopoverController _actionsController;
+  late final AxiPopoverController _actionsController;
   String? _downloadedLocalPath;
 
   bool get _busy => _activeAction != null;
@@ -2293,7 +2312,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
   @override
   void initState() {
     super.initState();
-    _actionsController = ShadPopoverController();
+    _actionsController = AxiPopoverController();
   }
 
   @override

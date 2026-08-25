@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
@@ -28,12 +27,20 @@ class AxiMore extends StatefulWidget {
 }
 
 class _AxiMoreState extends State<AxiMore> {
-  late final ShadPopoverController popoverController;
+  late final AxiPopoverController popoverController;
 
   @override
   void initState() {
     super.initState();
-    popoverController = ShadPopoverController();
+    popoverController = AxiPopoverController();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiMore oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (popoverController.isOpen && !_enabled) {
+      popoverController.hide();
+    }
   }
 
   @override
@@ -42,64 +49,13 @@ class _AxiMoreState extends State<AxiMore> {
     super.dispose();
   }
 
-  Future<void> _showSheetActions(List<AxiMenuAction> actions) async {
-    if (!mounted) return;
-    final tooltip = widget.tooltip.isEmpty
-        ? context.l10n.commonMoreOptions
-        : widget.tooltip;
-    await showAdaptiveBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      preferDialogOnMobile: true,
-      showDragHandle: true,
-      surfacePadding: EdgeInsets.zero,
-      builder: (sheetContext) {
-        return AxiSheetScaffold.scroll(
-          header: AxiSheetHeader(
-            title: Text(tooltip),
-            onClose: () => Navigator.of(sheetContext).maybePop(),
-          ),
-          children: [
-            for (final action in actions)
-              action.destructive
-                  ? AxiListButton.destructiveGhost(
-                      leading:
-                          action.leading ??
-                          (action.icon == null ? null : Icon(action.icon)),
-                      trailing: action.trailing,
-                      onPressed: action.enabled
-                          ? () {
-                              Navigator.of(sheetContext).pop();
-                              action.onPressed?.call();
-                            }
-                          : null,
-                      child: action.child ?? Text(action.label),
-                    )
-                  : AxiListButton(
-                      leading:
-                          action.leading ??
-                          (action.icon == null ? null : Icon(action.icon)),
-                      trailing: action.trailing,
-                      onPressed: action.enabled
-                          ? () {
-                              Navigator.of(sheetContext).pop();
-                              action.onPressed?.call();
-                            }
-                          : null,
-                      child: action.child ?? Text(action.label),
-                    ),
-          ],
-        );
-      },
-    );
-  }
+  bool get _enabled => widget.enabled && widget.actions.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
     final tooltip = widget.tooltip.isEmpty
         ? context.l10n.commonMoreOptions
         : widget.tooltip;
-    final commandSurface = resolveCommandSurface(context);
     final actions = widget.actions
         .map(
           (action) => AxiMenuAction(
@@ -109,8 +65,8 @@ class _AxiMoreState extends State<AxiMore> {
             leading: action.leading,
             trailing: action.trailing,
             destructive: action.destructive,
-            enabled: action.enabled,
-            onPressed: action.onPressed == null
+            enabled: _enabled && action.enabled,
+            onPressed: !_enabled || action.onPressed == null
                 ? null
                 : () {
                     popoverController.hide();
@@ -119,20 +75,9 @@ class _AxiMoreState extends State<AxiMore> {
           ),
         )
         .toList(growable: false);
-    final void Function()? sheetAction = widget.enabled
-        ? () => _showSheetActions(actions)
-        : null;
-    final void Function()? popoverAction = widget.enabled
+    final void Function()? popoverAction = _enabled
         ? popoverController.toggle
         : null;
-    if (commandSurface == CommandSurface.sheet) {
-      return AxiIconButton.outline(
-        iconData: LucideIcons.ellipsisVertical,
-        tooltip: tooltip,
-        onPressed: sheetAction,
-        selected: widget.selected,
-      );
-    }
     return AxiPopover(
       controller: popoverController,
       closeOnTapOutside: true,
@@ -143,7 +88,7 @@ class _AxiMoreState extends State<AxiMore> {
         return AxiMenu(actions: actions);
       },
       child: widget.ghost
-          ? AxiIconButton.outline(
+          ? AxiIconButton.ghost(
               iconData: LucideIcons.ellipsisVertical,
               tooltip: tooltip,
               onPressed: popoverAction,

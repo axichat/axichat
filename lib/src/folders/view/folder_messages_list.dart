@@ -286,7 +286,7 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
       ),
     );
 
-    return Padding(
+    final content = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: spacing.m,
         vertical: spacing.xs,
@@ -344,6 +344,19 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
           ),
         ),
       ),
+    );
+    if (widget.onRemovePressed == null) return content;
+    return AxiActionContextMenuRegion(
+      longPressEnabled: false,
+      actions: [
+        AxiMenuAction(
+          icon: LucideIcons.folderMinus,
+          label: context.l10n.folderRemoveMessage,
+          enabled: !widget.removing,
+          onPressed: _remove,
+        ),
+      ],
+      child: content,
     );
   }
 }

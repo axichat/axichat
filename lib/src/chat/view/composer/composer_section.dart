@@ -76,8 +76,7 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
     required this.onAttachmentRetry,
     required this.onAttachmentRemove,
     required this.onPendingAttachmentPressed,
-    required this.onPendingAttachmentLongPressed,
-    required this.pendingAttachmentMenuBuilder,
+    required this.pendingAttachmentMenuActionsBuilder,
     required this.onSend,
     required this.onSave,
     required this.onDiscard,
@@ -111,9 +110,8 @@ class _InlineExpandedDraftComposerSection extends StatefulWidget {
   final ValueChanged<PendingAttachment> onAttachmentRetry;
   final ValueChanged<String> onAttachmentRemove;
   final ValueChanged<PendingAttachment> onPendingAttachmentPressed;
-  final ValueChanged<PendingAttachment>? onPendingAttachmentLongPressed;
-  final List<Widget> Function(PendingAttachment pending)?
-  pendingAttachmentMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  pendingAttachmentMenuActionsBuilder;
   final ValueChanged<bool> onSend;
   final Future<void> Function() onSave;
   final Future<void> Function() onDiscard;
@@ -354,13 +352,11 @@ class _InlineExpandedDraftComposerSectionState
                   onAttachmentRetry: widget.onAttachmentRetry,
                   onAttachmentRemove: widget.onAttachmentRemove,
                   onAttachmentPressed: widget.onPendingAttachmentPressed,
-                  onAttachmentLongPressed:
-                      widget.onPendingAttachmentLongPressed,
                   onAttachmentPreview: (pending) async {
                     widget.onPendingAttachmentPressed(pending);
                   },
-                  pendingAttachmentMenuBuilder:
-                      widget.pendingAttachmentMenuBuilder,
+                  pendingAttachmentMenuActionsBuilder:
+                      widget.pendingAttachmentMenuActionsBuilder,
                   readyToSend: readyToSend && !widget.sending,
                   sending: widget.sending,
                   disabledSendReason: widget.sendBlocker,
@@ -543,8 +539,7 @@ class _ChatComposerSection extends StatefulWidget {
     required this.onAttachmentRetry,
     required this.onAttachmentRemove,
     required this.onPendingAttachmentPressed,
-    required this.onPendingAttachmentLongPressed,
-    required this.pendingAttachmentMenuBuilder,
+    required this.pendingAttachmentMenuActionsBuilder,
     required this.buildComposerAccessories,
     required this.sendOnEnter,
     required this.onSend,
@@ -586,9 +581,8 @@ class _ChatComposerSection extends StatefulWidget {
   final ValueChanged<PendingAttachment> onAttachmentRetry;
   final ValueChanged<String> onAttachmentRemove;
   final ValueChanged<PendingAttachment> onPendingAttachmentPressed;
-  final ValueChanged<PendingAttachment>? onPendingAttachmentLongPressed;
-  final List<Widget> Function(PendingAttachment pending)?
-  pendingAttachmentMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  pendingAttachmentMenuActionsBuilder;
   final List<ChatComposerAccessory> Function({
     required bool canSend,
     required bool sending,
@@ -821,8 +815,6 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
       groupId: widget.tapRegionGroup,
     );
     final showAttachmentTray = pendingAttachments.isNotEmpty;
-    final commandSurface = resolveCommandSurface(context);
-    final useDesktopMenu = commandSurface == CommandSurface.menu;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     Widget? attachmentTray;
     if (showAttachmentTray) {
@@ -831,12 +823,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         onRetry: widget.onAttachmentRetry,
         onRemove: widget.onAttachmentRemove,
         onPressed: widget.onPendingAttachmentPressed,
-        onLongPress: useDesktopMenu
-            ? null
-            : widget.onPendingAttachmentLongPressed,
-        contextMenuBuilder: useDesktopMenu
-            ? widget.pendingAttachmentMenuBuilder
-            : null,
+        contextMenuActionsBuilder: widget.pendingAttachmentMenuActionsBuilder,
       );
     }
     final composer = SafeArea(
@@ -1498,7 +1485,7 @@ class _EmojiPickerAccessory extends StatelessWidget {
     required this.textController,
   });
 
-  final ShadPopoverController controller;
+  final AxiPopoverController controller;
   final TextEditingController textController;
 
   @override
@@ -1549,23 +1536,25 @@ class _SendMessageAccessory extends StatelessWidget {
     required this.enabled,
     required this.loading,
     required this.onPressed,
-    this.onLongPress,
+    required this.contextMenuActions,
   });
 
   final bool enabled;
   final bool loading;
   final VoidCallback onPressed;
-  final VoidCallback? onLongPress;
+  final List<AxiMenuAction> contextMenuActions;
 
   @override
   Widget build(BuildContext context) {
-    return _ChatComposerIconButton(
-      icon: LucideIcons.send,
-      tooltip: context.l10n.chatSendMessageTooltip,
-      activeColor: context.colorScheme.primary,
-      loading: loading,
-      onPressed: enabled && !loading ? onPressed : null,
-      onLongPress: loading ? null : onLongPress,
+    return AxiActionContextMenuRegion(
+      actions: loading ? const <AxiMenuAction>[] : contextMenuActions,
+      child: _ChatComposerIconButton(
+        icon: LucideIcons.send,
+        tooltip: context.l10n.chatSendMessageTooltip,
+        activeColor: context.colorScheme.primary,
+        loading: loading,
+        onPressed: enabled && !loading ? onPressed : null,
+      ),
     );
   }
 }
@@ -1577,7 +1566,6 @@ class _ChatComposerIconButton extends StatelessWidget {
     this.activeColor,
     this.loading = false,
     this.onPressed,
-    this.onLongPress,
   });
 
   final IconData icon;
@@ -1585,7 +1573,6 @@ class _ChatComposerIconButton extends StatelessWidget {
   final Color? activeColor;
   final bool loading;
   final VoidCallback? onPressed;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -1600,7 +1587,6 @@ class _ChatComposerIconButton extends StatelessWidget {
       semanticLabel: tooltip,
       loading: loading,
       onPressed: onPressed,
-      onLongPress: onLongPress,
       color: iconColor,
       backgroundColor: colors.card,
       borderColor: colors.border,

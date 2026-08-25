@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
+
 class ImageDecodeLimits {
   const ImageDecodeLimits({
     required this.maxBytes,
@@ -26,6 +28,81 @@ class ImageDecodeLimits {
   final Duration decodeTimeout;
   final int minBytes;
   final int minFrames;
+}
+
+int? resolveImageCacheDimension({
+  required double? logicalExtent,
+  required double devicePixelRatio,
+}) {
+  if (logicalExtent == null ||
+      !logicalExtent.isFinite ||
+      logicalExtent <= 0 ||
+      !devicePixelRatio.isFinite ||
+      devicePixelRatio <= 0) {
+    return null;
+  }
+  return (logicalExtent * devicePixelRatio).ceil().clamp(1, 1 << 30).toInt();
+}
+
+ImageProvider<Object> resizeImageProviderToFit({
+  required ImageProvider<Object> provider,
+  required int? width,
+  required int? height,
+}) {
+  if (width == null && height == null) {
+    return provider;
+  }
+  return ResizeImage(
+    provider,
+    width: width,
+    height: height,
+    policy: ResizeImagePolicy.fit,
+  );
+}
+
+Future<ui.Size?> readEncodedImageSize(
+  File file, {
+  required int maxBytes,
+  required Duration timeout,
+}) async {
+  try {
+    return await _readEncodedImageSize(
+      file,
+      maxBytes: maxBytes,
+    ).timeout(timeout);
+  } on Exception {
+    return null;
+  }
+}
+
+Future<ui.Size?> _readEncodedImageSize(
+  File file, {
+  required int maxBytes,
+}) async {
+  if (!await file.exists()) {
+    return null;
+  }
+  final length = await file.length();
+  if (length <= 0 || length > maxBytes) {
+    return null;
+  }
+  final buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
+  try {
+    if (buffer.length <= 0 || buffer.length > maxBytes) {
+      return null;
+    }
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      if (descriptor.width <= 0 || descriptor.height <= 0) {
+        return null;
+      }
+      return ui.Size(descriptor.width.toDouble(), descriptor.height.toDouble());
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
 }
 
 const int _maxDecodeFailureCount = 3;
@@ -101,26 +178,28 @@ class _DecodeFailure {
 
 Future<bool> isSafeImageFile(File file, ImageDecodeLimits limits) async {
   try {
-    if (!await file.exists()) {
-      return false;
-    }
-    final length = await file.length();
-    if (!_isLengthSafe(length, limits)) {
-      return false;
-    }
-    final buffer = await ui.ImmutableBuffer.fromFilePath(
-      file.path,
-    ).timeout(limits.decodeTimeout);
-    try {
-      if (!_isLengthSafe(buffer.length, limits)) {
-        return false;
-      }
-      return await _isSafeImageBuffer(buffer, limits);
-    } finally {
-      buffer.dispose();
-    }
+    return await _isSafeImageFile(file, limits).timeout(limits.decodeTimeout);
   } on Exception {
     return false;
+  }
+}
+
+Future<bool> _isSafeImageFile(File file, ImageDecodeLimits limits) async {
+  if (!await file.exists()) {
+    return false;
+  }
+  final length = await file.length();
+  if (!_isLengthSafe(length, limits)) {
+    return false;
+  }
+  final buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
+  try {
+    if (!_isLengthSafe(buffer.length, limits)) {
+      return false;
+    }
+    return await _isSafeImageBuffer(buffer, limits);
+  } finally {
+    buffer.dispose();
   }
 }
 
@@ -129,16 +208,21 @@ Future<bool> isSafeImageBytes(Uint8List bytes, ImageDecodeLimits limits) async {
     return false;
   }
   try {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(
-      bytes,
-    ).timeout(limits.decodeTimeout);
-    try {
-      return await _isSafeImageBuffer(buffer, limits);
-    } finally {
-      buffer.dispose();
-    }
+    return await _isSafeImageBytes(bytes, limits).timeout(limits.decodeTimeout);
   } on Exception {
     return false;
+  }
+}
+
+Future<bool> _isSafeImageBytes(
+  Uint8List bytes,
+  ImageDecodeLimits limits,
+) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    return await _isSafeImageBuffer(buffer, limits);
+  } finally {
+    buffer.dispose();
   }
 }
 
@@ -146,9 +230,7 @@ Future<bool> _isSafeImageBuffer(
   ui.ImmutableBuffer buffer,
   ImageDecodeLimits limits,
 ) async {
-  final descriptor = await ui.ImageDescriptor.encoded(
-    buffer,
-  ).timeout(limits.decodeTimeout);
+  final descriptor = await ui.ImageDescriptor.encoded(buffer);
   try {
     final width = descriptor.width;
     final height = descriptor.height;
@@ -159,15 +241,16 @@ Future<bool> _isSafeImageBuffer(
     if (pixelCount > limits.maxPixels) {
       return false;
     }
-    final codec = await descriptor
-        .instantiateCodec(targetWidth: 1, targetHeight: 1)
-        .timeout(limits.decodeTimeout);
+    final codec = await descriptor.instantiateCodec(
+      targetWidth: 1,
+      targetHeight: 1,
+    );
     try {
       final frameCount = codec.frameCount;
       if (frameCount < limits.minFrames || frameCount > limits.maxFrames) {
         return false;
       }
-      final frame = await codec.getNextFrame().timeout(limits.decodeTimeout);
+      final frame = await codec.getNextFrame();
       frame.image.dispose();
     } finally {
       codec.dispose();

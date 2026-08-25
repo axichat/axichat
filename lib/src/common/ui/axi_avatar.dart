@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -89,8 +90,22 @@ class AxiAvatar extends StatelessWidget {
                         padding: EdgeInsets.all(
                           size * AxiAvatar.paddingFraction,
                         ),
-                        child: Image.memory(
-                          resolvedAvatarBytes,
+                        child: Image(
+                          image: resizeImageProviderToFit(
+                            provider: MemoryImage(resolvedAvatarBytes),
+                            width: resolveImageCacheDimension(
+                              logicalExtent: size,
+                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                                context,
+                              ),
+                            ),
+                            height: resolveImageCacheDimension(
+                              logicalExtent: size,
+                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                                context,
+                              ),
+                            ),
+                          ),
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => ColoredBox(
                             color: backgroundColor,

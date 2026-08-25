@@ -749,6 +749,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 ? axiCompactSpacing
                 : axiSpacing;
             final sizing = env.isDesktopPlatform ? axiCompactSizing : axiSizing;
+            final motion = env.isDesktopPlatform ? axiDesktopMotion : axiMotion;
             final bool useAppleSystemTypography = theme.platform.isApple;
             final shadTheme = theme.brightness == Brightness.light
                 ? lightTheme
@@ -942,7 +943,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 axiRadii,
                 spacing,
                 sizing,
-                axiMotion,
+                motion,
               ],
             );
           },

@@ -18,7 +18,7 @@ import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
 // Completion checkbox intentionally omitted on scheduled grid items.
 
 typedef CalendarTaskContextMenuBuilderFactory =
-    TaskContextMenuBuilder? Function(ShadPopoverController controller);
+    TaskContextMenuBuilder? Function();
 
 class CalendarTaskTileCallbacks {
   const CalendarTaskTileCallbacks({
@@ -126,7 +126,7 @@ class CalendarTaskSurface extends StatefulWidget {
 }
 
 class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
-  late final ShadPopoverController _menuController;
+  late final AxiPopoverController _menuController;
   TaskInteractionController? _attachedController;
   late final VoidCallback _controllerListener;
   String? _lastDraggingTaskId;
@@ -143,7 +143,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   @override
   void initState() {
     super.initState();
-    _menuController = ShadPopoverController();
+    _menuController = AxiPopoverController();
     _controllerListener = () {
       final String? nextId =
           _interactionController.draggingTaskIdNotifier.value;
@@ -194,7 +194,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
   }
 
   @visibleForTesting
-  ShadPopoverController get menuController => _menuController;
+  AxiPopoverController get menuController => _menuController;
 
   CalendarTaskGeometry _resolveGeometry() =>
       widget.bindings.geometryProvider(widget.task.id) ??
@@ -256,7 +256,7 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
     final TaskContextMenuBuilder? contextMenuBuilder =
         widget.readOnly || !widget.supportsTaskActions
         ? null
-        : bindings.contextMenuBuilderFactory(_menuController);
+        : bindings.contextMenuBuilderFactory();
 
     final CalendarTaskGeometry geometry = _resolveGeometry();
     if (geometry.rect.width <= 0 || geometry.rect.height <= 0) {

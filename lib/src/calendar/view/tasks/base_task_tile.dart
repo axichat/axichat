@@ -785,12 +785,12 @@ class _TaskActionMenu extends StatefulWidget {
 }
 
 class _TaskActionMenuState extends State<_TaskActionMenu> {
-  late final ShadPopoverController _controller;
+  late final AxiPopoverController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = ShadPopoverController();
+    _controller = AxiPopoverController();
   }
 
   @override

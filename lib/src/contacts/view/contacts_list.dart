@@ -204,12 +204,12 @@ class ContactsFilterButton extends StatefulWidget {
 }
 
 class _ContactsFilterButtonState extends State<ContactsFilterButton> {
-  late final ShadPopoverController popoverController;
+  late final AxiPopoverController popoverController;
 
   @override
   void initState() {
     super.initState();
-    popoverController = ShadPopoverController();
+    popoverController = AxiPopoverController();
   }
 
   @override
@@ -433,26 +433,30 @@ class _ContactListTile extends StatelessWidget {
             showContactDetailsSheet(context: context, contact: contact),
         menuItems: [
           if (contact.hasXmppRoster)
-            ShadContextMenuItem(
-              leading: const Icon(LucideIcons.messagesSquare),
-              child: Text(context.l10n.commonOpen),
-              onPressed: () =>
-                  context.read<ChatsCubit>().openChat(jid: address),
+            AxiMenuItem(
+              action: AxiMenuAction(
+                label: context.l10n.commonOpen,
+                leading: const Icon(LucideIcons.messagesSquare),
+                onPressed: () =>
+                    context.read<ChatsCubit>().openChat(jid: address),
+              ),
             ),
           if (_emailComposeEnabled(
             contact: contact,
             emailEnabled: emailEnabled,
           ))
-            ShadContextMenuItem(
-              leading: const Icon(LucideIcons.mail),
-              child: Text(context.l10n.contactsComposeEmail),
-              onPressed: () => openComposeDraft(
-                context,
-                jids: [address],
-                recipientTransportOverrides: {
-                  addressKey: MessageTransport.email,
-                },
-                attachmentMetadataIds: const <String>[],
+            AxiMenuItem(
+              action: AxiMenuAction(
+                label: context.l10n.contactsComposeEmail,
+                leading: const Icon(LucideIcons.mail),
+                onPressed: () => openComposeDraft(
+                  context,
+                  jids: [address],
+                  recipientTransportOverrides: {
+                    addressKey: MessageTransport.email,
+                  },
+                  attachmentMetadataIds: const <String>[],
+                ),
               ),
             ),
           if (contact.hasPrivateContact ||

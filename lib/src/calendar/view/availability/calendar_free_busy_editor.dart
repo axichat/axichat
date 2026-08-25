@@ -108,7 +108,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   final ScrollController _verticalController = ScrollController();
   late final TaskInteractionController _interactionController =
       TaskInteractionController();
-  final ShadPopoverController _contextMenuController = ShadPopoverController();
   final ValueKey<String> _contextMenuGroupId = const ValueKey<String>(
     'free-busy-context-menu',
   );
@@ -153,7 +152,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   void dispose() {
     _verticalController.dispose();
     _interactionController.dispose();
-    _contextMenuController.dispose();
     super.dispose();
   }
 
@@ -241,7 +239,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
               onResizePreview: _handleResizePreview,
               onResizeEnd: _handleResizeCommit,
               onSuppressInsert: _markInsertSuppressed,
-              contextMenuController: _contextMenuController,
               contextMenuGroupId: _contextMenuGroupId,
               contextMenuBuilderFactory: _contextMenuBuilderFor,
               enableContextMenuLongPress: !_shouldUseEditSheet(),
@@ -733,30 +730,24 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
           ? context.l10n.calendarFreeBusyMarkBusy
           : context.l10n.calendarFreeBusyMarkFree;
       final List<Widget> items = [
-        ShadContextMenuItem(
-          leading: const Icon(Icons.swap_horiz),
-          onPressed: () {
-            request.markCloseIntent();
-            _contextMenuController.hide();
-            _handleToggleType(segment);
-          },
-          child: Text(toggleLabel),
+        AxiMenuItem(
+          action: AxiMenuAction(
+            label: toggleLabel,
+            leading: const Icon(Icons.swap_horiz),
+            onPressed: () => _handleToggleType(segment),
+          ),
         ),
       ];
       final DateTime? splitTime = request.splitTime;
       if (splitTime != null) {
         items.add(
-          ShadContextMenuItem(
-            leading: const Icon(Icons.call_split),
-            onPressed: () {
-              request.markCloseIntent();
-              _contextMenuController.hide();
-              _handleSplitSegmentAt(segment, splitTime);
-            },
-            child: Text(
-              context.l10n.calendarSplitTaskAtTime(
+          AxiMenuItem(
+            action: AxiMenuAction(
+              label: context.l10n.calendarSplitTaskAtTime(
                 TimeFormatter.formatTime(splitTime),
               ),
+              leading: const Icon(Icons.call_split),
+              onPressed: () => _handleSplitSegmentAt(segment, splitTime),
             ),
           ),
         );
@@ -1027,7 +1018,6 @@ class _FreeBusyTileStack extends StatelessWidget {
     required this.onResizePreview,
     required this.onResizeEnd,
     required this.onSuppressInsert,
-    required this.contextMenuController,
     required this.contextMenuGroupId,
     required this.contextMenuBuilderFactory,
     required this.enableContextMenuLongPress,
@@ -1048,7 +1038,6 @@ class _FreeBusyTileStack extends StatelessWidget {
   final ValueChanged<CalendarTask> onResizePreview;
   final ValueChanged<CalendarTask> onResizeEnd;
   final VoidCallback onSuppressInsert;
-  final ShadPopoverController contextMenuController;
   final ValueKey<String> contextMenuGroupId;
   final TaskContextMenuBuilder? Function(_FreeBusySegment segment)
   contextMenuBuilderFactory;
@@ -1074,6 +1063,7 @@ class _FreeBusyTileStack extends StatelessWidget {
       for (final _FreeBusyTileGeometry entry in geometry) {
         tiles.add(
           Positioned(
+            key: ValueKey<(String, DateTime)>((segment.id, entry.column)),
             left: entry.left,
             top: entry.top,
             width: entry.width,
@@ -1088,7 +1078,6 @@ class _FreeBusyTileStack extends StatelessWidget {
               width: entry.width,
               height: entry.height,
               isReadOnly: isReadOnly,
-              contextMenuController: contextMenuController,
               contextMenuGroupId: contextMenuGroupId,
               contextMenuBuilder: contextMenuBuilderFactory(segment),
               enableContextMenuLongPress: enableContextMenuLongPress,
@@ -1125,7 +1114,6 @@ class _FreeBusyTaskTile extends StatelessWidget {
     required this.onResizePreview,
     required this.onResizeEnd,
     required this.onSuppressInsert,
-    required this.contextMenuController,
     required this.contextMenuGroupId,
     required this.contextMenuBuilder,
     required this.enableContextMenuLongPress,
@@ -1147,7 +1135,6 @@ class _FreeBusyTaskTile extends StatelessWidget {
   final ValueChanged<CalendarTask> onResizePreview;
   final ValueChanged<CalendarTask> onResizeEnd;
   final VoidCallback onSuppressInsert;
-  final ShadPopoverController contextMenuController;
   final ValueKey<String> contextMenuGroupId;
   final TaskContextMenuBuilder? contextMenuBuilder;
   final bool enableContextMenuLongPress;
@@ -1194,7 +1181,6 @@ class _FreeBusyTaskTile extends StatelessWidget {
       isSelectionMode: false,
       isSelected: isActive,
       onTap: (_, _) => onSelect(),
-      contextMenuController: isReadOnly ? null : contextMenuController,
       contextMenuGroupId: isReadOnly ? null : contextMenuGroupId,
       contextMenuBuilder: isReadOnly ? null : contextMenuBuilder,
       onResizePointerMove: null,
@@ -1247,12 +1233,12 @@ class _FreeBusyTilePopover extends StatefulWidget {
 }
 
 class _FreeBusyTilePopoverState extends State<_FreeBusyTilePopover> {
-  late final ShadPopoverController _controller;
+  late final AxiPopoverController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = ShadPopoverController();
+    _controller = AxiPopoverController();
   }
 
   @override
@@ -1369,12 +1355,14 @@ class _FreeBusyTileControls extends StatelessWidget {
 
 class _FreeBusyTileGeometry {
   const _FreeBusyTileGeometry({
+    required this.column,
     required this.left,
     required this.top,
     required this.width,
     required this.height,
   });
 
+  final DateTime column;
   final double left;
   final double top;
   final double width;
@@ -1626,6 +1614,7 @@ List<_FreeBusyTileGeometry> _segmentGeometry({
     final double left = timeColumnWidth + (dayWidth * i);
     geometry.add(
       _FreeBusyTileGeometry(
+        column: dayStart,
         left: left,
         top: top,
         width: dayWidth,

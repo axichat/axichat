@@ -31,6 +31,23 @@ class AxiMenuAction {
   final bool enabled;
 }
 
+class AxiMenuDismissScope extends InheritedWidget {
+  const AxiMenuDismissScope({
+    super.key,
+    required this.dismiss,
+    required super.child,
+  });
+
+  final VoidCallback dismiss;
+
+  static AxiMenuDismissScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AxiMenuDismissScope>();
+
+  @override
+  bool updateShouldNotify(AxiMenuDismissScope oldWidget) =>
+      dismiss != oldWidget.dismiss;
+}
+
 class AxiMenu extends StatefulWidget {
   const AxiMenu({
     super.key,
@@ -86,29 +103,27 @@ class _AxiMenuState extends State<AxiMenu> {
   List<FocusNode> _buildFocusNodes(int count) =>
       List<FocusNode>.generate(count, (_) => FocusNode());
 
-  void _activateFocused() {
-    final focused = FocusManager.instance.primaryFocus;
-    if (focused == null) return;
-    final index = _focusNodes.indexOf(focused);
-    if (index == -1) return;
-    final action = widget.actions[index];
-    if (!action.enabled) return;
-    action.onPressed?.call();
-  }
-
   void _focusFirstIfNone() {
-    if (_focusNodes.isEmpty) return;
     final FocusNode? primary = FocusManager.instance.primaryFocus;
     if (primary == null || !_focusNodes.contains(primary)) {
-      _focusNodes.first.requestFocus();
+      for (final focusNode in _focusNodes) {
+        if (focusNode.canRequestFocus) {
+          focusNode.requestFocus();
+          return;
+        }
+      }
     }
   }
 
   void _focusLastIfNone() {
-    if (_focusNodes.isEmpty) return;
     final FocusNode? primary = FocusManager.instance.primaryFocus;
     if (primary == null || !_focusNodes.contains(primary)) {
-      _focusNodes.last.requestFocus();
+      for (final focusNode in _focusNodes.reversed) {
+        if (focusNode.canRequestFocus) {
+          focusNode.requestFocus();
+          return;
+        }
+      }
     }
   }
 
@@ -165,41 +180,29 @@ class _AxiMenuState extends State<AxiMenu> {
                     DirectionalFocusIntent(TraversalDirection.down),
                 SingleActivator(LogicalKeyboardKey.arrowUp):
                     DirectionalFocusIntent(TraversalDirection.up),
-                SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-                SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
               },
-              child: Actions(
-                actions: {
-                  ActivateIntent: CallbackAction<ActivateIntent>(
-                    onInvoke: (_) {
-                      _activateFocused();
-                      return null;
-                    },
-                  ),
-                },
-                child: FocusTraversalGroup(
-                  child: Scrollbar(
+              child: FocusTraversalGroup(
+                child: Scrollbar(
+                  controller: _scrollController,
+                  thumbVisibility: scrollable,
+                  child: SingleChildScrollView(
                     controller: _scrollController,
-                    thumbVisibility: scrollable,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      physics: scrollable
-                          ? const ClampingScrollPhysics()
-                          : const NeverScrollableScrollPhysics(),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (
-                            int index = 0;
-                            index < widget.actions.length;
-                            index++
-                          )
-                            _AxiMenuItem(
-                              action: widget.actions[index],
-                              focusNode: _focusNodes[index],
-                            ),
-                        ],
-                      ),
+                    physics: scrollable
+                        ? const ClampingScrollPhysics()
+                        : const NeverScrollableScrollPhysics(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (
+                          int index = 0;
+                          index < widget.actions.length;
+                          index++
+                        )
+                          AxiMenuItem(
+                            action: widget.actions[index],
+                            focusNode: _focusNodes[index],
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -212,20 +215,38 @@ class _AxiMenuState extends State<AxiMenu> {
   }
 }
 
-class _AxiMenuItem extends StatefulWidget {
-  const _AxiMenuItem({required this.action, required this.focusNode});
+class AxiMenuItem extends StatefulWidget {
+  const AxiMenuItem({
+    super.key,
+    required this.action,
+    this.focusNode,
+    this.autofocus = false,
+  });
 
   final AxiMenuAction action;
-  final FocusNode focusNode;
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
-  State<_AxiMenuItem> createState() => _AxiMenuItemState();
+  State<AxiMenuItem> createState() => _AxiMenuItemState();
 }
 
-class _AxiMenuItemState extends State<_AxiMenuItem> {
+class _AxiMenuItemState extends State<AxiMenuItem> {
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   final ValueNotifier<Set<WidgetState>> _states =
       ValueNotifier<Set<WidgetState>>(<WidgetState>{});
+  FocusNode? _focusNode;
+
+  FocusNode get focusNode => widget.focusNode ?? (_focusNode ??= FocusNode());
+
+  @override
+  void didUpdateWidget(covariant AxiMenuItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == null && widget.focusNode != null) {
+      _focusNode?.dispose();
+      _focusNode = null;
+    }
+  }
 
   void _updateState(WidgetState state, bool enabled) {
     final next = Set<WidgetState>.from(_states.value);
@@ -240,6 +261,7 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
   @override
   void dispose() {
     _states.dispose();
+    _focusNode?.dispose();
     super.dispose();
   }
 
@@ -262,6 +284,12 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
       builder: (context, states, _) {
         final bool enabled =
             widget.action.enabled && widget.action.onPressed != null;
+        final VoidCallback? onPressed = enabled
+            ? () {
+                AxiMenuDismissScope.maybeOf(context)?.dismiss();
+                widget.action.onPressed?.call();
+              }
+            : null;
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
@@ -343,21 +371,37 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
           ),
           clipBehavior: Clip.antiAlias,
           child: ShadFocusable(
-            focusNode: widget.focusNode,
+            focusNode: focusNode,
             canRequestFocus: enabled,
+            autofocus:
+                enabled && (widget.autofocus || widget.focusNode == null),
+            onKeyEvent: enabled
+                ? (node, event) {
+                    if (event is! KeyDownEvent ||
+                        (event.logicalKey != LogicalKeyboardKey.enter &&
+                            event.logicalKey !=
+                                LogicalKeyboardKey.numpadEnter &&
+                            event.logicalKey != LogicalKeyboardKey.space)) {
+                      return KeyEventResult.ignored;
+                    }
+                    onPressed?.call();
+                    return KeyEventResult.handled;
+                  }
+                : null,
             onFocusChange: enabled
                 ? (value) => _updateState(WidgetState.focused, value)
                 : null,
             builder: (context, focused, child) =>
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
+              excludeFromSemantics: true,
               cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
               behavior: HitTestBehavior.opaque,
               hoverStrategies: ShadTheme.of(context).hoverStrategies,
               onHoverChange: enabled
                   ? (value) => _updateState(WidgetState.hovered, value)
                   : null,
-              onTap: enabled ? widget.action.onPressed : null,
+              onTap: onPressed,
               onTapDown: enabled
                   ? (details) {
                       _updateState(WidgetState.pressed, true);
@@ -400,7 +444,7 @@ class _AxiMenuItemState extends State<_AxiMenuItem> {
           button: true,
           enabled: enabled,
           label: widget.action.label,
-          onTap: widget.action.onPressed,
+          onTap: onPressed,
           child: content,
         );
       },

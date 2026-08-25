@@ -12,8 +12,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
-
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_tile_render.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_title_hover_reporter.dart';
@@ -27,14 +25,12 @@ class TaskContextMenuRequest {
     required this.localPosition,
     required this.normalizedPosition,
     required this.splitTime,
-    required this.markCloseIntent,
   });
 
   final CalendarTask task;
   final Offset localPosition;
   final Offset normalizedPosition;
   final DateTime? splitTime;
-  final VoidCallback markCloseIntent;
 }
 
 class ResizableTaskWidget extends StatefulWidget {
@@ -56,7 +52,7 @@ class ResizableTaskWidget extends StatefulWidget {
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback? onToggleSelection;
-  final ShadPopoverController? contextMenuController;
+  final AxiPopoverController? contextMenuController;
   final ValueKey<String>? contextMenuGroupId;
   final TaskContextMenuBuilder? contextMenuBuilder;
   final ValueChanged<Offset>? onResizePointerMove;
@@ -137,7 +133,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
     Offset normalizedPosition,
   ) {
     if (widget.contextMenuBuilder == null ||
-        widget.contextMenuController == null ||
         widget.contextMenuGroupId == null) {
       return;
     }
@@ -145,10 +140,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
       localPosition: localPosition,
       normalizedPosition: normalizedPosition,
     );
-  }
-
-  void _markMenuCloseIntent() {
-    widget.contextMenuController?.hide();
   }
 
   @override
@@ -239,7 +230,6 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
                 localPosition: _contextMenuLocalPosition,
                 normalizedPosition: _contextMenuNormalizedPosition,
                 splitTime: _contextMenuSplitTime,
-                onCloseIntent: _markMenuCloseIntent,
                 child: sizedBody,
               );
 
@@ -321,28 +311,23 @@ class _TaskContextMenuWrapper extends StatelessWidget {
     required this.localPosition,
     required this.normalizedPosition,
     required this.splitTime,
-    required this.onCloseIntent,
   });
 
   final Widget child;
   final CalendarTask task;
   final TaskContextMenuBuilder? builder;
-  final ShadPopoverController? controller;
+  final AxiPopoverController? controller;
   final ValueKey<String>? groupId;
   final bool longPressEnabled;
   final Offset localPosition;
   final Offset normalizedPosition;
   final DateTime? splitTime;
-  final VoidCallback onCloseIntent;
 
   @override
   Widget build(BuildContext context) {
     final TaskContextMenuBuilder? resolvedBuilder = builder;
-    final ShadPopoverController? resolvedController = controller;
     final ValueKey<String>? resolvedGroupId = groupId;
-    if (resolvedBuilder == null ||
-        resolvedController == null ||
-        resolvedGroupId == null) {
+    if (resolvedBuilder == null || resolvedGroupId == null) {
       return child;
     }
 
@@ -353,12 +338,11 @@ class _TaskContextMenuWrapper extends StatelessWidget {
         localPosition: localPosition,
         normalizedPosition: normalizedPosition,
         splitTime: splitTime,
-        markCloseIntent: onCloseIntent,
       ),
     );
 
     return AxiContextMenuRegion(
-      controller: resolvedController,
+      controller: controller,
       groupId: resolvedGroupId,
       longPressEnabled: longPressEnabled,
       items: items,

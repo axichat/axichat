@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
@@ -476,21 +475,15 @@ Future<Size?> resolveAttachmentPreviewSize({
   if (width != null && height != null && width > 0 && height > 0) {
     return Size(width.toDouble(), height.toDouble());
   }
-  const maxImageDecodeBytes = 16 * 1024 * 1024;
-  if (attachment.sizeBytes > maxImageDecodeBytes) {
+  const maxImageHeaderBytes = 16 * 1024 * 1024;
+  if (attachment.sizeBytes > maxImageHeaderBytes) {
     return null;
   }
-  try {
-    final codec = await ui.instantiateImageCodec(await file.readAsBytes());
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
-    final result = Size(image.width.toDouble(), image.height.toDouble());
-    image.dispose();
-    codec.dispose();
-    return result;
-  } on Exception {
-    return null;
-  }
+  return readEncodedImageSize(
+    file,
+    maxBytes: maxImageHeaderBytes,
+    timeout: const Duration(seconds: 5),
+  );
 }
 
 Attachment attachmentPreviewSourceFromMetadata({
@@ -787,12 +780,27 @@ class AttachmentImagePreviewContent extends StatelessWidget {
       maxWidth: maxWidth,
       maxHeight: maxHeight,
     ).resolve(context);
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final decodeScale = sizing.mediaPreviewMaxScale;
     return SizedBox(
       width: targetSize.width,
       height: targetSize.height,
       child: InteractiveViewer(
         maxScale: sizing.mediaPreviewMaxScale,
-        child: Image.file(data.file, fit: BoxFit.contain),
+        child: Image(
+          image: resizeImageProviderToFit(
+            provider: FileImage(data.file),
+            width: resolveImageCacheDimension(
+              logicalExtent: targetSize.width * decodeScale,
+              devicePixelRatio: devicePixelRatio,
+            ),
+            height: resolveImageCacheDimension(
+              logicalExtent: targetSize.height * decodeScale,
+              devicePixelRatio: devicePixelRatio,
+            ),
+          ),
+          fit: BoxFit.contain,
+        ),
       ),
     );
   }

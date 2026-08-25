@@ -144,6 +144,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeSplitExpandLeftPane => '展开左侧窗格';
 
   @override
+  String get homeSplitResizeLeftPane => '调整左侧窗格大小';
+
+  @override
+  String homeSplitLeftPaneWidth(int percent) {
+    return '左侧窗格宽度：$percent%';
+  }
+
+  @override
   String get homeRailCalendar => '日历';
 
   @override
@@ -8050,6 +8058,14 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get homeSplitExpandLeftPane => '展開左側窗格';
+
+  @override
+  String get homeSplitResizeLeftPane => '調整左側窗格大小';
+
+  @override
+  String homeSplitLeftPaneWidth(int percent) {
+    return '左側窗格寬度：$percent%';
+  }
 
   @override
   String get homeRailCalendar => '日曆';

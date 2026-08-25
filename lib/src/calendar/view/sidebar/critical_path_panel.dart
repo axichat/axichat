@@ -626,12 +626,12 @@ class _PathActions extends StatefulWidget {
 }
 
 class _PathActionsState extends State<_PathActions> {
-  late final ShadPopoverController _menuController;
+  late final AxiPopoverController _menuController;
 
   @override
   void initState() {
     super.initState();
-    _menuController = ShadPopoverController();
+    _menuController = AxiPopoverController();
   }
 
   @override

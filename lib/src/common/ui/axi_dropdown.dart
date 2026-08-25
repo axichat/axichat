@@ -88,7 +88,7 @@ class AxiDropdown<T> extends StatefulWidget {
 }
 
 class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
-  late final ShadPopoverController _popoverController;
+  late final AxiPopoverController _popoverController;
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   final ValueNotifier<Set<WidgetState>> _triggerStates =
       ValueNotifier<Set<WidgetState>>(<WidgetState>{});
@@ -96,7 +96,15 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
   @override
   void initState() {
     super.initState();
-    _popoverController = ShadPopoverController();
+    _popoverController = AxiPopoverController();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiDropdown<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_popoverController.isOpen && !_enabled) {
+      _popoverController.hide();
+    }
   }
 
   @override
@@ -106,7 +114,8 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
     super.dispose();
   }
 
-  bool get _enabled => widget.enabled && widget.onChanged != null;
+  bool get _enabled =>
+      widget.enabled && widget.onChanged != null && widget.options.isNotEmpty;
 
   AxiDropdownOption<T>? get _selectedOption {
     for (final option in widget.options) {
@@ -128,7 +137,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
   }
 
   void _select(AxiDropdownOption<T> option) {
-    if (!option.enabled) {
+    if (!_enabled || !option.enabled) {
       return;
     }
     _popoverController.hide();
@@ -198,8 +207,10 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
                 trailing: option.value == widget.value
                     ? const Icon(LucideIcons.check)
                     : option.trailing,
-                enabled: option.enabled,
-                onPressed: () => _select(option),
+                enabled: _enabled && option.enabled,
+                onPressed: _enabled && option.enabled
+                    ? () => _select(option)
+                    : null,
               ),
           ],
         );
@@ -294,6 +305,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           builder: (context, focused, child) =>
               child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
+            excludeFromSemantics: true,
             cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
             behavior: HitTestBehavior.opaque,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
@@ -428,6 +440,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
             builder: (context, focused, child) =>
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
+              excludeFromSemantics: true,
               cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
               behavior: HitTestBehavior.opaque,
               hoverStrategies: ShadTheme.of(context).hoverStrategies,

@@ -176,36 +176,70 @@ class _NexusTabItem extends StatelessWidget {
             minimumDiameter: sizing.iconButtonIconSize,
           )
         : null;
+    final badgeFootprint = badgeMetrics == null
+        ? null
+        : badgeMetrics.size.width + spacing.xxs;
+    final centeredLabelMaxWidth = badgeFootprint == null
+        ? null
+        : width - (badgeFootprint * 2) - (spacing.xs * 2);
+    final canCenterLabel =
+        centeredLabelMaxWidth != null && centeredLabelMaxWidth > 0;
     return SizedBox(
       width: width,
       height: sizing.iconButtonSize,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Center(
-            child: Padding(
-              padding: EdgeInsetsDirectional.symmetric(horizontal: spacing.xs),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: context.textTheme.small.strongIf(selected),
+      child: badgeMetrics == null
+          ? Center(
+              child: Padding(
+                padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: spacing.xs,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: context.textTheme.small.strongIf(selected),
+                ),
+              ),
+            )
+          : Center(
+              child: Transform.translate(
+                offset: Offset(
+                  Directionality.of(context) == TextDirection.ltr
+                      ? (canCenterLabel ? badgeFootprint! / 2 : 0)
+                      : (canCenterLabel ? -badgeFootprint! / 2 : 0),
+                  0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          canCenterLabel
+                              ? centeredLabelMaxWidth
+                              : width - badgeFootprint! - (spacing.xs * 2),
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: context.textTheme.small.strongIf(selected),
+                      ),
+                    ),
+                    SizedBox(width: spacing.xxs),
+                    AxiCountBadge(
+                      key: ValueKey<String>('home-tab-badge-${tab.name}'),
+                      count: badgeCount,
+                      metrics: badgeMetrics,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          if (badgeMetrics != null)
-            PositionedDirectional(
-              top: -spacing.xs,
-              end: -spacing.xs,
-              child: AxiCountBadge(
-                key: ValueKey<String>('home-tab-badge-${tab.name}'),
-                count: badgeCount,
-                metrics: badgeMetrics,
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

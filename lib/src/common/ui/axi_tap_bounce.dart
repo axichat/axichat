@@ -12,7 +12,7 @@ class AxiTapBounce extends StatefulWidget {
     super.key,
     required this.child,
     this.controller,
-    this.scale = 0.96,
+    this.scale,
     this.hoverScale,
     this.enabled = true,
     this.pressDuration = const Duration(milliseconds: 80),
@@ -23,7 +23,7 @@ class AxiTapBounce extends StatefulWidget {
 
   final Widget child;
   final AxiTapBounceController? controller;
-  final double scale;
+  final double? scale;
   final double? hoverScale;
   final bool enabled;
   final Duration pressDuration;
@@ -109,11 +109,12 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
+    final scale = widget.scale ?? context.motion.tapBounceScale;
     final double hoverScale = widget.hoverScale ?? context.motion.tapHoverScale;
     final bool isPressed = _pressState == _TapBouncePressState.pressed;
     final bool isHovered = _hovered && !isPressed;
     final double targetScale = isPressed
-        ? widget.scale
+        ? scale
         : isHovered
         ? hoverScale
         : 1.0;

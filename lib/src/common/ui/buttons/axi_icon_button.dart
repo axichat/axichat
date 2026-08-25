@@ -385,6 +385,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
                 builder: (context, focused, child) =>
                     child ?? const SizedBox.shrink(),
                 child: ShadGestureDetector(
+                  excludeFromSemantics: true,
                   cursor: enabled
                       ? SystemMouseCursors.click
                       : MouseCursor.defer,

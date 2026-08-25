@@ -69,12 +69,18 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  static const int _settingsEnvelopeVersion = 2;
+  static const int _settingsEnvelopeVersion = 3;
   static const String _settingsEnvelopeVersionKey = 'version';
   static const String _settingsEnvelopeBootstrapKey = 'bootstrap';
   static const String _settingsEnvelopeAccountsKey = 'accounts';
+  static const String _settingsEnvelopeAppearanceMigrationKey =
+      'device_appearance_migration_pending';
   static const String _settingsEnvelopeCalendarViewMigrationKey =
       'device_calendar_view_migration_pending';
+  static const String _themeModeJsonKey = 'theme_mode';
+  static const String _shadColorJsonKey = 'shad_color';
+  static const String _desktopPrimaryPaneFractionJsonKey =
+      'desktop_primary_pane_fraction';
   static const String _endpointConfigJsonKey = 'endpoint_config';
   static const String _appIconStyleJsonKey = 'app_icon_style';
   static const String _hideCompletedScheduledJsonKey =
@@ -122,6 +128,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       <String, Map<String, dynamic>>{};
   Map<String, dynamic>? _legacyAccountSettingsJson;
   String? _activeAccountKey;
+  var _deviceAppearanceMigrationPending = false;
   var _deviceCalendarViewMigrationPending = false;
   bool get canBackgroundMessaging =>
       _capability?.canBackgroundMessaging ?? false;
@@ -160,6 +167,15 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     await _emitLocalSettingsState(
       state.copyWith(shadColor: shadColor),
       changedSettingIds: const {GlobalSettingId.colorScheme},
+    );
+  }
+
+  Future<void> updateDesktopPrimaryPaneFraction(double fraction) async {
+    await _emitLocalSettingsState(
+      state.copyWith(
+        desktopPrimaryPaneFraction: fraction.clamp(0.0, 1.0).toDouble(),
+      ),
+      changedSettingIds: const {GlobalSettingId.desktopLayout},
     );
   }
 
@@ -311,6 +327,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
 
     final storedJson = _accountSettingsJsonByKey[accountKey];
+    final bool hadPendingDeviceSettingsMigration =
+        _deviceAppearanceMigrationPending ||
+        _deviceCalendarViewMigrationPending;
+    if (_deviceAppearanceMigrationPending) {
+      _migrateDeviceAppearanceFrom(storedJson);
+    }
     if (_deviceCalendarViewMigrationPending) {
       _migrateDeviceCalendarViewFrom(storedJson);
     }
@@ -349,6 +371,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _applySettingsSideEffects(nextState);
     _scheduleFeedbackPrompt(nextState);
+    if (hadPendingDeviceSettingsMigration) {
+      await _persistHydratedEnvelope();
+    }
     await _seedSettingsSyncSnapshotIfActive();
   }
 
@@ -1160,8 +1185,20 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     Iterable<GlobalSettingId> changedSettingIds = const {},
   }) async {
     final changedSettingIdsSet = changedSettingIds.toSet();
+    final bool hadPendingDeviceAppearanceMigration =
+        _deviceAppearanceMigrationPending;
+    final bool hadPendingDeviceCalendarViewMigration =
+        _deviceCalendarViewMigrationPending;
     nextState = _scopeNextState(nextState, changedSettingIdsSet);
+    final bool deviceSettingsMigrationCompleted =
+        (hadPendingDeviceAppearanceMigration &&
+            !_deviceAppearanceMigrationPending) ||
+        (hadPendingDeviceCalendarViewMigration &&
+            !_deviceCalendarViewMigrationPending);
     if (nextState == state) {
+      if (deviceSettingsMigrationCompleted) {
+        await _persistHydratedEnvelope();
+      }
       return;
     }
     final previousState = state;
@@ -1187,6 +1224,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(emittedState);
     _persistVisibleState(emittedState);
     _applySettingsSideEffects(emittedState);
+    if (deviceSettingsMigrationCompleted) {
+      await _persistHydratedEnvelope();
+    }
     if (!shouldPublish) {
       return;
     }
@@ -1213,23 +1253,24 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return;
     }
     emit(state.markGlobalSettingsLoading(changedSettingIds));
-    await service.updateSettingsSyncSnapshot(snapshot);
-    if (_activeAccountKey != publishingAccountKey) {
-      return;
+    try {
+      await service.updateSettingsSyncSnapshot(snapshot);
+    } finally {
+      if (_activeAccountKey == publishingAccountKey) {
+        final currentState = state;
+        final stillCurrentSettingIds = changedSettingIds
+            .where(
+              (settingId) => const DeepCollectionEquality().equals(
+                currentState.syncedSettingsJson[settingId.jsonKey],
+                snapshot[settingId.jsonKey],
+              ),
+            )
+            .toSet();
+        if (stillCurrentSettingIds.isNotEmpty) {
+          emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
+        }
+      }
     }
-    final currentState = state;
-    final stillCurrentSettingIds = changedSettingIds
-        .where(
-          (settingId) => const DeepCollectionEquality().equals(
-            currentState.syncedSettingsJson[settingId.jsonKey],
-            snapshot[settingId.jsonKey],
-          ),
-        )
-        .toSet();
-    if (stillCurrentSettingIds.isEmpty) {
-      return;
-    }
-    emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
   }
 
   void _handleRemoteSettingsSync(Map<String, dynamic> syncedSettings) {
@@ -1294,6 +1335,16 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     SettingsState nextState,
     Set<GlobalSettingId> changedSettingIds,
   ) {
+    if (changedSettingIds.contains(GlobalSettingId.themeMode) ||
+        changedSettingIds.contains(GlobalSettingId.colorScheme) ||
+        changedSettingIds.contains(GlobalSettingId.desktopLayout)) {
+      _bootstrapState = _bootstrapState.copyWith(
+        themeMode: nextState.themeMode,
+        shadColor: nextState.shadColor,
+        desktopPrimaryPaneFraction: nextState.desktopPrimaryPaneFraction,
+      );
+      _completeDeviceAppearanceMigration();
+    }
     if (changedSettingIds.contains(GlobalSettingId.hideCompletedScheduled) ||
         changedSettingIds.contains(GlobalSettingId.hideCompletedUnscheduled) ||
         changedSettingIds.contains(GlobalSettingId.hideCompletedReminders) ||
@@ -1331,6 +1382,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       language: state.language,
       themeMode: state.themeMode,
       shadColor: state.shadColor,
+      desktopPrimaryPaneFraction: state.desktopPrimaryPaneFraction,
       endpointConfig: state.endpointConfig,
       appIconStyle: state.appIconStyle,
       lowMotion: state.lowMotion,
@@ -1349,17 +1401,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     return _withBootstrapDeviceSettings(
       defaults.copyWith(
         language: _bootstrapState.language,
-        themeMode: _bootstrapState.themeMode,
-        shadColor: _bootstrapState.shadColor,
-        endpointConfig: _bootstrapState.endpointConfig,
-        appIconStyle: _bootstrapState.appIconStyle,
         lowMotion: _bootstrapState.lowMotion,
       ),
     );
   }
 
   SettingsState _withBootstrapDeviceSettings(SettingsState state) {
-    if (state.endpointConfig == _bootstrapState.endpointConfig &&
+    if (state.themeMode == _bootstrapState.themeMode &&
+        state.shadColor == _bootstrapState.shadColor &&
+        state.desktopPrimaryPaneFraction ==
+            _bootstrapState.desktopPrimaryPaneFraction &&
+        state.endpointConfig == _bootstrapState.endpointConfig &&
         state.appIconStyle == _bootstrapState.appIconStyle &&
         state.hideCompletedScheduled ==
             _bootstrapState.hideCompletedScheduled &&
@@ -1374,6 +1426,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       return state;
     }
     return state.copyWith(
+      themeMode: _bootstrapState.themeMode,
+      shadColor: _bootstrapState.shadColor,
+      desktopPrimaryPaneFraction: _bootstrapState.desktopPrimaryPaneFraction,
       endpointConfig: _bootstrapState.endpointConfig,
       appIconStyle: _bootstrapState.appIconStyle,
       hideCompletedScheduled: _bootstrapState.hideCompletedScheduled,
@@ -1397,6 +1452,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   Map<String, dynamic> _accountJsonFromState(SettingsState state) {
     return Map<String, dynamic>.from(state.toJson())
+      ..remove(_themeModeJsonKey)
+      ..remove(_shadColorJsonKey)
+      ..remove(_desktopPrimaryPaneFractionJsonKey)
       ..remove(_endpointConfigJsonKey)
       ..remove(_appIconStyleJsonKey)
       ..remove(_hideCompletedScheduledJsonKey)
@@ -1404,6 +1462,28 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       ..remove(_hideCompletedRemindersJsonKey)
       ..remove(_hideCompletedCriticalPathsJsonKey)
       ..remove(_calendarTaskListSortModeJsonKey);
+  }
+
+  void _migrateDeviceAppearanceFrom(Map<String, dynamic>? accountJson) {
+    if (accountJson != null &&
+        (accountJson.containsKey(_themeModeJsonKey) ||
+            accountJson.containsKey(_shadColorJsonKey))) {
+      final legacyAccountState = _settingsStateFromStoredJson(accountJson);
+      _bootstrapState = _bootstrapState.copyWith(
+        themeMode: legacyAccountState.themeMode,
+        shadColor: legacyAccountState.shadColor,
+      );
+    }
+    _completeDeviceAppearanceMigration();
+  }
+
+  void _completeDeviceAppearanceMigration() {
+    _deviceAppearanceMigrationPending = false;
+    for (final accountJson in _accountSettingsJsonByKey.values) {
+      accountJson
+        ..remove(_themeModeJsonKey)
+        ..remove(_shadColorJsonKey);
+    }
   }
 
   void _migrateDeviceCalendarViewFrom(Map<String, dynamic>? accountJson) {
@@ -1743,6 +1823,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _pendingRemoteSettingsSyncByKey.clear();
       _legacyAccountSettingsJson = _accountJsonFromState(legacyState);
       _activeAccountKey = null;
+      _deviceAppearanceMigrationPending = false;
       _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
     } catch (_) {
@@ -1753,6 +1834,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _pendingRemoteSettingsSyncByKey.clear();
       _legacyAccountSettingsJson = null;
       _activeAccountKey = null;
+      _deviceAppearanceMigrationPending = false;
       _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
     }
@@ -1760,6 +1842,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   SettingsState _fromEnvelopeJson(Map<String, dynamic> json) {
     final storedVersion = json[_settingsEnvelopeVersionKey];
+    _deviceAppearanceMigrationPending =
+        json[_settingsEnvelopeAppearanceMigrationKey] == true ||
+        storedVersion is! int ||
+        storedVersion < _settingsEnvelopeVersion;
     _deviceCalendarViewMigrationPending =
         json[_settingsEnvelopeCalendarViewMigrationKey] == true ||
         storedVersion is! int ||
@@ -1776,6 +1862,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _pendingRemoteSettingsSyncByKey.clear();
     _legacyAccountSettingsJson = null;
     _activeAccountKey = null;
+    if (!_deviceAppearanceMigrationPending) {
+      _completeDeviceAppearanceMigration();
+    }
     if (!_deviceCalendarViewMigrationPending) {
       _completeDeviceCalendarViewMigration();
     }
@@ -1911,6 +2000,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _persistVisibleState(state);
     return <String, dynamic>{
       _settingsEnvelopeVersionKey: _settingsEnvelopeVersion,
+      _settingsEnvelopeAppearanceMigrationKey:
+          _deviceAppearanceMigrationPending,
       _settingsEnvelopeCalendarViewMigrationKey:
           _deviceCalendarViewMigrationPending,
       _settingsEnvelopeBootstrapKey: _bootstrapJsonFromState(_bootstrapState),

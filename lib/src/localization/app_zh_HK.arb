@@ -44,6 +44,8 @@
   "homeRailHideMenu": "隱藏選單",
   "homeSplitCollapseLeftPane": "摺疊左側窗格",
   "homeSplitExpandLeftPane": "展開左側窗格",
+  "homeSplitResizeLeftPane": "調整左側窗格大小",
+  "homeSplitLeftPaneWidth": "左側窗格寬度：{percent}%",
   "homeRailCalendar": "日曆",
   "homeSyncTooltip": "立即同步",
   "homeSearchPlaceholderTabs": "搜尋分頁",

@@ -18,6 +18,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     required this.iconButtonHoverScale,
     required this.iconButtonPressDurationFactor,
     required this.iconButtonReleaseDurationFactor,
+    required this.tapBounceScale,
     required this.tapHoverScale,
     required this.tapSplashAlpha,
     required this.tapHoverAlpha,
@@ -49,6 +50,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
   final double iconButtonHoverScale;
   final double iconButtonPressDurationFactor;
   final double iconButtonReleaseDurationFactor;
+  final double tapBounceScale;
   final double tapHoverScale;
   final double tapSplashAlpha;
   final double tapHoverAlpha;
@@ -81,6 +83,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
     double? iconButtonHoverScale,
     double? iconButtonPressDurationFactor,
     double? iconButtonReleaseDurationFactor,
+    double? tapBounceScale,
     double? tapHoverScale,
     double? tapSplashAlpha,
     double? tapHoverAlpha,
@@ -120,6 +123,7 @@ class AxiMotion extends ThemeExtension<AxiMotion> {
       iconButtonReleaseDurationFactor:
           iconButtonReleaseDurationFactor ??
           this.iconButtonReleaseDurationFactor,
+      tapBounceScale: tapBounceScale ?? this.tapBounceScale,
       tapHoverScale: tapHoverScale ?? this.tapHoverScale,
       tapSplashAlpha: tapSplashAlpha ?? this.tapSplashAlpha,
       tapHoverAlpha: tapHoverAlpha ?? this.tapHoverAlpha,
@@ -176,6 +180,7 @@ const AxiMotion axiMotion = AxiMotion(
   iconButtonHoverScale: 0.97,
   iconButtonPressDurationFactor: 4 / 15,
   iconButtonReleaseDurationFactor: 3 / 5,
+  tapBounceScale: 0.96,
   tapHoverScale: 0.985,
   tapSplashAlpha: 0.18,
   tapHoverAlpha: 0.08,
@@ -196,4 +201,14 @@ const AxiMotion axiMotion = AxiMotion(
   statusPulseMaxScale: 1.7,
   pageHorizontalSlideOffset: Offset(1, 0),
   pageVerticalSlideOffset: Offset(0, 1),
+);
+
+final AxiMotion axiDesktopMotion = axiMotion.copyWith(
+  buttonBounceScale: 0.98,
+  buttonCompactBounceScale: 0.98,
+  iconButtonBounceScale: 0.97,
+  iconButtonCompactBounceScale: 0.97,
+  iconButtonHoverScale: 0.995,
+  tapBounceScale: 0.98,
+  tapHoverScale: 0.995,
 );

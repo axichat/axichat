@@ -1761,9 +1761,9 @@ final class _RecipientAutocompleteOverlayState
   final GlobalKey _triggerKey = GlobalKey();
   final LayerLink _layerLink = LayerLink();
   final OverlayPortalController _portalController = OverlayPortalController();
+  final AxiPopoverController _lifecycleController = AxiPopoverController();
 
   List<Contact> _options = const <Contact>[];
-  int? _handledOutsidePointer;
 
   @override
   bool get isAxiSurfaceOpen => _portalController.isShowing;
@@ -1774,12 +1774,29 @@ final class _RecipientAutocompleteOverlayState
     widget.focusNode.unfocus();
   };
 
+  bool get _shouldShowOverlayPortal =>
+      widget.focusNode.hasFocus &&
+      (widget.controller.text.trim().isNotEmpty ||
+          widget.showSuggestionsWhenEmpty) &&
+      _options.isNotEmpty;
+
   void _showOverlayPortal() {
+    if (_lifecycleController.isOpen) {
+      return;
+    }
+    _lifecycleController.show();
     if (_portalController.isShowing) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _portalController.isShowing) {
+      if (!mounted || !_lifecycleController.isOpen) {
+        return;
+      }
+      if (!_shouldShowOverlayPortal) {
+        _lifecycleController.hide();
+        return;
+      }
+      if (_portalController.isShowing) {
         return;
       }
       _portalController.show();
@@ -1791,13 +1808,17 @@ final class _RecipientAutocompleteOverlayState
   }
 
   void _hideOverlayPortal() {
+    if (!_lifecycleController.isOpen && !_portalController.isShowing) {
+      return;
+    }
+    _lifecycleController.hide();
     if (!_portalController.isShowing) {
       return;
     }
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (mounted && !_lifecycleController.isOpen) {
           _hideOverlayPortal();
         }
       });
@@ -1822,12 +1843,7 @@ final class _RecipientAutocompleteOverlayState
   }
 
   void _syncPortalVisibility() {
-    final shouldShow =
-        widget.focusNode.hasFocus &&
-        (widget.controller.text.trim().isNotEmpty ||
-            widget.showSuggestionsWhenEmpty) &&
-        _options.isNotEmpty;
-    if (shouldShow) {
+    if (_shouldShowOverlayPortal) {
       _showOverlayPortal();
     } else {
       _hideOverlayPortal();
@@ -1865,6 +1881,7 @@ final class _RecipientAutocompleteOverlayState
     if (_portalController.isShowing) {
       _portalController.hide();
     }
+    _lifecycleController.dispose();
     super.dispose();
   }
 
@@ -2022,17 +2039,12 @@ final class _RecipientAutocompleteOverlayState
   }
 
   void _handleOutsideTap(PointerDownEvent event) {
-    if (_handledOutsidePointer == event.pointer) {
+    final hasPendingText = widget.controller.text.trim().isNotEmpty;
+    if ((!_lifecycleController.isOpen &&
+            !(widget.focusNode.hasFocus && hasPendingText)) ||
+        _lifecycleController.openedBy(event.pointer)) {
       return;
     }
-    _handledOutsidePointer = event.pointer;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _handledOutsidePointer != event.pointer) {
-        return;
-      }
-      _handledOutsidePointer = null;
-    });
-    final hasPendingText = widget.controller.text.trim().isNotEmpty;
     if (hasPendingText) {
       GestureBinding.instance.cancelPointer(event.pointer);
       unawaited(widget.onSubmitted());

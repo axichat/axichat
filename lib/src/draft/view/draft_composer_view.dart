@@ -13,7 +13,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_cont
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
-import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -72,7 +71,7 @@ class DraftComposerView extends StatelessWidget {
     required this.readyToSend,
     required this.sending,
     required this.onSendPressed,
-    this.onSendLongPressed,
+    this.sendContextMenuActions = const <AxiMenuAction>[],
     required this.showSendBlockerMessage,
     required this.sendBlockerMessage,
     required this.sendErrorMessage,
@@ -90,8 +89,7 @@ class DraftComposerView extends StatelessWidget {
     this.tapRegionGroup,
     this.banner,
     this.subjectTrailing,
-    this.onAttachmentLongPressed,
-    this.pendingAttachmentMenuBuilder,
+    this.pendingAttachmentMenuActionsBuilder,
     this.disabledSendReason,
     this.onTaskDropped,
     this.onAttachmentsDropped,
@@ -137,15 +135,14 @@ class DraftComposerView extends StatelessWidget {
   final ValueChanged<PendingAttachment> onAttachmentRetry;
   final ValueChanged<String> onAttachmentRemove;
   final ValueChanged<PendingAttachment> onAttachmentPressed;
-  final ValueChanged<PendingAttachment>? onAttachmentLongPressed;
   final Future<void> Function(PendingAttachment) onAttachmentPreview;
-  final List<Widget> Function(PendingAttachment pending)?
-  pendingAttachmentMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  pendingAttachmentMenuActionsBuilder;
   final bool readyToSend;
   final bool sending;
   final String? disabledSendReason;
   final VoidCallback? onSendPressed;
-  final VoidCallback? onSendLongPressed;
+  final List<AxiMenuAction> sendContextMenuActions;
   final bool showSendBlockerMessage;
   final String? sendBlockerMessage;
   final String? sendErrorMessage;
@@ -282,7 +279,9 @@ class DraftComposerView extends StatelessWidget {
                     sending: sending,
                     disabledReason: disabledSendReason,
                     onPressed: sending ? null : onSendPressed,
-                    onLongPressed: sending ? null : onSendLongPressed,
+                    contextMenuActions: sending
+                        ? const <AxiMenuAction>[]
+                        : sendContextMenuActions,
                   ),
                 ],
               ),
@@ -318,9 +317,8 @@ class DraftComposerView extends StatelessWidget {
             onRetry: onAttachmentRetry,
             onRemove: onAttachmentRemove,
             onAttachmentPressed: onAttachmentPressed,
-            onAttachmentLongPressed: onAttachmentLongPressed,
             onPreview: onAttachmentPreview,
-            contextMenuBuilder: pendingAttachmentMenuBuilder,
+            contextMenuActionsBuilder: pendingAttachmentMenuActionsBuilder,
           ),
         ),
         SizedBox(height: sectionSpacing),
@@ -1048,14 +1046,14 @@ class _DraftSendIconButton extends StatelessWidget {
     required this.sending,
     this.disabledReason,
     required this.onPressed,
-    this.onLongPressed,
+    required this.contextMenuActions,
   });
 
   final bool readyToSend;
   final bool sending;
   final String? disabledReason;
   final VoidCallback? onPressed;
-  final VoidCallback? onLongPressed;
+  final List<AxiMenuAction> contextMenuActions;
 
   @override
   Widget build(BuildContext context) {
@@ -1069,14 +1067,16 @@ class _DraftSendIconButton extends StatelessWidget {
     final tooltip = sending
         ? l10n.draftSendingEllipsis
         : disabledReason ?? l10n.draftSend;
-    return _DraftComposerIconButton(
-      tooltip: tooltip,
-      icon: LucideIcons.send,
-      onPressed: onPressed != null && !sending ? onPressed : null,
-      onLongPressed: onLongPressed != null && !sending ? onLongPressed : null,
-      loading: sending,
-      iconColorOverride: iconColor,
-      borderColorOverride: borderColor,
+    return AxiActionContextMenuRegion(
+      actions: sending ? const <AxiMenuAction>[] : contextMenuActions,
+      child: _DraftComposerIconButton(
+        tooltip: tooltip,
+        icon: LucideIcons.send,
+        onPressed: onPressed != null && !sending ? onPressed : null,
+        loading: sending,
+        iconColorOverride: iconColor,
+        borderColorOverride: borderColor,
+      ),
     );
   }
 }
@@ -1092,9 +1092,8 @@ class _DraftAttachmentsSection extends StatelessWidget {
     required this.onRetry,
     required this.onRemove,
     required this.onAttachmentPressed,
-    required this.onAttachmentLongPressed,
     required this.onPreview,
-    required this.contextMenuBuilder,
+    required this.contextMenuActionsBuilder,
   });
 
   final bool enabled;
@@ -1106,19 +1105,17 @@ class _DraftAttachmentsSection extends StatelessWidget {
   final ValueChanged<PendingAttachment> onRetry;
   final ValueChanged<String> onRemove;
   final ValueChanged<PendingAttachment> onAttachmentPressed;
-  final ValueChanged<PendingAttachment>? onAttachmentLongPressed;
   final Future<void> Function(PendingAttachment) onPreview;
-  final List<Widget> Function(PendingAttachment pending)? contextMenuBuilder;
+  final List<AxiMenuAction> Function(PendingAttachment pending)?
+  contextMenuActionsBuilder;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final commandSurface = resolveCommandSurface(context);
-    final useDesktopMenu = commandSurface == CommandSurface.menu;
     final attachmentCount = loading ? loadingCount : attachments.length;
 
-    List<Widget> defaultMenuItems(PendingAttachment pending) {
-      final actions = <AxiMenuAction>[
+    List<AxiMenuAction> defaultMenuActions(PendingAttachment pending) {
+      return <AxiMenuAction>[
         AxiMenuAction(
           label: l10n.draftAttachmentPreview,
           icon: LucideIcons.eye,
@@ -1131,7 +1128,6 @@ class _DraftAttachmentsSection extends StatelessWidget {
           onPressed: () => onRemove(pending.id),
         ),
       ];
-      return [AxiMenu(actions: actions)];
     }
 
     Widget? body;
@@ -1149,10 +1145,8 @@ class _DraftAttachmentsSection extends StatelessWidget {
         onRetry: onRetry,
         onRemove: onRemove,
         onPressed: onAttachmentPressed,
-        onLongPress: useDesktopMenu ? null : onAttachmentLongPressed,
-        contextMenuBuilder: useDesktopMenu
-            ? contextMenuBuilder ?? defaultMenuItems
-            : null,
+        contextMenuActionsBuilder:
+            contextMenuActionsBuilder ?? defaultMenuActions,
       );
     } else {
       body = null;
@@ -1190,7 +1184,6 @@ class _DraftComposerIconButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     this.onPressed,
-    this.onLongPressed,
     this.loading = false,
     this.iconColorOverride,
     this.borderColorOverride,
@@ -1199,7 +1192,6 @@ class _DraftComposerIconButton extends StatelessWidget {
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
-  final VoidCallback? onLongPressed;
   final bool loading;
   final Color? iconColorOverride;
   final Color? borderColorOverride;
@@ -1218,7 +1210,6 @@ class _DraftComposerIconButton extends StatelessWidget {
       tooltip: tooltip,
       semanticLabel: tooltip,
       onPressed: onPressed,
-      onLongPress: onLongPressed,
       loading: loading,
       color: iconColor,
       backgroundColor: colors.card,

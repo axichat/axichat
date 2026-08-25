@@ -13,7 +13,6 @@ import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
-import 'package:axichat/src/chats/view/chat_export_action_button.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
 import 'package:axichat/src/common/env.dart';
@@ -889,8 +888,19 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   }
 }
 
+enum _ChatTileOperation {
+  editContact,
+  rename,
+  export,
+  favorite,
+  archive,
+  moveToInbox,
+  visibility,
+  delete,
+}
+
 class _ChatListTileState extends State<ChatListTile> {
-  bool _showActions = false;
+  _ChatTileOperation? _pendingOperation;
   bool _focused = false;
   late final FocusNode _focusNode;
   String? _cachedTimestampLabel;
@@ -918,11 +928,6 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void didUpdateWidget(covariant ChatListTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectionActive && !oldWidget.selectionActive && _showActions) {
-      setState(() {
-        _showActions = false;
-      });
-    }
     if (oldWidget.item.lastMessage != widget.item.lastMessage) {
       _cachedTimestampLabel = null;
       _cachedTimestampSize = null;
@@ -991,6 +996,8 @@ class _ChatListTileState extends State<ChatListTile> {
     final selectionActive = widget.selectionActive;
     final isSelected = widget.isSelected;
     final isOpen = widget.isOpen;
+    final showActionCutout = selectionActive || !isDesktop;
+    final bool operationPending = _pendingOperation != null;
 
     final brightness = context.brightness;
     final overlayAlpha = brightness == Brightness.dark
@@ -1015,13 +1022,17 @@ class _ChatListTileState extends State<ChatListTile> {
     final iconCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final tilePadding = EdgeInsetsDirectional.only(
       start: scaled(spacing.s),
-      end: scaled((showUnreadBadge ? spacing.m : spacing.s) + iconCutoutDepth),
+      end: scaled(
+        (showUnreadBadge ? spacing.m : spacing.s) +
+            (showActionCutout ? iconCutoutDepth : 0),
+      ),
       top: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
       bottom: scaled(isEmailChatRow ? spacing.xxs : spacing.xs),
     );
-    final tileActions = widget.isBlocked
-        ? const <Widget>[_BlockedChatTileIndicator()]
-        : null;
+    final tileActions = <Widget>[
+      if (operationPending && isDesktop) const AxiProgressIndicator(),
+      if (widget.isBlocked) const _BlockedChatTileIndicator(),
+    ];
     final tile = AxiListTile(
       key: Key(item.jid),
       onTap: tileOnTap,
@@ -1030,9 +1041,6 @@ class _ChatListTileState extends State<ChatListTile> {
           context.read<ChatsCubit>().toggleChatSelection(item.jid);
         } else {
           context.read<ChatsCubit>().ensureChatSelected(item.jid);
-        }
-        if (_showActions) {
-          setState(() => _showActions = false);
         }
       },
       leadingConstraints: BoxConstraints(
@@ -1071,7 +1079,7 @@ class _ChatListTileState extends State<ChatListTile> {
           : null,
       subtitle: subtitleText,
       subtitlePlaceholder: l10n.chatEmptyMessages,
-      actions: tileActions,
+      actions: tileActions.isEmpty ? null : tileActions,
     );
 
     final iconCutoutThickness = iconButtonSize + (cutoutGap * 2);
@@ -1090,25 +1098,26 @@ class _ChatListTileState extends State<ChatListTile> {
             metrics: unreadBadgeMetrics,
           ),
         ),
-      CutoutSpec(
-        edge: CutoutEdge.right,
-        alignment: const Alignment(1, 0),
-        depth: iconCutoutDepth,
-        thickness: iconCutoutThickness,
-        cornerRadius: iconCutoutRadius,
-        child: selectionActive
-            ? _ChatSelectionCutoutButton(
-                backgroundColor: tileBackgroundColor,
-                selected: isSelected,
-                onPressed: () =>
-                    context.read<ChatsCubit>().toggleChatSelection(item.jid),
-              )
-            : _ChatActionsToggle(
-                backgroundColor: tileBackgroundColor,
-                expanded: _showActions,
-                onPressed: _toggleActions,
-              ),
-      ),
+      if (showActionCutout)
+        CutoutSpec(
+          edge: CutoutEdge.right,
+          alignment: const Alignment(1, 0),
+          depth: iconCutoutDepth,
+          thickness: iconCutoutThickness,
+          cornerRadius: iconCutoutRadius,
+          child: selectionActive
+              ? _ChatSelectionCutoutButton(
+                  backgroundColor: tileBackgroundColor,
+                  selected: isSelected,
+                  onPressed: () =>
+                      context.read<ChatsCubit>().toggleChatSelection(item.jid),
+                )
+              : _ChatActionsMenu(
+                  backgroundColor: tileBackgroundColor,
+                  actions: _chatContextMenuActions(item, editContact),
+                  loading: operationPending,
+                ),
+        ),
       if (timestampLabel != null)
         CutoutSpec(
           edge: CutoutEdge.bottom,
@@ -1138,47 +1147,9 @@ class _ChatListTileState extends State<ChatListTile> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          final inset = scaled(iconCutoutDepth);
+          final inset = scaled(showActionCutout ? iconCutoutDepth : 0);
           final bodyWidth = (maxWidth - inset).clamp(0.0, maxWidth);
-          return SizedBox(
-            width: bodyWidth,
-            child: Column(
-              children: [
-                tile,
-                AnimatedCrossFade(
-                  duration: baseAnimationDuration,
-                  sizeCurve: Curves.easeInOutCubic,
-                  crossFadeState: _showActions
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox.shrink(),
-                  secondChild: Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      scaled(spacing.m),
-                      0,
-                      scaled(spacing.m),
-                      scaled(spacing.m),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: scaled(spacing.m),
-                      ),
-                      child: _ChatActionPanel(
-                        chat: item,
-                        editContact: editContact,
-                        archivedContext: widget.archivedContext,
-                        spamContext: widget.spamContext,
-                        spamUpdating: widget.spamUpdating,
-                        onMoveToInbox: widget.onMoveToInbox,
-                        onEditContact: _editContact,
-                        onDelete: () => _confirmDelete(item),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
+          return SizedBox(width: bodyWidth, child: tile);
         },
       ),
     );
@@ -1189,15 +1160,7 @@ class _ChatListTileState extends State<ChatListTile> {
               ? l10n.chatsSemanticsUnselectHint
               : l10n.chatsSemanticsSelectHint)
         : l10n.chatsSemanticsOpenHint;
-    Widget tileContent = tileSurface.withTapBounce();
-    if (isDesktop) {
-      tileContent = AxiContextMenuRegion(
-        longPressEnabled: false,
-        items: [AxiMenu(actions: _chatContextMenuActions(item, editContact))],
-        child: tileContent,
-      );
-    }
-    return FocusableActionDetector(
+    final focusableTile = FocusableActionDetector(
       focusNode: _focusNode,
       onShowFocusHighlight: (value) {
         if (_focused != value) {
@@ -1224,8 +1187,13 @@ class _ChatListTileState extends State<ChatListTile> {
         value: semanticsValue,
         hint: semanticsHint,
         onTap: tileOnTap,
-        child: tileContent,
+        child: tileSurface.withTapBounce(),
       ),
+    );
+    return AxiActionContextMenuRegion(
+      actions: _chatContextMenuActions(item, editContact),
+      longPressEnabled: false,
+      child: focusableTile,
     );
   }
 
@@ -1279,17 +1247,14 @@ class _ChatListTileState extends State<ChatListTile> {
         .trim();
   }
 
-  void _toggleActions() {
-    setState(() {
-      _showActions = !_showActions;
-    });
-  }
-
   Future<void> _handleTap(Chat chat) async {
+    if (_pendingOperation != null) {
+      return;
+    }
     if (widget.archivedContext && chat.archived) {
       final handler = widget.onArchivedTap;
       if (handler != null) {
-        await handler(chat);
+        await _runOperation(_ChatTileOperation.archive, () => handler(chat));
         return;
       }
     }
@@ -1298,6 +1263,42 @@ class _ChatListTileState extends State<ChatListTile> {
 
   Future<void> _editContact(ContactDirectoryEntry contact) async {
     await showContactDetailsSheet(context: context, contact: contact);
+  }
+
+  Future<void> _runOperation(
+    _ChatTileOperation operation,
+    Future<void> Function() action,
+  ) async {
+    if (!mounted || _pendingOperation != null) {
+      return;
+    }
+    setState(() {
+      _pendingOperation = operation;
+    });
+    try {
+      await action();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingOperation = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _renameContact(Chat chat) async {
+    final l10n = context.l10n;
+    final result = await showContactRenameDialog(
+      context: context,
+      initialValue: chat.displayName,
+    );
+    if (!mounted || result == null) return;
+    await context.read<ChatsCubit>().renameContact(
+      jid: chat.jid,
+      displayName: result,
+    );
+    if (!mounted) return;
+    _showMessage(l10n.chatContactRenameSuccess);
   }
 
   Future<void> _confirmDelete(Chat chat) async {
@@ -1360,7 +1361,6 @@ class _ChatListTileState extends State<ChatListTile> {
     await context.read<ChatsCubit>().deleteChat(jid: chat.jid);
     if (!mounted) return;
     _showMessage(l10n.chatsDeleteSuccess);
-    setState(() => _showActions = false);
   }
 
   void _showMessage(String message) {
@@ -1372,10 +1372,10 @@ class _ChatListTileState extends State<ChatListTile> {
 
   Future<void> _exportChatFromContextMenu(Chat chat) async {
     final l10n = context.l10n;
-    final confirmed = await _confirmChatExport(context);
-    if (!mounted || !confirmed) return;
     File? exportFile;
     try {
+      final confirmed = await _confirmChatExport(context);
+      if (!mounted || !confirmed) return;
       final result = await context.read<ChatsCubit>().exportChats([chat]);
       exportFile = result.file;
       if (!mounted) return;
@@ -1407,7 +1407,10 @@ class _ChatListTileState extends State<ChatListTile> {
     } on ExportSaveFileTooLargeException {
       if (!mounted) return;
       _showMessage(l10n.chatsExportTooLargeForDevice);
-    } catch (_) {
+    } on FileSystemException {
+      if (!mounted) return;
+      _showMessage(l10n.chatsExportFailure);
+    } on PlatformException {
       if (!mounted) return;
       _showMessage(l10n.chatsExportFailure);
     } finally {
@@ -1416,7 +1419,7 @@ class _ChatListTileState extends State<ChatListTile> {
           if (await exportFile.exists()) {
             await exportFile.delete();
           }
-        } on Exception {
+        } on FileSystemException {
           // Export temp cleanup is best-effort.
         }
       }
@@ -1428,378 +1431,176 @@ class _ChatListTileState extends State<ChatListTile> {
     ContactDirectoryEntry? editContact,
   ) {
     final l10n = context.l10n;
+    final bool actionsEnabled = _pendingOperation == null;
     return [
       AxiMenuAction(
         icon: LucideIcons.messagesSquare,
         label: l10n.commonOpen,
-        onPressed: () async {
-          await _handleTap(chat);
-        },
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await _handleTap(chat);
+              }
+            : null,
       ),
       AxiMenuAction(
         icon: LucideIcons.squareCheck,
         label: l10n.commonSelect,
-        onPressed: () =>
-            context.read<ChatsCubit>().ensureChatSelected(chat.jid),
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () => context.read<ChatsCubit>().ensureChatSelected(chat.jid)
+            : null,
       ),
+      if (chat.type == ChatType.chat &&
+          !chat.isAxichatWelcomeThread &&
+          !chat.isAxiImServerAnnouncementThread)
+        AxiMenuAction(
+          icon: LucideIcons.pencilLine,
+          label: l10n.chatContactRenameAction,
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () async {
+                  await _runOperation(
+                    _ChatTileOperation.rename,
+                    () => _renameContact(chat),
+                  );
+                }
+              : null,
+        ),
       if (editContact != null)
         AxiMenuAction(
           icon: LucideIcons.userRound,
           label: l10n.chatContactEditAction,
-          onPressed: () async {
-            await _editContact(editContact);
-          },
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () async {
+                  await _runOperation(
+                    _ChatTileOperation.editContact,
+                    () => _editContact(editContact),
+                  );
+                }
+              : null,
         ),
       AxiMenuAction(
         icon: LucideIcons.share2,
         label: l10n.commonExport,
-        onPressed: () async {
-          await _exportChatFromContextMenu(chat);
-        },
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await _runOperation(
+                  _ChatTileOperation.export,
+                  () => _exportChatFromContextMenu(chat),
+                );
+              }
+            : null,
       ),
       AxiMenuAction(
         icon: chat.favorited ? LucideIcons.starOff : LucideIcons.star,
         label: chat.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
-        onPressed: () async {
-          await context.read<ChatsCubit>().toggleFavorited(
-            jid: chat.jid,
-            favorited: !chat.favorited,
-          );
-        },
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await _runOperation(
+                  _ChatTileOperation.favorite,
+                  () => context.read<ChatsCubit>().toggleFavorited(
+                    jid: chat.jid,
+                    favorited: !chat.favorited,
+                  ),
+                );
+              }
+            : null,
       ),
       AxiMenuAction(
         icon: chat.archived ? LucideIcons.undo2 : LucideIcons.archive,
         label: chat.archived ? l10n.commonUnarchive : l10n.commonArchive,
-        onPressed: () async {
-          await context.read<ChatsCubit>().toggleArchived(
-            jid: chat.jid,
-            archived: !chat.archived,
-          );
-        },
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await _runOperation(_ChatTileOperation.archive, () async {
+                  await context.read<ChatsCubit>().toggleArchived(
+                    jid: chat.jid,
+                    archived: !chat.archived,
+                  );
+                  if (!mounted) return;
+                  _showMessage(
+                    chat.archived
+                        ? l10n.chatsArchivedRestored
+                        : l10n.chatsArchivedHint,
+                  );
+                });
+              }
+            : null,
       ),
       if (widget.spamContext)
         AxiMenuAction(
           icon: LucideIcons.inbox,
           label: l10n.spamMoveToInbox,
-          enabled: !widget.spamUpdating,
-          onPressed: () async {
-            final moveToInbox = widget.onMoveToInbox;
-            if (moveToInbox == null) {
-              return;
-            }
-            await moveToInbox();
-          },
+          enabled:
+              actionsEnabled &&
+              !widget.spamUpdating &&
+              widget.onMoveToInbox != null,
+          onPressed:
+              actionsEnabled &&
+                  !widget.spamUpdating &&
+                  widget.onMoveToInbox != null
+              ? () async {
+                  await _runOperation(
+                    _ChatTileOperation.moveToInbox,
+                    widget.onMoveToInbox!,
+                  );
+                }
+              : null,
         ),
       if (!widget.archivedContext)
         AxiMenuAction(
           icon: chat.hidden ? LucideIcons.eye : LucideIcons.eyeOff,
           label: chat.hidden ? l10n.commonShow : l10n.commonHide,
-          onPressed: () async {
-            await context.read<ChatsCubit>().toggleHidden(
-              jid: chat.jid,
-              hidden: !chat.hidden,
-            );
-          },
+          enabled: actionsEnabled,
+          onPressed: actionsEnabled
+              ? () async {
+                  await _runOperation(_ChatTileOperation.visibility, () async {
+                    await context.read<ChatsCubit>().toggleHidden(
+                      jid: chat.jid,
+                      hidden: !chat.hidden,
+                    );
+                    if (!mounted) return;
+                    _showMessage(
+                      chat.hidden
+                          ? l10n.chatsVisibleNotice
+                          : l10n.chatsHiddenNotice,
+                    );
+                  });
+                }
+              : null,
         ),
       AxiMenuAction(
         icon: LucideIcons.settings,
         label: l10n.chatSettings,
-        onPressed: () async {
-          await context.read<ChatsCubit>().openChat(
-            jid: chat.jid,
-            route: ChatRouteIndex.settings,
-          );
-        },
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await context.read<ChatsCubit>().openChat(
+                  jid: chat.jid,
+                  route: ChatRouteIndex.settings,
+                );
+              }
+            : null,
       ),
       AxiMenuAction(
         icon: LucideIcons.trash2,
         label: l10n.commonDelete,
         destructive: true,
-        onPressed: () => _confirmDelete(chat),
+        enabled: actionsEnabled,
+        onPressed: actionsEnabled
+            ? () async {
+                await _runOperation(
+                  _ChatTileOperation.delete,
+                  () => _confirmDelete(chat),
+                );
+              }
+            : null,
       ),
     ];
-  }
-}
-
-class _ChatActionPanel extends StatefulWidget {
-  const _ChatActionPanel({
-    required this.chat,
-    required this.editContact,
-    required this.archivedContext,
-    required this.spamContext,
-    required this.spamUpdating,
-    required this.onMoveToInbox,
-    required this.onEditContact,
-    required this.onDelete,
-  });
-
-  final Chat chat;
-  final ContactDirectoryEntry? editContact;
-  final bool archivedContext;
-  final bool spamContext;
-  final bool spamUpdating;
-  final Future<void> Function()? onMoveToInbox;
-  final Future<void> Function(ContactDirectoryEntry contact) onEditContact;
-  final VoidCallback onDelete;
-
-  @override
-  State<_ChatActionPanel> createState() => _ChatActionPanelState();
-}
-
-class _ChatActionPanelState extends State<_ChatActionPanel> {
-  bool _exporting = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final textScaler = MediaQuery.of(context).textScaler;
-    double scaled(double value) => textScaler.scale(value);
-    final iconSize = scaled(context.sizing.menuItemIconSize);
-    final spacing = scaled(context.spacing.s);
-    final l10n = context.l10n;
-    final addressLabel = widget.chat.isAxichatWelcomeThread
-        ? ''
-        : widget.chat.jid.trim();
-    final actionWrap = Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
-      alignment: WrapAlignment.center,
-      children: [
-        ContextActionButton(
-          icon: Icon(LucideIcons.squareCheck, size: iconSize),
-          label: l10n.commonSelect,
-          onPressed: () {
-            context.read<ChatsCubit>().ensureChatSelected(widget.chat.jid);
-          },
-        ),
-        if (widget.chat.type == ChatType.chat &&
-            !widget.chat.isAxichatWelcomeThread &&
-            !widget.chat.isAxiImServerAnnouncementThread)
-          ContextActionButton(
-            icon: Icon(LucideIcons.pencilLine, size: iconSize),
-            label: l10n.chatContactRenameAction,
-            onPressed: _renameContact,
-          ),
-        if (widget.editContact != null)
-          ContextActionButton(
-            icon: Icon(LucideIcons.userRound, size: iconSize),
-            label: l10n.chatContactEditAction,
-            onPressed: _editContact,
-          ),
-        ContextActionButton(
-          icon: Icon(
-            widget.chat.favorited ? LucideIcons.starOff : LucideIcons.star,
-            size: iconSize,
-          ),
-          label: widget.chat.favorited
-              ? l10n.commonUnfavorite
-              : l10n.commonFavorite,
-          onPressed: () async {
-            await context.read<ChatsCubit>().toggleFavorited(
-              jid: widget.chat.jid,
-              favorited: !widget.chat.favorited,
-            );
-          },
-        ),
-        ChatExportActionButton(
-          exporting: _exporting,
-          onPressed: _exportChat,
-          iconSize: iconSize,
-          readyLabel: l10n.commonExport,
-        ),
-        ContextActionButton(
-          icon: Icon(
-            widget.chat.archived ? LucideIcons.undo2 : LucideIcons.archive,
-            size: iconSize,
-          ),
-          label: widget.chat.archived
-              ? l10n.commonUnarchive
-              : l10n.commonArchive,
-          onPressed: () async {
-            await context.read<ChatsCubit>().toggleArchived(
-              jid: widget.chat.jid,
-              archived: !widget.chat.archived,
-            );
-            _showSnack(
-              widget.chat.archived
-                  ? l10n.chatsArchivedRestored
-                  : l10n.chatsArchivedHint,
-            );
-          },
-        ),
-        if (widget.spamContext)
-          ContextActionButton(
-            icon: Icon(LucideIcons.inbox, size: iconSize),
-            label: l10n.spamMoveToInbox,
-            onPressed: widget.spamUpdating ? null : _moveToInbox,
-          ),
-        if (!widget.archivedContext)
-          ContextActionButton(
-            icon: Icon(
-              widget.chat.hidden ? LucideIcons.eye : LucideIcons.eyeOff,
-              size: iconSize,
-            ),
-            label: widget.chat.hidden ? l10n.commonShow : l10n.commonHide,
-            onPressed: () async {
-              await context.read<ChatsCubit>().toggleHidden(
-                jid: widget.chat.jid,
-                hidden: !widget.chat.hidden,
-              );
-              _showSnack(
-                widget.chat.hidden
-                    ? l10n.chatsVisibleNotice
-                    : l10n.chatsHiddenNotice,
-              );
-            },
-          ),
-        ContextActionButton(
-          icon: Icon(LucideIcons.settings, size: iconSize),
-          label: l10n.chatSettings,
-          onPressed: () async {
-            await context.read<ChatsCubit>().openChat(
-              jid: widget.chat.jid,
-              route: ChatRouteIndex.settings,
-            );
-          },
-        ),
-        ContextActionButton(
-          icon: Icon(LucideIcons.trash2, size: iconSize),
-          label: l10n.commonDelete,
-          destructive: true,
-          onPressed: widget.onDelete,
-        ),
-      ],
-    );
-    final paddedActionWrap = Padding(
-      padding: EdgeInsetsDirectional.only(bottom: scaled(context.spacing.xs)),
-      child: actionWrap,
-    );
-    if (addressLabel.isEmpty) {
-      return paddedActionWrap;
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: SelectableText(
-            addressLabel,
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            textWidthBasis: TextWidthBasis.parent,
-            style: context.textTheme.muted,
-          ),
-        ),
-        SizedBox(height: spacing),
-        paddedActionWrap,
-      ],
-    );
-  }
-
-  Future<void> _moveToInbox() async {
-    final moveToInbox = widget.onMoveToInbox;
-    if (moveToInbox == null) {
-      return;
-    }
-    await moveToInbox();
-  }
-
-  Future<void> _renameContact() async {
-    final l10n = context.l10n;
-    final result = await showContactRenameDialog(
-      context: context,
-      initialValue: widget.chat.displayName,
-    );
-    if (!mounted) return;
-    if (result == null) return;
-    try {
-      await context.read<ChatsCubit>().renameContact(
-        jid: widget.chat.jid,
-        displayName: result,
-      );
-      if (!mounted) return;
-      _showSnack(l10n.chatContactRenameSuccess);
-    } on Exception {
-      if (!mounted) return;
-      _showSnack(l10n.chatContactRenameFailure);
-    }
-  }
-
-  Future<void> _editContact() async {
-    final contact = widget.editContact;
-    if (contact == null) {
-      return;
-    }
-    await widget.onEditContact(contact);
-  }
-
-  Future<void> _exportChat() async {
-    final l10n = context.l10n;
-    final confirmed = await _confirmChatExport(context);
-    if (!mounted || !confirmed) return;
-    setState(() {
-      _exporting = true;
-    });
-    File? exportFile;
-    try {
-      final result = await context.read<ChatsCubit>().exportChats([
-        widget.chat,
-      ]);
-      exportFile = result.file;
-      if (!mounted) return;
-      if (result.outcome == MessageExportOutcome.failure ||
-          result.outcome == MessageExportOutcome.incomplete &&
-              exportFile == null) {
-        _showSnack(l10n.chatsExportFailure);
-        return;
-      }
-      if (exportFile == null) {
-        _showSnack(l10n.chatsExportNoContent);
-        return;
-      }
-      final savePath = await saveExportFileWithPicker(
-        file: exportFile,
-        filename: p.basename(exportFile.path),
-        platform: defaultTargetPlatform,
-        maxBytesForBytesSave: defaultExportPickerBytesMaxSize,
-        deleteSource: true,
-      );
-      exportFile = null;
-      if (!mounted || savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      _showSnack(
-        result.outcome == MessageExportOutcome.incomplete
-            ? l10n.chatsExportIncomplete
-            : l10n.chatsExportSuccess,
-      );
-    } on ExportSaveFileTooLargeException {
-      if (!mounted) return;
-      _showSnack(l10n.chatsExportTooLargeForDevice);
-    } catch (_) {
-      if (!mounted) return;
-      _showSnack(l10n.chatsExportFailure);
-    } finally {
-      if (exportFile != null) {
-        try {
-          if (await exportFile.exists()) {
-            await exportFile.delete();
-          }
-        } on Exception {
-          // Export temp cleanup is best-effort.
-        }
-      }
-      if (mounted) {
-        setState(() {
-          _exporting = false;
-        });
-      }
-    }
-  }
-
-  void _showSnack(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -1885,46 +1686,87 @@ class _UnreadBadge extends StatelessWidget {
   }
 }
 
-class _ChatActionsToggle extends StatelessWidget {
-  const _ChatActionsToggle({
+class _ChatActionsMenu extends StatefulWidget {
+  const _ChatActionsMenu({
     required this.backgroundColor,
-    required this.expanded,
-    required this.onPressed,
+    required this.actions,
+    required this.loading,
   });
 
   final Color backgroundColor;
-  final bool expanded;
-  final VoidCallback? onPressed;
+  final List<AxiMenuAction> actions;
+  final bool loading;
+
+  @override
+  State<_ChatActionsMenu> createState() => _ChatActionsMenuState();
+}
+
+class _ChatActionsMenuState extends State<_ChatActionsMenu> {
+  late final AxiPopoverController _controller = AxiPopoverController();
+
+  @override
+  void didUpdateWidget(covariant _ChatActionsMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.isOpen && (widget.loading || widget.actions.isEmpty)) {
+      _controller.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final sizing = context.sizing;
-    final icon = expanded ? LucideIcons.x : LucideIcons.ellipsisVertical;
-    final tooltip = expanded
-        ? context.l10n.chatsHideActions
-        : context.l10n.chatsShowActions;
+    final tooltip = context.l10n.chatsShowActions;
+    final actions = widget.actions
+        .map(
+          (action) => AxiMenuAction(
+            label: action.label,
+            child: action.child,
+            icon: action.icon,
+            leading: action.leading,
+            trailing: action.trailing,
+            destructive: action.destructive,
+            enabled: !widget.loading && action.enabled,
+            onPressed: widget.loading || action.onPressed == null
+                ? null
+                : () {
+                    _controller.hide();
+                    action.onPressed?.call();
+                  },
+          ),
+        )
+        .toList(growable: false);
     final button = AxiIconButton(
-      iconData: icon,
+      iconData: LucideIcons.ellipsisVertical,
       tooltip: tooltip,
       semanticLabel: tooltip,
-      onPressed: onPressed,
+      loading: widget.loading,
+      onPressed: widget.loading || widget.actions.isEmpty
+          ? null
+          : _controller.toggle,
       iconSize: sizing.iconButtonIconSize,
       buttonSize: sizing.iconButtonSize,
       tapTargetSize: sizing.iconButtonSize,
       color: colors.mutedForeground,
-      backgroundColor: backgroundColor,
+      backgroundColor: widget.backgroundColor,
       borderColor: colors.border,
       borderWidth: context.borderSide.width,
       preserveDesktopSurface: true,
       cornerRadius: context.radii.squircle,
     );
-    return Semantics(
-      container: true,
-      button: true,
-      toggled: expanded,
-      label: tooltip,
-      onTap: onPressed,
+    return AxiPopover(
+      controller: _controller,
+      closeOnTapOutside: true,
+      padding: EdgeInsets.zero,
+      decoration: ShadDecoration.none,
+      shadows: const <BoxShadow>[],
+      popover: (context) => AxiMenu(actions: actions),
       child: button,
     );
   }

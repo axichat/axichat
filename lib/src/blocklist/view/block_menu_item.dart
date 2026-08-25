@@ -4,6 +4,7 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/axi_menu.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
@@ -23,18 +24,21 @@ class BlockMenuItem extends StatelessWidget {
           state is BlocklistLoading &&
           state.operation.matches(address: jid, transport: transport),
       builder: (context, disabled) {
-        return ShadContextMenuItem(
-          onPressed: disabled
-              ? null
-              : () => context.read<BlocklistCubit>().block(
-                  address: jid,
-                  transport: transport,
-                ),
-          leading: Icon(
-            LucideIcons.userX,
-            color: context.colorScheme.destructive,
+        return AxiMenuItem(
+          action: AxiMenuAction(
+            label: context.l10n.blocklistBlock,
+            destructive: true,
+            onPressed: disabled
+                ? null
+                : () => context.read<BlocklistCubit>().block(
+                    address: jid,
+                    transport: transport,
+                  ),
+            leading: Icon(
+              LucideIcons.userX,
+              color: context.colorScheme.destructive,
+            ),
           ),
-          child: Text(context.l10n.blocklistBlock),
         );
       },
     );
@@ -58,19 +62,22 @@ class ReportSpamMenuItem extends StatelessWidget {
           state is BlocklistLoading &&
           state.operation.matches(address: jid, transport: transport),
       builder: (context, disabled) {
-        return ShadContextMenuItem(
-          onPressed: disabled
-              ? null
-              : () => context.read<BlocklistCubit>().block(
-                  address: jid,
-                  transport: transport,
-                  reportReason: SpamReportReason.spam,
-                ),
-          leading: Icon(
-            LucideIcons.flag,
-            color: context.colorScheme.destructive,
+        return AxiMenuItem(
+          action: AxiMenuAction(
+            label: context.l10n.chatReportSpam,
+            destructive: true,
+            onPressed: disabled
+                ? null
+                : () => context.read<BlocklistCubit>().block(
+                    address: jid,
+                    transport: transport,
+                    reportReason: SpamReportReason.spam,
+                  ),
+            leading: Icon(
+              LucideIcons.flag,
+              color: context.colorScheme.destructive,
+            ),
           ),
-          child: Text(context.l10n.chatReportSpam),
         );
       },
     );

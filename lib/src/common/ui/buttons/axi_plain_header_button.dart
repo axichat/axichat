@@ -103,6 +103,7 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
           onFocusChange: widget.onFocusChange,
           builder: (context, _, child) => child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
+            excludeFromSemantics: true,
             cursor: enabled
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,

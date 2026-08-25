@@ -106,7 +106,7 @@ enum _TaskCreationPhase { dispatched, submitting }
 
 enum _SelectionCloseAction { apply, discard, cancel }
 
-final class _TaskEditPopoverController extends ShadPopoverController {
+final class _TaskEditPopoverController extends AxiPopoverController {
   _TaskEditPopoverController({required this.canHide});
 
   final Future<bool> Function() canHide;
@@ -223,12 +223,12 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   RecurrenceFormValue get _selectionRecurrence =>
       _selectionRecurrenceNotifier.value;
-  final Map<TaskPopoverAnchorToken, ShadPopoverController>
+  final Map<TaskPopoverAnchorToken, AxiPopoverController>
   _popoverControllersByAnchor =
-      <TaskPopoverAnchorToken, ShadPopoverController>{};
+      <TaskPopoverAnchorToken, AxiPopoverController>{};
   final Map<String, EditTaskCloseController> _editCloseControllersByTaskId =
       <String, EditTaskCloseController>{};
-  ShadPopoverController? _activePopoverController;
+  AxiPopoverController? _activePopoverController;
   bool _selectionTitleDirty = false;
   bool _selectionDescriptionDirty = false;
   bool _selectionLocationDirty = false;
@@ -3396,16 +3396,16 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     }
   }
 
-  ShadPopoverController _popoverControllerFor(
+  AxiPopoverController _popoverControllerFor(
     TaskPopoverAnchorToken anchorToken,
     String taskId,
   ) {
-    final ShadPopoverController? existing =
+    final AxiPopoverController? existing =
         _popoverControllersByAnchor[anchorToken];
     if (existing != null) {
       return existing;
     }
-    final ShadPopoverController controller = _TaskEditPopoverController(
+    final AxiPopoverController controller = _TaskEditPopoverController(
       canHide: () => _canCloseTaskPopover(taskId),
     );
     controller.addListener(() {
@@ -3439,7 +3439,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _toggleTaskPopover({
     required String taskId,
     required TaskPopoverAnchorToken anchorToken,
-    required ShadPopoverController controller,
+    required AxiPopoverController controller,
   }) {
     notifyCalendarTaskDragTipTaskPickedUp(context);
     if (controller.isOpen) {
@@ -3456,7 +3456,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _openTaskPopover({
     required String taskId,
     required TaskPopoverAnchorToken anchorToken,
-    required ShadPopoverController controller,
+    required AxiPopoverController controller,
   }) {
     final String? activeId = _sidebarController.state.activePopoverTaskId;
     if (activeId != null && activeId != taskId) {
@@ -3481,7 +3481,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     required String activeId,
     required String taskId,
     required TaskPopoverAnchorToken anchorToken,
-    required ShadPopoverController controller,
+    required AxiPopoverController controller,
   }) async {
     if (!await _canCloseTaskPopover(activeId) || !mounted) {
       return;
@@ -3497,7 +3497,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _showTaskPopover({
     required String taskId,
     required TaskPopoverAnchorToken anchorToken,
-    required ShadPopoverController controller,
+    required AxiPopoverController controller,
   }) {
     if (!TaskEditSessionTracker.instance.begin(taskId, this)) {
       return;
@@ -3516,7 +3516,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     if (taskId != null && activeId != taskId) {
       return;
     }
-    final ShadPopoverController? controller = _activePopoverController;
+    final AxiPopoverController? controller = _activePopoverController;
     if (controller == null) {
       _handlePopoverClosed(
         taskId: activeId,
@@ -3565,8 +3565,9 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     TaskPopoverAnchorToken anchorToken,
     String taskId,
   ) {
-    final ShadPopoverController? controller = _popoverControllersByAnchor
-        .remove(anchorToken);
+    final AxiPopoverController? controller = _popoverControllersByAnchor.remove(
+      anchorToken,
+    );
     if (controller == null) {
       _handlePopoverClosed(taskId: taskId, anchorToken: anchorToken);
       return;
@@ -6214,7 +6215,7 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
             );
           }
 
-          final ShadPopoverController controller = host._popoverControllerFor(
+          final AxiPopoverController controller = host._popoverControllerFor(
             _anchorToken,
             task.id,
           );
@@ -6471,14 +6472,23 @@ class _QuickTaskInput extends StatefulWidget {
 class _QuickTaskInputState extends State<_QuickTaskInput> {
   bool? _titleFocusedAtPointerDown;
 
-  void _submit() {
-    final bool restoreTitleFocus =
-        _titleFocusedAtPointerDown ?? widget.focusNode.hasFocus;
+  void _submit({required bool restoreTitleFocus}) {
     _titleFocusedAtPointerDown = null;
     widget.onAdd(restoreTitleFocus);
     if (restoreTitleFocus) {
       widget.focusNode.requestFocus();
     }
+  }
+
+  void _submitFromKeyboard() {
+    _submit(restoreTitleFocus: widget.focusNode.hasFocus);
+  }
+
+  void _submitFromButton() {
+    _submit(
+      restoreTitleFocus:
+          _titleFocusedAtPointerDown ?? widget.focusNode.hasFocus,
+    );
   }
 
   @override
@@ -6497,6 +6507,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
             final String? validationError = widget.validator(value.text);
             final bool canSubmit =
                 TaskTitleValidation.validate(value.text, l10n) == null;
+            final bool canAdd = canSubmit && widget.enabled && !widget.loading;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -6510,9 +6521,8 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                     textInputAction: TextInputAction.done,
                     enabled: widget.enabled,
                     onChanged: widget.onChanged,
-                    onFieldSubmitted:
-                        canSubmit && widget.enabled && !widget.loading
-                        ? (_) => _submit()
+                    onFieldSubmitted: canAdd
+                        ? (_) => _submitFromKeyboard()
                         : null,
                     contentPadding: padding,
                     validator: widget.validator,
@@ -6527,16 +6537,17 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                 SizedBox(width: context.spacing.xs),
                 Listener(
                   onPointerDown: (_) {
-                    _titleFocusedAtPointerDown = widget.focusNode.hasFocus;
+                    if (canAdd) {
+                      _titleFocusedAtPointerDown = widget.focusNode.hasFocus;
+                    }
                   },
+                  onPointerCancel: (_) => _titleFocusedAtPointerDown = null,
                   child: AxiIconButton(
                     key: const ValueKey('calendar-main-add-task-button'),
                     iconData: Icons.add,
                     tooltip: l10n.commonAdd,
                     loading: widget.loading,
-                    onPressed: canSubmit && widget.enabled && !widget.loading
-                        ? _submit
-                        : null,
+                    onPressed: canAdd ? _submitFromButton : null,
                   ),
                 ),
               ],

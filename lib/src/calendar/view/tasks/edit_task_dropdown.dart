@@ -195,7 +195,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final ValueNotifier<int> _popoverBodyRevision = ValueNotifier<int>(
     _initialPopoverRevision,
   );
-  final ShadPopoverController _taskActionsController = ShadPopoverController();
+  final AxiPopoverController _taskActionsController = AxiPopoverController();
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
   bool _allowRoutePop = false;
@@ -1775,7 +1775,7 @@ class _TaskPopoverSurface extends StatelessWidget {
 class _EditTaskActionsMenu extends StatelessWidget {
   const _EditTaskActionsMenu({required this.controller, required this.actions});
 
-  final ShadPopoverController controller;
+  final AxiPopoverController controller;
   final List<TaskContextAction> actions;
 
   @override

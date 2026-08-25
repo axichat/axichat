@@ -2617,6 +2617,8 @@ class _HomeSplitAdaptiveLayout extends StatefulWidget {
 
 class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
   var _primaryCollapsed = false;
+  var _resizingPrimaryPane = false;
+  double? _primaryPaneFraction;
 
   bool get _collapseAvailable =>
       widget.primaryCollapseAvailable && widget.showPrimary;
@@ -2639,17 +2641,50 @@ class _HomeSplitAdaptiveLayoutState extends State<_HomeSplitAdaptiveLayout> {
     });
   }
 
+  void _resizePrimaryPane(double fraction) {
+    setState(() {
+      _resizingPrimaryPane = true;
+      _primaryPaneFraction = fraction;
+    });
+  }
+
+  Future<void> _persistPrimaryPaneFraction() async {
+    final fraction = _primaryPaneFraction;
+    if (fraction == null) {
+      return;
+    }
+    setState(() {
+      _resizingPrimaryPane = false;
+    });
+    await context.read<SettingsCubit>().updateDesktopPrimaryPaneFraction(
+      fraction,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final resizable =
+        _collapseAvailable && EnvScope.of(context).isDesktopPlatform;
+    final persistedPrimaryPaneFraction = context
+        .watch<SettingsCubit>()
+        .state
+        .desktopPrimaryPaneFraction;
     return AxiAdaptiveLayout(
       invertPriority: widget.invertPriority,
       showPrimary: widget.showPrimary,
       centerSecondary: widget.centerSecondary,
       centerPrimary: widget.centerPrimary,
-      animatePaneChanges: widget.animatePaneChanges,
+      animatePaneChanges: widget.animatePaneChanges && !_resizingPrimaryPane,
       primaryAlignment: widget.primaryAlignment,
       secondaryAlignment: widget.secondaryAlignment,
+      primaryFraction: resizable
+          ? _primaryPaneFraction ?? persistedPrimaryPaneFraction
+          : null,
+      onPrimaryFractionChanged: resizable ? _resizePrimaryPane : null,
+      onPrimaryFractionChangeEnd: resizable
+          ? _persistPrimaryPaneFraction
+          : null,
       primaryCollapsed: _collapseAvailable && _primaryCollapsed,
       onPrimaryCollapsedChanged: _collapseAvailable
           ? _setPrimaryCollapsed
