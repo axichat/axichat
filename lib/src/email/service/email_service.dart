@@ -3995,7 +3995,7 @@ class EmailService {
 
     if (runtimeCleanupError != null) {
       Error.throwWithStackTrace(
-        runtimeCleanupError!,
+        const EmailServiceStoppingException(),
         runtimeCleanupStackTrace!,
       );
     }

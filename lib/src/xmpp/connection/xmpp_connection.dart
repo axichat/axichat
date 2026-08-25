@@ -677,6 +677,16 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
     if (trigger.shouldResetAttemptCounter) {
       _resetAttemptCounter();
     }
+    if (trigger == ReconnectTrigger.autoFailure) {
+      final startedReconnectCycle = await canTriggerFailure();
+      if (startedReconnectCycle || await getIsReconnecting()) {
+        await onFailure();
+        return startedReconnectCycle
+            ? ReconnectRequestOutcome.dispatched
+            : ReconnectRequestOutcome.joinedActiveCycle;
+      }
+      return ReconnectRequestOutcome.ignored;
+    }
     if (!trigger.shouldBypassBackoff) {
       _log.info(
         'requestReconnect(trigger=$trigger) ignored because trigger does not bypass backoff.',

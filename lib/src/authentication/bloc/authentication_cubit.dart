@@ -1067,7 +1067,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!await _credentialStore.delete(key: passwordPreHashedStorageKey)) {
       succeeded = false;
     }
-    return succeeded;
+    final storedValues = await Future.wait<CredentialReadResult>([
+      _credentialStore.readResult(key: passwordStorageKey),
+      _credentialStore.readResult(key: passwordPreHashedStorageKey),
+    ]);
+    return succeeded &&
+        storedValues.every((value) => value is CredentialReadAbsent);
   }
 
   Future<bool> _clearStoredAutologinCredentials() async {
@@ -1081,13 +1086,33 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!await _clearSkippedPasswordSecrets()) {
       succeeded = false;
     }
-    return succeeded;
+    final storedJid = await _credentialStore.readResult(key: jidStorageKey);
+    return succeeded && storedJid is CredentialReadAbsent;
   }
 
   bool _hasPendingLogoutBarrier() => _logoutBarrierStore.isPending();
 
   Future<bool> _persistPendingLogoutBarrier() =>
       _logoutBarrierStore.writeAndConfirm();
+
+  Future<void> _persistPendingLogoutBarrierBestEffort() async {
+    try {
+      if (!await _runLoggedLogoutStep(
+        'persist logout barrier',
+        _persistPendingLogoutBarrier,
+      )) {
+        _log.warning(
+          'Logout barrier could not be confirmed; continuing logout.',
+        );
+      }
+    } on FileSystemException catch (error, stackTrace) {
+      _log.warning(
+        'Logout barrier storage failed; continuing logout.',
+        error,
+        stackTrace,
+      );
+    }
+  }
 
   Future<bool> _clearPendingLogoutBarrier() => _logoutBarrierStore.clear();
 
@@ -1214,7 +1239,12 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       succeeded = false;
     }
     _passwordWasSkipped = false;
-    return succeeded;
+    final storedValues = await Future.wait<CredentialReadResult>([
+      _credentialStore.readResult(key: passwordSkippedStorageKey),
+      _credentialStore.readResult(key: skippedPasswordRawStorageKey),
+    ]);
+    return succeeded &&
+        storedValues.every((value) => value is CredentialReadAbsent);
   }
 
   Future<bool> loadPasswordWasSkippedChoice() async {
@@ -2724,7 +2754,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           pendingAvatar: pendingAvatar,
           signupWelcomeTitle: signupWelcomeTitle,
           signupWelcomeBody: signupWelcomeBody,
-          clearPendingLogoutBarrierOnSuccess: pendingLogout,
+          clearPendingLogoutBarrierOnSuccess: !usingStoredCredentials,
         );
         authenticationCommitted = true;
         Future<void>(() async {
@@ -2831,7 +2861,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         pendingAvatar: pendingAvatar,
         signupWelcomeTitle: signupWelcomeTitle,
         signupWelcomeBody: signupWelcomeBody,
-        clearPendingLogoutBarrierOnSuccess: pendingLogout,
+        clearPendingLogoutBarrierOnSuccess: !usingStoredCredentials,
       );
       authenticationCommitted = true;
       return completedState;
@@ -3304,10 +3334,20 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           'Leaving logout barrier in place because credential '
           'finalization did not succeed.',
         );
-      } else if (!await _clearPendingLogoutBarrier()) {
-        _log.warning(
-          'Failed to clear logout barrier after fresh authentication.',
-        );
+      } else {
+        try {
+          if (!await _clearPendingLogoutBarrier()) {
+            _log.warning(
+              'Failed to clear logout barrier after fresh authentication.',
+            );
+          }
+        } on FileSystemException catch (error, stackTrace) {
+          _log.warning(
+            'Logout barrier storage failed after fresh authentication.',
+            error,
+            stackTrace,
+          );
+        }
       }
     }
     return completedState;
@@ -3938,20 +3978,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           : AuthenticationSessionEnding(config: stateSnapshot.config),
     );
     if (reason == _AuthenticationSessionEndReason.explicitLogout) {
-      final logoutBarrierPersisted = await _runLoggedLogoutStep(
-        'persist logout barrier',
-        _persistPendingLogoutBarrier,
-      );
-      if (!logoutBarrierPersisted) {
-        _log.warning(
-          'Logout barrier could not be confirmed; restoring the active '
-          'session without starting cleanup.',
-        );
-        if (state is AuthenticationExplicitLogoutInProgress) {
-          _emit(stateSnapshot, config: stateSnapshot.config);
-        }
-        return;
-      }
+      unawaited(_persistPendingLogoutBarrierBestEffort());
     }
     final runtimeOwnershipReleased = await _shutdownAuthenticationSession(
       reason: reason,
@@ -4014,8 +4041,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     } finally {
       if (!cleanupReturned) {
         _log.severe(
-          'Authentication session cleanup failed after logout barrier '
-          'confirmation; terminating the process.',
+          'Authentication session cleanup failed during explicit logout; '
+          'terminating the process.',
         );
         _terminateProcess();
       }

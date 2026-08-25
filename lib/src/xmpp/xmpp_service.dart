@@ -2159,23 +2159,6 @@ class XmppService extends XmppBase
   var _demoSeedAttempted = false;
   var _demoOfflineMode = false;
 
-  Future<ReconnectRequestOutcome> _dispatchReconnectTrigger(
-    ReconnectTrigger trigger,
-  ) async {
-    if (trigger == ReconnectTrigger.autoFailure) {
-      final policy = _connection.reconnectionPolicy;
-      final startedReconnectCycle = await policy.canTriggerFailure();
-      if (startedReconnectCycle || await _connection.isReconnecting()) {
-        await policy.onFailure();
-        return startedReconnectCycle
-            ? ReconnectRequestOutcome.dispatched
-            : ReconnectRequestOutcome.joinedActiveCycle;
-      }
-      return ReconnectRequestOutcome.ignored;
-    }
-    return _connection.requestReconnect(trigger);
-  }
-
   Future<String> _reconnectStateSummary() async {
     final bool policyReconnecting = await _connection.isReconnecting();
     final bool policyShouldReconnect = await _connection.reconnectionPolicy
@@ -3722,7 +3705,7 @@ class XmppService extends XmppBase
     required bool resetConnectingStateOnFailure,
   }) async {
     try {
-      return await _dispatchReconnectTrigger(trigger);
+      return await _connection.requestReconnect(trigger);
     } on Exception catch (error, stackTrace) {
       if (resetConnectingStateOnFailure &&
           connectionState == ConnectionState.connecting) {
