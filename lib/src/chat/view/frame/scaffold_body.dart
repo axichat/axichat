@@ -646,6 +646,23 @@ class _ChatScaffoldBody extends StatelessWidget {
                               createdAt: _selectionSpacerTimestamp,
                             ),
                             ...timelineItems,
+                            if (chatEntity?.type == ChatType.chat &&
+                                chatEntity?.defaultTransport.isXmpp == true &&
+                                chatEntity?.isLinkedXmppThread == false &&
+                                !searchFiltering &&
+                                !state.hasMoreLocalMessages &&
+                                (state.xmppHistoryPaginationState ==
+                                        ChatHistoryPaginationSourceState
+                                            .exhausted ||
+                                    state.xmppHistoryPaginationState ==
+                                        ChatHistoryPaginationSourceState
+                                            .unavailable) &&
+                                state.linkedXmppHistory.isNotEmpty)
+                              ChatTimelineLinkedHistoryItem(
+                                id: '__linked_xmpp_history__',
+                                createdAt: _selectionSpacerTimestamp,
+                                sources: state.linkedXmppHistory,
+                              ),
                           ];
                     owner._syncTimelineItems(mainTimelineItems);
                     final locate = context.read;
@@ -681,6 +698,11 @@ class _ChatScaffoldBody extends StatelessWidget {
                     );
                     final composerHintText = isEmailComposer
                         ? context.l10n.chatComposerEmailHint
+                        : chatEntity?.defaultTransport.isXmpp == true &&
+                              chatEntity?.type == ChatType.chat
+                        ? chatEntity!.encryptionProtocol.isOmemo
+                              ? context.l10n.chatComposerEncryptedMessageHint
+                              : context.l10n.chatComposerPlaintextMessageHint
                         : context.l10n.chatComposerMessageHint;
                     final quotedMessage =
                         owner._quotedDraft ??
@@ -752,6 +774,33 @@ class _ChatScaffoldBody extends StatelessWidget {
                         : (_ChatState._debugShowAllComposerBanners
                               ? const _DebugComposerNotices()
                               : null);
+                    final linkedXmppUnreadCount = state.linkedXmppHistory.fold(
+                      0,
+                      (count, source) => count + source.unreadCount,
+                    );
+                    if (chatEntity?.type == ChatType.chat &&
+                        chatEntity?.defaultTransport.isXmpp == true &&
+                        chatEntity?.isLinkedXmppThread == false &&
+                        linkedXmppUnreadCount > 0) {
+                      final currentNotices = overlayNotices;
+                      overlayNotices = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _LinkedXmppUnreadNotice(
+                            count: linkedXmppUnreadCount,
+                            onPressed: () => unawaited(
+                              locate<ChatsCubit>().openChat(
+                                jid: state.linkedXmppHistory.first.chatJid,
+                              ),
+                            ),
+                          ),
+                          if (currentNotices != null) ...[
+                            SizedBox(height: context.spacing.s),
+                            currentNotices,
+                          ],
+                        ],
+                      );
+                    }
                     var overlayQuotedMessage = quotedMessage;
                     var overlayQuotedSenderLabel = quotedSenderLabel;
                     var overlayQuotedIsSelf = quotedIsSelf;
@@ -831,6 +880,15 @@ class _ChatScaffoldBody extends StatelessWidget {
                         true) {
                       owner._ensureRecipientBarHeightCleared();
                       bottomContent = const _ChatBottomSafeAreaSpacer();
+                    } else if (chatEntity?.isLinkedXmppThread == true) {
+                      owner._ensureRecipientBarHeightCleared();
+                      bottomContent = selfXmppJid?.trim().isNotEmpty == true
+                          ? _LinkedXmppComposerBanner(
+                              principalJid: selfXmppJid!,
+                              onContinue: () =>
+                                  owner._continueFromLinkedChat(chatEntity!),
+                            )
+                          : const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {
                       owner._ensureRecipientBarHeightCleared();
                       composerOverlayBanner = const _ReadOnlyComposerBanner();
@@ -948,6 +1006,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                           sendEnabled: !owner._inlineSendDispatching,
                           sending: state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
+                          sendingFromAddress: state.linkedXmppHistory.isNotEmpty
+                              ? selfXmppJid
+                              : null,
                           selfIdentity: selfIdentity,
                           composerError: null,
                           onComposerErrorCleared: null,

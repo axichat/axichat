@@ -225,16 +225,16 @@ class AccessibilityChatBloc
         continue;
       }
       try {
-        if (isAxichatWelcomeThreadJid(contact.jid)) {
+        if (isAxichatWelcomeThreadJid(contact.wireJid)) {
           await _messageService.storeLocalMessage(
-            jid: contact.jid,
+            jid: contact.wireJid,
             text: trimmedMessage,
             encryptionProtocol: contact.encryptionProtocol,
             chatType: contact.chatType,
           );
         } else {
           await _messageService.sendMessage(
-            jid: contact.jid,
+            jid: contact.wireJid,
             text: trimmedMessage,
             encryptionProtocol: contact.encryptionProtocol,
             chatType: contact.chatType,

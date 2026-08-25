@@ -50,6 +50,7 @@ import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/settings/app_language.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
@@ -195,11 +196,13 @@ final class _ChatXmppSendResult {
     required this.completedRecipientKeys,
     required this.hasFailures,
     this.submittedAttachments = const <PendingAttachment>[],
+    this.messageError,
   });
 
   final Set<ComposerRecipientKey> completedRecipientKeys;
   final bool hasFailures;
   final List<PendingAttachment> submittedAttachments;
+  final MessageError? messageError;
 }
 
 final class _ChatEmailSendUnitResult {
@@ -396,10 +399,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required ChatSettingsSnapshot settings,
     EmailService? emailService,
     OmemoService? omemoService,
+    LinkedXmppInboxService? linkedXmppInboxService,
   }) : _messageService = messageService,
        _chatsService = chatsService,
        _notificationService = notificationService,
        _emailService = emailService,
+       _linkedXmppInboxService = linkedXmppInboxService,
        _omemoService =
            omemoService ??
            (messageService is OmemoService ? messageService : null),
@@ -419,6 +424,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatMessagesUpdated,
       transformer: restartable(),
     );
+    on<_LinkedXmppHistoryUpdated>(_onLinkedXmppHistoryUpdated);
+    on<_LinkedXmppAccountStatusUpdated>(_onLinkedXmppAccountStatusUpdated);
     on<_ChatMessagePageEnrichmentRequested>(
       _onChatMessagePageEnrichmentRequested,
       transformer: restartable(),
@@ -652,6 +659,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   late final String? _chatLookupJid = normalizeAddress(jid);
   final MessageService _messageService;
   XmppService? _xmppService;
+  final LinkedXmppInboxService? _linkedXmppInboxService;
   final ChatsService _chatsService;
   final NotificationService _notificationService;
   EmailService? _emailService;
@@ -678,6 +686,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   late final StreamSubscription<Chat?> _chatSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
+  StreamSubscription<List<LinkedXmppHistoryPreview>>?
+  _linkedXmppHistorySubscription;
+  String? _linkedXmppHistoryRecipientJid;
+  StreamSubscription<LinkedXmppAccountStatus?>?
+  _linkedXmppAccountStatusSubscription;
+  String? _linkedXmppAccountStatusJid;
+  LinkedXmppAccountStatus? _linkedXmppAccountStatus;
   StreamSubscription<List<PinnedMessageAggregate>>? _pinnedSubscription;
   String? _pinnedMessagesSourceKey;
   String? _lastSeenPinnedMessageSourceKey;
@@ -929,18 +944,21 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               ));
       final shouldSendChatReadReceipts =
           chat.markerResponsive ?? _settingsSnapshot.chatReadReceipts;
-      if (_xmppAllowedForChat(chat) && xmppVisibleCandidates.isNotEmpty) {
+      if ((_xmppAllowedForChat(chat) || chat.isLinkedXmppThread) &&
+          xmppVisibleCandidates.isNotEmpty) {
         xmppVisibleCount = xmppVisibleCandidates.length;
         final xmppResult = await _messageService
             .markVisibleXmppMessagesDisplayed(
               messages: xmppVisibleCandidates,
               chatJid: chat.jid,
               chatType: chat.type,
-              markerPolicy: _xmppDisplayedMarkerPolicy(
-                chat: chat,
-                allowSend: allowSend,
-                sendReadReceipts: shouldSendChatReadReceipts,
-              ),
+              markerPolicy: chat.isLinkedXmppThread
+                  ? XmppDisplayedMarkerPolicy.localOnly
+                  : _xmppDisplayedMarkerPolicy(
+                      chat: chat,
+                      allowSend: allowSend,
+                      sendReadReceipts: shouldSendChatReadReceipts,
+                    ),
               myOccupantJid: state.roomState?.myOccupantJid,
             );
         xmppUpdatedRows = xmppResult.updatedRows;
@@ -1126,7 +1144,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       state.scrollTargetMessageId == unreadDividerScrollTargetMessageId;
 
   bool _xmppAllowedForChat(Chat chat) {
-    if (chat.defaultTransport.isEmail || chat.isAxichatWelcomeThread) {
+    if (chat.defaultTransport.isEmail ||
+        chat.isAxichatWelcomeThread ||
+        chat.isLinkedXmppThread) {
       return false;
     }
     final candidate = chat.remoteJid.isNotEmpty ? chat.remoteJid : chat.jid;
@@ -1147,10 +1167,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   bool _canPageXmppHistory(Chat chat) {
-    if (!_xmppAllowedForChat(chat) || chat.isAxiImServerAnnouncementThread) {
+    if (chat.isAxiImServerAnnouncementThread) {
       return false;
     }
-    return true;
+    if (chat.isLinkedXmppThread) {
+      return _linkedXmppInboxService != null &&
+          chat.type == ChatType.chat &&
+          normalizedBareAddressValue(chat.linkedAccountJid) != null &&
+          normalizedBareAddressValue(chat.remoteJid) != null;
+    }
+    return _xmppAllowedForChat(chat);
   }
 
   bool _isLocalOnlyXmppTarget({required String? jid, Contact? target}) {
@@ -1166,6 +1192,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }) {
     if (chat == null || !_canPageXmppHistory(chat)) {
       return ChatHistoryPaginationSourceState.unavailable;
+    }
+    if (chat.isLinkedXmppThread) {
+      if (_linkedXmppAccountStatus?.canQueryArchive != true) {
+        return ChatHistoryPaginationSourceState.temporarilyUnavailable;
+      }
+      if (!reset && previous == ChatHistoryPaginationSourceState.exhausted) {
+        return ChatHistoryPaginationSourceState.exhausted;
+      }
+      return ChatHistoryPaginationSourceState.available;
     }
     final xmppService = _xmppService;
     if (xmppService != null &&
@@ -1227,7 +1262,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Future<int> _archivedMessageCount(Chat chat) {
     return _messageService.countLocalMessages(
-      jid: chat.remoteJid,
+      jid: chat.jid,
       filter: state.viewFilter,
       includePseudoMessages: false,
     );
@@ -1252,6 +1287,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final chat = state.chat;
     if (chat == null) return null;
     try {
+      if (chat.isLinkedXmppThread) {
+        return await _linkedXmppInboxService?.loadEarlierHistoryForChatSession(
+          sessionId: _chatArchiveSessionId,
+          chat: chat,
+        );
+      }
       return await _messageService.loadEarlierFromMamForChatSession(
         sessionId: _chatArchiveSessionId,
         chat: chat,
@@ -1611,7 +1652,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _hydrateLatestFromMam(Chat chat) async {
+    if (_isClosing) return;
     try {
+      if (chat.isLinkedXmppThread) {
+        await _linkedXmppInboxService?.hydrateLatestHistoryForChatSession(
+          sessionId: _chatArchiveSessionId,
+          chat: chat,
+        );
+        return;
+      }
       await _messageService.hydrateLatestFromMamForChatSessionIfNeeded(
         sessionId: _chatArchiveSessionId,
         chat: chat,
@@ -1654,6 +1703,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required RoomState? roomState,
   }) {
     if (chat.defaultTransport.isEmail ||
+        chat.isLinkedXmppThread ||
         message.isEmailBacked ||
         message.sourceAccountJid != null) {
       return false;
@@ -1898,7 +1948,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   String? _resolvePinnedMessagesChatJid(Chat chat) {
-    if (chat.defaultTransport.isEmail) {
+    if (chat.defaultTransport.isEmail || chat.isLinkedXmppThread) {
       return null;
     }
     return normalizedBareAddressValue(chat.remoteJid);
@@ -2010,6 +2060,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final messageSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(messageSubscription);
+    final linkedXmppHistorySubscription = _linkedXmppHistorySubscription;
+    _linkedXmppHistorySubscription = null;
+    await _detachAndCancelSubscription(linkedXmppHistorySubscription);
+    final linkedXmppAccountStatusSubscription =
+        _linkedXmppAccountStatusSubscription;
+    _linkedXmppAccountStatusSubscription = null;
+    await _detachAndCancelSubscription(linkedXmppAccountStatusSubscription);
     final pinnedSubscription = _pinnedSubscription;
     _pinnedSubscription = null;
     await _detachAndCancelSubscription(pinnedSubscription);
@@ -2062,6 +2119,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _autoDownloadAttemptedMetadataIds.clear();
     _lifecycleListener?.dispose();
     _lifecycleListener = null;
+    _linkedXmppInboxService?.disposeHistoryArchiveSession(
+      _chatArchiveSessionId,
+    );
     _messageService.disposeChatArchiveSession(_chatArchiveSessionId);
     return super.close();
   }
@@ -2205,6 +2265,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       ),
     );
+    await _syncLinkedXmppHistorySubscription(event.chat, emit);
+    if (_isClosing || emit.isDone) return;
+    await _syncLinkedXmppAccountStatusSubscription(event.chat, emit);
+    if (_isClosing || emit.isDone) return;
     if (chatWasUninitialized) {
       _needsUnreadBootstrap =
           seededUnreadCount != null && seededUnreadCount > _emptyMessageCount;
@@ -2230,6 +2294,107 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       showXmppCapabilities: showXmppCapabilities,
       nextViewFilter: nextViewFilter,
     );
+  }
+
+  Future<void> _syncLinkedXmppHistorySubscription(
+    Chat chat,
+    Emitter<ChatState> emit,
+  ) async {
+    final recipientJid =
+        chat.type == ChatType.chat &&
+            chat.defaultTransport.isXmpp &&
+            !chat.isLinkedXmppThread
+        ? chat.remoteJid
+        : null;
+    if (recipientJid == _linkedXmppHistoryRecipientJid &&
+        _linkedXmppHistorySubscription != null) {
+      return;
+    }
+    final previous = _linkedXmppHistorySubscription;
+    _linkedXmppHistorySubscription = null;
+    _linkedXmppHistoryRecipientJid = recipientJid;
+    await _detachAndCancelSubscription(previous);
+    if (_isClosing || emit.isDone) return;
+    if (recipientJid == null) {
+      if (state.linkedXmppHistory.isNotEmpty) {
+        emit(state.copyWith(linkedXmppHistory: const []));
+      }
+      return;
+    }
+    _linkedXmppHistorySubscription = _messageService
+        .linkedXmppHistoryPreviewsStream(recipientJid)
+        .listen((items) => add(_LinkedXmppHistoryUpdated(items)));
+  }
+
+  void _onLinkedXmppHistoryUpdated(
+    _LinkedXmppHistoryUpdated event,
+    Emitter<ChatState> emit,
+  ) {
+    if (_isClosing || emit.isDone) return;
+    emit(state.copyWith(linkedXmppHistory: event.items));
+  }
+
+  Future<void> _syncLinkedXmppAccountStatusSubscription(
+    Chat chat,
+    Emitter<ChatState> emit,
+  ) async {
+    final accountJid = chat.isLinkedXmppThread
+        ? normalizedBareAddressValue(chat.linkedAccountJid)
+        : null;
+    if (accountJid == _linkedXmppAccountStatusJid &&
+        _linkedXmppAccountStatusSubscription != null) {
+      return;
+    }
+    final previous = _linkedXmppAccountStatusSubscription;
+    _linkedXmppAccountStatusSubscription = null;
+    _linkedXmppAccountStatusJid = accountJid;
+    _linkedXmppAccountStatus = null;
+    await _detachAndCancelSubscription(previous);
+    if (_isClosing || emit.isDone) return;
+    final service = _linkedXmppInboxService;
+    if (accountJid == null || service == null) {
+      return;
+    }
+    _linkedXmppAccountStatusSubscription = service
+        .watchStatus(accountJid)
+        .listen(
+          (status) => add(
+            _LinkedXmppAccountStatusUpdated(
+              accountJid: accountJid,
+              status: status,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _onLinkedXmppAccountStatusUpdated(
+    _LinkedXmppAccountStatusUpdated event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (_isClosing || emit.isDone) return;
+    if (event.accountJid != _linkedXmppAccountStatusJid) {
+      return;
+    }
+    final chat = state.chat;
+    if (chat == null ||
+        normalizedBareAddressValue(chat.linkedAccountJid) != event.accountJid) {
+      return;
+    }
+    final archiveBecameAvailable =
+        _linkedXmppAccountStatus?.canQueryArchive != true &&
+        event.status?.canQueryArchive == true;
+    _linkedXmppAccountStatus = event.status;
+    final nextPaginationState = _xmppPaginationStateFor(
+      chat,
+      previous: state.xmppHistoryPaginationState,
+      reset: archiveBecameAvailable,
+    );
+    if (nextPaginationState != state.xmppHistoryPaginationState) {
+      emit(state.copyWith(xmppHistoryPaginationState: nextPaginationState));
+    }
+    if (archiveBecameAvailable && _chatStarted && !_isClosing && !emit.isDone) {
+      await _hydrateLatestFromMam(chat);
+    }
   }
 
   Future<void> _runStartedChatSideEffects(
@@ -5827,7 +5992,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         return;
       }
     }
-    if (_canPageXmppHistory(chat)) {
+    if (_xmppAllowedForChat(chat) && _canPageXmppHistory(chat)) {
       await _catchUpFromMam();
       if (_isClosing || isClosed) {
         return;
@@ -6692,16 +6857,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final attachmentsViaXmpp = rawAttachmentsViaXmpp && !xmppAlreadySent;
     final requiresEmail = rawRequiresEmail && !emailAlreadySent;
     final requiresXmpp = rawRequiresXmpp && !xmppAlreadySent;
-    final hasCrossAccountXmppQuote =
-        quotedDraft?.sourceAccountJid != null &&
-        xmppRecipients.any(
-          (recipient) => sameBareAddress(
-            _resolvedXmppRecipientJid(recipient),
-            quotedDraft?.chatJid,
-          ),
-        );
     final hasXmppQuote =
         quotedDraft != null &&
+        quotedDraft.sourceAccountJid == null &&
         xmppRecipients.any(
           (recipient) => sameBareAddress(
             _resolvedXmppRecipientJid(recipient),
@@ -6711,17 +6869,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppAttachmentContextRequiresSeparateMessage =
         attachmentsViaXmpp &&
         xmppRecipients.any((recipient) {
-          final targetJid = _resolvedXmppRecipientJid(recipient);
-          return targetJid != null &&
+          final intent = recipient.intent;
+          return intent is XmppRecipientIntent &&
               !_isLocalOnlyXmppTarget(
-                jid: targetJid,
+                jid: intent.jid,
                 target: recipient.target,
               ) &&
-              recipient.target.chatType == ChatType.chat &&
-              recipient.target.encryptionProtocol == EncryptionProtocol.omemo &&
-              (hasXmppBody ||
-                  (hasCrossAccountXmppQuote &&
-                      sameBareAddress(targetJid, quotedDraft?.chatJid)));
+              intent.chatType == ChatType.chat &&
+              intent.encryptionProtocol == EncryptionProtocol.omemo &&
+              hasXmppBody;
         });
     final sendsXmppQuoteSeparately =
         quotedDraft != null && xmppAttachmentContextRequiresSeparateMessage;
@@ -7185,7 +7341,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (result.hasFailures) {
           emit(
             state.copyWith(
-              composerError: ChatMessageKey.chatComposerSendFailed,
+              composerError: result.messageError == null
+                  ? ChatMessageKey.chatComposerSendFailed
+                  : _chatMessageKeyForMessageError(result.messageError!),
             ),
           );
           await saveXmppFanOutDraftForFailures(result);
@@ -7251,6 +7409,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
     } on XmppMessageException catch (error, stackTrace) {
       _log.safeWarning(_sendMessageFailedLogMessage, error, stackTrace);
+      if (error.wrapped case final MessageError messageError) {
+        emit(
+          state.copyWith(
+            composerError: _chatMessageKeyForMessageError(messageError),
+          ),
+        );
+      }
       if (xmppAttachmentContextRequiresSeparateMessage
           ? xmppContextStoredStanzaIds.isEmpty
           : storedStanzaIds.isEmpty) {
@@ -7787,8 +7952,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final chatJid = event.chatJid.trim();
-    if (chatJid.isEmpty) return;
-    await _omemoService?.recreateSessions(jid: chatJid);
+    final chat = state.chat;
+    if (chatJid.isEmpty ||
+        chat == null ||
+        !sameBareAddress(chat.jid, chatJid)) {
+      return;
+    }
+    await _omemoService?.recreateSessions(jid: chat.remoteJid);
   }
 
   Future<void> _onChatLoadEarlier(
@@ -8074,6 +8244,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final isEmailBacked =
         chat.defaultTransport.isEmail || event.message.isEmailBacked;
     if (isEmailBacked ||
+        chat.isLinkedXmppThread ||
         (chat.type != ChatType.groupChat &&
             chat.encryptionProtocol == EncryptionProtocol.omemo) ||
         (chat.type != ChatType.groupChat &&
@@ -8659,6 +8830,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final message = event.message;
     final chat = state.chat;
     if (chat == null ||
+        chat.isLinkedXmppThread ||
         message.sourceAccountJid != null ||
         !sameBareAddress(chat.jid, message.chatJid)) {
       return;
@@ -8716,14 +8888,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             chatJid: message.chatJid,
           );
         }
+        if (quoted?.sourceAccountJid != null) {
+          quoted = null;
+        }
         final caption = message.plainText.trim();
         final htmlCaption = message.normalizedHtmlBody;
-        final hasCrossAccountQuote = quoted?.sourceAccountJid != null;
         final sendAttachmentContextSeparately =
             !isLocalOnlyChat &&
             chatType == ChatType.chat &&
             chat.encryptionProtocol == EncryptionProtocol.omemo &&
-            (caption.isNotEmpty || htmlCaption != null || hasCrossAccountQuote);
+            (caption.isNotEmpty || htmlCaption != null);
         final sendsQuoteSeparately =
             quoted != null && sendAttachmentContextSeparately;
         final attachmentGroupId = attachments.length > 1 ? uuid.v4() : null;
@@ -8771,7 +8945,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             );
           } else {
             await _messageService.sendAttachment(
-              jid: message.chatJid,
+              jid: chat.jid,
               attachment: resolvedAttachment,
               encryptionProtocol: chat.encryptionProtocol,
               quotedMessage: index == 0 && !sendsQuoteSeparately
@@ -8799,7 +8973,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
         if (sendAttachmentContextSeparately) {
           await _messageService.sendMessage(
-            jid: message.chatJid,
+            jid: chat.jid,
             text: caption,
             htmlBody: htmlCaption,
             encryptionProtocol: chat.encryptionProtocol,
@@ -9825,24 +9999,35 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
     }
     final shouldGroupAttachments = orderedAttachments.length > 1;
-    final targets = <String, Contact>{};
+    final targets = <String, ({XmppRecipientIntent intent, Contact target})>{};
     final recipientsByJid = <String, List<ComposerRecipient>>{};
     if (recipients.isEmpty) {
-      targets[chat.jid] = Contact.chat(
+      final target = Contact.chat(
         chat: chat,
         shareSignatureEnabled:
             chat.shareSignatureEnabled ??
             _settingsSnapshot.shareTokenSignatureEnabled,
       );
-      recipientsByJid[chat.jid] = const <ComposerRecipient>[];
+      final intent = ComposerRecipient(target: target).intent;
+      if (intent is! XmppRecipientIntent) {
+        return const _ChatXmppSendResult(
+          completedRecipientKeys: <ComposerRecipientKey>{},
+          hasFailures: true,
+        );
+      }
+      targets[intent.jid] = (intent: intent, target: target);
+      recipientsByJid[intent.jid] = const <ComposerRecipient>[];
     } else {
       for (final recipient in recipients) {
-        final targetJid = _resolvedXmppRecipientJid(recipient);
-        if (targetJid == null) {
+        final intent = recipient.intent;
+        if (intent is! XmppRecipientIntent) {
           continue;
         }
-        targets.putIfAbsent(targetJid, () => recipient.target);
-        (recipientsByJid[targetJid] ??= []).add(recipient);
+        targets.putIfAbsent(
+          intent.jid,
+          () => (intent: intent, target: recipient.target),
+        );
+        (recipientsByJid[intent.jid] ??= []).add(recipient);
       }
       if (targets.isEmpty) {
         emit(
@@ -9939,7 +10124,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (failedTargetJids.contains(targetJid)) {
           continue;
         }
-        final target = entry.value;
+        final target = entry.value.target;
+        final intent = entry.value.intent;
         final targetIsLocalOnly = _isLocalOnlyXmppTarget(
           jid: targetJid,
           target: target,
@@ -9947,7 +10133,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final quotedStanzaId =
             quotedDraft != null && quotedDraft.chatJid == targetJid
             ? quotedDraft.replyId(
-                isGroupChat: target.chatType == ChatType.groupChat,
+                isGroupChat: intent.chatType == ChatType.groupChat,
               )
             : null;
         final quote = quotedStanzaId != null && index == 0 ? quotedDraft : null;
@@ -9958,8 +10144,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             localUpload = await _messageService.sendLocalOnlyAttachment(
               jid: targetJid,
               attachment: current.attachment,
-              encryptionProtocol: target.encryptionProtocol,
-              chatType: target.chatType,
+              encryptionProtocol: intent.encryptionProtocol,
+              chatType: intent.chatType,
               quotedMessage: quote,
               groupQuotedStanzaId: groupQuotedStanzaId,
               htmlCaption: shouldApplyCaption ? htmlCaption : null,
@@ -9975,8 +10161,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             networkUpload = await _messageService.sendAttachment(
               jid: targetJid,
               attachment: current.attachment,
-              encryptionProtocol: target.encryptionProtocol,
-              chatType: target.chatType,
+              encryptionProtocol: intent.encryptionProtocol,
+              chatType: intent.chatType,
               quotedMessage: quote,
               groupQuotedStanzaId: groupQuotedStanzaId,
               htmlCaption: shouldApplyCaption ? htmlCaption : null,
@@ -10053,6 +10239,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   ChatMessageKey _xmppAttachmentFailureMessage(Exception error) {
+    if (error is XmppMessageException) {
+      final wrapped = error.wrapped;
+      if (wrapped is MessageError) {
+        return _chatMessageKeyForMessageError(wrapped);
+      }
+    }
     if (error is XmppUploadUnavailableException ||
         error is XmppUploadNotSupportedException) {
       return ChatMessageKey.chatComposerFileUploadUnavailable;
@@ -10167,9 +10359,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         }
       }
     }
+    if (chat.isLinkedXmppThread) return false;
     final xmppService = _xmppService;
     if (xmppService == null) return false;
-    return xmppService.isJidBlocked(chat.jid);
+    return xmppService.isJidBlocked(chat.remoteJid);
   }
 
   Future<bool> _hasLocalAttachmentFile(FileMetadataData metadata) async {
@@ -10892,6 +11085,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     MessageError.emailBounced => ChatMessageKey.messageErrorEmailBounced,
     MessageError.emailThrottled => ChatMessageKey.messageErrorEmailThrottled,
     MessageError.notDelivered => ChatMessageKey.messageErrorNotDelivered,
+    MessageError.omemoOwnDeviceUnavailable =>
+      ChatMessageKey.messageErrorOmemoOwnDeviceUnavailable,
+    MessageError.omemoRecipientUnavailable =>
+      ChatMessageKey.messageErrorOmemoRecipientUnavailable,
+    MessageError.omemoRecipientKeyUnavailable =>
+      ChatMessageKey.messageErrorOmemoRecipientKeyUnavailable,
+    MessageError.omemoUntrustedDevice =>
+      ChatMessageKey.messageErrorOmemoUntrustedDevice,
+    MessageError.omemoCompromisedDevice =>
+      ChatMessageKey.messageErrorOmemoCompromisedDevice,
     _ => ChatMessageKey.messageErrorUnknown,
   };
 
@@ -10929,13 +11132,25 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     required Message? quotedDraft,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
-    final recipientsByJid = <String, List<ComposerRecipient>>{};
+    final recipientsByJid =
+        <
+          String,
+          ({XmppRecipientIntent intent, List<ComposerRecipient> recipients})
+        >{};
     for (final recipient in recipients) {
-      final targetJid = _resolvedXmppRecipientJid(recipient);
-      if (targetJid == null) {
+      final intent = recipient.intent;
+      if (intent is! XmppRecipientIntent) {
         continue;
       }
-      (recipientsByJid[targetJid] ??= []).add(recipient);
+      final grouped = recipientsByJid[intent.jid];
+      if (grouped == null) {
+        recipientsByJid[intent.jid] = (
+          intent: intent,
+          recipients: <ComposerRecipient>[recipient],
+        );
+      } else {
+        grouped.recipients.add(recipient);
+      }
     }
     if (recipients.isNotEmpty && recipientsByJid.isEmpty) {
       return const _ChatXmppSendResult(
@@ -10945,9 +11160,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     final completedRecipientKeys = <ComposerRecipientKey>{};
     var hasFailures = false;
+    MessageError? messageError;
     for (final entry in recipientsByJid.entries) {
       final targetJid = entry.key;
-      final recipient = entry.value.first;
+      final intent = entry.value.intent;
+      final recipient = entry.value.recipients.first;
       final quote = quotedDraft != null && quotedDraft.chatJid == targetJid
           ? quotedDraft
           : null;
@@ -10956,32 +11173,36 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           await _messageService.storeLocalMessage(
             jid: targetJid,
             text: body,
-            encryptionProtocol: recipient.target.encryptionProtocol,
+            encryptionProtocol: intent.encryptionProtocol,
             quotedMessage: quote,
-            chatType: recipient.target.chatType,
+            chatType: intent.chatType,
             onLocalMessageStored: onLocalMessageStored,
           );
         } else {
           await _messageService.sendMessage(
             jid: targetJid,
             text: body,
-            encryptionProtocol: recipient.target.encryptionProtocol,
+            encryptionProtocol: intent.encryptionProtocol,
             quotedMessage: quote,
-            chatType: recipient.target.chatType,
+            chatType: intent.chatType,
             onLocalMessageStored: onLocalMessageStored,
           );
         }
         completedRecipientKeys.addAll(
-          entry.value.map((recipient) => recipient.recipientKey),
+          entry.value.recipients.map((recipient) => recipient.recipientKey),
         );
       } on XmppMessageException catch (error, stackTrace) {
         hasFailures = true;
+        if (error.wrapped case final MessageError currentError) {
+          messageError ??= currentError;
+        }
         _log.safeWarning(_sendMessageFailedLogMessage, error, stackTrace);
       }
     }
     return _ChatXmppSendResult(
       completedRecipientKeys: completedRecipientKeys,
       hasFailures: hasFailures,
+      messageError: messageError,
     );
   }
 

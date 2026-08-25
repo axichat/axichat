@@ -190,6 +190,7 @@ class AccessibilityNavigateAction extends AccessibilityMenuAction {
 
 enum AccessibilityCommand {
   openChat,
+  continueLinkedChat,
   addRecipient,
   backToContacts,
   closeMenu,
@@ -281,6 +282,12 @@ class AccessibilityStepEntry extends Equatable {
   final bool addingRecipient;
   final int? draftId;
 
+  bool get isReadOnlyLinkedHistory =>
+      (kind == AccessibilityStepKind.chatMessages ||
+          kind == AccessibilityStepKind.conversation) &&
+      recipients.length == 1 &&
+      recipients.single.isLinkedXmppThread;
+
   AccessibilityStepEntry copyWith({
     AccessibilityStepKind? kind,
     AccessibilityFlowPurpose? purpose,
@@ -318,6 +325,8 @@ class AccessibilityContact extends Equatable {
     required this.unreadCount,
     required this.transport,
     this.isGroup = false,
+    this.isLinkedXmppThread = false,
+    this.recipientJid,
   });
 
   final String jid;
@@ -329,6 +338,10 @@ class AccessibilityContact extends Equatable {
   final int unreadCount;
   final MessageTransport transport;
   final bool isGroup;
+  final bool isLinkedXmppThread;
+  final String? recipientJid;
+
+  String get wireJid => recipientJid ?? jid;
 
   bool get hasUnread => unreadCount > 0;
 
@@ -339,20 +352,25 @@ class AccessibilityContact extends Equatable {
     String? displayName,
     String? subtitle,
     AccessibilityContactSource? source,
+    EncryptionProtocol? encryptionProtocol,
     ChatType? chatType,
     int? unreadCount,
     bool? isGroup,
+    bool? isLinkedXmppThread,
     MessageTransport? transport,
+    String? recipientJid,
   }) => AccessibilityContact(
     jid: jid,
     displayName: displayName ?? this.displayName,
     subtitle: subtitle ?? this.subtitle,
     source: source ?? this.source,
-    encryptionProtocol: encryptionProtocol,
+    encryptionProtocol: encryptionProtocol ?? this.encryptionProtocol,
     chatType: chatType ?? this.chatType,
     unreadCount: unreadCount ?? this.unreadCount,
     transport: transport ?? this.transport,
     isGroup: isGroup ?? this.isGroup,
+    isLinkedXmppThread: isLinkedXmppThread ?? this.isLinkedXmppThread,
+    recipientJid: recipientJid ?? this.recipientJid,
   );
 
   @override
@@ -366,5 +384,7 @@ class AccessibilityContact extends Equatable {
     unreadCount,
     transport,
     isGroup,
+    isLinkedXmppThread,
+    recipientJid,
   ];
 }

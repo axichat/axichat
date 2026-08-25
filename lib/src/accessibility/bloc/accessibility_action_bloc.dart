@@ -331,17 +331,41 @@ class AccessibilityActionBloc
   void _refreshContacts() {
     final map = <String, AccessibilityContact>{};
     final orderedChats = <AccessibilityContact>[];
+    final principalXmppChats = <String, Chat>{};
     for (final chat in _chats) {
+      if (chat.isLinkedXmppThread ||
+          chat.type != ChatType.chat ||
+          !chat.defaultTransport.isXmpp) {
+        continue;
+      }
+      final recipientJid = normalizedBareAddressValue(chat.remoteJid);
+      if (recipientJid != null) {
+        principalXmppChats[recipientJid] = chat;
+      }
+    }
+    for (final chat in _chats) {
+      final recipientJid = normalizedBareAddressValue(chat.remoteJid);
+      final principalChat = chat.isLinkedXmppThread && recipientJid != null
+          ? principalXmppChats[recipientJid]
+          : null;
       final contact = AccessibilityContact(
         jid: chat.jid,
         displayName: _displayNameForChat(chat),
         subtitle: chat.contactJid ?? chat.jid,
         source: AccessibilityContactSource.chat,
-        encryptionProtocol: chat.encryptionProtocol,
-        chatType: chat.type,
+        encryptionProtocol:
+            principalChat?.encryptionProtocol ??
+            (chat.isLinkedXmppThread
+                ? EncryptionProtocol.defaultDirectXmpp
+                : chat.encryptionProtocol),
+        chatType: principalChat?.type ?? chat.type,
         unreadCount: chat.unreadCount,
         isGroup: chat.type == ChatType.groupChat,
-        transport: chat.defaultTransport,
+        isLinkedXmppThread: chat.isLinkedXmppThread,
+        transport: chat.isLinkedXmppThread
+            ? MessageTransport.xmpp
+            : chat.defaultTransport,
+        recipientJid: chat.remoteJid,
       );
       orderedChats.add(contact);
       map[chat.jid] = contact;
@@ -423,6 +447,7 @@ class AccessibilityActionBloc
 
   bool _hasUnsavedInput(AccessibilityActionState state) {
     final entry = state.currentEntry;
+    if (entry.isReadOnlyLinkedHistory) return false;
     if (entry.kind == AccessibilityStepKind.composer ||
         entry.kind == AccessibilityStepKind.chatMessages ||
         entry.kind == AccessibilityStepKind.conversation) {
@@ -475,6 +500,11 @@ class AccessibilityActionBloc
         final contact = action.contact;
         if (contact == null) return;
         await _openChatMessages(contact, emit);
+        break;
+      case AccessibilityCommand.continueLinkedChat:
+        final contact = action.contact;
+        if (contact == null || !contact.isLinkedXmppThread) return;
+        await _openChatMessages(_principalXmppContactForLinked(contact), emit);
         break;
       case AccessibilityCommand.addRecipient:
         _enterRecipientPicker(emit);
@@ -636,6 +666,33 @@ class AccessibilityActionBloc
         unreadCount: 0,
         transport: MessageTransport.xmpp,
       ),
+    );
+  }
+
+  AccessibilityContact _principalXmppContactForLinked(
+    AccessibilityContact linkedContact,
+  ) {
+    final recipientJid = normalizedBareAddressValue(linkedContact.wireJid);
+    if (recipientJid != null) {
+      for (final contact in _contacts) {
+        if (!contact.isLinkedXmppThread &&
+            contact.chatType == ChatType.chat &&
+            contact.sendsViaXmpp &&
+            sameBareAddress(contact.wireJid, recipientJid)) {
+          return contact;
+        }
+      }
+    }
+    final targetJid = recipientJid ?? linkedContact.wireJid;
+    return AccessibilityContact(
+      jid: targetJid,
+      displayName: linkedContact.displayName,
+      subtitle: targetJid,
+      source: AccessibilityContactSource.manual,
+      encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
+      chatType: ChatType.chat,
+      unreadCount: 0,
+      transport: MessageTransport.xmpp,
     );
   }
 

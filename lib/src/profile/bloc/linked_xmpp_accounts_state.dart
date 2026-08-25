@@ -3,7 +3,13 @@
 
 part of 'linked_xmpp_accounts_cubit.dart';
 
-enum LinkedXmppAccountOperation { idle, saving, changingEnabled, removing }
+enum LinkedXmppAccountOperation {
+  idle,
+  saving,
+  changingEnabled,
+  loadingOlderConversations,
+  removing,
+}
 
 final class LinkedXmppAccountsState {
   const LinkedXmppAccountsState({
@@ -12,6 +18,7 @@ final class LinkedXmppAccountsState {
     this.accounts = const <LinkedXmppAccount>[],
     this.statuses = const <String, LinkedXmppAccountStatus>{},
     this.passwordPersistences = const <String, LinkedXmppPasswordPersistence>{},
+    this.archiveDiscoveryPhases = const <String, LinkedXmppMamSyncPhase>{},
     this.operation = LinkedXmppAccountOperation.idle,
     this.pendingAccountJid,
     this.failure,
@@ -23,6 +30,7 @@ final class LinkedXmppAccountsState {
   final List<LinkedXmppAccount> accounts;
   final Map<String, LinkedXmppAccountStatus> statuses;
   final Map<String, LinkedXmppPasswordPersistence> passwordPersistences;
+  final Map<String, LinkedXmppMamSyncPhase> archiveDiscoveryPhases;
   final LinkedXmppAccountOperation operation;
   final String? pendingAccountJid;
   final LinkedXmppAccountFailure? failure;
@@ -39,10 +47,18 @@ final class LinkedXmppAccountsState {
     String accountJid,
   ) => operation == expectedOperation && pendingAccountJid == accountJid;
 
+  bool canLoadOlderConversations(String accountJid) =>
+      statuses[accountJid]?.canQueryArchive == true &&
+      archiveDiscoveryPhases[accountJid]?.canDiscoverOlder == true;
+
+  bool olderConversationsExhausted(String accountJid) =>
+      archiveDiscoveryPhases[accountJid]?.hasCompleteLocalArchive == true;
+
   LinkedXmppAccountsState copyWith({
     List<LinkedXmppAccount>? accounts,
     Map<String, LinkedXmppAccountStatus>? statuses,
     Map<String, LinkedXmppPasswordPersistence>? passwordPersistences,
+    Map<String, LinkedXmppMamSyncPhase>? archiveDiscoveryPhases,
     LinkedXmppAccountOperation? operation,
     String? pendingAccountJid,
     bool clearPendingAccountJid = false,
@@ -61,6 +77,9 @@ final class LinkedXmppAccountsState {
         Map<String, LinkedXmppPasswordPersistence>.unmodifiable(
           passwordPersistences ?? this.passwordPersistences,
         ),
+    archiveDiscoveryPhases: Map<String, LinkedXmppMamSyncPhase>.unmodifiable(
+      archiveDiscoveryPhases ?? this.archiveDiscoveryPhases,
+    ),
     operation: operation ?? this.operation,
     pendingAccountJid: clearPendingAccountJid
         ? null

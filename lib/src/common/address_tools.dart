@@ -8,6 +8,7 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:uuid/uuid.dart';
 
 String xmppDomainToAscii(String raw) {
   var domain = raw.trim().toLowerCase();
@@ -139,6 +140,47 @@ String? normalizedBareAddressValue(String? raw) {
     return normalized.toLowerCase();
   }
   return parsed.toBare().toString().toLowerCase();
+}
+
+String linkedXmppConversationId({
+  required String principalJid,
+  required String linkedAccountJid,
+  required String recipientJid,
+}) {
+  String normalizedJid(String value, String name) {
+    final parsed = parseJid(value);
+    if (parsed == null || parsed.local.trim().isEmpty) {
+      throw FormatException('Invalid $name JID.');
+    }
+    return parsed.toBare().toString().toLowerCase();
+  }
+
+  final principal = normalizedJid(principalJid, 'principal');
+  final linkedAccount = normalizedJid(linkedAccountJid, 'linked account');
+  final recipient = normalizedJid(recipientJid, 'recipient');
+  return const Uuid().v5(
+    Uuid.NAMESPACE_URL,
+    'https://axichat.im/linked-xmpp-thread/v1\u0000'
+    '$principal\u0000$linkedAccount\u0000$recipient',
+  );
+}
+
+String? normalizedLinkedXmppConversationId(String? conversationId) {
+  final normalized = conversationId?.trim().toLowerCase();
+  if (normalized == null ||
+      !Uuid.isValidUUID(fromString: normalized) ||
+      normalized[14] != '5') {
+    return null;
+  }
+  return normalized;
+}
+
+String linkedXmppChatJid(String conversationId) {
+  final normalized = normalizedLinkedXmppConversationId(conversationId);
+  if (normalized == null) {
+    throw const FormatException('Invalid linked XMPP conversation ID.');
+  }
+  return 'linked:$normalized';
 }
 
 bool isAxiImServerAnnouncementJid(String? jid) {

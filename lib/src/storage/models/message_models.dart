@@ -116,7 +116,12 @@ enum MessageError {
   emailAuthenticationFailed,
   emailBounced,
   emailThrottled,
-  notDelivered;
+  notDelivered,
+  omemoOwnDeviceUnavailable,
+  omemoRecipientUnavailable,
+  omemoRecipientKeyUnavailable,
+  omemoUntrustedDevice,
+  omemoCompromisedDevice;
 
   bool get isNone => this == none;
 
@@ -132,7 +137,15 @@ enum MessageError {
     LegacyOmemoException(failure: LegacyOmemoFailure.missingSession) =>
       noDeviceSession,
     LegacyOmemoException(failure: LegacyOmemoFailure.noUsableRecipients) =>
-      emptyDeviceList,
+      omemoRecipientUnavailable,
+    LegacyOmemoException(failure: LegacyOmemoFailure.recipientKeyUnavailable) =>
+      omemoRecipientKeyUnavailable,
+    LegacyOmemoException(failure: LegacyOmemoFailure.pepUnavailable) =>
+      omemoOwnDeviceUnavailable,
+    LegacyOmemoException(failure: LegacyOmemoFailure.untrustedDevice) =>
+      omemoUntrustedDevice,
+    LegacyOmemoException(failure: LegacyOmemoFailure.compromisedDevice) =>
+      omemoCompromisedDevice,
     LegacyOmemoException(failure: LegacyOmemoFailure.decryptionFailed) =>
       malformedCiphertext,
     LegacyOmemoException() => unknownOmemoError,
@@ -211,6 +224,15 @@ extension MessageErrorLocalization on MessageError {
     MessageError.emailBounced => l10n.messageErrorEmailBounced,
     MessageError.emailThrottled => l10n.messageErrorEmailThrottled,
     MessageError.notDelivered => l10n.messageErrorNotDelivered,
+    MessageError.omemoOwnDeviceUnavailable =>
+      l10n.messageErrorOmemoOwnDeviceUnavailable,
+    MessageError.omemoRecipientUnavailable =>
+      l10n.messageErrorOmemoRecipientUnavailable,
+    MessageError.omemoRecipientKeyUnavailable =>
+      l10n.messageErrorOmemoRecipientKeyUnavailable,
+    MessageError.omemoUntrustedDevice => l10n.messageErrorOmemoUntrustedDevice,
+    MessageError.omemoCompromisedDevice =>
+      l10n.messageErrorOmemoCompromisedDevice,
     _ => l10n.messageErrorUnknown,
   };
 }
@@ -1057,8 +1079,7 @@ String? scopedLinkedXmppMessageReference({
   if (accountKey == null ||
       chatKey == null ||
       ownerKey == null ||
-      normalizedReferenceId == null ||
-      (ownerKey != accountKey && ownerKey != chatKey)) {
+      normalizedReferenceId == null) {
     return null;
   }
   return 'linked-reference:${jsonEncode(<String>[accountKey, chatKey, ownerKey, normalizedReferenceId])}';
@@ -1108,14 +1129,45 @@ parseScopedLinkedXmppMessageReference(String value) {
   if (accountJid == null ||
       chatJid == null ||
       ownerJid == null ||
-      referenceId == null ||
-      (ownerJid != accountJid && ownerJid != chatJid)) {
+      referenceId == null) {
     return null;
   }
   return (
     sourceAccountJid: accountJid,
     chatJid: chatJid,
     ownerJid: ownerJid,
+    referenceId: referenceId,
+  );
+}
+
+({String sourceAccountJid, String chatJid, String referenceId})?
+parseScopedLinkedXmppConversationReference(String value) {
+  final trimmed = value.trim();
+  if (!trimmed.startsWith('linked-conversation-reference:')) {
+    return null;
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(
+      trimmed.substring('linked-conversation-reference:'.length),
+    );
+  } on FormatException {
+    return null;
+  }
+  if (decoded is! List ||
+      decoded.length != 3 ||
+      decoded.any((entry) => entry is! String)) {
+    return null;
+  }
+  final accountJid = normalizedAddressKey(decoded[0] as String);
+  final chatJid = normalizedAddressKey(decoded[1] as String);
+  final referenceId = normalizeWireMessageReferenceValue(decoded[2] as String);
+  if (accountJid == null || chatJid == null || referenceId == null) {
+    return null;
+  }
+  return (
+    sourceAccountJid: accountJid,
+    chatJid: chatJid,
     referenceId: referenceId,
   );
 }

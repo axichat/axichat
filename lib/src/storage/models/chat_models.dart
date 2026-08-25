@@ -484,6 +484,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? contactAvatarPath,
     String? contactAvatarHash,
     String? contactJid,
+    String? linkedAccountJid,
+    String? linkedConversationId,
     mox.ChatState? chatState,
     int? deltaChatId,
     String? emailAddress,
@@ -530,6 +532,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? contactAvatarPath,
     required String? contactAvatarHash,
     required String? contactJid,
+    required String? linkedAccountJid,
+    required String? linkedConversationId,
     required mox.ChatState? chatState,
     required int? deltaChatId,
     required String? emailAddress,
@@ -640,6 +644,12 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     if (contactJid != null) {
       map['contact_jid'] = Variable<String>(contactJid);
     }
+    if (linkedAccountJid != null) {
+      map['linked_account_jid'] = Variable<String>(linkedAccountJid);
+    }
+    if (linkedConversationId != null) {
+      map['linked_thread_id'] = Variable<String>(linkedConversationId);
+    }
     if (chatState != null) {
       map['chat_state'] = Variable<String>(chatState!.name);
     }
@@ -661,6 +671,11 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
 
 @UseRowClass(Chat, constructor: 'fromDb')
 @TableIndex(name: 'idx_chats_last_change', columns: {#lastChangeTimestamp})
+@TableIndex(
+  name: 'idx_chats_linked_thread',
+  columns: {#linkedConversationId},
+  unique: true,
+)
 class Chats extends Table {
   TextColumn get jid => text()();
 
@@ -746,6 +761,11 @@ class Chats extends Table {
   TextColumn get contactAvatarHash => text().nullable()();
 
   TextColumn get contactJid => text().nullable()();
+
+  TextColumn get linkedAccountJid => text().nullable()();
+
+  TextColumn get linkedConversationId =>
+      text().named('linked_thread_id').nullable()();
 
   TextColumn get chatState => textEnum<mox.ChatState>().nullable()();
 
@@ -1221,6 +1241,10 @@ extension ChatThreadExtension on Chat {
   String get remoteJid => contactJid ?? jid;
 
   bool get hasDetachedThread => contactJid != null && contactJid != jid;
+
+  bool get isLinkedXmppThread =>
+      linkedAccountJid?.trim().isNotEmpty == true &&
+      linkedConversationId?.trim().isNotEmpty == true;
 }
 
 bool isAxichatWelcomeThreadJid(String? jid) {
@@ -1260,7 +1284,8 @@ extension ChatTransportExtension on Chat {
   bool supportsEmailOutboundOverrideForDomain(String? domain) {
     if (type != ChatType.chat ||
         defaultTransport.isEmail ||
-        isAxichatWelcomeThread) {
+        isAxichatWelcomeThread ||
+        isLinkedXmppThread) {
       return false;
     }
     if (remoteJid.isAxiJid) {

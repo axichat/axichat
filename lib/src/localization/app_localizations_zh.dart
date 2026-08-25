@@ -6589,6 +6589,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageErrorNotDelivered => '未送达';
 
   @override
+  String get messageErrorOmemoOwnDeviceUnavailable =>
+      'Axichat 无法发布此设备的加密密钥。请重新连接后重试。';
+
+  @override
+  String get messageErrorOmemoRecipientUnavailable =>
+      '此收件人没有发布可用的加密设备。他们可能需要打开支持 OMEMO 的客户端。';
+
+  @override
+  String get messageErrorOmemoRecipientKeyUnavailable =>
+      '暂时无法获取收件人的加密密钥。请稍后重试。';
+
+  @override
+  String get messageErrorOmemoUntrustedDevice => '收件人有一台不受信任的加密设备。';
+
+  @override
+  String get messageErrorOmemoCompromisedDevice => '收件人有一台被标记为已泄露的设备。';
+
+  @override
   String get chatEmailResendFailedDetails => '无法重新发送邮件。';
 
   @override
@@ -7719,6 +7737,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppAccountsReplyNotice => '回复始终从你的主帐户发送。关联帐户绝不会用于发送消息。';
 
   @override
+  String get linkedXmppAccountsDeviceNotice =>
+      '关联连接及其密码仅保留在此设备上。请在每台需要接收该帐户收件箱的设备上重新关联。';
+
+  @override
+  String get linkedXmppLoadOlderConversations => '加载更早的对话';
+
+  @override
+  String get linkedXmppLoadOlderConversationsDescription =>
+      '导入接下来的 200 条存档消息以查找更早的聊天。不会下载附件。';
+
+  @override
+  String get linkedXmppOlderConversationsExhausted => '已加载所有可用的关联历史记录。';
+
+  @override
   String get linkedXmppAccountsEmpty => '没有已关联的 XMPP 帐户。';
 
   @override
@@ -7837,6 +7869,44 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get chatEncryptionDescription =>
       'OMEMO 会加密消息正文和文件，但新设备可能无法解密较早的归档消息。服务器仍可看到回应、回执、回复引用和路由元数据。仅在客户端不支持旧版 OMEMO 时使用明文。';
+
+  @override
+  String get chatEncryptionEnableAction => '加密消息';
+
+  @override
+  String get chatEncryptionDisableAction => '发送明文';
+
+  @override
+  String get chatComposerEncryptedMessageHint => '发送加密消息';
+
+  @override
+  String get chatComposerPlaintextMessageHint => '发送明文消息';
+
+  @override
+  String chatReceivedThroughLabel(String address) {
+    return '通过 $address 接收';
+  }
+
+  @override
+  String chatLinkedContinueAs(String address) {
+    return '以 $address 继续';
+  }
+
+  @override
+  String chatLinkedReplyQuote(String address, String text) {
+    return '通过 $address 接收：\n> $text';
+  }
+
+  @override
+  String get chatLinkedRelatedHistory => '相关的已关联历史记录';
+
+  @override
+  String get chatLinkedViewHistory => '查看已关联历史记录';
+
+  @override
+  String chatLinkedUnread(int count) {
+    return '$count 条未读的已关联消息';
+  }
 
   @override
   String get omemoFallbackBody => '我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。';
@@ -14429,6 +14499,24 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get messageErrorNotDelivered => '未送達';
 
   @override
+  String get messageErrorOmemoOwnDeviceUnavailable =>
+      'Axichat 無法發佈此裝置的加密金鑰。請重新連線後再試。';
+
+  @override
+  String get messageErrorOmemoRecipientUnavailable =>
+      '此收件人沒有發佈可用的加密裝置。他們可能需要開啟支援 OMEMO 的用戶端。';
+
+  @override
+  String get messageErrorOmemoRecipientKeyUnavailable =>
+      '暫時無法取得收件人的加密金鑰。請稍後再試。';
+
+  @override
+  String get messageErrorOmemoUntrustedDevice => '收件人有一部不受信任的加密裝置。';
+
+  @override
+  String get messageErrorOmemoCompromisedDevice => '收件人有一部標記為已洩露的裝置。';
+
+  @override
   String get chatEmailResendFailedDetails => '無法重新傳送電郵。';
 
   @override
@@ -15559,6 +15647,20 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppAccountsReplyNotice => '回覆始終從你的主帳戶傳送。連結帳戶絕不會用於傳送訊息。';
 
   @override
+  String get linkedXmppAccountsDeviceNotice =>
+      '連結及其密碼只保留在此裝置上。請在每部需要接收該帳戶收件箱的裝置上重新連結。';
+
+  @override
+  String get linkedXmppLoadOlderConversations => '載入較早的對話';
+
+  @override
+  String get linkedXmppLoadOlderConversationsDescription =>
+      '匯入接下來的 200 則封存訊息，以尋找較早的聊天。系統不會下載附件。';
+
+  @override
+  String get linkedXmppOlderConversationsExhausted => '已載入所有可用的連結記錄。';
+
+  @override
   String get linkedXmppAccountsEmpty => '沒有已連結的 XMPP 帳戶。';
 
   @override
@@ -15677,6 +15779,44 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get chatEncryptionDescription =>
       'OMEMO 會加密訊息內容和檔案，但新裝置可能無法解密較舊的封存訊息。伺服器仍可看見回應、回條、回覆參照和路由中繼資料。只有在客戶端不支援舊版 OMEMO 時才使用純文字。';
+
+  @override
+  String get chatEncryptionEnableAction => '加密訊息';
+
+  @override
+  String get chatEncryptionDisableAction => '傳送純文字';
+
+  @override
+  String get chatComposerEncryptedMessageHint => '傳送加密訊息';
+
+  @override
+  String get chatComposerPlaintextMessageHint => '傳送純文字訊息';
+
+  @override
+  String chatReceivedThroughLabel(String address) {
+    return '透過 $address 接收';
+  }
+
+  @override
+  String chatLinkedContinueAs(String address) {
+    return '以 $address 繼續';
+  }
+
+  @override
+  String chatLinkedReplyQuote(String address, String text) {
+    return '透過 $address 接收：\n> $text';
+  }
+
+  @override
+  String get chatLinkedRelatedHistory => '相關的已連結記錄';
+
+  @override
+  String get chatLinkedViewHistory => '查看已連結記錄';
+
+  @override
+  String chatLinkedUnread(int count) {
+    return '$count 則未讀的已連結訊息';
+  }
 
   @override
   String get omemoFallbackBody => '我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。';

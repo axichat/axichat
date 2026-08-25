@@ -19,8 +19,6 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
          LinkedXmppAccountsState(
            principalJid: principalJid,
            passwordPersistenceAvailable: service.canPersistPasswords,
-           statuses: service.statuses,
-           passwordPersistences: service.passwordPersistences,
          ),
        ) {
     _accountsSubscription = service
@@ -33,6 +31,10 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
       (passwordPersistences) =>
           emit(state.copyWith(passwordPersistences: passwordPersistences)),
     );
+    _archiveDiscoveryPhaseSubscription = service.archiveDiscoveryPhaseStream
+        .listen(
+          (phases) => emit(state.copyWith(archiveDiscoveryPhases: phases)),
+        );
   }
 
   final LinkedXmppInboxService _service;
@@ -41,6 +43,8 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
   _statusSubscription;
   late final StreamSubscription<Map<String, LinkedXmppPasswordPersistence>>
   _passwordPersistenceSubscription;
+  late final StreamSubscription<Map<String, LinkedXmppMamSyncPhase>>
+  _archiveDiscoveryPhaseSubscription;
   final Set<Future<void>> _outstandingOperations = <Future<void>>{};
 
   @override
@@ -51,6 +55,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
     await _accountsSubscription.cancel();
     await _statusSubscription.cancel();
     await _passwordPersistenceSubscription.cancel();
+    await _archiveDiscoveryPhaseSubscription.cancel();
     return super.close();
   }
 
@@ -108,6 +113,18 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
       enabled: enabled,
     ),
   );
+
+  Future<bool> loadOlderConversations(String accountJid) =>
+      _runAccountOperation(
+        operation: LinkedXmppAccountOperation.loadingOlderConversations,
+        accountJid: accountJid,
+        run: () async {
+          await _service.loadOlderConversations(
+            principalJid: state.principalJid,
+            accountJid: accountJid,
+          );
+        },
+      );
 
   Future<bool> removeAccount(String accountJid) =>
       _trackOperation(() => _removeAccount(accountJid));

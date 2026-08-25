@@ -5,7 +5,22 @@ import 'package:drift/drift.dart';
 
 enum LinkedXmppEndpointSecurity { startTls, directTls }
 
-enum LinkedXmppMamSyncPhase { baselineInProgress, established }
+enum LinkedXmppMamSyncPhase {
+  baselineInProgress,
+
+  established,
+
+  recentWindowAvailable,
+
+  recentWindowExhausted;
+
+  bool get needsRecentWindow => this == baselineInProgress;
+
+  bool get canDiscoverOlder => this == recentWindowAvailable;
+
+  bool get hasCompleteLocalArchive =>
+      this == established || this == recentWindowExhausted;
+}
 
 enum LinkedXmppPendingMutationKind { correction, retraction, reaction }
 
@@ -48,9 +63,11 @@ class LinkedXmppMamSyncStates extends Table {
 
   TextColumn get archiveCursor => text().nullable()();
 
+  TextColumn get catchUpCursor => text().nullable()();
+
   TextColumn get phase => textEnum<LinkedXmppMamSyncPhase>()();
 
-  DateTimeColumn get catchUpSince => dateTime()();
+  DateTimeColumn get catchUpSince => dateTime().nullable()();
 
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.timestamp())();

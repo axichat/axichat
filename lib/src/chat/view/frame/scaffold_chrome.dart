@@ -333,14 +333,23 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final avatarTitleSpacing = spacing.m;
         final titleMinWidth = context.sizing.iconButtonTapTarget * 3;
         final showTitleAvatar = !isEmailBacked && chatEntity != null;
-        final rosterItems = jid == null
+        final canToggleEncryption =
+            !readOnly &&
+            chatEntity?.defaultTransport.isXmpp == true &&
+            chatEntity?.type == ChatType.chat &&
+            chatEntity?.isLinkedXmppThread == false &&
+            chatEntity?.isAxichatWelcomeThread == false;
+        final rosterLookupJid = chatEntity?.remoteJid ?? jid;
+        final rosterItems = rosterLookupJid == null
             ? const <RosterItem>[]
             : context.select<RosterCubit, List<RosterItem>>(
                 (cubit) => cubit.state.items ?? const <RosterItem>[],
               );
-        final item = jid == null
+        final item = rosterLookupJid == null
             ? null
-            : rosterItems.where((entry) => entry.jid == jid).singleOrNull;
+            : rosterItems
+                  .where((entry) => sameBareAddress(entry.jid, rosterLookupJid))
+                  .singleOrNull;
         final canRenameContact =
             !readOnly &&
             chatEntity != null &&
@@ -350,7 +359,12 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final statusLabel = item?.status?.trim() ?? '';
         final addressLabel = isWelcomeChat || jid == null
             ? _emptyText
-            : jid!.trim();
+            : (chatEntity?.remoteJid ?? jid!).trim();
+        final linkedAccountLabel = chatEntity?.linkedAccountJid == null
+            ? _emptyText
+            : context.l10n.chatReceivedThroughLabel(
+                chatEntity!.linkedAccountJid!,
+              );
         const addressStatusSeparator = ' · ';
         final secondaryLabel = switch ((
           addressLabel.isNotEmpty,
@@ -404,11 +418,14 @@ class _ChatScaffoldLayout extends StatelessWidget {
                   ? context.sizing.iconButtonSize + avatarTitleSpacing
                   : 0.0) +
               math.max(
-                measureTextWidth(
-                  state.chat?.displayName ?? _emptyText,
-                  titleStyle,
+                math.max(
+                  measureTextWidth(
+                    state.chat?.displayName ?? _emptyText,
+                    titleStyle,
+                  ),
+                  measureTextWidth(secondaryLabel, subtitleStyle),
                 ),
-                measureTextWidth(secondaryLabel, subtitleStyle),
+                measureTextWidth(linkedAccountLabel, subtitleStyle),
               ),
         );
         final actionsPaddingWidth = appBarActionsPadding * 2;
@@ -419,7 +436,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
               leadingWidthExpanded -
               titleReserveWidth -
               actionsPaddingWidth -
-              toolbarMiddleSpacingWidth,
+              toolbarMiddleSpacingWidth -
+              (canToggleEncryption
+                  ? context.sizing.iconButtonTapTarget + actionSpacing
+                  : 0.0),
         );
         final collapseAppBarActions =
             trailingActionsAvailableWidth < chatActionsWidth;
@@ -461,6 +481,8 @@ class _ChatScaffoldLayout extends StatelessWidget {
             visibleLeadingButtonCount: visibleLeadingButtonCount,
             navigationActions: navigationActions,
             secondaryLabel: secondaryLabel,
+            linkedAccountLabel: linkedAccountLabel,
+            canToggleEncryption: canToggleEncryption,
             avatarTooltip: avatarTooltip,
             titleStyle: titleStyle,
             subtitleStyle: subtitleStyle,
@@ -561,6 +583,8 @@ class _ChatScaffoldAppBar extends StatelessWidget
     required this.visibleLeadingButtonCount,
     required this.navigationActions,
     required this.secondaryLabel,
+    required this.linkedAccountLabel,
+    required this.canToggleEncryption,
     required this.avatarTooltip,
     required this.titleStyle,
     required this.subtitleStyle,
@@ -597,6 +621,8 @@ class _ChatScaffoldAppBar extends StatelessWidget
   final int visibleLeadingButtonCount;
   final List<AppBarActionItem> navigationActions;
   final String secondaryLabel;
+  final String linkedAccountLabel;
+  final bool canToggleEncryption;
   final String? avatarTooltip;
   final TextStyle titleStyle;
   final TextStyle subtitleStyle;
@@ -738,6 +764,13 @@ class _ChatScaffoldAppBar extends StatelessWidget
                                     maxLines: 1,
                                     style: subtitleStyle,
                                   ),
+                                if (linkedAccountLabel.isNotEmpty)
+                                  Text(
+                                    linkedAccountLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: subtitleStyle,
+                                  ),
                               ],
                             ),
                           ),
@@ -749,6 +782,27 @@ class _ChatScaffoldAppBar extends StatelessWidget
               ],
             ),
       actions: [
+        if (canToggleEncryption && chatEntity != null)
+          AxiIconButton.ghost(
+            iconData: chatEntity!.encryptionProtocol.isOmemo
+                ? LucideIcons.lock
+                : LucideIcons.lockOpen,
+            tooltip: chatEntity!.encryptionProtocol.isOmemo
+                ? context.l10n.chatEncryptionDisableAction
+                : context.l10n.chatEncryptionEnableAction,
+            selected: chatEntity!.encryptionProtocol.isOmemo,
+            loading: state.chatEncryptionStatus.isLoading,
+            onPressed: state.chatEncryptionStatus.isLoading
+                ? null
+                : () => context.read<ChatBloc>().add(
+                    ChatEncryptionChanged(
+                      chatJid: chatEntity!.jid,
+                      protocol: chatEntity!.encryptionProtocol.isOmemo
+                          ? EncryptionProtocol.none
+                          : EncryptionProtocol.omemo,
+                    ),
+                  ),
+          ),
         if (jid != null)
           BlocSelector<ChatSearchCubit, ChatSearchState, bool>(
             selector: (state) => state.active,

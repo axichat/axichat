@@ -108,6 +108,7 @@ import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/share/share_handoff.dart';
+import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -3741,12 +3742,12 @@ class _ChatState extends State<Chat> {
       colors.foreground,
       baseStyle: surfaceDetailStyle,
     );
-    final openPgpDetail =
-        timelineMessageItem.messageModel.encryptionProtocol.isOpenPgp
+    final encryptionDetail =
+        timelineMessageItem.messageModel.encryptionProtocol.isNotNone
         ? iconDetailSpan(LucideIcons.lock, textColor, baseStyle: detailStyle)
         : null;
-    final surfaceOpenPgpDetail =
-        timelineMessageItem.messageModel.encryptionProtocol.isOpenPgp
+    final surfaceEncryptionDetail =
+        timelineMessageItem.messageModel.encryptionProtocol.isNotNone
         ? iconDetailSpan(
             LucideIcons.lock,
             colors.foreground,
@@ -3791,7 +3792,7 @@ class _ChatState extends State<Chat> {
     final messageDetails = <InlineSpan>[
       time,
       transportDetail,
-      ?openPgpDetail,
+      ?encryptionDetail,
       ?pinnedDetail,
       ?importantDetail,
       ?verification,
@@ -3803,7 +3804,7 @@ class _ChatState extends State<Chat> {
     final surfaceDetails = <InlineSpan>[
       surfaceTime,
       surfaceTransportDetail,
-      ?surfaceOpenPgpDetail,
+      ?surfaceEncryptionDetail,
       ?surfacePinnedDetail,
       ?surfaceImportantDetail,
       ?surfaceVerification,
@@ -4141,12 +4142,44 @@ class _ChatState extends State<Chat> {
 
   void _handleReplyRequested(Message message) {
     final locate = context.read;
+    final chat = locate<ChatBloc>().state.chat;
+    final linkedAccountJid = chat?.linkedAccountJid;
+    if (chat?.isLinkedXmppThread == true && linkedAccountJid != null) {
+      final quoteText = message.plainText.trim().isEmpty
+          ? context.l10n.chatAttachmentTooltip
+          : message.plainText.trim().split('\n').join('\n> ');
+      final body = clampMessageText(
+        context.l10n.chatLinkedReplyQuote(linkedAccountJid, quoteText),
+      );
+      locate<ShareComposerSeedQueue>().enqueue(
+        jid: chat!.remoteJid,
+        body: body ?? _emptyText,
+        attachments: const <Attachment>[],
+      );
+      unawaited(
+        locate<ChatsCubit>().openChat(
+          jid: chat.remoteJid,
+          route: ChatRouteIndex.main,
+        ),
+      );
+      return;
+    }
     final requestId = ++_replyResolveRequestId;
     unawaited(
       _resolveReplyRequested(
         bloc: locate<ChatBloc>(),
         message: message,
         requestId: requestId,
+      ),
+    );
+  }
+
+  void _continueFromLinkedChat(chat_models.Chat chat) {
+    if (!chat.isLinkedXmppThread) return;
+    unawaited(
+      context.read<ChatsCubit>().openChat(
+        jid: chat.remoteJid,
+        route: ChatRouteIndex.main,
       ),
     );
   }
@@ -4923,7 +4956,7 @@ class _ChatState extends State<Chat> {
       }
       return candidate;
     }
-    final String jid = chat.jid.trim();
+    final String jid = chat.remoteJid.trim();
     return jid.isEmpty ? null : jid;
   }
 
@@ -8816,6 +8849,7 @@ class _ChatState extends State<Chat> {
                     chatEntity?.defaultTransport.isEmail ?? false;
                 final canManagePins =
                     !isEmailBacked &&
+                    chatEntity?.isLinkedXmppThread != true &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
                         : chatEntity?.encryptionProtocol !=
@@ -8858,6 +8892,16 @@ class _ChatState extends State<Chat> {
                               ),
                             );
                           },
+                        ),
+                      if (!readOnly &&
+                          chatEntity?.isLinkedXmppThread == true &&
+                          selfXmppJid?.trim().isNotEmpty == true)
+                        AppBarActionItem(
+                          label: context.l10n.chatLinkedContinueAs(
+                            selfXmppJid!,
+                          ),
+                          iconData: LucideIcons.send,
+                          onPressed: () => _continueFromLinkedChat(chatEntity!),
                         ),
                     ];
                 final int navigationActionCount = navigationActions.length;

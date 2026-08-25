@@ -631,7 +631,8 @@ class _PinnedMessageTile extends StatelessWidget {
         package: icon.fontPackage,
       ),
     );
-    final openPgpIcon = effectiveMessage?.encryptionProtocol.isOpenPgp == true
+    final encryptionIcon =
+        effectiveMessage?.encryptionProtocol.isNotNone == true
         ? iconDetailSpan(LucideIcons.lock, detailColor)
         : null;
 
@@ -650,7 +651,7 @@ class _PinnedMessageTile extends StatelessWidget {
     final detailSpans = <InlineSpan>[
       TextSpan(text: timeLabel, style: detailStyle),
       iconDetailSpan(transportIconData, detailColor),
-      ?openPgpIcon,
+      ?encryptionIcon,
       iconDetailSpan(LucideIcons.pin, detailColor),
       if (isImportant) iconDetailSpan(Icons.star_rounded, detailColor),
       if (trusted != null)

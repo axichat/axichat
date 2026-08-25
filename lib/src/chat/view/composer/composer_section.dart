@@ -528,6 +528,7 @@ class _ChatComposerSection extends StatefulWidget {
     required this.sendEnabled,
     required this.sending,
     required this.selfJid,
+    this.sendingFromAddress,
     required this.selfIdentity,
     required this.tapRegionGroup,
     required this.onTextChanged,
@@ -570,6 +571,7 @@ class _ChatComposerSection extends StatefulWidget {
   final bool sendEnabled;
   final bool sending;
   final String? selfJid;
+  final String? sendingFromAddress;
   final SelfAvatar selfIdentity;
   final Object tapRegionGroup;
   final ValueChanged<String> onTextChanged;
@@ -771,6 +773,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final myJid = widget.selfJid;
+    final sendingFromAddress = widget.sendingFromAddress?.trim();
     final suggestionAddresses = <String>{
       if (myJid != null && myJid.isNotEmpty) myJid,
     };
@@ -858,6 +861,15 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (sendingFromAddress?.isNotEmpty == true) ...[
+                    Text(
+                      context.l10n.chatComposerFromHint(sendingFromAddress!),
+                      style: context.textTheme.muted,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    SizedBox(height: spacing.xs),
+                  ],
                   if (attachmentTray != null) ...[
                     attachmentTray,
                     SizedBox(height: spacing.m),
@@ -1340,6 +1352,78 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LinkedXmppComposerBanner extends StatelessWidget {
+  const _LinkedXmppComposerBanner({
+    required this.principalJid,
+    required this.onContinue,
+  });
+
+  final String principalJid;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return _ComposerAttachedBannerSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _ComposerBannerLeading(
+                child: Icon(
+                  LucideIcons.link,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.mutedForeground,
+                ),
+              ),
+              SizedBox(width: spacing.s),
+              Expanded(
+                child: Text(
+                  context.l10n.linkedXmppAccountsReplyNotice,
+                  style: context.textTheme.p,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: spacing.s),
+          AxiButton.primary(
+            widthBehavior: AxiButtonWidth.expand,
+            leading: Icon(
+              LucideIcons.send,
+              size: context.sizing.menuItemIconSize,
+            ),
+            onPressed: onContinue,
+            child: Text(context.l10n.chatLinkedContinueAs(principalJid)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LinkedXmppUnreadNotice extends StatelessWidget {
+  const _LinkedXmppUnreadNotice({required this.count, required this.onPressed});
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return _ComposerAttachedBannerSurface(
+      child: AxiListButton(
+        leading: Icon(LucideIcons.link, size: context.sizing.menuItemIconSize),
+        trailing: Icon(
+          LucideIcons.chevronRight,
+          size: context.sizing.menuItemIconSize,
+        ),
+        onPressed: onPressed,
+        child: Text(context.l10n.chatLinkedUnread(count)),
       ),
     );
   }

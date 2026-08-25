@@ -7,6 +7,7 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -51,6 +52,7 @@ class ChatSessionProviders extends StatelessWidget {
             chatsService: xmppService,
             mucService: xmppService,
             notificationService: locate<NotificationService>(),
+            linkedXmppInboxService: locate<LinkedXmppInboxService>(),
             emailService: emailService,
             settings: _settingsSnapshot,
           ),

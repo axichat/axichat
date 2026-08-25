@@ -38,6 +38,28 @@ final class _ChatMessagesUpdated extends ChatEvent {
   List<Object?> get props => [items, generation, awaitPageEnrichment];
 }
 
+final class _LinkedXmppHistoryUpdated extends ChatEvent {
+  const _LinkedXmppHistoryUpdated(this.items);
+
+  final List<LinkedXmppHistoryPreview> items;
+
+  @override
+  List<Object?> get props => [items];
+}
+
+final class _LinkedXmppAccountStatusUpdated extends ChatEvent {
+  const _LinkedXmppAccountStatusUpdated({
+    required this.accountJid,
+    required this.status,
+  });
+
+  final String accountJid;
+  final LinkedXmppAccountStatus? status;
+
+  @override
+  List<Object?> get props => [accountJid, status];
+}
+
 final class _ChatMessagePageEnrichmentRequested extends ChatEvent {
   _ChatMessagePageEnrichmentRequested({
     required Iterable<Message> sourceItems,

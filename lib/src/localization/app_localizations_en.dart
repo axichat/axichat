@@ -6892,6 +6892,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageErrorNotDelivered => 'Not delivered';
 
   @override
+  String get messageErrorOmemoOwnDeviceUnavailable =>
+      'Axichat could not publish this device\'s encryption keys. Reconnect and try again.';
+
+  @override
+  String get messageErrorOmemoRecipientUnavailable =>
+      'No usable encryption devices are published for this recipient. They may need to open an OMEMO-capable client.';
+
+  @override
+  String get messageErrorOmemoRecipientKeyUnavailable =>
+      'The recipient\'s encryption keys could not be retrieved. Try again shortly.';
+
+  @override
+  String get messageErrorOmemoUntrustedDevice =>
+      'The recipient has an untrusted encryption device.';
+
+  @override
+  String get messageErrorOmemoCompromisedDevice =>
+      'The recipient has a device marked as compromised.';
+
+  @override
   String get chatEmailResendFailedDetails => 'Unable to resend the email.';
 
   @override
@@ -8109,6 +8129,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Replies are always sent from your principal account. A linked account is never used to send messages.';
 
   @override
+  String get linkedXmppAccountsDeviceNotice =>
+      'The linked connection and its password stay on this device. Link the account again on each device where you want to receive its inbox.';
+
+  @override
+  String get linkedXmppLoadOlderConversations => 'Load older conversations';
+
+  @override
+  String get linkedXmppLoadOlderConversationsDescription =>
+      'Import the next 200 archived messages to discover older chats. Attachment files are not downloaded.';
+
+  @override
+  String get linkedXmppOlderConversationsExhausted =>
+      'All available linked history is loaded.';
+
+  @override
   String get linkedXmppAccountsEmpty => 'No linked XMPP accounts.';
 
   @override
@@ -8234,6 +8269,50 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatEncryptionDescription =>
       'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.';
+
+  @override
+  String get chatEncryptionEnableAction => 'Encrypt messages';
+
+  @override
+  String get chatEncryptionDisableAction => 'Send plaintext';
+
+  @override
+  String get chatComposerEncryptedMessageHint => 'Send encrypted message';
+
+  @override
+  String get chatComposerPlaintextMessageHint => 'Send plaintext message';
+
+  @override
+  String chatReceivedThroughLabel(String address) {
+    return 'Received through $address';
+  }
+
+  @override
+  String chatLinkedContinueAs(String address) {
+    return 'Continue as $address';
+  }
+
+  @override
+  String chatLinkedReplyQuote(String address, String text) {
+    return 'Received through $address:\n> $text';
+  }
+
+  @override
+  String get chatLinkedRelatedHistory => 'Related linked history';
+
+  @override
+  String get chatLinkedViewHistory => 'View linked history';
+
+  @override
+  String chatLinkedUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread linked messages',
+      one: '1 unread linked message',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get omemoFallbackBody =>

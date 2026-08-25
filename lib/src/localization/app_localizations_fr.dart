@@ -7025,6 +7025,26 @@ class AppLocalizationsFr extends AppLocalizations {
   String get messageErrorNotDelivered => 'Non livre';
 
   @override
+  String get messageErrorOmemoOwnDeviceUnavailable =>
+      'Axichat n’a pas pu publier les clés de chiffrement de cet appareil. Reconnectez-vous et réessayez.';
+
+  @override
+  String get messageErrorOmemoRecipientUnavailable =>
+      'Aucun appareil de chiffrement utilisable n’est publié pour ce destinataire. Il devra peut-être ouvrir un client compatible OMEMO.';
+
+  @override
+  String get messageErrorOmemoRecipientKeyUnavailable =>
+      'Les clés de chiffrement du destinataire n’ont pas pu être récupérées. Réessayez dans un instant.';
+
+  @override
+  String get messageErrorOmemoUntrustedDevice =>
+      'Le destinataire possède un appareil de chiffrement non approuvé.';
+
+  @override
+  String get messageErrorOmemoCompromisedDevice =>
+      'Le destinataire possède un appareil marqué comme compromis.';
+
+  @override
   String get chatEmailResendFailedDetails => 'Impossible de renvoyer l email.';
 
   @override
@@ -8288,6 +8308,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les réponses sont toujours envoyées depuis votre compte principal. Un compte lié n’est jamais utilisé pour envoyer des messages.';
 
   @override
+  String get linkedXmppAccountsDeviceNotice =>
+      'La connexion liée et son mot de passe restent sur cet appareil. Liez à nouveau le compte sur chaque appareil où vous souhaitez recevoir sa boîte de réception.';
+
+  @override
+  String get linkedXmppLoadOlderConversations =>
+      'Charger les conversations précédentes';
+
+  @override
+  String get linkedXmppLoadOlderConversationsDescription =>
+      'Importez les 200 messages archivés suivants pour retrouver des conversations plus anciennes. Les pièces jointes ne sont pas téléchargées.';
+
+  @override
+  String get linkedXmppOlderConversationsExhausted =>
+      'Tout l’historique lié disponible est chargé.';
+
+  @override
   String get linkedXmppAccountsEmpty => 'Aucun compte XMPP lié.';
 
   @override
@@ -8416,6 +8452,50 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get chatEncryptionDescription =>
       'OMEMO chiffre le contenu des messages et les fichiers, mais les nouveaux appareils peuvent ne pas déchiffrer les anciens messages archivés. Les réactions, les accusés de réception, les références de réponse et les métadonnées de routage restent visibles par les serveurs. Utilisez le texte en clair uniquement avec les clients qui ne prennent pas en charge l’ancien OMEMO.';
+
+  @override
+  String get chatEncryptionEnableAction => 'Chiffrer les messages';
+
+  @override
+  String get chatEncryptionDisableAction => 'Envoyer en clair';
+
+  @override
+  String get chatComposerEncryptedMessageHint => 'Envoyer un message chiffré';
+
+  @override
+  String get chatComposerPlaintextMessageHint => 'Envoyer un message en clair';
+
+  @override
+  String chatReceivedThroughLabel(String address) {
+    return 'Reçu via $address';
+  }
+
+  @override
+  String chatLinkedContinueAs(String address) {
+    return 'Continuer en tant que $address';
+  }
+
+  @override
+  String chatLinkedReplyQuote(String address, String text) {
+    return 'Reçu via $address :\n> $text';
+  }
+
+  @override
+  String get chatLinkedRelatedHistory => 'Historique lié associé';
+
+  @override
+  String get chatLinkedViewHistory => 'Voir l’historique lié';
+
+  @override
+  String chatLinkedUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages liés non lus',
+      one: '1 message lié non lu',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get omemoFallbackBody =>

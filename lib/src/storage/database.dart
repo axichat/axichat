@@ -74,6 +74,38 @@ class MessageDeltaSnapshot {
   final bool displayed;
 }
 
+final class LinkedXmppHistoryMessagePreview {
+  const LinkedXmppHistoryMessagePreview({
+    required this.stanzaId,
+    required this.body,
+    required this.timestamp,
+    required this.hasAttachment,
+    required this.error,
+  });
+
+  final String stanzaId;
+  final String? body;
+  final DateTime timestamp;
+  final bool hasAttachment;
+  final MessageError error;
+}
+
+final class LinkedXmppHistoryPreview {
+  const LinkedXmppHistoryPreview({
+    required this.chatJid,
+    required this.linkedAccountJid,
+    required this.unreadCount,
+    required this.lastChangeTimestamp,
+    required this.messages,
+  });
+
+  final String chatJid;
+  final String linkedAccountJid;
+  final int unreadCount;
+  final DateTime lastChangeTimestamp;
+  final List<LinkedXmppHistoryMessagePreview> messages;
+}
+
 final class _LegacyReplyReferenceMessage {
   const _LegacyReplyReferenceMessage({
     required this.id,
@@ -260,6 +292,14 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> deleteLinkedXmppPendingMutation(
     LinkedXmppPendingMutation mutation,
+  );
+
+  Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
+    String recipientJid,
+  );
+
+  Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
+    String recipientJid,
   );
 
   Stream<List<Message>> watchChatMessages(
@@ -1062,6 +1102,8 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Chat?> getChat(String jid);
 
+  Future<Chat?> getChatByLinkedConversationId(String linkedConversationId);
+
   Future<Chat?> getOpenChat();
 
   Future<Chat?> getChatByDeltaChatId(int deltaChatId, {int? accountId});
@@ -1121,6 +1163,13 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> createChat(Chat chat);
+
+  Future<Chat> ensureLinkedXmppChat({
+    required String principalJid,
+    required String linkedAccountJid,
+    required String recipientJid,
+    DateTime? lastChangeTimestamp,
+  });
 
   Future<void> updateChat(Chat chat);
 
@@ -2557,7 +2606,7 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 83;
+  int get schemaVersion => 88;
 
   @override
   MigrationStrategy get migration {
@@ -3122,6 +3171,49 @@ WHERE transport IS NULL
           await m.createTable(meetingMessages);
           await m.createTable(meetingScanCursors);
         }
+        if (from < 84) {
+          if (!await _tableHasColumn(
+            chats.actualTableName,
+            'linked_account_jid',
+          )) {
+            await m.addColumn(chats, chats.linkedAccountJid);
+          }
+          if (!await _tableHasColumn(
+            chats.actualTableName,
+            'linked_thread_id',
+          )) {
+            await m.addColumn(chats, chats.linkedConversationId);
+          }
+          await _migrateLinkedXmppThreads();
+          await customStatement('''
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chats_linked_thread
+ON chats (linked_thread_id)
+WHERE linked_thread_id IS NOT NULL
+''');
+        }
+        if (from < 85) {
+          await _repairPrincipalMessagesInLinkedXmppChats();
+          await customStatement(
+            'DROP INDEX IF EXISTS idx_messages_linked_thread',
+          );
+          if (await _tableHasColumn(
+            messages.actualTableName,
+            'linked_thread_id',
+          )) {
+            await customStatement(
+              'UPDATE messages SET linked_thread_id = NULL '
+              'WHERE linked_thread_id IS NOT NULL',
+            );
+          }
+        }
+        if (from < 86) {
+          await _migrateLinkedXmppThreads();
+          await _repairLinkedXmppReferenceScopes();
+          await _repairPrincipalReferencesToLinkedXmppHistory();
+        }
+        if (from < 88) {
+          await _resetLinkedXmppMamSyncMetadata(m);
+        }
       },
       beforeOpen: (_) async {
         await customStatement('PRAGMA foreign_keys = ON');
@@ -3366,13 +3458,22 @@ WHERE transport IS NULL
         'MAM archive cursors must be null or non-empty',
       );
     }
+    final catchUpCursor = state.catchUpCursor?.trim();
+    if (catchUpCursor?.isEmpty == true) {
+      throw ArgumentError.value(
+        state.catchUpCursor,
+        'catchUpCursor',
+        'MAM catch-up cursors must be null or non-empty',
+      );
+    }
     await into(linkedXmppMamSyncStates).insertOnConflictUpdate(
       LinkedXmppMamSyncState(
         principalJid: _normalizeXmppAccountJid(state.principalJid),
         accountJid: _normalizeXmppAccountJid(state.accountJid),
         archiveCursor: archiveCursor,
+        catchUpCursor: catchUpCursor,
         phase: state.phase,
-        catchUpSince: state.catchUpSince.toUtc(),
+        catchUpSince: state.catchUpSince?.toUtc(),
         updatedAt: state.updatedAt.toUtc(),
       ),
     );
@@ -4497,6 +4598,115 @@ WHERE stanza_i_d = ?
       limit: end,
       offset: start,
     ).get().then(_filterMessagesForDisplay);
+  }
+
+  Selectable<QueryRow> _linkedXmppHistoryPreviewRows(String recipientJid) {
+    return customSelect(
+      '''
+WITH ranked_messages AS (
+  SELECT
+    chats.jid AS source_chat_jid,
+    chats.linked_account_jid,
+    chats.unread_count,
+    chats.last_change_timestamp,
+    messages.stanza_i_d AS message_stanza_id,
+    messages.body AS message_body,
+    messages.timestamp AS message_timestamp,
+    messages.file_metadata_i_d IS NOT NULL AS message_has_attachment,
+    messages.error AS message_error,
+    row_number() OVER (
+      PARTITION BY chats.jid
+      ORDER BY messages.timestamp DESC, messages.stanza_i_d DESC
+    ) AS message_rank
+  FROM chats
+  INNER JOIN messages ON messages.chat_jid = chats.jid
+  WHERE lower(chats.contact_jid) = lower(?)
+    AND chats.linked_account_jid IS NOT NULL
+    AND chats.linked_thread_id IS NOT NULL
+    AND messages.source_account_jid IS NOT NULL
+    AND (
+      trim(coalesce(messages.body, '')) <> ''
+      OR messages.file_metadata_i_d IS NOT NULL
+      OR messages.error <> 0
+    )
+)
+SELECT *
+FROM ranked_messages
+WHERE message_rank <= 3
+ORDER BY
+  CASE WHEN unread_count > 0 THEN 0 ELSE 1 END,
+  last_change_timestamp DESC,
+  source_chat_jid ASC,
+  message_rank DESC
+''',
+      variables: [Variable<String>(recipientJid)],
+      readsFrom: {chats, messages},
+    );
+  }
+
+  List<LinkedXmppHistoryPreview> _linkedXmppHistoryPreviewsFromRows(
+    List<QueryRow> rows,
+  ) {
+    final previews = <String, LinkedXmppHistoryPreview>{};
+    for (final row in rows) {
+      final chatJid = row.read<String>('source_chat_jid');
+      final messageErrorIndex = row.read<int>('message_error');
+      final message = LinkedXmppHistoryMessagePreview(
+        stanzaId: row.read<String>('message_stanza_id'),
+        body: row.read<String?>('message_body'),
+        timestamp: row.read<DateTime>('message_timestamp').toUtc(),
+        hasAttachment: row.read<bool>('message_has_attachment'),
+        error:
+            messageErrorIndex >= 0 &&
+                messageErrorIndex < MessageError.values.length
+            ? MessageError.values[messageErrorIndex]
+            : MessageError.unknown,
+      );
+      final existing = previews[chatJid];
+      if (existing == null) {
+        previews[chatJid] = LinkedXmppHistoryPreview(
+          chatJid: chatJid,
+          linkedAccountJid: row.read<String>('linked_account_jid'),
+          unreadCount: row.read<int>('unread_count'),
+          lastChangeTimestamp: row
+              .read<DateTime>('last_change_timestamp')
+              .toUtc(),
+          messages: <LinkedXmppHistoryMessagePreview>[message],
+        );
+        continue;
+      }
+      existing.messages.add(message);
+    }
+    return previews.values
+        .map(
+          (preview) => LinkedXmppHistoryPreview(
+            chatJid: preview.chatJid,
+            linkedAccountJid: preview.linkedAccountJid,
+            unreadCount: preview.unreadCount,
+            lastChangeTimestamp: preview.lastChangeTimestamp,
+            messages: List<LinkedXmppHistoryMessagePreview>.unmodifiable(
+              preview.messages,
+            ),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
+    String recipientJid,
+  ) {
+    return _linkedXmppHistoryPreviewRows(
+      recipientJid,
+    ).watch().map(_linkedXmppHistoryPreviewsFromRows);
+  }
+
+  @override
+  Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
+    String recipientJid,
+  ) async {
+    final rows = await _linkedXmppHistoryPreviewRows(recipientJid).get();
+    return _linkedXmppHistoryPreviewsFromRows(rows);
   }
 
   @override
@@ -10788,6 +10998,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getChat(String jid) => chatsAccessor.selectOne(jid);
 
   @override
+  Future<Chat?> getChatByLinkedConversationId(String linkedConversationId) {
+    final normalized = normalizedLinkedXmppConversationId(linkedConversationId);
+    if (normalized == null) {
+      return Future<Chat?>.value(null);
+    }
+    return (select(chats)
+          ..where((row) => row.linkedConversationId.equals(normalized)))
+        .getSingleOrNull();
+  }
+
+  @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
   @override
@@ -11057,6 +11278,61 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
       ),
     );
+  }
+
+  @override
+  Future<Chat> ensureLinkedXmppChat({
+    required String principalJid,
+    required String linkedAccountJid,
+    required String recipientJid,
+    DateTime? lastChangeTimestamp,
+  }) async {
+    final normalizedPrincipalJid = normalizedBareAddressValue(principalJid);
+    final normalizedLinkedAccountJid = normalizedBareAddressValue(
+      linkedAccountJid,
+    );
+    final normalizedRecipientJid = normalizedBareAddressValue(recipientJid);
+    if (normalizedPrincipalJid == null ||
+        normalizedLinkedAccountJid == null ||
+        normalizedRecipientJid == null) {
+      throw const FormatException('Invalid linked XMPP chat identity.');
+    }
+    final conversationId = linkedXmppConversationId(
+      principalJid: normalizedPrincipalJid,
+      linkedAccountJid: normalizedLinkedAccountJid,
+      recipientJid: normalizedRecipientJid,
+    );
+    final chatJid = linkedXmppChatJid(conversationId);
+    final existing = await getChat(chatJid);
+    if (existing != null) {
+      if (existing.linkedAccountJid != normalizedLinkedAccountJid ||
+          existing.linkedConversationId != conversationId ||
+          existing.contactJid != normalizedRecipientJid) {
+        final updated = existing.copyWith(
+          linkedAccountJid: normalizedLinkedAccountJid,
+          linkedConversationId: conversationId,
+          contactJid: normalizedRecipientJid,
+        );
+        await updateChat(updated);
+        return updated;
+      }
+      return existing;
+    }
+
+    final chat = Chat(
+      jid: chatJid,
+      title:
+          addressDisplayLabel(normalizedRecipientJid) ??
+          mox.JID.fromString(normalizedRecipientJid).local,
+      type: ChatType.chat,
+      lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
+      transport: MessageTransport.xmpp,
+      contactJid: normalizedRecipientJid,
+      linkedAccountJid: normalizedLinkedAccountJid,
+      linkedConversationId: conversationId,
+    );
+    await createChat(chat);
+    return await getChat(chatJid) ?? chat;
   }
 
   Future<MessageTransport> _resolveCreatedChatTransport(Chat chat) async {
@@ -13275,13 +13551,89 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }) async {
     final impactedDrafts = await draftsAccessor.selectAll();
     for (final draft in impactedDrafts) {
-      if (!draft.jids.contains(fromJid)) continue;
+      final recipientsChanged = draft.draftRecipients.any(
+        (recipient) => recipient.jid == fromJid,
+      );
+      if (!draft.jids.contains(fromJid) && !recipientsChanged) continue;
       final updated = [
         for (final jid in draft.jids) jid == fromJid ? toJid : jid,
       ];
-      if (listEquals(updated, draft.jids)) continue;
+      final updatedRecipients = [
+        for (final recipient in draft.draftRecipients)
+          recipient.jid == fromJid ? recipient.copyWith(jid: toJid) : recipient,
+      ];
+      if (listEquals(updated, draft.jids) && !recipientsChanged) {
+        continue;
+      }
       await draftsAccessor.updateOne(
-        DraftsCompanion(id: Value(draft.id), jids: Value(updated)),
+        DraftsCompanion(
+          id: Value(draft.id),
+          jids: Value(updated),
+          draftRecipients: recipientsChanged
+              ? Value(updatedRecipients)
+              : const Value.absent(),
+        ),
+      );
+    }
+  }
+
+  Future<bool> _containsMessageReferenceFromSource({
+    required Iterable<String?> references,
+    required String chatJid,
+    required String sourceAccountJid,
+    String? legacyChatJid,
+  }) async {
+    final sourceKey = normalizedAddressKey(sourceAccountJid);
+    final chatKeys = <String>{
+      ?normalizedAddressKey(chatJid),
+      ?normalizedAddressKey(legacyChatJid),
+    };
+    for (final reference in references) {
+      final normalized = reference?.trim();
+      if (normalized == null || normalized.isEmpty) continue;
+      final scoped = parseScopedLinkedXmppMessageReference(normalized);
+      if (scoped != null &&
+          sourceKey == scoped.sourceAccountJid &&
+          chatKeys.contains(scoped.chatJid)) {
+        return true;
+      }
+      final message = await getMessageByReferenceId(
+        normalized,
+        chatJid: chatJid,
+        sourceAccountJid: sourceAccountJid,
+      );
+      if (message != null) return true;
+    }
+    return false;
+  }
+
+  Future<void> _clearLinkedXmppAttachmentQuoteReferences({
+    required Message message,
+    required String chatJid,
+    required String sourceAccountJid,
+    String? legacyChatJid,
+  }) async {
+    final ownerIds = <String>{message.stanzaID};
+    final messageId = message.id?.trim();
+    if (messageId != null && messageId.isNotEmpty) {
+      ownerIds.add(messageId);
+    }
+    final attachments = await messageAttachmentsAccessor.selectForMessages(
+      ownerIds,
+    );
+    for (final attachment in attachments) {
+      if (!await _containsMessageReferenceFromSource(
+        references: <String?>[attachment.groupQuotedReference],
+        chatJid: chatJid,
+        sourceAccountJid: sourceAccountJid,
+        legacyChatJid: legacyChatJid,
+      )) {
+        continue;
+      }
+      await (update(
+        messageAttachments,
+      )..where((row) => row.id.equals(attachment.id))).write(
+        const MessageAttachmentsCompanion(groupQuotedReference: Value(null)),
       );
     }
   }
@@ -15055,7 +15407,11 @@ FROM email_chat_accounts
         linkedXmppMamSyncStates.actualTableName,
         'catch_up_since',
       );
-      if (missingPhase || missingCatchUpSince) {
+      final missingCatchUpCursor = !await _tableHasColumn(
+        linkedXmppMamSyncStates.actualTableName,
+        'catch_up_cursor',
+      );
+      if (missingPhase || missingCatchUpSince || missingCatchUpCursor) {
         await m.alterTable(
           // ignore: experimental_member_use
           TableMigration(
@@ -15063,15 +15419,13 @@ FROM email_chat_accounts
             newColumns: [
               if (missingPhase) linkedXmppMamSyncStates.phase,
               if (missingCatchUpSince) linkedXmppMamSyncStates.catchUpSince,
+              if (missingCatchUpCursor) linkedXmppMamSyncStates.catchUpCursor,
             ],
             columnTransformer: {
               if (missingPhase)
                 linkedXmppMamSyncStates.phase: const Constant<String>(
                   'baselineInProgress',
                 ),
-              if (missingCatchUpSince)
-                linkedXmppMamSyncStates.catchUpSince:
-                    linkedXmppMamSyncStates.updatedAt,
             },
           ),
         );
@@ -15101,6 +15455,500 @@ ON linked_xmpp_pending_mutations (
   reference_id
 )
 ''');
+  }
+
+  Future<void> _resetLinkedXmppMamSyncMetadata(Migrator m) async {
+    if (!await _tableExists(linkedXmppMamSyncStates.actualTableName)) {
+      await m.createTable(linkedXmppMamSyncStates);
+      return;
+    }
+    final missingCatchUpCursor = !await _tableHasColumn(
+      linkedXmppMamSyncStates.actualTableName,
+      'catch_up_cursor',
+    );
+    await m.alterTable(
+      // ignore: experimental_member_use
+      TableMigration(
+        linkedXmppMamSyncStates,
+        newColumns: [
+          if (missingCatchUpCursor) linkedXmppMamSyncStates.catchUpCursor,
+        ],
+        columnTransformer: {
+          linkedXmppMamSyncStates.archiveCursor: const Constant<String>(null),
+          if (!missingCatchUpCursor)
+            linkedXmppMamSyncStates.catchUpCursor: const Constant<String>(null),
+          linkedXmppMamSyncStates.phase: const Constant<String>(
+            'baselineInProgress',
+          ),
+          linkedXmppMamSyncStates.catchUpSince: const Constant<DateTime>(null),
+        },
+      ),
+    );
+  }
+
+  Future<void> _migrateLinkedXmppThreads() async {
+    if (!await _tableExists(linkedXmppAccounts.actualTableName)) {
+      return;
+    }
+    final accounts = await customSelect('''
+SELECT principal_jid, account_jid
+FROM linked_xmpp_accounts
+ORDER BY linked_at ASC
+''').get();
+    for (final account in accounts) {
+      final principalJid = account.read<String>('principal_jid');
+      final linkedAccountJid = account.read<String>('account_jid');
+      final messagePeers = await customSelect(
+        '''
+SELECT chat_jid
+FROM messages
+WHERE source_account_jid = ?
+GROUP BY chat_jid
+''',
+        variables: [Variable<String>(linkedAccountJid)],
+      ).get();
+      final previousChatJids = <String>{
+        for (final peer in messagePeers) peer.read<String>('chat_jid'),
+      };
+      if (await _tableExists(linkedXmppPendingMutations.actualTableName)) {
+        final mutationPeers =
+            await (selectOnly(linkedXmppPendingMutations)
+                  ..addColumns([linkedXmppPendingMutations.chatJid])
+                  ..where(
+                    linkedXmppPendingMutations.principalJid.equals(
+                          principalJid,
+                        ) &
+                        linkedXmppPendingMutations.accountJid.equals(
+                          linkedAccountJid,
+                        ),
+                  )
+                  ..groupBy([linkedXmppPendingMutations.chatJid]))
+                .get();
+        previousChatJids.addAll(
+          mutationPeers.map(
+            (peer) => peer.read(linkedXmppPendingMutations.chatJid)!,
+          ),
+        );
+      }
+      for (final previousChatJid in previousChatJids) {
+        final opaqueConversationId = previousChatJid
+            .trim()
+            .toLowerCase()
+            .replaceFirst('linked:', '');
+        if (previousChatJid.trim().toLowerCase().startsWith('linked:') &&
+            normalizedLinkedXmppConversationId(opaqueConversationId) != null) {
+          continue;
+        }
+        final recipientJid = normalizedBareAddressValue(previousChatJid);
+        if (recipientJid == null) continue;
+        final linkedChat = await ensureLinkedXmppChat(
+          principalJid: principalJid,
+          linkedAccountJid: linkedAccountJid,
+          recipientJid: recipientJid,
+        );
+        final linkedMessages =
+            await (select(messages)..where(
+                  (row) =>
+                      row.sourceAccountJid.equals(linkedAccountJid) &
+                      row.chatJid.equals(previousChatJid),
+                ))
+                .get();
+        for (final message in linkedMessages) {
+          await _migrateMembershipChatJid(
+            message: message,
+            fromChatJid: previousChatJid,
+            toChatJid: linkedChat.jid,
+          );
+          await _migratePinChatJid(
+            message: message,
+            fromChatJid: previousChatJid,
+            toChatJid: linkedChat.jid,
+          );
+          final ownerIds = <String>{message.stanzaID};
+          final messageId = message.id?.trim();
+          if (messageId != null && messageId.isNotEmpty) {
+            ownerIds.add(messageId);
+          }
+          final attachments = await messageAttachmentsAccessor
+              .selectForMessages(ownerIds);
+          for (final attachment in attachments) {
+            final reference = _retargetLinkedXmppReference(
+              attachment.groupQuotedReference,
+              sourceAccountJid: linkedAccountJid,
+              fromChatJid: previousChatJid,
+              toChatJid: linkedChat.jid,
+            );
+            if (reference == attachment.groupQuotedReference) continue;
+            await (update(
+              messageAttachments,
+            )..where((row) => row.id.equals(attachment.id))).write(
+              MessageAttachmentsCompanion(
+                groupQuotedReference: Value(reference),
+              ),
+            );
+          }
+          await updateMessage(
+            message.copyWith(
+              chatJid: linkedChat.jid,
+              replyStanzaId: _retargetLinkedXmppReference(
+                message.replyStanzaId,
+                sourceAccountJid: linkedAccountJid,
+                fromChatJid: previousChatJid,
+                toChatJid: linkedChat.jid,
+              ),
+              replyOriginId: _retargetLinkedXmppReference(
+                message.replyOriginId,
+                sourceAccountJid: linkedAccountJid,
+                fromChatJid: previousChatJid,
+                toChatJid: linkedChat.jid,
+              ),
+              replyMucStanzaId: _retargetLinkedXmppReference(
+                message.replyMucStanzaId,
+                sourceAccountJid: linkedAccountJid,
+                fromChatJid: previousChatJid,
+                toChatJid: linkedChat.jid,
+              ),
+            ),
+          );
+        }
+        if (await _tableExists(linkedXmppPendingMutations.actualTableName)) {
+          final pendingMutations =
+              await (select(linkedXmppPendingMutations)..where(
+                    (row) =>
+                        row.principalJid.equals(principalJid) &
+                        row.accountJid.equals(linkedAccountJid) &
+                        row.chatJid.equals(previousChatJid),
+                  ))
+                  .get();
+          for (final mutation in pendingMutations) {
+            await (update(linkedXmppPendingMutations)..where(
+                  (row) =>
+                      row.principalJid.equals(mutation.principalJid) &
+                      row.accountJid.equals(mutation.accountJid) &
+                      row.chatJid.equals(mutation.chatJid) &
+                      row.mutationId.equals(mutation.mutationId),
+                ))
+                .write(
+                  LinkedXmppPendingMutationsCompanion(
+                    chatJid: Value(linkedChat.jid),
+                    referenceId: Value(
+                      _retargetLinkedXmppReference(
+                            mutation.referenceId,
+                            sourceAccountJid: linkedAccountJid,
+                            fromChatJid: previousChatJid,
+                            toChatJid: linkedChat.jid,
+                          ) ??
+                          mutation.referenceId,
+                    ),
+                  ),
+                );
+          }
+        }
+        await repairUnreadCountForChat(linkedChat.jid);
+        await repairChatSummaryFromMessages(linkedChat.jid);
+        await repairUnreadCountForChat(previousChatJid);
+        await repairChatSummaryFromMessages(
+          previousChatJid,
+          clearStaleLastMessage: true,
+        );
+      }
+    }
+  }
+
+  String? _retargetLinkedXmppReference(
+    String? value, {
+    required String sourceAccountJid,
+    required String fromChatJid,
+    required String toChatJid,
+  }) {
+    final normalized = value?.trim();
+    if (normalized == null || normalized.isEmpty) return value;
+    final sourceKey = normalizedAddressKey(sourceAccountJid);
+    final fromChatKey = normalizedAddressKey(fromChatJid);
+    final messageReference = parseScopedLinkedXmppMessageReference(normalized);
+    if (messageReference != null &&
+        messageReference.sourceAccountJid == sourceKey &&
+        messageReference.chatJid == fromChatKey) {
+      return scopedLinkedXmppMessageReference(
+        sourceAccountJid: sourceAccountJid,
+        chatJid: toChatJid,
+        ownerJid: messageReference.ownerJid,
+        referenceId: messageReference.referenceId,
+      );
+    }
+    final conversationReference = parseScopedLinkedXmppConversationReference(
+      normalized,
+    );
+    if (conversationReference != null &&
+        conversationReference.sourceAccountJid == sourceKey &&
+        conversationReference.chatJid == fromChatKey) {
+      return scopedLinkedXmppConversationReference(
+        sourceAccountJid: sourceAccountJid,
+        chatJid: toChatJid,
+        referenceId: conversationReference.referenceId,
+      );
+    }
+    return value;
+  }
+
+  Future<void> _repairLinkedXmppReferenceScopes() async {
+    final linkedChats =
+        await (select(chats)..where(
+              (row) =>
+                  row.linkedAccountJid.isNotNull() &
+                  row.linkedConversationId.isNotNull(),
+            ))
+            .get();
+    for (final linkedChat in linkedChats) {
+      final sourceAccountJid = linkedChat.linkedAccountJid;
+      final previousChatJid = normalizedBareAddressValue(linkedChat.remoteJid);
+      if (sourceAccountJid == null || previousChatJid == null) continue;
+      final linkedMessages =
+          await (select(messages)..where(
+                (row) =>
+                    row.sourceAccountJid.equals(sourceAccountJid) &
+                    row.chatJid.equals(linkedChat.jid),
+              ))
+              .get();
+      for (final message in linkedMessages) {
+        await _migrateMembershipChatJid(
+          message: message,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        await _migratePinChatJid(
+          message: message,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        final ownerIds = <String>{message.stanzaID};
+        final messageId = message.id?.trim();
+        if (messageId != null && messageId.isNotEmpty) {
+          ownerIds.add(messageId);
+        }
+        final attachments = await messageAttachmentsAccessor.selectForMessages(
+          ownerIds,
+        );
+        for (final attachment in attachments) {
+          final reference = _retargetLinkedXmppReference(
+            attachment.groupQuotedReference,
+            sourceAccountJid: sourceAccountJid,
+            fromChatJid: previousChatJid,
+            toChatJid: linkedChat.jid,
+          );
+          if (reference == attachment.groupQuotedReference) continue;
+          await (update(
+            messageAttachments,
+          )..where((row) => row.id.equals(attachment.id))).write(
+            MessageAttachmentsCompanion(groupQuotedReference: Value(reference)),
+          );
+        }
+        final replyStanzaId = _retargetLinkedXmppReference(
+          message.replyStanzaId,
+          sourceAccountJid: sourceAccountJid,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        final replyOriginId = _retargetLinkedXmppReference(
+          message.replyOriginId,
+          sourceAccountJid: sourceAccountJid,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        final replyMucStanzaId = _retargetLinkedXmppReference(
+          message.replyMucStanzaId,
+          sourceAccountJid: sourceAccountJid,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        if (replyStanzaId == message.replyStanzaId &&
+            replyOriginId == message.replyOriginId &&
+            replyMucStanzaId == message.replyMucStanzaId) {
+          continue;
+        }
+        await updateMessage(
+          message.copyWith(
+            replyStanzaId: replyStanzaId,
+            replyOriginId: replyOriginId,
+            replyMucStanzaId: replyMucStanzaId,
+          ),
+        );
+      }
+
+      if (!await _tableExists(linkedXmppPendingMutations.actualTableName)) {
+        continue;
+      }
+      final pendingMutations =
+          await (select(linkedXmppPendingMutations)..where(
+                (row) =>
+                    row.accountJid.equals(sourceAccountJid) &
+                    row.chatJid.equals(linkedChat.jid),
+              ))
+              .get();
+      for (final mutation in pendingMutations) {
+        final referenceId = _retargetLinkedXmppReference(
+          mutation.referenceId,
+          sourceAccountJid: sourceAccountJid,
+          fromChatJid: previousChatJid,
+          toChatJid: linkedChat.jid,
+        );
+        if (referenceId == null || referenceId == mutation.referenceId) {
+          continue;
+        }
+        await (update(linkedXmppPendingMutations)..where(
+              (row) =>
+                  row.principalJid.equals(mutation.principalJid) &
+                  row.accountJid.equals(mutation.accountJid) &
+                  row.chatJid.equals(mutation.chatJid) &
+                  row.mutationId.equals(mutation.mutationId),
+            ))
+            .write(
+              LinkedXmppPendingMutationsCompanion(
+                referenceId: Value(referenceId),
+              ),
+            );
+      }
+    }
+  }
+
+  Future<void> _repairPrincipalMessagesInLinkedXmppChats() async {
+    final storedDrafts = await draftsAccessor.selectAll();
+    final linkedChats =
+        await (select(chats)..where(
+              (row) =>
+                  row.linkedAccountJid.isNotNull() &
+                  row.linkedConversationId.isNotNull(),
+            ))
+            .get();
+    for (final linkedChat in linkedChats) {
+      final remoteJid = normalizedBareAddressValue(linkedChat.remoteJid);
+      if (remoteJid == null) continue;
+      final misplaced =
+          await (select(messages)..where(
+                (row) =>
+                    row.chatJid.equals(linkedChat.jid) &
+                    row.sourceAccountJid.isNull(),
+              ))
+              .get();
+      final hasDraft = storedDrafts.any(
+        (draft) =>
+            draft.jids.contains(linkedChat.jid) ||
+            draft.draftRecipients.any(
+              (recipient) => recipient.jid == linkedChat.jid,
+            ),
+      );
+      if (misplaced.isEmpty && !hasDraft) continue;
+      var directChat = await getChat(remoteJid);
+      if (directChat == null) {
+        await createChat(Chat.fromJid(remoteJid));
+        directChat = await getChat(remoteJid);
+      }
+      if (directChat == null || directChat.isLinkedXmppThread) continue;
+      for (final message in misplaced) {
+        await updateMessage(message.copyWith(chatJid: directChat.jid));
+        await _migrateMembershipChatJid(
+          message: message,
+          fromChatJid: linkedChat.jid,
+          toChatJid: directChat.jid,
+        );
+        await _migratePinChatJid(
+          message: message,
+          fromChatJid: linkedChat.jid,
+          toChatJid: directChat.jid,
+        );
+      }
+      await _retargetDraftsForChat(
+        fromJid: linkedChat.jid,
+        toJid: directChat.jid,
+      );
+      await repairUnreadCountForChat(linkedChat.jid);
+      await repairUnreadCountForChat(directChat.jid);
+      await repairChatSummaryFromMessages(
+        linkedChat.jid,
+        clearStaleLastMessage: true,
+      );
+      await repairChatSummaryFromMessages(directChat.jid);
+    }
+  }
+
+  Future<void> _repairPrincipalReferencesToLinkedXmppHistory() async {
+    final linkedChats =
+        await (select(chats)..where(
+              (row) =>
+                  row.linkedAccountJid.isNotNull() &
+                  row.linkedConversationId.isNotNull(),
+            ))
+            .get();
+    for (final linkedChat in linkedChats) {
+      final remoteJid = normalizedBareAddressValue(linkedChat.remoteJid);
+      final sourceAccountJid = linkedChat.linkedAccountJid;
+      if (remoteJid == null || sourceAccountJid == null) continue;
+      final directChat = await getChat(remoteJid);
+      if (directChat == null || directChat.isLinkedXmppThread) continue;
+
+      await _retargetDraftsForChat(
+        fromJid: linkedChat.jid,
+        toJid: directChat.jid,
+      );
+      final principalMessages =
+          await (select(messages)..where(
+                (row) =>
+                    row.chatJid.equals(directChat.jid) &
+                    row.sourceAccountJid.isNull(),
+              ))
+              .get();
+      for (final message in principalMessages) {
+        final clearQuote = await _containsMessageReferenceFromSource(
+          references: <String?>[
+            message.replyStanzaId,
+            message.replyOriginId,
+            message.replyMucStanzaId,
+          ],
+          chatJid: linkedChat.jid,
+          sourceAccountJid: sourceAccountJid,
+          legacyChatJid: remoteJid,
+        );
+        await _clearLinkedXmppAttachmentQuoteReferences(
+          message: message,
+          chatJid: linkedChat.jid,
+          sourceAccountJid: sourceAccountJid,
+          legacyChatJid: remoteJid,
+        );
+        if (!clearQuote) continue;
+        await updateMessage(
+          message.copyWith(
+            replyStanzaId: null,
+            replyOriginId: null,
+            replyMucStanzaId: null,
+          ),
+        );
+      }
+
+      final storedDrafts = await draftsAccessor.selectAll();
+      for (final draft in storedDrafts) {
+        if (!draft.jids.contains(directChat.jid) ||
+            !await _containsMessageReferenceFromSource(
+              references: <String?>[
+                draft.quotingStanzaId,
+                draft.quotingOriginId,
+                draft.quotingMucStanzaId,
+              ],
+              chatJid: linkedChat.jid,
+              sourceAccountJid: sourceAccountJid,
+              legacyChatJid: remoteJid,
+            )) {
+          continue;
+        }
+        await draftsAccessor.updateOne(
+          DraftsCompanion(
+            id: Value(draft.id),
+            quotingStanzaId: const Value(null),
+            quotingOriginId: const Value(null),
+            quotingMucStanzaId: const Value(null),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _dropLegacyMessagePinIndexes() async {

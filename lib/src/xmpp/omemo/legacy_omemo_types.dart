@@ -29,6 +29,7 @@ enum LegacyOmemoFailure {
   untrustedDevice,
   compromisedDevice,
   decryptionFailed,
+  recipientKeyUnavailable,
 }
 
 final class LegacyOmemoException implements Exception {

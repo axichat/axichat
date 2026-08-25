@@ -17,7 +17,6 @@ class ProfileFingerprint extends StatefulWidget {
 }
 
 class _ProfileFingerprintState extends State<ProfileFingerprint> {
-  var _showFingerprint = false;
   var _didLoadFingerprints = false;
 
   @override
@@ -32,60 +31,42 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        if (state.fingerprint == null) return const SizedBox.shrink();
-        return AxiModalSurface(
-          padding: EdgeInsets.symmetric(
-            horizontal: spacing.m,
-            vertical: spacing.s,
+        final fingerprint = state.fingerprint;
+        if (fingerprint == null) return const SizedBox.shrink();
+        return AxiListButton(
+          leading: Icon(
+            LucideIcons.fingerprint,
+            size: context.sizing.menuItemIconSize,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    context.l10n.profileDeviceFingerprint,
-                    style: context.textTheme.small,
-                  ),
-                  AxiIconButton.ghost(
-                    iconData: _showFingerprint
-                        ? LucideIcons.chevronUp
-                        : LucideIcons.chevronDown,
-                    onPressed: () => setState(() {
-                      _showFingerprint = !_showFingerprint;
-                    }),
-                  ),
-                ],
-              ),
-              AxiAnimatedSize(
-                duration: baseAnimationDuration,
-                child: _showFingerprint
-                    ? Padding(
-                        padding: EdgeInsets.only(bottom: spacing.s),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: spacing.m,
-                          children: [
-                            Text(
-                              context.l10n.verificationDeviceIdLabel(
-                                state.fingerprint!.deviceID,
-                              ),
-                              style: context.textTheme.small,
-                            ),
-                            DisplayFingerprint(
-                              fingerprint: state.fingerprint!.fingerprint,
-                            ),
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+          trailing: Icon(
+            LucideIcons.chevronRight,
+            size: context.sizing.menuItemIconSize,
+          ),
+          onPressed: () => showAdaptiveBottomSheet<void>(
+            context: context,
+            showCloseButton: true,
+            builder: (context) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.spacing.m,
+              children: [
+                Text(
+                  context.l10n.profileDeviceFingerprint,
+                  style: context.textTheme.large,
+                ),
+                Text(
+                  context.l10n.verificationDeviceIdLabel(fingerprint.deviceID),
+                  style: context.textTheme.small,
+                ),
+                DisplayFingerprint(fingerprint: fingerprint.fingerprint),
+              ],
+            ),
+          ),
+          child: Text(
+            context.l10n.profileDeviceFingerprint,
+            style: context.textTheme.small,
           ),
         );
       },

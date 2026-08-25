@@ -537,7 +537,34 @@ List<AccessibilityMenuSection> _conversationSectionsFor(
   AccessibilityStepEntry entry, {
   AccessibilityChatState? chatState,
 }) {
-  return [_messageSectionFor(context, state, entry, chatState: chatState)];
+  final sections = <AccessibilityMenuSection>[
+    _messageSectionFor(context, state, entry, chatState: chatState),
+  ];
+  final principalJid = state.myJid?.trim();
+  if (entry.isReadOnlyLinkedHistory &&
+      principalJid != null &&
+      principalJid.isNotEmpty) {
+    sections.add(
+      AccessibilityMenuSection(
+        id: 'linked-history-actions',
+        title: null,
+        items: [
+          AccessibilityMenuItem(
+            id: 'linked-history-continue',
+            label: context.l10n.chatLinkedContinueAs(principalJid),
+            description: context.l10n.linkedXmppAccountsReplyNotice,
+            kind: AccessibilityMenuItemKind.command,
+            action: AccessibilityCommandAction(
+              command: AccessibilityCommand.continueLinkedChat,
+              contact: entry.recipients.single,
+            ),
+            icon: Icons.arrow_forward,
+          ),
+        ],
+      ),
+    );
+  }
+  return sections;
 }
 
 AccessibilityMenuSection _messageSectionFor(
@@ -1265,7 +1292,8 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         state.currentEntry.kind == AccessibilityStepKind.composer ||
         state.currentEntry.kind == AccessibilityStepKind.chatMessages ||
         state.currentEntry.kind == AccessibilityStepKind.conversation;
-    final hasComposer = isConversation;
+    final hasComposer =
+        isConversation && !state.currentEntry.isReadOnlyLinkedHistory;
     final hasNewContact =
         state.currentEntry.kind == AccessibilityStepKind.newContact;
     final actionSections = hasNewContact
@@ -1280,7 +1308,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     if (hasComposer) {
       order.add(_composerGroupKey);
     }
-    if (isConversation) {
+    if (isConversation && !state.currentEntry.isReadOnlyLinkedHistory) {
       order.add(_actionsGroupKey);
     }
     if (isConversation && hasSections) {
@@ -1367,6 +1395,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   bool _shouldWarnOnExit(AccessibilityActionState state) {
     final entry = state.currentEntry;
+    if (entry.isReadOnlyLinkedHistory) return false;
     if (entry.kind == AccessibilityStepKind.composer ||
         entry.kind == AccessibilityStepKind.chatMessages ||
         entry.kind == AccessibilityStepKind.conversation) {
@@ -1697,7 +1726,8 @@ class _AccessibilityActionContent extends StatelessWidget {
         : _entryLabel(state.currentEntry, context);
     final isConversation = _isChatStep(state.currentEntry);
     final hasChatState = chatState != null;
-    final hasComposer = isConversation;
+    final hasComposer =
+        isConversation && !state.currentEntry.isReadOnlyLinkedHistory;
     final hasNewContact =
         state.currentEntry.kind == AccessibilityStepKind.newContact;
     final sections = _sectionsFor(context, state, chatState: chatState);
@@ -1873,7 +1903,7 @@ class _AccessibilityActionContent extends StatelessWidget {
               ),
             ),
           ),
-        if (isConversation)
+        if (isConversation && !state.currentEntry.isReadOnlyLinkedHistory)
           FocusTraversalOrder(
             order: actionsOrder,
             child: _AccessibilityGroupMarker(

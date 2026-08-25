@@ -4,6 +4,7 @@
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 
@@ -33,6 +34,16 @@ final class ChatTimelineSystemStatusItem extends ChatTimelineSpecialItem {
   });
 
   final String label;
+}
+
+final class ChatTimelineLinkedHistoryItem extends ChatTimelineSpecialItem {
+  const ChatTimelineLinkedHistoryItem({
+    required super.id,
+    required super.createdAt,
+    required this.sources,
+  });
+
+  final List<LinkedXmppHistoryPreview> sources;
 }
 
 enum ChatTimelineMessageDelivery { none, pending, sent, received, read, failed }

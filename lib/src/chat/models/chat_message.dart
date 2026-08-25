@@ -37,6 +37,11 @@ enum ChatMessageKey {
   messageErrorEmailBounced,
   messageErrorEmailThrottled,
   messageErrorNotDelivered,
+  messageErrorOmemoOwnDeviceUnavailable,
+  messageErrorOmemoRecipientUnavailable,
+  messageErrorOmemoRecipientKeyUnavailable,
+  messageErrorOmemoUntrustedDevice,
+  messageErrorOmemoCompromisedDevice,
   chatComposerEmptyMessage,
   chatComposerEmailUnavailable,
   chatComposerFileUploadUnavailable,
@@ -150,6 +155,16 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.messageErrorEmailThrottled =>
       l10n.messageErrorEmailThrottled,
     ChatMessageKey.messageErrorNotDelivered => l10n.messageErrorNotDelivered,
+    ChatMessageKey.messageErrorOmemoOwnDeviceUnavailable =>
+      l10n.messageErrorOmemoOwnDeviceUnavailable,
+    ChatMessageKey.messageErrorOmemoRecipientUnavailable =>
+      l10n.messageErrorOmemoRecipientUnavailable,
+    ChatMessageKey.messageErrorOmemoRecipientKeyUnavailable =>
+      l10n.messageErrorOmemoRecipientKeyUnavailable,
+    ChatMessageKey.messageErrorOmemoUntrustedDevice =>
+      l10n.messageErrorOmemoUntrustedDevice,
+    ChatMessageKey.messageErrorOmemoCompromisedDevice =>
+      l10n.messageErrorOmemoCompromisedDevice,
     ChatMessageKey.chatComposerEmptyMessage => l10n.chatComposerEmptyMessage,
     ChatMessageKey.chatComposerEmailUnavailable =>
       l10n.chatComposerEmailUnavailable,

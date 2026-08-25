@@ -80,7 +80,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             final textTheme = context.textTheme;
             final settings = context.watch<SettingsCubit>().state;
             final protocolIcon = Icon(
-              isEmailMessage ? LucideIcons.mail : LucideIcons.messageCircle,
+              isEmailMessage
+                  ? LucideIcons.mail
+                  : message.encryptionProtocol.isNotNone
+                  ? LucideIcons.lock
+                  : LucideIcons.messageCircle,
               size: sizing.menuItemIconSize,
               color: isEmailMessage ? colors.destructive : colors.primary,
             );

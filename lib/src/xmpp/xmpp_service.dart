@@ -185,7 +185,9 @@ final class XmppUnknownException extends XmppException {
 
 final class XmppAbortedException extends XmppException {}
 
-final class XmppMessageException extends XmppException {}
+final class XmppMessageException extends XmppException {
+  XmppMessageException([super.wrapped]);
+}
 
 final class XmppPinPermissionException extends XmppMessageException {}
 
@@ -1774,9 +1776,6 @@ class XmppService extends XmppBase
     mox.StreamNegotiationsDoneEvent event,
   ) async {
     _ensureNetworkAvailabilityListener();
-    if (_mamStreamAbortSignal.isCompleted) {
-      _mamStreamAbortSignal = Completer<void>();
-    }
     _hasMamNegotiatedStream = true;
     _mamNegotiationResumed = event.resumed;
     _mamGlobalSyncCompletedSinceConnect = false;

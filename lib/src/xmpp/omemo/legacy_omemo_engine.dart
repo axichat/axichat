@@ -294,6 +294,7 @@ final class LegacyOmemoEngine {
     required LegacyOmemoBundle bundle,
     int? preKeyId,
   }) => _run(() async {
+    if (await _signalStore.containsSession(address.signalAddress)) return;
     _validateLegacyOmemoBundleKeys(bundle);
     final availablePreKeyIds = bundle._preKeys.keys.toList()..sort();
     final selectedPreKeyId =

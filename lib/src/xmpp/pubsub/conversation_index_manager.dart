@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
@@ -25,6 +26,7 @@ const _pinnedAttr = 'pinned';
 const _hiddenAttr = 'hidden';
 const _mutedUntilAttr = 'muted_until';
 const _archivedAttr = 'archived';
+const _linkedAccountAttr = 'linked_account';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _conversationIndexBootstrapOperationName =
     'ConversationIndexManager.bootstrapOnNegotiations';
@@ -40,18 +42,21 @@ const Object _convItemFieldUnset = Object();
 enum ConvItemKind {
   direct,
   email,
-  group;
+  group,
+  linked;
 
   String get wireValue => switch (this) {
     ConvItemKind.direct => 'direct',
     ConvItemKind.email => 'email',
     ConvItemKind.group => 'group',
+    ConvItemKind.linked => 'linked',
   };
 
   String get itemIdPrefix => switch (this) {
     ConvItemKind.direct => '',
     ConvItemKind.email => 'email',
     ConvItemKind.group => 'group',
+    ConvItemKind.linked => 'linked',
   };
 
   static ConvItemKind fromWireValue(String? value) {
@@ -59,6 +64,7 @@ enum ConvItemKind {
     return switch (normalized) {
       'email' => ConvItemKind.email,
       'group' || 'muc' => ConvItemKind.group,
+      'linked' => ConvItemKind.linked,
       _ => ConvItemKind.direct,
     };
   }
@@ -74,7 +80,9 @@ final class ConvItem {
     this.hidden,
     this.mutedUntil,
   }) : kind = ConvItemKind.direct,
-       peer = peerBare.toBare().toString();
+       peer = peerBare.toBare().toString(),
+       linkedAccountJid = null,
+       linkedConversationId = null;
 
   ConvItem.email({
     required String peer,
@@ -85,7 +93,9 @@ final class ConvItem {
     this.hidden,
     this.mutedUntil,
   }) : kind = ConvItemKind.email,
-       peer = _normalizeEmailPeer(peer);
+       peer = _normalizeEmailPeer(peer),
+       linkedAccountJid = null,
+       linkedConversationId = null;
 
   ConvItem.group({
     required mox.JID peerBare,
@@ -96,7 +106,23 @@ final class ConvItem {
     this.hidden,
     this.mutedUntil,
   }) : kind = ConvItemKind.group,
-       peer = peerBare.toBare().toString();
+       peer = peerBare.toBare().toString(),
+       linkedAccountJid = null,
+       linkedConversationId = null;
+
+  ConvItem.linked({
+    required mox.JID peerBare,
+    required mox.JID linkedAccountBare,
+    required this.linkedConversationId,
+    required this.lastTimestamp,
+    this.lastId,
+    this.pinned = false,
+    this.archived = false,
+    this.hidden,
+    this.mutedUntil,
+  }) : kind = ConvItemKind.linked,
+       peer = peerBare.toBare().toString(),
+       linkedAccountJid = linkedAccountBare.toBare().toString();
 
   const ConvItem._({
     required this.peer,
@@ -107,6 +133,8 @@ final class ConvItem {
     required this.archived,
     required this.hidden,
     required this.mutedUntil,
+    required this.linkedAccountJid,
+    required this.linkedConversationId,
   });
 
   final String peer;
@@ -117,6 +145,8 @@ final class ConvItem {
   final DateTime? mutedUntil;
   final bool archived;
   final bool? hidden;
+  final String? linkedAccountJid;
+  final String? linkedConversationId;
 
   bool get isDirect => kind == ConvItemKind.direct;
 
@@ -124,9 +154,13 @@ final class ConvItem {
 
   bool get isGroup => kind == ConvItemKind.group;
 
+  bool get isLinked => kind == ConvItemKind.linked;
+
   mox.JID get peerBare => mox.JID.fromString(peer).toBare();
 
-  String get itemId => itemIdFor(kind: kind, peer: peer);
+  String get itemId => isLinked
+      ? linkedXmppChatJid(linkedConversationId!)
+      : itemIdFor(kind: kind, peer: peer);
 
   ConvItem normalized() {
     return copyWith(peer: _normalizePeerForKind(kind, peer));
@@ -150,6 +184,8 @@ final class ConvItem {
     Object? mutedUntil = _convItemFieldUnset,
     bool? archived,
     Object? hidden = _convItemFieldUnset,
+    Object? linkedAccountJid = _convItemFieldUnset,
+    Object? linkedConversationId = _convItemFieldUnset,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPeer = peerBare?.toBare().toString() ?? peer ?? this.peer;
@@ -168,6 +204,12 @@ final class ConvItem {
       hidden: identical(hidden, _convItemFieldUnset)
           ? this.hidden
           : hidden as bool?,
+      linkedAccountJid: identical(linkedAccountJid, _convItemFieldUnset)
+          ? this.linkedAccountJid
+          : linkedAccountJid as String?,
+      linkedConversationId: identical(linkedConversationId, _convItemFieldUnset)
+          ? this.linkedConversationId
+          : linkedConversationId as String?,
     );
   }
 
@@ -209,6 +251,7 @@ final class ConvItem {
         return _normalizeEmailPeer(trimmed);
       case ConvItemKind.direct:
       case ConvItemKind.group:
+      case ConvItemKind.linked:
         try {
           return mox.JID.fromString(trimmed).toBare().toString();
         } on Exception {
@@ -224,6 +267,7 @@ final class ConvItem {
         return normalized.isValidEmailAddress ? normalized : null;
       case ConvItemKind.direct:
       case ConvItemKind.group:
+      case ConvItemKind.linked:
         try {
           return mox.JID.fromString(rawPeer).toBare().toString();
         } on Exception {
@@ -235,6 +279,7 @@ final class ConvItem {
   static ConvItem? fromXml(
     mox.XMLNode node, {
     String xmlns = conversationIndexNode,
+    String? itemId,
   }) {
     if (node.tag != _convTag) {
       return null;
@@ -268,6 +313,26 @@ final class ConvItem {
     final hiddenRaw = node.attributes[_hiddenAttr]?.toString();
     final mutedUntilRaw = node.attributes[_mutedUntilAttr]?.toString();
     final mutedUntil = _parseTimestamp(mutedUntilRaw)?.toUtc();
+    final String? linkedAccountJid;
+    final String? linkedConversationId;
+    if (kind == ConvItemKind.linked) {
+      linkedAccountJid = _parsePeerForKind(
+        node.attributes[_linkedAccountAttr]?.toString() ?? '',
+        ConvItemKind.linked,
+      );
+      final itemIdPrefix = '${ConvItemKind.linked.itemIdPrefix}:';
+      linkedConversationId = itemId?.startsWith(itemIdPrefix) == true
+          ? normalizedLinkedXmppConversationId(
+              itemId!.substring(itemIdPrefix.length),
+            )
+          : null;
+      if (linkedAccountJid == null || linkedConversationId == null) {
+        return null;
+      }
+    } else {
+      linkedAccountJid = null;
+      linkedConversationId = null;
+    }
 
     return ConvItem._(
       peer: peer,
@@ -278,6 +343,8 @@ final class ConvItem {
       archived: _parseBool(archivedRaw, defaultValue: false),
       hidden: _parseNullableBool(hiddenRaw),
       mutedUntil: mutedUntil,
+      linkedAccountJid: linkedAccountJid,
+      linkedConversationId: linkedConversationId,
     );
   }
 
@@ -297,6 +364,8 @@ final class ConvItem {
         _archivedAttr: archived.toString(),
         if (hidden != null) _hiddenAttr: hidden!.toString(),
         if (mutedUntilIso?.isNotEmpty == true) _mutedUntilAttr: mutedUntilIso!,
+        if (linkedAccountJid?.isNotEmpty == true)
+          _linkedAccountAttr: linkedAccountJid!,
       },
     );
   }
@@ -408,6 +477,10 @@ abstract class _ConversationItemPubSubManager
     required ConvItemKind kind,
     required String peer,
   }) => cache[ConvItem.itemIdFor(kind: kind, peer: peer)];
+
+  ConvItem? cachedForItem(ConvItem item) => cache[item.itemId];
+
+  Iterable<ConvItem> get cachedItems => cache.values;
 
   void cacheSnapshot(Iterable<ConvItem> items, {required bool isComplete}) {
     final previousCache = Map<String, ConvItem>.from(cache);
@@ -521,14 +594,14 @@ abstract class _ConversationItemPubSubManager
 
   @override
   ConvItem? parsePayload(mox.XMLNode payload, {String? itemId}) {
-    final item = ConvItem.fromXml(payload, xmlns: nodeId);
+    final item = ConvItem.fromXml(payload, xmlns: nodeId, itemId: itemId);
     if (item == null || !_allows(item)) return null;
     return item;
   }
 
   @override
   bool ignoreUnparsedPayload(mox.XMLNode payload, {String? itemId}) {
-    final item = ConvItem.fromXml(payload, xmlns: nodeId);
+    final item = ConvItem.fromXml(payload, xmlns: nodeId, itemId: itemId);
     return item != null && !_allows(item);
   }
 
@@ -593,7 +666,11 @@ final class ConversationAnnotationsManager
         nodeId: conversationAnnotationsNode,
         bootstrapOperationName: _conversationAnnotationsBootstrapOperationName,
         refreshOperationName: _conversationAnnotationsRefreshOperationName,
-        allowedKinds: const {ConvItemKind.email, ConvItemKind.group},
+        allowedKinds: const {
+          ConvItemKind.email,
+          ConvItemKind.group,
+          ConvItemKind.linked,
+        },
       );
 
   static const String managerId = 'axi.conversation.annotations';

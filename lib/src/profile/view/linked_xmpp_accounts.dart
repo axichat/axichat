@@ -121,7 +121,7 @@ class _LinkedXmppAccountList extends StatelessWidget {
       children: [
         Text(
           context.l10n.linkedXmppAccountsTitle,
-          style: context.modalHeaderTextStyle,
+          style: context.textTheme.large,
         ),
         Text(
           context.l10n.linkedXmppAccountsDescription,
@@ -164,6 +164,27 @@ class _LinkedXmppAccountList extends StatelessWidget {
               Expanded(
                 child: Text(
                   context.l10n.linkedXmppAccountsReplyNotice,
+                  style: context.textTheme.small,
+                ),
+              ),
+            ],
+          ),
+        ),
+        AxiModalSurface(
+          padding: EdgeInsets.all(spacing.m),
+          backgroundColor: context.colorScheme.muted,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                LucideIcons.shieldCheck,
+                size: sizing.menuItemIconSize,
+                color: context.colorScheme.mutedForeground,
+              ),
+              SizedBox(width: spacing.s),
+              Expanded(
+                child: Text(
+                  context.l10n.linkedXmppAccountsDeviceNotice,
                   style: context.textTheme.small,
                 ),
               ),
@@ -396,6 +417,14 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
     );
   }
 
+  Future<void> _loadOlderConversations() async {
+    final account = widget.account;
+    if (account == null) return;
+    await context.read<LinkedXmppAccountsCubit>().loadOlderConversations(
+      account.accountJid,
+    );
+  }
+
   Future<void> _remove() async {
     final account = widget.account;
     if (account == null) return;
@@ -428,7 +457,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             widget.account == null
                 ? context.l10n.linkedXmppAddAccount
                 : context.l10n.linkedXmppEditAccount,
-            style: context.modalHeaderTextStyle,
+            style: context.textTheme.large,
           ),
           Text(
             context.l10n.linkedXmppAccountsReplyNotice,
@@ -523,23 +552,25 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             ),
             _LinkedXmppFieldLabel(
               label: context.l10n.linkedXmppEndpointSecurityLabel,
-              child: AxiSelect<LinkedXmppEndpointSecurity>(
+              child: AxiDropdown<LinkedXmppEndpointSecurity>(
                 enabled: !widget.state.busy,
-                initialValue: _endpointSecurity,
-                selectedOptionBuilder: (context, value) => Text(
+                value: _endpointSecurity,
+                widthBehavior: AxiButtonWidth.expand,
+                selectedBuilder: (context, value) => Text(
                   value.label(context.l10n),
                   style: context.textTheme.small,
                 ),
                 options: LinkedXmppEndpointSecurity.values
                     .map(
-                      (security) => ShadOption<LinkedXmppEndpointSecurity>(
-                        value: security,
-                        child: Text(security.label(context.l10n)),
-                      ),
+                      (security) =>
+                          AxiDropdownOption<LinkedXmppEndpointSecurity>(
+                            value: security,
+                            label: security.label(context.l10n),
+                            child: Text(security.label(context.l10n)),
+                          ),
                     )
                     .toList(growable: false),
                 onChanged: (value) {
-                  if (value == null) return;
                   setState(() {
                     _endpointSecurity = value;
                   });
@@ -571,6 +602,31 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               thickness: context.borderSide.width,
               color: context.borderSide.color,
             ),
+            Text(
+              context.l10n.linkedXmppLoadOlderConversationsDescription,
+              style: context.textTheme.muted,
+            ),
+            if (widget.state.olderConversationsExhausted(account.accountJid))
+              Text(
+                context.l10n.linkedXmppOlderConversationsExhausted,
+                style: context.textTheme.small,
+              )
+            else
+              AxiButton.outline(
+                loading: widget.state.operationIsFor(
+                  LinkedXmppAccountOperation.loadingOlderConversations,
+                  account.accountJid,
+                ),
+                widthBehavior: AxiButtonWidth.expand,
+                onPressed:
+                    widget.state.busy ||
+                        !widget.state.canLoadOlderConversations(
+                          account.accountJid,
+                        )
+                    ? null
+                    : _loadOlderConversations,
+                child: Text(context.l10n.linkedXmppLoadOlderConversations),
+              ),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: spacing.s,

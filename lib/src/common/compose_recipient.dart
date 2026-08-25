@@ -299,7 +299,10 @@ class ComposerRecipient extends Equatable {
             reason: UnresolvedRecipientReason.missingEmailAddress,
           );
     }
-    final jid = target.chat?.jid ?? target.normalizedOrResolvedAddress;
+    final chat = target.chat;
+    final jid = chat?.isLinkedXmppThread == true
+        ? chat!.remoteJid
+        : chat?.jid ?? target.normalizedOrResolvedAddress;
     if (jid == null || jid.isEmpty) {
       return const UnresolvedRecipient(
         reason: UnresolvedRecipientReason.missingAddress,
@@ -307,8 +310,12 @@ class ComposerRecipient extends Equatable {
     }
     return XmppRecipientIntent(
       jid: jid,
-      encryptionProtocol: target.encryptionProtocol,
-      chatType: target.chatType,
+      encryptionProtocol: chat?.isLinkedXmppThread == true
+          ? EncryptionProtocol.defaultDirectXmpp
+          : target.encryptionProtocol,
+      chatType: chat?.isLinkedXmppThread == true
+          ? ChatType.chat
+          : target.chatType,
       recipientKey: recipientKey,
     );
   }

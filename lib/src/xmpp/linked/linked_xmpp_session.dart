@@ -14,6 +14,22 @@ enum _LinkedXmppSessionPhase {
 
 enum _LinkedXmppPumpWake { event, bootstrap }
 
+enum _LinkedXmppMamArchiveFailure { cursorNotFound }
+
+enum _LinkedXmppMamQueryPurpose {
+  recentWindow,
+  catchUp,
+  chatHistory,
+  accountDiscovery;
+
+  LinkedXmppMessageDelivery get delivery => switch (this) {
+    recentWindow ||
+    chatHistory ||
+    accountDiscovery => LinkedXmppMessageDelivery.historical,
+    catchUp => LinkedXmppMessageDelivery.catchUp,
+  };
+}
+
 final class _LinkedXmppSession {
   _LinkedXmppSession({
     required this.principalJid,
@@ -24,11 +40,13 @@ final class _LinkedXmppSession {
     required this.buildConnection,
     required this.buildInboundEncryptionManagers,
     required this.onStatus,
+    required this.onMamSyncState,
   });
 
   static const Duration _connectTimeout = Duration(seconds: 45);
   static const Duration _mamQueryTimeout = Duration(seconds: 30);
-  static const int _mamPageSize = 100;
+  static const int _recentWindowPageSize = 200;
+  static const int _catchUpPageSize = 100;
 
   final String principalJid;
   final LinkedXmppAccount account;
@@ -42,31 +60,22 @@ final class _LinkedXmppSession {
   )?
   buildInboundEncryptionManagers;
   final void Function(LinkedXmppAccountStatus status) onStatus;
+  final void Function(LinkedXmppMamSyncState state) onMamSyncState;
   final Logger _log = Logger('LinkedXmppSession');
   final AsyncQueue _bootstrapOperations = AsyncQueue();
+  final AsyncQueue _archiveOperations = AsyncQueue();
   final AsyncQueue _closeOperations = AsyncQueue();
-  final Map<
-    String,
-    ({
-      LinkedXmppMessageDelivery delivery,
-      LinkedXmppMamSyncPhase phase,
-      DateTime catchUpSince,
-    })
-  >
-  _mamQueries =
-      <
-        String,
-        ({
-          LinkedXmppMessageDelivery delivery,
-          LinkedXmppMamSyncPhase phase,
-          DateTime catchUpSince,
-        })
-      >{};
+  final Set<String> _accountDiscoveryUsedCursors = <String>{};
+  final Map<String, _LinkedXmppMamQueryPurpose> _mamQueries =
+      <String, _LinkedXmppMamQueryPurpose>{};
   late final _LinkedXmppMamIngestionBarrier _mamIngestionBarrier =
       _LinkedXmppMamIngestionBarrier(isActiveQuery: _mamQueries.containsKey);
+  late final _LinkedXmppMamResultGate _mamResultGate = _LinkedXmppMamResultGate(
+    accountJid: account.accountJid,
+    isActiveQuery: _mamQueries.containsKey,
+  );
   final Map<String, Completer<void>> _mamPageCompletions =
       <String, Completer<void>>{};
-  final Map<String, String> _lastIngestedMamIds = <String, String>{};
   final Map<String, Set<String>> _handledMamIds = <String, Set<String>>{};
   final Completer<void> _stopped = Completer<void>();
   final Completer<void> _firstNegotiation = Completer<void>();
@@ -114,6 +123,8 @@ final class _LinkedXmppSession {
 
   bool get canRetireOwnEncryptionDevice =>
       _phase == _LinkedXmppSessionPhase.connected;
+
+  bool get canQueryArchive => _phase == _LinkedXmppSessionPhase.connected;
 
   Future<void> retireOwnEncryptionDevice() async {
     if (_phase == _LinkedXmppSessionPhase.idle) {
@@ -213,10 +224,7 @@ final class _LinkedXmppSession {
         PubSubManager(),
         mox.CarbonsManager(),
         ...encryptionManagers,
-        _LinkedXmppMamResultGate(
-          accountJid: account.accountJid,
-          isActiveQuery: _mamQueries.containsKey,
-        ),
+        _mamResultGate,
         mox.MAMManager(),
         mox.StableIdManager(),
         mox.DelayedDeliveryManager(),
@@ -320,9 +328,9 @@ final class _LinkedXmppSession {
       }
     } finally {
       _mamIngestionBarrier.cancelPendingIngestions();
+      _mamResultGate.reset();
       _mamQueries.clear();
       _mamPageCompletions.clear();
-      _lastIngestedMamIds.clear();
       _handledMamIds.clear();
 
       var quiescedConnection = _connection;
@@ -348,6 +356,7 @@ final class _LinkedXmppSession {
           await initialConnect;
         }
         await _bootstrapOperations.run(() async {});
+        await _archiveOperations.run(() async {});
         _bootstrapResults.clear();
         final eventPump = _eventPump;
         _eventPump = null;
@@ -498,11 +507,11 @@ final class _LinkedXmppSession {
     final queryId = mam?.queryId?.trim();
     final LinkedXmppMessageDelivery delivery;
     if (mam?.isFromMAM == true) {
-      final archiveQuery = _mamQueries[queryId];
-      if (archiveQuery == null) {
+      final archivePurpose = _mamQueries[queryId];
+      if (archivePurpose == null) {
         return;
       }
-      delivery = archiveQuery.delivery;
+      delivery = archivePurpose.delivery;
     } else {
       delivery = LinkedXmppMessageDelivery.live;
     }
@@ -522,11 +531,6 @@ final class _LinkedXmppSession {
         case LinkedXmppIngestionOutcome.durableMessage:
         case LinkedXmppIngestionOutcome.durableMutation:
         case LinkedXmppIngestionOutcome.protocolOnly:
-          await _onMamMessageIngested(
-            queryId: queryId,
-            mamId: mamId,
-            occurredAt: mam?.delay?.timestamp,
-          );
           _handledMamIds.putIfAbsent(queryId, () => <String>{}).add(mamId);
       }
     }
@@ -557,7 +561,9 @@ final class _LinkedXmppSession {
     }
     final archiveReady = () async {
       try {
-        await _syncArchive(mamManager, streamEpoch: streamEpoch);
+        await _archiveOperations.run(
+          () => _syncArchive(mamManager, streamEpoch: streamEpoch),
+        );
         return true;
       } on LinkedXmppAccountException catch (error, stackTrace) {
         if (error.reason != LinkedXmppAccountFailure.archive) rethrow;
@@ -680,84 +686,258 @@ final class _LinkedXmppSession {
     if (!_isCurrentStream(streamEpoch)) return;
     late LinkedXmppMamSyncState state;
     if (storedState == null) {
-      final catchUpSince = account.linkedAt.toUtc();
       state = LinkedXmppMamSyncState(
         principalJid: principalJid,
         accountJid: account.accountJid,
         phase: LinkedXmppMamSyncPhase.baselineInProgress,
-        catchUpSince: catchUpSince,
         updatedAt: DateTime.timestamp(),
       );
-      await database.saveLinkedXmppMamSyncState(state);
+      await _saveMamSyncState(state);
       if (!_isCurrentStream(streamEpoch)) return;
     } else {
       state = storedState;
+      onMamSyncState(state);
     }
 
-    var cursor = state.phase == LinkedXmppMamSyncPhase.baselineInProgress
-        ? state.archiveCursor
-        : null;
-    final seenCursors = <String>{};
-    if (cursor != null) {
-      seenCursors.add(cursor);
-    }
-    while (_isCurrentStream(streamEpoch)) {
-      final page = await _queryArchivePage(
+    if (state.phase.needsRecentWindow) {
+      _accountDiscoveryUsedCursors.clear();
+      final recentWindow = await _queryArchivePage(
         manager: manager,
-        delivery: switch (state.phase) {
-          LinkedXmppMamSyncPhase.baselineInProgress =>
-            LinkedXmppMessageDelivery.historical,
-          LinkedXmppMamSyncPhase.established =>
-            LinkedXmppMessageDelivery.catchUp,
-        },
-        phase: state.phase,
-        catchUpSince: state.catchUpSince,
-        after: cursor,
-        start:
-            state.phase == LinkedXmppMamSyncPhase.established && cursor == null
-            ? state.catchUpSince
-            : null,
-        end: state.phase == LinkedXmppMamSyncPhase.baselineInProgress
-            ? state.catchUpSince
-            : null,
+        purpose: _LinkedXmppMamQueryPurpose.recentWindow,
+        before: '',
+        pageSize: _recentWindowPageSize,
         streamEpoch: streamEpoch,
       );
       if (!_isCurrentStream(streamEpoch)) return;
-      final nextCursor = page.lastIngestedMamId ?? cursor;
-      if (page.complete) {
-        if (state.phase == LinkedXmppMamSyncPhase.baselineInProgress) {
-          final establishedState = LinkedXmppMamSyncState(
-            principalJid: principalJid,
-            accountJid: account.accountJid,
-            phase: LinkedXmppMamSyncPhase.established,
-            catchUpSince: state.catchUpSince,
-            updatedAt: DateTime.timestamp(),
-          );
-          await database.saveLinkedXmppMamSyncState(establishedState);
-          if (!_isCurrentStream(streamEpoch)) return;
-          state = establishedState;
-          cursor = null;
-          continue;
-        }
-        return;
-      }
-      if (nextCursor == null || !seenCursors.add(nextCursor)) {
+      final recentPage = recentWindow.page;
+      final beforeCursor = recentPage.firstId?.trim();
+      final catchUpCursor = recentPage.lastId?.trim();
+      if (recentWindow.hasMessages &&
+          (catchUpCursor == null || catchUpCursor.isEmpty)) {
         throw const LinkedXmppAccountException(
           LinkedXmppAccountFailure.archive,
         );
       }
+      if (!recentPage.complete &&
+          (!recentWindow.hasMessages ||
+              beforeCursor == null ||
+              beforeCursor.isEmpty)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
+      }
+      state = LinkedXmppMamSyncState(
+        principalJid: principalJid,
+        accountJid: account.accountJid,
+        archiveCursor: recentPage.complete ? null : beforeCursor,
+        catchUpCursor: recentWindow.hasMessages ? catchUpCursor : null,
+        phase: recentPage.complete
+            ? LinkedXmppMamSyncPhase.recentWindowExhausted
+            : LinkedXmppMamSyncPhase.recentWindowAvailable,
+        catchUpSince: recentWindow.newestServerTimestamp,
+        updatedAt: DateTime.timestamp(),
+      );
+      await _saveMamSyncState(state);
+      if (!_isCurrentStream(streamEpoch)) return;
+    }
+
+    var cursor = state.catchUpCursor?.trim();
+    final seenCursors = <String>{};
+    if (cursor != null && cursor.isNotEmpty) {
+      seenCursors.add(cursor);
+    }
+    while (_isCurrentStream(streamEpoch)) {
+      late ({
+        MamPageResult page,
+        bool hasMessages,
+        DateTime? newestServerTimestamp,
+      })
+      result;
+      try {
+        result = await _queryArchivePage(
+          manager: manager,
+          purpose: _LinkedXmppMamQueryPurpose.catchUp,
+          after: cursor,
+          start: cursor == null ? state.catchUpSince : null,
+          pageSize: _catchUpPageSize,
+          streamEpoch: streamEpoch,
+        );
+      } on LinkedXmppAccountException catch (error) {
+        if (cursor == null ||
+            error.wrapped != _LinkedXmppMamArchiveFailure.cursorNotFound) {
+          rethrow;
+        }
+        final fallbackTimestamp = state.catchUpSince;
+        if (fallbackTimestamp == null) {
+          rethrow;
+        }
+        cursor = null;
+        seenCursors.clear();
+        continue;
+      }
+      if (!_isCurrentStream(streamEpoch)) return;
+      final page = result.page;
+      final nextCursor = page.lastId?.trim();
+      if (result.hasMessages && (nextCursor == null || nextCursor.isEmpty)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
+      }
+      if (result.hasMessages && !seenCursors.add(nextCursor!)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
+      }
+      if (!page.complete && !result.hasMessages) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
+      }
+      state = LinkedXmppMamSyncState(
+        principalJid: state.principalJid,
+        accountJid: state.accountJid,
+        archiveCursor: state.archiveCursor,
+        catchUpCursor: result.hasMessages ? nextCursor : cursor,
+        phase: state.phase,
+        catchUpSince: _newestMamServerTimestamp(
+          state.catchUpSince,
+          result.newestServerTimestamp,
+        ),
+        updatedAt: DateTime.timestamp(),
+      );
+      await _saveMamSyncState(state);
+      if (page.complete) return;
       cursor = nextCursor;
     }
   }
 
-  Future<({bool complete, String? lastIngestedMamId})> _queryArchivePage({
+  DateTime? _newestMamServerTimestamp(DateTime? current, DateTime? candidate) {
+    if (candidate == null) return current;
+    if (current == null || candidate.isAfter(current)) {
+      return candidate.toUtc();
+    }
+    return current.toUtc();
+  }
+
+  Future<MamPageResult> loadOlderConversations({
+    required int pageSize,
+  }) => _archiveOperations.run(() async {
+    if (!canQueryArchive) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    final syncState = await database.getLinkedXmppMamSyncState(
+      principalJid: principalJid,
+      accountJid: account.accountJid,
+    );
+    if (syncState == null || syncState.phase.needsRecentWindow) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
+    if (syncState.phase.hasCompleteLocalArchive) {
+      return const MamPageResult(complete: true);
+    }
+    if (!syncState.phase.canDiscoverOlder) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
+    final beforeCursor = syncState.archiveCursor?.trim();
+    if (beforeCursor == null || beforeCursor.isEmpty) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
+    _accountDiscoveryUsedCursors.add(beforeCursor);
+    final result = await _fetchHistoricalArchivePage(
+      before: beforeCursor,
+      pageSize: pageSize,
+    );
+    final nextCursor = result.firstId?.trim();
+    if (!result.complete &&
+        (nextCursor == null ||
+            nextCursor.isEmpty ||
+            _accountDiscoveryUsedCursors.contains(nextCursor))) {
+      throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
+    }
+    final nextState = LinkedXmppMamSyncState(
+      principalJid: syncState.principalJid,
+      accountJid: syncState.accountJid,
+      archiveCursor: result.complete ? null : nextCursor,
+      catchUpCursor: syncState.catchUpCursor,
+      phase: result.complete
+          ? LinkedXmppMamSyncPhase.recentWindowExhausted
+          : LinkedXmppMamSyncPhase.recentWindowAvailable,
+      catchUpSince: syncState.catchUpSince,
+      updatedAt: DateTime.timestamp(),
+    );
+    await _saveMamSyncState(nextState);
+    if (nextCursor != null) {
+      _accountDiscoveryUsedCursors.add(nextCursor);
+    }
+    return MamPageResult(
+      complete: result.complete,
+      firstId: nextCursor,
+      lastId: result.lastId,
+      count: result.count,
+    );
+  });
+
+  Future<MamPageResult> fetchHistoricalArchivePage({
+    String? recipientJid,
+    required String before,
+    required int pageSize,
+  }) => _archiveOperations.run(
+    () => _fetchHistoricalArchivePage(
+      recipientJid: recipientJid,
+      before: before,
+      pageSize: pageSize,
+    ),
+  );
+
+  Future<MamPageResult> _fetchHistoricalArchivePage({
+    String? recipientJid,
+    required String before,
+    required int pageSize,
+  }) async {
+    if (!canQueryArchive) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    final manager = _connection?.getManagerById<mox.MAMManager>(mox.mamManager);
+    if (manager == null) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.mamUnsupported,
+      );
+    }
+    final streamEpoch = _negotiatedStreamEpoch;
+    final result = await _queryArchivePage(
+      manager: manager,
+      purpose: recipientJid == null
+          ? _LinkedXmppMamQueryPurpose.accountDiscovery
+          : _LinkedXmppMamQueryPurpose.chatHistory,
+      before: before,
+      withJid: recipientJid,
+      pageSize: pageSize,
+      streamEpoch: streamEpoch,
+    );
+    if (!_isCurrentStream(streamEpoch)) {
+      throw const LinkedXmppAccountException(
+        LinkedXmppAccountFailure.connection,
+      );
+    }
+    return result.page;
+  }
+
+  Future<
+    ({MamPageResult page, bool hasMessages, DateTime? newestServerTimestamp})
+  >
+  _queryArchivePage({
     required mox.MAMManager manager,
-    required LinkedXmppMessageDelivery delivery,
-    required LinkedXmppMamSyncPhase phase,
-    required DateTime catchUpSince,
+    required _LinkedXmppMamQueryPurpose purpose,
+    String? before,
     String? after,
     DateTime? start,
     DateTime? end,
+    String? withJid,
+    required int pageSize,
     required int streamEpoch,
   }) async {
     final connection = _connection;
@@ -768,24 +948,25 @@ final class _LinkedXmppSession {
     }
     final queryId = 'axi-linked-${connection.generateId()}';
     final pageCompletion = Completer<void>();
-    _mamQueries[queryId] = (
-      delivery: delivery,
-      phase: phase,
-      catchUpSince: catchUpSince,
-    );
+    _mamQueries[queryId] = purpose;
     _mamPageCompletions[queryId] = pageCompletion;
     try {
       final result = await _untilStopped(
         manager
             .queryArchive(
               options: mox.MAMQueryOptions(
+                withJid: withJid == null ? null : mox.JID.fromString(withJid),
                 formType: mox.mamXmlns,
                 forceForm: true,
                 queryId: queryId,
                 start: start,
                 end: end,
               ),
-              rsm: mox.ResultSetManagement(after: after, max: _mamPageSize),
+              rsm: mox.ResultSetManagement(
+                before: before,
+                after: after,
+                max: pageSize,
+              ),
               timeout: _mamQueryTimeout,
             )
             .timeout(_mamQueryTimeout),
@@ -805,25 +986,51 @@ final class _LinkedXmppSession {
           );
         }
         if (handledIds.contains(mamId)) continue;
-        if (!_isLegacyOmemoKeyTransport(message.message)) {
+        if (!_isLinkedArchiveProtocolOnly(message.message)) {
           throw const LinkedXmppAccountException(
             LinkedXmppAccountFailure.archive,
           );
         }
-        await _onMamMessageIngested(
-          queryId: queryId,
-          mamId: mamId,
-          occurredAt: message.delay?.timestamp,
-        );
         handledIds.add(mamId);
       }
+      if (_mamResultGate.isUnstable(queryId)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+        );
+      }
+      DateTime? newestServerTimestamp;
+      for (final message in result.messages) {
+        newestServerTimestamp = _newestMamServerTimestamp(
+          newestServerTimestamp,
+          message.delay?.timestamp,
+        );
+      }
+      final rsm = result.rsm;
       return (
-        complete: result.complete,
-        lastIngestedMamId: _lastIngestedMamIds[queryId],
+        page: MamPageResult(
+          complete: result.complete,
+          firstId: rsm?.first,
+          lastId: rsm?.last,
+          count: rsm?.count,
+        ),
+        hasMessages: result.messages.isNotEmpty,
+        newestServerTimestamp: newestServerTimestamp,
       );
     } on TimeoutException catch (error) {
+      if (_mamResultGate.isCursorNotFound(queryId)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+          _LinkedXmppMamArchiveFailure.cursorNotFound,
+        );
+      }
       throw LinkedXmppAccountException(LinkedXmppAccountFailure.archive, error);
     } on mox.StanzaError catch (error) {
+      if (_mamResultGate.isCursorNotFound(queryId)) {
+        throw const LinkedXmppAccountException(
+          LinkedXmppAccountFailure.archive,
+          _LinkedXmppMamArchiveFailure.cursorNotFound,
+        );
+      }
       throw LinkedXmppAccountException(LinkedXmppAccountFailure.archive, error);
     } on StateError catch (error) {
       throw LinkedXmppAccountException(LinkedXmppAccountFailure.archive, error);
@@ -833,57 +1040,32 @@ final class _LinkedXmppSession {
       if (identical(_mamPageCompletions[queryId], pageCompletion)) {
         _mamPageCompletions.remove(queryId);
       }
-      _lastIngestedMamIds.remove(queryId);
       _handledMamIds.remove(queryId);
+      _mamResultGate.finishQuery(queryId);
     }
   }
 
-  bool _isLegacyOmemoKeyTransport(mox.Stanza stanza) {
+  bool _isLinkedArchiveProtocolOnly(mox.Stanza stanza) {
     final encrypted = stanza.firstTag(
       'encrypted',
       xmlns: LegacyOmemoCodec.namespace,
     );
-    return encrypted != null &&
-        const LegacyOmemoCodec().isKeyTransport(encrypted);
+    if (encrypted == null) return false;
+    if (stanza.type == 'groupchat' ||
+        const LegacyOmemoCodec().isKeyTransport(encrypted)) {
+      return true;
+    }
+    final from = stanza.from;
+    if (from == null || !mox.JID.isValidJID(from)) return false;
+    return _connection
+            ?.getManagerById<LegacyOmemoManager>(LegacyOmemoManager.managerId)
+            ?.isMucJid(mox.JID.fromString(from).toBare().toString()) ==
+        true;
   }
 
-  Future<void> _onMamMessageIngested({
-    required String queryId,
-    required String mamId,
-    required DateTime? occurredAt,
-  }) async {
-    if (_phase == _LinkedXmppSessionPhase.stopped) {
-      return;
-    }
-    final query = _mamQueries[queryId];
-    if (query == null) {
-      return;
-    }
-    final occurredAtUtc = occurredAt?.toUtc();
-    final catchUpSince =
-        query.phase == LinkedXmppMamSyncPhase.established &&
-            occurredAtUtc != null &&
-            occurredAtUtc.isAfter(query.catchUpSince)
-        ? occurredAtUtc
-        : query.catchUpSince;
-    _mamQueries[queryId] = (
-      delivery: query.delivery,
-      phase: query.phase,
-      catchUpSince: catchUpSince,
-    );
-    await database.saveLinkedXmppMamSyncState(
-      LinkedXmppMamSyncState(
-        principalJid: principalJid,
-        accountJid: account.accountJid,
-        archiveCursor: query.phase == LinkedXmppMamSyncPhase.baselineInProgress
-            ? mamId
-            : null,
-        phase: query.phase,
-        catchUpSince: catchUpSince,
-        updatedAt: DateTime.timestamp(),
-      ),
-    );
-    _lastIngestedMamIds[queryId] = mamId;
+  Future<void> _saveMamSyncState(LinkedXmppMamSyncState state) async {
+    await database.saveLinkedXmppMamSyncState(state);
+    onMamSyncState(state);
   }
 
   bool _isAuthenticationError(mox.XmppError error) {
@@ -1049,13 +1231,32 @@ final class _LinkedXmppMamResultGate extends mox.XmppManagerBase {
     required this.isActiveQuery,
   }) : super('axi.linked.mam_result_gate');
 
-  static const int _handlerPriority = 0x7fffffff;
+  static const int _observerPriority = 0x7fffffff;
+  static const int _handlerPriority = _observerPriority - 1;
 
   final String accountJid;
   final bool Function(String queryId) isActiveQuery;
+  final Map<String, String> _queryIdsByStanzaId = <String, String>{};
+  final Map<String, String> _stanzaIdsByQueryId = <String, String>{};
+  final Set<String> _unstableQueryIds = <String>{};
+  final Set<String> _cursorNotFoundQueryIds = <String>{};
+
+  @override
+  List<mox.StanzaHandler> getOutgoingPreStanzaHandlers() => <mox.StanzaHandler>[
+    mox.StanzaHandler(
+      stanzaTag: 'iq',
+      priority: _observerPriority,
+      callback: _observeQuery,
+    ),
+  ];
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => <mox.StanzaHandler>[
+    mox.StanzaHandler(
+      stanzaTag: 'iq',
+      priority: _observerPriority,
+      callback: _observeQueryTerminal,
+    ),
     mox.StanzaHandler(
       stanzaTag: 'message',
       tagName: 'result',
@@ -1074,6 +1275,74 @@ final class _LinkedXmppMamResultGate extends mox.XmppManagerBase {
 
   @override
   Future<bool> isSupported() async => true;
+
+  bool isUnstable(String queryId) => _unstableQueryIds.contains(queryId);
+
+  bool isCursorNotFound(String queryId) =>
+      _cursorNotFoundQueryIds.contains(queryId);
+
+  void finishQuery(String queryId) {
+    final stanzaId = _stanzaIdsByQueryId.remove(queryId);
+    if (stanzaId != null) {
+      _queryIdsByStanzaId.remove(stanzaId);
+    }
+    _unstableQueryIds.remove(queryId);
+    _cursorNotFoundQueryIds.remove(queryId);
+  }
+
+  void reset() {
+    _queryIdsByStanzaId.clear();
+    _stanzaIdsByQueryId.clear();
+    _unstableQueryIds.clear();
+    _cursorNotFoundQueryIds.clear();
+  }
+
+  Future<mox.StanzaHandlerData> _observeQuery(
+    mox.Stanza stanza,
+    mox.StanzaHandlerData state,
+  ) async {
+    final query = stanza.firstTag('query', xmlns: mox.mamXmlns);
+    final queryId = query?.attributes['queryid'] as String?;
+    final stanzaId = stanza.id?.trim();
+    if (queryId == null ||
+        queryId.isEmpty ||
+        stanzaId == null ||
+        stanzaId.isEmpty ||
+        !isActiveQuery(queryId)) {
+      return state;
+    }
+    _queryIdsByStanzaId[stanzaId] = queryId;
+    _stanzaIdsByQueryId[queryId] = stanzaId;
+    return state;
+  }
+
+  Future<mox.StanzaHandlerData> _observeQueryTerminal(
+    mox.Stanza stanza,
+    mox.StanzaHandlerData state,
+  ) async {
+    final fin = stanza.firstTag('fin', xmlns: mox.mamXmlns);
+    final queryIdFromFin = fin?.attributes['queryid'] as String?;
+    final stanzaId = stanza.id?.trim();
+    final queryId =
+        queryIdFromFin ??
+        (stanzaId == null ? null : _queryIdsByStanzaId[stanzaId]);
+    if (queryId == null ||
+        queryId.isEmpty ||
+        !isActiveQuery(queryId) ||
+        !_hasExpectedArchiveEnvelope(stanza)) {
+      return state;
+    }
+    final stable = fin?.attributes['stable'] as String?;
+    if (stable == 'false' || stable == '0') {
+      _unstableQueryIds.add(queryId);
+    }
+    final error = stanza.firstTag('error');
+    if (stanza.type == 'error' &&
+        error?.firstTag('item-not-found', xmlns: mox.fullStanzaXmlns) != null) {
+      _cursorNotFoundQueryIds.add(queryId);
+    }
+    return state;
+  }
 
   Future<mox.StanzaHandlerData> _gateResult(
     mox.Stanza stanza,
