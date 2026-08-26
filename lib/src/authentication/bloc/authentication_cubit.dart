@@ -357,8 +357,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   final _log = Logger('AuthenticationCubit');
   final ForegroundRuntimeController? _foregroundRuntimeController;
 
-  static const String _databasePrefixKeySuffix = '_database_prefix';
-  static const String _databasePassphraseKeySuffix = '_database_passphrase';
   static const Duration _logoutCleanupTimeout = Duration(seconds: 4);
   static const String _registerBodyKeyUsername = 'username';
   static const String _registerBodyKeyHost = 'host';
@@ -1320,10 +1318,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<bool> _clearDatabaseSecretsForJid(String jid) async {
     final normalizedJid = _normalizeJid(jid);
     final prefixKeys = <RegisteredCredentialKey>{}
-      ..add(CredentialStore.registerKey('$jid$_databasePrefixKeySuffix'))
-      ..add(
-        CredentialStore.registerKey('$normalizedJid$_databasePrefixKeySuffix'),
-      );
+      ..add(databasePrefixCredentialKey(jid))
+      ..add(databasePrefixCredentialKey(normalizedJid));
     final prefixes = <String>{};
     var succeeded = true;
     for (final key in prefixKeys) {
@@ -1343,9 +1339,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     }
     final keysToDelete = <RegisteredCredentialKey>{}..addAll(prefixKeys);
     for (final prefix in prefixes) {
-      keysToDelete.add(
-        CredentialStore.registerKey('$prefix$_databasePassphraseKeySuffix'),
-      );
+      keysToDelete.add(databasePassphraseCredentialKey(prefix));
     }
     for (final key in keysToDelete) {
       if (!await _credentialStore.delete(key: key)) {
@@ -2049,17 +2043,13 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<_DatabaseSecrets> _readDatabaseSecrets(String jid) async {
-    var prefixKey = CredentialStore.registerKey(
-      '$jid$_databasePrefixKeySuffix',
-    );
+    var prefixKey = databasePrefixCredentialKey(jid);
     var storedPrefix = await _credentialStore.read(key: prefixKey);
 
     if ((storedPrefix == null || storedPrefix.isEmpty) &&
         jid != _normalizeJid(jid)) {
       final normalizedJid = _normalizeJid(jid);
-      final normalizedKey = CredentialStore.registerKey(
-        '$normalizedJid$_databasePrefixKeySuffix',
-      );
+      final normalizedKey = databasePrefixCredentialKey(normalizedJid);
       storedPrefix = await _credentialStore.read(key: normalizedKey);
       if (storedPrefix != null && storedPrefix.isNotEmpty) {
         prefixKey = normalizedKey;
@@ -2073,9 +2063,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     RegisteredCredentialKey? passphraseKey;
     String? storedPassphrase;
     if (validatedPrefix != null) {
-      passphraseKey = CredentialStore.registerKey(
-        '$validatedPrefix$_databasePassphraseKeySuffix',
-      );
+      passphraseKey = databasePassphraseCredentialKey(validatedPrefix);
       storedPassphrase = await _credentialStore.read(key: passphraseKey);
     }
     return _DatabaseSecrets(
@@ -2523,9 +2511,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     final RegisteredCredentialKey databasePassphraseStorageKey =
         storedSecrets.passphraseKey ??
-        CredentialStore.registerKey(
-          '$ensuredDatabasePrefix$_databasePassphraseKeySuffix',
-        );
+        databasePassphraseCredentialKey(ensuredDatabasePrefix);
 
     final String ensuredDatabasePassphrase =
         storedSecrets.passphrase ?? generateRandomString();
@@ -3456,9 +3442,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       key: databasePrefixStorageKey,
       value: databasePrefix,
     );
-    final normalizedPrefixKey = CredentialStore.registerKey(
-      '${_normalizeJid(jid)}$_databasePrefixKeySuffix',
-    );
+    final normalizedPrefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
     if (normalizedPrefixKey != databasePrefixStorageKey) {
       await _credentialStore.write(
         key: normalizedPrefixKey,
@@ -3496,9 +3480,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (!passwordPreHashed || password == null || password.isEmpty) {
       return false;
     }
-    final normalizedPrefixKey = CredentialStore.registerKey(
-      '${_normalizeJid(jid)}$_databasePrefixKeySuffix',
-    );
+    final normalizedPrefixKey = databasePrefixCredentialKey(_normalizeJid(jid));
     final storedValues = await Future.wait<String?>([
       _credentialStore.read(key: rememberMeChoiceKey),
       _credentialStore.read(key: jidStorageKey),
@@ -4289,8 +4271,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       );
     }
     if (cleanupDatabasePassphrase == null && cleanupDatabasePrefix != null) {
-      final passphraseKey = CredentialStore.registerKey(
-        '$cleanupDatabasePrefix$_databasePassphraseKeySuffix',
+      final passphraseKey = databasePassphraseCredentialKey(
+        cleanupDatabasePrefix,
       );
       final storedPassphrase = await _credentialStore.read(key: passphraseKey);
       final trimmedPassphrase = storedPassphrase?.trim();

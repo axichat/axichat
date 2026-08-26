@@ -76,6 +76,13 @@ RegisteredCredentialKey linkedXmppPasswordCredentialKey({
 RegisteredCredentialKey rememberMeChoiceCredentialKey() =>
     CredentialStore.registerKey('remember_me_choice');
 
+RegisteredCredentialKey databasePrefixCredentialKey(String principalJid) =>
+    CredentialStore.registerKey('${principalJid}_database_prefix');
+
+RegisteredCredentialKey databasePassphraseCredentialKey(
+  String databasePrefix,
+) => CredentialStore.registerKey('${databasePrefix}_database_passphrase');
+
 class CredentialStore
     extends KeyValueDatabase<RegisteredCredentialKey, String> {
   CredentialStore._(this.capability, this.policy);
