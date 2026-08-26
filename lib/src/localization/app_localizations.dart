@@ -4225,12 +4225,6 @@ abstract class AppLocalizations {
   /// **'App password required'**
   String get externalEmailAccountStatusAuthenticationRequired;
 
-  /// No description provided for @externalEmailAccountStatusUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Temporarily unavailable'**
-  String get externalEmailAccountStatusUnavailable;
-
   /// No description provided for @externalEmailAccountRemoveTitle.
   ///
   /// In en, this message translates to:

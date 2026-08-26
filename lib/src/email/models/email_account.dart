@@ -12,11 +12,7 @@ class EmailAccount {
   final String password;
 }
 
-enum ExternalEmailAccountStatus {
-  connected,
-  authenticationRequired,
-  temporarilyUnavailable,
-}
+enum ExternalEmailAccountStatus { connected, authenticationRequired }
 
 final class ExternalEmailAccountSummary extends Equatable {
   const ExternalEmailAccountSummary({

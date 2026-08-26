@@ -2342,9 +2342,6 @@ class AppLocalizationsZh extends AppLocalizations {
       'App password required';
 
   @override
-  String get externalEmailAccountStatusUnavailable => 'Temporarily unavailable';
-
-  @override
   String get externalEmailAccountRemoveTitle =>
       'Remove email account from this device?';
 

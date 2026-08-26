@@ -998,7 +998,6 @@
   "externalEmailAccountGmailAppPasswordDescription": "For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.",
   "externalEmailAccountStatusConnected": "Connected",
   "externalEmailAccountStatusAuthenticationRequired": "App password required",
-  "externalEmailAccountStatusUnavailable": "Temporarily unavailable",
   "externalEmailAccountRemoveTitle": "Remove email account from this device?",
   "externalEmailAccountRemoveMessage": "Axichat will stop connecting to {account} on this device and remove mail fetched from it here. Mail already sent remains in the provider mailbox it was sent from. The provider mailbox and connections on your other devices are unchanged.",
   "@externalEmailAccountRemoveMessage": {"placeholders": {"account": {"type": "String"}}},

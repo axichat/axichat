@@ -284,14 +284,10 @@ class _ExternalEmailAccountStatusChip extends StatelessWidget {
           context.l10n.externalEmailAccountStatusConnected,
         ExternalEmailAccountStatus.authenticationRequired =>
           context.l10n.externalEmailAccountStatusAuthenticationRequired,
-        ExternalEmailAccountStatus.temporarilyUnavailable =>
-          context.l10n.externalEmailAccountStatusUnavailable,
       },
       tone: switch (status) {
         ExternalEmailAccountStatus.connected => AxiStatusChipTone.success,
         ExternalEmailAccountStatus.authenticationRequired =>
-          AxiStatusChipTone.warning,
-        ExternalEmailAccountStatus.temporarilyUnavailable =>
           AxiStatusChipTone.warning,
       },
     );
