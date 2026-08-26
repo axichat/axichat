@@ -162,38 +162,6 @@ typedef _AxichatDcGetMsgRfc724MidNative = ffi.Pointer<ffi.Char> Function(
 typedef _AxichatDcGetMsgRfc724MidDart = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, int);
 
-typedef _AxichatDcSendWithExternalQuoteNative = ffi.Uint32 Function(
-    ffi.Pointer<dc_context_t>,
-    ffi.Uint32,
-    ffi.Pointer<dc_context_t>,
-    ffi.Uint32,
-    ffi.Pointer<ffi.Char>,
-    ffi.Int32,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Int32,
-    ffi.Int32);
-
-typedef _AxichatDcSendWithExternalQuoteDart = int Function(
-    ffi.Pointer<dc_context_t>,
-    int,
-    ffi.Pointer<dc_context_t>,
-    int,
-    ffi.Pointer<ffi.Char>,
-    int,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Pointer<ffi.Char>,
-    int,
-    int);
-
 typedef _AxichatDcGetMsgIdsByRfc724MidNative = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, ffi.Uint32);
 
@@ -546,107 +514,6 @@ final class _DeltaOptionalMsgRfc822Body {
 
 final _DeltaOptionalMsgRfc822Body _deltaOptionalMsgRfc822Body =
     _DeltaOptionalMsgRfc822Body();
-
-final class _DeltaExternalQuoteSender {
-  _DeltaExternalQuoteSender() : _send = _load();
-
-  final _AxichatDcSendWithExternalQuoteDart? _send;
-
-  static _AxichatDcSendWithExternalQuoteDart? _load() {
-    try {
-      final library = loadDeltaLibrary();
-      final symbol = library
-          .lookup<ffi.NativeFunction<_AxichatDcSendWithExternalQuoteNative>>(
-        'axichat_dc_send_with_external_quote',
-      );
-      return symbol.asFunction<_AxichatDcSendWithExternalQuoteDart>();
-    } on ArgumentError {
-      return null;
-    } on UnsupportedError {
-      return null;
-    }
-  }
-
-  int send({
-    required ffi.Pointer<dc_context_t> targetContext,
-    required int targetChatId,
-    required ffi.Pointer<dc_context_t> sourceContext,
-    required int sourceMessageId,
-    required String expectedRfc724Mid,
-    required int viewType,
-    required String? message,
-    required String? subject,
-    required String? html,
-    String? filePath,
-    String? fileName,
-    String? mimeType,
-    required bool forcePlaintext,
-    required bool skipAutocrypt,
-  }) {
-    final send = _send;
-    if (send == null) {
-      throw const DeltaOperationException(
-        'Delta external-account reply bridge is unavailable',
-      );
-    }
-    final expectedPointer = _toCString(expectedRfc724Mid);
-    final messagePointer = message == null ? ffi.nullptr : _toCString(message);
-    final subjectPointer =
-        subject == null || subject.isEmpty ? ffi.nullptr : _toCString(subject);
-    final htmlPointer =
-        html == null || html.isEmpty ? ffi.nullptr : _toCString(html);
-    final filePointer = filePath == null || filePath.isEmpty
-        ? ffi.nullptr
-        : _toCString(filePath);
-    final fileNamePointer = fileName == null || fileName.isEmpty
-        ? ffi.nullptr
-        : _toCString(fileName);
-    final mimePointer = mimeType == null || mimeType.isEmpty
-        ? ffi.nullptr
-        : _toCString(mimeType);
-    try {
-      return send(
-        targetContext,
-        targetChatId,
-        sourceContext,
-        sourceMessageId,
-        expectedPointer,
-        viewType,
-        messagePointer,
-        subjectPointer,
-        htmlPointer,
-        filePointer,
-        fileNamePointer,
-        mimePointer,
-        forcePlaintext ? 1 : 0,
-        skipAutocrypt ? 1 : 0,
-      );
-    } finally {
-      malloc.free(expectedPointer);
-      if (messagePointer != ffi.nullptr) {
-        malloc.free(messagePointer);
-      }
-      if (subjectPointer != ffi.nullptr) {
-        malloc.free(subjectPointer);
-      }
-      if (htmlPointer != ffi.nullptr) {
-        malloc.free(htmlPointer);
-      }
-      if (filePointer != ffi.nullptr) {
-        malloc.free(filePointer);
-      }
-      if (fileNamePointer != ffi.nullptr) {
-        malloc.free(fileNamePointer);
-      }
-      if (mimePointer != ffi.nullptr) {
-        malloc.free(mimePointer);
-      }
-    }
-  }
-}
-
-final _DeltaExternalQuoteSender _deltaExternalQuoteSender =
-    _DeltaExternalQuoteSender();
 
 final class _DeltaOptionalChatContactId {
   _DeltaOptionalChatContactId() : _getContactId = _loadGetContactId();
@@ -1493,6 +1360,7 @@ class DeltaContextHandle {
     required String message,
     String? subject,
     String? html,
+    String? replyToRfc724Mid,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
@@ -1514,6 +1382,9 @@ class DeltaContextHandle {
         _withCString(normalizedSubject, (subjectPtr) {
           _bindings.dc_msg_set_subject(deltaMessage, subjectPtr);
         });
+      }
+      if (replyToRfc724Mid != null) {
+        _setReplyToRfc724Mid(deltaMessage, replyToRfc724Mid);
       }
       _applySendOptions(
         deltaMessage,
@@ -1539,10 +1410,17 @@ class DeltaContextHandle {
     String? subject,
     String? html,
     int? quotedMessageId,
+    String? replyToRfc724Mid,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) async {
     _ensureState(_opened, _deltaSendAttachmentOperation);
+    if (quotedMessageId != null && replyToRfc724Mid != null) {
+      throw ArgumentError(
+        'A Delta message can reply through either a local message ID or an '
+        'RFC Message-ID, never both.',
+      );
+    }
     final message = _bindings.dc_msg_new(_context, viewType);
     if (message == ffi.nullptr) {
       throw const DeltaAllocationException(_deltaMessageAllocationError);
@@ -1572,6 +1450,9 @@ class DeltaContextHandle {
             _bindings.dc_msg_unref(quotedMessage);
           }
         }
+      }
+      if (replyToRfc724Mid != null) {
+        _setReplyToRfc724Mid(message, replyToRfc724Mid);
       }
       _setFileForMessage(
         message,
@@ -1900,6 +1781,24 @@ class DeltaContextHandle {
     } on Object catch (error) {
       if (error is! ArgumentError && error is! UnsupportedError) rethrow;
       _supportsMessageSetHtml = false;
+    }
+  }
+
+  void _setReplyToRfc724Mid(
+    ffi.Pointer<dc_msg_t> message,
+    String rfc724Mid,
+  ) {
+    final accepted = _withCString(
+      rfc724Mid,
+      (rfc724MidPtr) => _bindings.dc_msg_set_reply_to_rfc724_mid(
+        message,
+        rfc724MidPtr,
+      ),
+    );
+    if (accepted == 0) {
+      throw DeltaOperationException(
+        'Delta Core rejected RFC Message-ID reply target: $rfc724Mid',
+      );
     }
   }
 
@@ -2522,81 +2421,6 @@ class DeltaContextHandle {
     } finally {
       _bindings.dc_msg_unref(deltaMessage);
     }
-  }
-
-  Future<int> sendTextWithExternalQuote({
-    required int chatId,
-    required String message,
-    required DeltaContextHandle sourceContext,
-    required int sourceMessageId,
-    required String expectedRfc724Mid,
-    String? subject,
-    String? html,
-    bool forcePlaintext = false,
-    bool skipAutocrypt = false,
-  }) async {
-    _ensureState(_opened, _deltaSendQuotedOperation);
-    _ensureState(sourceContext._opened, _deltaSendQuotedOperation);
-    final msgId = _deltaExternalQuoteSender.send(
-      targetContext: _context,
-      targetChatId: chatId,
-      sourceContext: sourceContext._context,
-      sourceMessageId: sourceMessageId,
-      expectedRfc724Mid: expectedRfc724Mid,
-      viewType: DeltaMessageType.text,
-      message: message,
-      subject: subject?.trim(),
-      html: html?.trim(),
-      forcePlaintext: forcePlaintext,
-      skipAutocrypt: skipAutocrypt,
-    );
-    if (msgId <= _zeroValue) {
-      throw const DeltaOperationException(
-        'Failed to send quoted message across Delta accounts',
-      );
-    }
-    return msgId;
-  }
-
-  Future<int> sendFileWithExternalQuote({
-    required int chatId,
-    required int viewType,
-    required String filePath,
-    String? fileName,
-    String? mimeType,
-    String? text,
-    String? subject,
-    String? html,
-    required DeltaContextHandle sourceContext,
-    required int sourceMessageId,
-    required String expectedRfc724Mid,
-    bool forcePlaintext = false,
-    bool skipAutocrypt = false,
-  }) async {
-    _ensureState(_opened, _deltaSendQuotedOperation);
-    _ensureState(sourceContext._opened, _deltaSendQuotedOperation);
-    final msgId = _deltaExternalQuoteSender.send(
-      targetContext: _context,
-      targetChatId: chatId,
-      sourceContext: sourceContext._context,
-      sourceMessageId: sourceMessageId,
-      expectedRfc724Mid: expectedRfc724Mid,
-      viewType: viewType,
-      message: text,
-      subject: subject?.trim(),
-      html: html?.trim(),
-      filePath: filePath,
-      fileName: fileName,
-      mimeType: mimeType,
-      forcePlaintext: forcePlaintext,
-      skipAutocrypt: skipAutocrypt,
-    );
-    if (msgId <= _zeroValue) {
-      throw const DeltaOperationException(
-        'Failed to send quoted attachment across Delta accounts',
-      );
-    }
-    return msgId;
   }
 
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) async {

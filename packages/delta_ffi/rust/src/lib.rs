@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::io::Write;
 use std::os::raw::c_char;
-use std::path::Path;
 use std::ptr;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -15,7 +14,7 @@ use deltachat_core::constants::{Blocked, Chattype, DC_CHAT_ID_LAST_SPECIAL};
 use deltachat_core::contact::{self, Origin};
 use deltachat_core::context::Context;
 use deltachat_core::key::{DcKey, SignedPublicKey, SignedSecretKey};
-use deltachat_core::message::{Message, MsgId, Viewtype};
+use deltachat_core::message::MsgId;
 use deltachat_core::sql;
 use deltachat_core::EventType;
 use mailparse::{parse_mail, DispositionType, ParsedMail};
@@ -205,20 +204,6 @@ fn _read_msg_rfc724_mid(context: &Context, msg_id: MsgId) -> Option<String> {
         return None;
     }
     Some(sanitized)
-}
-
-fn _normalized_rfc724_mid(value: &str) -> Option<String> {
-    let compact = value
-        .trim()
-        .trim_start_matches('<')
-        .trim_end_matches('>')
-        .split_whitespace()
-        .collect::<String>();
-    let (local, domain) = compact.rsplit_once('@')?;
-    if local.is_empty() || domain.is_empty() {
-        return None;
-    }
-    Some(format!("{local}@{}", domain.to_ascii_lowercase()))
 }
 
 fn _read_msg_ids_by_rfc724_mid(context: &Context, msg_id: MsgId) -> Vec<u32> {
@@ -985,107 +970,6 @@ pub unsafe extern "C" fn axichat_dc_get_msg_rfc724_mid(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn axichat_dc_send_with_external_quote(
-    target_context: *mut dc_context_t,
-    target_chat_id: u32,
-    source_context: *mut dc_context_t,
-    source_msg_id: u32,
-    expected_rfc724_mid: *const c_char,
-    view_type: i32,
-    text: *const c_char,
-    subject: *const c_char,
-    html: *const c_char,
-    file_path: *const c_char,
-    file_name: *const c_char,
-    mime_type: *const c_char,
-    force_plaintext: i32,
-    skip_autocrypt: i32,
-) -> u32 {
-    if target_context.is_null()
-        || source_context.is_null()
-        || target_chat_id <= DC_CHAT_ID_LAST_SPECIAL.to_u32()
-        || source_msg_id == 0
-    {
-        return 0;
-    }
-    let Some(expected_rfc724_mid) =
-        _c_string_arg(expected_rfc724_mid).and_then(|value| _normalized_rfc724_mid(&value))
-    else {
-        return 0;
-    };
-    let view_type = match view_type {
-        10 => Viewtype::Text,
-        20 => Viewtype::Image,
-        21 => Viewtype::Gif,
-        23 => Viewtype::Sticker,
-        40 => Viewtype::Audio,
-        41 => Viewtype::Voice,
-        50 => Viewtype::Video,
-        60 => Viewtype::File,
-        90 => Viewtype::Vcard,
-        _ => return 0,
-    };
-    let text = _c_string_arg(text).unwrap_or_default();
-    let target = &*target_context;
-    let source = &*source_context;
-    let result = _block_on(async {
-        let source_msg_id = MsgId::new(source_msg_id);
-        let stored_rfc724_mid = _read_msg_rfc724_mid(source, source_msg_id)
-            .and_then(|value| _normalized_rfc724_mid(&value))
-            .ok_or_else(|| "source message has no RFC Message-ID".to_string())?;
-        if stored_rfc724_mid != expected_rfc724_mid {
-            return Err("source RFC Message-ID does not match".to_string());
-        }
-        let quoted = Message::load_from_db(source, source_msg_id)
-            .await
-            .map_err(|error| error.to_string())?;
-        let mut message = Message::new(view_type);
-        message.set_text(text);
-        if let Some(subject) = _c_string_arg(subject).filter(|value| !value.trim().is_empty()) {
-            message.set_subject(subject);
-        }
-        if let Some(html) = _c_string_arg(html).filter(|value| !value.trim().is_empty()) {
-            message.set_html(Some(html));
-        }
-        if let Some(file_path) = _c_string_arg(file_path).filter(|value| !value.trim().is_empty()) {
-            let file_name = _c_string_arg(file_name);
-            let mime_type = _c_string_arg(mime_type);
-            message
-                .set_file_and_deduplicate(
-                    target,
-                    Path::new(&file_path),
-                    file_name.as_deref(),
-                    mime_type.as_deref(),
-                )
-                .map_err(|error| error.to_string())?;
-        } else if view_type != Viewtype::Text {
-            return Err("attachment message has no file".to_string());
-        }
-        message
-            .set_quote(source, Some(&quoted))
-            .await
-            .map_err(|error| error.to_string())?;
-        if force_plaintext != 0 {
-            message.force_plaintext();
-        }
-        if skip_autocrypt != 0 {
-            message.skip_autocrypt();
-        }
-        deltachat_core::chat::send_msg(target, ChatId::new(target_chat_id), &mut message)
-            .await
-            .map(|msg_id| msg_id.to_u32())
-            .map_err(|error| error.to_string())
-    });
-    match result {
-        Ok(msg_id) => msg_id,
-        Err(error) => {
-            eprintln!("axichat_dc_send_with_external_quote failed: {error}");
-            0
-        }
-    }
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn axichat_dc_get_msg_ids_by_rfc724_mid(
     context: *mut dc_context_t,
     msg_id: u32,
@@ -1335,21 +1219,6 @@ mod tests {
 
     fn decode_rfc822_body_json(raw: String) -> Value {
         serde_json::from_str(&raw).expect("valid RFC822 body JSON")
-    }
-
-    #[test]
-    fn rfc724_mid_normalization_preserves_local_part_and_normalizes_domain() {
-        assert_eq!(
-            _normalized_rfc724_mid(" <CaseSensitive.Local@EXAMPLE.ORG> "),
-            Some("CaseSensitive.Local@example.org".to_string())
-        );
-    }
-
-    #[test]
-    fn rfc724_mid_normalization_rejects_non_wire_identifiers() {
-        assert_eq!(_normalized_rfc724_mid("dc-local-msg-3-20-42"), None);
-        assert_eq!(_normalized_rfc724_mid("missing-domain@"), None);
-        assert_eq!(_normalized_rfc724_mid("@missing-local"), None);
     }
 
     #[test]

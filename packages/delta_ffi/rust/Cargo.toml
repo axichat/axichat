@@ -7,8 +7,8 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-deltachat = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "6e2072882bae34febc8265351feb26490333c067", package = "deltachat_ffi", default-features = false, features = ["vendored"] }
-deltachat_core = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "6e2072882bae34febc8265351feb26490333c067", package = "deltachat", default-features = false, features = ["internals", "vendored"] }
+deltachat = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "9072cc228ecc926aa0e71a6be4254b0eeae51abc", package = "deltachat_ffi", default-features = false, features = ["vendored"] }
+deltachat_core = { git = "https://gitlab.com/axichat/deltachat-core-rust.git", rev = "9072cc228ecc926aa0e71a6be4254b0eeae51abc", package = "deltachat", default-features = false, features = ["internals", "vendored"] }
 brotli = { version = "8", default-features = false, features = ["std"] }
 mailparse = "0.16.1"
 pgp = "0.17.0"

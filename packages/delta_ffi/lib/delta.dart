@@ -52,6 +52,12 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       library.lookup<ffi.NativeFunction<ffi.Pointer<ffi.Void> Function()>>(
         'dc_context_new',
       );
+      library.lookup<
+          ffi.NativeFunction<
+              ffi.Int Function(
+                ffi.Pointer<dc_msg_t>,
+                ffi.Pointer<ffi.Char>,
+              )>>('dc_msg_set_reply_to_rfc724_mid');
       if (Platform.isAndroid) {
         library.lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
           'axichat_dc_get_msg_rfc724_mid',
