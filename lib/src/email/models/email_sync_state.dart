@@ -34,6 +34,7 @@ class EmailSyncState extends Equatable {
     this.exception,
     this.requiresAttention = false,
     this.historyImportPromptStatus = EmailHistoryImportPromptStatus.hidden,
+    this.historyImportAccountAddresses = const <String>[],
   });
 
   const EmailSyncState.ready()
@@ -63,6 +64,7 @@ class EmailSyncState extends Equatable {
   final DeltaChatException? exception;
   final bool requiresAttention;
   final EmailHistoryImportPromptStatus historyImportPromptStatus;
+  final List<String> historyImportAccountAddresses;
 
   bool get isOffline => status == EmailSyncStatus.offline;
 
@@ -80,6 +82,18 @@ class EmailSyncState extends Equatable {
       exception: exception,
       requiresAttention: requiresAttention,
       historyImportPromptStatus: status,
+      historyImportAccountAddresses: historyImportAccountAddresses,
+    );
+  }
+
+  EmailSyncState withHistoryImportAccountAddresses(List<String> addresses) {
+    return EmailSyncState._(
+      status,
+      message: message,
+      exception: exception,
+      requiresAttention: requiresAttention,
+      historyImportPromptStatus: historyImportPromptStatus,
+      historyImportAccountAddresses: List<String>.unmodifiable(addresses),
     );
   }
 
@@ -90,5 +104,6 @@ class EmailSyncState extends Equatable {
     exception,
     requiresAttention,
     historyImportPromptStatus,
+    historyImportAccountAddresses,
   ];
 }

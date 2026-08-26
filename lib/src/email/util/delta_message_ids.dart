@@ -1,30 +1,58 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-const String _deltaMessageStanzaPrefix = 'dc-msg';
-const String _deltaScopedMessageStoragePrefix = 'dc-local-msg';
-const String _deltaPendingOutgoingStanzaPrefix = 'dc-pending';
-const String _deltaMessageStanzaSeparator = '-';
+String deviceLocalDeltaMessageKey({
+  required int accountId,
+  required int chatId,
+  required int messageId,
+}) {
+  if (accountId <= 0 || chatId <= 0 || messageId <= 0) {
+    throw ArgumentError(
+      'A complete positive Delta message locator is required.',
+    );
+  }
+  return 'dc-local-msg-$accountId-$chatId-$messageId';
+}
+
+String deviceLocalDeltaFileMetadataId({
+  required int accountId,
+  required int messageId,
+}) {
+  if (accountId <= 0 || messageId <= 0) {
+    throw ArgumentError(
+      'A complete positive Delta attachment locator is required.',
+    );
+  }
+  return 'dc-file-$accountId-$messageId';
+}
+
+String deviceLocalDeltaLinkMediaMetadataId({
+  required int accountId,
+  required int messageId,
+}) {
+  if (accountId <= 0 || messageId <= 0) {
+    throw ArgumentError(
+      'A complete positive Delta link-media locator is required.',
+    );
+  }
+  return 'link-media-email-msg-$accountId-$messageId';
+}
 
 bool isDeviceLocalDeltaStanzaId(String stanzaId) {
-  const separator = _deltaMessageStanzaSeparator;
-  return stanzaId.startsWith('$_deltaMessageStanzaPrefix$separator') ||
-      stanzaId.startsWith('$_deltaScopedMessageStoragePrefix$separator') ||
-      stanzaId.startsWith('$_deltaPendingOutgoingStanzaPrefix$separator');
+  return stanzaId.startsWith('dc-msg-') ||
+      stanzaId.startsWith('dc-local-msg-') ||
+      stanzaId.startsWith('dc-pending-');
 }
 
 int? deltaMsgIdFromDeviceLocalStanzaId(String stanzaId) {
   final normalized = stanzaId.trim().toLowerCase();
-  const separator = _deltaMessageStanzaSeparator;
-  final messagePrefix = '$_deltaMessageStanzaPrefix$separator';
-  if (normalized.startsWith(messagePrefix)) {
-    return _parsePositiveInt(normalized.substring(messagePrefix.length));
+  if (normalized.startsWith('dc-msg-')) {
+    return _parsePositiveInt(normalized.substring('dc-msg-'.length));
   }
-  final scopedPrefix = '$_deltaScopedMessageStoragePrefix$separator';
-  if (!normalized.startsWith(scopedPrefix)) {
+  if (!normalized.startsWith('dc-local-msg-')) {
     return null;
   }
-  final parts = normalized.substring(scopedPrefix.length).split(separator);
+  final parts = normalized.substring('dc-local-msg-'.length).split('-');
   if (parts.length != 3) {
     return null;
   }

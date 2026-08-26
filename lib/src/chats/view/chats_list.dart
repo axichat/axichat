@@ -524,13 +524,27 @@ class _EmailChatTitle extends StatelessWidget {
         ),
         SizedBox(width: spacing.xs),
         Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.small.strong.copyWith(
-              color: colors.foreground,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.small.strong.copyWith(
+                  color: colors.foreground,
+                ),
+              ),
+              if (chat.emailMailboxAddress case final mailbox?)
+                if (!sameBareAddress(mailbox, selfIdentity.jid))
+                  Text(
+                    context.l10n.chatExternalMailboxReceivedAt(mailbox),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.muted,
+                  ),
+            ],
           ),
         ),
       ],

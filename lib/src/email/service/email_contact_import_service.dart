@@ -9,7 +9,6 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/util/email_address.dart';
 import 'package:path/path.dart' as p;
 
 const int _byteOrderMark = 0xfeff;
@@ -515,7 +514,7 @@ class EmailContactImportService {
         ? stripped
         : stripped.substring(_startIndex, queryIndex);
     final bare = bareAddress(withoutQuery) ?? withoutQuery.trim();
-    return normalizeEmailAddress(bare);
+    return normalizedAddressValueOrEmpty(bare);
   }
 
   List<String> _filterEmailCandidates(Iterable<String> candidates) {

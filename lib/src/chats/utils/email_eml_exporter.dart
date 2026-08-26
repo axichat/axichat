@@ -1235,7 +1235,7 @@ bool _hasExportableEmlContent(
 }
 
 String _recipientAddress(Chat chat, Message message) {
-  final localAddress = chat.emailFromAddress?.trim();
+  final localAddress = chat.emailMailboxAddress?.trim();
   final senderIsLocal =
       localAddress != null &&
       localAddress.isNotEmpty &&

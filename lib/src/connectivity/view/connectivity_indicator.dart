@@ -253,10 +253,9 @@ class _ConnectivityIndicatorContainer extends StatelessWidget {
             text: presentation!.text,
             topInset: topInset,
           )
-        : SizedBox(
-            key: hiddenKey,
-            height: reserveTopInsetWhenHidden ? topInset : 0.0,
-          );
+        : reserveTopInsetWhenHidden
+        ? SizedBox(key: hiddenKey, height: topInset)
+        : const SizedBox.shrink(key: hiddenKey);
     return AnimatedSize(
       duration: baseAnimationDuration,
       curve: Curves.easeInOutCubic,

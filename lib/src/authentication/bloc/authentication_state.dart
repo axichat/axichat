@@ -3,6 +3,52 @@
 
 part of 'authentication_cubit.dart';
 
+enum ExternalEmailAccountAction { idle, connecting, updatingPassword, removing }
+
+final class ExternalEmailAccountManagementState extends Equatable {
+  const ExternalEmailAccountManagementState({
+    this.accounts = ExternalEmailAccountsSnapshot.empty,
+    this.action = ExternalEmailAccountAction.idle,
+    this.externalSendingAvailable = false,
+    this.actionAddress,
+    this.failure,
+  });
+
+  final ExternalEmailAccountsSnapshot accounts;
+  final ExternalEmailAccountAction action;
+  final bool externalSendingAvailable;
+  final String? actionAddress;
+  final ExternalEmailAccountFailure? failure;
+
+  ExternalEmailAccountManagementState copyWith({
+    ExternalEmailAccountsSnapshot? accounts,
+    ExternalEmailAccountAction? action,
+    bool? externalSendingAvailable,
+    String? actionAddress,
+    bool clearActionAddress = false,
+    ExternalEmailAccountFailure? failure,
+    bool clearFailure = false,
+  }) => ExternalEmailAccountManagementState(
+    accounts: accounts ?? this.accounts,
+    action: action ?? this.action,
+    externalSendingAvailable:
+        externalSendingAvailable ?? this.externalSendingAvailable,
+    actionAddress: clearActionAddress
+        ? null
+        : actionAddress ?? this.actionAddress,
+    failure: clearFailure ? null : failure ?? this.failure,
+  );
+
+  @override
+  List<Object?> get props => <Object?>[
+    accounts,
+    action,
+    externalSendingAvailable,
+    actionAddress,
+    failure,
+  ];
+}
+
 sealed class AuthenticationState extends Equatable {
   const AuthenticationState({this.config = const EndpointConfig()});
 
@@ -98,100 +144,159 @@ final class AuthenticationSignUpInProgress extends AuthenticationInProgress {
 }
 
 final class AuthenticationComplete extends AuthenticationState {
-  const AuthenticationComplete({this.notice, super.config});
+  const AuthenticationComplete({
+    this.notice,
+    this.externalEmailAccounts = const ExternalEmailAccountManagementState(),
+    super.config,
+  });
 
   final AuthMessage? notice;
+  final ExternalEmailAccountManagementState externalEmailAccounts;
 
   @override
   AuthenticationComplete copyWithConfig(EndpointConfig config) =>
-      AuthenticationComplete(config: config, notice: notice);
+      AuthenticationComplete(
+        config: config,
+        notice: notice,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config, notice];
+  List<Object?> get props => [config, notice, externalEmailAccounts];
 }
 
 final class AuthenticationExplicitLogoutInProgress
     extends AuthenticationComplete {
-  const AuthenticationExplicitLogoutInProgress({super.config});
+  const AuthenticationExplicitLogoutInProgress({
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   @override
   AuthenticationExplicitLogoutInProgress copyWithConfig(
     EndpointConfig config,
-  ) => AuthenticationExplicitLogoutInProgress(config: config);
+  ) => AuthenticationExplicitLogoutInProgress(
+    config: config,
+    externalEmailAccounts: externalEmailAccounts,
+  );
 }
 
 final class AuthenticationCompleteFromSignup extends AuthenticationComplete {
-  const AuthenticationCompleteFromSignup({super.notice, super.config});
+  const AuthenticationCompleteFromSignup({
+    super.notice,
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   @override
   AuthenticationCompleteFromSignup copyWithConfig(EndpointConfig config) =>
-      AuthenticationCompleteFromSignup(config: config, notice: notice);
+      AuthenticationCompleteFromSignup(
+        config: config,
+        notice: notice,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config, notice];
+  List<Object?> get props => [config, notice, externalEmailAccounts];
 }
 
 final class AuthenticationPasswordChangeSuccess extends AuthenticationComplete {
-  const AuthenticationPasswordChangeSuccess(this.message, {super.config});
+  const AuthenticationPasswordChangeSuccess(
+    this.message, {
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   final AuthMessage message;
 
   @override
   AuthenticationPasswordChangeSuccess copyWithConfig(EndpointConfig config) =>
-      AuthenticationPasswordChangeSuccess(message, config: config);
+      AuthenticationPasswordChangeSuccess(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config, message];
+  List<Object?> get props => [config, message, externalEmailAccounts];
 }
 
 final class AuthenticationPasswordChangeInProgress
     extends AuthenticationComplete {
-  const AuthenticationPasswordChangeInProgress({super.config});
+  const AuthenticationPasswordChangeInProgress({
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   @override
   AuthenticationPasswordChangeInProgress copyWithConfig(
     EndpointConfig config,
-  ) => AuthenticationPasswordChangeInProgress(config: config);
+  ) => AuthenticationPasswordChangeInProgress(
+    config: config,
+    externalEmailAccounts: externalEmailAccounts,
+  );
 
   @override
-  List<Object?> get props => [config];
+  List<Object?> get props => [config, externalEmailAccounts];
 }
 
 final class AuthenticationPasswordChangeFailure extends AuthenticationComplete {
-  const AuthenticationPasswordChangeFailure(this.message, {super.config});
+  const AuthenticationPasswordChangeFailure(
+    this.message, {
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   final AuthMessage message;
 
   @override
   AuthenticationPasswordChangeFailure copyWithConfig(EndpointConfig config) =>
-      AuthenticationPasswordChangeFailure(message, config: config);
+      AuthenticationPasswordChangeFailure(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config, message];
+  List<Object?> get props => [config, message, externalEmailAccounts];
 }
 
 final class AuthenticationUnregisterInProgress extends AuthenticationComplete {
-  const AuthenticationUnregisterInProgress({super.config});
+  const AuthenticationUnregisterInProgress({
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   @override
   AuthenticationUnregisterInProgress copyWithConfig(EndpointConfig config) =>
-      AuthenticationUnregisterInProgress(config: config);
+      AuthenticationUnregisterInProgress(
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config];
+  List<Object?> get props => [config, externalEmailAccounts];
 }
 
 final class AuthenticationUnregisterFailure extends AuthenticationComplete {
-  const AuthenticationUnregisterFailure(this.message, {super.config});
+  const AuthenticationUnregisterFailure(
+    this.message, {
+    super.externalEmailAccounts,
+    super.config,
+  });
 
   final AuthMessage message;
 
   @override
   AuthenticationUnregisterFailure copyWithConfig(EndpointConfig config) =>
-      AuthenticationUnregisterFailure(message, config: config);
+      AuthenticationUnregisterFailure(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      );
 
   @override
-  List<Object?> get props => [config, message];
+  List<Object?> get props => [config, message, externalEmailAccounts];
 }
 
 final class AuthenticationFailure extends AuthenticationState {

@@ -285,6 +285,8 @@ abstract class ChatState with _$ChatState {
     @Default(false) bool xmppOmemoReady,
     @Default(false) bool emailServiceAvailable,
     String? emailSelfJid,
+    @Default(<String>[]) List<String> emailSenderAddresses,
+    @Default(false) bool emailMailboxLinked,
     MessageTransport? savedTransportOverride,
     @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
@@ -444,6 +446,21 @@ extension ChatStateSettingsSync on ChatState {
 }
 
 extension ChatStateResendLoading on ChatState {
+  bool canSendFromEmailAddress(String? senderAddress) {
+    final normalizedSender = normalizedAddressValue(senderAddress);
+    return normalizedSender != null &&
+        emailSenderAddresses.any(
+          (address) => sameBareAddress(address, normalizedSender),
+        );
+  }
+
+  bool canResendEmailMessage(Message message) {
+    final mailboxAddress = normalizedAddressValue(chat?.emailMailboxAddress);
+    return message.isEmailBacked &&
+        mailboxAddress != null &&
+        canSendFromEmailAddress(mailboxAddress);
+  }
+
   bool isMessageResendLoading(String stanzaId) {
     final trimmedStanzaId = stanzaId.trim();
     return trimmedStanzaId.isNotEmpty &&

@@ -3,8 +3,10 @@
 
 import 'dart:convert';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
-import 'package:crypto/crypto.dart' as crypto;
+import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:crypto/crypto.dart';
 
 const String emailMessageIdHeaderName = 'message-id';
 const String _emailHeaderSeparator = ':';
@@ -74,8 +76,6 @@ const String _deltaGeneratedMessageIdPrefix = 'gen_';
 
 const String derivedEmailMessageKeyPrefix = 'axi-drv-';
 
-const String _derivedEmailMessageKeyFieldSeparator = '\x00';
-
 final RegExp _emailMessageIdWhitespaceRegex = RegExp(r'\s+');
 
 String? normalizeEmailMessageId(String? value) {
@@ -107,39 +107,6 @@ bool isDerivedEmailMessageKey(String? value) {
   return normalized.startsWith(derivedEmailMessageKeyPrefix);
 }
 
-String derivedEmailMessageKey({
-  required String? subject,
-  required DateTime? timestamp,
-  required String? bodyText,
-}) {
-  final material = <String>[
-    subject?.trim() ?? '',
-    timestamp?.toUtc().microsecondsSinceEpoch.toString() ?? '',
-    bodyText?.trim() ?? '',
-  ].join(_derivedEmailMessageKeyFieldSeparator);
-  final digest = crypto.sha256.convert(utf8.encode(material));
-  return '$derivedEmailMessageKeyPrefix$digest';
-}
-
-String canonicalEmailOriginId({
-  required String? rfc724Mid,
-  required String? subject,
-  required DateTime? timestamp,
-  required String? bodyText,
-}) {
-  final normalized = normalizeEmailMessageId(rfc724Mid);
-  if (normalized != null &&
-      !isDeltaGeneratedMessageId(normalized) &&
-      !isDerivedEmailMessageKey(normalized)) {
-    return normalized;
-  }
-  return derivedEmailMessageKey(
-    subject: subject,
-    timestamp: timestamp,
-    bodyText: bodyText,
-  );
-}
-
 String? genuineEmailMessageId(String? value) {
   final normalized = normalizeEmailMessageId(value);
   if (normalized == null ||
@@ -149,6 +116,35 @@ String? genuineEmailMessageId(String? value) {
     return null;
   }
   return normalized;
+}
+
+String externalEmailConversationStorageKey({
+  required String mailboxAddress,
+  required String contactAddress,
+}) {
+  final normalizedMailboxAddress = normalizedAddressValue(mailboxAddress);
+  final normalizedContactAddress = normalizedAddressValue(contactAddress);
+  if (normalizedMailboxAddress == null || normalizedContactAddress == null) {
+    throw ArgumentError(
+      'External email conversation requires a mailbox and contact address.',
+    );
+  }
+  final wireIdentity = jsonEncode(<String>[
+    normalizedMailboxAddress,
+    normalizedContactAddress,
+  ]);
+  final digest = sha256.convert(utf8.encode(wireIdentity));
+  return 'email-$digest@$deltaDomain';
+}
+
+bool isEmailConversationStorageKey(String? value) {
+  final normalized = normalizedAddressValue(value);
+  if (normalized == null || addressDomainPart(normalized) != deltaDomain) {
+    return false;
+  }
+  final localPart = addressLocalPart(normalized);
+  return localPart != null &&
+      RegExp(r'^email-[0-9a-f]{64}$').hasMatch(localPart);
 }
 
 String _extractMessageIdToken(String value) {

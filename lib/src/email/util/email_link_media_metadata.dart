@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/message_links.dart';
+import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart'
     as email_headers;
 import 'package:axichat/src/storage/database.dart';
@@ -11,7 +12,8 @@ import 'package:delta_ffi/delta_safe.dart';
 Future<Message> syncEmailLinkMediaMetadataFromText({
   required XmppDatabase db,
   required Message message,
-  required int deltaId,
+  required int deltaAccountId,
+  required int deltaMsgId,
   required String? text,
 }) async {
   final existingMetadataId = message.fileMetadataID?.trim();
@@ -20,10 +22,14 @@ Future<Message> syncEmailLinkMediaMetadataFromText({
       !isLinkMediaFileMetadata(existingMetadataId)) {
     return message;
   }
-  if (message.pseudoMessageType != null || deltaId <= DeltaMessageId.none) {
+  if (message.pseudoMessageType != null || deltaMsgId <= DeltaMessageId.none) {
     return _clearEmailLinkMediaMetadata(db: db, message: message);
   }
-  final metadata = _emailLinkMediaMetadataFromText(text, deltaId);
+  final metadata = _emailLinkMediaMetadataFromText(
+    text: text,
+    deltaAccountId: deltaAccountId,
+    deltaMsgId: deltaMsgId,
+  );
   if (metadata == null) {
     return _clearEmailLinkMediaMetadata(db: db, message: message);
   }
@@ -40,11 +46,18 @@ Future<Message> syncEmailLinkMediaMetadataFromText({
   return message.copyWith(fileMetadataID: metadata.id);
 }
 
-FileMetadataData? _emailLinkMediaMetadataFromText(String? text, int deltaId) {
+FileMetadataData? _emailLinkMediaMetadataFromText({
+  required String? text,
+  required int deltaAccountId,
+  required int deltaMsgId,
+}) {
   final media = firstMediaLinkInText(text);
   if (media == null) return null;
   return FileMetadataData(
-    id: emailLinkMediaFileMetadataId(deltaId),
+    id: deviceLocalDeltaLinkMediaMetadataId(
+      accountId: deltaAccountId,
+      messageId: deltaMsgId,
+    ),
     sourceUrls: [media.url],
     filename: email_headers.sanitizeEmailAttachmentFilename(media.filename),
     mimeType: email_headers.sanitizeEmailMimeType(media.mimeType),
@@ -79,6 +92,3 @@ Future<Message> _clearEmailLinkMediaMetadata({
   await db.clearMessageAttachment(message.stanzaID);
   return message.copyWith(fileMetadataID: null);
 }
-
-String emailLinkMediaFileMetadataId(int deltaId) =>
-    linkMediaFileMetadataId('email-msg-$deltaId');

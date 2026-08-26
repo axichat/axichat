@@ -551,6 +551,9 @@ class ForegroundSocket extends TaskHandler {
            mainAliveProbeTimeout ?? const Duration(seconds: 5);
 
   static final _log = Logger('ForegroundSocket');
+  static const String emailBackgroundFetchTickMessage =
+      'EmailBackgroundFetchTick';
+  static const Duration emailBackgroundFetchInterval = Duration(minutes: 15);
 
   XmppSocketWrapper? _socket;
   final ForegroundSocketNotificationResolver _notificationResolver;
@@ -848,7 +851,9 @@ class ForegroundSocket extends TaskHandler {
   }
 
   @override
-  void onRepeatEvent(DateTime timestamp) {}
+  void onRepeatEvent(DateTime timestamp) {
+    _sendDataToMain([emailBackgroundFetchTickMessage]);
+  }
 
   @override
   Future<void> onDestroy(DateTime timestamp, _) async {
@@ -2342,7 +2347,9 @@ void initForegroundService() => FlutterForegroundTask.init(
     playSound: false,
   ),
   foregroundTaskOptions: ForegroundTaskOptions(
-    eventAction: ForegroundTaskEventAction.nothing(),
+    eventAction: ForegroundTaskEventAction.repeat(
+      ForegroundSocket.emailBackgroundFetchInterval.inMilliseconds,
+    ),
     autoRunOnBoot: true,
     autoRunOnMyPackageReplaced: true,
     allowWakeLock: true,

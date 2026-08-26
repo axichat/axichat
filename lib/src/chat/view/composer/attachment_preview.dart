@@ -99,8 +99,7 @@ void openSingleAttachmentComposeDraft({
   if (metadataId.isEmpty || !context.mounted) return;
   openComposeDraft(
     context,
-    jids: const [''],
-    forwardedSourceAttachmentMetadataIds: [metadataId],
+    seed: ComposeDraftSeed(forwardedSourceAttachmentMetadataIds: [metadataId]),
   );
 }
 

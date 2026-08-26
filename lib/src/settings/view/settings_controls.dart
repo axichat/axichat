@@ -16,7 +16,6 @@ import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
-import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/view/email_contact_import_tile.dart';
 import 'package:axichat/src/email/view/email_forwarding_guide.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -131,6 +130,7 @@ class SettingsControls extends StatelessWidget {
     this.anchors,
     required this.locate,
     required this.onAccountRecovery,
+    required this.onExternalEmailAccounts,
     required this.onLinkedXmppAccounts,
     required this.onAttachments,
     required this.onChangePassword,
@@ -144,6 +144,7 @@ class SettingsControls extends StatelessWidget {
   final SettingsSectionAnchors? anchors;
   final T Function<T>() locate;
   final VoidCallback onAccountRecovery;
+  final VoidCallback onExternalEmailAccounts;
   final VoidCallback? onLinkedXmppAccounts;
   final VoidCallback onAttachments;
   final VoidCallback onChangePassword;
@@ -284,6 +285,11 @@ class SettingsControls extends StatelessWidget {
               onPressed: emailEnabled
                   ? () async => await showEmailForwardingGuideDialog(context)
                   : null,
+            ),
+            _SettingsActionButton(
+              iconData: LucideIcons.mailPlus,
+              label: context.l10n.profileLinkedEmailAccounts,
+              onPressed: emailEnabled ? onExternalEmailAccounts : null,
             ),
             if (recoveryAvailable)
               _SettingsActionButton(
@@ -1033,12 +1039,6 @@ class SettingsControls extends StatelessWidget {
       _showEmailHistoryImportFailed(context);
       return;
     } on EmailServiceException {
-      if (!context.mounted) {
-        return;
-      }
-      _showEmailHistoryImportFailed(context);
-      return;
-    } on EmailDeltaWorkerRuntimeException {
       if (!context.mounted) {
         return;
       }

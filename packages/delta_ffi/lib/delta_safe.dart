@@ -93,6 +93,7 @@ class DeltaSafe {
       _bindings,
       accounts,
       backgroundFetchRunner: _backgroundFetchRunner,
+      contextBackgroundFetchRunner: _contextBackgroundFetchRunner,
     );
   }
 }
@@ -160,6 +161,38 @@ typedef _AxichatDcGetMsgRfc724MidNative = ffi.Pointer<ffi.Char> Function(
 
 typedef _AxichatDcGetMsgRfc724MidDart = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, int);
+
+typedef _AxichatDcSendWithExternalQuoteNative = ffi.Uint32 Function(
+    ffi.Pointer<dc_context_t>,
+    ffi.Uint32,
+    ffi.Pointer<dc_context_t>,
+    ffi.Uint32,
+    ffi.Pointer<ffi.Char>,
+    ffi.Int32,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Int32,
+    ffi.Int32);
+
+typedef _AxichatDcSendWithExternalQuoteDart = int Function(
+    ffi.Pointer<dc_context_t>,
+    int,
+    ffi.Pointer<dc_context_t>,
+    int,
+    ffi.Pointer<ffi.Char>,
+    int,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
+    int,
+    int);
 
 typedef _AxichatDcGetMsgIdsByRfc724MidNative = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, ffi.Uint32);
@@ -513,6 +546,107 @@ final class _DeltaOptionalMsgRfc822Body {
 
 final _DeltaOptionalMsgRfc822Body _deltaOptionalMsgRfc822Body =
     _DeltaOptionalMsgRfc822Body();
+
+final class _DeltaExternalQuoteSender {
+  _DeltaExternalQuoteSender() : _send = _load();
+
+  final _AxichatDcSendWithExternalQuoteDart? _send;
+
+  static _AxichatDcSendWithExternalQuoteDart? _load() {
+    try {
+      final library = loadDeltaLibrary();
+      final symbol = library
+          .lookup<ffi.NativeFunction<_AxichatDcSendWithExternalQuoteNative>>(
+        'axichat_dc_send_with_external_quote',
+      );
+      return symbol.asFunction<_AxichatDcSendWithExternalQuoteDart>();
+    } on ArgumentError {
+      return null;
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  int send({
+    required ffi.Pointer<dc_context_t> targetContext,
+    required int targetChatId,
+    required ffi.Pointer<dc_context_t> sourceContext,
+    required int sourceMessageId,
+    required String expectedRfc724Mid,
+    required int viewType,
+    required String? message,
+    required String? subject,
+    required String? html,
+    String? filePath,
+    String? fileName,
+    String? mimeType,
+    required bool forcePlaintext,
+    required bool skipAutocrypt,
+  }) {
+    final send = _send;
+    if (send == null) {
+      throw const DeltaOperationException(
+        'Delta external-account reply bridge is unavailable',
+      );
+    }
+    final expectedPointer = _toCString(expectedRfc724Mid);
+    final messagePointer = message == null ? ffi.nullptr : _toCString(message);
+    final subjectPointer =
+        subject == null || subject.isEmpty ? ffi.nullptr : _toCString(subject);
+    final htmlPointer =
+        html == null || html.isEmpty ? ffi.nullptr : _toCString(html);
+    final filePointer = filePath == null || filePath.isEmpty
+        ? ffi.nullptr
+        : _toCString(filePath);
+    final fileNamePointer = fileName == null || fileName.isEmpty
+        ? ffi.nullptr
+        : _toCString(fileName);
+    final mimePointer = mimeType == null || mimeType.isEmpty
+        ? ffi.nullptr
+        : _toCString(mimeType);
+    try {
+      return send(
+        targetContext,
+        targetChatId,
+        sourceContext,
+        sourceMessageId,
+        expectedPointer,
+        viewType,
+        messagePointer,
+        subjectPointer,
+        htmlPointer,
+        filePointer,
+        fileNamePointer,
+        mimePointer,
+        forcePlaintext ? 1 : 0,
+        skipAutocrypt ? 1 : 0,
+      );
+    } finally {
+      malloc.free(expectedPointer);
+      if (messagePointer != ffi.nullptr) {
+        malloc.free(messagePointer);
+      }
+      if (subjectPointer != ffi.nullptr) {
+        malloc.free(subjectPointer);
+      }
+      if (htmlPointer != ffi.nullptr) {
+        malloc.free(htmlPointer);
+      }
+      if (filePointer != ffi.nullptr) {
+        malloc.free(filePointer);
+      }
+      if (fileNamePointer != ffi.nullptr) {
+        malloc.free(fileNamePointer);
+      }
+      if (mimePointer != ffi.nullptr) {
+        malloc.free(mimePointer);
+      }
+    }
+  }
+}
+
+final _DeltaExternalQuoteSender _deltaExternalQuoteSender =
+    _DeltaExternalQuoteSender();
 
 final class _DeltaOptionalChatContactId {
   _DeltaOptionalChatContactId() : _getContactId = _loadGetContactId();
@@ -963,23 +1097,21 @@ class DeltaContextHandle {
     required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
   })  : _contextBackgroundFetchRunner = contextBackgroundFetchRunner,
         _accountsOwner = null,
-        _accountId = null,
-        _ownsContext = true;
+        _accountId = null;
 
-  DeltaContextHandle._borrowed(
+  DeltaContextHandle._accountReference(
     this._bindings,
     this._context,
     this._accountsOwner,
     this._accountId,
-  )   : _contextBackgroundFetchRunner = null,
-        _ownsContext = false;
+    this._contextBackgroundFetchRunner,
+  );
 
   final DeltaChatBindings _bindings;
   final ffi.Pointer<dc_context_t> _context;
   final DeltaAccountsHandle? _accountsOwner;
   final int? _accountId;
   final DeltaContextBackgroundFetchRunner? _contextBackgroundFetchRunner;
-  final bool _ownsContext;
   static const _lastSpecialContactId = DeltaContactId.lastSpecial;
 
   int? get accountId => _accountId;
@@ -1018,6 +1150,8 @@ class DeltaContextHandle {
   bool? _supportsMessageShowPadlock;
 
   Future<void> open({required String passphrase}) async {
+    _ensureState(!_closed, 'open a closed context');
+    if (_opened) return;
     final result = _withCString(passphrase, (passPtr) {
       return _bindings.dc_context_open(_context, passPtr);
     });
@@ -1140,10 +1274,6 @@ class DeltaContextHandle {
   }
 
   Future<bool> backgroundFetch(Duration timeout) async {
-    final owner = _accountsOwner;
-    if (owner != null) {
-      return owner.backgroundFetch(timeout);
-    }
     if (_closed) return false;
     _ensureState(_opened, 'background fetch');
     final active = _activeBackgroundFetch;
@@ -1169,6 +1299,11 @@ class DeltaContextHandle {
         _activeBackgroundFetch = null;
       }
     }
+  }
+
+  Future<void> cancelBackgroundFetch() async {
+    final activeFetch = _activeBackgroundFetch;
+    await _signalActiveBackgroundFetch(activeFetch);
   }
 
   Stream<DeltaCoreEvent> events() {
@@ -1501,7 +1636,7 @@ class DeltaContextHandle {
       return DeltaChat(
         id: chatId,
         name: name ?? contactName,
-        contactAddress: contactAddress ?? mailingListAddress,
+        contactAddress: contactAddress,
         contactId: contactId,
         contactName: contactName,
         type: type == 0 ? null : type,
@@ -2389,6 +2524,81 @@ class DeltaContextHandle {
     }
   }
 
+  Future<int> sendTextWithExternalQuote({
+    required int chatId,
+    required String message,
+    required DeltaContextHandle sourceContext,
+    required int sourceMessageId,
+    required String expectedRfc724Mid,
+    String? subject,
+    String? html,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+  }) async {
+    _ensureState(_opened, _deltaSendQuotedOperation);
+    _ensureState(sourceContext._opened, _deltaSendQuotedOperation);
+    final msgId = _deltaExternalQuoteSender.send(
+      targetContext: _context,
+      targetChatId: chatId,
+      sourceContext: sourceContext._context,
+      sourceMessageId: sourceMessageId,
+      expectedRfc724Mid: expectedRfc724Mid,
+      viewType: DeltaMessageType.text,
+      message: message,
+      subject: subject?.trim(),
+      html: html?.trim(),
+      forcePlaintext: forcePlaintext,
+      skipAutocrypt: skipAutocrypt,
+    );
+    if (msgId <= _zeroValue) {
+      throw const DeltaOperationException(
+        'Failed to send quoted message across Delta accounts',
+      );
+    }
+    return msgId;
+  }
+
+  Future<int> sendFileWithExternalQuote({
+    required int chatId,
+    required int viewType,
+    required String filePath,
+    String? fileName,
+    String? mimeType,
+    String? text,
+    String? subject,
+    String? html,
+    required DeltaContextHandle sourceContext,
+    required int sourceMessageId,
+    required String expectedRfc724Mid,
+    bool forcePlaintext = false,
+    bool skipAutocrypt = false,
+  }) async {
+    _ensureState(_opened, _deltaSendQuotedOperation);
+    _ensureState(sourceContext._opened, _deltaSendQuotedOperation);
+    final msgId = _deltaExternalQuoteSender.send(
+      targetContext: _context,
+      targetChatId: chatId,
+      sourceContext: sourceContext._context,
+      sourceMessageId: sourceMessageId,
+      expectedRfc724Mid: expectedRfc724Mid,
+      viewType: viewType,
+      message: text,
+      subject: subject?.trim(),
+      html: html?.trim(),
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+      forcePlaintext: forcePlaintext,
+      skipAutocrypt: skipAutocrypt,
+    );
+    if (msgId <= _zeroValue) {
+      throw const DeltaOperationException(
+        'Failed to send quoted attachment across Delta accounts',
+      );
+    }
+    return msgId;
+  }
+
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) async {
     if (_supportsQuote == false) return null;
     final msgPtr = _bindings.dc_get_msg(_context, messageId);
@@ -2424,9 +2634,6 @@ class DeltaContextHandle {
   }
 
   Future<void> close() async {
-    if (_accountsOwner != null || !_ownsContext) {
-      return;
-    }
     if (_closed) {
       return;
     }
@@ -2435,13 +2642,23 @@ class DeltaContextHandle {
     final eventLoop = _eventLoop;
     _eventLoop = null;
     eventLoop?.requestStop();
-    await stopIo();
     try {
-      await idleEventLoopDisposal;
+      if (_accountsOwner == null) {
+        await stopIo();
+      } else {
+        final activeFetch = _activeBackgroundFetch;
+        await _signalActiveBackgroundFetch(activeFetch);
+        await _awaitActiveBackgroundFetch(activeFetch);
+      }
+      try {
+        await idleEventLoopDisposal;
+      } finally {
+        await eventLoop?.dispose();
+      }
     } finally {
-      await eventLoop?.dispose();
+      _opened = false;
+      _bindings.dc_context_unref(_context);
     }
-    _bindings.dc_context_unref(_context);
   }
 
   Future<void> _disposeIdleEventLoop(_DeltaEventLoop eventLoop) async {
@@ -2628,11 +2845,14 @@ class DeltaAccountsHandle {
     this._bindings,
     this._accounts, {
     required DeltaBackgroundFetchRunner backgroundFetchRunner,
-  }) : _backgroundFetchRunner = backgroundFetchRunner;
+    required DeltaContextBackgroundFetchRunner contextBackgroundFetchRunner,
+  })  : _backgroundFetchRunner = backgroundFetchRunner,
+        _contextBackgroundFetchRunner = contextBackgroundFetchRunner;
 
   final DeltaChatBindings _bindings;
   final ffi.Pointer<dc_accounts_t> _accounts;
   final DeltaBackgroundFetchRunner _backgroundFetchRunner;
+  final DeltaContextBackgroundFetchRunner _contextBackgroundFetchRunner;
 
   _DeltaEventLoop? _eventLoop;
   Future<void>? _idleEventLoopDisposal;
@@ -2640,24 +2860,16 @@ class DeltaAccountsHandle {
   bool _ioRunning = false;
   bool _disposed = false;
 
-  Future<int> ensureAccount({String? legacyDatabasePath}) async {
-    final existing = _existingAccountId();
-    if (existing != null && existing != 0) {
-      return existing;
+  Future<int> migrateAccount(String databasePath) async {
+    final migrated = _withCString(databasePath, (dbPtr) {
+      return _bindings.dc_accounts_migrate_account(_accounts, dbPtr);
+    });
+    if (migrated == 0) {
+      throw const DeltaAllocationException(
+        'Failed to migrate Delta account into accounts storage',
+      );
     }
-    if (legacyDatabasePath != null) {
-      final migrated = _withCString(legacyDatabasePath, (dbPtr) {
-        return _bindings.dc_accounts_migrate_account(_accounts, dbPtr);
-      });
-      if (migrated != 0) {
-        return migrated;
-      }
-    }
-    final accountId = _bindings.dc_accounts_add_account(_accounts);
-    if (accountId == 0) {
-      throw const DeltaAllocationException('Failed to allocate Delta account');
-    }
-    return accountId;
+    return migrated;
   }
 
   Future<List<int>> accountIds() async {
@@ -2680,10 +2892,8 @@ class DeltaAccountsHandle {
     }
   }
 
-  Future<int> addAccount({bool closed = false}) async {
-    final accountId = closed
-        ? _bindings.dc_accounts_add_closed_account(_accounts)
-        : _bindings.dc_accounts_add_account(_accounts);
+  Future<int> addClosedAccount() async {
+    final accountId = _bindings.dc_accounts_add_closed_account(_accounts);
     if (accountId == 0) {
       throw const DeltaAllocationException('Failed to allocate Delta account');
     }
@@ -2700,7 +2910,13 @@ class DeltaAccountsHandle {
     if (ctx == ffi.nullptr) {
       throw DeltaAccountUnavailableException(accountId);
     }
-    return DeltaContextHandle._borrowed(_bindings, ctx, this, accountId);
+    return DeltaContextHandle._accountReference(
+      _bindings,
+      ctx,
+      this,
+      accountId,
+      _contextBackgroundFetchRunner,
+    );
   }
 
   Stream<DeltaCoreEvent> events() {
@@ -2729,7 +2945,7 @@ class DeltaAccountsHandle {
   Future<void> stopIo() async {
     final activeFetch = _activeBackgroundFetch;
     try {
-      _signalActiveBackgroundFetch(activeFetch);
+      await _signalActiveBackgroundFetch(activeFetch);
     } finally {
       try {
         if (_ioRunning) {
@@ -2776,6 +2992,11 @@ class DeltaAccountsHandle {
     }
   }
 
+  Future<void> cancelBackgroundFetch() async {
+    final activeFetch = _activeBackgroundFetch;
+    await _signalActiveBackgroundFetch(activeFetch);
+  }
+
   Future<void> setPushDeviceToken(String token) async {
     final trimmed = token.trim();
     if (trimmed.isEmpty) return;
@@ -2793,7 +3014,7 @@ class DeltaAccountsHandle {
     eventLoop?.requestStop();
     final activeFetch = _activeBackgroundFetch;
     try {
-      _signalActiveBackgroundFetch(activeFetch);
+      await _signalActiveBackgroundFetch(activeFetch);
     } finally {
       try {
         try {
@@ -2815,13 +3036,21 @@ class DeltaAccountsHandle {
     }
   }
 
-  void _signalActiveBackgroundFetch(Future<bool>? activeFetch) {
+  Future<void> _signalActiveBackgroundFetch(
+    Future<bool>? activeFetch,
+  ) async {
     if (activeFetch == null) return;
-    final stopped = _bindings.axichat_dc_accounts_stop_background_fetch(
-      _accounts,
-    );
-    if (stopped != 0) return;
-    unawaited(_retrySignalActiveBackgroundFetch(activeFetch));
+    try {
+      final stopped = _bindings.axichat_dc_accounts_stop_background_fetch(
+        _accounts,
+      );
+      if (stopped != 0) return;
+    } on ArgumentError {
+      return;
+    } on UnsupportedError {
+      return;
+    }
+    await _retrySignalActiveBackgroundFetch(activeFetch);
   }
 
   Future<void> _retrySignalActiveBackgroundFetch(
@@ -2881,22 +3110,6 @@ class DeltaAccountsHandle {
       if (identical(_idleEventLoopDisposal, disposal)) {
         _idleEventLoopDisposal = null;
       }
-    }
-  }
-
-  int? _existingAccountId() {
-    final array = _bindings.dc_accounts_get_all(_accounts);
-    if (array == ffi.nullptr) {
-      return null;
-    }
-    try {
-      final count = _bindings.dc_array_get_cnt(array);
-      if (count <= 0) {
-        return null;
-      }
-      return _bindings.dc_array_get_id(array, 0);
-    } finally {
-      _bindings.dc_array_unref(array);
     }
   }
 }

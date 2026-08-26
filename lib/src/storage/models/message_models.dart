@@ -65,7 +65,6 @@ bool isHiddenInternalMultiDeviceSyncMessage({
 
 final class DeltaAccountDefaults {
   static const int legacyId = 0;
-  // App-local id for Axichat's single Delta context.
   static const int singleContextId = 1;
 }
 
@@ -414,7 +413,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     EmailRfc822BodyStatus rfc822BodyStatus,
     String? manualSendAgainStanzaID,
     @Default(<ReactionPreview>[]) List<ReactionPreview> reactionsPreview,
-    @Default(DeltaAccountDefaults.legacyId) int deltaAccountId,
+    int? deltaAccountId,
     int? deltaChatId,
     int? deltaMsgId,
   }) = _Message;
@@ -460,7 +459,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     required EmailRfc822BodyStatus rfc822BodyStatus,
     required String? manualSendAgainStanzaID,
     @Default(<ReactionPreview>[]) List<ReactionPreview> reactionsPreview,
-    required int deltaAccountId,
+    required int? deltaAccountId,
     required int? deltaChatId,
     required int? deltaMsgId,
   }) = _MessageFromDb;
@@ -902,14 +901,50 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
-  bool get isEmailBacked =>
-      deltaAccountId > 0 || deltaChatId != null || deltaMsgId != null;
+  int get requiredDeltaAccountId {
+    final accountId = deltaAccountId;
+    if (accountId == null || accountId <= DeltaAccountDefaults.legacyId) {
+      throw StateError('The message has no Delta account locator.');
+    }
+    return accountId;
+  }
+
+  int get requiredDeltaMsgId {
+    final messageId = deltaMsgId;
+    if (messageId == null || messageId <= 0) {
+      throw StateError('The message has no Delta message locator.');
+    }
+    return messageId;
+  }
+
+  int get requiredDeltaChatId {
+    final chatId = deltaChatId;
+    if (chatId == null || chatId <= 0) {
+      throw StateError('The message has no Delta chat locator.');
+    }
+    return chatId;
+  }
+
+  void requireCompleteDeltaLocator() {
+    if (deltaAccountId == null && deltaChatId == null && deltaMsgId == null) {
+      return;
+    }
+    requiredDeltaAccountId;
+    requiredDeltaChatId;
+    requiredDeltaMsgId;
+  }
+
+  bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
 
   String? get emailRfcGroupKey {
     if (!isEmailBacked) {
       return null;
     }
-    final originId = normalizeEmailMessageId(originID);
+    final accountId = deltaAccountId;
+    if (accountId == null || accountId <= DeltaAccountDefaults.legacyId) {
+      return null;
+    }
+    final originId = genuineEmailMessageId(originID);
     if (originId == null || originId.isEmpty) {
       return null;
     }
@@ -922,7 +957,7 @@ extension MessageContent on Message {
     if (senderKey.isEmpty) {
       return null;
     }
-    return '$chatKey\u0000$deltaAccountId\u0000$senderKey\u0000$originId';
+    return '$chatKey\u0000$accountId\u0000$senderKey\u0000$originId';
   }
 
   bool hasSameEmailRfcGroup(Message other) =>
@@ -1890,7 +1925,7 @@ class Messages extends Table {
 
   IntColumn get deltaMsgId => integer().nullable()();
 
-  IntColumn get deltaAccountId => integer().withDefault(const Constant(0))();
+  IntColumn get deltaAccountId => integer().nullable()();
 
   @override
   Set<Column<Object>>? get primaryKey => {stanzaID};
@@ -1977,7 +2012,7 @@ class MessageCopies extends Table {
 
   IntColumn get dcChatId => integer()();
 
-  IntColumn get dcAccountId => integer().withDefault(const Constant(0))();
+  IntColumn get dcAccountId => integer()();
 
   @override
   List<String> get customConstraints => const [
