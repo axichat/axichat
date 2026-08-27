@@ -1,5 +1,9 @@
 {
   "appTitle": "Axichat",
+  "desktopMenuFile": "檔案",
+  "desktopMenuEdit": "編輯",
+  "desktopMenuView": "顯示",
+  "desktopMenuWindow": "視窗",
   "homeTabChats": "聊天",
   "homeTabContacts": "聯絡人",
   "homeBottomNavHome": "主頁",

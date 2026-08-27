@@ -1760,7 +1760,7 @@ class _ShortcutBindings extends StatelessWidget {
             child: child,
           );
     final shortcuts = <ShortcutActivator, Intent>{
-      _composeActivator(env.platform): const ComposeIntent(),
+      composeShortcutActivator(env.platform): const ComposeIntent(),
     };
     return Shortcuts(shortcuts: shortcuts, child: routedChild);
   }
@@ -1778,43 +1778,164 @@ class _DesktopMenuShell extends StatelessWidget {
     if (!actionsEnabled || env == null || !env.usesDesktopMenu) {
       return child;
     }
-    final composeShortcut = _composeActivator(env.platform);
-    final searchShortcut = _searchActivator(env.platform);
+    if (kIsWeb || env.platform != TargetPlatform.macOS) {
+      return child;
+    }
+    final l10n = AppLocalizations.of(context)!;
+    final materialLocalizations = MaterialLocalizations.of(context);
+    final composeShortcut = composeShortcutActivator(env.platform);
+    final searchShortcut = searchShortcutActivator(env.platform);
     final calendarShortcut = env.supportsDesktopShortcuts
-        ? _calendarActivator(env.platform)
+        ? calendarShortcutActivator(env.platform)
         : null;
-
-    // Keep shortcuts wired but hide the overlay/platform menu chrome to avoid clutter.
-    return _ShortcutHintProvider(
-      composeShortcut: composeShortcut,
-      searchShortcut: searchShortcut,
-      calendarShortcut: calendarShortcut,
+    return PlatformMenuBar(
+      menus: <PlatformMenuItem>[
+        PlatformMenu(
+          label: l10n.appTitle,
+          menus: <PlatformMenuItem>[
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.about,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.about,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.servicesSubmenu,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.servicesSubmenu,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.hide,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.hide,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.hideOtherApplications,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.hideOtherApplications,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.showAllApplications,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.showAllApplications,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.quit,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.quit,
+              ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.desktopMenuFile,
+          menus: <PlatformMenuItem>[
+            PlatformMenuItem(
+              label: l10n.composeTitle,
+              shortcut: composeShortcut,
+              onSelectedIntent: const ComposeIntent(),
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.desktopMenuEdit,
+          menus: <PlatformMenuItem>[
+            PlatformMenuItem(
+              label: materialLocalizations.cutButtonLabel,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyX,
+                meta: true,
+              ),
+              onSelectedIntent: const CopySelectionTextIntent.cut(
+                SelectionChangedCause.keyboard,
+              ),
+            ),
+            PlatformMenuItem(
+              label: materialLocalizations.copyButtonLabel,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyC,
+                meta: true,
+              ),
+              onSelectedIntent: CopySelectionTextIntent.copy,
+            ),
+            PlatformMenuItem(
+              label: materialLocalizations.pasteButtonLabel,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyV,
+                meta: true,
+              ),
+              onSelectedIntent: const PasteTextIntent(
+                SelectionChangedCause.keyboard,
+              ),
+            ),
+            PlatformMenuItem(
+              label: materialLocalizations.selectAllButtonLabel,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyA,
+                meta: true,
+              ),
+              onSelectedIntent: const SelectAllTextIntent(
+                SelectionChangedCause.keyboard,
+              ),
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.desktopMenuView,
+          menus: <PlatformMenuItem>[
+            PlatformMenuItem(
+              label: l10n.commonSearch,
+              shortcut: searchShortcut,
+              onSelectedIntent: const ToggleSearchIntent(),
+            ),
+            if (calendarShortcut != null)
+              PlatformMenuItem(
+                label: l10n.homeRailCalendar,
+                shortcut: calendarShortcut,
+                onSelectedIntent: const ToggleCalendarIntent(),
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.toggleFullScreen,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.toggleFullScreen,
+              ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.desktopMenuWindow,
+          menus: <PlatformMenuItem>[
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.minimizeWindow,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.minimizeWindow,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.zoomWindow,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.zoomWindow,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.arrangeWindowsInFront,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.arrangeWindowsInFront,
+              ),
+          ],
+        ),
+      ],
       child: child,
     );
   }
 }
 
-class _ShortcutHintProvider extends InheritedWidget {
-  const _ShortcutHintProvider({
-    required this.composeShortcut,
-    required this.searchShortcut,
-    required super.child,
-    this.calendarShortcut,
-  });
-
-  final MenuSerializableShortcut composeShortcut;
-  final MenuSerializableShortcut searchShortcut;
-  final MenuSerializableShortcut? calendarShortcut;
-
-  @override
-  bool updateShouldNotify(covariant _ShortcutHintProvider oldWidget) {
-    return composeShortcut != oldWidget.composeShortcut ||
-        searchShortcut != oldWidget.searchShortcut ||
-        calendarShortcut != oldWidget.calendarShortcut;
-  }
-}
-
-SingleActivator _composeActivator(TargetPlatform platform) {
+SingleActivator composeShortcutActivator(TargetPlatform platform) {
   return SingleActivator(
     LogicalKeyboardKey.keyN,
     meta: platform.isApple,
@@ -1822,7 +1943,7 @@ SingleActivator _composeActivator(TargetPlatform platform) {
   );
 }
 
-SingleActivator _searchActivator(TargetPlatform platform) {
+SingleActivator searchShortcutActivator(TargetPlatform platform) {
   return SingleActivator(
     LogicalKeyboardKey.keyF,
     meta: platform.isApple,
@@ -1830,7 +1951,7 @@ SingleActivator _searchActivator(TargetPlatform platform) {
   );
 }
 
-SingleActivator _calendarActivator(TargetPlatform platform) {
+SingleActivator calendarShortcutActivator(TargetPlatform platform) {
   return SingleActivator(
     LogicalKeyboardKey.keyC,
     meta: platform.isApple,

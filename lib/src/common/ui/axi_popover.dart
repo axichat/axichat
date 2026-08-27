@@ -49,12 +49,12 @@ class AxiPopoverController extends ShadPopoverController {
   }
 
   void showForPointer(int pointer) {
-    if (isOpen) {
-      return;
-    }
     _openingPointers
       ..clear()
       ..add(pointer);
+    if (isOpen) {
+      return;
+    }
     super.show();
   }
 
@@ -159,8 +159,8 @@ final class _AxiPopoverState extends State<AxiPopover>
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
   );
-  final Map<int, _AxiOutsideTouchGestureRecognizer> _outsideTouchRecognizers =
-      <int, _AxiOutsideTouchGestureRecognizer>{};
+  final Map<int, _AxiOutsideTouchTapGestureRecognizer>
+  _outsideTouchRecognizers = <int, _AxiOutsideTouchTapGestureRecognizer>{};
 
   @override
   bool get isAxiSurfaceOpen => widget.controller.isOpen;
@@ -226,8 +226,8 @@ final class _AxiPopoverState extends State<AxiPopover>
     if (_outsideTouchRecognizers.containsKey(event.pointer)) {
       return;
     }
-    late final _AxiOutsideTouchGestureRecognizer recognizer;
-    recognizer = _AxiOutsideTouchGestureRecognizer(
+    late final _AxiOutsideTouchTapGestureRecognizer recognizer;
+    recognizer = _AxiOutsideTouchTapGestureRecognizer(
       onTap: _dismissFromOutside,
       onFinished: () {
         _outsideTouchRecognizers.remove(event.pointer)?.dispose();
@@ -387,9 +387,9 @@ final class _AxiTransientSurfaceScope extends InheritedWidget {
       !identical(groupIds, oldWidget.groupIds);
 }
 
-final class _AxiOutsideTouchGestureRecognizer
+final class _AxiOutsideTouchTapGestureRecognizer
     extends OneSequenceGestureRecognizer {
-  _AxiOutsideTouchGestureRecognizer({
+  _AxiOutsideTouchTapGestureRecognizer({
     required this.onTap,
     required this.onFinished,
   });
@@ -399,14 +399,15 @@ final class _AxiOutsideTouchGestureRecognizer
 
   Offset? _initialPosition;
   PointerDeviceKind _pointerKind = PointerDeviceKind.unknown;
-  bool _moved = false;
+  bool _accepted = false;
+  bool _tapPending = false;
+  bool _finished = false;
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
     _initialPosition = event.position;
     _pointerKind = event.kind;
     super.addAllowedPointer(event);
-    resolve(GestureDisposition.accepted);
   }
 
   @override
@@ -416,21 +417,59 @@ final class _AxiOutsideTouchGestureRecognizer
       final double hitSlop = computeHitSlop(_pointerKind, gestureSettings);
       if ((event.position - initialPosition).distanceSquared >
           hitSlop * hitSlop) {
-        _moved = true;
+        stopTrackingPointer(event.pointer);
+        resolvePointer(event.pointer, GestureDisposition.rejected);
+        return;
       }
     }
     if (event is PointerUpEvent) {
-      if (!_moved) {
-        invokeCallback<void>('onTap', onTap);
-      }
+      _tapPending = true;
       stopTrackingPointer(event.pointer);
-      onFinished();
+      resolvePointer(event.pointer, GestureDisposition.accepted);
+      if (_accepted) {
+        _completeTap();
+      }
       return;
     }
     if (event is PointerCancelEvent) {
       stopTrackingPointer(event.pointer);
-      onFinished();
+      resolvePointer(event.pointer, GestureDisposition.rejected);
     }
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _accepted = true;
+    if (_tapPending) {
+      _completeTap();
+    }
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _finish();
+  }
+
+  void _completeTap() {
+    if (_finished) {
+      return;
+    }
+    invokeCallback<void>('onTap', onTap);
+    _finish();
+  }
+
+  void _finish() {
+    if (_finished) {
+      return;
+    }
+    _finished = true;
+    onFinished();
+  }
+
+  @override
+  void dispose() {
+    _finished = true;
+    super.dispose();
   }
 
   @override

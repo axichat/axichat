@@ -1944,12 +1944,12 @@ _resolveTimelineMessageActionCallbacks({
       messageModel.sourceAccountJid == null;
   final canSendAgain =
       timelineMessageItem.canSendAgain && messageModel.sourceAccountJid == null;
-  final canShowReactionManager = canReact && isSingleSelection;
+  final canShowReactionManager = !readOnly && canReact && isSingleSelection;
   final reactionManagerDisabled =
       canShowReactionManager && requiresMucReference;
   final canToggleThisPin = canTogglePins && canTogglePin;
-  final pinDisabled = requiresMucReference && canToggleThisPin;
-  final pinLoading = loadingMucReference && canToggleThisPin;
+  final pinDisabled = !readOnly && requiresMucReference && canToggleThisPin;
+  final pinLoading = !readOnly && loadingMucReference && canToggleThisPin;
   final rowText = timelineMessageItem.rowText;
 
   VoidCallback? onReply;
@@ -1989,7 +1989,8 @@ _resolveTimelineMessageActionCallbacks({
   }
 
   VoidCallback? onPinToggle;
-  if (canToggleThisPin &&
+  if (!readOnly &&
+      canToggleThisPin &&
       !requiresMucReference &&
       !messageModel.isEmailBacked) {
     onPinToggle = () => onPinToggleRequested(
@@ -2008,7 +2009,7 @@ _resolveTimelineMessageActionCallbacks({
             isGroupChat: chatEntity.type == ChatType.groupChat,
           ) !=
           null;
-  if (canAddToFolder) {
+  if (!readOnly && canAddToFolder) {
     onAddToFolder = () =>
         unawaited(onAddToFolderRequested(messageModel, chat: chatEntity));
   }

@@ -1293,12 +1293,14 @@ class _ChatListTileState extends State<ChatListTile> {
       initialValue: chat.displayName,
     );
     if (!mounted || result == null) return;
-    await context.read<ChatsCubit>().renameContact(
+    final renamed = await context.read<ChatsCubit>().renameContact(
       jid: chat.jid,
       displayName: result,
     );
     if (!mounted) return;
-    _showMessage(l10n.chatContactRenameSuccess);
+    _showMessage(
+      renamed ? l10n.chatContactRenameSuccess : l10n.chatContactRenameFailure,
+    );
   }
 
   Future<void> _confirmDelete(Chat chat) async {

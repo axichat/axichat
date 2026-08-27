@@ -13,7 +13,7 @@ repository: https://gitlab.com/axichat/axichat.git
 issue_tracker: https://gitlab.com/axichat/axichat/-/issues
 
 environment:
-  sdk: '>=3.8.0 <4.0.0'
+  sdk: '>=3.11.0 <4.0.0'
   flutter: '>=3.44.0'
 
 dependencies:
@@ -64,7 +64,7 @@ dependencies:
   freezed_annotation: ^3.0.0
   dash_chat_2: ^0.0.21
   async: ^2.11.0
-  shadcn_ui: ^0.45.1
+  shadcn_ui: ^0.56.2
   stream_channel: ^2.1.2
   stream_transform: ^2.1.0
   emoji_picker_flutter: ^4.4.0

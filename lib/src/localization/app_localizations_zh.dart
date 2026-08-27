@@ -12,6 +12,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'Axichat';
 
   @override
+  String get desktopMenuFile => '文件';
+
+  @override
+  String get desktopMenuEdit => '编辑';
+
+  @override
+  String get desktopMenuView => '显示';
+
+  @override
+  String get desktopMenuWindow => '窗口';
+
+  @override
   String get homeTabChats => '聊天';
 
   @override
@@ -7926,6 +7938,18 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get appTitle => 'Axichat';
+
+  @override
+  String get desktopMenuFile => '檔案';
+
+  @override
+  String get desktopMenuEdit => '編輯';
+
+  @override
+  String get desktopMenuView => '顯示';
+
+  @override
+  String get desktopMenuWindow => '視窗';
 
   @override
   String get homeTabChats => '聊天';

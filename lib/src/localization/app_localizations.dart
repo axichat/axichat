@@ -111,6 +111,14 @@ abstract class AppLocalizations {
   /// **'Axichat'**
   String get appTitle;
 
+  String get desktopMenuFile;
+
+  String get desktopMenuEdit;
+
+  String get desktopMenuView;
+
+  String get desktopMenuWindow;
+
   /// No description provided for @homeTabChats.
   ///
   /// In en, this message translates to:
@@ -11856,7 +11864,6 @@ abstract class AppLocalizations {
 
   String get authConnectionUnavailable;
 
-  /// No description provided for @authStorageLocked.
   ///
   /// In en, this message translates to:
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
@@ -12308,20 +12315,12 @@ abstract class AppLocalizations {
   /// **'Avatar publish failed'**
   String get xmppOperationSelfAvatarPublishFailure;
 
-  ///
-  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationStart;
 
-  ///
-  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationSuccess;
 
-  ///
-  /// In en, this message translates to:
   String get xmppOperationOmemoInitializationFailure;
 
-  ///
-  /// In en, this message translates to:
   String get xmppOperationOmemoDeviceMaintenanceStart;
 
   String get xmppOperationOmemoDeviceMaintenanceSuccess;
@@ -12348,12 +12347,28 @@ abstract class AppLocalizations {
 
   String get xmppOperationOmemoPreKeyRotationFailure;
 
+  /// No description provided for @chatSettingsCapabilitiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Capabilities'**
   String get chatSettingsCapabilitiesTitle;
 
+  /// No description provided for @chatSettingsCapabilitiesUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Last checked: {timestamp}'**
   String chatSettingsCapabilitiesUpdated(Object timestamp);
 
+  /// No description provided for @chatSettingsCapabilitiesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No features reported'**
   String get chatSettingsCapabilitiesEmpty;
 
+  /// No description provided for @chatSendAsEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Send as email'**
   String get chatSendAsEmail;
 
   /// No description provided for @chatEmailOutboundOverrideTitle.
@@ -12862,8 +12877,6 @@ abstract class AppLocalizations {
 
   String get calendarParticipantRoleChair;
 
-  ///
-  /// In en, this message translates to:
   String get calendarParticipantRoleRequired;
 
   ///
@@ -12890,6 +12903,8 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get calendarParticipantStatusTentative;
 
+  ///
+  /// In en, this message translates to:
   String get calendarParticipantStatusDelegated;
 
   String get calendarParticipantStatusCompleted;
@@ -12938,12 +12953,8 @@ abstract class AppLocalizations {
 
   String get meetingTypeTask;
 
-  ///
-  /// In en, this message translates to:
   String get meetingTypeMeeting;
 
-  ///
-  /// In en, this message translates to:
   String get meetingConvertAction;
 
   ///
@@ -12962,8 +12973,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String meetingReplyTentative(String address);
 
+  ///
+  /// In en, this message translates to:
   String meetingReplyDeclined(String address);
 
+  ///
+  /// In en, this message translates to:
   String meetingOrganizerLabel(String address);
 
   String meetingLocationLabel(String location);

@@ -1,5 +1,9 @@
 {
   "appTitle": "Axichat",
+  "desktopMenuFile": "Ablage",
+  "desktopMenuEdit": "Bearbeiten",
+  "desktopMenuView": "Ansicht",
+  "desktopMenuWindow": "Fenster",
   "homeTabChats": "Unterhaltungen",
   "homeTabContacts": "Kontakte",
   "homeBottomNavHome": "Start",

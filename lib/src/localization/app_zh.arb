@@ -1,5 +1,9 @@
 {
   "appTitle": "Axichat",
+  "desktopMenuFile": "文件",
+  "desktopMenuEdit": "编辑",
+  "desktopMenuView": "显示",
+  "desktopMenuWindow": "窗口",
   "homeTabChats": "聊天",
   "homeTabContacts": "联系人",
   "homeBottomNavHome": "主页",

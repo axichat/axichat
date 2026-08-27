@@ -73,7 +73,6 @@ import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
@@ -2004,13 +2003,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  KeyEventResult _handleHomeKeyEvent(FocusNode node, KeyEvent event) {
-    if (!_isFindActionEvent(event)) return KeyEventResult.ignored;
-    final locate = context.read;
-    locate<AccessibilityActionBloc>().add(const AccessibilityMenuOpened());
-    return KeyEventResult.handled;
-  }
-
   @override
   Widget build(BuildContext context) {
     final storageManager = context.watch<CalendarStorageManager>();
@@ -2054,7 +2046,6 @@ class _HomeScreenState extends State<HomeScreen> {
             });
           },
           onSyncHomeHistoryEntries: _syncHomeHistoryEntries,
-          onHomeKeyEvent: _handleHomeKeyEvent,
         ),
       ),
     );
@@ -2253,7 +2244,6 @@ class _HomeContent extends StatefulWidget {
     required this.onToggleNavRail,
     required this.onRailCollapsedChanged,
     required this.onSyncHomeHistoryEntries,
-    required this.onHomeKeyEvent,
   });
 
   final CalendarStorageManager storageManager;
@@ -2267,7 +2257,6 @@ class _HomeContent extends StatefulWidget {
   final VoidCallback onToggleNavRail;
   final ValueChanged<bool> onRailCollapsedChanged;
   final ValueChanged<ChatsState> onSyncHomeHistoryEntries;
-  final KeyEventResult Function(FocusNode, KeyEvent) onHomeKeyEvent;
 
   @override
   State<_HomeContent> createState() => _HomeContentState();
@@ -2292,8 +2281,6 @@ class _HomeContentState extends State<_HomeContent> {
   VoidCallback get onToggleNavRail => widget.onToggleNavRail;
   ValueChanged<ChatsState> get onSyncHomeHistoryEntries =>
       widget.onSyncHomeHistoryEntries;
-  KeyEventResult Function(FocusNode, KeyEvent) get onHomeKeyEvent =>
-      widget.onHomeKeyEvent;
 
   int _normalizeBottomNavIndex(int index) => index.clamp(0, 3).toInt();
 
@@ -2575,7 +2562,6 @@ class _HomeContentState extends State<_HomeContent> {
           hasCalendarBloc: hasCalendarBloc,
           bottomNavIndex: bottomNavIndex,
           shortcutFocusNode: shortcutFocusNode,
-          onHomeKeyEvent: onHomeKeyEvent,
           child: scaffold,
         );
       },
@@ -2801,121 +2787,100 @@ class _HomeActionLayer extends StatelessWidget {
     required this.hasCalendarBloc,
     required this.bottomNavIndex,
     required this.shortcutFocusNode,
-    required this.onHomeKeyEvent,
     required this.child,
   });
 
   final bool hasCalendarBloc;
   final ValueListenable<int>? bottomNavIndex;
   final FocusNode shortcutFocusNode;
-  final KeyEventResult Function(FocusNode, KeyEvent) onHomeKeyEvent;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final locate = context.read;
     final platform = EnvScope.of(context).platform;
-    final isApple =
-        platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
-    final findActivators = findActionActivators(platform);
-    final composeActivator = SingleActivator(
-      LogicalKeyboardKey.keyN,
-      meta: isApple,
-      control: !isApple,
-    );
-    final searchActivator = SingleActivator(
-      LogicalKeyboardKey.keyF,
-      meta: isApple,
-      control: !isApple,
-    );
-    final calendarActivator = SingleActivator(
-      LogicalKeyboardKey.keyC,
-      meta: isApple,
-      control: !isApple,
-      shift: true,
-    );
+    final composeActivator = composeShortcutActivator(platform);
+    final searchActivator = searchShortcutActivator(platform);
+    final calendarActivator = calendarShortcutActivator(platform);
+    final findActivator = findActionShortcut(platform);
 
-    return _HomeGlobalShortcutHandler(
-      child: Focus(
-        focusNode: shortcutFocusNode,
-        autofocus: true,
-        onKeyEvent: onHomeKeyEvent,
-        child: Shortcuts(
-          shortcuts: {
-            composeActivator: const ComposeIntent(),
-            searchActivator: const ToggleSearchIntent(),
-            if (EnvScope.of(context).supportsDesktopShortcuts)
-              calendarActivator: const ToggleCalendarIntent(),
-            for (final activator in findActivators)
-              activator: const OpenFindActionIntent(),
-          },
-          child: Actions(
-            actions: {
-              ComposeIntent: CallbackAction<ComposeIntent>(
-                onInvoke: (_) {
-                  openComposeDraft(
-                    context,
-                    attachmentMetadataIds: const <String>[],
-                  );
-                  return null;
-                },
-              ),
-              ToggleSearchIntent: CallbackAction<ToggleSearchIntent>(
-                onInvoke: (_) {
-                  final searchState = locate<HomeBloc>().state;
-                  final searchPresentation = _resolveHomeSearchPresentation(
-                    context,
-                    tabs:
-                        _HomeShellScope.maybeOf(context)?.tabs ??
-                        const <HomeTabEntry>[],
-                    activeTab: searchState.activeTab,
-                  );
-                  if (!searchPresentation.available && !searchState.active) {
-                    return null;
-                  }
-                  locate<HomeBloc>().add(const HomeSearchToggled());
-                  return null;
-                },
-              ),
-              ToggleCalendarIntent: CallbackAction<ToggleCalendarIntent>(
-                onInvoke: (_) {
-                  if (!hasCalendarBloc) return null;
-                  final scope = _HomeShellScope.maybeOf(context);
-                  final int currentIndex = (scope?.bottomNavIndex.value ?? 0)
-                      .clamp(0, 3)
-                      .toInt();
-                  if (currentIndex == 1 || currentIndex == 2) {
-                    scope?.setBottomNavIndex(0);
-                    return null;
-                  }
-                  scope?.setBottomNavIndex(1);
-                  return null;
-                },
-              ),
-              OpenFindActionIntent: CallbackAction<OpenFindActionIntent>(
-                onInvoke: (_) {
-                  locate<AccessibilityActionBloc>().add(
-                    const AccessibilityMenuOpened(),
-                  );
-                  return null;
-                },
-              ),
+    return Shortcuts(
+      shortcuts: {
+        composeActivator: const ComposeIntent(),
+        searchActivator: const ToggleSearchIntent(),
+        if (EnvScope.of(context).supportsDesktopShortcuts)
+          calendarActivator: const ToggleCalendarIntent(),
+        findActivator: const OpenFindActionIntent(),
+      },
+      child: Actions(
+        actions: {
+          ComposeIntent: CallbackAction<ComposeIntent>(
+            onInvoke: (_) {
+              openComposeDraft(
+                context,
+                attachmentMetadataIds: const <String>[],
+              );
+              return null;
             },
-            child: Stack(
-              children: [
-                child,
-                const Positioned.fill(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: ComposeWindowOverlay(),
-                  ),
+          ),
+          ToggleSearchIntent: CallbackAction<ToggleSearchIntent>(
+            onInvoke: (_) {
+              final searchState = locate<HomeBloc>().state;
+              final searchPresentation = _resolveHomeSearchPresentation(
+                context,
+                tabs:
+                    _HomeShellScope.maybeOf(context)?.tabs ??
+                    const <HomeTabEntry>[],
+                activeTab: searchState.activeTab,
+              );
+              if (!searchPresentation.available && !searchState.active) {
+                return null;
+              }
+              locate<HomeBloc>().add(const HomeSearchToggled());
+              return null;
+            },
+          ),
+          ToggleCalendarIntent: CallbackAction<ToggleCalendarIntent>(
+            onInvoke: (_) {
+              if (!hasCalendarBloc) return null;
+              final scope = _HomeShellScope.maybeOf(context);
+              final int currentIndex = (scope?.bottomNavIndex.value ?? 0)
+                  .clamp(0, 3)
+                  .toInt();
+              if (currentIndex == 1 || currentIndex == 2) {
+                scope?.setBottomNavIndex(0);
+                return null;
+              }
+              scope?.setBottomNavIndex(1);
+              return null;
+            },
+          ),
+          OpenFindActionIntent: CallbackAction<OpenFindActionIntent>(
+            onInvoke: (_) {
+              locate<AccessibilityActionBloc>().add(
+                const AccessibilityMenuOpened(),
+              );
+              return null;
+            },
+          ),
+        },
+        child: Focus(
+          focusNode: shortcutFocusNode,
+          autofocus: true,
+          child: Stack(
+            children: [
+              child,
+              const Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ComposeWindowOverlay(),
                 ),
-                Positioned.fill(
-                  child: _HomeOperationOverlays(bottomNavIndex: bottomNavIndex),
-                ),
-                const AccessibilityActionMenu(),
-              ],
-            ),
+              ),
+              Positioned.fill(
+                child: _HomeOperationOverlays(bottomNavIndex: bottomNavIndex),
+              ),
+              const AccessibilityActionMenu(),
+            ],
           ),
         ),
       ),
@@ -3043,53 +3008,4 @@ class _EmailHistoryImportOperationOverlay extends StatelessWidget {
       ),
     );
   }
-}
-
-bool _isFindActionEvent(KeyEvent event) {
-  if (event is! KeyDownEvent) return false;
-  final pressedKeys = HardwareKeyboard.instance.logicalKeysPressed;
-  final hasMeta =
-      pressedKeys.contains(LogicalKeyboardKey.metaLeft) ||
-      pressedKeys.contains(LogicalKeyboardKey.metaRight) ||
-      pressedKeys.contains(LogicalKeyboardKey.meta);
-  final hasControl =
-      pressedKeys.contains(LogicalKeyboardKey.controlLeft) ||
-      pressedKeys.contains(LogicalKeyboardKey.controlRight) ||
-      pressedKeys.contains(LogicalKeyboardKey.control);
-  return event.logicalKey == LogicalKeyboardKey.keyK && (hasMeta || hasControl);
-}
-
-class _HomeGlobalShortcutHandler extends StatefulWidget {
-  const _HomeGlobalShortcutHandler({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_HomeGlobalShortcutHandler> createState() =>
-      _HomeGlobalShortcutHandlerState();
-}
-
-class _HomeGlobalShortcutHandlerState
-    extends State<_HomeGlobalShortcutHandler> {
-  @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_handleGlobalShortcut);
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_handleGlobalShortcut);
-    super.dispose();
-  }
-
-  bool _handleGlobalShortcut(KeyEvent event) {
-    if (!_isFindActionEvent(event)) return false;
-    final locate = context.read;
-    locate<AccessibilityActionBloc>().add(const AccessibilityMenuOpened());
-    return true;
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

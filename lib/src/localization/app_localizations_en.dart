@@ -12,6 +12,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'Axichat';
 
   @override
+  String get desktopMenuFile => 'File';
+
+  @override
+  String get desktopMenuEdit => 'Edit';
+
+  @override
+  String get desktopMenuView => 'View';
+
+  @override
+  String get desktopMenuWindow => 'Window';
+
+  @override
   String get homeTabChats => 'Chats';
 
   @override

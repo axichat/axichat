@@ -1004,11 +1004,16 @@ class ChatsCubit extends Cubit<ChatsState> {
     return _xmppService.loadChat(jid);
   }
 
-  Future<void> renameContact({
+  Future<bool> renameContact({
     required String jid,
     required String displayName,
-  }) {
-    return _chatsService.renameChatContact(jid: jid, displayName: displayName);
+  }) async {
+    try {
+      await _chatsService.renameChatContact(jid: jid, displayName: displayName);
+      return true;
+    } on XmppUnknownException {
+      return false;
+    }
   }
 
   void ensureChatSelected(String jid) {

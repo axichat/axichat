@@ -1498,12 +1498,13 @@ class _MessageActionBar extends StatelessWidget {
           );
     final actions = <Widget>[
       ?resendAction,
-      ContextActionButton(
-        icon: Icon(LucideIcons.reply, size: iconSize),
-        label: l10n.chatActionReply,
-        loading: replyLoading,
-        onPressed: replyLoading ? null : onReply,
-      ),
+      if (onReply != null || replyLoading)
+        ContextActionButton(
+          icon: Icon(LucideIcons.reply, size: iconSize),
+          label: l10n.chatActionReply,
+          loading: replyLoading,
+          onPressed: replyLoading ? null : onReply,
+        ),
       ContextActionButton(
         icon: Transform.scale(
           scaleX: -1,

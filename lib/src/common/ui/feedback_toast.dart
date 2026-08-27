@@ -492,7 +492,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
                           ),
                       ],
                     ),
-                    if (compactWidth) SizedBox(height: context.spacing.xxs),
                   ],
                 ),
               ),

@@ -32,7 +32,7 @@ import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
-import 'package:animations/animations.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPage;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter/rendering.dart';
@@ -154,6 +154,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
   Timer? _githubStarsRefreshTimer;
 
   var _profileRoute = _ProfileRoute.main;
+  final GlobalKey<NavigatorState> _profileNavigatorKey =
+      GlobalKey<NavigatorState>();
   final ScrollController _profileScrollController = ScrollController();
   final ScrollController _settingsScrollController = ScrollController();
   final ValueNotifier<double> _settingsScrollOffset = ValueNotifier<double>(0);
@@ -210,8 +212,30 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   void _setRoute(_ProfileRoute route) {
+    if (_profileRoute == route) {
+      return;
+    }
     setState(() {
       _profileRoute = route;
+    });
+  }
+
+  void _popSubpage() {
+    final navigator = _profileNavigatorKey.currentState;
+    if (navigator == null || !navigator.canPop()) {
+      return;
+    }
+    navigator.pop<void>();
+  }
+
+  void _handlePageRemoved(Page<Object?> page) {
+    if (!mounted ||
+        _profileRoute == _ProfileRoute.main ||
+        page.key != ValueKey<_ProfileRoute>(_profileRoute)) {
+      return;
+    }
+    setState(() {
+      _profileRoute = _ProfileRoute.main;
     });
   }
 
@@ -307,7 +331,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
               ),
               _ProfileRoute.attachments => AttachmentGalleryScreen(
                 locate: widget.locate,
-                onBack: () => _setRoute(_ProfileRoute.main),
+                onBack: _popSubpage,
               ),
               _ProfileRoute.changePassword => const _ProfileFormPage(
                 child: ChangePasswordForm(),
@@ -319,7 +343,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 child: LinkedXmppAccountsPage(),
               ),
             };
-            final mainPage = _ProfilePageScaffold(
+            final Widget mainPage = _ProfilePageScaffold(
               demoOffline: demoOffline,
               backgroundColor: profileSidebarColor,
               body: SafeArea(
@@ -354,81 +378,49 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 ),
               ),
             );
-            return PopScope(
-              canPop: !showingProfileSubpage,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop || !showingProfileSubpage) {
-                  return;
-                }
-                _setRoute(_ProfileRoute.main);
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  IgnorePointer(
-                    ignoring: showingProfileSubpage,
-                    child: ExcludeSemantics(
-                      excluding: showingProfileSubpage,
-                      child: mainPage,
-                    ),
+            final Widget? routedSubpage = subpage == null
+                ? null
+                : _profileRoute == _ProfileRoute.attachments
+                ? subpage
+                : _ProfilePageScaffold(
+                    onBack: _popSubpage,
+                    demoOffline: demoOffline,
+                    backgroundColor: profileSidebarColor,
+                    body: SafeArea(top: false, child: subpage),
+                  );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                NavigatorPopHandler<void>(
+                  enabled: showingProfileSubpage,
+                  onPopWithResult: (_) => _popSubpage(),
+                  child: Navigator(
+                    key: _profileNavigatorKey,
+                    onDidRemovePage: _handlePageRemoved,
+                    pages: <Page<void>>[
+                      MaterialPage<void>(
+                        key: const ValueKey<_ProfileRoute>(_ProfileRoute.main),
+                        child: mainPage,
+                      ),
+                      if (routedSubpage != null)
+                        if (!kIsWeb && platform == TargetPlatform.iOS)
+                          CupertinoPage<void>(
+                            key: ValueKey<_ProfileRoute>(_profileRoute),
+                            child: routedSubpage,
+                          )
+                        else
+                          MaterialPage<void>(
+                            key: ValueKey<_ProfileRoute>(_profileRoute),
+                            child: routedSubpage,
+                          ),
+                    ],
                   ),
-                  AxiIosEdgeSwipeDismiss(
-                    enabled: showingProfileSubpage,
-                    onDismissRequested: () {
-                      _setRoute(_ProfileRoute.main);
-                      return true;
-                    },
-                    child: PageTransitionSwitcher(
-                      reverse: !showingProfileSubpage,
-                      duration: axiMobilePageMotionEnabled(platform: platform)
-                          ? baseAnimationDuration
-                          : Duration.zero,
-                      layoutBuilder: (entries) =>
-                          Stack(fit: StackFit.expand, children: entries),
-                      transitionBuilder:
-                          (child, primaryAnimation, secondaryAnimation) {
-                            final isExiting =
-                                subpage == null ||
-                                child.key !=
-                                    ValueKey<_ProfileRoute>(_profileRoute);
-                            return IgnorePointer(
-                              ignoring: isExiting,
-                              child: ExcludeSemantics(
-                                excluding: isExiting,
-                                child: AxiPageTransition.horizontal(
-                                  platform: platform,
-                                  animation: primaryAnimation,
-                                  secondaryAnimation: secondaryAnimation,
-                                  child: child,
-                                ),
-                              ),
-                            );
-                          },
-                      child: subpage == null
-                          ? null
-                          : KeyedSubtree(
-                              key: ValueKey<_ProfileRoute>(_profileRoute),
-                              child: _profileRoute == _ProfileRoute.attachments
-                                  ? subpage
-                                  : _ProfilePageScaffold(
-                                      onBack: () =>
-                                          _setRoute(_ProfileRoute.main),
-                                      demoOffline: demoOffline,
-                                      backgroundColor: profileSidebarColor,
-                                      body: SafeArea(
-                                        top: false,
-                                        child: subpage,
-                                      ),
-                                    ),
-                            ),
-                    ),
-                  ),
-                  const Material(
-                    type: MaterialType.transparency,
-                    child: XmppOperationOverlay(offsetForOpenChat: false),
-                  ),
-                ],
-              ),
+                ),
+                const Material(
+                  type: MaterialType.transparency,
+                  child: XmppOperationOverlay(offsetForOpenChat: false),
+                ),
+              ],
             );
           },
         );
@@ -678,11 +670,15 @@ class _ProfileMainView extends StatelessWidget {
             child: SingleChildScrollView(
               controller: settingsScrollController,
               padding: EdgeInsets.only(top: spacing.m),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: sizing.profileWideSettingsMinWidth,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: sizing.profileWideSettingsMinWidth,
+                    maxWidth: sizing.profileCompactMaxWidth,
+                  ),
+                  child: settings,
                 ),
-                child: settings,
               ),
             ),
           ),
