@@ -38,34 +38,8 @@ String deviceLocalDeltaLinkMediaMetadataId({
   return 'link-media-email-msg-$accountId-$messageId';
 }
 
-bool isDeviceLocalDeltaStanzaId(String stanzaId) {
-  return stanzaId.startsWith('dc-msg-') ||
-      stanzaId.startsWith('dc-local-msg-') ||
-      stanzaId.startsWith('dc-pending-');
-}
-
-int? deltaMsgIdFromDeviceLocalStanzaId(String stanzaId) {
-  final normalized = stanzaId.trim().toLowerCase();
-  if (normalized.startsWith('dc-msg-')) {
-    return _parsePositiveInt(normalized.substring('dc-msg-'.length));
-  }
-  if (!normalized.startsWith('dc-local-msg-')) {
-    return null;
-  }
-  final parts = normalized.substring('dc-local-msg-'.length).split('-');
-  if (parts.length != 3) {
-    return null;
-  }
-  if (int.tryParse(parts[0]) == null || int.tryParse(parts[1]) == null) {
-    return null;
-  }
-  return _parsePositiveInt(parts[2]);
-}
-
-int? _parsePositiveInt(String value) {
-  final parsed = int.tryParse(value);
-  if (parsed == null || parsed <= 0) {
-    return null;
-  }
-  return parsed;
+bool isDeviceLocalDeltaMessageKey(String localMessageKey) {
+  return localMessageKey.startsWith('dc-msg-') ||
+      localMessageKey.startsWith('dc-local-msg-') ||
+      localMessageKey.startsWith('dc-pending-');
 }

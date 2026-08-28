@@ -1066,7 +1066,7 @@ bool isLegacyWireMessageReferenceValue(String? raw) {
     return false;
   }
   final normalized = trimmed.toLowerCase();
-  return isDeviceLocalDeltaStanzaId(normalized) ||
+  return isDeviceLocalDeltaMessageKey(normalized) ||
       isDeltaGeneratedMessageId(normalized) ||
       isDerivedEmailMessageKey(normalized);
 }
@@ -1971,6 +1971,8 @@ class MessageAttachments extends Table {
 @DataClassName('MessageShareData')
 class MessageShares extends Table {
   TextColumn get shareId => text()();
+
+  IntColumn get originatorDcAccountId => integer().nullable()();
 
   IntColumn get originatorDcMsgId => integer().nullable()();
 
