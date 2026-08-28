@@ -42,6 +42,16 @@ enum ChatInitialUnreadBootstrapStatus {
   bool get isLoading => this == loading;
 }
 
+enum ChatEncryptionControlAvailability {
+  hidden,
+  readOnly,
+  configurable;
+
+  bool get isVisible => this != hidden;
+
+  bool get canConfigure => this == configurable;
+}
+
 final class ChatPinnedMessageNotice extends Equatable
     implements Comparable<ChatPinnedMessageNotice> {
   const ChatPinnedMessageNotice({
@@ -272,6 +282,7 @@ abstract class ChatState with _$ChatState {
     String? unreadBoundaryStanzaId,
     @Default(ChatInitialUnreadBootstrapStatus.idle)
     ChatInitialUnreadBootstrapStatus initialUnreadBootstrapStatus,
+    String? xmppSenderAccountJid,
     XmppPeerCapabilities? xmppCapabilities,
     @Default(false) bool supportsHttpFileUpload,
     @Default(false) bool emailServiceAvailable,
@@ -299,6 +310,59 @@ extension ChatStateHistoryPagination on ChatState {
     return messagesLoaded &&
         !loadEarlierStatus.isLoading &&
         (hasMoreLocalMessages || xmppHistoryPaginationState.canAttempt);
+  }
+}
+
+extension ChatStateEncryptionPolicy on ChatState {
+  Set<EncryptionProtocol> get selectableEncryptionProtocols {
+    final currentChat = chat;
+    if (currentChat == null ||
+        !currentChat.defaultTransport.isXmpp ||
+        currentChat.type != ChatType.chat ||
+        currentChat.isAxichatWelcomeThread ||
+        xmppSenderAccountJid == null) {
+      return const <EncryptionProtocol>{};
+    }
+    if (!currentChat.isLinkedXmppThread) {
+      return const <EncryptionProtocol>{
+        EncryptionProtocol.none,
+        EncryptionProtocol.omemo,
+      };
+    }
+    if (!sameBareAddress(currentChat.linkedAccountJid, xmppSenderAccountJid)) {
+      return const <EncryptionProtocol>{};
+    }
+    final protocols = <EncryptionProtocol>{};
+    if (xmppCapabilities?.senderPlaintextReady == true) {
+      protocols.add(EncryptionProtocol.none);
+    }
+    if (xmppCapabilities?.senderOmemoReady == true) {
+      protocols.add(EncryptionProtocol.omemo);
+    }
+    return Set<EncryptionProtocol>.unmodifiable(protocols);
+  }
+
+  ChatEncryptionControlAvailability get encryptionControlAvailability {
+    final currentChat = chat;
+    if (currentChat == null ||
+        !currentChat.defaultTransport.isXmpp ||
+        currentChat.type != ChatType.chat ||
+        currentChat.isAxichatWelcomeThread) {
+      return ChatEncryptionControlAvailability.hidden;
+    }
+    if (xmppSenderAccountJid == null) {
+      return ChatEncryptionControlAvailability.readOnly;
+    }
+    return selectableEncryptionProtocols.any(
+          (protocol) => protocol != currentChat.encryptionProtocol,
+        )
+        ? ChatEncryptionControlAvailability.configurable
+        : ChatEncryptionControlAvailability.readOnly;
+  }
+
+  bool canSelectEncryptionProtocol(EncryptionProtocol protocol) {
+    return encryptionControlAvailability.canConfigure &&
+        selectableEncryptionProtocols.contains(protocol);
   }
 }
 

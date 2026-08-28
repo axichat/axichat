@@ -244,7 +244,7 @@ BlocklistEntry? blocklistEntryForChat({
   required Chat chat,
   required Iterable<BlocklistEntry> entries,
 }) {
-  if (chat.type != ChatType.chat) {
+  if (chat.type != ChatType.chat || chat.isLinkedXmppThread) {
     return null;
   }
   if (chat.defaultTransport.isEmail) {

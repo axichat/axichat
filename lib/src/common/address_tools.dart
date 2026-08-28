@@ -147,7 +147,7 @@ String linkedXmppConversationId({
   required String linkedAccountJid,
   required String recipientJid,
 }) {
-  String normalizedJid(String value, String name) {
+  String normalizedAccountJid(String value, String name) {
     final parsed = parseJid(value);
     if (parsed == null || parsed.local.trim().isEmpty) {
       throw FormatException('Invalid $name JID.');
@@ -155,13 +155,20 @@ String linkedXmppConversationId({
     return parsed.toBare().toString().toLowerCase();
   }
 
-  final principal = normalizedJid(principalJid, 'principal');
-  final linkedAccount = normalizedJid(linkedAccountJid, 'linked account');
-  final recipient = normalizedJid(recipientJid, 'recipient');
+  final recipient = parseJid(recipientJid);
+  if (recipient == null) {
+    throw const FormatException('Invalid recipient JID.');
+  }
+  final principal = normalizedAccountJid(principalJid, 'principal');
+  final linkedAccount = normalizedAccountJid(
+    linkedAccountJid,
+    'linked account',
+  );
   return const Uuid().v5(
     Uuid.NAMESPACE_URL,
     'https://axichat.im/linked-xmpp-thread/v1\u0000'
-    '$principal\u0000$linkedAccount\u0000$recipient',
+    '$principal\u0000$linkedAccount\u0000'
+    '${recipient.toBare().toString().toLowerCase()}',
   );
 }
 

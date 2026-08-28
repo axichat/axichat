@@ -72,6 +72,7 @@ class _ChatSettingsButtons extends StatelessWidget {
     final bool blockSwitchEnabled =
         !blockActionInFlight &&
         (isChatBlocked ? hasBlockEntry : hasBlockAddress);
+    final encryptionControlAvailability = state.encryptionControlAvailability;
     final List<Widget> tiles = [
       if (canRenameContact && onRenameContact != null)
         Padding(
@@ -93,13 +94,13 @@ class _ChatSettingsButtons extends StatelessWidget {
             isGroupChat: chat.type == ChatType.groupChat,
           ),
         ),
-      if (chat.defaultTransport.isXmpp &&
-          chat.type == ChatType.chat &&
-          !chat.isAxichatWelcomeThread)
+      if (encryptionControlAvailability.isVisible)
         Padding(
           padding: itemPadding,
           child: _ChatEncryptionControl(
             protocol: chat.encryptionProtocol,
+            selectableProtocols: state.selectableEncryptionProtocols,
+            enabled: encryptionControlAvailability.canConfigure,
             loading: state.chatEncryptionStatus.isLoading,
             onChanged: (protocol) => context.read<ChatBloc>().add(
               ChatEncryptionChanged(chatJid: chat.jid, protocol: protocol),
@@ -273,50 +274,52 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           ),
         ),
-      Padding(
-        padding: itemPadding,
-        child: _ChatSettingsSwitchRow(
-          title: spamLabel,
-          titleColor: destructiveColor,
-          checkedTrackColor: destructiveColor,
-          value: isSpamChat,
-          loading: spamActionInFlight,
-          onChanged: spamActionInFlight ? null : onSpamToggle,
+      if (!chat.isLinkedXmppThread)
+        Padding(
+          padding: itemPadding,
+          child: _ChatSettingsSwitchRow(
+            title: spamLabel,
+            titleColor: destructiveColor,
+            checkedTrackColor: destructiveColor,
+            value: isSpamChat,
+            loading: spamActionInFlight,
+            onChanged: spamActionInFlight ? null : onSpamToggle,
+          ),
         ),
-      ),
-      Padding(
-        padding: itemPadding,
-        child: _ChatSettingsSwitchRow(
-          title: l10n.blocklistBlock,
-          titleColor: destructiveColor,
-          checkedTrackColor: destructiveColor,
-          value: isChatBlocked,
-          loading: blockActionInFlight,
-          onChanged: blockSwitchEnabled
-              ? (blocked) {
-                  if (blocked == isChatBlocked) {
-                    return;
-                  }
-                  if (blocked) {
-                    final address = resolvedBlockAddress;
-                    if (address == null || address.isEmpty) {
+      if (!chat.isLinkedXmppThread)
+        Padding(
+          padding: itemPadding,
+          child: _ChatSettingsSwitchRow(
+            title: l10n.blocklistBlock,
+            titleColor: destructiveColor,
+            checkedTrackColor: destructiveColor,
+            value: isChatBlocked,
+            loading: blockActionInFlight,
+            onChanged: blockSwitchEnabled
+                ? (blocked) {
+                    if (blocked == isChatBlocked) {
                       return;
                     }
-                    context.read<BlocklistCubit>().block(
-                      address: address,
-                      transport: blockTransport,
-                    );
-                    return;
+                    if (blocked) {
+                      final address = resolvedBlockAddress;
+                      if (address == null || address.isEmpty) {
+                        return;
+                      }
+                      context.read<BlocklistCubit>().block(
+                        address: address,
+                        transport: blockTransport,
+                      );
+                      return;
+                    }
+                    final entry = blocklistEntry;
+                    if (entry == null) {
+                      return;
+                    }
+                    context.read<BlocklistCubit>().unblock(entry: entry);
                   }
-                  final entry = blocklistEntry;
-                  if (entry == null) {
-                    return;
-                  }
-                  context.read<BlocklistCubit>().unblock(entry: entry);
-                }
-              : null,
+                : null,
+          ),
         ),
-      ),
     ];
     return ListView(padding: EdgeInsets.zero, children: tiles);
   }
@@ -645,11 +648,15 @@ class _ChatSettingsSwitchRow extends StatelessWidget {
 class _ChatEncryptionControl extends StatelessWidget {
   const _ChatEncryptionControl({
     required this.protocol,
+    required this.selectableProtocols,
+    required this.enabled,
     required this.loading,
     required this.onChanged,
   });
 
   final EncryptionProtocol protocol;
+  final Set<EncryptionProtocol> selectableProtocols;
+  final bool enabled;
   final bool loading;
   final ValueChanged<EncryptionProtocol> onChanged;
 
@@ -657,16 +664,23 @@ class _ChatEncryptionControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final sizing = context.sizing;
-    final options = <({EncryptionProtocol protocol, String label})>[
-      (
-        protocol: EncryptionProtocol.omemo,
-        label: l10n.chatEncryptionOmemoOption,
-      ),
-      (
-        protocol: EncryptionProtocol.none,
-        label: l10n.chatEncryptionPlaintextOption,
-      ),
-    ];
+    final options =
+        <({EncryptionProtocol protocol, String label})>[
+              (
+                protocol: EncryptionProtocol.omemo,
+                label: l10n.chatEncryptionOmemoOption,
+              ),
+              (
+                protocol: EncryptionProtocol.none,
+                label: l10n.chatEncryptionPlaintextOption,
+              ),
+            ]
+            .where(
+              (option) =>
+                  option.protocol == protocol ||
+                  selectableProtocols.contains(option.protocol),
+            )
+            .toList(growable: false);
     final selected = options.firstWhere(
       (option) => option.protocol == protocol,
       orElse: () => options.first,
@@ -680,7 +694,7 @@ class _ChatEncryptionControl extends StatelessWidget {
         child: AxiDropdown<EncryptionProtocol>(
           maxWidth: sizing.menuMaxWidth,
           value: selected.protocol,
-          enabled: !loading,
+          enabled: enabled && !loading,
           onChanged: onChanged,
           options: options
               .map(

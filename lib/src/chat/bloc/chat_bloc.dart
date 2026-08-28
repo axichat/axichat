@@ -2226,6 +2226,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           roomMemberSections: nextRoomState == null
               ? const <RoomMemberSection>[]
               : nextRoomMemberSections,
+          xmppSenderAccountJid: event.chat.defaultTransport.isXmpp
+              ? normalizedBareAddressValue(
+                  event.chat.linkedAccountJid ?? _chatsService.myJid,
+                )
+              : null,
           xmppCapabilities: capabilitiesShouldReset || !showXmppCapabilities
               ? null
               : state.xmppCapabilities,
@@ -7923,8 +7928,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chatJid.isEmpty ||
         chat == null ||
         !sameBareAddress(chat.jid, chatJid) ||
-        !chat.defaultTransport.isXmpp ||
-        chat.type != ChatType.chat ||
+        event.protocol == chat.encryptionProtocol ||
+        !state.canSelectEncryptionProtocol(event.protocol) ||
         state.chatEncryptionStatus.isLoading) {
       return;
     }

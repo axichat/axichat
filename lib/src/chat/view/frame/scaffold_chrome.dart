@@ -334,11 +334,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final titleMinWidth = context.sizing.iconButtonTapTarget * 3;
         final showTitleAvatar = !isEmailBacked && chatEntity != null;
         final canToggleEncryption =
-            !readOnly &&
-            chatEntity?.defaultTransport.isXmpp == true &&
-            chatEntity?.type == ChatType.chat &&
-            chatEntity?.isLinkedXmppThread == false &&
-            chatEntity?.isAxichatWelcomeThread == false;
+            !readOnly && state.encryptionControlAvailability.canConfigure;
         final rosterLookupJid = chatEntity?.remoteJid ?? jid;
         final rosterItems = rosterLookupJid == null
             ? const <RosterItem>[]

@@ -2620,6 +2620,7 @@ class XmppDrift extends _$XmppDrift
         await seedSystemMessageCollections();
       },
       onUpgrade: (m, from, to) async {
+        await _rejectUnreleasedLinkedXmppData(from);
         if (from < 2) {
           await m.createTable(omemoBundleCaches);
         }
@@ -3212,7 +3213,7 @@ WHERE linked_thread_id IS NOT NULL
           await _repairPrincipalReferencesToLinkedXmppHistory();
         }
         if (from < 88) {
-          await _resetLinkedXmppMamSyncMetadata(m);
+          await _ensureLinkedXmppMamSyncMetadata(m);
         }
       },
       beforeOpen: (_) async {
@@ -13379,6 +13380,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     await transaction(() async {
       final chat = await chatsAccessor.selectOne(jid);
       if (chat == null) return;
+      if (chat.isLinkedXmppThread) {
+        await (update(chats)..where((row) => row.jid.equals(chat.jid))).write(
+          ChatsCompanion(
+            archived: Value(archived),
+            open: archived ? const Value(false) : const Value.absent(),
+          ),
+        );
+        return;
+      }
       if (!archived) {
         await _unarchiveChatThread(chat);
         return;
@@ -15377,6 +15387,82 @@ FROM email_chat_accounts
     return rows.isNotEmpty;
   }
 
+  Future<bool> _migrationTableHasRows(String tableName) async {
+    final rows = await customSelect('SELECT 1 FROM "$tableName" LIMIT 1').get();
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> _migrationHasLinkedLegacyOmemoRows() async {
+    if (!await _tableExists(legacyOmemoStates.actualTableName)) {
+      return false;
+    }
+    final rows = await customSelect(
+      'SELECT principal_jid, account_jid '
+      'FROM "${legacyOmemoStates.actualTableName}"',
+    ).get();
+    return rows.any(
+      (row) => !sameBareAddress(
+        row.read<String>('principal_jid'),
+        row.read<String>('account_jid'),
+      ),
+    );
+  }
+
+  Future<bool> _migrationColumnHasValues({
+    required String tableName,
+    required String columnName,
+  }) async {
+    if (!await _tableHasColumn(tableName, columnName)) {
+      return false;
+    }
+    final rows = await customSelect(
+      'SELECT 1 FROM "$tableName" '
+      'WHERE "$columnName" IS NOT NULL '
+      'AND trim("$columnName") != \'\' LIMIT 1',
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  Future<void> _rejectUnreleasedLinkedXmppData(int from) async {
+    if (from <= 76 || from >= 88) {
+      return;
+    }
+    if (await _migrationHasLinkedLegacyOmemoRows()) {
+      throw StateError(
+        'Cannot automatically migrate an unreleased linked-account '
+        'database. Recreate the development database explicitly.',
+      );
+    }
+    for (final tableName in <String>[
+      linkedXmppAccounts.actualTableName,
+      linkedXmppMamSyncStates.actualTableName,
+      linkedXmppPendingMutations.actualTableName,
+    ]) {
+      if (await _tableExists(tableName) &&
+          await _migrationTableHasRows(tableName)) {
+        throw StateError(
+          'Cannot automatically migrate an unreleased linked-account '
+          'database. Recreate the development database explicitly.',
+        );
+      }
+    }
+    for (final column in <({String tableName, String columnName})>[
+      (tableName: messages.actualTableName, columnName: 'source_account_jid'),
+      (tableName: chats.actualTableName, columnName: 'linked_account_jid'),
+      (tableName: chats.actualTableName, columnName: 'linked_thread_id'),
+    ]) {
+      if (await _migrationColumnHasValues(
+        tableName: column.tableName,
+        columnName: column.columnName,
+      )) {
+        throw StateError(
+          'Cannot automatically migrate an unreleased linked-account '
+          'database. Recreate the development database explicitly.',
+        );
+      }
+    }
+  }
+
   Future<void> _ensureLinkedXmppSchema(Migrator m) async {
     if (!await _tableHasColumn(
       messages.actualTableName,
@@ -15457,7 +15543,7 @@ ON linked_xmpp_pending_mutations (
 ''');
   }
 
-  Future<void> _resetLinkedXmppMamSyncMetadata(Migrator m) async {
+  Future<void> _ensureLinkedXmppMamSyncMetadata(Migrator m) async {
     if (!await _tableExists(linkedXmppMamSyncStates.actualTableName)) {
       await m.createTable(linkedXmppMamSyncStates);
       return;
@@ -15466,24 +15552,15 @@ ON linked_xmpp_pending_mutations (
       linkedXmppMamSyncStates.actualTableName,
       'catch_up_cursor',
     );
-    await m.alterTable(
-      // ignore: experimental_member_use
-      TableMigration(
-        linkedXmppMamSyncStates,
-        newColumns: [
-          if (missingCatchUpCursor) linkedXmppMamSyncStates.catchUpCursor,
-        ],
-        columnTransformer: {
-          linkedXmppMamSyncStates.archiveCursor: const Constant<String>(null),
-          if (!missingCatchUpCursor)
-            linkedXmppMamSyncStates.catchUpCursor: const Constant<String>(null),
-          linkedXmppMamSyncStates.phase: const Constant<String>(
-            'baselineInProgress',
-          ),
-          linkedXmppMamSyncStates.catchUpSince: const Constant<DateTime>(null),
-        },
-      ),
-    );
+    if (missingCatchUpCursor) {
+      await m.alterTable(
+        // ignore: experimental_member_use
+        TableMigration(
+          linkedXmppMamSyncStates,
+          newColumns: [linkedXmppMamSyncStates.catchUpCursor],
+        ),
+      );
+    }
   }
 
   Future<void> _migrateLinkedXmppThreads() async {

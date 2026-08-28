@@ -1168,11 +1168,15 @@ class XmppPeerCapabilities {
     required List<String> features,
     this.assumeAllFeatures = false,
     this.capabilitiesResolvedAt,
+    this.senderPlaintextReady = false,
+    this.senderOmemoReady = false,
   }) : features = List<String>.unmodifiable(features);
 
   final List<String> features;
   final bool assumeAllFeatures;
   final DateTime? capabilitiesResolvedAt;
+  final bool senderPlaintextReady;
+  final bool senderOmemoReady;
 
   bool get supportsMarkers =>
       assumeAllFeatures || features.contains(mox.chatMarkersXmlns);
@@ -3555,9 +3559,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         message = message.copyWith(acked: true);
       }
     }
-    if (delivery?.marksImportedRead ?? false) {
-      message = message.copyWith(received: true, displayed: true);
-    }
     if (persistedMetadata != null) {
       message = message.copyWith(fileMetadataID: persistedMetadata.id);
     }
@@ -3583,6 +3584,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         metadata: persistedMetadata,
         body: message.body,
         isArchivedDuplicate: event.isFromMAM,
+        preserveReadState: delivery?.marksImportedRead ?? false,
       );
       if (persistedMetadata == null &&
           duplicateStanzaId != null &&
@@ -3601,6 +3603,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _seedConversationIndexForDirectChatCreation(message.chatJid);
       }
       return LinkedXmppIngestionOutcome.durableMessage;
+    }
+
+    if (delivery?.marksImportedRead ?? false) {
+      message = message.copyWith(received: true, displayed: true);
     }
 
     if (sourceAccountJid == null && stableKey != null) {
@@ -4664,6 +4670,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? metadata,
     String? body,
     bool isArchivedDuplicate = false,
+    bool preserveReadState = false,
   }) async {
     final hasText = body?.trim().isNotEmpty == true;
     String? duplicateMessageId;
@@ -4696,9 +4703,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (existing == null) return;
         duplicateMessageId = existing.stanzaID;
 
-        final shouldUpdateDisplayed = incoming.displayed && !existing.displayed;
+        final shouldUpdateDisplayed =
+            !preserveReadState && incoming.displayed && !existing.displayed;
         final shouldUpdateReceived =
-            (incoming.received || shouldUpdateDisplayed) && !existing.received;
+            !preserveReadState &&
+            (incoming.received || shouldUpdateDisplayed) &&
+            !existing.received;
         final shouldAckExistingArchivedSelfMessage =
             isArchivedDuplicate &&
             existing.isFromAccount(incoming.sourceAccountJid ?? myJid);
@@ -4845,11 +4855,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     FileMetadataData? metadata,
     String? body,
     bool isArchivedDuplicate = false,
+    bool preserveReadState = false,
   }) => _hydrateDuplicatePayload(
     incoming: incoming,
     metadata: metadata,
     body: body,
     isArchivedDuplicate: isArchivedDuplicate,
+    preserveReadState: preserveReadState,
   );
 
   Future<void> _hydrateInboundGroupchatMucStanzaId(
