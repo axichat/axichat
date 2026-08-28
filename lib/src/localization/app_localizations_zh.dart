@@ -24,6 +24,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopMenuWindow => '窗口';
 
   @override
+  String get desktopMenuSettings => '设置…';
+
+  @override
+  String get commonUndo => '撤销';
+
+  @override
+  String get commonRedo => '重做';
+
+  @override
   String get homeTabChats => '聊天';
 
   @override
@@ -7950,6 +7959,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get desktopMenuWindow => '視窗';
+
+  @override
+  String get desktopMenuSettings => '設定…';
+
+  @override
+  String get commonUndo => '復原';
+
+  @override
+  String get commonRedo => '重做';
 
   @override
   String get homeTabChats => '聊天';

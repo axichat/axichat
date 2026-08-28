@@ -119,6 +119,12 @@ abstract class AppLocalizations {
 
   String get desktopMenuWindow;
 
+  String get desktopMenuSettings;
+
+  String get commonUndo;
+
+  String get commonRedo;
+
   /// No description provided for @homeTabChats.
   ///
   /// In en, this message translates to:
@@ -11810,8 +11816,12 @@ abstract class AppLocalizations {
   /// **'Not delivered'**
   String get messageErrorNotDelivered;
 
+  ///
+  /// In en, this message translates to:
   String get messageErrorOmemoOwnDeviceUnavailable;
 
+  ///
+  /// In en, this message translates to:
   String get messageErrorOmemoRecipientUnavailable;
 
   String get messageErrorOmemoRecipientKeyUnavailable;
@@ -11820,16 +11830,8 @@ abstract class AppLocalizations {
 
   String get messageErrorOmemoCompromisedDevice;
 
-  /// No description provided for @chatEmailResendFailedDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to resend the email.'**
   String get chatEmailResendFailedDetails;
 
-  /// No description provided for @authEnableXmppOrSmtp.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable XMPP or SMTP to continue.'**
   String get authEnableXmppOrSmtp;
 
   /// No description provided for @authUsernamePasswordMismatch.
@@ -11864,6 +11866,7 @@ abstract class AppLocalizations {
 
   String get authConnectionUnavailable;
 
+  /// No description provided for @authStorageLocked.
   ///
   /// In en, this message translates to:
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
@@ -12875,86 +12878,170 @@ abstract class AppLocalizations {
   /// **'Checklist'**
   String get calendarChecklistTitle;
 
+  /// No description provided for @calendarParticipantRoleChair.
+  ///
+  /// In en, this message translates to:
+  /// **'Chair'**
   String get calendarParticipantRoleChair;
 
+  /// No description provided for @calendarParticipantRoleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
   String get calendarParticipantRoleRequired;
 
+  /// No description provided for @calendarParticipantRoleOptional.
   ///
   /// In en, this message translates to:
+  /// **'Optional'**
   String get calendarParticipantRoleOptional;
 
+  /// No description provided for @calendarParticipantRoleNonParticipant.
   ///
   /// In en, this message translates to:
+  /// **'Non-participant'**
   String get calendarParticipantRoleNonParticipant;
 
+  /// No description provided for @calendarParticipantStatusNeedsAction.
   ///
   /// In en, this message translates to:
+  /// **'Needs action'**
   String get calendarParticipantStatusNeedsAction;
 
+  /// No description provided for @calendarParticipantStatusAccepted.
   ///
   /// In en, this message translates to:
+  /// **'Accepted'**
   String get calendarParticipantStatusAccepted;
 
+  /// No description provided for @calendarParticipantStatusDeclined.
   ///
   /// In en, this message translates to:
+  /// **'Declined'**
   String get calendarParticipantStatusDeclined;
 
+  /// No description provided for @calendarParticipantStatusTentative.
   ///
   /// In en, this message translates to:
+  /// **'Tentative'**
   String get calendarParticipantStatusTentative;
 
+  /// No description provided for @calendarParticipantStatusDelegated.
   ///
   /// In en, this message translates to:
+  /// **'Delegated'**
   String get calendarParticipantStatusDelegated;
 
+  /// No description provided for @calendarParticipantStatusCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
   String get calendarParticipantStatusCompleted;
 
+  /// No description provided for @calendarParticipantStatusInProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'In process'**
   String get calendarParticipantStatusInProcess;
 
+  /// No description provided for @calendarInvitationStatusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation status'**
   String get calendarInvitationStatusTitle;
 
+  /// No description provided for @calendarInvitationMethodLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Method'**
   String get calendarInvitationMethodLabel;
 
+  /// No description provided for @calendarInvitationSequenceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sequence'**
   String get calendarInvitationSequenceLabel;
 
+  /// No description provided for @calendarInvitationRequestStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingRequestsTitle;
 
+  ///
+  /// In en, this message translates to:
   String get meetingRequestsEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsTitle;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsNewAction;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsRequestsTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsUpcomingTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsHistoryTab;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsUpcomingEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingsHistoryEmpty;
 
+  ///
+  /// In en, this message translates to:
   String get meetingGuestsLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingGuestAddressHint;
 
+  ///
+  /// In en, this message translates to:
   String get meetingAllDayLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingTimeZoneLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingLocationFieldLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingUrlFieldLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingDescriptionFieldLabel;
 
+  ///
+  /// In en, this message translates to:
   String get meetingTypeTask;
 
+  ///
+  /// In en, this message translates to:
   String get meetingTypeMeeting;
 
+  ///
+  /// In en, this message translates to:
   String get meetingConvertAction;
 
   ///
@@ -12981,11 +13068,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String meetingOrganizerLabel(String address);
 
+  ///
+  /// In en, this message translates to:
   String meetingLocationLabel(String location);
 
   ///
   /// In en, this message translates to:
-  /// **'Accept'**
   String get meetingAcceptAction;
 
   ///
@@ -12994,7 +13082,6 @@ abstract class AppLocalizations {
 
   ///
   /// In en, this message translates to:
-  /// **'Tentative'**
   String get meetingTentativeAction;
 
   ///
@@ -13023,39 +13110,24 @@ abstract class AppLocalizations {
 
   ///
   /// In en, this message translates to:
-  /// **'Declined'**
   String get meetingStatusDeclined;
 
   ///
   /// In en, this message translates to:
   String get meetingStatusCancelled;
 
-  ///
-  /// In en, this message translates to:
   String get meetingStatusInvalid;
 
-  ///
-  /// In en, this message translates to:
   String meetingResponseSubject(String title);
 
-  ///
-  /// In en, this message translates to:
   String meetingResponseAcceptedBody(String title);
 
-  ///
-  /// In en, this message translates to:
   String meetingResponseTentativeBody(String title);
 
-  ///
-  /// In en, this message translates to:
   String meetingResponseDeclinedBody(String title);
 
-  ///
-  /// In en, this message translates to:
   String get meetingSendFailed;
 
-  ///
-  /// In en, this message translates to:
   String get meetingInvitationUnsupported;
 
   String get meetingSendInvitationAction;
@@ -13096,226 +13168,78 @@ abstract class AppLocalizations {
 
   String get meetingScheduleRequired;
 
-  /// No description provided for @calendarMethodPublish.
-  ///
-  /// In en, this message translates to:
-  /// **'Publish'**
   String get calendarMethodPublish;
 
-  /// No description provided for @calendarMethodRequest.
-  ///
-  /// In en, this message translates to:
-  /// **'Request'**
   String get calendarMethodRequest;
 
-  /// No description provided for @calendarMethodReply.
-  ///
-  /// In en, this message translates to:
-  /// **'Reply'**
   String get calendarMethodReply;
 
-  /// No description provided for @calendarMethodCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
   String get calendarMethodCancel;
 
-  /// No description provided for @calendarMethodAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
   String get calendarMethodAdd;
 
-  /// No description provided for @calendarMethodRefresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
   String get calendarMethodRefresh;
 
-  /// No description provided for @calendarMethodCounter.
-  ///
-  /// In en, this message translates to:
-  /// **'Counter'**
   String get calendarMethodCounter;
 
-  /// No description provided for @calendarMethodDeclineCounter.
-  ///
-  /// In en, this message translates to:
-  /// **'Decline counter'**
   String get calendarMethodDeclineCounter;
 
-  /// No description provided for @calendarIcsDiagnosticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'ICS diagnostics'**
   String get calendarIcsDiagnosticsTitle;
 
-  /// No description provided for @calendarIcsDiagnosticsMetadataTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Metadata'**
   String get calendarIcsDiagnosticsMetadataTitle;
 
-  /// No description provided for @calendarIcsDiagnosticsRawPropertiesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Raw properties'**
   String get calendarIcsDiagnosticsRawPropertiesTitle;
 
-  /// No description provided for @calendarIcsDiagnosticsRawComponentsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Raw components'**
   String get calendarIcsDiagnosticsRawComponentsTitle;
 
-  /// No description provided for @calendarIcsDiagnosticsNotSetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Not set'**
   String get calendarIcsDiagnosticsNotSetLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsParametersLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Parameters'**
   String get calendarIcsDiagnosticsParametersLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsComponentPropertiesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Properties'**
   String get calendarIcsDiagnosticsComponentPropertiesLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsComponentChildrenLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Subcomponents'**
   String get calendarIcsDiagnosticsComponentChildrenLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsPropertyFallbackLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Property'**
   String get calendarIcsDiagnosticsPropertyFallbackLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsComponentFallbackLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Component'**
   String get calendarIcsDiagnosticsComponentFallbackLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsParameterFallbackLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Parameter'**
   String get calendarIcsDiagnosticsParameterFallbackLabel;
 
-  /// No description provided for @calendarIcsDiagnosticsPropertyCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, one {{count} property} other {{count} properties}}'**
   String calendarIcsDiagnosticsPropertyCount(int count);
 
-  /// No description provided for @calendarIcsDiagnosticsSubcomponentCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, one {{count} subcomponent} other {{count} subcomponents}}'**
   String calendarIcsDiagnosticsSubcomponentCount(int count);
 
-  /// No description provided for @calendarRecurrenceFrequencyNever.
-  ///
-  /// In en, this message translates to:
-  /// **'Never'**
   String get calendarRecurrenceFrequencyNever;
 
-  /// No description provided for @calendarRecurrenceFrequencyDaily.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily'**
   String get calendarRecurrenceFrequencyDaily;
 
-  /// No description provided for @calendarRecurrenceFrequencyWeekdays.
-  ///
-  /// In en, this message translates to:
-  /// **'Weekdays'**
   String get calendarRecurrenceFrequencyWeekdays;
 
-  /// No description provided for @calendarRecurrenceFrequencyWeekly.
-  ///
-  /// In en, this message translates to:
-  /// **'Weekly'**
   String get calendarRecurrenceFrequencyWeekly;
 
-  /// No description provided for @calendarRecurrenceFrequencyMonthly.
-  ///
-  /// In en, this message translates to:
-  /// **'Monthly'**
   String get calendarRecurrenceFrequencyMonthly;
 
-  /// No description provided for @calendarRecurrenceFrequencyYearly.
-  ///
-  /// In en, this message translates to:
-  /// **'Yearly'**
   String get calendarRecurrenceFrequencyYearly;
 
-  /// No description provided for @calendarRecurrenceIntervalDays.
-  ///
-  /// In en, this message translates to:
-  /// **'day(s)'**
   String get calendarRecurrenceIntervalDays;
 
-  /// No description provided for @calendarRecurrenceIntervalWeeks.
-  ///
-  /// In en, this message translates to:
-  /// **'week(s)'**
   String get calendarRecurrenceIntervalWeeks;
 
-  /// No description provided for @calendarRecurrenceIntervalMonths.
-  ///
-  /// In en, this message translates to:
-  /// **'month(s)'**
   String get calendarRecurrenceIntervalMonths;
 
-  /// No description provided for @calendarRecurrenceIntervalYears.
-  ///
-  /// In en, this message translates to:
-  /// **'year(s)'**
   String get calendarRecurrenceIntervalYears;
 
-  /// No description provided for @calendarRecurrenceIntervalTimes.
-  ///
-  /// In en, this message translates to:
-  /// **'time(s)'**
   String get calendarRecurrenceIntervalTimes;
 
-  /// No description provided for @calendarRecurrenceRepeatEveryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Repeat every'**
   String get calendarRecurrenceRepeatEveryLabel;
 
-  /// No description provided for @calendarRecurrenceAdvancedRulesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced rules'**
   String get calendarRecurrenceAdvancedRulesLabel;
 
-  /// No description provided for @calendarRecurrenceAdvancedAppliedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced rules applied'**
   String get calendarRecurrenceAdvancedAppliedLabel;
 
-  /// No description provided for @calendarRecurrenceAdvancedActiveLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
   String get calendarRecurrenceAdvancedActiveLabel;
 
-  /// No description provided for @calendarRecurrenceWeekdayRulesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Weekday rules'**
   String get calendarRecurrenceWeekdayRulesLabel;
 
   /// No description provided for @calendarRecurrenceWeekdayRulesHelper.

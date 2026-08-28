@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
@@ -67,6 +66,12 @@ class AxiContextMenu extends StatelessWidget {
         Widget popover;
         if (items.length == 1 && items.single is AxiMenu) {
           popover = items.single;
+        } else if (items.every((item) => item is AxiMenuItem)) {
+          popover = AxiMenu(
+            actions: <AxiMenuAction>[
+              for (final item in items.whereType<AxiMenuItem>()) item.action,
+            ],
+          );
         } else {
           popover = _AxiContextMenuItems(items: items);
         }
@@ -175,39 +180,46 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
 
   @override
   Widget build(BuildContext context) {
-    return AxiModalSurface(
-      padding: EdgeInsets.all(context.spacing.xs),
-      backgroundColor: context.colorScheme.popover,
-      borderColor: context.colorScheme.border,
-      child: Focus(
-        focusNode: _scopeNode,
-        autofocus: true,
-        onKeyEvent: _handleKeyEvent,
-        child: Shortcuts(
-          shortcuts: const <ShortcutActivator, Intent>{
-            SingleActivator(LogicalKeyboardKey.arrowDown):
-                DirectionalFocusIntent(TraversalDirection.down),
-            SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
-              TraversalDirection.up,
-            ),
-          },
-          child: FocusTraversalGroup(
-            policy: OrderedTraversalPolicy(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (int index = 0; index < widget.items.length; index += 1)
-                  if (widget.items[index] case final AxiMenuItem item)
-                    AxiMenuItem(
-                      key: item.key,
-                      action: item.action,
-                      focusNode: _itemFocusNodes[index],
-                      autofocus: index == _firstFocusableDirectItemIndex,
-                    )
-                  else
-                    widget.items[index],
-              ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: context.sizing.menuMinWidth,
+        maxWidth: context.sizing.menuMaxWidth,
+      ),
+      child: IntrinsicWidth(
+        child: AxiModalSurface(
+          padding: EdgeInsets.all(context.spacing.xs),
+          backgroundColor: context.colorScheme.popover,
+          borderColor: context.colorScheme.border,
+          child: Focus(
+            focusNode: _scopeNode,
+            autofocus: true,
+            onKeyEvent: _handleKeyEvent,
+            child: Shortcuts(
+              shortcuts: const <ShortcutActivator, Intent>{
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    DirectionalFocusIntent(TraversalDirection.down),
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    DirectionalFocusIntent(TraversalDirection.up),
+              },
+              child: FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (int index = 0; index < widget.items.length; index += 1)
+                      if (widget.items[index] case final AxiMenuItem item)
+                        AxiMenuItem(
+                          key: item.key,
+                          action: item.action,
+                          focusNode: _itemFocusNodes[index],
+                          autofocus: index == _firstFocusableDirectItemIndex,
+                        )
+                      else
+                        widget.items[index],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -281,7 +293,6 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
       widget.controller ?? (_controller ??= AxiPopoverController());
 
   ShadAnchorBase? _anchor;
-  Offset? _pendingLongPress;
   int? _pendingOpeningPointer;
   int? _pendingSecondaryPointer;
   final bool _isContextMenuAlreadyDisabled =
@@ -325,7 +336,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     if (!mounted || widget.items.isEmpty) return;
     _closeOpenMenuForCurrentGroup();
     setState(() {
-      _anchor = _edgeAwareAnchor(offset);
+      _anchor = ShadGlobalAnchor(offset);
     });
     final int? openingPointer = _pendingOpeningPointer;
     if (openingPointer == null) {
@@ -455,70 +466,6 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
     }
   }
 
-  ShadAnchorBase _edgeAwareAnchor(Offset globalPosition) {
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final size = MediaQuery.sizeOf(context);
-    if (size.isEmpty) {
-      return ShadAnchorAuto(offset: Offset(0, spacing.xxs));
-    }
-    final viewPadding = MediaQuery.viewPaddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-    final safeLeft = math.max(viewPadding.left, viewInsets.left);
-    final safeRight = math.max(viewPadding.right, viewInsets.right);
-    final safeTop = math.max(viewPadding.top, viewInsets.top);
-    final safeBottom = math.max(viewPadding.bottom, viewInsets.bottom);
-    final usableLeft = safeLeft + spacing.m;
-    final usableRight = math.max(
-      usableLeft,
-      size.width - safeRight - spacing.m,
-    );
-    final usableTop = safeTop + spacing.m;
-    final usableBottom = math.max(
-      usableTop,
-      size.height - safeBottom - spacing.m,
-    );
-
-    final clampedPosition = Offset(
-      globalPosition.dx.clamp(usableLeft, usableRight).toDouble(),
-      globalPosition.dy.clamp(usableTop, usableBottom).toDouble(),
-    );
-
-    final RenderObject? renderObject = context.findRenderObject();
-    final Rect targetRect = switch (renderObject) {
-      RenderBox box when box.hasSize => Rect.fromLTWH(
-        box.localToGlobal(Offset.zero).dx,
-        box.localToGlobal(Offset.zero).dy,
-        box.size.width,
-        box.size.height,
-      ),
-      _ => Rect.fromCenter(center: clampedPosition, width: 0, height: 0),
-    };
-
-    final leftSpace = targetRect.left - usableLeft;
-    final rightSpace = usableRight - targetRect.right;
-    if (math.max(leftSpace, rightSpace) >= sizing.menuMaxWidth) {
-      final openToRight = rightSpace >= leftSpace;
-      final vertical = _verticalAnchor(
-        topSpace: targetRect.top - usableTop,
-        bottomSpace: usableBottom - targetRect.bottom,
-      );
-      final alignmentY = switch (vertical) {
-        _MenuVertical.top => -1.0,
-        _MenuVertical.center => 0.0,
-        _MenuVertical.bottom => 1.0,
-      };
-      final targetX = openToRight ? 1.0 : -1.0;
-      return ShadAnchorAuto(
-        offset: Offset(openToRight ? spacing.xs : -spacing.xs, 0),
-        followerAnchor: Alignment(targetX, alignmentY),
-        targetAnchor: Alignment(targetX, alignmentY),
-      );
-    }
-
-    return ShadGlobalAnchor(clampedPosition);
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.items.isEmpty) {
@@ -551,17 +498,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
         },
         child: ShadGestureDetector(
           excludeFromSemantics: true,
-          onLongPressStart: effectiveLongPressEnabled
-              ? (details) => _pendingLongPress = details.globalPosition
-              : null,
-          onLongPress: effectiveLongPressEnabled
-              ? () {
-                  final pending = _pendingLongPress;
-                  if (pending != null) {
-                    _showAtOffset(pending);
-                  }
-                }
-              : null,
+          onLongPress: effectiveLongPressEnabled ? _showAnchoredToChild : null,
           child: widget.child,
         ),
       ),
@@ -593,25 +530,7 @@ class _AxiContextMenuRegionState extends State<AxiContextMenuRegion> {
       ),
     );
   }
-
-  _MenuVertical _verticalAnchor({
-    required double topSpace,
-    required double bottomSpace,
-  }) {
-    final edgeThreshold = context.sizing.menuItemHeight * 3;
-    final constrainedTop = topSpace < edgeThreshold;
-    final constrainedBottom = bottomSpace < edgeThreshold;
-    if (constrainedTop && !constrainedBottom) {
-      return _MenuVertical.top;
-    }
-    if (constrainedBottom && !constrainedTop) {
-      return _MenuVertical.bottom;
-    }
-    return _MenuVertical.center;
-  }
 }
-
-enum _MenuVertical { top, center, bottom }
 
 class _ShowAxiContextMenuIntent extends Intent {
   const _ShowAxiContextMenuIntent();

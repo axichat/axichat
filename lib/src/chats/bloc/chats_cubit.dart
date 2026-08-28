@@ -1011,7 +1011,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     try {
       await _chatsService.renameChatContact(jid: jid, displayName: displayName);
       return true;
-    } on XmppUnknownException {
+    } on XmppContactDirectoryException {
       return false;
     }
   }

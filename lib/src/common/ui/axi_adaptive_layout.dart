@@ -181,15 +181,23 @@ class AxiAdaptiveLayout extends StatelessWidget {
         final double secondaryWidth = showSecondary
             ? (availableWidth - primaryWidth).clamp(0.0, availableWidth)
             : 0.0;
+        final bool showPaneResizer =
+            onPrimaryFractionChanged != null &&
+            showPrimary &&
+            showSecondary &&
+            availableWidth >= minimumSplitWidth &&
+            !collapsePrimary;
         final paneAnimationDuration = animatePaneChanges
             ? baseAnimationDuration
             : Duration.zero;
         final double collapseHandleStart = collapsePrimary
             ? primaryWidth
-            : (primaryWidth - context.sizing.iconButtonTapTarget).clamp(
-                0.0,
-                availableWidth,
-              );
+            : (primaryWidth -
+                      context.sizing.iconButtonTapTarget -
+                      (showPaneResizer
+                          ? context.sizing.desktopPaneResizeHandleWidth / 2
+                          : 0))
+                  .clamp(0.0, availableWidth);
         return ConstrainedBox(
           constraints: constraints,
           child: Stack(
@@ -228,13 +236,11 @@ class AxiAdaptiveLayout extends StatelessWidget {
                   ),
                 ],
               ),
-              if (onPrimaryFractionChanged != null &&
-                  showPrimary &&
-                  showSecondary &&
-                  availableWidth >= minimumSplitWidth &&
-                  !collapsePrimary)
+              if (showPaneResizer)
                 Positioned(
-                  left: primaryWidth,
+                  left:
+                      primaryWidth -
+                      context.sizing.desktopPaneResizeHandleWidth / 2,
                   top: 0,
                   bottom: 0,
                   width: context.sizing.desktopPaneResizeHandleWidth,
@@ -420,7 +426,7 @@ class _AxiAdaptivePaneResizerState extends State<_AxiAdaptivePaneResizer> {
                 color: Colors.transparent,
                 shape: RoundedSuperellipseBorder(borderRadius: context.radius),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: Alignment.center,
                   child: SizedBox(
                     width: context.borderSide.width,
                     child: ColoredBox(

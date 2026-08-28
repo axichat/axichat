@@ -1263,9 +1263,17 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
             content = EnvScope(
               child: _ShortcutBindings(
                 enabled: authenticatedOperationsAllowed,
-                child: _DesktopMenuShell(
-                  actionsEnabled: authenticatedOperationsAllowed,
+                child: ListenableBuilder(
+                  listenable: _router.routerDelegate,
                   child: content,
+                  builder: (context, child) => DesktopMenuShell(
+                    actionsEnabled: authenticatedOperationsAllowed,
+                    homeActionsAvailable: _isOnHomeRoute(),
+                    onOpenSettings: authenticatedOperationsAllowed
+                        ? () => _router.go(const ProfileRoute().location)
+                        : null,
+                    child: child!,
+                  ),
                 ),
               ),
             );
@@ -1766,16 +1774,25 @@ class _ShortcutBindings extends StatelessWidget {
   }
 }
 
-class _DesktopMenuShell extends StatelessWidget {
-  const _DesktopMenuShell({required this.actionsEnabled, required this.child});
+@visibleForTesting
+class DesktopMenuShell extends StatelessWidget {
+  const DesktopMenuShell({
+    super.key,
+    required this.actionsEnabled,
+    required this.homeActionsAvailable,
+    required this.onOpenSettings,
+    required this.child,
+  });
 
   final bool actionsEnabled;
+  final bool homeActionsAvailable;
+  final VoidCallback? onOpenSettings;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final env = EnvScope.maybeOf(context);
-    if (!actionsEnabled || env == null || !env.usesDesktopMenu) {
+    if (env == null || !env.usesDesktopMenu) {
       return child;
     }
     if (kIsWeb || env.platform != TargetPlatform.macOS) {
@@ -1798,6 +1815,15 @@ class _DesktopMenuShell extends StatelessWidget {
             ))
               const PlatformProvidedMenuItem(
                 type: PlatformProvidedMenuItemType.about,
+              ),
+            if (actionsEnabled && onOpenSettings != null)
+              PlatformMenuItem(
+                label: l10n.desktopMenuSettings,
+                shortcut: const SingleActivator(
+                  LogicalKeyboardKey.comma,
+                  meta: true,
+                ),
+                onSelected: onOpenSettings,
               ),
             if (PlatformProvidedMenuItem.hasMenu(
               PlatformProvidedMenuItemType.servicesSubmenu,
@@ -1831,73 +1857,109 @@ class _DesktopMenuShell extends StatelessWidget {
               ),
           ],
         ),
-        PlatformMenu(
-          label: l10n.desktopMenuFile,
-          menus: <PlatformMenuItem>[
-            PlatformMenuItem(
-              label: l10n.composeTitle,
-              shortcut: composeShortcut,
-              onSelectedIntent: const ComposeIntent(),
-            ),
-          ],
-        ),
+        if (actionsEnabled)
+          PlatformMenu(
+            label: l10n.desktopMenuFile,
+            menus: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: l10n.composeTitle,
+                shortcut: composeShortcut,
+                onSelectedIntent: const ComposeIntent(),
+              ),
+            ],
+          ),
         PlatformMenu(
           label: l10n.desktopMenuEdit,
           menus: <PlatformMenuItem>[
-            PlatformMenuItem(
-              label: materialLocalizations.cutButtonLabel,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyX,
-                meta: true,
-              ),
-              onSelectedIntent: const CopySelectionTextIntent.cut(
-                SelectionChangedCause.keyboard,
-              ),
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                PlatformMenuItem(
+                  label: l10n.commonUndo,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyZ,
+                    meta: true,
+                  ),
+                  onSelectedIntent: const UndoTextIntent(
+                    SelectionChangedCause.keyboard,
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: l10n.commonRedo,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyZ,
+                    shift: true,
+                    meta: true,
+                  ),
+                  onSelectedIntent: const RedoTextIntent(
+                    SelectionChangedCause.keyboard,
+                  ),
+                ),
+              ],
             ),
-            PlatformMenuItem(
-              label: materialLocalizations.copyButtonLabel,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyC,
-                meta: true,
-              ),
-              onSelectedIntent: CopySelectionTextIntent.copy,
-            ),
-            PlatformMenuItem(
-              label: materialLocalizations.pasteButtonLabel,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyV,
-                meta: true,
-              ),
-              onSelectedIntent: const PasteTextIntent(
-                SelectionChangedCause.keyboard,
-              ),
-            ),
-            PlatformMenuItem(
-              label: materialLocalizations.selectAllButtonLabel,
-              shortcut: const SingleActivator(
-                LogicalKeyboardKey.keyA,
-                meta: true,
-              ),
-              onSelectedIntent: const SelectAllTextIntent(
-                SelectionChangedCause.keyboard,
-              ),
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                PlatformMenuItem(
+                  label: materialLocalizations.cutButtonLabel,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyX,
+                    meta: true,
+                  ),
+                  onSelectedIntent: const CopySelectionTextIntent.cut(
+                    SelectionChangedCause.keyboard,
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: materialLocalizations.copyButtonLabel,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyC,
+                    meta: true,
+                  ),
+                  onSelectedIntent: CopySelectionTextIntent.copy,
+                ),
+                PlatformMenuItem(
+                  label: materialLocalizations.pasteButtonLabel,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyV,
+                    meta: true,
+                  ),
+                  onSelectedIntent: const PasteTextIntent(
+                    SelectionChangedCause.keyboard,
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: l10n.commonDelete,
+                  onSelectedIntent: const DeleteCharacterIntent(forward: false),
+                ),
+                PlatformMenuItem(
+                  label: materialLocalizations.selectAllButtonLabel,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyA,
+                    meta: true,
+                  ),
+                  onSelectedIntent: const SelectAllTextIntent(
+                    SelectionChangedCause.keyboard,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
         PlatformMenu(
           label: l10n.desktopMenuView,
           menus: <PlatformMenuItem>[
-            PlatformMenuItem(
-              label: l10n.commonSearch,
-              shortcut: searchShortcut,
-              onSelectedIntent: const ToggleSearchIntent(),
-            ),
-            if (calendarShortcut != null)
+            if (actionsEnabled && homeActionsAvailable) ...<PlatformMenuItem>[
               PlatformMenuItem(
-                label: l10n.homeRailCalendar,
-                shortcut: calendarShortcut,
-                onSelectedIntent: const ToggleCalendarIntent(),
+                label: l10n.commonSearch,
+                shortcut: searchShortcut,
+                onSelectedIntent: const ToggleSearchIntent(),
               ),
+              if (calendarShortcut != null)
+                PlatformMenuItem(
+                  label: l10n.homeRailCalendar,
+                  shortcut: calendarShortcut,
+                  onSelectedIntent: const ToggleCalendarIntent(),
+                ),
+            ],
             if (PlatformProvidedMenuItem.hasMenu(
               PlatformProvidedMenuItemType.toggleFullScreen,
             ))

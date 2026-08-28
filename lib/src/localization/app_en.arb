@@ -4,6 +4,9 @@
   "desktopMenuEdit": "Edit",
   "desktopMenuView": "View",
   "desktopMenuWindow": "Window",
+  "desktopMenuSettings": "Settings…",
+  "commonUndo": "Undo",
+  "commonRedo": "Redo",
   "@appTitle": {
     "description": "The title of the application"
   },

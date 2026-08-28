@@ -24,6 +24,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get desktopMenuWindow => 'Fenster';
 
   @override
+  String get desktopMenuSettings => 'Einstellungen…';
+
+  @override
+  String get commonUndo => 'Rückgängig';
+
+  @override
+  String get commonRedo => 'Wiederholen';
+
+  @override
   String get homeTabChats => 'Unterhaltungen';
 
   @override

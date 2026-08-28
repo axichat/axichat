@@ -24,6 +24,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get desktopMenuWindow => 'Ventana';
 
   @override
+  String get desktopMenuSettings => 'Configuración…';
+
+  @override
+  String get commonUndo => 'Deshacer';
+
+  @override
+  String get commonRedo => 'Rehacer';
+
+  @override
   String get homeTabChats => 'Conversaciones';
 
   @override

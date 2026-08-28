@@ -24,6 +24,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get desktopMenuWindow => 'Fenêtre';
 
   @override
+  String get desktopMenuSettings => 'Paramètres…';
+
+  @override
+  String get commonUndo => 'Annuler';
+
+  @override
+  String get commonRedo => 'Rétablir';
+
+  @override
   String get homeTabChats => 'Conversations';
 
   @override

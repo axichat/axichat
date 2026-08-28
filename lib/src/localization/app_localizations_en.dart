@@ -24,6 +24,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopMenuWindow => 'Window';
 
   @override
+  String get desktopMenuSettings => 'Settings…';
+
+  @override
+  String get commonUndo => 'Undo';
+
+  @override
+  String get commonRedo => 'Redo';
+
+  @override
   String get homeTabChats => 'Chats';
 
   @override
