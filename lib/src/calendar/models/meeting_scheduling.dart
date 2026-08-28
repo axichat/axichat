@@ -268,7 +268,7 @@ class MeetingDetails {
     final Map<String, TaskOccurrenceOverride> overrides =
         <String, TaskOccurrenceOverride>{};
     for (final MapEntry<String, TaskOccurrenceOverride> entry
-        in task.occurrenceOverrides.entries) {
+        in task.resolvedOccurrenceOverrides.entries) {
       final DateTime? originalStart =
           entry.value.recurrenceId?.value ??
           task.originalStartForOccurrenceKey(entry.key);
@@ -410,7 +410,7 @@ class MeetingDetails {
       boundary.year,
       boundary.month,
       boundary.day,
-    ).add(const Duration(days: 1));
+    ).addCalendarDays(1);
   }
 
   MeetingOccurrence? nextOccurrenceAtOrAfter(DateTime instant) =>
@@ -497,7 +497,7 @@ class MeetingDetails {
       instant.day,
     );
     final DateTime day = !includeOngoing && instant.isAfter(calendarDay)
-        ? calendarDay.add(const Duration(days: 1))
+        ? calendarDay.addCalendarDays(1)
         : calendarDay;
     final DayEvent? occurrence = includeOngoing
         ? dayEvent.nextOccurrenceAtOrAfter(day)
@@ -686,7 +686,7 @@ extension MeetingDetailsCollection on Iterable<MeetingDetails> {
                 occurrence.start.year,
                 occurrence.start.month,
                 occurrence.start.day,
-              ).add(const Duration(days: 1))
+              ).addCalendarDays(1)
             : occurrence.start.add(const Duration(microseconds: 1));
       }
     }
@@ -766,7 +766,7 @@ class MeetingOccurrence {
       final DateTime lastDay = DateTime(end.year, end.month, end.day);
       return !dayStart.isBefore(firstDay) && !dayStart.isAfter(lastDay);
     }
-    final DateTime dayEnd = dayStart.add(const Duration(days: 1));
+    final DateTime dayEnd = dayStart.addCalendarDays(1);
     if (end.isAtSameMomentAs(start)) {
       return !start.isBefore(dayStart) && start.isBefore(dayEnd);
     }

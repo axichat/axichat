@@ -1,0 +1,172 @@
+// Modified by Axichat Developers in 2026 to support arbitrary RFC 5545 week starts and correct negative week numbers.
+
+import 'package:time/time.dart';
+
+import '../frequency.dart';
+import '../recurrence_rule.dart';
+import '../utils.dart';
+import 'date_set.dart';
+
+bool removeFilteredDates(RecurrenceRule rrule, DateSet dateSet) {
+  var isFiltered = false;
+  for (final i in dateSet.start.until(dateSet.end)) {
+    final date = dateSet.firstDate.add(i.days);
+    final isCurrentFiltered = _isFiltered(rrule, date, dateSet.periodYear);
+
+    dateSet.isIncluded[i] = !isCurrentFiltered;
+    isFiltered |= isCurrentFiltered;
+  }
+  return isFiltered;
+}
+
+bool _isFiltered(RecurrenceRule rrule, DateTime date, int periodYear) {
+  assert(date.isValidRruleDate);
+
+  return _isFilteredByMonths(rrule, date) ||
+      _isFilteredByWeeks(rrule, date, periodYear) ||
+      _isFilteredByWeekDays(rrule, date) ||
+      _isFilteredByMonthDays(rrule, date) ||
+      _isFilteredByYearDays(rrule, date);
+}
+
+bool _isFilteredByMonths(RecurrenceRule rrule, DateTime date) {
+  assert(date.isValidRruleDate);
+
+  return !rrule.byMonths.isEmptyOrContains(date.month);
+}
+
+bool _isFilteredByWeeks(
+  RecurrenceRule rrule,
+  DateTime date,
+  int periodYear,
+) {
+  assert(date.isValidRruleDate);
+
+  if (rrule.byWeeks.isEmpty) return false;
+
+  final weekInfo = WeekInfo.forDate(date, weekStart: rrule.actualWeekStart);
+  if (weekInfo.weekBasedYear != periodYear) return true;
+
+  final weeksInYear = WeekInfo.weeksInYear(
+    periodYear,
+    weekStart: rrule.actualWeekStart,
+  );
+  final negativeWeekOfYear = weekInfo.weekOfYear - weeksInYear - 1;
+  if (rrule.hasByWeeks &&
+      !rrule.byWeeks.contains(weekInfo.weekOfYear) &&
+      !rrule.byWeeks.contains(negativeWeekOfYear)) {
+    return true;
+  }
+  return _isFilteredByWeekDays(rrule, date);
+}
+
+bool _isFilteredByWeekDays(RecurrenceRule rrule, DateTime date) {
+  assert(date.isValidRruleDate);
+
+  if (rrule.byWeekDays.isEmpty) return false;
+
+  final dayOfWeek = date.weekday;
+  final relevantByWeekDays = rrule.byWeekDays.where((e) => e.day == dayOfWeek);
+
+  final genericByWeekDays = relevantByWeekDays.where((e) => e.hasNoOccurrence);
+  if (genericByWeekDays.isNotEmpty) return false;
+
+  final specificByWeekDays = relevantByWeekDays
+      .where((e) => e.hasOccurrence)
+      .map((e) => e.occurrence!)
+      .toSet();
+  if (specificByWeekDays.isEmpty) return true;
+
+  if (rrule.frequency == Frequency.yearly) {
+    assert(
+      rrule.byWeeks.isEmpty,
+      '"[…], the BYDAY rule part MUST NOT be specified with a numeric '
+      'value with the FREQ rule part set to YEARLY when the BYWEEKNO rule part '
+      'is specified." '
+      '— https://tools.ietf.org/html/rfc5545#section-3.3.10',
+    );
+
+    if (rrule.byMonths.isEmpty) {
+      return _doesOccurrenceMatch(
+        specificByWeekDays,
+        date.firstDayOfYear,
+        date.lastDayOfYear,
+        date,
+      );
+    } else {
+      return _doesOccurrenceMatch(
+        specificByWeekDays,
+        date.firstDayOfMonth,
+        date.lastDayOfMonth,
+        date,
+      );
+    }
+  } else if (rrule.frequency == Frequency.monthly) {
+    return _doesOccurrenceMatch(
+      specificByWeekDays,
+      date.firstDayOfMonth,
+      date.lastDayOfMonth,
+      date,
+    );
+  } else {
+    assert(
+      false,
+      '"The BYDAY rule part MUST NOT be specified with a numeric value when '
+      'the FREQ rule part is not set to MONTHLY or YEARLY." '
+      '— https://tools.ietf.org/html/rfc5545#section-3.3.10',
+    );
+  }
+
+  return false;
+}
+
+bool _doesOccurrenceMatch(
+  Set<int> occurrences,
+  DateTime firstDateWithinPeriod,
+  DateTime lastDateWithinPeriod,
+  DateTime date,
+) {
+  assert(firstDateWithinPeriod <= date);
+  assert(lastDateWithinPeriod >= date);
+
+  var current = firstDateWithinPeriod.nextOrSame(date.weekday);
+  var occurrence = 1;
+  while (current < date) {
+    current = current + 1.weeks;
+    occurrence++;
+  }
+  assert(current == date);
+
+  var totalOccurrences = occurrence - 1;
+  while (current <= lastDateWithinPeriod) {
+    current = current + 1.weeks;
+    totalOccurrences++;
+  }
+  final negativeOccurrence = occurrence - 1 - totalOccurrences;
+
+  if (!occurrences.contains(occurrence) &&
+      !occurrences.contains(negativeOccurrence)) {
+    return true;
+  }
+  return false;
+}
+
+bool _isFilteredByMonthDays(RecurrenceRule rrule, DateTime date) {
+  assert(date.isValidRruleDate);
+
+  if (rrule.byMonthDays.isEmpty) return false;
+
+  final negativeDayOfMonth = date.day - 1 - date.daysInMonth;
+  return !rrule.byMonthDays.contains(date.day) &&
+      !rrule.byMonthDays.contains(negativeDayOfMonth);
+}
+
+bool _isFilteredByYearDays(RecurrenceRule rrule, DateTime date) {
+  assert(date.isValidRruleDate);
+
+  if (rrule.byYearDays.isEmpty) return false;
+
+  final negativeDayOfYear = date.dayOfYear - 1 - date.daysInYear;
+  return !rrule.byYearDays.contains(date.dayOfYear) &&
+      !rrule.byYearDays.contains(negativeDayOfYear);
+}

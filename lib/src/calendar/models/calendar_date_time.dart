@@ -3,6 +3,8 @@
 
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:timezone/data/latest.dart' as timezone_data;
+import 'package:timezone/timezone.dart' as timezone;
 
 part 'calendar_date_time.freezed.dart';
 part 'calendar_date_time.g.dart';
@@ -63,6 +65,95 @@ abstract class CalendarDateTime with _$CalendarDateTime {
 
   factory CalendarDateTime.fromJson(Map<String, dynamic> json) =>
       _$CalendarDateTimeFromJson(json);
+}
+
+extension CalendarDateTimeResolution on CalendarDateTime {
+  DateTime? resolvedInstant({
+    Duration? definedOffset,
+    bool initializeTimeZoneDatabase = true,
+  }) {
+    if (isAllDay || isFloating) {
+      return value;
+    }
+    final String? normalizedTimeZone = tzid?.trim();
+    if (normalizedTimeZone == null || normalizedTimeZone.isEmpty) {
+      return value.isUtc ? value : value.toUtc();
+    }
+    if (definedOffset != null) {
+      return DateTime.utc(
+        value.year,
+        value.month,
+        value.day,
+        value.hour,
+        value.minute,
+        value.second,
+        value.millisecond,
+        value.microsecond,
+      ).subtract(definedOffset);
+    }
+    if (timezone.timeZoneDatabase.locations.isEmpty) {
+      if (!initializeTimeZoneDatabase) {
+        return null;
+      }
+      timezone_data.initializeTimeZones();
+    }
+    try {
+      final timezone.TZDateTime resolved = timezone.TZDateTime(
+        timezone.getLocation(normalizedTimeZone),
+        value.year,
+        value.month,
+        value.day,
+        value.hour,
+        value.minute,
+        value.second,
+        value.millisecond,
+        value.microsecond,
+      ).toUtc();
+      return DateTime.fromMicrosecondsSinceEpoch(
+        resolved.microsecondsSinceEpoch,
+        isUtc: true,
+      );
+    } on timezone.LocationNotFoundException {
+      return null;
+    }
+  }
+}
+
+extension CalendarCivilDateOperations on DateTime {
+  DateTime addCalendarDays(int days) {
+    final DateTime civilResult = DateTime.utc(
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      second,
+      millisecond,
+      microsecond,
+    ).add(Duration(days: days));
+    return isUtc
+        ? civilResult
+        : DateTime(
+            civilResult.year,
+            civilResult.month,
+            civilResult.day,
+            civilResult.hour,
+            civilResult.minute,
+            civilResult.second,
+            civilResult.millisecond,
+            civilResult.microsecond,
+          );
+  }
+
+  int calendarDaysSince(DateTime earlier) {
+    final DateTime civilDate = DateTime.utc(year, month, day);
+    final DateTime earlierCivilDate = DateTime.utc(
+      earlier.year,
+      earlier.month,
+      earlier.day,
+    );
+    return civilDate.difference(earlierCivilDate).inDays;
+  }
 }
 
 @HiveType(typeId: _calendarWeekdayTypeId)

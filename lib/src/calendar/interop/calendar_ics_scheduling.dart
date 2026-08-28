@@ -89,49 +89,17 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     CalendarCollection? collection, {
     required bool initializeTimeZoneDatabase,
   }) {
-    if (value.isAllDay || value.isFloating) {
-      return value.value;
-    }
-    if (value.tzid == null || value.tzid!.trim().isEmpty) {
-      return value.value.isUtc ? value.value : value.value.toUtc();
-    }
-    final String timeZone = value.tzid!.trim();
+    final String? timeZone = value.tzid?.trim();
     final definition = collection?.timeZones
-        .where((candidate) => candidate.tzid == timeZone)
+        .where((candidate) => timeZone != null && candidate.tzid == timeZone)
         .firstOrNull;
     final Duration? definitionOffset = definition == null
         ? null
         : _timeZoneOffsetForWallTime(definition, value.value);
-    if (definitionOffset != null) {
-      return DateTime.utc(
-        value.value.year,
-        value.value.month,
-        value.value.day,
-        value.value.hour,
-        value.value.minute,
-        value.value.second,
-        value.value.millisecond,
-        value.value.microsecond,
-      ).subtract(definitionOffset);
-    }
-    if (initializeTimeZoneDatabase) {
-      _initializeTimeZonesIfNeeded();
-    }
-    try {
-      return tz.TZDateTime(
-        tz.getLocation(timeZone),
-        value.value.year,
-        value.value.month,
-        value.value.day,
-        value.value.hour,
-        value.value.minute,
-        value.value.second,
-        value.value.millisecond,
-        value.value.microsecond,
-      ).toUtc();
-    } on tz.LocationNotFoundException {
-      return null;
-    }
+    return value.resolvedInstant(
+      definedOffset: definitionOffset,
+      initializeTimeZoneDatabase: initializeTimeZoneDatabase,
+    );
   }
 
   String? schedulingRecurrenceIdentity(
@@ -173,9 +141,11 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         throw const FormatException('Unsupported scheduling time zone');
       }
       final overrides = <String, TaskOccurrenceOverride>{};
-      for (final overrideEntry in task.occurrenceOverrides.entries) {
+      for (final overrideEntry in task.resolvedOccurrenceOverrides.entries) {
         final override = overrideEntry.value;
-        final recurrenceId = override.recurrenceId;
+        final recurrenceId =
+            override.recurrenceId ??
+            _recurrenceIdFromOverrideKey(overrideEntry.key, task);
         final resolvedRecurrence = recurrenceId == null
             ? null
             : resolveSchedulingDateTime(recurrenceId, collection)?.toLocal();
@@ -1152,7 +1122,7 @@ CalendarTask _schedulingTaskForOccurrence(
 ) {
   TaskOccurrenceOverride? occurrenceOverride;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
-      in task.occurrenceOverrides.entries) {
+      in task.resolvedOccurrenceOverrides.entries) {
     final CalendarDateTime? candidate =
         entry.value.recurrenceId ??
         _recurrenceIdFromOverrideKey(entry.key, task);
@@ -1281,7 +1251,7 @@ void _writeSchedulingTaskFields(
     writer,
     _icsPropertyExdate,
     _withDefaultSchedulingTimeZones(
-      _mergeExDates(recurrence.exDates, task.occurrenceOverrides, task),
+      _mergeExDates(recurrence.exDates, task),
       timeZone,
       utcLocation,
     ),
@@ -1320,7 +1290,7 @@ void _writeSchedulingDayEventFields(_IcsWriter writer, DayEvent event) {
   _writeDateTimeProperty(
     writer,
     _icsPropertyDtEnd,
-    event.normalizedEnd.add(const Duration(days: 1)),
+    event.normalizedEnd.addCalendarDays(1),
     rawProperty: _rawProperty(meta, _icsPropertyDtEnd),
     isAllDay: true,
   );
@@ -1338,7 +1308,7 @@ void _writeSchedulingOverrides(
   required tz.Location? utcLocation,
 }) {
   for (final MapEntry<String, TaskOccurrenceOverride> entry
-      in task.occurrenceOverrides.entries) {
+      in task.resolvedOccurrenceOverrides.entries) {
     final TaskOccurrenceOverride occurrenceOverride = entry.value;
     final CalendarDateTime? recurrenceId =
         occurrenceOverride.recurrenceId ??

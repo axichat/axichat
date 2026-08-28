@@ -1,0 +1,22 @@
+# Modified by Axichat Developers in 2026 for the vendored fork.
+
+name: rrule
+description: Axichat's pinned recurrence rule engine based on rrule 0.2.18.
+version: 0.2.18+axichat.1
+repository: https://github.com/JonasWanke/rrule
+
+environment:
+  sdk: '>=3.1.0 <4.0.0'
+
+dependencies:
+  collection: ^1.15.0
+  intl: '>=0.17.0 <0.21.0'
+  meta: ^1.3.0
+  time: ^2.1.1
+
+dev_dependencies:
+  test: ^1.16.8
+
+flutter:
+  licenses:
+    - LICENSE-rrule.js.txt

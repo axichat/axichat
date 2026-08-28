@@ -337,48 +337,29 @@ enum ChatSettingId {
       chat.notificationBehaviorSyncValue?.name,
   };
 
-  Chat applySyncedValue(
-    Chat chat,
-    Object? value, {
-    required DateTime updatedAt,
-    required String sourceId,
-  }) {
+  Chat applyOverrideValue(Chat chat, Object? value) {
     final normalizedValue = value?.toString().trim();
     return switch (this) {
       ChatSettingId.readReceipts => chat.copyWith(
         markerResponsive: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.typingIndicators => chat.copyWith(
         typingIndicatorsEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.emailImageAutoload => chat.copyWith(
         emailRemoteImagesEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.emailReadReceipts => chat.copyWith(
         emailReadReceiptsEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.emailSendConfirmation => chat.copyWith(
         emailSendConfirmationEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.emailComposerWatermark => chat.copyWith(
         emailComposerWatermarkEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.shareSignature => chat.copyWith(
         shareSignatureEnabled: value is bool ? value : null,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.attachmentAutoDownload => chat.copyWith(
         attachmentAutoDownload: switch (normalizedValue) {
@@ -386,8 +367,6 @@ enum ChatSettingId {
           'blocked' => AttachmentAutoDownload.blocked,
           _ => null,
         },
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.notificationPreview => chat.copyWith(
         notificationPreviewSetting: switch (normalizedValue) {
@@ -395,8 +374,6 @@ enum ChatSettingId {
           'hide' => NotificationPreviewSetting.hide,
           _ => null,
         },
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
       ChatSettingId.notificationBehavior => chat.copyWith(
         notificationBehavior: switch (normalizedValue) {
@@ -405,41 +382,23 @@ enum ChatSettingId {
           _ => null,
         },
         muted: normalizedValue == ChatNotificationBehavior.muted.name,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
       ),
     };
   }
 
-  Chat clearOverrideValue(Chat chat) => switch (this) {
-    ChatSettingId.readReceipts => chat.copyWith(markerResponsive: null),
-    ChatSettingId.typingIndicators => chat.copyWith(
-      typingIndicatorsEnabled: null,
-    ),
-    ChatSettingId.emailImageAutoload => chat.copyWith(
-      emailRemoteImagesEnabled: null,
-    ),
-    ChatSettingId.emailReadReceipts => chat.copyWith(
-      emailReadReceiptsEnabled: null,
-    ),
-    ChatSettingId.emailSendConfirmation => chat.copyWith(
-      emailSendConfirmationEnabled: null,
-    ),
-    ChatSettingId.emailComposerWatermark => chat.copyWith(
-      emailComposerWatermarkEnabled: null,
-    ),
-    ChatSettingId.shareSignature => chat.copyWith(shareSignatureEnabled: null),
-    ChatSettingId.attachmentAutoDownload => chat.copyWith(
-      attachmentAutoDownload: null,
-    ),
-    ChatSettingId.notificationPreview => chat.copyWith(
-      notificationPreviewSetting: null,
-    ),
-    ChatSettingId.notificationBehavior => chat.copyWith(
-      notificationBehavior: null,
-      muted: false,
-    ),
-  };
+  Chat applySyncedValue(
+    Chat chat,
+    Object? value, {
+    required DateTime updatedAt,
+    required String sourceId,
+  }) {
+    return applyOverrideValue(chat, value).copyWith(
+      chatSettingsUpdatedAt: updatedAt,
+      chatSettingsSourceId: sourceId,
+    );
+  }
+
+  Chat clearOverrideValue(Chat chat) => applyOverrideValue(chat, null);
 }
 
 @Freezed(toJson: false, fromJson: false)

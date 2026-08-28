@@ -1918,8 +1918,7 @@ DateTime? _parseEventEndDate(
 }
 
 DateTime _subtractDays(DateTime date, int days) {
-  final Duration duration = Duration(days: days);
-  return date.subtract(duration);
+  return date.addCalendarDays(-days);
 }
 
 CalendarIcsMeta _parseMeta(CalendarRawComponent component) {
@@ -3446,7 +3445,6 @@ void _writeTaskComponent(
     _writeDateList(writer, _icsPropertyRdate, recurrence.rDates);
     final List<CalendarDateTime> exDates = _mergeExDates(
       recurrence.exDates,
-      task.occurrenceOverrides,
       task,
     );
     _writeDateList(writer, _icsPropertyExdate, exDates);
@@ -3529,7 +3527,9 @@ void _writeOverrides(
   required CalendarIcsComponentType componentType,
 }) {
   final RecurrenceRule recurrence = task.effectiveRecurrence;
-  if (recurrence.isNone || task.occurrenceOverrides.isEmpty) {
+  final Map<String, TaskOccurrenceOverride> overrides =
+      task.resolvedOccurrenceOverrides;
+  if (recurrence.isNone || overrides.isEmpty) {
     return;
   }
   final bool isEventComponent = componentType.isEvent;
@@ -3537,7 +3537,7 @@ void _writeOverrides(
       ? _icsComponentVevent
       : _icsComponentVtodo;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
-      in task.occurrenceOverrides.entries) {
+      in overrides.entries) {
     final TaskOccurrenceOverride override = entry.value;
     final CalendarDateTime? recurrenceId =
         override.recurrenceId ?? _recurrenceIdFromOverrideKey(entry.key, task);
@@ -3676,7 +3676,7 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   );
 
   if (event.normalizedEnd.isAfter(event.normalizedStart)) {
-    final DateTime dtEnd = event.normalizedEnd.add(const Duration(days: 1));
+    final DateTime dtEnd = event.normalizedEnd.addCalendarDays(1);
     _writeDateTimeProperty(
       writer,
       _icsPropertyDtEnd,
@@ -4512,12 +4512,13 @@ void _writeDateList(
 
 List<CalendarDateTime> _mergeExDates(
   List<CalendarDateTime> base,
-  Map<String, TaskOccurrenceOverride> overrides,
   CalendarTask task,
 ) {
   final List<CalendarDateTime> merged = <CalendarDateTime>[...base];
+  final Map<String, TaskOccurrenceOverride> resolvedOverrides =
+      task.resolvedOccurrenceOverrides;
   for (final MapEntry<String, TaskOccurrenceOverride> entry
-      in overrides.entries) {
+      in resolvedOverrides.entries) {
     final TaskOccurrenceOverride override = entry.value;
     if (override.isCancelled != true) {
       continue;
@@ -4550,8 +4551,8 @@ CalendarDateTime? _recurrenceIdTemplate(CalendarTask task) {
 }
 
 CalendarDateTime? _recurrenceIdFromOverrideKey(String key, CalendarTask task) {
-  final int? micros = int.tryParse(key);
-  if (micros == null) {
+  final DateTime? originalStart = task.originalStartForOccurrenceKey(key);
+  if (originalStart == null) {
     return null;
   }
   final CalendarDateTime? template = _recurrenceIdTemplate(task);
@@ -4559,10 +4560,9 @@ CalendarDateTime? _recurrenceIdFromOverrideKey(String key, CalendarTask task) {
       template?.value.isUtc ??
       task.scheduledTime?.isUtc ??
       _recurrenceIdDefaultUtc;
-  final DateTime value = DateTime.fromMicrosecondsSinceEpoch(
-    micros,
-    isUtc: isUtc,
-  );
+  final DateTime value = isUtc
+      ? originalStart.toUtc()
+      : originalStart.toLocal();
   final bool isAllDay = template?.isAllDay ?? _recurrenceIdDefaultAllDay;
   final String? tzid = template?.tzid;
   final bool isFloating = template?.isFloating ?? (!isUtc && tzid == null);

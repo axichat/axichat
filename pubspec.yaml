@@ -86,6 +86,8 @@ dependencies:
   flutter_local_notifications: ^20.0.0
   flutter_timezone: ^3.0.1
   timezone: ^0.10.0
+  rrule:
+    path: packages/rrule
   dnsolve: ^2.0.0
   in_app_update: ^4.2.5
   app_settings: ^7.0.0

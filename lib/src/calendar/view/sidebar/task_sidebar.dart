@@ -3137,7 +3137,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     _checklistController.commitPendingEntry();
     final bool isValid = _addTaskFormKey.currentState?.validate() ?? false;
     if (!isValid) {
-      _titleFocusNode.requestFocus();
       return;
     }
 
