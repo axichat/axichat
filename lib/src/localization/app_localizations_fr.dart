@@ -2672,6 +2672,46 @@ class AppLocalizationsFr extends AppLocalizations {
       'Activé, l’ouverture d’un chat e-mail lorsque l’app est active envoie des accusés de lecture (MDN) pour les messages visibles.';
 
   @override
+  String get settingsEmailSenderDisplayName => 'Nom de l’expéditeur';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      'Le nom que les destinataires peuvent voir dans le champ De. Cela ne modifie pas votre adresse e-mail.';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return 'Préféré : $displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => 'Modifier';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle => 'Nom de l’expéditeur';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      'Choisissez le nom d’expéditeur à utiliser pour les e-mails sortants.';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => 'Nom complet';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset =>
+      'Utiliser la valeur par défaut de l’adresse';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid =>
+      'Saisissez un nom d’expéditeur.';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure =>
+      'Impossible de mettre à jour le nom de l’expéditeur. Réessayez.';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => 'Non appliqué';
+
+  @override
   String get settingsEmailSendOnEnter => 'Envoyer les e-mails avec Entrée';
 
   @override

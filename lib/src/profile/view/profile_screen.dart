@@ -175,6 +175,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   void initState() {
     super.initState();
+    unawaited(
+      widget.locate<SettingsCubit>().verifyEmailSenderDisplayNameApplication(),
+    );
     if (widget.initialAccountRecovery) {
       _profileRoute = _ProfileRoute.accountRecovery;
     }

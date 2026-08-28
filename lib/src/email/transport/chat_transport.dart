@@ -17,7 +17,6 @@ abstract class ChatTransport {
   Future<void> configureAccount({
     required String address,
     required String password,
-    required String displayName,
     Map<String, String> additional = const {},
   });
 

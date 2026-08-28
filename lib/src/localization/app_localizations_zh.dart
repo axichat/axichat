@@ -2505,6 +2505,43 @@ class AppLocalizationsZh extends AppLocalizations {
       '开启后，在应用处于活动状态时打开邮件聊天会为可见消息发送已读回执（MDN）。';
 
   @override
+  String get settingsEmailSenderDisplayName => '邮件发件人姓名';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      '收件人可在“发件人”字段中看到的姓名。这不会更改你的电子邮件地址。';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return '首选：$displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => '编辑';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle => '邮件发件人姓名';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      '选择用于外发邮件的发件人姓名。';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => '全名';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset => '使用地址默认值';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid => '请输入发件人姓名。';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure => '无法更新发件人姓名。请重试。';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => '未应用';
+
+  @override
   String get settingsEmailSendOnEnter => '按 Enter 发送邮件消息';
 
   @override
@@ -10441,6 +10478,43 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   @override
   String get settingsEmailReadReceiptsDescription =>
       '開啟後，在應用處於活動狀態時開啟電郵聊天會為可見訊息傳送已讀回條（MDN）。';
+
+  @override
+  String get settingsEmailSenderDisplayName => '電郵寄件人名稱';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      '收件人可在「寄件人」欄位中看到的名稱。這不會更改你的電郵地址。';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return '偏好：$displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => '編輯';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle => '電郵寄件人名稱';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      '選擇用於外寄電郵的寄件人名稱。';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => '全名';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset => '使用地址預設值';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid => '請輸入寄件人名稱。';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure => '無法更新寄件人名稱。請再試一次。';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => '未套用';
 
   @override
   String get settingsEmailSendOnEnter => '按 Enter 傳送電郵訊息';

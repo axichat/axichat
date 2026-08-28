@@ -209,6 +209,9 @@ class SettingsControls extends StatelessWidget {
             .state
             .endpointConfig
             .smtpEnabled;
+        final hasActiveEmailSession = context.select<ConnectivityCubit, bool>(
+          (cubit) => cubit.state.hasActiveEmailSession,
+        );
         final xmppEnabled = state.endpointConfig.xmppEnabled;
         final profileJid = context.select<ProfileCubit, String>(
           (cubit) => cubit.state.jid,
@@ -796,6 +799,12 @@ class SettingsControls extends StatelessWidget {
                       padding: sectionHeaderPadding,
                     ),
                   ),
+            _EmailSenderDisplayNameRow(
+              settingsState: state,
+              hasActiveEmailSession: hasActiveEmailSession,
+              chats: chatItems,
+              contentPadding: switchPadding,
+            ),
             _SettingsSwitchRow(
               title: context.l10n.settingsMuteEmailNotifications,
               subtitle: context.l10n.settingsMuteEmailNotificationsDescription,
@@ -1193,6 +1202,223 @@ class SettingsControls extends StatelessWidget {
 }
 
 enum _EmailEncryptionActivationAction { importKey, createKey }
+
+class _EmailSenderDisplayNameRow extends StatelessWidget {
+  const _EmailSenderDisplayNameRow({
+    required this.settingsState,
+    required this.hasActiveEmailSession,
+    required this.chats,
+    required this.contentPadding,
+  });
+
+  final SettingsState settingsState;
+  final bool hasActiveEmailSession;
+  final List<Chat> chats;
+  final EdgeInsetsGeometry contentPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _SettingsControlRow(
+      title: l10n.settingsEmailSenderDisplayName,
+      titleChipLabel:
+          hasActiveEmailSession &&
+              settingsState.emailSenderDisplayNameApplicationStatus.isFailure
+          ? l10n.settingsEmailSenderDisplayNameNotApplied
+          : null,
+      titleChipTone: AxiStatusChipTone.warning,
+      subtitle: switch (settingsState.emailSenderDisplayName) {
+        final String displayName => l10n.settingsEmailSenderDisplayNameCurrent(
+          displayName,
+        ),
+        null => l10n.settingsEmailSenderDisplayNameDescription,
+      },
+      state: settingsState,
+      settingId: GlobalSettingId.emailSenderDisplayName,
+      chats: chats,
+      contentPadding: contentPadding,
+      trailing: AxiButton.outline(
+        size: AxiButtonSize.sm,
+        onPressed: hasActiveEmailSession ? () => _handlePressed(context) : null,
+        child: Text(l10n.settingsEmailSenderDisplayNameEdit),
+      ),
+    );
+  }
+
+  Future<void> _handlePressed(BuildContext context) async {
+    final locate = context.read;
+    await showFadeScaleDialog<void>(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: locate<SettingsCubit>(),
+        child: _EmailSenderDisplayNameDialog(
+          initialDisplayName: settingsState.emailSenderDisplayName ?? '',
+        ),
+      ),
+    );
+  }
+}
+
+enum _EmailSenderDisplayNameSubmission { save, reset }
+
+enum _EmailSenderDisplayNameFailure {
+  invalidName,
+  application;
+
+  String resolve(AppLocalizations l10n) => switch (this) {
+    invalidName => l10n.settingsEmailSenderDisplayNameInvalid,
+    application => l10n.settingsEmailSenderDisplayNameApplyFailure,
+  };
+}
+
+class _EmailSenderDisplayNameDialog extends StatefulWidget {
+  const _EmailSenderDisplayNameDialog({required this.initialDisplayName});
+
+  final String initialDisplayName;
+
+  @override
+  State<_EmailSenderDisplayNameDialog> createState() =>
+      _EmailSenderDisplayNameDialogState();
+}
+
+class _EmailSenderDisplayNameDialogState
+    extends State<_EmailSenderDisplayNameDialog> {
+  late final TextEditingController _controller;
+  _EmailSenderDisplayNameSubmission? _submission;
+  _EmailSenderDisplayNameFailure? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialDisplayName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AxiDialog(
+      title: Text(
+        l10n.settingsEmailSenderDisplayNameDialogTitle,
+        style: context.modalHeaderTextStyle,
+      ),
+      actions: [
+        AxiButton.outline(
+          onPressed: _submission == null
+              ? () => Navigator.of(context).pop()
+              : null,
+          child: Text(l10n.commonCancel),
+        ),
+        AxiButton.outline(
+          loading: _submission == _EmailSenderDisplayNameSubmission.reset,
+          onPressed: _submission == null ? _reset : null,
+          child: Text(l10n.settingsEmailSenderDisplayNameReset),
+        ),
+        AxiButton.primary(
+          loading: _submission == _EmailSenderDisplayNameSubmission.save,
+          onPressed: _submission == null ? _save : null,
+          child: Text(l10n.commonSave),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.settingsEmailSenderDisplayNameDialogDescription,
+            style: context.textTheme.small,
+          ),
+          SizedBox(height: context.spacing.s),
+          AxiTextFormField(
+            controller: _controller,
+            enabled: _submission == null,
+            autofocus: true,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.done,
+            maxLines: 1,
+            placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
+            onSubmitted: (_) {
+              if (_submission == null) {
+                _save();
+              }
+            },
+          ),
+          if (_failure case final failure?) ...[
+            SizedBox(height: context.spacing.s),
+            AxiErrorText(failure.resolve(l10n)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _submission = _EmailSenderDisplayNameSubmission.save;
+      _failure = null;
+    });
+    try {
+      final applied = await context
+          .read<SettingsCubit>()
+          .updateEmailSenderDisplayName(_controller.text);
+      if (!mounted) {
+        return;
+      }
+      if (!applied) {
+        setState(() {
+          _failure = _EmailSenderDisplayNameFailure.application;
+        });
+        return;
+      }
+      Navigator.of(context).pop();
+    } on ArgumentError {
+      if (mounted) {
+        setState(() {
+          _failure = _EmailSenderDisplayNameFailure.invalidName;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submission = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _reset() async {
+    setState(() {
+      _submission = _EmailSenderDisplayNameSubmission.reset;
+      _failure = null;
+    });
+    try {
+      final applied = await context
+          .read<SettingsCubit>()
+          .resetEmailSenderDisplayName();
+      if (!mounted) {
+        return;
+      }
+      if (!applied) {
+        setState(() {
+          _failure = _EmailSenderDisplayNameFailure.application;
+        });
+        return;
+      }
+      Navigator.of(context).pop();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submission = null;
+        });
+      }
+    }
+  }
+}
 
 class _EmailEncryptionBetaRow extends StatefulWidget {
   const _EmailEncryptionBetaRow({

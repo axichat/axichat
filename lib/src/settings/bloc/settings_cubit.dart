@@ -14,6 +14,7 @@ import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/settings/app_icon_service.dart';
 import 'package:axichat/src/settings/app_language.dart';
@@ -63,9 +64,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
     final service = _xmppService;
     if (service != null) {
-      _settingsSyncSubscription = service.settingsSyncUpdateStream.listen(
-        _handleRemoteSettingsSync,
-      );
+      _settingsSyncSubscription = service.settingsSyncUpdateStream
+          .asyncMap(_handleRemoteSettingsSync)
+          .listen(null);
     }
   }
 
@@ -104,10 +105,12 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   final DateTime Function() _now;
   final provisioning.EmailProvisioningClient _recoveryClient;
   final bool _ownsRecoveryClient;
+  EmailService? _emailService;
   late final Future<String?> _initialStoredLoginJid;
   late final AppLifecycleListener _feedbackPromptLifecycleListener;
   final Logger _log = Logger('SettingsCubit');
-  StreamSubscription<Map<String, dynamic>>? _settingsSyncSubscription;
+  StreamSubscription<void>? _settingsSyncSubscription;
+  StreamSubscription<void>? _emailReadySubscription;
   Timer? _feedbackPromptTimer;
   final RegisteredCredentialKey _storedLoginJidKey =
       CredentialStore.registerKey(_storedLoginJidKeyName);
@@ -139,6 +142,21 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   bool get _defaultBackgroundMessagingEnabled =>
       _capability?.defaultsBackgroundMessagingEnabled ?? false;
+
+  void attachEmailService(EmailService emailService) {
+    _emailService = emailService;
+    _emailReadySubscription = emailService.readyTransitionStream
+        .asyncMap((_) async {
+          if (!await _applyEmailSenderDisplayName(
+            state.emailSenderDisplayName,
+          )) {
+            _setEmailSenderDisplayNameApplicationStatus(RequestStatus.failure);
+            return;
+          }
+          await _verifyEmailSenderDisplayNameApplication();
+        })
+        .listen(null);
+  }
 
   static SettingsState _initialStateFor(Capability? capability) {
     return SettingsState(
@@ -370,6 +388,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       emit(nextState);
     }
     _applySettingsSideEffects(nextState);
+    await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
     _scheduleFeedbackPrompt(nextState);
     if (hadPendingDeviceSettingsMigration) {
       await _persistHydratedEnvelope();
@@ -490,6 +509,42 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       state.copyWith(emailReadReceipts: enabled),
       changedSettingIds: const {GlobalSettingId.emailReadReceipts},
     );
+  }
+
+  Future<bool> updateEmailSenderDisplayName(String displayName) async {
+    final normalized = sanitizeEmailSenderDisplayName(displayName);
+    if (normalized == null) {
+      throw ArgumentError.value(
+        displayName,
+        'displayName',
+        'Expected a non-empty, single-line email sender name.',
+      );
+    }
+    if (!await _applyEmailSenderDisplayName(normalized)) {
+      return false;
+    }
+    await _emitLocalSettingsState(
+      state.copyWith(emailSenderDisplayName: normalized),
+      changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
+    );
+    await _verifyEmailSenderDisplayNameApplication();
+    return true;
+  }
+
+  Future<bool> resetEmailSenderDisplayName() async {
+    if (!await _applyEmailSenderDisplayName(null)) {
+      return false;
+    }
+    await _emitLocalSettingsState(
+      state.copyWith(emailSenderDisplayName: null),
+      changedSettingIds: const {GlobalSettingId.emailSenderDisplayName},
+    );
+    await _verifyEmailSenderDisplayNameApplication();
+    return true;
+  }
+
+  Future<void> verifyEmailSenderDisplayNameApplication() async {
+    await _verifyEmailSenderDisplayNameApplication();
   }
 
   Future<void> toggleChatSendOnEnter(bool enabled) async {
@@ -1250,7 +1305,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  void _handleRemoteSettingsSync(Map<String, dynamic> syncedSettings) {
+  Future<void> _handleRemoteSettingsSync(
+    Map<String, dynamic> syncedSettings,
+  ) async {
     final eventAccountKey = _accountKeyForJid(_xmppService?.myJid);
     if (_activeAccountKey == null) {
       if (eventAccountKey != null) {
@@ -1264,6 +1321,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
           Map<String, dynamic>.from(syncedSettings);
       return;
     }
+    final previousDisplayName = state.emailSenderDisplayName;
     final nextState = state
         .mergeSyncedSettingsJson(syncedSettings)
         .clearGlobalSettingsLoading(
@@ -1276,6 +1334,66 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     emit(nextState);
     _persistVisibleState(nextState);
     _applySettingsSideEffects(nextState);
+    if (previousDisplayName != nextState.emailSenderDisplayName) {
+      final displayName = nextState.emailSenderDisplayName;
+      final applied = await _applyEmailSenderDisplayName(displayName);
+      if (_activeAccountKey != eventAccountKey ||
+          state.emailSenderDisplayName != displayName) {
+        return;
+      }
+      if (!applied) {
+        _setEmailSenderDisplayNameApplicationStatus(RequestStatus.failure);
+        return;
+      }
+      await _verifyEmailSenderDisplayNameApplication();
+    }
+  }
+
+  Future<bool> _applyEmailSenderDisplayName(String? displayName) async {
+    final emailService = _emailService;
+    final activeAccountKey = _activeAccountKey;
+    if (emailService == null || activeAccountKey == null) {
+      return false;
+    }
+    if (_accountKeyForJid(emailService.activeAccount?.address) !=
+        activeAccountKey) {
+      return false;
+    }
+    return emailService.setSenderDisplayName(displayName);
+  }
+
+  Future<void> _verifyEmailSenderDisplayNameApplication() async {
+    final emailService = _emailService;
+    if (emailService == null) {
+      return;
+    }
+    final activeAccountKey = _activeAccountKey;
+    final displayName = state.emailSenderDisplayName;
+    final isApplied = await emailService.isSenderDisplayNameApplied(
+      displayName,
+    );
+    if (_activeAccountKey != activeAccountKey ||
+        state.emailSenderDisplayName != displayName) {
+      return;
+    }
+    if (activeAccountKey == null ||
+        _accountKeyForJid(emailService.activeAccount?.address) !=
+            activeAccountKey) {
+      _setEmailSenderDisplayNameApplicationStatus(RequestStatus.none);
+      return;
+    }
+    _setEmailSenderDisplayNameApplicationStatus(switch (isApplied) {
+      true => RequestStatus.success,
+      false => RequestStatus.failure,
+      null => RequestStatus.none,
+    });
+  }
+
+  void _setEmailSenderDisplayNameApplicationStatus(RequestStatus status) {
+    if (state.emailSenderDisplayNameApplicationStatus == status) {
+      return;
+    }
+    emit(state.copyWith(emailSenderDisplayNameApplicationStatus: status));
   }
 
   void _applySettingsSideEffects(SettingsState nextState) {
@@ -1779,6 +1897,8 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   Future<void> close() async {
     _cancelFeedbackPromptTimer();
     _feedbackPromptLifecycleListener.dispose();
+    await _emailReadySubscription?.cancel();
+    _emailReadySubscription = null;
     await _settingsSyncSubscription?.cancel();
     _settingsSyncSubscription = null;
     if (_ownsRecoveryClient) {

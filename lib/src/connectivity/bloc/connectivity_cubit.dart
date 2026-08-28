@@ -35,6 +35,10 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
            emailState: emailService?.syncState ?? const EmailSyncState.ready(),
            emailEnabled: emailEnabled,
            demoOffline: xmppBase.demoOfflineMode,
+           hasActiveEmailSession:
+               emailEnabled &&
+               (emailService?.hasActiveSession ?? false) &&
+               (emailService?.isRunning ?? false),
            networkAvailability:
                initialNetworkAvailability ??
                NetworkAvailabilityService.instance.current,
@@ -47,12 +51,16 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
           emailState: state.emailState,
           emailEnabled: state.emailEnabled,
           demoOffline: _xmppBase.demoOfflineMode,
+          hasActiveEmailSession: _hasActiveEmailSession,
           networkAvailability: _networkAvailability,
         ),
       ),
     );
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
       _handleEmailSyncState,
+    );
+    _emailReadySubscription = _emailService?.readyTransitionStream.listen(
+      _handleEmailReadyTransition,
     );
     _networkAvailabilitySubscription = _networkAvailabilityStream.listen(
       _handleNetworkAvailability,
@@ -70,6 +78,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     required EmailSyncState emailState,
     required bool emailEnabled,
     required bool demoOffline,
+    bool hasActiveEmailSession = false,
     NetworkAvailability networkAvailability = NetworkAvailability.unknown,
   }) {
     return switch (connectionState) {
@@ -77,24 +86,28 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         emailState: emailState,
         emailEnabled: emailEnabled,
         demoOffline: demoOffline,
+        hasActiveEmailSession: hasActiveEmailSession,
         networkAvailability: networkAvailability,
       ),
       ConnectionState.connecting => ConnectivityConnecting(
         emailState: emailState,
         emailEnabled: emailEnabled,
         demoOffline: demoOffline,
+        hasActiveEmailSession: hasActiveEmailSession,
         networkAvailability: networkAvailability,
       ),
       ConnectionState.notConnected => ConnectivityNotConnected(
         emailState: emailState,
         emailEnabled: emailEnabled,
         demoOffline: demoOffline,
+        hasActiveEmailSession: hasActiveEmailSession,
         networkAvailability: networkAvailability,
       ),
       ConnectionState.error => ConnectivityError(
         emailState: emailState,
         emailEnabled: emailEnabled,
         demoOffline: demoOffline,
+        hasActiveEmailSession: hasActiveEmailSession,
         networkAvailability: networkAvailability,
       ),
     };
@@ -107,8 +120,14 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   final bool _ownsNetworkAvailabilityService;
   NetworkAvailability _networkAvailability;
 
+  bool get _hasActiveEmailSession =>
+      _emailEnabled &&
+      (_emailService?.hasActiveSession ?? false) &&
+      (_emailService?.isRunning ?? false);
+
   late final StreamSubscription<ConnectionState> _connectivitySubscription;
   StreamSubscription<EmailSyncState>? _emailSyncSubscription;
+  StreamSubscription<void>? _emailReadySubscription;
   late final StreamSubscription<NetworkAvailability>
   _networkAvailabilitySubscription;
 
@@ -119,6 +138,20 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         emailState: emailState,
         emailEnabled: _emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
+        hasActiveEmailSession: _hasActiveEmailSession,
+        networkAvailability: _networkAvailability,
+      ),
+    );
+  }
+
+  void _handleEmailReadyTransition(void _) {
+    emit(
+      stateMap(
+        _xmppBase.connectionState,
+        emailState: state.emailState,
+        emailEnabled: _emailEnabled,
+        demoOffline: _xmppBase.demoOfflineMode,
+        hasActiveEmailSession: _hasActiveEmailSession,
         networkAvailability: _networkAvailability,
       ),
     );
@@ -132,6 +165,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         emailState: state.emailState,
         emailEnabled: state.emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
+        hasActiveEmailSession: _hasActiveEmailSession,
         networkAvailability: availability,
       ),
     );
@@ -148,11 +182,17 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     _emailEnabled = emailEnabled;
     final emailSub = _emailSyncSubscription;
     _emailSyncSubscription = null;
+    final emailReadySub = _emailReadySubscription;
+    _emailReadySubscription = null;
     await emailSub?.cancel();
+    await emailReadySub?.cancel();
     _emailService = emailService;
     if (emailService != null) {
       _emailSyncSubscription = emailService.syncStateStream.listen(
         _handleEmailSyncState,
+      );
+      _emailReadySubscription = emailService.readyTransitionStream.listen(
+        _handleEmailReadyTransition,
       );
     }
     emit(
@@ -161,6 +201,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         emailState: emailService?.syncState ?? const EmailSyncState.ready(),
         emailEnabled: _emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
+        hasActiveEmailSession: _hasActiveEmailSession,
         networkAvailability: _networkAvailability,
       ),
     );
@@ -176,6 +217,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
         emailState: state.emailState,
         emailEnabled: state.emailEnabled,
         demoOffline: _xmppBase.demoOfflineMode,
+        hasActiveEmailSession: _hasActiveEmailSession,
         networkAvailability: _networkAvailability,
       ),
     );
@@ -201,6 +243,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
   Future<void> close() async {
     await _connectivitySubscription.cancel();
     await _emailSyncSubscription?.cancel();
+    await _emailReadySubscription?.cancel();
     await _networkAvailabilitySubscription.cancel();
     if (_ownsNetworkAvailabilityService) {
       await NetworkAvailabilityService.instance.stop();

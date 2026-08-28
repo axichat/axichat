@@ -59,6 +59,7 @@ enum GlobalSettingId {
   notificationPreviews,
   chatReadReceipts,
   emailReadReceipts,
+  emailSenderDisplayName,
   chatSendOnEnter,
   emailSendOnEnter,
   emailSendConfirmation,
@@ -89,6 +90,7 @@ enum GlobalSettingId {
     language,
     chatReadReceipts,
     emailReadReceipts,
+    emailSenderDisplayName,
     chatSendOnEnter,
     emailSendOnEnter,
     emailSendConfirmation,
@@ -138,6 +140,7 @@ enum GlobalSettingId {
     GlobalSettingId.colorScheme => 'shad_color',
     GlobalSettingId.chatReadReceipts => 'chat_read_receipts',
     GlobalSettingId.emailReadReceipts => 'email_read_receipts',
+    GlobalSettingId.emailSenderDisplayName => 'email_sender_display_name',
     GlobalSettingId.chatSendOnEnter => 'chat_send_on_enter',
     GlobalSettingId.emailSendOnEnter => 'email_send_on_enter',
     GlobalSettingId.emailSendConfirmation => 'email_send_confirmation_enabled',
@@ -170,6 +173,7 @@ const List<String> _syncedSettingsKeys = <String>[
   'language',
   'chat_read_receipts',
   'email_read_receipts',
+  'email_sender_display_name',
   'chat_send_on_enter',
   'email_send_on_enter',
   'email_send_confirmation_enabled',
@@ -203,6 +207,11 @@ abstract class SettingsState with _$SettingsState {
     @Default(false) bool notificationPreviewsEnabled,
     @Default(true) bool chatReadReceipts,
     @Default(false) bool emailReadReceipts,
+    String? emailSenderDisplayName,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default(RequestStatus.none)
+    RequestStatus emailSenderDisplayNameApplicationStatus,
     @Default(false) bool chatSendOnEnter,
     @Default(false) bool emailSendOnEnter,
     @Default(true) bool emailSendConfirmationEnabled,
@@ -296,9 +305,14 @@ extension SettingsStateSync on SettingsState {
       }
     }
     try {
-      return SettingsState.fromJson(
-        merged,
-      ).copyWith(feedbackPromptVisible: feedbackPromptVisible);
+      final nextState = SettingsState.fromJson(merged);
+      return nextState.copyWith(
+        feedbackPromptVisible: feedbackPromptVisible,
+        emailSenderDisplayNameApplicationStatus:
+            nextState.emailSenderDisplayName == emailSenderDisplayName
+            ? emailSenderDisplayNameApplicationStatus
+            : RequestStatus.none,
+      );
     } catch (_) {
       return this;
     }

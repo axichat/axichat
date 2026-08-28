@@ -2614,6 +2614,44 @@ class AppLocalizationsEn extends AppLocalizations {
       'When on, opening an email chat while the app is active sends read receipts (MDNs) for visible messages.';
 
   @override
+  String get settingsEmailSenderDisplayName => 'Email sender name';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      'The name recipients can see in the From field. This does not change your email address.';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return 'Preferred: $displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => 'Edit';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle => 'Email sender name';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      'Choose the sender name to use for outgoing email.';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => 'Full name';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset => 'Use address default';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid => 'Enter a sender name.';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure =>
+      'Couldn\'t update the sender name. Try again.';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => 'Not applied';
+
+  @override
   String get settingsEmailSendOnEnter => 'Send email messages on Enter';
 
   @override

@@ -1998,13 +1998,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         storedPassword ?? sessionPassword ?? activePassword;
     final provisioningAddressCandidate =
         storedAddress ?? sessionAddress ?? activeAddress;
-    final displayName = addressLocalPart(jid) ?? jid;
     final rememberMe = await loadRememberMeChoice();
     if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration)) {
       return;
     }
     await _ensureEmailProvisioned(
-      displayName: displayName,
       databasePrefix: secrets.prefix!,
       databasePassphrase: secrets.passphrase!,
       jid: jid,
@@ -2518,8 +2516,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         ? null
         : provisioningPasswordCandidate;
     String? emailPassword = emailCredentials?.password ?? fallbackEmailPassword;
-    final String displayName = addressLocalPart(accountJid) ?? accountJid;
-
     final String ensuredDatabasePrefix =
         storedSecrets.prefix ?? generateRandomString(length: 8);
     final RegisteredCredentialKey databasePrefixStorageKey =
@@ -2626,7 +2622,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             final resumeResult = await _resumeOfflineLogin(
               config: config,
               jid: accountJid,
-              displayName: displayName,
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
               rememberMe: rememberMe,
@@ -2685,7 +2680,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             final resumeResult = await _resumeOfflineLogin(
               config: config,
               jid: accountJid,
-              displayName: displayName,
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
               rememberMe: rememberMe,
@@ -2760,7 +2754,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         Future<void>(() async {
           try {
             await _provisionEmailWithRetry(
-              displayName: displayName,
               databasePrefix: ensuredDatabasePrefix,
               databasePassphrase: ensuredDatabasePassphrase,
               jid: accountJid,
@@ -2808,7 +2801,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
       final emailReconnectGeneration = _emailReconnectGeneration;
       final provisioningStatus = await _provisionEmailWithRetry(
-        displayName: displayName,
         databasePrefix: ensuredDatabasePrefix,
         databasePassphrase: ensuredDatabasePassphrase,
         jid: accountJid,
@@ -2967,7 +2959,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   _resumeOfflineLogin({
     required EndpointConfig config,
     required String jid,
-    required String displayName,
     required String databasePrefix,
     required String databasePassphrase,
     required bool rememberMe,
@@ -2998,7 +2989,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
 
     final emailReconnectGeneration = _emailReconnectGeneration;
     final provisioningStatus = await _provisionEmailWithRetry(
-      displayName: displayName,
       databasePrefix: databasePrefix,
       databasePassphrase: databasePassphrase,
       jid: jid,
@@ -3043,7 +3033,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<_ProvisioningStatus> _provisionEmailWithRetry({
-    required String displayName,
     required String databasePrefix,
     required String databasePassphrase,
     required String jid,
@@ -3068,7 +3057,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         return _ProvisioningStatus.blockedTransient;
       }
       final status = await _ensureEmailProvisioned(
-        displayName: displayName,
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
         jid: jid,
@@ -3106,7 +3094,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   Future<_ProvisioningStatus> _ensureEmailProvisioned({
-    required String displayName,
     required String databasePrefix,
     required String databasePassphrase,
     required String jid,
@@ -3149,7 +3136,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final addressOverrideValue = addressOverride ?? emailCredentials?.email;
     try {
       await emailService.ensureProvisioned(
-        displayName: displayName,
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
         jid: jid,
@@ -5062,10 +5048,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return EmailPasswordRefreshResult.confirmed;
     }
     try {
-      final displayName = addressLocalPart(jid) ?? jid;
       return emailService.updatePassword(
         jid: jid,
-        displayName: displayName,
         password: newPassword,
         persistCredentials: rememberMe,
       );

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:path/path.dart' as p;
 
 final RegExp _emailHeaderCrlfPattern = RegExp(r'[\r\n]+');
@@ -26,6 +27,20 @@ String? sanitizeEmailHeaderValue(String? value) {
   if (trimmed.isEmpty) return null;
   final sanitized = trimmed.replaceAll(_emailHeaderCrlfPattern, '');
   return clampUtf8Value(sanitized, maxBytes: _emailHeaderMaxBytes);
+}
+
+String? sanitizeEmailSenderDisplayName(String? value) {
+  if (value == null) return null;
+  final sanitizedUnicode = sanitizeUnicodeControls(value).value;
+  final sanitizedControls = StringBuffer();
+  for (final rune in sanitizedUnicode.runes) {
+    if (rune <= 0x1f || (rune >= 0x7f && rune <= 0x9f)) {
+      sanitizedControls.writeCharCode(0x20);
+    } else {
+      sanitizedControls.writeCharCode(rune);
+    }
+  }
+  return sanitizeEmailHeaderValue(sanitizedControls.toString());
 }
 
 String? sanitizeEmailSubjectValue(String? value) {

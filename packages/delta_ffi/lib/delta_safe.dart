@@ -1072,14 +1072,12 @@ class DeltaContextHandle {
   Future<void> configureAccount({
     required String address,
     required String password,
-    required String displayName,
     Map<String, String> additional = const {},
   }) async {
     _ensureState(_opened, 'configure account');
 
     await _setConfig('addr', address);
     await _setConfig('mail_pw', password);
-    await _setConfig('displayname', displayName);
 
     for (final entry in additional.entries) {
       await _setConfig(entry.key, entry.value);

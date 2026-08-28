@@ -2663,6 +2663,47 @@ class AppLocalizationsEs extends AppLocalizations {
       'Si está activado, abrir un chat de correo mientras la app está activa envía confirmaciones de lectura (MDN) para los mensajes visibles.';
 
   @override
+  String get settingsEmailSenderDisplayName => 'Nombre del remitente';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      'El nombre que los destinatarios pueden ver en el campo De. Esto no cambia tu dirección de correo.';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return 'Preferido: $displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => 'Editar';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle =>
+      'Nombre del remitente';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      'Elige el nombre del remitente que se usará en los correos salientes.';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => 'Nombre completo';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset =>
+      'Usar el valor predeterminado de la dirección';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid =>
+      'Introduce un nombre de remitente.';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure =>
+      'No se pudo actualizar el nombre del remitente. Inténtalo de nuevo.';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => 'No aplicado';
+
+  @override
   String get settingsEmailSendOnEnter => 'Enviar correos con Enter';
 
   @override

@@ -1359,14 +1359,12 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Future<void> configureAccount({
     required String address,
     required String password,
-    required String displayName,
     Map<String, String> additional = const {},
     int? accountId,
   }) async {
     await _invoke<void>('configureAccount', {
       'address': address,
       'password': password,
-      'displayName': displayName,
       'additional': additional,
       'accountId': accountId,
     }, timeout: const Duration(seconds: 90));
@@ -2246,7 +2244,6 @@ final class _EmailDeltaWorkerServer {
         await _transport.configureAccount(
           address: payload['address'] as String,
           password: payload['password'] as String,
-          displayName: payload['displayName'] as String,
           additional: (payload['additional'] as Map).cast<String, String>(),
           accountId: payload['accountId'] as int?,
         );

@@ -1008,6 +1008,7 @@ class EmailService {
   static const String _connectionOverrideClearedValue = '';
   static const String _showEmailsConfigKey = 'show_emails';
   static const String _showEmailsAllValue = '2';
+  static const String _senderDisplayNameConfigKey = 'displayname';
   static const String _systemConfigKeysConfigKey = 'sys.config_keys';
   static const String _downloadLimitConfigKey = 'download_limit';
   static const int _downloadLimitBytes = 163840;
@@ -2796,6 +2797,121 @@ class EmailService {
     return _accountForScope(_scopeForJid(jid));
   }
 
+  Future<bool> setSenderDisplayName(String? displayName) async {
+    if (!hasActiveSession || !isRunning) {
+      return false;
+    }
+    final account = activeAccount;
+    final deltaAccountId = activeDeltaAccountId;
+    if (account == null ||
+        deltaAccountId == null ||
+        deltaAccountId == DeltaAccountDefaults.legacyId) {
+      return false;
+    }
+    final normalized = _resolvedSenderDisplayName(account, displayName);
+    if (normalized == null) {
+      return false;
+    }
+    try {
+      await _guardDeltaOperation(
+        operation: 'set email sender display name',
+        body: () => _transport.setCoreConfig(
+          key: _senderDisplayNameConfigKey,
+          value: normalized,
+          accountId: deltaAccountId,
+        ),
+      );
+      return true;
+    } on EmailServiceStoppingException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name was not applied.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name was not applied.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on DeltaChatException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name was not applied.',
+        error,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
+  Future<bool?> isSenderDisplayNameApplied(String? displayName) async {
+    if (!hasActiveSession || !isRunning) {
+      return null;
+    }
+    final account = activeAccount;
+    final deltaAccountId = activeDeltaAccountId;
+    if (account == null ||
+        deltaAccountId == null ||
+        deltaAccountId == DeltaAccountDefaults.legacyId) {
+      return null;
+    }
+    final expectedDisplayName = _resolvedSenderDisplayName(
+      account,
+      displayName,
+    );
+    if (expectedDisplayName == null) {
+      return null;
+    }
+    try {
+      final appliedDisplayName = await _guardDeltaOperation(
+        operation: 'read email sender display name',
+        body: () => _transport.getCoreConfig(
+          _senderDisplayNameConfigKey,
+          accountId: deltaAccountId,
+        ),
+      );
+      if (!hasActiveSession ||
+          !isRunning ||
+          activeDeltaAccountId != deltaAccountId ||
+          !sameBareAddress(activeAccount?.address, account.address)) {
+        return null;
+      }
+      return appliedDisplayName == expectedDisplayName;
+    } on EmailServiceStoppingException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name could not be verified.',
+        error,
+        stackTrace,
+      );
+      return null;
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name could not be verified.',
+        error,
+        stackTrace,
+      );
+      return null;
+    } on DeltaChatException catch (error, stackTrace) {
+      _log.fine(
+        'Email sender display name could not be verified.',
+        error,
+        stackTrace,
+      );
+      return null;
+    }
+  }
+
+  String? _resolvedSenderDisplayName(
+    EmailAccount account,
+    String? displayName,
+  ) {
+    return sanitizeEmailSenderDisplayName(
+      displayName ?? _displayNameForAddress(account.address),
+    );
+  }
+
   Future<EmailAccount?> _accountForScope(String scope) async {
     final activeAccount = _accountForActiveScope(scope);
     if (activeAccount != null) {
@@ -2835,7 +2951,6 @@ class EmailService {
   }
 
   Future<EmailAccount> ensureProvisioned({
-    required String displayName,
     required String databasePrefix,
     required String databasePassphrase,
     required String jid,
@@ -2843,6 +2958,9 @@ class EmailService {
     String? addressOverride,
     bool persistCredentials = true,
   }) async {
+    final wasRunning = isRunning;
+    final previousAccount = activeAccount;
+    final previousDeltaAccountId = activeDeltaAccountId;
     final traceId = _nextTraceId('email.ensureProvisioned');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -2863,7 +2981,6 @@ class EmailService {
     );
     try {
       final account = await _ensureProvisioned(
-        displayName: displayName,
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
         jid: jid,
@@ -2873,6 +2990,12 @@ class EmailService {
         traceId: traceId,
         traceStopwatch: stopwatch,
       );
+      if (!wasRunning ||
+          previousDeltaAccountId != activeDeltaAccountId ||
+          previousAccount == null ||
+          !sameBareAddress(previousAccount.address, account.address)) {
+        _readyTransitionController.add(null);
+      }
       _traceEmailOperation(
         'email.ensureProvisioned',
         'end',
@@ -2906,7 +3029,6 @@ class EmailService {
   }
 
   Future<EmailAccount> _ensureProvisioned({
-    required String displayName,
     required String databasePrefix,
     required String databasePassphrase,
     required String jid,
@@ -3173,7 +3295,6 @@ class EmailService {
         await _transport.configureAccount(
           address: address,
           password: provisioningPassword,
-          displayName: displayName,
           additional: configureOverrides,
           accountId: deltaAccountId,
         );
@@ -3396,7 +3517,6 @@ class EmailService {
 
   Future<EmailPasswordRefreshResult> updatePassword({
     required String jid,
-    required String displayName,
     required String password,
     bool persistCredentials = true,
   }) async {
@@ -3437,7 +3557,6 @@ class EmailService {
         await _transport.configureAccount(
           address: address,
           password: password,
-          displayName: displayName,
           additional: configureOverrides,
           accountId: deltaAccountId,
         );
@@ -11510,7 +11629,6 @@ class EmailService {
     if (credentials == null || credentials.password.isEmpty) {
       throw const EmailProvisioningMissingPasswordException();
     }
-    final String displayName = _displayNameForAddress(account.address);
     final Map<String, String> configureOverrides =
         _buildConfigureAccountOverrides(
           address: account.address,
@@ -11524,7 +11642,6 @@ class EmailService {
       await _transport.configureAccount(
         address: account.address,
         password: credentials.password,
-        displayName: displayName,
         additional: configureOverrides,
         accountId: account.deltaAccountId,
       );

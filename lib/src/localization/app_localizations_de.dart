@@ -2674,6 +2674,46 @@ class AppLocalizationsDe extends AppLocalizations {
       'Wenn aktiviert, sendet das Öffnen eines E-Mail-Chats bei aktiver App Lesebestätigungen (MDNs) für sichtbare Nachrichten.';
 
   @override
+  String get settingsEmailSenderDisplayName => 'E-Mail-Absendername';
+
+  @override
+  String get settingsEmailSenderDisplayNameDescription =>
+      'Der Name, den Empfänger im Von-Feld sehen können. Deine E-Mail-Adresse wird dadurch nicht geändert.';
+
+  @override
+  String settingsEmailSenderDisplayNameCurrent(String displayName) {
+    return 'Bevorzugt: $displayName';
+  }
+
+  @override
+  String get settingsEmailSenderDisplayNameEdit => 'Bearbeiten';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogTitle => 'E-Mail-Absendername';
+
+  @override
+  String get settingsEmailSenderDisplayNameDialogDescription =>
+      'Wähle den Absendernamen für ausgehende E-Mails.';
+
+  @override
+  String get settingsEmailSenderDisplayNamePlaceholder => 'Vollständiger Name';
+
+  @override
+  String get settingsEmailSenderDisplayNameReset =>
+      'Standard der Adresse verwenden';
+
+  @override
+  String get settingsEmailSenderDisplayNameInvalid =>
+      'Gib einen Absendernamen ein.';
+
+  @override
+  String get settingsEmailSenderDisplayNameApplyFailure =>
+      'Der Absendername konnte nicht aktualisiert werden. Versuche es erneut.';
+
+  @override
+  String get settingsEmailSenderDisplayNameNotApplied => 'Nicht angewendet';
+
+  @override
   String get settingsEmailSendOnEnter => 'E-Mail-Nachrichten mit Enter senden';
 
   @override

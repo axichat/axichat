@@ -5,7 +5,6 @@ import 'package:bloc/bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:logging/logging.dart';
 
-import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/models/email_account.dart';
@@ -124,7 +123,6 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         return;
       }
       final account = await _emailService.ensureProvisioned(
-        displayName: addressLocalPart(jid) ?? jid,
         databasePrefix: databasePrefix,
         databasePassphrase: passphrase,
         jid: jid,

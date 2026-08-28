@@ -239,7 +239,7 @@ class _AxichatState extends State<Axichat> {
             return RepositoryProvider<EmailService>(
               create: (context) {
                 final settingsState = context.read<SettingsCubit>().state;
-                return EmailService(
+                final emailService = EmailService(
                   credentialStore: context.read<CredentialStore>(),
                   databaseBuilder: () => context.read<XmppService>().database,
                   notificationService: context.read<NotificationService>(),
@@ -250,6 +250,8 @@ class _AxichatState extends State<Axichat> {
                   xmppSelfJidProvider: () => _xmppService.myJid,
                   mailPushHints: _xmppService.mailPushHintStream,
                 );
+                context.read<SettingsCubit>().attachEmailService(emailService);
+                return emailService;
               },
               child: RepositoryProvider<ForegroundRuntimeController>(
                 create: (context) => ForegroundRuntimeController(
@@ -492,10 +494,11 @@ class _AxichatState extends State<Axichat> {
                           chatsCubit.updateEmailService(activeEmailService);
                           draftCubit.updateEmailService(activeEmailService);
                           emailService.updateEndpointConfig(config);
-                          connectivityCubit.updateEmailContext(
+                          await connectivityCubit.updateEmailContext(
                             emailEnabled: config.smtpEnabled,
                             emailService: activeEmailService,
                           );
+                          if (!context.mounted) return;
                           if (!authenticationCubit
                               .state
                               .allowsAuthenticatedOperations) {

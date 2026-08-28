@@ -8,12 +8,14 @@ sealed class ConnectivityState {
     required this.emailState,
     required this.emailEnabled,
     required this.demoOffline,
+    this.hasActiveEmailSession = false,
     this.networkAvailability = NetworkAvailability.unknown,
   });
 
   final EmailSyncState emailState;
   final bool emailEnabled;
   final bool demoOffline;
+  final bool hasActiveEmailSession;
   final NetworkAvailability networkAvailability;
 
   bool get isNetworkUnavailable =>
@@ -25,6 +27,7 @@ final class ConnectivityConnected extends ConnectivityState {
     required super.emailState,
     required super.emailEnabled,
     required super.demoOffline,
+    super.hasActiveEmailSession,
     super.networkAvailability,
   });
 }
@@ -34,6 +37,7 @@ final class ConnectivityConnecting extends ConnectivityState {
     required super.emailState,
     required super.emailEnabled,
     required super.demoOffline,
+    super.hasActiveEmailSession,
     super.networkAvailability,
   });
 }
@@ -43,6 +47,7 @@ final class ConnectivityNotConnected extends ConnectivityState {
     required super.emailState,
     required super.emailEnabled,
     required super.demoOffline,
+    super.hasActiveEmailSession,
     super.networkAvailability,
   });
 }
@@ -52,6 +57,7 @@ final class ConnectivityError extends ConnectivityState {
     required super.emailState,
     required super.emailEnabled,
     required super.demoOffline,
+    super.hasActiveEmailSession,
     super.networkAvailability,
   });
 }

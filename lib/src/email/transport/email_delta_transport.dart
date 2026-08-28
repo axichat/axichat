@@ -28,7 +28,6 @@ const _deltaConfigClearedValue = '';
 const _deltaConfigKeyAddress = 'addr';
 const _deltaConfigKeyMailPassword = 'mail_pw';
 const _deltaConfigKeySendPassword = 'send_pw';
-const _deltaConfigKeyDisplayName = 'displayname';
 const _deltaConfigKeyMailServer = 'mail_server';
 const _deltaConfigKeyMailPort = 'mail_port';
 const _deltaConfigKeyMailSecurity = 'mail_security';
@@ -87,7 +86,6 @@ const _deltaCredentialConfigKeys = <String>[
   _deltaConfigKeyAddress,
   _deltaConfigKeyMailPassword,
   _deltaConfigKeySendPassword,
-  _deltaConfigKeyDisplayName,
   _deltaConfigKeyMailServer,
   _deltaConfigKeyMailPort,
   _deltaConfigKeyMailSecurity,
@@ -219,7 +217,6 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   Future<void> configureAccount({
     required String address,
     required String password,
-    required String displayName,
     Map<String, String> additional = const {},
     int? accountId,
   });
@@ -681,7 +678,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   Future<void> configureAccount({
     required String address,
     required String password,
-    required String displayName,
     Map<String, String> additional = const {},
     int? accountId,
   }) async {
@@ -702,7 +698,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final overrideKeys = additional.keys.toSet();
     final configureLogConfig = _sanitizeDeltaConfigForLog(<String, String>{
       _deltaConfigKeyAddress: address,
-      _deltaConfigKeyDisplayName: displayName,
       ...additional,
     });
     _log.warning(
@@ -753,7 +748,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       await context.configureAccount(
         address: address,
         password: password,
-        displayName: displayName,
         additional: additional,
       );
       await completer.future.timeout(
