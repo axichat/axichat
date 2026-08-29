@@ -114,7 +114,9 @@ final class ChatSettingsSyncPayload {
   }
 
   static ChatSettingsSyncPayload? fromChat(Chat chat) {
-    final addressKey = normalizedAddressKey(chat.jid);
+    final addressKey = normalizedAddressKey(
+      chat.peerJid ?? chat.emailAddress ?? chat.contactJid,
+    );
     if (addressKey == null || addressKey.isEmpty) {
       return null;
     }

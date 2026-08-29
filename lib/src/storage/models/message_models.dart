@@ -49,13 +49,15 @@ bool isHiddenInternalMultiDeviceSyncMessage({
   required String? subject,
   required String? body,
   required String senderJid,
-  required String chatJid,
+  required String peerJid,
+  required String accountJid,
   required bool received,
 }) {
   if (received) {
     return false;
   }
-  if (!sameNormalizedAddressValue(senderJid, chatJid)) {
+  if (!sameNormalizedAddressValue(senderJid, peerJid) ||
+      !sameNormalizedAddressValue(senderJid, accountJid)) {
     return false;
   }
   return isMultiDeviceSyncMessage(subject: subject, body: body);
@@ -309,9 +311,9 @@ extension PseudoMessageTypeX on PseudoMessageType {
       this == PseudoMessageType.mucInviteAccepted;
 }
 
-String emailEncryptionStatusMarkerStanzaId(String chatJid) {
-  final normalized = normalizedAddressValue(chatJid);
-  final fallback = chatJid.trim().toLowerCase();
+String emailEncryptionStatusMarkerStanzaId(String chatId) {
+  final normalized = normalizedAddressValue(chatId);
+  final fallback = chatId.trim().toLowerCase();
   final identifier = normalized?.isNotEmpty == true ? normalized! : fallback;
   return 'email-encryption-status:$identifier';
 }
@@ -374,9 +376,8 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String stanzaID,
     required String senderJid,
     String? senderRealJid,
-    String? sourceAccountJid,
     String? wireStanzaId,
-    required String chatJid,
+    required String chatId,
     DateTime? timestamp,
     String? id,
     String? originID,
@@ -430,9 +431,8 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String? occupantID,
     required String senderJid,
     required String? senderRealJid,
-    required String? sourceAccountJid,
     required String? wireStanzaId,
-    required String chatJid,
+    required String chatId,
     required String? body,
     required String? htmlBody,
     required String? subject,
@@ -471,7 +471,8 @@ abstract class Message with _$Message implements Insertable<Message> {
 
   factory Message.fromMox(
     mox.MessageEvent event, {
-    String? accountJid,
+    required String chatId,
+    required String accountJid,
     String? senderRealJid,
   }) {
     final get = event.extensions.get;
@@ -479,14 +480,10 @@ abstract class Message with _$Message implements Insertable<Message> {
     final from = event.from.toBare().toString();
     final isGroupChat = event.type == 'groupchat';
     final invite = _ParsedInvite.fromEvent(event, to: to);
-    final chatJid = isGroupChat
+    final peerJid = isGroupChat
         ? from
-        : invite?.chatJidOverride ??
-              (accountJid != null &&
-                      accountJid.isNotEmpty &&
-                      from.toLowerCase() == accountJid.toLowerCase()
-                  ? to
-                  : from);
+        : invite?.peerJidOverride ??
+              (sameBareAddress(from, accountJid) ? to : from);
     final senderJid = isGroupChat ? event.from.toString() : from;
     final legacyFragment = get<LegacyInboundCalendarFragmentData>();
     final legacyTaskIcs = get<LegacyInboundCalendarTaskIcsData>();
@@ -527,11 +524,11 @@ abstract class Message with _$Message implements Insertable<Message> {
     final resolvedText = boundedText.isNotEmpty ? boundedText : fallbackText;
     final subjectText = get<MessageSubjectData>()?.subject.trim();
     final stableIdData = get<mox.StableIdData>();
-    final accountBareJid = bareAddress(accountJid)?.trim();
+    final accountBareJid = bareAddressOrNull(accountJid)?.trim();
     final stableStanzaIds = stableIdData?.stanzaIds;
     final String? mucStanzaId = isGroupChat
         ? stableIdData?.stanzaIds
-              ?.where((stanzaId) => stanzaId.by.toBare().toString() == chatJid)
+              ?.where((stanzaId) => stanzaId.by.toBare().toString() == peerJid)
               .map((stanzaId) => stanzaId.id.trim())
               .firstWhere((id) => id.isNotEmpty, orElse: () => '')
         : '';
@@ -568,7 +565,7 @@ abstract class Message with _$Message implements Insertable<Message> {
           normalizedSenderRealJid == null || normalizedSenderRealJid.isEmpty
           ? null
           : normalizedSenderRealJid,
-      chatJid: chatJid,
+      chatId: chatId,
       body: invite?.displayBody ?? (resolvedText.isEmpty ? null : resolvedText),
       htmlBody: normalizedHtml,
       subject: subjectText == null || subjectText.isEmpty ? null : subjectText,
@@ -658,13 +655,7 @@ abstract class Message with _$Message implements Insertable<Message> {
 
   bool get isMucOccupantSender {
     final parsedSender = parseJid(senderJid);
-    if (parsedSender == null || parsedSender.resource.trim().isEmpty) {
-      return false;
-    }
-    return sameNormalizedAddressValue(
-      parsedSender.toBare().toString(),
-      chatJid,
-    );
+    return parsedSender != null && parsedSender.resource.trim().isNotEmpty;
   }
 
   bool isFromAccount(String? accountJid) {
@@ -675,13 +666,9 @@ abstract class Message with _$Message implements Insertable<Message> {
     return sameBareAddress(senderJid, accountJid);
   }
 
-  bool isFromConversationAccount(String? principalAccountJid) =>
-      isFromAccount(sourceAccountJid ?? principalAccountJid);
-
-  bool get isAxiImServerAnnouncement {
-    return isAxiImServerAnnouncementJid(senderJid) &&
-        isAxiImServerAnnouncementJid(chatJid);
-  }
+  bool isAxiImServerAnnouncementFor(String peerJid) =>
+      isAxiImServerAnnouncementJid(senderJid) &&
+      isAxiImServerAnnouncementJid(peerJid);
 
   bool senderMatchesClaimedJid(String claimedJid) {
     final trimmedClaimed = claimedJid.trim();
@@ -740,7 +727,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     String? quotedBody,
     mox.JID? quotedJid,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    mox.JID? toJidOverride,
+    required mox.JID toJid,
     String? type,
     bool includeOriginId = false,
   }) {
@@ -795,17 +782,8 @@ abstract class Message with _$Message implements Insertable<Message> {
       );
     }
 
-    if (includeOriginId || encryptionProtocol == EncryptionProtocol.omemo) {
-      final trimmedOriginId = originID?.trim();
-      final stableId = trimmedOriginId == null || trimmedOriginId.isEmpty
-          ? stanzaID
-          : trimmedOriginId;
-      extensions.add(mox.StableIdData(stableId, null));
-    }
-
     extensions.addAll(extraExtensions);
 
-    final toJid = toJidOverride ?? mox.JID.fromString(chatJid);
     final fromJid = mox.JID.fromString(senderJid);
     return mox.MessageEvent(
       fromJid,
@@ -822,7 +800,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     final map = <String, Expression>{
       'stanza_i_d': Variable<String>(stanzaID),
       'sender_jid': Variable<String>(senderJid),
-      'chat_jid': Variable<String>(chatJid),
+      'chat_jid': Variable<String>(chatId),
       'error': Variable<int>(error.index),
       'warning': Variable<int>(warning.index),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
@@ -848,9 +826,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     final storedSenderRealJid = effectiveSenderRealJid;
     if (storedSenderRealJid != null) {
       map['sender_real_jid'] = Variable<String>(storedSenderRealJid);
-    }
-    if (sourceAccountJid != null) {
-      map['source_account_jid'] = Variable<String>(sourceAccountJid);
     }
     if (wireStanzaId != null) {
       map['wire_stanza_id'] = Variable<String>(wireStanzaId);
@@ -938,8 +913,8 @@ extension MessageContent on Message {
     if (originId == null || originId.isEmpty) {
       return null;
     }
-    final chatKey = normalizedAddressKey(chatJid);
-    if (chatKey == null || chatKey.isEmpty) {
+    final chatKey = chatId.trim().toLowerCase();
+    if (chatKey.isEmpty) {
       return null;
     }
     final senderKey =
@@ -970,7 +945,7 @@ extension MessageContent on Message {
   }
 
   bool canSendXmppReaction({required MessageTransport chatDefaultTransport}) =>
-      chatDefaultTransport.isXmpp && !isEmailBacked && sourceAccountJid == null;
+      chatDefaultTransport.isXmpp && !isEmailBacked;
 
   bool isStaleUnackedXmppSendAgainCandidate({
     required bool isSelf,
@@ -984,7 +959,6 @@ extension MessageContent on Message {
     final sendAgainStanzaId = manualSendAgainStanzaID?.trim();
     return !isEmailChat &&
         !isEmailBacked &&
-        sourceAccountJid == null &&
         isSelf &&
         error.isNone &&
         !acked &&
@@ -995,14 +969,17 @@ extension MessageContent on Message {
         !messageTimestamp.toUtc().isAfter(staleBefore.toUtc());
   }
 
-  bool get isHiddenMultiDeviceSyncMessage =>
-      isHiddenInternalMultiDeviceSyncMessage(
-        subject: subject,
-        body: body,
-        senderJid: senderJid,
-        chatJid: chatJid,
-        received: received,
-      );
+  bool isHiddenMultiDeviceSyncMessage({
+    required String peerJid,
+    required String accountJid,
+  }) => isHiddenInternalMultiDeviceSyncMessage(
+    subject: subject,
+    body: body,
+    senderJid: senderJid,
+    peerJid: peerJid,
+    accountJid: accountJid,
+    received: received,
+  );
 
   bool get isMailPushNotifyMarker {
     if (isEmailBacked) {
@@ -1064,112 +1041,6 @@ final class XmppFolderMessageReference extends FolderMessageReference {
 
 final class EmailFolderMessageReference extends FolderMessageReference {
   const EmailFolderMessageReference(super.value);
-}
-
-String? scopedLinkedXmppMessageReference({
-  required String? sourceAccountJid,
-  required String chatJid,
-  required String? ownerJid,
-  required String? referenceId,
-}) {
-  final accountKey = normalizedAddressKey(sourceAccountJid);
-  final chatKey = normalizedAddressKey(chatJid);
-  final ownerKey = normalizedAddressKey(ownerJid);
-  final normalizedReferenceId = normalizeWireMessageReferenceValue(referenceId);
-  if (accountKey == null ||
-      chatKey == null ||
-      ownerKey == null ||
-      normalizedReferenceId == null) {
-    return null;
-  }
-  return 'linked-reference:${jsonEncode(<String>[accountKey, chatKey, ownerKey, normalizedReferenceId])}';
-}
-
-String? scopedLinkedXmppConversationReference({
-  required String? sourceAccountJid,
-  required String chatJid,
-  required String? referenceId,
-}) {
-  final accountKey = normalizedAddressKey(sourceAccountJid);
-  final chatKey = normalizedAddressKey(chatJid);
-  final normalizedReferenceId = normalizeWireMessageReferenceValue(referenceId);
-  if (accountKey == null || chatKey == null || normalizedReferenceId == null) {
-    return null;
-  }
-  return 'linked-conversation-reference:'
-      '${jsonEncode(<String>[accountKey, chatKey, normalizedReferenceId])}';
-}
-
-({
-  String sourceAccountJid,
-  String chatJid,
-  String ownerJid,
-  String referenceId,
-})?
-parseScopedLinkedXmppMessageReference(String value) {
-  final trimmed = value.trim();
-  if (!trimmed.startsWith('linked-reference:')) {
-    return null;
-  }
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(trimmed.substring('linked-reference:'.length));
-  } on FormatException {
-    return null;
-  }
-  if (decoded is! List ||
-      decoded.length != 4 ||
-      decoded.any((entry) => entry is! String)) {
-    return null;
-  }
-  final accountJid = normalizedAddressKey(decoded[0] as String);
-  final chatJid = normalizedAddressKey(decoded[1] as String);
-  final ownerJid = normalizedAddressKey(decoded[2] as String);
-  final referenceId = normalizeWireMessageReferenceValue(decoded[3] as String);
-  if (accountJid == null ||
-      chatJid == null ||
-      ownerJid == null ||
-      referenceId == null) {
-    return null;
-  }
-  return (
-    sourceAccountJid: accountJid,
-    chatJid: chatJid,
-    ownerJid: ownerJid,
-    referenceId: referenceId,
-  );
-}
-
-({String sourceAccountJid, String chatJid, String referenceId})?
-parseScopedLinkedXmppConversationReference(String value) {
-  final trimmed = value.trim();
-  if (!trimmed.startsWith('linked-conversation-reference:')) {
-    return null;
-  }
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(
-      trimmed.substring('linked-conversation-reference:'.length),
-    );
-  } on FormatException {
-    return null;
-  }
-  if (decoded is! List ||
-      decoded.length != 3 ||
-      decoded.any((entry) => entry is! String)) {
-    return null;
-  }
-  final accountJid = normalizedAddressKey(decoded[0] as String);
-  final chatJid = normalizedAddressKey(decoded[1] as String);
-  final referenceId = normalizeWireMessageReferenceValue(decoded[2] as String);
-  if (accountJid == null || chatJid == null || referenceId == null) {
-    return null;
-  }
-  return (
-    sourceAccountJid: accountJid,
-    chatJid: chatJid,
-    referenceId: referenceId,
-  );
 }
 
 final class MucActorIdentity {
@@ -1238,13 +1109,8 @@ extension MessageReferenceIds on Message {
   MucActorIdentity get mucActorIdentity {
     final trimmedSender = senderJid.trim();
     final parsedSender = parseJid(trimmedSender);
-    final normalizedChatJid = normalizedAddressValue(chatJid);
     final occupantJid =
-        parsedSender != null &&
-            parsedSender.resource.trim().isNotEmpty &&
-            normalizedChatJid != null &&
-            normalizedAddressValue(parsedSender.toBare().toString()) ==
-                normalizedChatJid
+        parsedSender != null && parsedSender.resource.trim().isNotEmpty
         ? trimmedSender
         : null;
     if (occupantJid != null) {
@@ -1296,7 +1162,7 @@ extension MessageReferenceIds on Message {
     final hasSubject = subject?.trim().isNotEmpty == true;
     final hasAttachment = fileMetadataID?.trim().isNotEmpty == true;
     final pseudoMessageType = this.pseudoMessageType;
-    if (isHiddenMultiDeviceSyncMessage || isMailPushNotifyMarker) {
+    if (isMailPushNotifyMarker) {
       return false;
     }
     if (!(hasBody || hasSubject || hasAttachment)) {
@@ -1316,7 +1182,7 @@ extension MessageReferenceIds on Message {
     if (!hasUnreadContent) {
       return false;
     }
-    final conversationAccountJid = sourceAccountJid ?? selfJid;
+    final conversationAccountJid = selfJid;
     final realJid = effectiveSenderRealJid;
     if (realJid != null &&
         sameNormalizedAddressValue(realJid, conversationAccountJid)) {
@@ -1336,61 +1202,12 @@ extension MessageReferenceIds on Message {
   }
 
   Set<String> get referenceIds {
-    final accountJid = sourceAccountJid;
-    if (accountJid == null) {
-      return <String>{
-        ?trimmedStanzaId,
-        ?wireReferenceId,
-        ?trimmedOriginId,
-        ?trimmedMucStanzaId,
-      };
-    }
     return <String>{
       ?trimmedStanzaId,
-      ?scopedLinkedXmppMessageReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        ownerJid: senderJid,
-        referenceId: wireReferenceId,
-      ),
-      ?scopedLinkedXmppConversationReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        referenceId: wireReferenceId,
-      ),
-      ?scopedLinkedXmppMessageReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        ownerJid: senderJid,
-        referenceId: trimmedOriginId,
-      ),
-      ?scopedLinkedXmppConversationReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        referenceId: trimmedOriginId,
-      ),
-      ?scopedLinkedXmppMessageReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        ownerJid: senderJid,
-        referenceId: trimmedMucStanzaId,
-      ),
-      ?scopedLinkedXmppConversationReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        referenceId: trimmedMucStanzaId,
-      ),
-      ?scopedLinkedXmppMessageReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        ownerJid: senderJid,
-        referenceId: serverStanzaId,
-      ),
-      ?scopedLinkedXmppConversationReference(
-        sourceAccountJid: accountJid,
-        chatJid: chatJid,
-        referenceId: serverStanzaId,
-      ),
+      ?wireReferenceId,
+      ?trimmedOriginId,
+      ?trimmedMucStanzaId,
+      ?normalizeWireMessageReferenceValue(serverStanzaId),
     };
   }
 
@@ -1494,16 +1311,6 @@ extension MessageReferenceIds on Message {
       replyId = replyStanzaId?.trim();
     }
     if (replyId == null || replyId.isEmpty) {
-      return null;
-    }
-    final scopedReference = parseScopedLinkedXmppMessageReference(replyId);
-    if (scopedReference == null) {
-      return replyId;
-    }
-    final accountJid = normalizedAddressKey(sourceAccountJid);
-    final normalizedChatJid = normalizedAddressKey(chatJid);
-    if (accountJid != scopedReference.sourceAccountJid ||
-        normalizedChatJid != scopedReference.chatJid) {
       return null;
     }
     return replyId;
@@ -1611,7 +1418,7 @@ extension MessageEmailEncryptionStatusX on Message {
 
   bool get isEmailEncryptionStatusMarker {
     return pseudoMessageType == PseudoMessageType.emailEncryptionStatus &&
-        stanzaID == emailEncryptionStatusMarkerStanzaId(chatJid);
+        stanzaID == emailEncryptionStatusMarkerStanzaId(chatId);
   }
 
   String? get emailEncryptionStatusAnchorStanzaId {
@@ -1767,13 +1574,13 @@ class _ParsedInvite {
     required this.type,
     required this.data,
     required this.displayBody,
-    this.chatJidOverride,
+    this.peerJidOverride,
   });
 
   final PseudoMessageType type;
   final Map<String, dynamic> data;
   final String displayBody;
-  final String? chatJidOverride;
+  final String? peerJidOverride;
 
   static const _invitePrefix = 'axc-invite:';
   static const _inviteRevokePrefix = 'axc-invite-revoke:';
@@ -1853,7 +1660,7 @@ class _ParsedInvite {
         : _firstNonEmpty([payloadInvitee, recipientBare]);
     final inviter = _normalizeBareJid(inviterCandidate) ?? inviterCandidate;
     final invitee = _normalizeBareJid(inviteeCandidate) ?? inviteeCandidate;
-    final chatJidOverride =
+    final peerJidOverride =
         kind.isAcceptance && _matchesBareJid(senderBare, recipientBare)
         ? inviter
         : null;
@@ -1893,7 +1700,7 @@ class _ParsedInvite {
           : kind.isRevocation
           ? _inviteRevokedBodyLabel
           : _inviteBodyLabel,
-      chatJidOverride: chatJidOverride,
+      peerJidOverride: peerJidOverride,
     );
   }
 
@@ -1948,19 +1755,13 @@ class _ParsedInvite {
 }
 
 @UseRowClass(Message)
-@TableIndex(
-  name: 'idx_messages_chat_timestamp',
-  columns: {#chatJid, #timestamp},
-)
+@TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
 @TableIndex(
   name: 'messages_delta_locator',
   columns: {#deltaAccountId, #deltaMsgId},
   unique: true,
 )
-@TableIndex(
-  name: 'messages_source_wire_locator',
-  columns: {#sourceAccountJid, #chatJid, #wireStanzaId},
-)
+@TableIndex(name: 'messages_wire_locator', columns: {#chatId, #wireStanzaId})
 class Messages extends Table {
   TextColumn get id => text().clientDefault(() => uuid.v4())();
 
@@ -1980,11 +1781,9 @@ class Messages extends Table {
 
   TextColumn get senderRealJid => text().nullable()();
 
-  TextColumn get sourceAccountJid => text().nullable()();
-
   TextColumn get wireStanzaId => text().nullable()();
 
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text().named('chat_jid')();
 
   TextColumn get body => text().nullable()();
 
@@ -2069,7 +1868,7 @@ class Messages extends Table {
 
 @DataClassName('MdsDisplayedCursorRow')
 class MdsDisplayedCursors extends Table {
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text().named('chat_jid')();
 
   TextColumn get serverStanzaId => text()();
 
@@ -2081,7 +1880,7 @@ class MdsDisplayedCursors extends Table {
       dateTime().clientDefault(() => DateTime.timestamp())();
 
   @override
-  Set<Column<Object>>? get primaryKey => {chatJid};
+  Set<Column<Object>>? get primaryKey => {chatId};
 }
 
 @DataClassName('MessageAttachmentData')
@@ -2208,7 +2007,7 @@ abstract class Notification with _$Notification {
   const factory Notification({
     required int id,
     required String? senderJid,
-    required String chatJid,
+    required String chatId,
     required String? senderName,
     required String body,
     required DateTime timestamp,
@@ -2224,7 +2023,7 @@ class Notifications extends Table {
 
   TextColumn get senderJid => text().nullable()();
 
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text().named('chat_jid')();
 
   TextColumn get senderName => text().nullable()();
 

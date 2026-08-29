@@ -8189,15 +8189,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkedXmppAccountsDescription =>
-      'Receive new direct messages and available direct-chat history from another XMPP account. Group chats are not imported. Messages encrypted before linking usually cannot be decrypted on this new device.';
+      'Send and receive direct messages and import available direct-chat history through another XMPP account. Group chats are not imported. Messages encrypted before linking usually cannot be decrypted on this new device.';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      'Replies are always sent from your principal account. A linked account is never used to send messages.';
+      'Messages in a linked chat are sent from that linked account. Choose Continue as your principal address to switch routes.';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      'The linked connection and its password stay on this device. Link the account again on each device where you want to receive its inbox.';
+      'The linked connection and its password stay on this device. Link the account again on each device where you want to use its chats.';
 
   @override
   String get linkedXmppLoadOlderConversations => 'Load older conversations';
@@ -8281,25 +8281,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connected; OMEMO unavailable';
 
   @override
-  String get linkedXmppStatusArchiveError => 'Connected; history sync failed';
-
-  @override
   String get linkedXmppStatusConnectionFailed => 'Connection failed';
 
   @override
-  String get linkedXmppStatusMamUnsupported => 'Message archives unsupported';
-
-  @override
-  String get linkedXmppStatusCarbonsUnsupported =>
-      'Message Carbons unsupported';
-
-  @override
   String get linkedXmppMamUnsupportedError =>
-      'This account\'s server does not support XMPP message archives (XEP-0313), which linked accounts require.';
-
-  @override
-  String get linkedXmppCarbonsUnsupportedError =>
-      'This account\'s server does not support XMPP Message Carbons (XEP-0280), which linked accounts require.';
+      'Archive import is unavailable because this account\'s server does not support XMPP message archives (XEP-0313).';
 
   @override
   String get linkedXmppRemoveTitle => 'Remove linked account?';
@@ -8360,11 +8346,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String chatLinkedReplyQuote(String address, String text) {
-    return 'Received through $address:\n> $text';
-  }
-
-  @override
   String get chatLinkedRelatedHistory => 'Related linked history';
 
   @override
@@ -8384,4 +8365,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'I sent you an OMEMO-encrypted message, but your client does not support it.';
+
+  @override
+  String chatSendingFromLabel(String address) {
+    return 'Sending from $address';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => 'Received through';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => 'Sending from';
 }

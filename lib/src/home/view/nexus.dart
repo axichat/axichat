@@ -155,7 +155,7 @@ class _NexusScaffold extends StatelessWidget {
     final selectedChats = chatsState.selectedJids.isEmpty
         ? const <m.Chat>[]
         : chatItems
-              .where((chat) => chatsState.selectedJids.contains(chat.jid))
+              .where((chat) => chatsState.selectedJids.contains(chat.chatId))
               .toList();
     final header = _NexusHeader(
       tabs: tabs,

@@ -314,11 +314,11 @@ Stream<List<Message>> _emailExportMessagePages({
   required EmailEmlHistoryPageLoader? loadHistoryPage,
 }) async* {
   if (loadHistoryPage == null || countHistory == null) {
-    yield await loadHistory(chat.jid);
+    yield await loadHistory(chat.chatId);
     return;
   }
   yield* exportHistoryPages(
-    jid: chat.jid,
+    jid: chat.chatId,
     countHistory: countHistory,
     loadHistoryPage: loadHistoryPage,
   );
@@ -1244,16 +1244,16 @@ String _recipientAddress(Chat chat, Message message) {
       ? <String?>[
           chat.emailAddress,
           chat.contactJid,
-          chat.jid,
-          message.chatJid,
+          chat.chatId,
+          message.chatId,
           localAddress,
         ]
       : <String?>[
           localAddress,
           chat.emailAddress,
           chat.contactJid,
-          chat.jid,
-          message.chatJid,
+          chat.chatId,
+          message.chatId,
         ];
   for (final candidate in candidates) {
     final trimmed = candidate?.trim();

@@ -942,7 +942,7 @@ final class ForegroundSocketNotificationResolver {
     if (!snapshot.strings.hasMessageLabels) {
       return null;
     }
-    final policy = snapshot.policyFor(candidate.chatJid);
+    final policy = snapshot.policyFor(candidate.peerJid);
     if (policy?.allowsNotification(
           globalChatNotificationsMuted: snapshot.chatNotificationsMuted,
         ) ==
@@ -952,7 +952,7 @@ final class ForegroundSocketNotificationResolver {
     if (policy == null && snapshot.chatNotificationsMuted) {
       return null;
     }
-    final threadKey = _notificationThreadKey(policy, candidate.chatJid);
+    final threadKey = _notificationThreadKey(policy, candidate.peerJid);
     if (threadKey.isEmpty) {
       return null;
     }
@@ -1067,15 +1067,14 @@ final class ForegroundSocketNotificationResolver {
 
   String _notificationThreadKey(
     ForegroundChatNotificationPolicy? policy,
-    String chatJid,
+    String chatId,
   ) {
     final policyThreadKey = policy?.threadKey.trim();
     if (policyThreadKey != null && policyThreadKey.isNotEmpty) {
       return policyThreadKey;
     }
-    return const NotificationPayloadCodec().encodeChatJid(chatJid) ??
-        normalizedAddressKey(chatJid) ??
-        chatJid.trim();
+    return const NotificationPayloadCodec().encodeChatId(chatId) ??
+        chatId.trim();
   }
 }
 
@@ -1273,7 +1272,7 @@ final class ForegroundMessageStanzaBuffer {
 @visibleForTesting
 final class ForegroundSocketMessageCandidate {
   const ForegroundSocketMessageCandidate.chat({
-    required this.chatJid,
+    required this.peerJid,
     required this.senderJid,
     required this.senderName,
     required this.conversationTitle,
@@ -1284,7 +1283,7 @@ final class ForegroundSocketMessageCandidate {
 
   const ForegroundSocketMessageCandidate.mailPushHint({
     required this.dedupeKeys,
-  }) : chatJid = '',
+  }) : peerJid = '',
        senderJid = '',
        senderName = '',
        conversationTitle = '',
@@ -1292,7 +1291,7 @@ final class ForegroundSocketMessageCandidate {
        isGroupConversation = false,
        isMailPushHint = true;
 
-  final String chatJid;
+  final String peerJid;
   final String senderJid;
   final String senderName;
   final String conversationTitle;
@@ -1359,8 +1358,8 @@ final class ForegroundSocketMessageExtractor {
     final subject = _directChildText(root, 'subject');
     final type = root.getAttribute('type')?.trim();
     final isGroupConversation = type == 'groupchat';
-    final chatJid = bareAddress(from)?.trim();
-    if (chatJid == null || chatJid.isEmpty) {
+    final peerJid = bareAddress(from)?.trim();
+    if (peerJid == null || peerJid.isEmpty) {
       return null;
     }
     if (_isSelfDirectMessage(
@@ -1374,7 +1373,7 @@ final class ForegroundSocketMessageExtractor {
       return null;
     }
 
-    final policy = snapshot.policyFor(chatJid);
+    final policy = snapshot.policyFor(peerJid);
     final senderResource = addressResourcePart(from);
     if (isGroupConversation &&
         _isOwnGroupEcho(senderResource, policy?.myNickname)) {
@@ -1411,16 +1410,16 @@ final class ForegroundSocketMessageExtractor {
     final conversationTitle = _displayName(
       policy?.title,
       fallback: isGroupConversation
-          ? addressDisplayLabel(chatJid) ??
-                displaySafeAddress(chatJid) ??
-                chatJid
+          ? addressDisplayLabel(peerJid) ??
+                displaySafeAddress(peerJid) ??
+                peerJid
           : senderName,
     );
     final dedupeKeys = <String>{
       ?foregroundNotificationStanzaDedupeKey(root.getAttribute('id')),
     }.toList(growable: false);
     return ForegroundSocketMessageCandidate.chat(
-      chatJid: chatJid,
+      peerJid: peerJid,
       senderJid: from,
       senderName: senderName,
       conversationTitle: conversationTitle,

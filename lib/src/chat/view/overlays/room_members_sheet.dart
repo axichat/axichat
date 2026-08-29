@@ -1232,7 +1232,7 @@ String? _mucInviteAddressForTarget(Contact target) {
 }
 
 String? _mucInviteChatAddress(chat_models.Chat chat) {
-  return bareAddressOrNull(chat.remoteJid) ?? bareAddressOrNull(chat.jid);
+  return bareAddressOrNull(chat.peerJid) ?? bareAddressOrNull(chat.chatId);
 }
 
 class _InviteChipsSheet extends StatelessWidget {

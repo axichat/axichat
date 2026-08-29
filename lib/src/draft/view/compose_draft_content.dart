@@ -209,7 +209,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   Future<void> _loadQuotedMessage(String referenceId) async {
     final message = await context.read<DraftCubit>().loadMessageByReferenceId(
       referenceId,
-      chatJid: _quoteLookupChatJid,
     );
     if (!mounted || _quotedMessageLookupId != referenceId) {
       return;
@@ -240,13 +239,6 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     return quoteTarget;
   }
 
-  String? get _quoteLookupChatJid {
-    if (_recipientAddresses.length != 1) {
-      return null;
-    }
-    return _recipientAddresses.single;
-  }
-
   static List<String> _normalizeRecipientAddresses(Iterable<String> values) {
     return values
         .map((value) => value.trim())
@@ -271,7 +263,7 @@ List<ComposerRecipient> _initialRecipients({
         recipientTransportOverrides[contactDirectoryAddressKey(trimmed)];
     Chat? match;
     for (final chat in chats) {
-      if (sameBareAddress(chat.jid, trimmed)) {
+      if (chat.chatId == trimmed) {
         match = chat;
         break;
       }

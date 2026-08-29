@@ -7,7 +7,7 @@ import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,18 +15,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 class ChatSessionProviders extends StatelessWidget {
   const ChatSessionProviders({
     super.key,
-    required this.jid,
+    required this.chatId,
     required this.settings,
     required this.emailService,
     required this.locate,
     required this.child,
+    this.sessionMode = ChatSessionMode.live,
   });
 
-  final String jid;
+  final String chatId;
   final SettingsState settings;
   final EmailService? emailService;
   final T Function<T>() locate;
   final Widget child;
+  final ChatSessionMode sessionMode;
 
   ChatSettingsSnapshot get _settingsSnapshot => ChatSettingsSnapshot(
     language: settings.language,
@@ -47,25 +49,35 @@ class ChatSessionProviders extends StatelessWidget {
       providers: [
         BlocProvider(
           create: (_) => ChatBloc(
-            jid: jid,
+            chatId: chatId,
+            sessionMode: sessionMode,
             messageService: xmppService,
             chatsService: xmppService,
             mucService: xmppService,
             notificationService: locate<NotificationService>(),
-            linkedXmppInboxService: locate<LinkedXmppInboxService>(),
+            linkedXmppAccountService: sessionMode.allowsRemoteActivity
+                ? locate<LinkedXmppAccountService>()
+                : null,
             emailService: emailService,
             settings: _settingsSnapshot,
           ),
         ),
         BlocProvider(
           create: (_) => ChatSearchCubit(
-            jid: jid,
+            chatId: chatId,
             messageService: xmppService,
-            emailService: emailService,
+            allowRemoteSearch: sessionMode.allowsRemoteActivity,
+            emailService: sessionMode.allowsRemoteActivity
+                ? emailService
+                : null,
           ),
         ),
         BlocProvider(
-          create: (_) => FoldersCubit(xmppService: xmppService, chatJid: jid),
+          create: (_) => FoldersCubit(
+            xmppService: xmppService,
+            chatId: chatId,
+            allowMutations: sessionMode.allowsRemoteActivity,
+          ),
         ),
       ],
       child: child,

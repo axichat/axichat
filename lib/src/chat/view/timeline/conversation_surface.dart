@@ -415,7 +415,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   reactionPreviewsForMessage;
   final List<chat_models.Chat> Function(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   )
   participantsForBanner;
@@ -589,7 +589,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return _EmailWebViewTipHost(
       active: active,
-      identity: chatEntity?.jid ?? '',
+      identity: chatEntity?.chatId ?? '',
       accountJid: profileJid,
       alwaysShow: false,
       builder: (context) => _ChatConversationPane(
@@ -1020,7 +1020,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   reactionPreviewsForMessage;
   final List<chat_models.Chat> Function(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   )
   participantsForBanner;
@@ -1035,7 +1035,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
     final l10n = context.l10n;
     return _ChatPinnedMessagesPanel(
       key: ValueKey(
-        '$_chatPinnedPanelKeyPrefix${chatEntity?.jid ?? _chatPanelKeyFallback}',
+        '$_chatPinnedPanelKeyPrefix${chatEntity?.chatId ?? _chatPanelKeyFallback}',
       ),
       chat: chatEntity,
       visible: visible,

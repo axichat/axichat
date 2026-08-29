@@ -160,11 +160,11 @@ class ChatHistoryExporter {
   }) async {
     final pages = loadHistoryPage != null && countHistory != null
         ? exportHistoryPages(
-            jid: chat.jid,
+            jid: chat.chatId,
             countHistory: countHistory,
             loadHistoryPage: loadHistoryPage,
           )
-        : Stream<List<Message>>.fromFuture(loadHistory(chat.jid));
+        : Stream<List<Message>>.fromFuture(loadHistory(chat.chatId));
     var appended = 0;
     var wroteHeader = false;
     await for (final page in pages) {
@@ -192,7 +192,7 @@ class ChatHistoryExporter {
 
   static void _writeChatHeader(IOSink sink, Chat chat) {
     sink
-      ..writeln('=== ${chat.title} (${chat.jid}) ===')
+      ..writeln('=== ${chat.title} (${chat.chatId}) ===')
       ..writeln();
   }
 

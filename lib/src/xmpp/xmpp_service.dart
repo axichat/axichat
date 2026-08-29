@@ -708,7 +708,10 @@ abstract interface class XmppBase {
 
   void emitMailPushHint(XmppMailPushHint hint) {}
 
-  void emitOmemoActivity(mox.OmemoActivityEvent event) {}
+  void emitOmemoActivity(
+    mox.OmemoActivityEvent event, {
+    required String accountJid,
+  }) {}
 
   bool get demoOfflineMode;
 }
@@ -826,7 +829,7 @@ class XmppService extends XmppBase
 
   static XmppService? _instance;
   static const bool _enableStreamManagement = true;
-  static const String _capabilityHashBase = 'https://axichat.im/caps';
+  static const String entityCapabilitiesNode = 'https://axichat.im/caps';
   static const NotificationPayloadCodec _notificationPayloadCodec =
       NotificationPayloadCodec();
   static const _defaultConnectingWatchdogTimeout = Duration(seconds: 20);
@@ -845,7 +848,8 @@ class XmppService extends XmppBase
   factory XmppService({
     required FutureOr<XmppConnection> Function() buildConnection,
     required FutureOr<XmppStateStore> Function(String, String) buildStateStore,
-    required FutureOr<XmppDatabase> Function(String, String) buildDatabase,
+    required FutureOr<XmppDatabase> Function(String, String, String)
+    buildDatabase,
     NotificationService? notificationService,
     Capability capability = const Capability(),
     Duration connectingWatchdogTimeout = _defaultConnectingWatchdogTimeout,
@@ -885,7 +889,8 @@ class XmppService extends XmppBase
 
   final FutureOr<XmppConnection> Function() _connectionFactory;
   final FutureOr<XmppStateStore> Function(String, String) _stateStoreFactory;
-  final FutureOr<XmppDatabase> Function(String, String) _databaseFactory;
+  final FutureOr<XmppDatabase> Function(String, String, String)
+  _databaseFactory;
   final NotificationService _notificationService;
   final Capability _capability;
   final Duration _connectingWatchdogTimeout;
@@ -1022,7 +1027,8 @@ class XmppService extends XmppBase
       );
       return false;
     }
-    if (myJid == null) {
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
       _xmppLogger.fine(
         'Skipping foreground notification snapshot publish: '
         'source=$source reason=missingJid',
@@ -1048,14 +1054,17 @@ class XmppService extends XmppBase
             ),
           );
       final snapshot = ForegroundNotificationSnapshot(
-        accountJid: myJid,
+        accountJid: accountJid,
         backgroundMessageNotificationsEnabled:
             _foregroundBackgroundMessageNotificationsEnabled,
         chatNotificationsMuted: _foregroundChatNotificationsMuted,
         emailNotificationsMuted: _foregroundEmailNotificationsMuted,
         notificationPreviewsEnabled: _foregroundNotificationPreviewsEnabled,
         strings: _foregroundNotificationStrings,
-        chatPolicies: _foregroundNotificationPoliciesFor(snapshotData.chats),
+        chatPolicies: _foregroundNotificationPoliciesFor(
+          snapshotData.chats,
+          accountJid: accountJid,
+        ),
         blockedJids: snapshotData.blocklist.map((entry) => entry.jid),
       );
       final token = (++_foregroundNotificationSnapshotSequence).toString();
@@ -1117,20 +1126,21 @@ class XmppService extends XmppBase
   }
 
   Iterable<ForegroundChatNotificationPolicy> _foregroundNotificationPoliciesFor(
-    Iterable<Chat> chats,
-  ) sync* {
+    Iterable<Chat> chats, {
+    required String accountJid,
+  }) sync* {
     for (final chat in chats) {
-      final addressKeys = <String>{
-        ?normalizedAddressKey(chat.jid),
-        ?normalizedAddressKey(chat.remoteJid),
-      };
+      if (chat.archived || !sameBareAddress(chat.accountJid, accountJid)) {
+        continue;
+      }
+      final addressKeys = <String>{?normalizedAddressKey(chat.peerJid)};
       if (addressKeys.isEmpty) {
         continue;
       }
       yield ForegroundChatNotificationPolicy(
         addressKeys: addressKeys,
         title: chat.displayName,
-        threadKey: _notificationPayloadCodec.encodeChatJid(chat.jid) ?? '',
+        threadKey: _notificationPayloadCodec.encodeChatId(chat.chatId) ?? '',
         isGroupConversation: chat.type == ChatType.groupChat,
         myNickname: chat.myNickname,
         previewSetting: switch (chat.notificationPreviewSetting) {
@@ -1258,8 +1268,11 @@ class XmppService extends XmppBase
   bool get demoOfflineMode => _demoOfflineMode;
 
   @override
-  void emitOmemoActivity(mox.OmemoActivityEvent event) {
-    final operationEvent = event.toXmppOperationEvent();
+  void emitOmemoActivity(
+    mox.OmemoActivityEvent event, {
+    required String accountJid,
+  }) {
+    final operationEvent = event.toXmppOperationEvent(accountJid: accountJid);
     if (operationEvent != null) {
       emitXmppOperation(operationEvent);
     }
@@ -1312,9 +1325,9 @@ class XmppService extends XmppBase
     _notificationPayloadCacheReady = false;
   }
 
-  Future<bool> _chatExists(String jid) async {
+  Future<bool> _chatExists(String chatId) async {
     final db = await database;
-    return (await db.getChat(jid)) != null;
+    return (await db.getChat(chatId)) != null;
   }
 
   Future<void> _refreshNotificationPayloadCache() {
@@ -1335,27 +1348,27 @@ class XmppService extends XmppBase
       start: _notificationPayloadLookupStart,
       end: _notificationPayloadLookupEnd,
     );
-    final chatJids = chats.map((chat) => chat.jid);
-    _buildNotificationPayloadCache(chatJids);
+    final chatIds = chats.map((chat) => chat.chatId);
+    _buildNotificationPayloadCache(chatIds);
   }
 
-  void _buildNotificationPayloadCache(Iterable<String> chatJids) {
+  void _buildNotificationPayloadCache(Iterable<String> chatIds) {
     _notificationPayloadCache
       ..clear()
       ..addEntries(
-        chatJids.map((jid) {
-          final encoded = _notificationPayloadCodec.encodeChatJid(jid);
+        chatIds.map((chatId) {
+          final encoded = _notificationPayloadCodec.encodeChatId(chatId);
           if (encoded == null) {
             return null;
           }
-          return MapEntry(encoded, jid);
+          return MapEntry(encoded, chatId);
         }).whereType<MapEntry<String, String>>(),
       );
     _notificationPayloadLowerCache
       ..clear()
       ..addEntries(
-        chatJids.map((jid) {
-          final normalized = jid.trim();
+        chatIds.map((chatId) {
+          final normalized = chatId.trim();
           if (normalized.isEmpty) {
             return null;
           }
@@ -1555,15 +1568,13 @@ class XmppService extends XmppBase
         ])..addFeatures(discoFeatures)),
         XmppKeepAliveManager(),
         _AxiEntityCapabilitiesManager(
-          _capabilityHashBase,
+          entityCapabilitiesNode,
           shouldIgnoreJid: _shouldIgnoreEntityCapabilityJid,
         ),
         mox.CSIManager(),
-        mox.StableIdManager(),
         mox.CryptographicHashManager(),
         mox.OccupantIdManager(),
         MucJoinBootstrapManager(),
-        OutboundXmlSanitizerManager(),
       ]);
 
     return managers;
@@ -2438,8 +2449,12 @@ class XmppService extends XmppBase
 
   Future<void> _attachOmemoActivityStream() async {
     await _omemoActivitySubscription?.cancel();
+    final accountJid = myJid;
+    if (accountJid == null) {
+      throw StateError('Cannot observe OMEMO activity without an account.');
+    }
     _omemoActivitySubscription = _connection.omemoActivityStream.listen(
-      emitOmemoActivity,
+      (event) => emitOmemoActivity(event, accountJid: accountJid),
     );
   }
 
@@ -2460,7 +2475,7 @@ class XmppService extends XmppBase
         return;
       }
       final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) async => db.getChat(message.chatJid),
+        (db) async => db.getChat(message.chatId),
       );
       final notificationBehavior = chat?.effectiveNotificationBehavior;
       if (notificationBehavior?.isMuted ?? false) {
@@ -2472,12 +2487,15 @@ class XmppService extends XmppBase
         _notificationService.notificationPreviewsEnabled,
       );
       final threadKey =
-          _notificationPayloadCodec.encodeChatJid(message.chatJid) ??
-          message.chatJid.trim();
+          _notificationPayloadCodec.encodeChatId(message.chatId) ??
+          message.chatId.trim();
       if (threadKey.isEmpty) {
         return;
       }
       final isGroupConversation = chat?.type == ChatType.groupChat;
+      final notificationAccountJid = chat?.defaultTransport.isXmpp == true
+          ? chat?.accountJid
+          : myJid;
       final notificationBody = await _notificationBodyForMessage(message);
       await _notificationService.sendMessageNotification(
         title: chat?.displayName ?? message.senderJid,
@@ -2490,7 +2508,7 @@ class XmppService extends XmppBase
         ),
         sentAt: message.timestamp,
         isGroupConversation: isGroupConversation,
-        extraConditions: [!message.isFromConversationAccount(myJid)],
+        extraConditions: [!message.isFromAccount(notificationAccountJid)],
         ignoreChannelMute: notificationBehavior?.isAlwaysNotify ?? false,
         payload: threadKey,
         threadKey: threadKey,
@@ -2622,7 +2640,7 @@ class XmppService extends XmppBase
     if (displayName?.isNotEmpty == true) {
       return displayName!;
     }
-    return _notificationAddressLabel(message.chatJid);
+    return _notificationAddressLabel(message.chatId);
   }
 
   String _notificationSenderName({
@@ -2758,14 +2776,18 @@ class XmppService extends XmppBase
   }
 
   Future<XmppDatabase> _buildDatabase(String prefix, String passphrase) async {
+    final principalAccountJid = myJid;
+    if (principalAccountJid == null) {
+      throw StateError('Cannot open XMPP storage before account selection.');
+    }
     if (kEnableDemoChats) {
       final useSqlCipher = Platform.isAndroid;
       if (!useSqlCipher) {
-        return XmppDrift.inMemory();
+        return XmppDrift.inMemory(principalAccountJid: principalAccountJid);
       }
-      return _databaseFactory(prefix, passphrase);
+      return _databaseFactory(prefix, passphrase, principalAccountJid);
     }
-    return _databaseFactory(prefix, passphrase);
+    return _databaseFactory(prefix, passphrase, principalAccountJid);
   }
 
   Future<void> _initDatabases(String prefix, String passphrase) async {
@@ -2805,10 +2827,10 @@ class XmppService extends XmppBase
       final scripts = DemoChats.scripts();
       await _dbOp<XmppDatabase>((db) async {
         for (final script in scripts) {
-          final existingChat = await db.getChat(script.chat.jid);
+          final existingChat = await db.getChat(script.chat.chatId);
           if (existingChat != null) {
             var updated = existingChat;
-            if (existingChat.jid == 'eliot@gmail.com') {
+            if (existingChat.chatId == 'eliot@gmail.com') {
               updated = updated.copyWith(
                 title: script.chat.title,
                 contactDisplayName: script.chat.contactDisplayName,
@@ -2882,7 +2904,7 @@ class XmppService extends XmppBase
     if (chat.type == ChatType.groupChat && roomState != null) {
       for (final occupant in roomState.occupants.values) {
         updateOccupantFromPresence(
-          roomJid: chat.jid,
+          roomJid: chat.chatId,
           occupantId: occupant.occupantId,
           nick: occupant.nick,
           realJid: occupant.realJid,
@@ -2960,7 +2982,7 @@ class XmppService extends XmppBase
       if (roomState == null) continue;
       for (final occupant in roomState.occupants.values) {
         updateOccupantFromPresence(
-          roomJid: chat.jid,
+          roomJid: chat.chatId,
           occupantId: occupant.occupantId,
           nick: occupant.nick,
           realJid: occupant.realJid,
@@ -3016,7 +3038,7 @@ class XmppService extends XmppBase
             );
             await db.replaceReactions(
               messageId: message.stanzaID,
-              senderJid: chat.jid,
+              senderJid: chat.chatId,
               emojis: const [],
               updatedAt: updatedAt,
               identityVerified: true,
@@ -3027,7 +3049,7 @@ class XmppService extends XmppBase
 
         if (messages.length < 2) continue;
 
-        final existingReactions = await db.getReactionsForChat(chat.jid);
+        final existingReactions = await db.getReactionsForChat(chat.chatId);
         bool hasReactionsForMessage(String messageId) {
           for (final reaction in existingReactions) {
             if (reaction.messageID == messageId) return true;
@@ -3104,7 +3126,7 @@ class XmppService extends XmppBase
         if (hasReactionsForMessage(targetMessage.stanzaID)) continue;
 
         final senderBare = _safeBareJid(targetMessage.senderJid);
-        final reactor = senderBare == kDemoSelfJid ? chat.jid : kDemoSelfJid;
+        final reactor = senderBare == kDemoSelfJid ? chat.chatId : kDemoSelfJid;
         await db.replaceReactions(
           messageId: targetMessage.stanzaID,
           senderJid: reactor,
@@ -3127,9 +3149,9 @@ class XmppService extends XmppBase
     final avatarAssets = DemoChats.avatarAssets();
     if (avatarAssets.isEmpty) return;
     for (final script in scripts) {
-      final avatar = avatarAssets[script.chat.jid];
+      final avatar = avatarAssets[script.chat.chatId];
       if (avatar == null) continue;
-      await _seedDemoAvatarForJid(jid: script.chat.jid, avatar: avatar);
+      await _seedDemoAvatarForJid(jid: script.chat.chatId, avatar: avatar);
     }
     final selfAvatar = avatarAssets[kDemoSelfJid];
     if (selfAvatar != null) {
@@ -3203,7 +3225,7 @@ class XmppService extends XmppBase
           final messageWithAttachment = script.messages.firstWhere(
             (message) => message.fileMetadataID == attachment.id,
             orElse: () =>
-                const Message(stanzaID: '', senderJid: '', chatJid: ''),
+                const Message(stanzaID: '', senderJid: '', chatId: ''),
           );
           if (messageWithAttachment.stanzaID.isEmpty) continue;
           final existing = await db.getMessageByStanzaID(
@@ -3228,7 +3250,7 @@ class XmppService extends XmppBase
         if (pinnedIds.isEmpty) {
           continue;
         }
-        final existingEntries = await db.getPinnedMessages(script.chat.jid);
+        final existingEntries = await db.getPinnedMessages(script.chat.chatId);
         final existingIds = existingEntries
             .map((entry) => entry.messageStanzaId)
             .toSet();
@@ -3245,7 +3267,7 @@ class XmppService extends XmppBase
           await db.upsertPinnedMessage(
             PinnedMessageEntry(
               messageStanzaId: stanzaId,
-              chatJid: script.chat.jid,
+              chatId: script.chat.chatId,
               pinnedAt: seedPinnedAtBase.subtract(Duration(seconds: index)),
               active: true,
             ),

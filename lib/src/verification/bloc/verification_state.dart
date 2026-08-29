@@ -8,6 +8,7 @@ abstract class VerificationState with _$VerificationState {
   const factory VerificationState({
     @Default([]) List<OmemoFingerprint> fingerprints,
     @Default([]) List<OmemoFingerprint> myFingerprints,
+    OmemoFingerprint? currentFingerprint,
     @Default(false) bool loading,
   }) = _VerificationState;
 }

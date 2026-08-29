@@ -477,7 +477,7 @@ class _ChatMessageListState extends State<_ChatMessageList> {
 }
 
 String _renderedMessageKey(Message message) {
-  return '${message.chatJid}\n${message.stanzaID}';
+  return '${message.chatId}\n${message.stanzaID}';
 }
 
 String _renderedMessageHydrationSignature(ChatTimelineMessageItem item) {

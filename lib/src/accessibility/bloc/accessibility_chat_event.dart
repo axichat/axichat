@@ -43,15 +43,15 @@ class AccessibilityChatDraftIdUpdated extends AccessibilityChatEvent {
 
 class AccessibilityChatMessagesUpdated extends AccessibilityChatEvent {
   const AccessibilityChatMessagesUpdated({
-    required this.jid,
+    required this.chatId,
     required this.messages,
   });
 
-  final String jid;
+  final String chatId;
   final List<Message> messages;
 
   @override
-  List<Object?> get props => [jid, messages];
+  List<Object?> get props => [chatId, messages];
 }
 
 class AccessibilityChatSendRequested extends AccessibilityChatEvent {

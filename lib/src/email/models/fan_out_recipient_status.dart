@@ -37,21 +37,22 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   final String? fromAddress;
   final String? nativeID;
 
-  Chat get syntheticChat => Chat.fromJid(
-    address,
-  ).copyWith(transport: MessageTransport.email, emailAddress: address);
+  Chat get syntheticChat => Chat.email(chatId: address, emailAddress: address);
 
   Contact toContact() {
     final sourceJid = sourceChatJid?.trim();
     if (sourceJid != null && sourceJid.isNotEmpty) {
       final label = displayName.trim();
-      final chat = Chat.fromJid(sourceJid).copyWith(
-        title: label.isNotEmpty ? label : sourceJid,
-        contactDisplayName: label.isNotEmpty ? label : null,
-        emailAddress: address,
-        emailFromAddress: fromAddress,
-        transport: MessageTransport.email,
-      );
+      final chat =
+          Chat.email(
+            chatId: sourceJid,
+            emailAddress: address,
+            contactJid: sourceJid,
+          ).copyWith(
+            title: label.isNotEmpty ? label : sourceJid,
+            contactDisplayName: label.isNotEmpty ? label : null,
+            emailFromAddress: fromAddress,
+          );
       return Contact.chat(
         chat: chat,
         shareSignatureEnabled: shareSignatureEnabled,

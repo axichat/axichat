@@ -64,7 +64,7 @@ final class _ChatMessagePageEnrichmentRequested extends ChatEvent {
   _ChatMessagePageEnrichmentRequested({
     required Iterable<Message> sourceItems,
     required this.generation,
-    required this.chatJid,
+    required this.chatId,
     required this.limit,
     required this.filter,
     required this.pendingUnreadBoundaryCount,
@@ -72,7 +72,7 @@ final class _ChatMessagePageEnrichmentRequested extends ChatEvent {
 
   final List<Message> sourceItems;
   final int generation;
-  final String chatJid;
+  final String chatId;
   final int limit;
   final MessageTimelineFilter filter;
   final int? pendingUnreadBoundaryCount;
@@ -81,7 +81,7 @@ final class _ChatMessagePageEnrichmentRequested extends ChatEvent {
   List<Object?> get props => [
     sourceItems,
     generation,
-    chatJid,
+    chatId,
     limit,
     filter,
     pendingUnreadBoundaryCount,
@@ -306,15 +306,6 @@ final class _XmppConnectionStateChanged extends ChatEvent {
   List<Object?> get props => [state];
 }
 
-final class _HttpUploadSupportUpdated extends ChatEvent {
-  const _HttpUploadSupportUpdated(this.supported);
-
-  final bool supported;
-
-  @override
-  List<Object?> get props => [supported];
-}
-
 final class ChatSettingsUpdated extends ChatEvent {
   const ChatSettingsUpdated(this.settings);
 
@@ -409,21 +400,17 @@ final class _ChatEmailQuotedTextBatchRequested extends ChatEvent {
 }
 
 final class _ChatTypingStopped extends ChatEvent {
-  const _ChatTypingStopped({required this.chat});
-
-  final Chat chat;
+  const _ChatTypingStopped();
 
   @override
-  List<Object?> get props => [chat];
+  List<Object?> get props => const [];
 }
 
 final class ChatTypingStarted extends ChatEvent {
-  const ChatTypingStarted({required this.chat});
-
-  final Chat chat;
+  const ChatTypingStarted();
 
   @override
-  List<Object?> get props => [chat];
+  List<Object?> get props => const [];
 }
 
 final class _TypingParticipantsUpdated extends ChatEvent {
@@ -503,7 +490,6 @@ final class ChatMessageSent extends ChatEvent {
     required this.recipients,
     required this.pendingAttachments,
     required this.settings,
-    required this.supportsHttpFileUpload,
     required this.attachmentFallbackLabel,
     this.subject,
     this.quotedDraft,
@@ -518,7 +504,6 @@ final class ChatMessageSent extends ChatEvent {
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
   final ChatSettingsSnapshot settings;
-  final bool supportsHttpFileUpload;
   final String attachmentFallbackLabel;
   final String? subject;
   final Message? quotedDraft;
@@ -534,7 +519,6 @@ final class ChatMessageSent extends ChatEvent {
     recipients,
     pendingAttachments,
     settings,
-    supportsHttpFileUpload,
     attachmentFallbackLabel,
     subject,
     quotedDraft,
@@ -546,13 +530,13 @@ final class ChatMessageSent extends ChatEvent {
 }
 
 final class ChatMuted extends ChatEvent {
-  const ChatMuted({required this.chatJid, required this.muted});
+  const ChatMuted({required this.chatId, required this.muted});
 
-  final String chatJid;
+  final String chatId;
   final bool muted;
 
   @override
-  List<Object?> get props => [chatJid, muted];
+  List<Object?> get props => [chatId, muted];
 }
 
 final class ChatNotificationPreviewSettingChanged extends ChatEvent {
@@ -622,93 +606,93 @@ final class ChatAttachmentAutoDownloadRequested extends ChatEvent {
 
 final class ChatResponsivityChanged extends ChatEvent {
   const ChatResponsivityChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.responsive,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? responsive;
 
   @override
-  List<Object?> get props => [chatJid, responsive];
+  List<Object?> get props => [chatId, responsive];
 }
 
 final class ChatTypingIndicatorsChanged extends ChatEvent {
   const ChatTypingIndicatorsChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.enabled,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? enabled;
 
   @override
-  List<Object?> get props => [chatJid, enabled];
+  List<Object?> get props => [chatId, enabled];
 }
 
 final class ChatEmailRemoteImagesChanged extends ChatEvent {
   const ChatEmailRemoteImagesChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.enabled,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? enabled;
 
   @override
-  List<Object?> get props => [chatJid, enabled];
+  List<Object?> get props => [chatId, enabled];
 }
 
 final class ChatEmailReadReceiptsChanged extends ChatEvent {
   const ChatEmailReadReceiptsChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.enabled,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? enabled;
 
   @override
-  List<Object?> get props => [chatJid, enabled];
+  List<Object?> get props => [chatId, enabled];
 }
 
 final class ChatEmailSendConfirmationChanged extends ChatEvent {
   const ChatEmailSendConfirmationChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.enabled,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? enabled;
 
   @override
-  List<Object?> get props => [chatJid, enabled];
+  List<Object?> get props => [chatId, enabled];
 }
 
 final class ChatEmailComposerWatermarkChanged extends ChatEvent {
   const ChatEmailComposerWatermarkChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.enabled,
   });
 
-  final String chatJid;
+  final String chatId;
   final bool? enabled;
 
   @override
-  List<Object?> get props => [chatJid, enabled];
+  List<Object?> get props => [chatId, enabled];
 }
 
 final class ChatSavedTransportOverrideChanged extends ChatEvent {
   const ChatSavedTransportOverrideChanged({
-    required this.chatJid,
+    required this.chatId,
     required this.transport,
   });
 
-  final String chatJid;
+  final String chatId;
   final MessageTransport? transport;
 
   @override
-  List<Object?> get props => [chatJid, transport];
+  List<Object?> get props => [chatId, transport];
 }
 
 final class ChatSettingSyncRetried extends ChatEvent {
@@ -721,22 +705,19 @@ final class ChatSettingSyncRetried extends ChatEvent {
 }
 
 final class ChatEncryptionChanged extends ChatEvent {
-  const ChatEncryptionChanged({required this.chatJid, required this.protocol});
+  const ChatEncryptionChanged({required this.protocol});
 
-  final String chatJid;
   final EncryptionProtocol protocol;
 
   @override
-  List<Object?> get props => [chatJid, protocol];
+  List<Object?> get props => [protocol];
 }
 
 final class ChatEncryptionRepaired extends ChatEvent {
-  const ChatEncryptionRepaired({required this.chatJid});
-
-  final String chatJid;
+  const ChatEncryptionRepaired();
 
   @override
-  List<Object?> get props => [chatJid];
+  List<Object?> get props => const [];
 }
 
 final class ChatCapabilitiesRequested extends ChatEvent {
@@ -749,13 +730,13 @@ final class ChatCapabilitiesRequested extends ChatEvent {
 }
 
 final class ChatAlertHidden extends ChatEvent {
-  const ChatAlertHidden({required this.chatJid, this.forever = false});
+  const ChatAlertHidden({required this.chatId, this.forever = false});
 
-  final String chatJid;
+  final String chatId;
   final bool forever;
 
   @override
-  List<Object?> get props => [chatJid, forever];
+  List<Object?> get props => [chatId, forever];
 }
 
 final class ChatSpamStatusRequested extends ChatEvent {
@@ -879,16 +860,12 @@ final class ChatForwardDraftConsumed extends ChatEvent {
 }
 
 final class ChatMessageResendRequested extends ChatEvent {
-  const ChatMessageResendRequested({
-    required this.message,
-    required this.chatType,
-  });
+  const ChatMessageResendRequested({required this.message});
 
   final Message message;
-  final ChatType chatType;
 
   @override
-  List<Object?> get props => [message, chatType];
+  List<Object?> get props => [message];
 }
 
 final class ChatMessageEditRequested extends ChatEvent {
@@ -956,7 +933,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
     required this.quotedDraft,
     required this.subject,
     required this.settings,
-    required this.supportsHttpFileUpload,
     required this.completer,
   });
 
@@ -966,7 +942,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
   final Message? quotedDraft;
   final String? subject;
   final ChatSettingsSnapshot settings;
-  final bool supportsHttpFileUpload;
   final Completer<PendingAttachment?> completer;
 
   @override
@@ -977,7 +952,6 @@ final class ChatAttachmentRetryRequested extends ChatEvent {
     quotedDraft,
     subject,
     settings,
-    supportsHttpFileUpload,
     completer,
   ];
 }
@@ -1048,16 +1022,16 @@ final class ChatModerationActionRequested extends ChatEvent {
 final class ChatViewFilterChanged extends ChatEvent {
   const ChatViewFilterChanged({
     required this.filter,
-    required this.chatJid,
+    required this.chatId,
     this.persist = true,
   });
 
   final MessageTimelineFilter filter;
-  final String chatJid;
+  final String chatId;
   final bool persist;
 
   @override
-  List<Object?> get props => [filter, chatJid, persist];
+  List<Object?> get props => [filter, chatId, persist];
 }
 
 final class ChatFanOutRetryRequested extends ChatEvent {
@@ -1109,48 +1083,30 @@ final class ChatInviteJoinRequested extends ChatEvent {
 }
 
 final class ChatLeaveRoomRequested extends ChatEvent {
-  const ChatLeaveRoomRequested({
-    required this.chatJid,
-    required this.chatType,
-    this.completer,
-  });
+  const ChatLeaveRoomRequested({this.completer});
 
-  final String chatJid;
-  final ChatType chatType;
   final Completer<void>? completer;
 
   @override
-  List<Object?> get props => [chatJid, chatType, completer];
+  List<Object?> get props => [completer];
 }
 
 final class ChatDestroyRoomRequested extends ChatEvent {
-  const ChatDestroyRoomRequested({
-    required this.chatJid,
-    required this.chatType,
-    this.completer,
-  });
+  const ChatDestroyRoomRequested({this.completer});
 
-  final String chatJid;
-  final ChatType chatType;
   final Completer<void>? completer;
 
   @override
-  List<Object?> get props => [chatJid, chatType, completer];
+  List<Object?> get props => [completer];
 }
 
 final class ChatNicknameChangeRequested extends ChatEvent {
-  const ChatNicknameChangeRequested({
-    required this.nickname,
-    required this.chatJid,
-    required this.chatType,
-  });
+  const ChatNicknameChangeRequested({required this.nickname});
 
   final String nickname;
-  final String chatJid;
-  final ChatType chatType;
 
   @override
-  List<Object?> get props => [nickname, chatJid, chatType];
+  List<Object?> get props => [nickname];
 }
 
 final class ChatRoomAvatarChangeRequested extends ChatEvent {

@@ -8337,15 +8337,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get linkedXmppAccountsDescription =>
-      'Recibe mensajes directos nuevos y el historial disponible de chats directos de otra cuenta XMPP. Los chats grupales no se importan. Normalmente, este dispositivo nuevo no puede descifrar los mensajes cifrados antes de vincular la cuenta.';
+      'Envía y recibe mensajes directos e importa el historial disponible de chats directos mediante otra cuenta XMPP. Los chats grupales no se importan. Normalmente, este dispositivo nuevo no puede descifrar los mensajes cifrados antes de vincular la cuenta.';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      'Las respuestas siempre se envían desde tu cuenta principal. Las cuentas vinculadas nunca se usan para enviar mensajes.';
+      'Los mensajes de un chat vinculado se envían desde esa cuenta vinculada. Elige Continuar como tu dirección principal para cambiar de ruta.';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      'La conexión vinculada y su contraseña permanecen en este dispositivo. Vuelve a vincular la cuenta en cada dispositivo donde quieras recibir su bandeja de entrada.';
+      'La conexión vinculada y su contraseña permanecen en este dispositivo. Vuelve a vincular la cuenta en cada dispositivo donde quieras usar sus chats.';
 
   @override
   String get linkedXmppLoadOlderConversations =>
@@ -8430,27 +8430,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'Conectado; OMEMO no disponible';
 
   @override
-  String get linkedXmppStatusArchiveError =>
-      'Conectado; falló la sincronización del historial';
-
-  @override
   String get linkedXmppStatusConnectionFailed => 'Error de conexión';
 
   @override
-  String get linkedXmppStatusMamUnsupported =>
-      'Archivo de mensajes no compatible';
-
-  @override
-  String get linkedXmppStatusCarbonsUnsupported =>
-      'Message Carbons no compatible';
-
-  @override
   String get linkedXmppMamUnsupportedError =>
-      'El servidor de esta cuenta no admite el archivo de mensajes XMPP (XEP-0313), necesario para las cuentas vinculadas.';
-
-  @override
-  String get linkedXmppCarbonsUnsupportedError =>
-      'El servidor de esta cuenta no admite XMPP Message Carbons (XEP-0280), necesario para las cuentas vinculadas.';
+      'La importación del archivo no está disponible porque el servidor de esta cuenta no admite archivos de mensajes XMPP (XEP-0313).';
 
   @override
   String get linkedXmppRemoveTitle => '¿Eliminar la cuenta vinculada?';
@@ -8511,11 +8495,6 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String chatLinkedReplyQuote(String address, String text) {
-    return 'Recibido mediante $address:\n> $text';
-  }
-
-  @override
   String get chatLinkedRelatedHistory => 'Historial vinculado relacionado';
 
   @override
@@ -8535,4 +8514,15 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'Te envié un mensaje cifrado con OMEMO, pero tu cliente no lo admite.';
+
+  @override
+  String chatSendingFromLabel(String address) {
+    return 'Enviando desde $address';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => 'Recibido mediante';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => 'Enviado desde';
 }

@@ -333,7 +333,7 @@ void _validateLegacyOmemoBundleKeys(LegacyOmemoBundle bundle) {
     if (!signal.Curve.verifySignature(
       identityKey.publicKey,
       signedPreKey.serialize(),
-      bundle._signedPreKeySignature,
+      bundle.signedPreKeySignature,
     )) {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidBundle);
     }

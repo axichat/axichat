@@ -5,14 +5,14 @@ import 'dart:async';
 
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:bloc/bloc.dart';
 
 part 'linked_xmpp_accounts_state.dart';
 
 class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
   LinkedXmppAccountsCubit({
-    required LinkedXmppInboxService service,
+    required LinkedXmppAccountService service,
     required String principalJid,
   }) : _service = service,
        super(
@@ -37,7 +37,7 @@ class LinkedXmppAccountsCubit extends Cubit<LinkedXmppAccountsState> {
         );
   }
 
-  final LinkedXmppInboxService _service;
+  final LinkedXmppAccountService _service;
   late final StreamSubscription<List<LinkedXmppAccount>> _accountsSubscription;
   late final StreamSubscription<Map<String, LinkedXmppAccountStatus>>
   _statusSubscription;

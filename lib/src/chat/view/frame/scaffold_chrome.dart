@@ -98,9 +98,9 @@ class _ChatCalendarScope extends StatelessWidget {
       return child;
     }
     return BlocProvider<ChatCalendarBloc>(
-      key: ValueKey('chat-calendar-${currentChat.jid}'),
+      key: ValueKey('chat-calendar-${currentChat.chatId}'),
       create: (context) => ChatCalendarBloc(
-        chatJid: currentChat.jid,
+        chatId: currentChat.chatId,
         storage: currentStorage,
         xmppService: xmppService,
         reminderController: reminderController,
@@ -335,7 +335,14 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final showTitleAvatar = !isEmailBacked && chatEntity != null;
         final canToggleEncryption =
             !readOnly && state.encryptionControlAvailability.canConfigure;
-        final rosterLookupJid = chatEntity?.remoteJid ?? jid;
+        final principalAccountJid = normalizedBareAddressValue(profileJid);
+        final isLinkedXmppChat =
+            chatEntity != null &&
+            principalAccountJid != null &&
+            chatEntity!.isLinkedXmppChat(principalAccountJid);
+        final rosterLookupJid = isLinkedXmppChat
+            ? null
+            : chatEntity?.peerJid ?? jid;
         final rosterItems = rosterLookupJid == null
             ? const <RosterItem>[]
             : context.select<RosterCubit, List<RosterItem>>(
@@ -355,12 +362,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final statusLabel = item?.status?.trim() ?? '';
         final addressLabel = isWelcomeChat || jid == null
             ? _emptyText
-            : (chatEntity?.remoteJid ?? jid!).trim();
-        final linkedAccountLabel = chatEntity?.linkedAccountJid == null
+            : (chatEntity?.peerJid ?? jid!).trim();
+        final linkedAccountLabel = !isLinkedXmppChat
             ? _emptyText
-            : context.l10n.chatReceivedThroughLabel(
-                chatEntity!.linkedAccountJid!,
-              );
+            : context.l10n.chatSendingFromLabel(chatEntity!.accountJid!);
         const addressStatusSeparator = ' · ';
         final secondaryLabel = switch ((
           addressLabel.isNotEmpty,
@@ -792,7 +797,6 @@ class _ChatScaffoldAppBar extends StatelessWidget
                 ? null
                 : () => context.read<ChatBloc>().add(
                     ChatEncryptionChanged(
-                      chatJid: chatEntity!.jid,
                       protocol: chatEntity!.encryptionProtocol.isOmemo
                           ? EncryptionProtocol.none
                           : EncryptionProtocol.omemo,

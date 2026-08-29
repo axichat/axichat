@@ -54,7 +54,10 @@ class SelfAvatar extends Equatable {
 
 extension ChatAvatarPresentation on Chat {
   bool isSelfAvatarChat(SelfAvatar? selfAvatar) {
-    return remoteJid.sameBare(selfAvatar?.jid?.trim());
+    final selfJid = selfAvatar?.jid?.trim();
+    return selfJid != null &&
+        ownsXmppAccount(selfJid) &&
+        peerJid.sameBare(selfJid);
   }
 
   Avatar? get effectiveAvatar {
@@ -86,7 +89,7 @@ extension ChatAvatarPresentation on Chat {
     if (contact?.isNotEmpty == true) {
       return contact!;
     }
-    return remoteJid;
+    return peerJid ?? chatId;
   }
 
   String get avatarColorSeed {
@@ -102,11 +105,11 @@ extension ChatAvatarPresentation on Chat {
     if (contact?.isNotEmpty == true) {
       return contact!;
     }
-    final remote = remoteJid.trim();
-    if (remote.isNotEmpty) {
-      return remote;
+    final peer = peerJid?.trim();
+    if (peer != null && peer.isNotEmpty) {
+      return '$accountJid:$peer';
     }
-    return avatarLabel;
+    return chatId;
   }
 
   Avatar? resolvedAvatar({SelfAvatar? selfAvatar, Avatar? avatarOverride}) {

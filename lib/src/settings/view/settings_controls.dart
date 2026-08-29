@@ -1980,7 +1980,7 @@ class _SettingsOverrideSummaryState extends State<_SettingsOverrideSummary> {
     try {
       await context.read<ChatsCubit>().resetChatSettingOverrides(
         settingId,
-        chatJids: widget.chats.map((chat) => chat.jid),
+        chatIds: widget.chats.map((chat) => chat.chatId),
       );
     } finally {
       if (mounted) {
@@ -2175,7 +2175,7 @@ String _chatOverrideLabel(Chat chat) {
   if (displayName.isNotEmpty) {
     return displayName;
   }
-  return chat.jid;
+  return chat.chatId;
 }
 
 enum _FeedbackPromptAction { snoozing, dismissing }

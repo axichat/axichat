@@ -2,8 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
@@ -81,8 +81,7 @@ final class ConvItem {
     this.mutedUntil,
   }) : kind = ConvItemKind.direct,
        peer = peerBare.toBare().toString(),
-       linkedAccountJid = null,
-       linkedConversationId = null;
+       accountJid = null;
 
   ConvItem.email({
     required String peer,
@@ -94,8 +93,7 @@ final class ConvItem {
     this.mutedUntil,
   }) : kind = ConvItemKind.email,
        peer = _normalizeEmailPeer(peer),
-       linkedAccountJid = null,
-       linkedConversationId = null;
+       accountJid = null;
 
   ConvItem.group({
     required mox.JID peerBare,
@@ -107,13 +105,11 @@ final class ConvItem {
     this.mutedUntil,
   }) : kind = ConvItemKind.group,
        peer = peerBare.toBare().toString(),
-       linkedAccountJid = null,
-       linkedConversationId = null;
+       accountJid = null;
 
   ConvItem.linked({
     required mox.JID peerBare,
     required mox.JID linkedAccountBare,
-    required this.linkedConversationId,
     required this.lastTimestamp,
     this.lastId,
     this.pinned = false,
@@ -122,7 +118,7 @@ final class ConvItem {
     this.mutedUntil,
   }) : kind = ConvItemKind.linked,
        peer = peerBare.toBare().toString(),
-       linkedAccountJid = linkedAccountBare.toBare().toString();
+       accountJid = linkedAccountBare.toBare().toString();
 
   const ConvItem._({
     required this.peer,
@@ -133,8 +129,7 @@ final class ConvItem {
     required this.archived,
     required this.hidden,
     required this.mutedUntil,
-    required this.linkedAccountJid,
-    required this.linkedConversationId,
+    required this.accountJid,
   });
 
   final String peer;
@@ -145,8 +140,7 @@ final class ConvItem {
   final DateTime? mutedUntil;
   final bool archived;
   final bool? hidden;
-  final String? linkedAccountJid;
-  final String? linkedConversationId;
+  final String? accountJid;
 
   bool get isDirect => kind == ConvItemKind.direct;
 
@@ -159,8 +153,23 @@ final class ConvItem {
   mox.JID get peerBare => mox.JID.fromString(peer).toBare();
 
   String get itemId => isLinked
-      ? linkedXmppChatJid(linkedConversationId!)
+      ? linkedItemId(accountJid: accountJid!, peer: peer)
       : itemIdFor(kind: kind, peer: peer);
+
+  static String linkedItemId({
+    required String accountJid,
+    required String peer,
+  }) {
+    final normalizedAccount = _normalizePeerForKind(
+      ConvItemKind.linked,
+      accountJid,
+    );
+    final normalizedPeer = _normalizePeerForKind(ConvItemKind.linked, peer);
+    final encoded = base64Url
+        .encode(utf8.encode('$normalizedAccount\u0000$normalizedPeer'))
+        .replaceAll('=', '');
+    return '${ConvItemKind.linked.itemIdPrefix}:$encoded';
+  }
 
   ConvItem normalized() {
     return copyWith(peer: _normalizePeerForKind(kind, peer));
@@ -184,8 +193,7 @@ final class ConvItem {
     Object? mutedUntil = _convItemFieldUnset,
     bool? archived,
     Object? hidden = _convItemFieldUnset,
-    Object? linkedAccountJid = _convItemFieldUnset,
-    Object? linkedConversationId = _convItemFieldUnset,
+    Object? accountJid = _convItemFieldUnset,
   }) {
     final nextKind = kind ?? this.kind;
     final nextPeer = peerBare?.toBare().toString() ?? peer ?? this.peer;
@@ -204,12 +212,9 @@ final class ConvItem {
       hidden: identical(hidden, _convItemFieldUnset)
           ? this.hidden
           : hidden as bool?,
-      linkedAccountJid: identical(linkedAccountJid, _convItemFieldUnset)
-          ? this.linkedAccountJid
-          : linkedAccountJid as String?,
-      linkedConversationId: identical(linkedConversationId, _convItemFieldUnset)
-          ? this.linkedConversationId
-          : linkedConversationId as String?,
+      accountJid: identical(accountJid, _convItemFieldUnset)
+          ? this.accountJid
+          : accountJid as String?,
     );
   }
 
@@ -313,25 +318,17 @@ final class ConvItem {
     final hiddenRaw = node.attributes[_hiddenAttr]?.toString();
     final mutedUntilRaw = node.attributes[_mutedUntilAttr]?.toString();
     final mutedUntil = _parseTimestamp(mutedUntilRaw)?.toUtc();
-    final String? linkedAccountJid;
-    final String? linkedConversationId;
+    final String? accountJid;
     if (kind == ConvItemKind.linked) {
-      linkedAccountJid = _parsePeerForKind(
+      accountJid = _parsePeerForKind(
         node.attributes[_linkedAccountAttr]?.toString() ?? '',
         ConvItemKind.linked,
       );
-      final itemIdPrefix = '${ConvItemKind.linked.itemIdPrefix}:';
-      linkedConversationId = itemId?.startsWith(itemIdPrefix) == true
-          ? normalizedLinkedXmppConversationId(
-              itemId!.substring(itemIdPrefix.length),
-            )
-          : null;
-      if (linkedAccountJid == null || linkedConversationId == null) {
+      if (accountJid == null) {
         return null;
       }
     } else {
-      linkedAccountJid = null;
-      linkedConversationId = null;
+      accountJid = null;
     }
 
     return ConvItem._(
@@ -343,8 +340,7 @@ final class ConvItem {
       archived: _parseBool(archivedRaw, defaultValue: false),
       hidden: _parseNullableBool(hiddenRaw),
       mutedUntil: mutedUntil,
-      linkedAccountJid: linkedAccountJid,
-      linkedConversationId: linkedConversationId,
+      accountJid: accountJid,
     );
   }
 
@@ -364,8 +360,7 @@ final class ConvItem {
         _archivedAttr: archived.toString(),
         if (hidden != null) _hiddenAttr: hidden!.toString(),
         if (mutedUntilIso?.isNotEmpty == true) _mutedUntilAttr: mutedUntilIso!,
-        if (linkedAccountJid?.isNotEmpty == true)
-          _linkedAccountAttr: linkedAccountJid!,
+        if (accountJid?.isNotEmpty == true) _linkedAccountAttr: accountJid!,
       },
     );
   }

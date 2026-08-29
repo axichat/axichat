@@ -7,10 +7,10 @@ import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
+import 'package:axichat/src/chat/bloc/chat_bloc.dart';
 import 'package:axichat/src/chat/view/chat.dart';
 import 'package:axichat/src/chat/view/chat_session_providers.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -22,18 +22,14 @@ class ArchivedChatScreen extends StatelessWidget {
   const ArchivedChatScreen({
     super.key,
     required this.locate,
-    required this.jid,
+    required this.chatId,
   });
 
   final T Function<T>() locate;
-  final String jid;
+  final String chatId;
 
   @override
   Widget build(BuildContext context) {
-    final endpointConfig = locate<SettingsCubit>().state.endpointConfig;
-    final EmailService? emailService = endpointConfig.smtpEnabled
-        ? locate<EmailService>()
-        : null;
     final settings = locate<SettingsCubit>().state;
     final storageManager = locate<CalendarStorageManager>();
     final storage = storageManager.authStorage;
@@ -58,9 +54,10 @@ class ArchivedChatScreen extends StatelessWidget {
             ),
         ],
         child: ChatSessionProviders(
-          jid: jid,
+          chatId: chatId,
+          sessionMode: ChatSessionMode.archive,
           settings: settings,
-          emailService: emailService,
+          emailService: null,
           locate: locate,
           child: const _ArchivedChatBody(),
         ),

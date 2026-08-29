@@ -7,7 +7,7 @@ import 'package:equatable/equatable.dart';
 class PinnedMessageItem extends Equatable {
   const PinnedMessageItem({
     required this.messageStanzaId,
-    required this.chatJid,
+    required this.chatId,
     required this.pinnedAt,
     required this.pinCount,
     required this.pinnedBySelf,
@@ -16,7 +16,7 @@ class PinnedMessageItem extends Equatable {
   });
 
   final String messageStanzaId;
-  final String chatJid;
+  final String chatId;
   final DateTime pinnedAt;
   final int pinCount;
   final bool pinnedBySelf;
@@ -30,7 +30,7 @@ class PinnedMessageItem extends Equatable {
   @override
   List<Object?> get props => [
     messageStanzaId,
-    chatJid,
+    chatId,
     pinnedAt,
     pinCount,
     pinnedBySelf,

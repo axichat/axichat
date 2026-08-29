@@ -469,7 +469,7 @@ class _CalendarAvailabilityShareScreenState
 
   bool _handleRecipientAdded(Contact target) {
     final Chat? chat = target.chat;
-    if (_lockedChat != null && chat?.jid != _lockedChat!.jid) {
+    if (_lockedChat != null && chat?.chatId != _lockedChat!.chatId) {
       return false;
     }
     setState(() {

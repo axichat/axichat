@@ -56,12 +56,12 @@ final class ChatPinnedMessageNotice extends Equatable
     implements Comparable<ChatPinnedMessageNotice> {
   const ChatPinnedMessageNotice({
     required this.messageStanzaId,
-    required this.chatJid,
+    required this.chatId,
     required this.pinnedAt,
   });
 
   final String messageStanzaId;
-  final String chatJid;
+  final String chatId;
   final DateTime pinnedAt;
 
   bool isAfter(ChatPinnedMessageNotice other) => compareTo(other) > 0;
@@ -76,11 +76,11 @@ final class ChatPinnedMessageNotice extends Equatable
     if (messageOrder != 0) {
       return messageOrder;
     }
-    return chatJid.compareTo(other.chatJid);
+    return chatId.compareTo(other.chatId);
   }
 
   @override
-  List<Object?> get props => [messageStanzaId, chatJid, pinnedAt];
+  List<Object?> get props => [messageStanzaId, chatId, pinnedAt];
 }
 
 final class ChatForwardDraft extends Equatable {
@@ -282,9 +282,8 @@ abstract class ChatState with _$ChatState {
     String? unreadBoundaryStanzaId,
     @Default(ChatInitialUnreadBootstrapStatus.idle)
     ChatInitialUnreadBootstrapStatus initialUnreadBootstrapStatus,
-    String? xmppSenderAccountJid,
     XmppPeerCapabilities? xmppCapabilities,
-    @Default(false) bool supportsHttpFileUpload,
+    @Default(false) bool xmppOmemoReady,
     @Default(false) bool emailServiceAvailable,
     String? emailSelfJid,
     MessageTransport? savedTransportOverride,
@@ -320,25 +319,12 @@ extension ChatStateEncryptionPolicy on ChatState {
         !currentChat.defaultTransport.isXmpp ||
         currentChat.type != ChatType.chat ||
         currentChat.isAxichatWelcomeThread ||
-        xmppSenderAccountJid == null) {
+        currentChat.accountJid == null ||
+        currentChat.peerJid == null) {
       return const <EncryptionProtocol>{};
     }
-    if (!currentChat.isLinkedXmppThread) {
-      return const <EncryptionProtocol>{
-        EncryptionProtocol.none,
-        EncryptionProtocol.omemo,
-      };
-    }
-    if (!sameBareAddress(currentChat.linkedAccountJid, xmppSenderAccountJid)) {
-      return const <EncryptionProtocol>{};
-    }
-    final protocols = <EncryptionProtocol>{};
-    if (xmppCapabilities?.senderPlaintextReady == true) {
-      protocols.add(EncryptionProtocol.none);
-    }
-    if (xmppCapabilities?.senderOmemoReady == true) {
-      protocols.add(EncryptionProtocol.omemo);
-    }
+    final protocols = <EncryptionProtocol>{EncryptionProtocol.none};
+    if (xmppOmemoReady) protocols.add(EncryptionProtocol.omemo);
     return Set<EncryptionProtocol>.unmodifiable(protocols);
   }
 
@@ -350,7 +336,7 @@ extension ChatStateEncryptionPolicy on ChatState {
         currentChat.isAxichatWelcomeThread) {
       return ChatEncryptionControlAvailability.hidden;
     }
-    if (xmppSenderAccountJid == null) {
+    if (currentChat.accountJid == null) {
       return ChatEncryptionControlAvailability.readOnly;
     }
     return selectableEncryptionProtocols.any(

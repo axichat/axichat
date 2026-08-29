@@ -31,7 +31,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPage;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
@@ -117,7 +117,7 @@ class ProfileScreen extends StatelessWidget {
           if (linkedXmppAccountsAvailable)
             BlocProvider(
               create: (context) => LinkedXmppAccountsCubit(
-                service: locate<LinkedXmppInboxService>(),
+                service: locate<LinkedXmppAccountService>(),
                 principalJid: principalJid,
               ),
             ),

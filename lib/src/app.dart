@@ -55,7 +55,7 @@ import 'package:axichat/src/update/bloc/update_cubit.dart';
 import 'package:axichat/src/update/update_service.dart';
 import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:axichat/src/xmpp/connection/foreground_socket.dart';
-import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:axichat/src/xmpp_activity/bloc/xmpp_activity_cubit.dart';
 import 'package:flutter/foundation.dart';
@@ -144,10 +144,11 @@ class _AxichatState extends State<Axichat> {
             }
             return XmppStateStore();
           },
-          buildDatabase: (prefix, passphrase) async {
+          buildDatabase: (prefix, passphrase, principalAccountJid) async {
             return XmppDrift(
               file: await dbFileFor(prefix),
               passphrase: passphrase,
+              principalAccountJid: principalAccountJid,
             );
           },
           notificationService: widget._notificationService,
@@ -186,15 +187,20 @@ class _AxichatState extends State<Axichat> {
             policy: context.read<Policy>(),
           ),
         ),
-        RepositoryProvider<LinkedXmppInboxService>(
-          create: (context) => LinkedXmppInboxService(
-            principalService: context.read<XmppService>(),
-            credentialStore: context.read<CredentialStore>(),
-            buildConnection: () => XmppConnection(),
-            buildInboundEncryptionManagers: context
-                .read<XmppService>()
-                .buildLegacyOmemoManagersForAccount,
-          ),
+        RepositoryProvider<LinkedXmppAccountService>(
+          lazy: false,
+          create: (context) {
+            final xmppService = context.read<XmppService>();
+            final service = LinkedXmppAccountService(
+              principalService: xmppService,
+              credentialStore: context.read<CredentialStore>(),
+              buildConnection: () => XmppConnection(),
+              buildEncryptionManagers:
+                  xmppService.buildLegacyOmemoManagersForAccount,
+            );
+            xmppService.bindLinkedXmppConnectionProvider(service);
+            return service;
+          },
         ),
         RepositoryProvider<http.Client>(
           create: (context) => http.Client(),
@@ -300,8 +306,8 @@ class _AxichatState extends State<Axichat> {
                             .read<AuthBootstrap>()
                             .credentialStorageAvailable,
                         xmppService: context.read<XmppService>(),
-                        linkedXmppInboxService: context
-                            .read<LinkedXmppInboxService>(),
+                        linkedXmppAccountService: context
+                            .read<LinkedXmppAccountService>(),
                         emailService: context.read<EmailService>(),
                         foregroundRuntimeController: context
                             .read<ForegroundRuntimeController>(),
@@ -1347,8 +1353,8 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     await _runExitStep('prepare authentication for exit', () {
       return context.read<AuthenticationCubit>().prepareForAppExit();
     });
-    await _runExitStep('close linked XMPP inbox runtime', () {
-      return context.read<LinkedXmppInboxService>().close();
+    await _runExitStep('close linked XMPP account runtime', () {
+      return context.read<LinkedXmppAccountService>().close();
     });
     await _runExitStep('stop email runtime', () {
       return context.read<EmailService>().close();
@@ -1427,7 +1433,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           await _routeHomeForNotificationIntent();
           return;
         }
-        final String? chatJid = await xmppService.resolveNotificationPayload(
+        final String? chatId = await xmppService.resolveNotificationPayload(
           payload,
         );
         if (!mounted ||
@@ -1438,8 +1444,8 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
           return;
         }
         _pendingNotificationIntent = null;
-        if (chatJid != null) {
-          _pendingNotificationChatJid = chatJid;
+        if (chatId != null) {
+          _pendingNotificationChatJid = chatId;
         } else {
           _pendingNotificationChatJid = null;
           _refreshEmailForNotificationOpen();

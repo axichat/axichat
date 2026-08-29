@@ -1344,56 +1344,6 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
   }
 }
 
-class _LinkedXmppComposerBanner extends StatelessWidget {
-  const _LinkedXmppComposerBanner({
-    required this.principalJid,
-    required this.onContinue,
-  });
-
-  final String principalJid;
-  final VoidCallback onContinue;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return _ComposerAttachedBannerSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _ComposerBannerLeading(
-                child: Icon(
-                  LucideIcons.link,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
-                ),
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: Text(
-                  context.l10n.linkedXmppAccountsReplyNotice,
-                  style: context.textTheme.p,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: spacing.s),
-          AxiButton.primary(
-            widthBehavior: AxiButtonWidth.expand,
-            leading: Icon(
-              LucideIcons.send,
-              size: context.sizing.menuItemIconSize,
-            ),
-            onPressed: onContinue,
-            child: Text(context.l10n.chatLinkedContinueAs(principalJid)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _LinkedXmppUnreadNotice extends StatelessWidget {
   const _LinkedXmppUnreadNotice({required this.count, required this.onPressed});
 
@@ -2041,7 +1991,7 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
     final debugMessage = Message(
       stanzaID: 'debug-composer-banner-quote',
       senderJid: 'debug@axi.im',
-      chatJid: 'debug@axi.im',
+      chatId: 'debug@axi.im',
       timestamp: DateTime.fromMillisecondsSinceEpoch(0),
       body: 'Debug quote preview content.',
     );

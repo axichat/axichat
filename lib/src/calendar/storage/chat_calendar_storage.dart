@@ -14,12 +14,12 @@ import 'package:hydrated_bloc/hydrated_bloc.dart';
 const String _chatCalendarStorageIdPrefix = 'chat_calendar_';
 const String _chatCalendarSyncStatePrefix = 'chat_calendar_sync_v1_';
 
-String chatCalendarStorageId(String chatJid) {
-  return '$_chatCalendarStorageIdPrefix${_hashChatCalendarJid(chatJid)}';
+String chatCalendarStorageId(String chatId) {
+  return '$_chatCalendarStorageIdPrefix${_hashChatCalendarJid(chatId)}';
 }
 
-String chatCalendarSyncStateKey(String chatJid) {
-  return '$_chatCalendarSyncStatePrefix${_hashChatCalendarJid(chatJid)}';
+String chatCalendarSyncStateKey(String chatId) {
+  return '$_chatCalendarSyncStatePrefix${_hashChatCalendarJid(chatId)}';
 }
 
 String _hashChatCalendarJid(String jid) {
@@ -36,34 +36,34 @@ class ChatCalendarStorage {
   final Storage _storage;
   final String _storagePrefix;
 
-  CalendarModel readModel(String chatJid) {
-    final CalendarState? state = readState(chatJid);
+  CalendarModel readModel(String chatId) {
+    final CalendarState? state = readState(chatId);
     return state?.model ?? CalendarModel.empty();
   }
 
-  CalendarState? readState(String chatJid) {
-    final raw = _storage.read(_storageToken(chatJid));
+  CalendarState? readState(String chatId) {
+    final raw = _storage.read(_storageToken(chatId));
     if (raw is! Map) {
       return null;
     }
     return CalendarStateStorageCodec.decode(Map<String, dynamic>.from(raw));
   }
 
-  Future<void> writeModel(String chatJid, CalendarModel model) async {
-    final CalendarState base = readState(chatJid) ?? CalendarState.initial();
+  Future<void> writeModel(String chatId, CalendarModel model) async {
+    final CalendarState base = readState(chatId) ?? CalendarState.initial();
     final CalendarState updated = base.copyWith(model: model);
-    await writeState(chatJid, updated);
+    await writeState(chatId, updated);
   }
 
-  Future<void> writeState(String chatJid, CalendarState state) async {
+  Future<void> writeState(String chatId, CalendarState state) async {
     final encoded = CalendarStateStorageCodec.encode(state);
     if (encoded == null) {
       return;
     }
-    await _storage.write(_storageToken(chatJid), encoded);
+    await _storage.write(_storageToken(chatId), encoded);
   }
 
-  String _storageToken(String chatJid) {
-    return '$_storagePrefix${chatCalendarStorageId(chatJid)}';
+  String _storageToken(String chatId) {
+    return '$_storagePrefix${chatCalendarStorageId(chatId)}';
   }
 }

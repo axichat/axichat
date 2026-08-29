@@ -28,24 +28,24 @@ const String _refreshOperationName =
 
 final class MdsDisplayedPayload {
   const MdsDisplayedPayload({
-    required this.chatJid,
+    required this.chatId,
     required this.serverStanzaId,
     required this.serverStanzaBy,
   });
 
-  final String chatJid;
+  final String chatId;
   final String serverStanzaId;
   final String serverStanzaBy;
 
-  String get itemId => chatJid;
+  String get itemId => chatId;
 
   static MdsDisplayedPayload? fromXml(mox.XMLNode node, {String? itemId}) {
     if (node.tag != _displayedTag ||
         node.attributes['xmlns']?.toString() != mdsDisplayedPubSubNode) {
       return null;
     }
-    final chatJid = itemId?.trim();
-    if (chatJid == null || chatJid.isEmpty) {
+    final chatId = itemId?.trim();
+    if (chatId == null || chatId.isEmpty) {
       return null;
     }
     final stanzaId = node.firstTag(_stanzaIdTag, xmlns: mox.stableIdXmlns);
@@ -55,7 +55,7 @@ final class MdsDisplayedPayload {
       return null;
     }
     return MdsDisplayedPayload(
-      chatJid: chatJid,
+      chatId: chatId,
       serverStanzaId: id,
       serverStanzaBy: by,
     );
@@ -90,9 +90,9 @@ final class MdsDisplayedUpdated extends MdsDisplayedUpdate {
 }
 
 final class MdsDisplayedRetracted extends MdsDisplayedUpdate {
-  const MdsDisplayedRetracted(this.chatJid);
+  const MdsDisplayedRetracted(this.chatId);
 
-  final String chatJid;
+  final String chatId;
 }
 
 final class MdsDisplayedUpdatedEvent extends mox.XmppEvent {
@@ -102,9 +102,9 @@ final class MdsDisplayedUpdatedEvent extends mox.XmppEvent {
 }
 
 final class MdsDisplayedRetractedEvent extends mox.XmppEvent {
-  MdsDisplayedRetractedEvent(this.chatJid);
+  MdsDisplayedRetractedEvent(this.chatId);
 
-  final String chatJid;
+  final String chatId;
 }
 
 final class MdsDisplayedPubSubManager
@@ -172,6 +172,8 @@ final class MdsDisplayedPubSubManager
 
   Future<bool> publishDisplayed(MdsDisplayedPayload payload) =>
       publishItem(payload);
+
+  Future<bool> retractDisplayed(String chatId) => retractItem(chatId);
 
   @override
   Future<({List<MdsDisplayedPayload> items, bool isSuccess, bool isComplete})>

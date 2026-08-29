@@ -7797,14 +7797,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get linkedXmppAccountsDescription =>
-      '从其他 XMPP 帐户接收新的私聊消息和可用的私聊历史记录。群聊不会被导入。此新设备通常无法解密关联前已加密的消息。';
+      '通过其他 XMPP 帐户发送和接收私聊消息，并导入可用的私聊历史记录。群聊不会被导入。此新设备通常无法解密关联前已加密的消息。';
 
   @override
-  String get linkedXmppAccountsReplyNotice => '回复始终从你的主帐户发送。关联帐户绝不会用于发送消息。';
+  String get linkedXmppAccountsReplyNotice =>
+      '关联聊天中的消息会从该关联帐户发送。选择“以主地址继续”可切换发送路线。';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      '关联连接及其密码仅保留在此设备上。请在每台需要接收该帐户收件箱的设备上重新关联。';
+      '关联连接及其密码仅保留在此设备上。请在每台需要使用该帐户聊天的设备上重新关联。';
 
   @override
   String get linkedXmppLoadOlderConversations => '加载更早的对话';
@@ -7883,24 +7884,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get linkedXmppStatusEncryptionUnavailable => '已连接；OMEMO 不可用';
 
   @override
-  String get linkedXmppStatusArchiveError => '已连接；历史记录同步失败';
-
-  @override
   String get linkedXmppStatusConnectionFailed => '连接失败';
 
   @override
-  String get linkedXmppStatusMamUnsupported => '不支持消息归档';
-
-  @override
-  String get linkedXmppStatusCarbonsUnsupported => '不支持消息副本';
-
-  @override
   String get linkedXmppMamUnsupportedError =>
-      '此帐户的服务器不支持关联帐户所需的 XMPP 消息归档（XEP-0313）。';
-
-  @override
-  String get linkedXmppCarbonsUnsupportedError =>
-      '此帐户的服务器不支持关联帐户所需的 XMPP Message Carbons（XEP-0280）。';
+      '无法导入归档，因为此帐户的服务器不支持 XMPP 消息归档（XEP-0313）。';
 
   @override
   String get linkedXmppRemoveTitle => '移除关联帐户？';
@@ -7959,11 +7947,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String chatLinkedReplyQuote(String address, String text) {
-    return '通过 $address 接收：\n> $text';
-  }
-
-  @override
   String get chatLinkedRelatedHistory => '相关的已关联历史记录';
 
   @override
@@ -7976,6 +7959,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omemoFallbackBody => '我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。';
+
+  @override
+  String chatSendingFromLabel(String address) {
+    return '从 $address 发送';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => '接收自';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => '发送自';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -15773,14 +15767,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get linkedXmppAccountsDescription =>
-      '從其他 XMPP 帳戶接收新的私人聊天訊息和可用的私人聊天記錄。群組聊天不會被匯入。此新裝置通常無法解密連結前已加密的訊息。';
+      '透過其他 XMPP 帳戶傳送和接收私人聊天訊息，並匯入可用的私人聊天記錄。群組聊天不會被匯入。此新裝置通常無法解密連結前已加密的訊息。';
 
   @override
-  String get linkedXmppAccountsReplyNotice => '回覆始終從你的主帳戶傳送。連結帳戶絕不會用於傳送訊息。';
+  String get linkedXmppAccountsReplyNotice =>
+      '連結聊天中的訊息會從該連結帳戶傳送。選擇「以主地址繼續」可切換傳送路線。';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      '連結及其密碼只保留在此裝置上。請在每部需要接收該帳戶收件箱的裝置上重新連結。';
+      '連結及其密碼只保留在此裝置上。請在每部需要使用該帳戶聊天的裝置上重新連結。';
 
   @override
   String get linkedXmppLoadOlderConversations => '載入較早的對話';
@@ -15859,24 +15854,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get linkedXmppStatusEncryptionUnavailable => '已連線；OMEMO 無法使用';
 
   @override
-  String get linkedXmppStatusArchiveError => '已連線；同步聊天記錄失敗';
-
-  @override
   String get linkedXmppStatusConnectionFailed => '連線失敗';
 
   @override
-  String get linkedXmppStatusMamUnsupported => '不支援訊息封存';
-
-  @override
-  String get linkedXmppStatusCarbonsUnsupported => '不支援訊息副本';
-
-  @override
   String get linkedXmppMamUnsupportedError =>
-      '此帳戶的伺服器不支援連結帳戶所需的 XMPP 訊息封存（XEP-0313）。';
-
-  @override
-  String get linkedXmppCarbonsUnsupportedError =>
-      '此帳戶的伺服器不支援連結帳戶所需的 XMPP Message Carbons（XEP-0280）。';
+      '無法匯入封存，因為此帳戶的伺服器不支援 XMPP 訊息封存（XEP-0313）。';
 
   @override
   String get linkedXmppRemoveTitle => '移除連結帳戶？';
@@ -15935,11 +15917,6 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String chatLinkedReplyQuote(String address, String text) {
-    return '透過 $address 接收：\n> $text';
-  }
-
-  @override
   String get chatLinkedRelatedHistory => '相關的已連結記錄';
 
   @override
@@ -15952,4 +15929,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get omemoFallbackBody => '我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。';
+
+  @override
+  String chatSendingFromLabel(String address) {
+    return '從 $address 傳送';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => '接收自';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => '傳送自';
 }

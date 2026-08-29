@@ -19,44 +19,34 @@ final class FoldersActionLoading extends FoldersActionState {
   const FoldersActionLoading({
     required this.action,
     this.collectionId,
-    this.chatJid,
+    this.chatId,
     this.messageReferenceId,
   });
 
   final FoldersActionType action;
   final String? collectionId;
-  final String? chatJid;
+  final String? chatId;
   final String? messageReferenceId;
 
   @override
-  List<Object?> get props => [
-    action,
-    collectionId,
-    chatJid,
-    messageReferenceId,
-  ];
+  List<Object?> get props => [action, collectionId, chatId, messageReferenceId];
 }
 
 final class FoldersActionSuccess extends FoldersActionState {
   const FoldersActionSuccess({
     required this.action,
     this.collectionId,
-    this.chatJid,
+    this.chatId,
     this.messageReferenceId,
   });
 
   final FoldersActionType action;
   final String? collectionId;
-  final String? chatJid;
+  final String? chatId;
   final String? messageReferenceId;
 
   @override
-  List<Object?> get props => [
-    action,
-    collectionId,
-    chatJid,
-    messageReferenceId,
-  ];
+  List<Object?> get props => [action, collectionId, chatId, messageReferenceId];
 }
 
 final class FoldersActionFailure extends FoldersActionState {
@@ -64,7 +54,7 @@ final class FoldersActionFailure extends FoldersActionState {
     required this.action,
     required this.reason,
     this.collectionId,
-    this.chatJid,
+    this.chatId,
     this.messageReferenceId,
     this.nameFailure,
   });
@@ -72,7 +62,7 @@ final class FoldersActionFailure extends FoldersActionState {
   final FoldersActionType action;
   final FoldersFailureReason reason;
   final String? collectionId;
-  final String? chatJid;
+  final String? chatId;
   final String? messageReferenceId;
   final MessageCollectionNameFailure? nameFailure;
 
@@ -81,7 +71,7 @@ final class FoldersActionFailure extends FoldersActionState {
     action,
     reason,
     collectionId,
-    chatJid,
+    chatId,
     messageReferenceId,
     nameFailure,
   ];
@@ -90,7 +80,7 @@ final class FoldersActionFailure extends FoldersActionState {
 class FoldersState extends Equatable {
   const FoldersState({
     required this.collectionId,
-    required this.chatJid,
+    required this.chatId,
     required this.collections,
     required this.memberships,
     required this.contactFolderRules,
@@ -105,7 +95,7 @@ class FoldersState extends Equatable {
   });
 
   final String collectionId;
-  final String? chatJid;
+  final String? chatId;
   final List<MessageCollectionEntry>? collections;
   final List<MessageCollectionMembershipEntry>? memberships;
   final Map<String, String> contactFolderRules;
@@ -153,12 +143,12 @@ class FoldersState extends Equatable {
       return const <String>{};
     }
     final aliases = message.referenceIds;
-    final chatJid = chat.jid.trim();
+    final chatId = chat.chatId.trim();
     return entries
         .where(
           (entry) =>
               entry.active &&
-              entry.chatJid.trim() == chatJid &&
+              entry.chatId.trim() == chatId &&
               (entry.messageReferenceId == reference.value ||
                   aliases.contains(entry.messageReferenceId)),
         )
@@ -182,9 +172,9 @@ class FoldersState extends Equatable {
     }
     final collectionIds = <String>{};
     for (final address in <String?>[
-      chat.jid,
+      chat.chatId,
       chat.emailAddress,
-      chat.remoteJid,
+      chat.peerJid,
       chat.emailFromAddress,
     ]) {
       final key = contactDirectoryAddressKey(address);
@@ -203,7 +193,7 @@ class FoldersState extends Equatable {
 
   FoldersState copyWith({
     String? collectionId,
-    String? chatJid,
+    String? chatId,
     List<MessageCollectionEntry>? collections,
     List<MessageCollectionMembershipEntry>? memberships,
     Map<String, String>? contactFolderRules,
@@ -219,7 +209,7 @@ class FoldersState extends Equatable {
     final nextActionState = actionState ?? this.actionState;
     return FoldersState(
       collectionId: collectionId ?? this.collectionId,
-      chatJid: chatJid ?? this.chatJid,
+      chatId: chatId ?? this.chatId,
       collections: collections ?? this.collections,
       memberships: memberships ?? this.memberships,
       contactFolderRules: contactFolderRules ?? this.contactFolderRules,
@@ -242,7 +232,7 @@ class FoldersState extends Equatable {
   @override
   List<Object?> get props => [
     collectionId,
-    chatJid,
+    chatId,
     collections,
     memberships,
     contactFolderRules,

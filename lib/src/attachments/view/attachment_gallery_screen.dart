@@ -38,7 +38,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
       create: (context) => AttachmentGalleryBloc(
         xmppService: locate<XmppService>(),
         emailService: emailService,
-        chatJid: chat?.jid,
+        chatId: chat?.chatId,
         chatOverride: chat,
         showChatLabel: chat == null,
         autoLoadEmailImages: settings.autoLoadEmailImages,

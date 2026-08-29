@@ -77,7 +77,7 @@ class AttachmentGalleryPanel extends StatelessWidget {
         return AttachmentGalleryBloc(
           xmppService: context.read<XmppService>(),
           emailService: emailService,
-          chatJid: chat!.jid,
+          chatId: chat!.chatId,
           chatOverride: chat!,
           showChatLabel: false,
           autoLoadEmailImages: settings.autoLoadEmailImages,

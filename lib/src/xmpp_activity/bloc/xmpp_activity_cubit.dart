@@ -81,11 +81,17 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
       return;
     }
 
-    final key = _XmppOperationKey(kind: event.kind);
+    final key = _XmppOperationKey(
+      kind: event.kind,
+      accountJid: event.accountJid,
+    );
     final now = DateTime.now();
 
     if (event.stage.isStart) {
-      final operationId = _startOperation(event.kind);
+      final operationId = _startOperation(
+        event.kind,
+        accountJid: event.accountJid,
+      );
       final batch = _activeOperations[key];
       if (batch == null) {
         final created = _XmppOperationBatch(
@@ -132,11 +138,16 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     _scheduleCompletion(key: key, batch: batch);
   }
 
-  String _startOperation(XmppOperationKind kind) {
+  String _startOperation(
+    XmppOperationKind kind, {
+    required String? accountJid,
+  }) {
     final operations = List<XmppOperation>.of(_operations);
     final index = operations.lastIndexWhere(
       (item) =>
-          item.kind == kind && item.status == XmppOperationStatus.inProgress,
+          item.kind == kind &&
+          item.accountJid == accountJid &&
+          item.status == XmppOperationStatus.inProgress,
     );
     if (index != -1) {
       final existing = operations[index];
@@ -153,6 +164,7 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     final XmppOperation operation = XmppOperation(
       id: id,
       kind: kind,
+      accountJid: accountJid,
       startedAt: DateTime.now(),
       triggerRevision: 1,
     );
@@ -298,7 +310,10 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
   }
 
   DateTime _startedAtForOperation(XmppOperation operation) {
-    final key = _XmppOperationKey(kind: operation.kind);
+    final key = _XmppOperationKey(
+      kind: operation.kind,
+      accountJid: operation.accountJid,
+    );
     final activeBatch = _activeOperations[key];
     if (activeBatch == null || activeBatch.operationId != operation.id) {
       return operation.startedAt;
@@ -368,7 +383,10 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
     if (operation == null) {
       return;
     }
-    final key = _XmppOperationKey(kind: operation.kind);
+    final key = _XmppOperationKey(
+      kind: operation.kind,
+      accountJid: operation.accountJid,
+    );
     final current = _activeOperations[key];
     if (current == null || current.operationId != operation.id) {
       return;
@@ -396,17 +414,20 @@ class XmppActivityCubit extends Cubit<XmppActivityState> {
 }
 
 class _XmppOperationKey {
-  const _XmppOperationKey({required this.kind});
+  const _XmppOperationKey({required this.kind, this.accountJid});
 
   final XmppOperationKind kind;
+  final String? accountJid;
 
   @override
   bool operator ==(Object other) {
-    return other is _XmppOperationKey && other.kind == kind;
+    return other is _XmppOperationKey &&
+        other.kind == kind &&
+        other.accountJid == accountJid;
   }
 
   @override
-  int get hashCode => kind.hashCode;
+  int get hashCode => Object.hash(kind, accountJid);
 }
 
 class _XmppOperationBatch {

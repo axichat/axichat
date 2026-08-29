@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:axichat/src/chats/utils/chat_history_exporter.dart';
 import 'package:axichat/src/chats/utils/message_exporter.dart';
-import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
@@ -112,9 +111,9 @@ bool chatMatchesContactFolderRule({
     return false;
   }
   for (final address in <String?>[
-    chat.jid,
+    chat.chatId,
     chat.emailAddress,
-    chat.remoteJid,
+    chat.peerJid,
     chat.emailFromAddress,
   ]) {
     final key = contactDirectoryAddressKey(address);
@@ -459,11 +458,11 @@ class ChatsCubit extends Cubit<ChatsState> {
         SearchFilterId.contacts =>
           !chat.hidden &&
               (chat.isAxiImServerAnnouncementThread ||
-                  rosterContacts.contains(chat.jid)),
+                  rosterContacts.contains(chat.chatId)),
         SearchFilterId.nonContacts =>
           !chat.hidden &&
               !chat.isAxiImServerAnnouncementThread &&
-              !rosterContacts.contains(chat.jid),
+              !rosterContacts.contains(chat.chatId),
         SearchFilterId.xmpp => !chat.hidden && chat.transport.isXmpp,
         SearchFilterId.email => !chat.hidden && chat.transport.isEmail,
         SearchFilterId.contactFolderImportant =>
@@ -506,7 +505,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       final alias = chat.contactDisplayName?.toLowerCase() ?? '';
       return chat.title.toLowerCase().contains(normalizedQuery) ||
           alias.contains(normalizedQuery) ||
-          chat.jid.toLowerCase().contains(normalizedQuery) ||
+          chat.chatId.toLowerCase().contains(normalizedQuery) ||
           (chat.lastMessage?.toLowerCase().contains(normalizedQuery) ??
               false) ||
           (chat.alert?.toLowerCase().contains(normalizedQuery) ?? false);
@@ -529,7 +528,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     final selectedChats = selectedJids.isEmpty
         ? const <Chat>[]
         : items
-              .where((chat) => selectedJids.contains(chat.jid))
+              .where((chat) => selectedJids.contains(chat.chatId))
               .toList(growable: false);
     return _ChatViewResults(
       visibleItems: visibleItems,
@@ -562,7 +561,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     bool matchesQuery(Chat chat) {
       if (normalizedQuery.isEmpty) return true;
       return chat.title.toLowerCase().contains(normalizedQuery) ||
-          chat.jid.toLowerCase().contains(normalizedQuery);
+          chat.chatId.toLowerCase().contains(normalizedQuery);
     }
 
     final visibleItems =
@@ -582,7 +581,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   void _updateChats(List<Chat> items) {
-    final availableJids = items.map((chat) => chat.jid).toSet();
+    final availableJids = items.map((chat) => chat.chatId).toSet();
     final retainedSelection = state.selectedJids
         .where((jid) => availableJids.contains(jid))
         .toSet();
@@ -640,7 +639,7 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Chat? _chatFor(String jid, {List<Chat>? items}) {
     for (final chat in items ?? state.items ?? const <Chat>[]) {
-      if (chat.jid == jid) return chat;
+      if (chat.chatId == jid) return chat;
     }
     return null;
   }
@@ -648,7 +647,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   void _stageOpenChatUnreadBoundarySeed(String jid) {
     final unreadCount = _chatFor(jid)?.unreadCount ?? 0;
     _chatsService.stageOpenChatUnreadBoundarySeed(
-      jid: jid,
+      chatId: jid,
       unreadCount: unreadCount,
     );
   }
@@ -662,6 +661,13 @@ class ChatsCubit extends Cubit<ChatsState> {
       ),
     );
     await _chatsService.openChat(jid);
+  }
+
+  Future<void> continueChatAsPrincipal(Chat selectedChat) async {
+    final principalChat = await _chatsService.ensurePrincipalXmppChatFor(
+      selectedChat.chatId,
+    );
+    await openChat(jid: principalChat.chatId, route: ChatRouteIndex.main);
   }
 
   Future<void> openImportantMessage({
@@ -827,15 +833,15 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   Future<bool> resetChatSettingOverrides(
     ChatSettingId settingId, {
-    Iterable<String> chatJids = const <String>[],
+    Iterable<String> chatIds = const <String>[],
   }) async {
-    final targetJids = chatJids
-        .map(normalizedAddressKey)
-        .whereType<String>()
+    final targetChatIds = chatIds
+        .map((chatId) => chatId.trim())
+        .where((chatId) => chatId.isNotEmpty)
         .toSet();
     final result = await _chatsService.resetChatSettingOverrides(
       settingId,
-      chatJids: targetJids,
+      chatIds: targetChatIds,
     );
     final items = state.items;
     if (items == null) {
@@ -846,9 +852,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     }
     final updatedItems = items
         .map((chat) {
-          final chatKey = normalizedAddressKey(chat.jid);
-          if (targetJids.isNotEmpty &&
-              (chatKey == null || !targetJids.contains(chatKey))) {
+          if (targetChatIds.isNotEmpty &&
+              !targetChatIds.contains(chat.chatId)) {
             return chat;
           }
           final hasOverride = settingId == ChatSettingId.notificationBehavior
@@ -884,7 +889,11 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   Future<bool?> setSpamStatus({required Chat chat, required bool spam}) async {
-    final jid = chat.jid;
+    final principalJid = _xmppService.myJid;
+    if (principalJid == null || chat.isLinkedXmppChat(principalJid)) {
+      return false;
+    }
+    final jid = chat.chatId;
     final spamTargetJid = chat.antiAbuseTargetAddress;
     if (state.spamUpdatingJids.contains(jid)) {
       return null;
@@ -993,7 +1002,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     required Chat chat,
     required EmailService emailService,
   }) async {
-    final messages = await _xmppService.loadAllMessagesForChat(chat.jid);
+    final messages = await _xmppService.loadAllMessagesForChat(chat.chatId);
     if (messages.isEmpty) return;
     await emailService.deleteMessages(messages);
   }

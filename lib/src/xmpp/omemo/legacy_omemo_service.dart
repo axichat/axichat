@@ -3,6 +3,58 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+OmemoFingerprint legacyOmemoCurrentFingerprint(LegacyOmemoEngine engine) =>
+    OmemoFingerprint(
+      jid: engine.accountJid,
+      fingerprint: engine.ownFingerprint,
+      deviceID: engine.deviceId,
+      trust: omemo.BTBVTrustState.blindTrust,
+      trusted: true,
+      enabled: true,
+    );
+
+OmemoFingerprint legacyOmemoTrustFingerprint(LegacyOmemoTrust trust) =>
+    OmemoFingerprint(
+      jid: trust.address.jid,
+      fingerprint: trust.fingerprint,
+      deviceID: trust.address.deviceId,
+      trust: switch (trust.level) {
+        LegacyOmemoTrustLevel.verified => omemo.BTBVTrustState.verified,
+        LegacyOmemoTrustLevel.trusted => omemo.BTBVTrustState.blindTrust,
+        LegacyOmemoTrustLevel.undecided ||
+        LegacyOmemoTrustLevel.untrusted ||
+        LegacyOmemoTrustLevel.compromised => omemo.BTBVTrustState.notTrusted,
+      },
+      trusted: trust.permitsEncryption,
+      enabled: trust.active,
+      label: trust.label,
+    );
+
+LegacyOmemoTrustLevel legacyOmemoTrustLevelFor(omemo.BTBVTrustState trust) =>
+    switch (trust) {
+      omemo.BTBVTrustState.notTrusted => LegacyOmemoTrustLevel.untrusted,
+      omemo.BTBVTrustState.blindTrust => LegacyOmemoTrustLevel.trusted,
+      omemo.BTBVTrustState.verified => LegacyOmemoTrustLevel.verified,
+    };
+
+Future<List<OmemoFingerprint>> legacyOmemoFingerprints({
+  required LegacyOmemoEngine engine,
+  required String jid,
+}) async {
+  final normalizedJid = normalizedBareAddressValue(jid);
+  if (normalizedJid == null) {
+    throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+  }
+  final fingerprints = (await engine.trustsFor(
+    normalizedJid,
+  )).map(legacyOmemoTrustFingerprint).toList(growable: true);
+  if (sameBareAddress(normalizedJid, engine.accountJid)) {
+    fingerprints.add(legacyOmemoCurrentFingerprint(engine));
+  }
+  fingerprints.sort((left, right) => left.deviceID.compareTo(right.deviceID));
+  return fingerprints;
+}
+
 mixin OmemoService on XmppBase, MucService {
   final Map<
     ({String principalJid, String accountJid}),
@@ -62,6 +114,7 @@ mixin OmemoService on XmppBase, MucService {
         stage: mox.OmemoActivityStage.start,
         jid: accountJid,
       ),
+      accountJid: accountJid,
     );
     LegacyOmemoException? failure;
     try {
@@ -93,6 +146,7 @@ mixin OmemoService on XmppBase, MucService {
           jid: accountJid,
           error: failure,
         ),
+        accountJid: accountJid,
       );
     }
   }
@@ -127,7 +181,7 @@ mixin OmemoService on XmppBase, MucService {
       LegacyOmemoManager(
         engine: engine,
         fallbackBody: localizations.omemoFallbackBody,
-        isMucJid: _isLegacyOmemoMucJid,
+        isMucJid: (_) => false,
       ),
     ];
   }
@@ -187,54 +241,13 @@ mixin OmemoService on XmppBase, MucService {
     final accountJid = myJid;
     if (accountJid == null || !isDatabaseReady) return null;
     final engine = await _principalLegacyOmemoEngine();
-    return OmemoFingerprint(
-      jid: accountJid,
-      fingerprint: engine.ownFingerprint,
-      deviceID: engine.deviceId,
-      trust: omemo.BTBVTrustState.blindTrust,
-      trusted: true,
-      enabled: true,
-    );
+    return legacyOmemoCurrentFingerprint(engine);
   }
 
   Future<List<OmemoFingerprint>> getFingerprints({required String jid}) async {
     final engine = await _principalLegacyOmemoEngine();
-    final normalizedJid = _normalizedLegacyOmemoManagerJid(jid);
-    final fingerprints = (await engine.trustsFor(
-      normalizedJid,
-    )).map(_legacyTrustFingerprint).toList(growable: true);
-    if (sameBareAddress(normalizedJid, engine.accountJid)) {
-      fingerprints.add(
-        OmemoFingerprint(
-          jid: engine.accountJid,
-          fingerprint: engine.ownFingerprint,
-          deviceID: engine.deviceId,
-          trust: omemo.BTBVTrustState.blindTrust,
-          trusted: true,
-          enabled: true,
-        ),
-      );
-    }
-    fingerprints.sort((left, right) => left.deviceID.compareTo(right.deviceID));
-    return fingerprints;
+    return legacyOmemoFingerprints(engine: engine, jid: jid);
   }
-
-  OmemoFingerprint _legacyTrustFingerprint(LegacyOmemoTrust trust) =>
-      OmemoFingerprint(
-        jid: trust.address.jid,
-        fingerprint: trust.fingerprint,
-        deviceID: trust.address.deviceId,
-        trust: switch (trust.level) {
-          LegacyOmemoTrustLevel.verified => omemo.BTBVTrustState.verified,
-          LegacyOmemoTrustLevel.trusted => omemo.BTBVTrustState.blindTrust,
-          LegacyOmemoTrustLevel.undecided ||
-          LegacyOmemoTrustLevel.untrusted ||
-          LegacyOmemoTrustLevel.compromised => omemo.BTBVTrustState.notTrusted,
-        },
-        trusted: trust.permitsEncryption,
-        enabled: trust.active,
-        label: trust.label,
-      );
 
   Future<void> populateTrustCache({required String jid}) async {
     if (connectionState != ConnectionState.connected) return;
@@ -254,11 +267,7 @@ mixin OmemoService on XmppBase, MucService {
     }
     await manager.setTrust(
       address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
-      level: switch (trust) {
-        omemo.BTBVTrustState.notTrusted => LegacyOmemoTrustLevel.untrusted,
-        omemo.BTBVTrustState.blindTrust => LegacyOmemoTrustLevel.trusted,
-        omemo.BTBVTrustState.verified => LegacyOmemoTrustLevel.verified,
-      },
+      level: legacyOmemoTrustLevelFor(trust),
     );
   }
 

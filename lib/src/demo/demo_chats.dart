@@ -149,7 +149,7 @@ class DemoChats {
   static List<DemoChatScript> scripts({String? openJid}) => _scripts
       .map(
         (script) => DemoChatScript(
-          chat: script.chat.copyWith(open: script.chat.jid == openJid),
+          chat: script.chat.copyWith(open: script.chat.chatId == openJid),
           messages: script.messages,
           roomState: script.roomState,
           attachments: List<DemoAttachmentAsset>.of(script.attachments),
@@ -161,14 +161,14 @@ class DemoChats {
       .toList();
 
   static String? get defaultOpenJid =>
-      _scripts.isNotEmpty ? _scripts.first.chat.jid : null;
+      _scripts.isNotEmpty ? _scripts.first.chat.chatId : null;
 
   static List<Chat> initialChats({String? openJid}) =>
       scripts(openJid: openJid).map((script) => script.chat).toList();
 
   static DemoChatScript? scriptFor(String jid) {
     for (final script in scripts()) {
-      if (script.chat.jid == jid) {
+      if (script.chat.chatId == jid) {
         return script;
       }
     }
@@ -188,7 +188,9 @@ class DemoChats {
     const scrollDebugJid = 'scroll-debug@$_demoDomain';
 
     Chat directChat(String jid, String title, List<Message> messages) => Chat(
-      jid: jid,
+      chatId: jid,
+      accountJid: kDemoSelfJid,
+      peerJid: jid,
       title: title,
       type: ChatType.chat,
       contactJid: jid,
@@ -199,14 +201,14 @@ class DemoChats {
     Message message({
       required String stanzaId,
       required String senderJid,
-      required String chatJid,
+      required String chatId,
       required String body,
       required DateTime timestamp,
       String? occupantId,
     }) => Message(
       stanzaID: stanzaId,
       senderJid: senderJid,
-      chatJid: chatJid,
+      chatId: chatId,
       body: body,
       timestamp: timestamp,
       occupantID: occupantId,
@@ -218,7 +220,7 @@ class DemoChats {
     Message taskShareMessage({
       required String stanzaId,
       required String senderJid,
-      required String chatJid,
+      required String chatId,
       required String body,
       required DateTime timestamp,
       required CalendarTask task,
@@ -227,7 +229,7 @@ class DemoChats {
         message(
           stanzaId: stanzaId,
           senderJid: senderJid,
-          chatJid: chatJid,
+          chatId: chatId,
           body: body,
           timestamp: timestamp,
           occupantId: occupantId,
@@ -248,7 +250,7 @@ class DemoChats {
         return message(
           stanzaId: 'demo-scroll-$sequence',
           senderJid: senderJid,
-          chatJid: scrollDebugJid,
+          chatId: scrollDebugJid,
           body: body,
           timestamp: now.subtract(Duration(minutes: 2 + (index * 6))),
         );
@@ -259,14 +261,14 @@ class DemoChats {
       message(
         stanzaId: 'demo-washington-4',
         senderJid: kDemoSelfJid,
-        chatJid: washingtonJid,
+        chatId: washingtonJid,
         body: 'Sounds good.',
         timestamp: now.subtract(const Duration(minutes: 8)),
       ),
       message(
         stanzaId: 'demo-washington-3',
         senderJid: washingtonJid,
-        chatJid: washingtonJid,
+        chatId: washingtonJid,
         body:
             'I got home late, so dinner is still on the stove. If you are nearby, can you turn it off for me?',
         timestamp: now.subtract(const Duration(minutes: 14)),
@@ -274,14 +276,14 @@ class DemoChats {
       message(
         stanzaId: 'demo-washington-2',
         senderJid: washingtonJid,
-        chatJid: washingtonJid,
+        chatId: washingtonJid,
         body: 'Also can you leave the porch light on tonight?',
         timestamp: now.subtract(const Duration(minutes: 17)),
       ),
       message(
         stanzaId: 'demo-washington-1',
         senderJid: kDemoSelfJid,
-        chatJid: washingtonJid,
+        chatId: washingtonJid,
         body: 'Yep, I can handle both.',
         timestamp: now.subtract(const Duration(minutes: 20)),
       ),
@@ -291,21 +293,21 @@ class DemoChats {
       message(
         stanzaId: 'demo-jefferson-4',
         senderJid: kDemoSelfJid,
-        chatJid: jeffersonJid,
+        chatId: jeffersonJid,
         body: 'Nice one.',
         timestamp: now.subtract(const Duration(minutes: 46)),
       ),
       message(
         stanzaId: 'demo-jefferson-3',
         senderJid: jeffersonJid,
-        chatJid: jeffersonJid,
+        chatId: jeffersonJid,
         body: 'I finally fixed that weird rattle in the kitchen drawer.',
         timestamp: now.subtract(const Duration(minutes: 49)),
       ),
       message(
         stanzaId: 'demo-jefferson-2',
         senderJid: kDemoSelfJid,
-        chatJid: jeffersonJid,
+        chatId: jeffersonJid,
         body:
             'Try opening and closing it a few times first, then check if it still catches.',
         timestamp: now.subtract(const Duration(minutes: 52)),
@@ -313,7 +315,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-jefferson-1',
         senderJid: jeffersonJid,
-        chatJid: jeffersonJid,
+        chatId: jeffersonJid,
         body: 'Yeah, way smoother now.',
         timestamp: now.subtract(const Duration(minutes: 55)),
       ),
@@ -323,21 +325,21 @@ class DemoChats {
       message(
         stanzaId: 'demo-adams-4',
         senderJid: adamsJid,
-        chatJid: adamsJid,
+        chatId: adamsJid,
         body: "Great, I'll message everyone in a bit.",
         timestamp: now.subtract(const Duration(minutes: 62)),
       ),
       message(
         stanzaId: 'demo-adams-3',
         senderJid: adamsJid,
-        chatJid: adamsJid,
+        chatId: adamsJid,
         body: 'Yep that works.',
         timestamp: now.subtract(const Duration(minutes: 64)),
       ),
       message(
         stanzaId: 'demo-adams-2',
         senderJid: kDemoSelfJid,
-        chatJid: adamsJid,
+        chatId: adamsJid,
         body:
             'Ask them to pick whatever is easiest so nobody has to wait around.',
         timestamp: now.subtract(const Duration(minutes: 66)),
@@ -345,7 +347,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-adams-1',
         senderJid: adamsJid,
-        chatJid: adamsJid,
+        chatId: adamsJid,
         body: 'Most of it arrived, but two things are still missing.',
         timestamp: now.subtract(const Duration(minutes: 70)),
       ),
@@ -355,28 +357,28 @@ class DemoChats {
       message(
         stanzaId: 'demo-madison-4',
         senderJid: kDemoSelfJid,
-        chatJid: madisonJid,
+        chatId: madisonJid,
         body: "Send it over and I'll clean it up tonight.",
         timestamp: now.subtract(const Duration(minutes: 76)),
       ),
       message(
         stanzaId: 'demo-madison-3',
         senderJid: madisonJid,
-        chatJid: madisonJid,
+        chatId: madisonJid,
         body: "I'm trimming the slow parts so it moves faster.",
         timestamp: now.subtract(const Duration(minutes: 78)),
       ),
       message(
         stanzaId: 'demo-madison-2',
         senderJid: kDemoSelfJid,
-        chatJid: madisonJid,
+        chatId: madisonJid,
         body: 'Cool, keep it short so it is easy to read on phones.',
         timestamp: now.subtract(const Duration(minutes: 82)),
       ),
       message(
         stanzaId: 'demo-madison-1',
         senderJid: madisonJid,
-        chatJid: madisonJid,
+        chatId: madisonJid,
         body: 'It feels quick now, but a few lines still overlap.',
         timestamp: now.subtract(const Duration(minutes: 86)),
       ),
@@ -386,28 +388,28 @@ class DemoChats {
       message(
         stanzaId: 'demo-hamilton-4',
         senderJid: kDemoSelfJid,
-        chatJid: hamiltonJid,
+        chatId: hamiltonJid,
         body: 'We can go for it if the numbers still look right.',
         timestamp: now.subtract(const Duration(minutes: 91)),
       ),
       message(
         stanzaId: 'demo-hamilton-3',
         senderJid: hamiltonJid,
-        chatJid: hamiltonJid,
+        chatId: hamiltonJid,
         body: "Cool, I'll double check everything tomorrow.",
         timestamp: now.subtract(const Duration(minutes: 93)),
       ),
       message(
         stanzaId: 'demo-hamilton-2',
         senderJid: kDemoSelfJid,
-        chatJid: hamiltonJid,
+        chatId: hamiltonJid,
         body: 'If it all checks out, we can finish it the same day.',
         timestamp: now.subtract(const Duration(minutes: 96)),
       ),
       message(
         stanzaId: 'demo-hamilton-1',
         senderJid: hamiltonJid,
-        chatJid: hamiltonJid,
+        chatId: hamiltonJid,
         body: 'Looks fine overall, but the photos are pretty vague.',
         timestamp: now.subtract(const Duration(minutes: 100)),
       ),
@@ -522,7 +524,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-6',
         senderJid: '$groupJid/Alex',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             "I kicked off launch warmups for 4 PM, and I’m still seeing one tiny hiccup.",
         timestamp: now.subtract(const Duration(minutes: 25)),
@@ -531,7 +533,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-5b',
         senderJid: '$groupJid/James',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             'I can grab the last screenshots and copy notes as soon as legal gives us the green light.',
         timestamp: now.subtract(const Duration(minutes: 26)),
@@ -540,7 +542,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-5',
         senderJid: '$groupJid/James',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             'Once we go live, I’ll keep an eye on things and pass any hot issues to support.',
         timestamp: now.subtract(const Duration(minutes: 27)),
@@ -549,7 +551,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-4',
         senderJid: '$groupJid/George',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             'Let’s stop UI polish at 2:30, then we can lock in translations and the final theme tweaks.',
         timestamp: now.subtract(const Duration(minutes: 29)),
@@ -558,7 +560,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-3',
         senderJid: '$groupJid/Ben',
-        chatJid: groupJid,
+        chatId: groupJid,
         body: 'I wrote a quick launch game plan so we’re all in sync.',
         timestamp: now.subtract(const Duration(minutes: 31)),
         occupantId: '$groupJid/Ben',
@@ -566,7 +568,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-banner-1',
         senderJid: '$groupJid/Thomas',
-        chatJid: groupJid,
+        chatId: groupJid,
         body: 'Here\'s the new banner',
         timestamp: now.subtract(const Duration(minutes: 30)),
         occupantId: '$groupJid/Thomas',
@@ -574,7 +576,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-2',
         senderJid: '$groupJid/John',
-        chatJid: groupJid,
+        chatId: groupJid,
         body: 'If it hiccups again, we pause, rerun, and keep moving.',
         timestamp: now.subtract(const Duration(minutes: 33)),
         occupantId: '$groupJid/John',
@@ -582,7 +584,7 @@ class DemoChats {
       message(
         stanzaId: 'demo-group-1',
         senderJid: '$groupJid/Thomas',
-        chatJid: groupJid,
+        chatId: groupJid,
         body: 'Quick one, I put together a tiny launch runbook for everyone.',
         timestamp: now.subtract(const Duration(minutes: 35)),
         occupantId: '$groupJid/Thomas',
@@ -590,7 +592,7 @@ class DemoChats {
       taskShareMessage(
         stanzaId: 'demo-group-task-share-1',
         senderJid: '$groupJid/Ben',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             'Quick check-in: hardening is mostly done, and there are just three launch checks left.',
         timestamp: progressTaskTimestamp,
@@ -600,7 +602,7 @@ class DemoChats {
       taskShareMessage(
         stanzaId: 'demo-group-task-share-2',
         senderJid: '$groupJid/Ben',
-        chatJid: groupJid,
+        chatId: groupJid,
         body:
             'Let’s lock the final rehearsal slot so comms, support, and QA can run it together.',
         timestamp: planningTaskTimestamp,
@@ -624,7 +626,9 @@ class DemoChats {
       },
     );
     final groupChat = Chat(
-      jid: groupJid,
+      chatId: groupJid,
+      accountJid: kDemoSelfJid,
+      peerJid: groupJid,
       title: 'Team',
       type: ChatType.groupChat,
       myNickname: kDemoSelfDisplayName,
@@ -642,14 +646,14 @@ class DemoChats {
       message(
         stanzaId: 'demo-contact1-2',
         senderJid: kDemoSelfJid,
-        chatJid: contact1Jid,
+        chatId: contact1Jid,
         body: "Yes, it was nice to meet you. What's up?",
         timestamp: contact1SecondTimestamp,
       ),
       message(
         stanzaId: 'demo-contact1-1',
         senderJid: contact1Jid,
-        chatJid: contact1Jid,
+        chatId: contact1Jid,
         body: 'Hi, is this Ben? We met at the Flutter Conference',
         timestamp: contact1FirstTimestamp,
       ),
@@ -684,7 +688,7 @@ class DemoChats {
       ),
       DemoChatScript(
         chat: Chat(
-          jid: gmailJid,
+          chatId: gmailJid,
           title: gmailJid,
           type: ChatType.chat,
           transport: MessageTransport.email,
@@ -698,14 +702,14 @@ class DemoChats {
           message(
             stanzaId: 'demo-gmail-3',
             senderJid: kDemoSelfJid,
-            chatJid: gmailJid,
+            chatId: gmailJid,
             body: 'Hello, Gmail user',
             timestamp: now.subtract(const Duration(minutes: 1)),
           ),
           message(
             stanzaId: 'demo-gmail-4',
             senderJid: kDemoSelfJid,
-            chatJid: gmailJid,
+            chatId: gmailJid,
             body: "Here's the new banner",
             timestamp: now.subtract(const Duration(minutes: 2)),
             occupantId: gmailJid,
@@ -713,7 +717,7 @@ class DemoChats {
           message(
             stanzaId: 'demo-gmail-2',
             senderJid: gmailJid,
-            chatJid: gmailJid,
+            chatId: gmailJid,
             body: 'Adding one more file.',
             timestamp: now.subtract(const Duration(minutes: 3)),
             occupantId: gmailJid,
@@ -721,7 +725,7 @@ class DemoChats {
           message(
             stanzaId: 'demo-gmail-1',
             senderJid: gmailJid,
-            chatJid: gmailJid,
+            chatId: gmailJid,
             body: 'Here are two documents for you.',
             timestamp: now.subtract(const Duration(minutes: 5)),
             occupantId: gmailJid,
@@ -735,7 +739,7 @@ class DemoChats {
       ),
       DemoChatScript(
         chat: Chat(
-          jid: contact1Jid,
+          chatId: contact1Jid,
           title: contact1Jid,
           type: ChatType.chat,
           transport: MessageTransport.email,

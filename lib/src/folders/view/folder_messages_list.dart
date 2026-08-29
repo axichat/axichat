@@ -93,7 +93,7 @@ class FolderMessagesList extends StatelessWidget {
                   FoldersActionLoading(
                     action: FoldersActionType.removeMembership,
                     collectionId: item.collectionId.trim(),
-                    chatJid: item.chatJid.trim(),
+                    chatId: item.chatId.trim(),
                     messageReferenceId: item.messageReferenceId.trim(),
                   ),
                 ),
@@ -210,7 +210,7 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
     final trusted = message?.trusted;
     final chatLabel = widget.item.chat?.title.trim().isNotEmpty == true
         ? widget.item.chat!.title
-        : widget.item.chatJid;
+        : widget.item.chatId;
     final previewStyle = context.textTheme.small.copyWith(
       color: message == null ? colors.mutedForeground : colors.foreground,
     );

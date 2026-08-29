@@ -388,6 +388,14 @@ final class _RoomAvatarPayload {
 }
 
 mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
+  String _requiredMucAccountJid() {
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
+      throw XmppMessageException();
+    }
+    return accountJid;
+  }
+
   final _mucLog = Logger('MucService');
   static const Duration _mucJoinTimeout = Duration(seconds: 15);
   static const Duration _mucJoinManagerTimeout = Duration(seconds: 15);
@@ -933,79 +941,54 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  ChatType _resolvedChatTypeForPeer({required String chatJid, Chat? chat}) {
-    if (chat?.type == ChatType.groupChat || _isMucChatJid(chatJid)) {
-      return ChatType.groupChat;
-    }
-    return super._resolvedChatTypeForPeer(chatJid: chatJid, chat: chat);
-  }
-
-  @override
   Future<void> _prepareOutboundChatSend({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {
     if (chatType != ChatType.groupChat) {
-      await super._prepareOutboundChatSend(
-        chatJid: chatJid,
-        chatType: chatType,
-      );
+      await super._prepareOutboundChatSend(chatId: chatId, chatType: chatType);
       return;
     }
-    await _ensureMucJoinForSend(roomJid: chatJid);
+    await _ensureMucJoinForSend(roomJid: chatId);
   }
 
   @override
-  String _outboundSenderJidForChat({
-    required String chatJid,
-    required String accountJid,
-    required ChatType chatType,
-  }) => _outboundMessageIdentityForChat(
-    chatJid: chatJid,
-    accountJid: accountJid,
-    chatType: chatType,
-  ).senderJid;
-
-  @override
   MucActorIdentity _outboundMessageIdentityForChat({
-    required String chatJid,
+    required String chatId,
     required String accountJid,
     required ChatType chatType,
   }) {
     if (chatType != ChatType.groupChat) {
       return super._outboundMessageIdentityForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         accountJid: accountJid,
         chatType: chatType,
       );
     }
-    return _outboundMucActorIdentity(roomJid: chatJid, accountJid: accountJid);
+    return _outboundMucActorIdentity(roomJid: chatId, accountJid: accountJid);
   }
 
   @override
-  Future<void> _sendResolvedChatState({
-    required String jid,
+  Future<void> _sendOutboundChatStateForContext({
+    required _XmppChatSendContext context,
     required mox.ChatState state,
-    required ChatType chatType,
   }) async {
-    if (chatType != ChatType.groupChat) {
-      await super._sendResolvedChatState(
-        jid: jid,
+    if (context.chat.type != ChatType.groupChat) {
+      await super._sendOutboundChatStateForContext(
+        context: context,
         state: state,
-        chatType: chatType,
       );
       return;
     }
-    final messageType = _chatStateMessageType(jid);
+    final messageType = _chatStateMessageType(context.peerJid);
     if (messageType != _messageTypeGroupchat) {
-      await super._sendResolvedChatState(
-        jid: jid,
+      await super._sendOutboundChatStateForContext(
+        context: context,
         state: state,
-        chatType: chatType,
       );
       return;
     }
-    final roomJid = _normalizeBareJid(jid);
+    final roomJid = _normalizeBareJid(context.peerJid);
     if (roomJid == null) {
       return;
     }
@@ -1036,15 +1019,15 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   @override
   void _scheduleArchiveSyncAfterJoin({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) {
     if (chatType != ChatType.groupChat) {
-      super._scheduleArchiveSyncAfterJoin(chatJid: chatJid, chatType: chatType);
+      super._scheduleArchiveSyncAfterJoin(chatId: chatId, chatType: chatType);
       return;
     }
     fireAndForget(() async {
-      await _syncMucArchiveAfterJoin(chatJid);
+      await _syncMucArchiveAfterJoin(chatId);
     }, operationName: 'MucService.syncMucArchiveAfterJoin');
   }
 
@@ -1091,16 +1074,16 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   @override
   Future<bool> _canFetchArchiveForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {
     if (chatType != ChatType.groupChat) {
       return await super._canFetchArchiveForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         chatType: chatType,
       );
     }
-    return _canQueryMucArchive(chatJid);
+    return _canQueryMucArchive(chatId);
   }
 
   bool _isBareMucRoomJidForCapabilities(String jid) {
@@ -1159,7 +1142,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   _resolveInboundReactionSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
-    required String chatJid,
+    required String chatId,
     required bool isGroupChat,
     required bool isArchived,
   }) {
@@ -1167,7 +1150,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return super._resolveInboundReactionSenderIdentity(
         senderJid: senderJid,
         senderRealJid: senderRealJid,
-        chatJid: chatJid,
+        chatId: chatId,
         isGroupChat: isGroupChat,
         isArchived: isArchived,
       );
@@ -1175,7 +1158,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     return _resolveReactionSenderIdentity(
       senderJid: senderJid,
       senderRealJid: senderRealJid,
-      chatJid: chatJid,
+      chatId: chatId,
       isGroupChat: isGroupChat,
       isArchived: isArchived,
     );
@@ -1192,32 +1175,32 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  void _updateUnsupportedArchiveChats(Set<String> chatJids) {
+  void _updateUnsupportedArchiveChats(Set<String> chatIds) {
     _mucMamUnsupportedRooms
       ..clear()
-      ..addAll(chatJids);
+      ..addAll(chatIds);
   }
 
   @override
   Future<bool> _canPinInChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {
     if (chatType != ChatType.groupChat) {
-      return super._canPinInChat(chatJid: chatJid, chatType: chatType);
+      return super._canPinInChat(chatId: chatId, chatType: chatType);
     }
-    return roomStateFor(chatJid)?.canPinMessages ?? false;
+    return roomStateFor(chatId)?.canPinMessages ?? false;
   }
 
   @override
   bool _canClearAnyPinsForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) {
     if (chatType != ChatType.groupChat) {
       return false;
     }
-    return roomStateFor(chatJid)?.canManagePins ?? false;
+    return roomStateFor(chatId)?.canManagePins ?? false;
   }
 
   @override
@@ -1252,13 +1235,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   @override
   Set<String> _selfPinnerJidsForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required String selfPinnerJid,
   }) {
     final pinnerJids = <String>{
       ...super._selfPinnerJidsForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         chatType: chatType,
         selfPinnerJid: selfPinnerJid,
       ),
@@ -1283,27 +1266,27 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       pinnerJids.add(bareAddress(trimmed) ?? trimmed);
     }
 
-    final roomState = roomStateFor(chatJid);
+    final roomState = roomStateFor(chatId);
     addBarePinner(myJid);
     addBarePinner(roomState?.resolvedSelfJid(fallbackJid: myJid));
     addPinner(roomState?.myOccupantJid);
     final selfNick = roomState?.selfNick?.trim();
     if (selfNick != null && selfNick.isNotEmpty) {
-      addPinner('${bareAddress(chatJid) ?? chatJid}/$selfNick');
+      addPinner('${bareAddress(chatId) ?? chatId}/$selfNick');
     }
     return pinnerJids;
   }
 
   @override
   _PendingInboundPinMutation _canonicalizeInboundPinMutationForTarget({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required Message message,
     required _PendingInboundPinMutation mutation,
   }) {
     if (chatType != ChatType.groupChat) {
       return super._canonicalizeInboundPinMutationForTarget(
-        chatJid: chatJid,
+        chatId: chatId,
         chatType: chatType,
         message: message,
         mutation: mutation,
@@ -1334,14 +1317,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  bool _isInboundPinSenderAuthorized({
-    required String chatJid,
+  Future<bool> _isInboundPinSenderAuthorized({
+    required String chatId,
     required ChatType chatType,
     required _PendingInboundPinMutation mutation,
-  }) {
+  }) async {
     if (chatType != ChatType.groupChat) {
-      return super._isInboundPinSenderAuthorized(
-        chatJid: chatJid,
+      return await super._isInboundPinSenderAuthorized(
+        chatId: chatId,
         chatType: chatType,
         mutation: mutation,
       );
@@ -1349,7 +1332,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (mutation.scope == PinMessageMutationScope.all) {
       return true;
     }
-    final roomState = roomStateFor(chatJid);
+    final roomState = roomStateFor(chatId);
     if (roomState != null) {
       final occupant = _mucOccupantForSender(
         mutation.event,
@@ -1455,10 +1438,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   Occupant? _exactPresentMucOccupantForSender({
-    required String chatJid,
+    required String chatId,
     required String senderJid,
   }) {
-    final roomState = roomStateFor(bareAddress(chatJid) ?? chatJid);
+    final roomState = roomStateFor(bareAddress(chatId) ?? chatId);
     if (roomState == null) {
       return null;
     }
@@ -1474,11 +1457,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   String? _realJidForExactPresentMucSender({
-    required String chatJid,
+    required String chatId,
     required String senderJid,
   }) {
     final occupant = _exactPresentMucOccupantForSender(
-      chatJid: chatJid,
+      chatId: chatId,
       senderJid: senderJid,
     );
     final realJid = occupant?.realJid?.trim();
@@ -1494,7 +1477,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return null;
     }
     return _realJidForExactPresentMucSender(
-      chatJid: event.from.toBare().toString(),
+      chatId: event.from.toBare().toString(),
       senderJid: event.from.toString(),
     );
   }
@@ -1628,7 +1611,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   ({String senderJid, bool identityVerified}) _resolveReactionSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
-    required String chatJid,
+    required String chatId,
     required bool isGroupChat,
     required bool isArchived,
   }) {
@@ -1639,7 +1622,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         identityVerified: true,
       );
     }
-    final normalizedChatJid = bareAddress(chatJid) ?? chatJid;
+    final normalizedChatJid = bareAddress(chatId) ?? chatId;
     if (accountJid != null &&
         sameNormalizedAddressValue(senderJid, accountJid)) {
       return (senderJid: accountJid, identityVerified: true);
@@ -1674,7 +1657,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         return (senderJid: accountJid, identityVerified: true);
       }
       final occupant = _exactPresentMucOccupantForSender(
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatJid,
         senderJid: senderJid,
       );
       final realJid = occupant?.realJid?.trim();
@@ -1720,7 +1703,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       return aliases;
     }
     final realJid = _realJidForExactPresentMucSender(
-      chatJid: roomJid,
+      chatId: roomJid,
       senderJid: rawSenderJid,
     );
     if (realJid == null || realJid.isEmpty || realJid == senderJid) {
@@ -1830,7 +1813,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         (db) => db.getMessageByStanzaID(trimmed),
       );
       if (message == null) return null;
-      return _normalizeMucRoomJidCandidate(message.chatJid);
+      return _normalizeMucRoomJidCandidate(message.chatId);
     } on XmppAbortedException {
       return null;
     }
@@ -1888,7 +1871,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       event: event.stanzaEvent,
       stanzaId: event.stanzaId,
       summaryIsGroupChat: summaryIsGroupChat,
-      summaryChatJid: event.summaryChatJid,
+      summaryChatJid: event.summaryChatId,
       mappedRoomJid: mappedRoomJid,
       shouldPersistError: event.shouldPersistError,
       errorCondition: event.errorCondition,
@@ -3520,7 +3503,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required Message message,
   }) {
     final key = _roomKey(roomJid);
-    if (_normalizeBareJid(message.chatJid) != key) {
+    if (_normalizeBareJid(message.chatId) != key) {
       return false;
     }
     final senderJid = message.senderJid.trim();
@@ -3658,7 +3641,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       await _dbOp<XmppDatabase>(
         (db) => db.createChat(
           Chat(
-            jid: roomJid,
+            chatId: roomJid,
+            accountJid: _requiredMucAccountJid(),
+            peerJid: roomJid,
             title: title,
             type: ChatType.groupChat,
             myNickname: nick,
@@ -4436,7 +4421,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (existing == null) {
         await db.createChat(
           Chat(
-            jid: roomJid,
+            chatId: roomJid,
+            accountJid: _requiredMucAccountJid(),
+            peerJid: roomJid,
             title: title,
             type: ChatType.groupChat,
             myNickname: resolvedNickname,
@@ -4519,7 +4506,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final storedMessage = Message(
         stanzaID: stanzaId,
         senderJid: myBare,
-        chatJid: inviterBare,
+        chatId: inviterBare,
         body: resolvedDisplayBody,
         timestamp: DateTime.timestamp(),
         pseudoMessageType: PseudoMessageType.mucInviteAccepted,
@@ -5253,7 +5240,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       );
       for (final chat in chats) {
         if (!_isSnapshotRoomChat(chat)) continue;
-        final roomJid = _normalizeBareJid(chat.jid);
+        final roomJid = _normalizeBareJid(chat.peerJid);
         if (roomJid == null || roomJid.isEmpty) continue;
         roomJids.add(roomJid);
       }
@@ -5291,7 +5278,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       );
       for (final chat in chats) {
         if (!_isSnapshotRoomChat(chat)) continue;
-        final roomBare = _normalizeBareJid(chat.jid);
+        final roomBare = _normalizeBareJid(chat.peerJid);
         if (roomBare == null || roomBare.isEmpty) continue;
         if (knownRooms.contains(roomBare)) continue;
         toRemove.add(roomBare);
@@ -5560,7 +5547,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           if (existing == null) {
             await db.createChat(
               Chat(
-                jid: roomJid,
+                chatId: roomJid,
+                accountJid: _requiredMucAccountJid(),
+                peerJid: roomJid,
                 title: title.isNotEmpty ? title : roomJid,
                 type: ChatType.groupChat,
                 myNickname: nickname,
@@ -6020,7 +6009,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   bool _isSnapshotRoomChat(Chat chat) {
     if (chat.type != ChatType.groupChat) return false;
     if (chat.deltaChatId != null) return false;
-    final roomBare = _normalizeBareJid(chat.jid);
+    final roomBare = _normalizeBareJid(chat.peerJid);
     if (roomBare == null || roomBare.isEmpty) return false;
     return _isMucChatJid(roomBare);
   }
@@ -6296,7 +6285,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     final storedMessage = Message(
       stanzaID: _connection.generateId(),
       senderJid: myBare,
-      chatJid: inviteeJid,
+      chatId: inviteeJid,
       body: resolvedDisplayBody,
       timestamp: DateTime.timestamp(),
       pseudoMessageType: revoked
@@ -6508,7 +6497,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         stanzaID: stanzaID,
         senderJid: senderJid,
         senderRealJid: '${member.id}@example.test',
-        chatJid: roomJid,
+        chatId: roomJid,
         body: member.message,
         timestamp: now.subtract(
           Duration(minutes: (dummyMembers.length - index) * 2),

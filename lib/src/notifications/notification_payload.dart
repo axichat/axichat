@@ -15,12 +15,12 @@ class NotificationPayloadCodec {
 
   String get emailInboxPayload => _emailInboxPayload;
 
-  String? encodeChatJid(String chatJid) {
-    final normalized = chatJid.trim();
+  String? encodeChatId(String chatId) {
+    final normalized = chatId.trim();
     if (normalized.isEmpty) {
       return null;
     }
-    return '$_notificationPayloadPrefix${_hashChatJid(normalized)}';
+    return '$_notificationPayloadPrefix${_hashChatId(normalized)}';
   }
 
   bool isEncodedPayload(String payload) {
@@ -39,9 +39,9 @@ class NotificationPayloadCodec {
   bool isEmailInboxPayload(String payload) =>
       payload.trim() == _emailInboxPayload;
 
-  String? resolveChatJid({
+  String? resolveChatId({
     required String payload,
-    required Iterable<String> chatJids,
+    required Iterable<String> chatIds,
   }) {
     final normalized = payload.trim();
     if (normalized.isEmpty) {
@@ -51,32 +51,32 @@ class NotificationPayloadCodec {
       return null;
     }
     if (!normalized.startsWith(_notificationPayloadPrefix)) {
-      return _matchChatJid(normalized, chatJids);
+      return _matchChatId(normalized, chatIds);
     }
     final token = normalized.substring(_notificationPayloadPrefix.length);
     if (token.isEmpty) {
       return null;
     }
-    for (final chatJid in chatJids) {
-      final candidate = chatJid.trim();
+    for (final chatId in chatIds) {
+      final candidate = chatId.trim();
       if (candidate.isEmpty) {
         continue;
       }
-      if (_hashChatJid(candidate) == token) {
+      if (_hashChatId(candidate) == token) {
         return candidate;
       }
     }
     return null;
   }
 
-  String? _matchChatJid(String payload, Iterable<String> chatJids) {
+  String? _matchChatId(String payload, Iterable<String> chatIds) {
     final normalized = payload.trim();
     if (normalized.isEmpty) {
       return null;
     }
     final normalizedLower = normalized.toLowerCase();
-    for (final chatJid in chatJids) {
-      final candidate = chatJid.trim();
+    for (final chatId in chatIds) {
+      final candidate = chatId.trim();
       if (candidate.isEmpty) {
         continue;
       }
@@ -90,8 +90,8 @@ class NotificationPayloadCodec {
     return null;
   }
 
-  String _hashChatJid(String chatJid) {
-    final digest = sha256.convert(utf8.encode(chatJid));
+  String _hashChatId(String chatId) {
+    final digest = sha256.convert(utf8.encode(chatId));
     return base64Url.encode(digest.bytes);
   }
 }

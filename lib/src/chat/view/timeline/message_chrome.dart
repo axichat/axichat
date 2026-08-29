@@ -77,16 +77,16 @@ bool _timelineQuotedMessageIsSelf({
   required Message quotedMessage,
   required bool isGroupChat,
   required RoomState? roomState,
-  required String? currentUserId,
+  required String? accountJid,
 }) {
   if (isGroupChat) {
     return isMucSelfMessage(
       message: quotedMessage,
       roomState: roomState,
-      selfJid: currentUserId,
+      selfJid: accountJid,
     );
   }
-  return quotedMessage.isFromConversationAccount(currentUserId);
+  return quotedMessage.isFromAccount(accountJid);
 }
 
 String _timelineForwardedSenderLabel({
@@ -167,7 +167,7 @@ Widget? _timelineQuotedPreview({
     quotedMessage: quotedMessage,
     isGroupChat: isGroupChat,
     roomState: roomState,
-    currentUserId: currentUserId,
+    accountJid: state.chat?.accountJid,
   );
   return _QuotedMessagePreview(
     message: quotedMessage,
@@ -336,7 +336,7 @@ String resolveMessageAvatarSeed({
   }
 
   final senderBare = bareAddressValue(message.senderJid);
-  final chatBare = bareAddressValue(message.chatJid);
+  final chatBare = bareAddressValue(message.chatId);
   final fallbackBare = bareAddressValue(trimmedFallback);
   if (senderBare != null &&
       chatBare != null &&
@@ -1939,11 +1939,8 @@ _resolveTimelineMessageActionCallbacks({
   onToggleQuickReactionRequested,
   required Future<void> Function(Message message) onReactionSelectionRequested,
 }) {
-  final canRetry =
-      messageStatus == MessageStatus.failed &&
-      messageModel.sourceAccountJid == null;
-  final canSendAgain =
-      timelineMessageItem.canSendAgain && messageModel.sourceAccountJid == null;
+  final canRetry = messageStatus == MessageStatus.failed;
+  final canSendAgain = timelineMessageItem.canSendAgain;
   final canShowReactionManager = !readOnly && canReact && isSingleSelection;
   final reactionManagerDisabled =
       canShowReactionManager && requiresMucReference;
@@ -2018,7 +2015,7 @@ _resolveTimelineMessageActionCallbacks({
   if (!readOnly && timelineMessageItem.inviteRevokeActionEnabled) {
     onRevokeInvite = () => onRevokeInviteRequested(
       messageModel,
-      inviteeJidFallback: chatEntity?.jid,
+      inviteeJidFallback: chatEntity?.peerJid,
     );
   }
 

@@ -371,12 +371,9 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   Future<Message?> loadMessageByReferenceId(
     String messageId, {
-    String? chatJid,
+    String? chatId,
   }) async {
-    return _messageService.loadMessageByReferenceId(
-      messageId,
-      chatJid: chatJid,
-    );
+    return _messageService.loadMessageByReferenceId(messageId, chatId: chatId);
   }
 
   Future<DraftSendOutcome> sendDraft({
@@ -997,12 +994,6 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         throw const DraftSendNoRecipientsException();
       }
       final quotedReferenceId = quoteTarget?.referenceId;
-      final attachmentGroupId = hasAttachments && attachmentsForSend.length > 1
-          ? uuid.v4()
-          : null;
-      final groupQuotedStanzaId = attachmentGroupId == null
-          ? null
-          : quotedReferenceId;
       final uploads = List<XmppAttachmentUpload?>.filled(
         attachmentsForSend.length,
         null,
@@ -1012,34 +1003,54 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         XmppRecipientIntent target, {
         required bool updateUploads,
       }) async {
-        final jid = target.jid;
-        final encryption = target.encryptionProtocol;
-        final chatType = target.chatType;
+        final chatId = target.chatId;
+        final targetChat = await _messageService.loadChat(chatId);
+        if (targetChat == null) {
+          throw XmppMessageException();
+        }
+        final quotedMessage = quotedReferenceId == null
+            ? null
+            : await _messageService.loadMessageByReferenceId(
+                quotedReferenceId,
+                chatId: chatId,
+              );
+        final targetQuotedReferenceId = quotedMessage?.replyId(
+          isGroupChat: targetChat.type == ChatType.groupChat,
+        );
         if (!hasAttachments) {
           await _messageService.sendMessage(
-            jid: jid,
+            chatId: chatId,
             text: trimmedBody,
             htmlBody: htmlBody,
-            encryptionProtocol: encryption,
-            quotedStanzaId: quotedReferenceId,
-            chatType: chatType,
+            quotedMessage: quotedMessage,
           );
           return;
         }
+        final attachmentGroupId = attachmentsForSend.length > 1
+            ? uuid.v4()
+            : null;
+        final sendsAttachmentContextSeparately =
+            targetChat.type == ChatType.chat &&
+            targetChat.encryptionProtocol == EncryptionProtocol.omemo &&
+            (hasBody || htmlBody != null);
+        final groupQuotedStanzaId =
+            attachmentGroupId == null || sendsAttachmentContextSeparately
+            ? null
+            : targetQuotedReferenceId;
         for (var index = 0; index < attachmentsForSend.length; index += 1) {
           final attachment = attachmentsForSend[index];
-          final shouldApplyCaption = hasBody && index == 0;
-          final quotedStanzaId = index == 0 ? quotedReferenceId : null;
+          final shouldApplyCaption =
+              !sendsAttachmentContextSeparately && hasBody && index == 0;
           final resolvedAttachment = shouldApplyCaption
               ? attachment.copyWith(caption: trimmedBody)
               : attachment;
           final upload = uploads[index];
           final resolvedUpload = await _messageService.sendAttachment(
-            jid: jid,
+            chatId: chatId,
             attachment: resolvedAttachment,
-            encryptionProtocol: encryption,
-            chatType: chatType,
-            quotedStanzaId: quotedStanzaId,
+            quotedMessage: index == 0 && !sendsAttachmentContextSeparately
+                ? quotedMessage
+                : null,
             groupQuotedStanzaId: groupQuotedStanzaId,
             htmlCaption: shouldApplyCaption ? htmlBody : null,
             transportGroupId: attachmentGroupId,
@@ -1049,6 +1060,14 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           if (updateUploads) {
             uploads[index] = resolvedUpload;
           }
+        }
+        if (sendsAttachmentContextSeparately) {
+          await _messageService.sendMessage(
+            chatId: chatId,
+            text: trimmedBody,
+            htmlBody: htmlBody,
+            quotedMessage: quotedMessage,
+          );
         }
       }
 

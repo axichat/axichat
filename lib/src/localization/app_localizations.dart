@@ -13588,17 +13588,9 @@ abstract class AppLocalizations {
 
   String get linkedXmppStatusEncryptionUnavailable;
 
-  String get linkedXmppStatusArchiveError;
-
   String get linkedXmppStatusConnectionFailed;
 
-  String get linkedXmppStatusMamUnsupported;
-
-  String get linkedXmppStatusCarbonsUnsupported;
-
   String get linkedXmppMamUnsupportedError;
-
-  String get linkedXmppCarbonsUnsupportedError;
 
   String get linkedXmppRemoveTitle;
 
@@ -13632,8 +13624,6 @@ abstract class AppLocalizations {
 
   String chatLinkedContinueAs(String address);
 
-  String chatLinkedReplyQuote(String address, String text);
-
   String get chatLinkedRelatedHistory;
 
   String get chatLinkedViewHistory;
@@ -13641,6 +13631,12 @@ abstract class AppLocalizations {
   String chatLinkedUnread(int count);
 
   String get omemoFallbackBody;
+
+  String chatSendingFromLabel(String address);
+
+  String get chatMessageDetailsReceivedThroughLabel;
+
+  String get chatMessageDetailsSendingFromLabel;
 }
 
 class _AppLocalizationsDelegate

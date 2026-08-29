@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/async_queue.dart';
+import 'package:axichat/src/common/fire_and_forget.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -12,8 +14,8 @@ import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:logging/logging.dart';
-import 'package:moxlib/moxlib.dart' as moxlib;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:omemo_dart/omemo_dart.dart' as omemo show BTBVTrustState;
 
 part 'linked_xmpp_session.dart';
 
@@ -25,15 +27,7 @@ enum LinkedXmppAccountStatus {
   syncing,
   connected,
   encryptionUnavailable,
-  archiveError,
-  mamUnsupported,
-  carbonsUnsupported,
-  error;
-
-  bool get canQueryArchive =>
-      this == connected ||
-      this == encryptionUnavailable ||
-      this == archiveError;
+  error,
 }
 
 enum LinkedXmppPasswordPersistence {
@@ -57,7 +51,6 @@ enum LinkedXmppAccountFailure {
   authentication,
   connection,
   mamUnsupported,
-  carbonsUnsupported,
   archive,
 }
 
@@ -68,30 +61,27 @@ final class LinkedXmppAccountException implements Exception {
   final Object? wrapped;
 }
 
-enum _LinkedXmppInboxLifecycle { inactive, active, closed }
+enum _LinkedXmppAccountLifecycle { inactive, active, closed }
 
 enum _LinkedXmppHistorySessionPhase { uninitialized, available, exhausted }
 
 final class _LinkedXmppHistorySession {
-  _LinkedXmppHistorySession({
-    required this.accountJid,
-    required this.recipientJid,
-  });
+  _LinkedXmppHistorySession({required this.accountJid, required this.peerJid});
 
   final String accountJid;
-  final String recipientJid;
+  final String peerJid;
   final AsyncQueue operations = AsyncQueue();
   final Set<String> usedBeforeCursors = <String>{};
   _LinkedXmppHistorySessionPhase phase =
       _LinkedXmppHistorySessionPhase.uninitialized;
   String? beforeCursor;
 
-  bool matches({required String accountJid, required String recipientJid}) =>
-      this.accountJid == accountJid && this.recipientJid == recipientJid;
+  bool matches({required String accountJid, required String peerJid}) =>
+      this.accountJid == accountJid && this.peerJid == peerJid;
 }
 
-final class LinkedXmppInboxService {
-  LinkedXmppInboxService({
+final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
+  LinkedXmppAccountService({
     required XmppService principalService,
     required CredentialStore credentialStore,
     required FutureOr<XmppConnection> Function() buildConnection,
@@ -99,11 +89,11 @@ final class LinkedXmppInboxService {
       String principalJid,
       String accountJid,
     )?
-    buildInboundEncryptionManagers,
+    buildEncryptionManagers,
   }) : _principalService = principalService,
        _credentialStore = credentialStore,
        _buildConnection = buildConnection,
-       _buildInboundEncryptionManagers = buildInboundEncryptionManagers;
+       _buildEncryptionManagers = buildEncryptionManagers;
 
   static const int _archiveDiscoveryPageSize = 200;
   static const int _chatHistoryPageSize = 50;
@@ -115,12 +105,11 @@ final class LinkedXmppInboxService {
     String principalJid,
     String accountJid,
   )?
-  _buildInboundEncryptionManagers;
-  final Logger _log = Logger('LinkedXmppInboxService');
+  _buildEncryptionManagers;
+  final Logger _log = Logger('LinkedXmppAccountService');
   final AsyncQueue _operations = AsyncQueue();
   final Map<String, _LinkedXmppSession> _sessions =
       <String, _LinkedXmppSession>{};
-  final Map<String, Future<void>> _sessionStarts = <String, Future<void>>{};
   final Map<String, String> _sessionPasswords = <String, String>{};
   final Map<
     String,
@@ -165,7 +154,7 @@ final class LinkedXmppInboxService {
         sync: true,
       );
 
-  _LinkedXmppInboxLifecycle _lifecycle = _LinkedXmppInboxLifecycle.inactive;
+  _LinkedXmppAccountLifecycle _lifecycle = _LinkedXmppAccountLifecycle.inactive;
   String? _principalJid;
   String? _credentialPolicyPrincipalJid;
   bool? _persistCredentials;
@@ -179,6 +168,142 @@ final class LinkedXmppInboxService {
       _replayingStateStream(
         source: _statusController.stream,
         snapshot: () => statuses,
+      );
+
+  @override
+  XmppConnection? connectionForAccount(String accountJid) {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    return normalizedAccountJid == null
+        ? null
+        : _sessions[normalizedAccountJid]?.outboundConnection;
+  }
+
+  Future<T> _withOmemoManager<T>({
+    required String accountJid,
+    required Future<T> Function(LegacyOmemoManager manager) operation,
+  }) {
+    final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
+    final connection = connectionForAccount(normalizedAccountJid);
+    final manager = connection?.getManager<LegacyOmemoManager>();
+    if (manager == null || !manager.isInitialized) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    return operation(manager);
+  }
+
+  Future<T> _withOmemoManagerForChat<T>({
+    required Chat chat,
+    required Future<T> Function(
+      LegacyOmemoManager manager,
+      String accountJid,
+      String peerJid,
+    )
+    operation,
+  }) {
+    final principalJid = _principalJid;
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (principalJid == null ||
+        accountJid == null ||
+        peerJid == null ||
+        chat.accountJid != accountJid ||
+        chat.peerJid != peerJid ||
+        chat.type != ChatType.chat ||
+        !chat.defaultTransport.isXmpp ||
+        !chat.isLinkedXmppChat(principalJid)) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    return _withOmemoManager<T>(
+      accountJid: accountJid,
+      operation: (manager) => operation(manager, accountJid, peerJid),
+    );
+  }
+
+  Future<
+    ({
+      List<OmemoFingerprint> peerFingerprints,
+      List<OmemoFingerprint> ownFingerprints,
+      OmemoFingerprint currentFingerprint,
+    })
+  >
+  fingerprintsForChat(Chat chat) => _withOmemoManagerForChat(
+    chat: chat,
+    operation: (manager, accountJid, peerJid) async {
+      final fingerprints = await Future.wait<List<OmemoFingerprint>>(
+        <Future<List<OmemoFingerprint>>>[
+          legacyOmemoFingerprints(engine: manager.engine, jid: peerJid),
+          legacyOmemoFingerprints(engine: manager.engine, jid: accountJid),
+        ],
+      );
+      return (
+        peerFingerprints: fingerprints.first,
+        ownFingerprints: fingerprints.last,
+        currentFingerprint: legacyOmemoCurrentFingerprint(manager.engine),
+      );
+    },
+  );
+
+  Future<void> populateTrustCacheForChat(Chat chat) =>
+      _withOmemoManagerForChat<void>(
+        chat: chat,
+        operation: (manager, _, peerJid) => manager.prepareSessions(peerJid),
+      );
+
+  Future<void> setDeviceTrustForChat({
+    required Chat chat,
+    required OmemoFingerprint fingerprint,
+    required omemo.BTBVTrustState trust,
+  }) => _withOmemoManagerForChat<void>(
+    chat: chat,
+    operation: (manager, accountJid, peerJid) {
+      final fingerprintJid = normalizedBareAddressValue(fingerprint.jid);
+      if (fingerprintJid != accountJid && fingerprintJid != peerJid) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+      }
+      return manager.setTrust(
+        address: LegacyOmemoDeviceAddress(
+          jid: fingerprintJid!,
+          deviceId: fingerprint.deviceID,
+        ),
+        level: legacyOmemoTrustLevelFor(trust),
+      );
+    },
+  );
+
+  Future<void> labelFingerprintForChat({
+    required Chat chat,
+    required OmemoFingerprint fingerprint,
+    String? label,
+  }) => _withOmemoManagerForChat<void>(
+    chat: chat,
+    operation: (manager, accountJid, peerJid) {
+      final fingerprintJid = normalizedBareAddressValue(fingerprint.jid);
+      if (fingerprintJid != accountJid && fingerprintJid != peerJid) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+      }
+      return manager.engine.setLabel(
+        address: LegacyOmemoDeviceAddress(
+          jid: fingerprintJid!,
+          deviceId: fingerprint.deviceID,
+        ),
+        label: label,
+      );
+    },
+  );
+
+  Future<void> regenerateDeviceForChat(Chat chat) =>
+      _withOmemoManagerForChat<void>(
+        chat: chat,
+        operation: (manager, _, _) => manager.regenerateDevice(),
+      );
+
+  Future<void> recreateSessionsForChat(Chat chat) =>
+      _withOmemoManagerForChat<void>(
+        chat: chat,
+        operation: (manager, _, peerJid) async {
+          await manager.removeSessions(peerJid);
+          await manager.prepareSessions(peerJid);
+        },
       );
 
   Map<String, LinkedXmppPasswordPersistence> get passwordPersistences =>
@@ -226,7 +351,7 @@ final class LinkedXmppInboxService {
     final historySession = _historySession(
       sessionId: sessionId,
       accountJid: scope.accountJid,
-      recipientJid: scope.recipientJid,
+      peerJid: scope.peerJid,
     );
     return historySession.operations.run(
       () => _hydrateLatestHistory(
@@ -244,7 +369,7 @@ final class LinkedXmppInboxService {
     final historySession = _historySession(
       sessionId: sessionId,
       accountJid: scope.accountJid,
-      recipientJid: scope.recipientJid,
+      peerJid: scope.peerJid,
     );
     return historySession.operations.run(() async {
       if (historySession.phase ==
@@ -266,7 +391,7 @@ final class LinkedXmppInboxService {
       }
       final linkedSession = _archiveSessionFor(historySession.accountJid);
       final result = await linkedSession.fetchHistoricalArchivePage(
-        recipientJid: historySession.recipientJid,
+        peerJid: historySession.peerJid,
         before: beforeCursor,
         pageSize: _chatHistoryPageSize,
       );
@@ -351,7 +476,7 @@ final class LinkedXmppInboxService {
     }
     final result = await _archiveSessionFor(historySession.accountJid)
         .fetchHistoricalArchivePage(
-          recipientJid: historySession.recipientJid,
+          peerJid: historySession.peerJid,
           before: '',
           pageSize: _chatHistoryPageSize,
         );
@@ -388,7 +513,7 @@ final class LinkedXmppInboxService {
   _LinkedXmppHistorySession _historySession({
     required String sessionId,
     required String accountJid,
-    required String recipientJid,
+    required String peerJid,
   }) {
     final normalizedSessionId = sessionId.trim();
     if (normalizedSessionId.isEmpty) {
@@ -396,17 +521,14 @@ final class LinkedXmppInboxService {
     }
     final existing = _historySessions[normalizedSessionId];
     if (existing != null) {
-      if (!existing.matches(
-        accountJid: accountJid,
-        recipientJid: recipientJid,
-      )) {
+      if (!existing.matches(accountJid: accountJid, peerJid: peerJid)) {
         throw StateError('Linked history session scope changed.');
       }
       return existing;
     }
     final created = _LinkedXmppHistorySession(
       accountJid: accountJid,
-      recipientJid: recipientJid,
+      peerJid: peerJid,
     );
     _historySessions[normalizedSessionId] = created;
     return created;
@@ -417,16 +539,18 @@ final class LinkedXmppInboxService {
     _LinkedXmppHistorySession session,
   ) => identical(_historySessions[sessionId.trim()], session);
 
-  ({String accountJid, String recipientJid}) _linkedHistoryScope(Chat chat) {
-    final accountJid = normalizedBareAddressValue(chat.linkedAccountJid);
-    final recipientJid = normalizedBareAddressValue(chat.remoteJid);
-    if (!chat.isLinkedXmppThread ||
+  ({String accountJid, String peerJid}) _linkedHistoryScope(Chat chat) {
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    final principalJid = _principalJid;
+    if (principalJid == null ||
+        !chat.isLinkedXmppChat(principalJid) ||
         chat.type != ChatType.chat ||
         accountJid == null ||
-        recipientJid == null) {
+        peerJid == null) {
       throw const LinkedXmppAccountException(LinkedXmppAccountFailure.archive);
     }
-    return (accountJid: accountJid, recipientJid: recipientJid);
+    return (accountJid: accountJid, peerJid: peerJid);
   }
 
   _LinkedXmppSession _archiveSessionFor(String accountJid) {
@@ -440,7 +564,7 @@ final class LinkedXmppInboxService {
   }
 
   void _ensureActivePrincipal(String principalJid) {
-    if (_lifecycle != _LinkedXmppInboxLifecycle.active ||
+    if (_lifecycle != _LinkedXmppAccountLifecycle.active ||
         _principalJid != principalJid) {
       throw const LinkedXmppAccountException(
         LinkedXmppAccountFailure.connection,
@@ -494,7 +618,7 @@ final class LinkedXmppInboxService {
     );
     _principalJid = normalizedPrincipalJid;
     _foreground = foreground;
-    _lifecycle = _LinkedXmppInboxLifecycle.active;
+    _lifecycle = _LinkedXmppAccountLifecycle.active;
 
     final database = await _principalService.database;
     final iterator = StreamIterator<List<LinkedXmppAccount>>(
@@ -510,7 +634,7 @@ final class LinkedXmppInboxService {
   Future<void> setForeground(bool foreground) => _operations.run(() async {
     _ensureNotClosed();
     _foreground = foreground;
-    if (_lifecycle != _LinkedXmppInboxLifecycle.active) {
+    if (_lifecycle != _LinkedXmppAccountLifecycle.active) {
       return;
     }
     await _reconcileFromDatabaseLocked();
@@ -575,7 +699,7 @@ final class LinkedXmppInboxService {
         rememberPassword: rememberPassword,
       );
       await _principalService.applyCachedLinkedConversationAnnotations(
-        linkedAccountJid: normalizedAccountJid,
+        accountJid: normalizedAccountJid,
       );
     } on LinkedXmppAccountException {
       await database.deleteLinkedXmppAccount(
@@ -616,7 +740,7 @@ final class LinkedXmppInboxService {
 
     final passwordKey = linkedXmppPasswordCredentialKey(
       principalJid: normalizedPrincipalJid,
-      linkedAccountJid: normalizedAccountJid,
+      accountJid: normalizedAccountJid,
     );
     final previousStoredPassword = await _readCredentialValue(passwordKey);
     final hadSessionPassword = _sessionPasswords.containsKey(
@@ -788,7 +912,7 @@ final class LinkedXmppInboxService {
         credentialDeleted = await _credentialStore.delete(
           key: linkedXmppPasswordCredentialKey(
             principalJid: normalizedPrincipalJid,
-            linkedAccountJid: normalizedAccountJid,
+            accountJid: normalizedAccountJid,
           ),
         );
         if (credentialDeleted) {
@@ -878,7 +1002,7 @@ final class LinkedXmppInboxService {
                 deleted = await _credentialStore.delete(
                   key: linkedXmppPasswordCredentialKey(
                     principalJid: normalizedPrincipalJid,
-                    linkedAccountJid: account.accountJid,
+                    accountJid: account.accountJid,
                   ),
                 );
                 if (deleted) {
@@ -908,14 +1032,14 @@ final class LinkedXmppInboxService {
       });
 
   Future<void> close() => _operations.run(() async {
-    if (_lifecycle == _LinkedXmppInboxLifecycle.closed) {
+    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
       return;
     }
     await _deactivateLocked(
       clearSessionPasswords: true,
       clearCredentialPolicy: true,
     );
-    _lifecycle = _LinkedXmppInboxLifecycle.closed;
+    _lifecycle = _LinkedXmppAccountLifecycle.closed;
     await _statusController.close();
     await _passwordPersistenceController.close();
     await _archiveDiscoveryPhaseController.close();
@@ -926,7 +1050,7 @@ final class LinkedXmppInboxService {
   ) async {
     while (await iterator.moveNext()) {
       await _operations.run(() async {
-        if (_lifecycle != _LinkedXmppInboxLifecycle.active ||
+        if (_lifecycle != _LinkedXmppAccountLifecycle.active ||
             !identical(_accountIterator, iterator)) {
           return;
         }
@@ -937,7 +1061,7 @@ final class LinkedXmppInboxService {
 
   Future<void> _reconcileFromDatabaseLocked() async {
     final principalJid = _principalJid;
-    if (_lifecycle != _LinkedXmppInboxLifecycle.active ||
+    if (_lifecycle != _LinkedXmppAccountLifecycle.active ||
         principalJid == null) {
       return;
     }
@@ -949,7 +1073,7 @@ final class LinkedXmppInboxService {
 
   Future<void> _reconcileLocked(List<LinkedXmppAccount> accounts) async {
     final principalJid = _principalJid;
-    if (_lifecycle != _LinkedXmppInboxLifecycle.active ||
+    if (_lifecycle != _LinkedXmppAccountLifecycle.active ||
         principalJid == null) {
       return;
     }
@@ -1050,7 +1174,7 @@ final class LinkedXmppInboxService {
         },
       );
       _sessions[account.accountJid] = session;
-      _sessionStarts[account.accountJid] = _startSession(account, session);
+      unawaited(_startSession(account, session));
     }
 
     final accountJids = byJid.keys.toSet();
@@ -1071,15 +1195,8 @@ final class LinkedXmppInboxService {
   Future<void> _stopSessionLocked(String accountJid) async {
     _discardHistorySessionsForAccount(accountJid);
     final session = _sessions.remove(accountJid);
-    final start = _sessionStarts.remove(accountJid);
-    try {
-      if (session != null) {
-        await session.close();
-      }
-    } finally {
-      if (start != null) {
-        await start;
-      }
+    if (session != null) {
+      await session.close();
     }
   }
 
@@ -1104,10 +1221,6 @@ final class LinkedXmppInboxService {
       }
       if (error.reason == LinkedXmppAccountFailure.authentication) {
         terminalStatus = LinkedXmppAccountStatus.needsPassword;
-      } else if (error.reason == LinkedXmppAccountFailure.mamUnsupported) {
-        terminalStatus = LinkedXmppAccountStatus.mamUnsupported;
-      } else if (error.reason == LinkedXmppAccountFailure.carbonsUnsupported) {
-        terminalStatus = LinkedXmppAccountStatus.carbonsUnsupported;
       }
       _log.warning(
         'Linked XMPP account session failed (${error.reason.name}).',
@@ -1119,7 +1232,6 @@ final class LinkedXmppInboxService {
         _sessions.remove(account.accountJid);
         _discardHistorySessionsForAccount(account.accountJid);
         _setStatus(account.accountJid, terminalStatus);
-        _sessionStarts.remove(account.accountJid);
         await session.close();
       }
     }
@@ -1138,7 +1250,7 @@ final class LinkedXmppInboxService {
     database: database,
     messageService: _principalService,
     buildConnection: _buildConnection,
-    buildInboundEncryptionManagers: _buildInboundEncryptionManagers,
+    buildEncryptionManagers: _buildEncryptionManagers,
     onStatus: onStatus,
     onMamSyncState: (state) =>
         _setArchiveDiscoveryPhase(account.accountJid, state.phase),
@@ -1195,13 +1307,10 @@ final class LinkedXmppInboxService {
     required bool clearSessionPasswords,
     required bool clearCredentialPolicy,
   }) async {
-    _lifecycle = _LinkedXmppInboxLifecycle.inactive;
+    _lifecycle = _LinkedXmppAccountLifecycle.inactive;
     final iterator = _accountIterator;
     _accountIterator = null;
-    final activeAccountJids = <String>{
-      ..._sessions.keys,
-      ..._sessionStarts.keys,
-    };
+    final activeAccountJids = _sessions.keys.toList(growable: false);
     try {
       await Future.wait<void>(<Future<void>>[
         if (iterator != null) iterator.cancel(),
@@ -1209,7 +1318,6 @@ final class LinkedXmppInboxService {
       ]);
     } finally {
       _sessions.clear();
-      _sessionStarts.clear();
       _historySessions.clear();
       _rejectedAuthenticationConfigurations.clear();
       _statuses.clear();
@@ -1289,7 +1397,7 @@ final class LinkedXmppInboxService {
     }
     final key = linkedXmppPasswordCredentialKey(
       principalJid: principalJid,
-      linkedAccountJid: accountJid,
+      accountJid: accountJid,
     );
     final hadSessionPassword = _sessionPasswords.containsKey(accountJid);
     final result = await _credentialStore.readResult(key: key);
@@ -1345,7 +1453,7 @@ final class LinkedXmppInboxService {
   }) async {
     final key = linkedXmppPasswordCredentialKey(
       principalJid: principalJid,
-      linkedAccountJid: accountJid,
+      accountJid: accountJid,
     );
     if (_credentialPolicyPrincipalJid != principalJid ||
         _persistCredentials == null) {
@@ -1389,7 +1497,7 @@ final class LinkedXmppInboxService {
   }
 
   void _emitStatuses() {
-    if (_lifecycle == _LinkedXmppInboxLifecycle.closed) {
+    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
       return;
     }
     _statusController.add(statuses);
@@ -1405,7 +1513,7 @@ final class LinkedXmppInboxService {
   }
 
   void _emitPasswordPersistences() {
-    if (_lifecycle == _LinkedXmppInboxLifecycle.closed) return;
+    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) return;
     _passwordPersistenceController.add(passwordPersistences);
   }
 
@@ -1419,7 +1527,7 @@ final class LinkedXmppInboxService {
   }
 
   void _emitArchiveDiscoveryPhases() {
-    if (_lifecycle == _LinkedXmppInboxLifecycle.closed) return;
+    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) return;
     _archiveDiscoveryPhaseController.add(archiveDiscoveryPhases);
   }
 
@@ -1523,8 +1631,8 @@ final class LinkedXmppInboxService {
   }
 
   void _ensureNotClosed() {
-    if (_lifecycle == _LinkedXmppInboxLifecycle.closed) {
-      throw StateError('LinkedXmppInboxService is closed.');
+    if (_lifecycle == _LinkedXmppAccountLifecycle.closed) {
+      throw StateError('LinkedXmppAccountService is closed.');
     }
   }
 

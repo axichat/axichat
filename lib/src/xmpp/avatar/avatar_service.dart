@@ -1404,8 +1404,8 @@ mixin AvatarService on XmppBase, BaseStreamService {
     for (final chat in chats) {
       if (!chat.transport.isXmpp) continue;
       if (chat.type != ChatType.chat) continue;
-      final jid = chat.remoteJid.trim();
-      if (jid.isEmpty) continue;
+      final jid = chat.peerJid?.trim();
+      if (jid == null || jid.isEmpty) continue;
       directJids.add(jid);
     }
     if (directJids.isNotEmpty) {

@@ -829,10 +829,10 @@ class _ChatState extends State<Chat> {
   bool _subjectChangeSuppressed = false;
   bool _collapseLongEmailMessages = false;
   List<ComposerRecipient> _recipients = const [];
-  String? _recipientsChatJid;
+  String? _recipientsChatId;
   bool _composerExpanded = false;
   int? _inlineComposerDraftId;
-  int? _lastSavedInlineDraftSignature;
+  List<Object?>? _lastSavedInlineDraftSignature;
   bool _savingInlineDraft = false;
   bool _discardingInlineDraft = false;
   final _oneTimeAllowedAttachmentStanzaIds = <String>{};
@@ -920,10 +920,10 @@ class _ChatState extends State<Chat> {
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
   CancelableCompleter<void>? _inlineAttachmentPreparationCancellation;
   Future<void>? _inlineAttachmentPreparationOperation;
-  StreamSubscription<ShareComposerSeed>? _shareComposerSeedSubscription;
-  final StreamController<void> _shareComposerSeedConsumptionRequests =
+  StreamSubscription<ShareComposerSeed>? _composerSeedSubscription;
+  final StreamController<void> _composerSeedConsumptionRequests =
       StreamController<void>();
-  late final StreamSubscription<void> _shareComposerSeedConsumptionSubscription;
+  late final StreamSubscription<void> _composerSeedConsumptionSubscription;
   RequestStatus _shareRequestStatus = RequestStatus.none;
   CalendarTask? _pendingCalendarTaskIcs;
   Completer<Object?>? _pendingCalendarImportCompleter;
@@ -1106,11 +1106,11 @@ class _ChatState extends State<Chat> {
         context.read<SettingsCubit>().state.indicateTyping)) {
       return;
     }
-    context.read<ChatBloc>().add(ChatTypingStarted(chat: chat));
+    context.read<ChatBloc>().add(const ChatTypingStarted());
   }
 
   void _resetRecipientsForChat(chat_models.Chat? chat) {
-    final jid = chat?.jid;
+    final jid = chat?.chatId;
     final pinnedTarget = chat == null
         ? null
         : Contact.chat(
@@ -1119,7 +1119,7 @@ class _ChatState extends State<Chat> {
                 chat.shareSignatureEnabled ??
                 context.read<SettingsCubit>().state.shareTokenSignatureEnabled,
           );
-    if (jid == _recipientsChatJid) {
+    if (jid == _recipientsChatId) {
       if (pinnedTarget == null) {
         return;
       }
@@ -1132,7 +1132,7 @@ class _ChatState extends State<Chat> {
       _syncEmailComposerWatermark(chatState: context.read<ChatBloc>().state);
       return;
     }
-    _recipientsChatJid = jid;
+    _recipientsChatId = jid;
     if (pinnedTarget == null) {
       _recipients = const [];
     } else {
@@ -1364,24 +1364,24 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  void _queueShareComposerSeedConsumption() {
-    if (_shareComposerSeedConsumptionRequests.isClosed) {
+  void _queueComposerSeedConsumption() {
+    if (_composerSeedConsumptionRequests.isClosed) {
       return;
     }
-    _shareComposerSeedConsumptionRequests.add(null);
+    _composerSeedConsumptionRequests.add(null);
   }
 
-  void _handleShareComposerSeed(ShareComposerSeed seed) {
+  void _handleComposerSeed(ShareComposerSeed seed) {
     if (!mounted) {
       return;
     }
-    if (context.read<ChatBloc>().state.chat?.jid != seed.jid) {
+    if (context.read<ChatBloc>().state.chat?.chatId != seed.jid) {
       return;
     }
-    _queueShareComposerSeedConsumption();
+    _queueComposerSeedConsumption();
   }
 
-  Future<void> _consumePendingShareComposerSeeds() async {
+  Future<void> _consumePendingComposerSeeds() async {
     if (!mounted || _sendingAttachment) {
       return;
     }
@@ -1390,26 +1390,28 @@ class _ChatState extends State<Chat> {
     if (chat == null) {
       return;
     }
-    for (final seed in locate<ShareComposerSeedQueue>().pendingFor(chat.jid)) {
+    for (final seed in locate<ShareComposerSeedQueue>().pendingFor(
+      chat.chatId,
+    )) {
       if (!mounted ||
           _sendingAttachment ||
-          locate<ChatBloc>().state.chat?.jid != seed.jid) {
+          locate<ChatBloc>().state.chat?.chatId != seed.jid) {
         return;
       }
-      final consumed = await _consumeShareComposerSeed(seed);
+      final consumed = await _consumeComposerSeed(seed);
       if (!consumed) {
         return;
       }
     }
   }
 
-  Future<bool> _consumeShareComposerSeed(ShareComposerSeed seed) async {
+  Future<bool> _consumeComposerSeed(ShareComposerSeed seed) async {
     if (!mounted || _sendingAttachment) {
       return false;
     }
     final locate = context.read;
     final chat = locate<ChatBloc>().state.chat;
-    if (chat == null || chat.jid != seed.jid) {
+    if (chat == null || chat.chatId != seed.jid) {
       return false;
     }
     if (seed.attachments.isEmpty) {
@@ -1458,7 +1460,7 @@ class _ChatState extends State<Chat> {
     }
     if (cancellation.isCanceled ||
         !mounted ||
-        locate<ChatBloc>().state.chat?.jid != seed.jid) {
+        locate<ChatBloc>().state.chat?.chatId != seed.jid) {
       return false;
     }
     if (!operationResult) {
@@ -1667,10 +1669,10 @@ class _ChatState extends State<Chat> {
   }
 
   String get _scrollStorageKey {
-    String? chatJid() => context.read<ChatBloc>().jid;
-    final suffix = chatJid() == null || chatJid()!.isEmpty
+    String? chatId() => context.read<ChatBloc>().chatId;
+    final suffix = chatId() == null || chatId()!.isEmpty
         ? 'unknown'
-        : chatJid()!;
+        : chatId()!;
     return '$_chatScrollStoragePrefix$suffix';
   }
 
@@ -2457,16 +2459,16 @@ class _ChatState extends State<Chat> {
     required Message quotedMessage,
     required bool isGroupChat,
     required RoomState? roomState,
-    required String? currentUserId,
+    required String? accountJid,
   }) {
     if (isGroupChat) {
       return isMucSelfMessage(
         message: quotedMessage,
         roomState: roomState,
-        selfJid: currentUserId,
+        selfJid: accountJid,
       );
     }
-    return quotedMessage.isFromConversationAccount(currentUserId);
+    return quotedMessage.isFromAccount(accountJid);
   }
 
   String _quotedSenderLabel({
@@ -4107,18 +4109,12 @@ class _ChatState extends State<Chat> {
     if (currentDisplayName != null && currentDisplayName.isNotEmpty) {
       return currentDisplayName;
     }
-    final targetJid = chat?.jid ?? chatsState?.openJid;
-    final normalizedTargetJid = normalizedAddressValue(targetJid);
-    if (normalizedTargetJid == null || normalizedTargetJid.isEmpty) {
+    final chatId = chat?.chatId ?? chatsState?.openJid;
+    if (chatId == null || chatId.isEmpty) {
       return null;
     }
     for (final item in chatsState?.items ?? const <chat_models.Chat>[]) {
-      final normalizedItemJid = normalizedAddressValue(item.jid);
-      final normalizedRemoteJid = normalizedAddressValue(item.remoteJid);
-      final matchesCurrentChat =
-          normalizedItemJid == normalizedTargetJid ||
-          normalizedRemoteJid == normalizedTargetJid;
-      if (!matchesCurrentChat) {
+      if (item.chatId != chatId) {
         continue;
       }
       final displayName = item.displayName.trim();
@@ -4140,28 +4136,6 @@ class _ChatState extends State<Chat> {
 
   void _handleReplyRequested(Message message) {
     final locate = context.read;
-    final chat = locate<ChatBloc>().state.chat;
-    final linkedAccountJid = chat?.linkedAccountJid;
-    if (chat?.isLinkedXmppThread == true && linkedAccountJid != null) {
-      final quoteText = message.plainText.trim().isEmpty
-          ? context.l10n.chatAttachmentTooltip
-          : message.plainText.trim().split('\n').join('\n> ');
-      final body = clampMessageText(
-        context.l10n.chatLinkedReplyQuote(linkedAccountJid, quoteText),
-      );
-      locate<ShareComposerSeedQueue>().enqueue(
-        jid: chat!.remoteJid,
-        body: body ?? _emptyText,
-        attachments: const <Attachment>[],
-      );
-      unawaited(
-        locate<ChatsCubit>().openChat(
-          jid: chat.remoteJid,
-          route: ChatRouteIndex.main,
-        ),
-      );
-      return;
-    }
     final requestId = ++_replyResolveRequestId;
     unawaited(
       _resolveReplyRequested(
@@ -4173,13 +4147,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _continueFromLinkedChat(chat_models.Chat chat) {
-    if (!chat.isLinkedXmppThread) return;
-    unawaited(
-      context.read<ChatsCubit>().openChat(
-        jid: chat.remoteJid,
-        route: ChatRouteIndex.main,
-      ),
-    );
+    unawaited(context.read<ChatsCubit>().continueChatAsPrincipal(chat));
   }
 
   Future<void> _resolveReplyRequested({
@@ -4322,9 +4290,7 @@ class _ChatState extends State<Chat> {
     if (chat == null) {
       return;
     }
-    context.read<ChatBloc>().add(
-      ChatMessageResendRequested(message: message, chatType: chat.type),
-    );
+    context.read<ChatBloc>().add(ChatMessageResendRequested(message: message));
   }
 
   Future<void> _handleAddToFolderRequested(
@@ -4369,7 +4335,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _openChatFromParticipant(chat_models.Chat chat) {
-    context.read<ChatsCubit>().pushChat(jid: chat.jid);
+    context.read<ChatsCubit>().pushChat(jid: chat.chatId);
   }
 
   void _setViewFilter(MessageTimelineFilter filter) {
@@ -4378,7 +4344,7 @@ class _ChatState extends State<Chat> {
       return;
     }
     context.read<ChatBloc>().add(
-      ChatViewFilterChanged(filter: filter, chatJid: chat.jid),
+      ChatViewFilterChanged(filter: filter, chatId: chat.chatId),
     );
   }
 
@@ -4500,11 +4466,7 @@ class _ChatState extends State<Chat> {
                               return;
                             }
                             locate<ChatBloc>().add(
-                              ChatNicknameChangeRequested(
-                                nickname: nick,
-                                chatJid: chat.jid,
-                                chatType: chat.type,
-                              ),
+                              ChatNicknameChangeRequested(nickname: nick),
                             );
                           },
                           onLeaveRoom: () async {
@@ -4517,11 +4479,7 @@ class _ChatState extends State<Chat> {
                             }
                             final completer = Completer<void>();
                             locate<ChatBloc>().add(
-                              ChatLeaveRoomRequested(
-                                chatJid: chat.jid,
-                                chatType: chat.type,
-                                completer: completer,
-                              ),
+                              ChatLeaveRoomRequested(completer: completer),
                             );
                             await completer.future;
                             if (!context.mounted) {
@@ -4540,11 +4498,7 @@ class _ChatState extends State<Chat> {
                             }
                             final completer = Completer<void>();
                             locate<ChatBloc>().add(
-                              ChatDestroyRoomRequested(
-                                chatJid: chat.jid,
-                                chatType: chat.type,
-                                completer: completer,
-                              ),
+                              ChatDestroyRoomRequested(completer: completer),
                             );
                             await completer.future;
                             if (!context.mounted) {
@@ -4632,7 +4586,7 @@ class _ChatState extends State<Chat> {
   Future<bool> _handleAddContact() async {
     final chat = context.read<ChatBloc>().state.chat;
     if (chat == null) return false;
-    if (chat.remoteJid.trim().isEmpty) {
+    if (chat.peerJid?.trim().isEmpty != false) {
       return false;
     }
     final l10n = context.l10n;
@@ -4944,7 +4898,12 @@ class _ChatState extends State<Chat> {
   BlocklistEntry? _resolveChatBlocklistEntry({
     required chat_models.Chat chat,
     required List<BlocklistEntry> entries,
-  }) => blocklistEntryForChat(chat: chat, entries: entries);
+    required String principalJid,
+  }) => blocklistEntryForChat(
+    chat: chat,
+    entries: entries,
+    principalJid: principalJid,
+  );
 
   String? _resolveChatBlockAddress({required chat_models.Chat chat}) {
     if (chat.defaultTransport.isEmail) {
@@ -4954,7 +4913,7 @@ class _ChatState extends State<Chat> {
       }
       return candidate;
     }
-    final String jid = chat.remoteJid.trim();
+    final String jid = chat.peerJid?.trim() ?? _emptyText;
     return jid.isEmpty ? null : jid;
   }
 
@@ -5069,7 +5028,7 @@ class _ChatState extends State<Chat> {
         final chat = context.read<ChatBloc>().state.chat;
         if (chat != null && chat.emailRemoteImagesEnabled != true) {
           context.read<ChatBloc>().add(
-            ChatEmailRemoteImagesChanged(chatJid: chat.jid, enabled: true),
+            ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: true),
           );
         }
       }
@@ -5318,7 +5277,7 @@ class _ChatState extends State<Chat> {
     if (!shouldSend || !mounted) {
       return;
     }
-    final chatJid = chat.jid;
+    final chatId = chat.chatId;
     final sendRevision = _inlineComposerRevision;
     _markInlineAttachmentsSubmittedForSend(pendingAttachments);
     final completer = Completer<ChatSendOutcome>();
@@ -5329,7 +5288,6 @@ class _ChatState extends State<Chat> {
         recipients: sendRecipients,
         pendingAttachments: pendingAttachments,
         settings: settingsSnapshot,
-        supportsHttpFileUpload: chatState.supportsHttpFileUpload,
         attachmentFallbackLabel: l10n.chatAttachmentFallbackLabel,
         subject: _inlineComposerController.subject,
         quotedDraft: _quotedDraft,
@@ -5346,7 +5304,7 @@ class _ChatState extends State<Chat> {
       _releaseInlineAttachmentsSubmittedForSend(pendingAttachments);
     }
     if (!mounted ||
-        context.read<ChatBloc>().jid != chatJid ||
+        context.read<ChatBloc>().chatId != chatId ||
         _inlineComposerRevision != sendRevision) {
       await _deleteInlineStagedAttachments(outcome.pendingAttachments);
       return;
@@ -5407,7 +5365,7 @@ class _ChatState extends State<Chat> {
     }
     if (decision.dontShowAgain) {
       context.read<ChatBloc>().add(
-        ChatEmailSendConfirmationChanged(chatJid: chat.jid, enabled: false),
+        ChatEmailSendConfirmationChanged(chatId: chat.chatId, enabled: false),
       );
     }
     return true;
@@ -5478,7 +5436,7 @@ class _ChatState extends State<Chat> {
         id: _inlineComposerDraftId,
         jids: recipients,
         recipientTransports: _recipients.includedRecipients.recipientTransports(
-          fallbackAddress: chat.jid,
+          fallbackAddress: chat.chatId,
           fallbackTransport: chat.defaultTransport,
         ),
         body: body,
@@ -5645,9 +5603,9 @@ class _ChatState extends State<Chat> {
   List<String> _resolveDraftRecipients({
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
-  }) => recipients.recipientIds(fallbackJid: chat.jid);
+  }) => recipients.recipientIds(fallbackJid: chat.chatId);
 
-  int _currentInlineDraftSignature(
+  List<Object?> _currentInlineDraftSignature(
     ChatState chatState, {
     List<PendingAttachment>? pendingAttachments,
   }) {
@@ -5661,7 +5619,7 @@ class _ChatState extends State<Chat> {
     final recipientTransports =
         _recipients.includedRecipients
             .recipientTransports(
-              fallbackAddress: chat?.jid,
+              fallbackAddress: chat?.chatId,
               fallbackTransport: chat?.defaultTransport,
             )
             .entries
@@ -5679,7 +5637,7 @@ class _ChatState extends State<Chat> {
         quotedDraftIdentity = _quotedDraft?.trimmedStanzaId;
       }
     }
-    return Object.hashAll(<Object?>[
+    return List<Object?>.unmodifiable(<Object?>[
       _normalizedInlineDraftBody(
         text: _inlineComposerController.text,
         chatState: chatState,
@@ -6063,14 +6021,14 @@ class _ChatState extends State<Chat> {
 
   Future<void> _handleEditMessage(Message message) async {
     if (!mounted) return;
-    final chatJid = context.read<ChatBloc>().state.chat?.jid;
+    final chatId = context.read<ChatBloc>().state.chat?.chatId;
     final addChatEvent = context.read<ChatBloc>().add;
     final completer = Completer<List<PendingAttachment>>();
     addChatEvent(
       ChatMessageEditRequested(message, attachmentsCompleter: completer),
     );
     final attachments = await completer.future;
-    if (!mounted || context.read<ChatBloc>().state.chat?.jid != chatJid) {
+    if (!mounted || context.read<ChatBloc>().state.chat?.chatId != chatId) {
       await _deleteInlineStagedAttachments(attachments);
       return;
     }
@@ -6288,7 +6246,7 @@ class _ChatState extends State<Chat> {
         setState(() {
           _sendingAttachment = false;
         });
-        _queueShareComposerSeedConsumption();
+        _queueComposerSeedConsumption();
       }
     }
   }
@@ -6320,7 +6278,7 @@ class _ChatState extends State<Chat> {
           _sendingAttachment = false;
         });
         if (completed && queueShareSeedConsumptionOnCompletion) {
-          _queueShareComposerSeedConsumption();
+          _queueComposerSeedConsumption();
         }
       }
     }
@@ -6332,11 +6290,11 @@ class _ChatState extends State<Chat> {
     required CancelableCompleter<void> cancellation,
   }) async {
     final locate = context.read;
-    final chatJid = chat.jid;
+    final chatId = chat.chatId;
     if (!mounted ||
         cancellation.isCanceled ||
         sources.isEmpty ||
-        locate<ChatBloc>().state.chat?.jid != chatJid) {
+        locate<ChatBloc>().state.chat?.chatId != chatId) {
       return false;
     }
     final recipients = _recipients;
@@ -6370,7 +6328,7 @@ class _ChatState extends State<Chat> {
       entries,
       (entry) => _resolveInlineAttachmentSource(
         chat: chat,
-        chatJid: chatJid,
+        chatId: chatId,
         pendingId: entry.pendingId,
         source: entry.source,
         recipients: recipients,
@@ -6384,7 +6342,7 @@ class _ChatState extends State<Chat> {
     if (!attachmentsAdded.contains(true)) {
       return false;
     }
-    if (!mounted || locate<ChatBloc>().state.chat?.jid != chatJid) {
+    if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) {
       return false;
     }
     if (_quotedDraft != null) {
@@ -6423,7 +6381,7 @@ class _ChatState extends State<Chat> {
 
   Future<bool> _resolveInlineAttachmentSource({
     required chat_models.Chat chat,
-    required String chatJid,
+    required String chatId,
     required String pendingId,
     required AttachmentImportSource source,
     required List<ComposerRecipient> recipients,
@@ -6459,7 +6417,7 @@ class _ChatState extends State<Chat> {
       return false;
     }
     final pending = pendingResult.pending;
-    if (!mounted || locate<ChatBloc>().state.chat?.jid != chatJid) {
+    if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) {
       if (pending != null) {
         await _deleteInlineStagedAttachments([pending]);
       }
@@ -6515,7 +6473,7 @@ class _ChatState extends State<Chat> {
 
   Future<void> _loadDemoPendingAttachments(chat_models.Chat chat) async {
     final locate = context.read;
-    final chatJid = chat.jid;
+    final chatId = chat.chatId;
     final completer = Completer<List<PendingAttachment>>();
     locate<ChatBloc>().add(
       ChatDemoPendingAttachmentsRequested(
@@ -6528,7 +6486,7 @@ class _ChatState extends State<Chat> {
     );
     final attachments = await completer.future;
     if (!mounted ||
-        locate<ChatBloc>().state.chat?.jid != chatJid ||
+        locate<ChatBloc>().state.chat?.chatId != chatId ||
         attachments.isEmpty) {
       return;
     }
@@ -6557,14 +6515,13 @@ class _ChatState extends State<Chat> {
     PendingAttachment pending, {
     required chat_models.Chat? chat,
     required Message? quotedDraft,
-    required bool supportsHttpFileUpload,
     required ChatSettingsSnapshot settingsSnapshot,
   }) async {
     if (chat == null) {
       return;
     }
     final locate = context.read;
-    final chatJid = chat.jid;
+    final chatId = chat.chatId;
     final index = _pendingAttachments.indexWhere(
       (candidate) => candidate.id == pending.id,
     );
@@ -6589,12 +6546,11 @@ class _ChatState extends State<Chat> {
         quotedDraft: quotedDraft,
         subject: _inlineComposerController.subject,
         settings: settingsSnapshot,
-        supportsHttpFileUpload: supportsHttpFileUpload,
         completer: completer,
       ),
     );
     final updatedPending = await completer.future;
-    if (!mounted || locate<ChatBloc>().state.chat?.jid != chatJid) {
+    if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) {
       return;
     }
     final currentIndex = _pendingAttachments.indexWhere(
@@ -6650,7 +6606,6 @@ class _ChatState extends State<Chat> {
     PendingAttachment pending, {
     required chat_models.Chat? chat,
     required Message? quotedDraft,
-    required bool supportsHttpFileUpload,
     required ChatSettingsSnapshot settingsSnapshot,
   }) {
     final l10n = context.l10n;
@@ -6671,7 +6626,6 @@ class _ChatState extends State<Chat> {
             pending,
             chat: chat,
             quotedDraft: quotedDraft,
-            supportsHttpFileUpload: supportsHttpFileUpload,
             settingsSnapshot: settingsSnapshot,
           ),
         ),
@@ -6965,11 +6919,11 @@ class _ChatState extends State<Chat> {
     for (final chat in chatItems) {
       final path = (chat.avatarPath ?? chat.contactAvatarPath)?.trim();
       if (path == null || path.isEmpty) continue;
-      final normalizedJid = normalizedAddressValue(chat.jid);
+      final normalizedJid = normalizedAddressValue(chat.chatId);
       if (normalizedJid != null && normalizedJid.isNotEmpty) {
         chatAvatarPathsByJid[normalizedJid] = path;
       }
-      final normalizedRemoteJid = normalizedAddressValue(chat.remoteJid);
+      final normalizedRemoteJid = normalizedAddressValue(chat.peerJid);
       if (normalizedRemoteJid != null && normalizedRemoteJid.isNotEmpty) {
         chatAvatarPathsByJid[normalizedRemoteJid] = path;
       }
@@ -7970,7 +7924,7 @@ class _ChatState extends State<Chat> {
       _handlePendingUnreadDividerScroll(context.read<ChatBloc>().state);
     });
     final chat = initialState.chat;
-    _recipientsChatJid = chat?.jid;
+    _recipientsChatId = chat?.chatId;
     final settings = context.read<SettingsCubit>().state;
     if (chat != null) {
       _recipients = [
@@ -7989,15 +7943,15 @@ class _ChatState extends State<Chat> {
     if (chat != null) {
       unawaited(_loadDemoPendingAttachments(chat));
     }
-    _shareComposerSeedSubscription = context
+    _composerSeedSubscription = context
         .read<ShareComposerSeedQueue>()
         .stream
-        .listen(_handleShareComposerSeed);
-    _shareComposerSeedConsumptionSubscription =
-        _shareComposerSeedConsumptionRequests.stream
-            .asyncMap((_) => _consumePendingShareComposerSeeds())
-            .listen((_) {});
-    _queueShareComposerSeedConsumption();
+        .listen(_handleComposerSeed);
+    _composerSeedConsumptionSubscription = _composerSeedConsumptionRequests
+        .stream
+        .asyncMap((_) => _consumePendingComposerSeeds())
+        .listen((_) {});
+    _queueComposerSeedConsumption();
     context.read<ChatBloc>().add(
       ChatSettingsUpdated(_settingsSnapshotFromState(settings)),
     );
@@ -8045,9 +7999,9 @@ class _ChatState extends State<Chat> {
     unawaited(
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
     );
-    unawaited(_shareComposerSeedSubscription?.cancel());
-    unawaited(_shareComposerSeedConsumptionSubscription.cancel());
-    unawaited(_shareComposerSeedConsumptionRequests.close());
+    unawaited(_composerSeedSubscription?.cancel());
+    unawaited(_composerSeedConsumptionSubscription.cancel());
+    unawaited(_composerSeedConsumptionRequests.close());
     _persistScrollOffset(key: _lastScrollStorageKey, skipPageStorage: true);
     _resetChatTimelineLoadingTimeout(notify: false);
     _scrollController.dispose();
@@ -8283,7 +8237,7 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.jid != current.chat?.jid,
+                    previous.chat?.chatId != current.chat?.chatId,
                 listener: (context, _) {
                   _consumePendingOpenMessageSelection(
                     context.read<ChatsCubit>().state,
@@ -8324,7 +8278,7 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.jid != current.chat?.jid,
+                    previous.chat?.chatId != current.chat?.chatId,
                 listener: (_, state) {
                   _resetChatTimelineLoadingTimeout();
                   _initialUnreadDividerAutoScrollSuppressed = false;
@@ -8342,7 +8296,7 @@ class _ChatState extends State<Chat> {
                   _clearInlineComposerState(clearInlineComposerDraftId: true);
                   _resetRecipientsForChat(state.chat);
                   _syncEmailComposerWatermark(chatState: state);
-                  _queueShareComposerSeedConsumption();
+                  _queueComposerSeedConsumption();
                   if (state.messagesLoaded) {
                     _hydrateAnimatedMessages(state.items);
                   }
@@ -8350,7 +8304,7 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.jid != current.chat?.jid ||
+                    previous.chat?.chatId != current.chat?.chatId ||
                     previous.messagesLoaded != current.messagesLoaded ||
                     previous.items != current.items ||
                     previous.emailContentPreparationRevision !=
@@ -8369,12 +8323,12 @@ class _ChatState extends State<Chat> {
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
                     previous.chat != current.chat &&
-                    previous.chat?.jid == current.chat?.jid,
+                    previous.chat?.chatId == current.chat?.chatId,
                 listener: (_, state) => _resetRecipientsForChat(state.chat),
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.jid != current.chat?.jid,
+                    previous.chat?.chatId != current.chat?.chatId,
                 listener: (_, state) {
                   final chat = state.chat;
                   if (chat == null) {
@@ -8396,7 +8350,7 @@ class _ChatState extends State<Chat> {
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
                     previous.focused?.stanzaID != current.focused?.stanzaID ||
-                    previous.chat?.jid != current.chat?.jid,
+                    previous.chat?.chatId != current.chat?.chatId,
                 listener: (_, state) {
                   final nextRoute = _resolvedStoredChatRoute(
                     route: _chatRoute,
@@ -8432,7 +8386,7 @@ class _ChatState extends State<Chat> {
               ),
               BlocListener<ChatBloc, ChatState>(
                 listenWhen: (previous, current) =>
-                    previous.chat?.jid != current.chat?.jid ||
+                    previous.chat?.chatId != current.chat?.chatId ||
                     previous.items != current.items ||
                     previous.messagesLoaded != current.messagesLoaded ||
                     previous.scrollTargetMessageId !=
@@ -8503,6 +8457,7 @@ class _ChatState extends State<Chat> {
                     : _resolveChatBlocklistEntry(
                         chat: chatEntity,
                         entries: blocklistEntries,
+                        principalJid: profileJid,
                       );
                 final bool isChatBlocked = chatBlocklistEntry != null;
                 final String? blockAddress = chatEntity == null
@@ -8510,36 +8465,44 @@ class _ChatState extends State<Chat> {
                     : _resolveChatBlockAddress(chat: chatEntity);
                 final bool attachmentsBlockedForChat =
                     isChatBlocked || (chatEntity?.spam ?? false);
-                final jid = chatEntity?.jid;
+                final jid = chatEntity?.chatId;
                 final isDefaultEmail =
                     chatEntity?.defaultTransport.isEmail ?? false;
                 final isGroupChat = chatEntity?.type == ChatType.groupChat;
                 final currentUserId = isDefaultEmail
-                    ? (resolvedEmailSelfJid ?? profileState()?.jid ?? '')
-                    : (profileState()?.jid ?? resolvedEmailSelfJid ?? '');
+                    ? (resolvedEmailSelfJid ?? _emptyText)
+                    : (chatEntity?.accountJid ?? _emptyText);
                 final String? trimmedProfileJid = profileState()?.jid.trim();
                 final String? selfXmppJid =
                     trimmedProfileJid?.isNotEmpty == true
                     ? trimmedProfileJid
                     : null;
+                final isLinkedXmppChat =
+                    chatEntity != null &&
+                    selfXmppJid != null &&
+                    chatEntity.isLinkedXmppChat(selfXmppJid);
                 final String? accountJidForPins = isDefaultEmail
-                    ? (resolvedEmailSelfJid ?? selfXmppJid)
-                    : (selfXmppJid ?? resolvedEmailSelfJid);
+                    ? resolvedEmailSelfJid
+                    : chatEntity?.accountJid;
                 final String? normalizedXmppSelfJid = normalizedAddressKey(
                   selfXmppJid,
                 );
                 final String? normalizedEmailSelfJid = normalizedAddressKey(
                   resolvedEmailSelfJid,
                 );
-                final String? normalizedChatJid = normalizedAddressKey(
-                  chatEntity?.remoteJid,
+                final String? normalizedPeerJid = normalizedAddressKey(
+                  chatEntity?.peerJid,
+                );
+                final String? normalizedChatAccountJid = normalizedAddressKey(
+                  chatEntity?.accountJid,
                 );
                 final bool isSelfChat =
-                    normalizedChatJid != null &&
-                    ((normalizedXmppSelfJid != null &&
-                            normalizedChatJid == normalizedXmppSelfJid) ||
-                        (normalizedEmailSelfJid != null &&
-                            normalizedChatJid == normalizedEmailSelfJid));
+                    normalizedPeerJid != null &&
+                    (isDefaultEmail
+                        ? normalizedEmailSelfJid != null &&
+                              normalizedPeerJid == normalizedEmailSelfJid
+                        : normalizedChatAccountJid != null &&
+                              normalizedPeerJid == normalizedChatAccountJid);
                 final String? selfAvatarPath = profileState()?.avatarPath
                     ?.trim();
                 final myOccupantJid = state.roomState?.myOccupantJid;
@@ -8586,7 +8549,7 @@ class _ChatState extends State<Chat> {
                     );
                 final attachmentsEnabled =
                     isWelcomeChat ||
-                    state.supportsHttpFileUpload ||
+                    chatEntity?.defaultTransport.isXmpp == true ||
                     canSendEmailAttachments;
                 final latestStatuses = _latestRecipientStatuses(state);
                 final fanOutReports = state.fanOutReports;
@@ -8626,7 +8589,7 @@ class _ChatState extends State<Chat> {
                   if (bareParticipant == trimmed) {
                     return avatarPathForBareJid(trimmed);
                   }
-                  final roomJid = normalizedAddressValue(chatEntity?.jid);
+                  final roomJid = normalizedAddressValue(chatEntity?.peerJid);
                   final isRoomParticipant =
                       normalizedAddressValue(bareParticipant) == roomJid;
                   if (!isRoomParticipant) {
@@ -8693,7 +8656,7 @@ class _ChatState extends State<Chat> {
                 }
                 final availableChats =
                     (chatsState()?.items ?? const <chat_models.Chat>[])
-                        .where((chat) => chat.jid != chatEntity?.jid)
+                        .where((chat) => chat.chatId != chatEntity?.chatId)
                         .toList();
                 final openStack = chatsState()?.openStack ?? const <String>[];
                 final forwardStack =
@@ -8718,7 +8681,7 @@ class _ChatState extends State<Chat> {
                     chatEntity?.defaultTransport.isEmail ?? false;
                 final canManagePins =
                     !isEmailBacked &&
-                    chatEntity?.isLinkedXmppThread != true &&
+                    !isLinkedXmppChat &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
                         : chatEntity?.encryptionProtocol !=
@@ -8763,14 +8726,12 @@ class _ChatState extends State<Chat> {
                           },
                         ),
                       if (!readOnly &&
-                          chatEntity?.isLinkedXmppThread == true &&
-                          selfXmppJid?.trim().isNotEmpty == true)
+                          isLinkedXmppChat &&
+                          selfXmppJid.trim().isNotEmpty)
                         AppBarActionItem(
-                          label: context.l10n.chatLinkedContinueAs(
-                            selfXmppJid!,
-                          ),
+                          label: context.l10n.chatLinkedContinueAs(selfXmppJid),
                           iconData: LucideIcons.send,
-                          onPressed: () => _continueFromLinkedChat(chatEntity!),
+                          onPressed: () => _continueFromLinkedChat(chatEntity),
                         ),
                     ];
                 final int navigationActionCount = navigationActions.length;
@@ -9529,14 +9490,14 @@ class _ChatState extends State<Chat> {
     }
     final pendingChatJid = chatsState.pendingOpenMessageChatJid?.trim();
     final pendingReferenceId = chatsState.pendingOpenMessageReferenceId?.trim();
-    final chatJid = context.read<ChatBloc>().state.chat?.jid.trim();
+    final chatId = context.read<ChatBloc>().state.chat?.chatId.trim();
     if (pendingChatJid == null ||
         pendingChatJid.isEmpty ||
         pendingReferenceId == null ||
         pendingReferenceId.isEmpty ||
-        chatJid == null ||
-        chatJid.isEmpty ||
-        pendingChatJid != chatJid) {
+        chatId == null ||
+        chatId.isEmpty ||
+        pendingChatJid != chatId) {
       return;
     }
     _handledPendingOpenMessageRequestId = requestId;
@@ -9652,13 +9613,13 @@ class _ChatState extends State<Chat> {
 
   List<chat_models.Chat> _participantsForBanner(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   ) {
     if (context == null) return const [];
     return context.participants.where((chat_models.Chat participant) {
-      final jid = participant.jid;
-      if (chatJid != null && jid == chatJid) return false;
+      final jid = participant.chatId;
+      if (chatId != null && jid == chatId) return false;
       if (selfJid != null && jid == selfJid) return false;
       return true;
     }).toList();

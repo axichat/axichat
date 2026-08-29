@@ -63,13 +63,13 @@ final class SpamSyncPayload {
     }
 
     final rawJid = node.attributes[_spamJidAttr]?.toString();
-    final resolvedJid = rawJid == null || rawJid.isEmpty
+    final candidateJid = rawJid == null || rawJid.isEmpty
         ? itemId?.trim()
         : rawJid;
-    if (resolvedJid == null || resolvedJid.isEmpty) {
+    if (candidateJid == null || candidateJid.isEmpty) {
       return null;
     }
-    final normalizedJid = resolvedJid.toBareJidOrNull(
+    final normalizedJid = candidateJid.toBareJidOrNull(
       maxBytes: syncAddressMaxBytes,
     );
     if (normalizedJid == null) {

@@ -114,7 +114,7 @@ class MessageCollections extends Table {
 )
 @TableIndex(
   name: 'idx_message_collection_memberships_chat_added',
-  columns: {#chatJid, #active, #addedAt, #messageReferenceId},
+  columns: {#chatId, #active, #addedAt, #messageReferenceId},
 )
 @TableIndex(
   name: 'idx_message_collection_memberships_delta',
@@ -123,7 +123,7 @@ class MessageCollections extends Table {
 class MessageCollectionMemberships extends Table {
   TextColumn get collectionId => text()();
 
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text()();
 
   TextColumn get messageReferenceId => text()();
 
@@ -144,7 +144,7 @@ class MessageCollectionMemberships extends Table {
   @override
   Set<Column<Object>>? get primaryKey => {
     collectionId,
-    chatJid,
+    chatId,
     messageReferenceId,
   };
 }
@@ -152,7 +152,7 @@ class MessageCollectionMemberships extends Table {
 class FolderMessageItem extends Equatable {
   const FolderMessageItem({
     required this.collectionId,
-    required this.chatJid,
+    required this.chatId,
     required this.messageReferenceId,
     required this.addedAt,
     required this.active,
@@ -167,7 +167,7 @@ class FolderMessageItem extends Equatable {
   });
 
   final String collectionId;
-  final String chatJid;
+  final String chatId;
   final String messageReferenceId;
   final String? messageStanzaId;
   final String? messageOriginId;
@@ -187,7 +187,7 @@ class FolderMessageItem extends Equatable {
   @override
   List<Object?> get props => [
     collectionId,
-    chatJid,
+    chatId,
     messageReferenceId,
     messageStanzaId,
     messageOriginId,

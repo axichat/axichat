@@ -33,6 +33,8 @@ class _ChatSettingsButtons extends StatelessWidget {
     final BlocklistState blocklistState = context.watch<BlocklistCubit>().state;
     final chatsState = context.watch<ChatsCubit>().state;
     final settingsState = context.watch<SettingsCubit>().state;
+    final principalJid = context.watch<ProfileCubit>().state.jid;
+    final isLinkedXmppChat = chat.isLinkedXmppChat(principalJid);
     final bool signatureActive =
         chat.shareSignatureEnabled ?? settingsState.shareTokenSignatureEnabled;
     final String signatureHint = signatureActive
@@ -55,7 +57,7 @@ class _ChatSettingsButtons extends StatelessWidget {
     final blockTransport = chat.defaultTransport;
     final itemPadding = EdgeInsets.all(context.spacing.m);
     final bool spamActionInFlight = chatsState.spamUpdatingJids.contains(
-      chat.jid,
+      chat.chatId,
     );
     final bool blockActionInFlight = switch (blocklistState) {
       BlocklistLoading(:final operation) =>
@@ -103,7 +105,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             enabled: encryptionControlAvailability.canConfigure,
             loading: state.chatEncryptionStatus.isLoading,
             onChanged: (protocol) => context.read<ChatBloc>().add(
-              ChatEncryptionChanged(chatJid: chat.jid, protocol: protocol),
+              ChatEncryptionChanged(protocol: protocol),
             ),
           ),
         ),
@@ -119,7 +121,7 @@ class _ChatSettingsButtons extends StatelessWidget {
                 ? null
                 : (enabled) => context.read<ChatBloc>().add(
                     ChatSavedTransportOverrideChanged(
-                      chatJid: chat.jid,
+                      chatId: chat.chatId,
                       transport: enabled ? MessageTransport.email : null,
                     ),
                   ),
@@ -141,7 +143,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             inheritedValue: settingsState.chatReadReceipts,
             value: chat.markerResponsive,
             onChanged: (value) => context.read<ChatBloc>().add(
-              ChatResponsivityChanged(chatJid: chat.jid, responsive: value),
+              ChatResponsivityChanged(chatId: chat.chatId, responsive: value),
             ),
           ),
         ),
@@ -156,7 +158,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             inheritedValue: settingsState.indicateTyping,
             value: chat.typingIndicatorsEnabled,
             onChanged: (value) => context.read<ChatBloc>().add(
-              ChatTypingIndicatorsChanged(chatJid: chat.jid, enabled: value),
+              ChatTypingIndicatorsChanged(chatId: chat.chatId, enabled: value),
             ),
           ),
         ),
@@ -171,7 +173,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             inheritedValue: settingsState.autoLoadEmailImages,
             value: chat.emailRemoteImagesEnabled,
             onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailRemoteImagesChanged(chatJid: chat.jid, enabled: value),
+              ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: value),
             ),
           ),
         ),
@@ -187,7 +189,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             value: chat.emailSendConfirmationEnabled,
             onChanged: (value) => context.read<ChatBloc>().add(
               ChatEmailSendConfirmationChanged(
-                chatJid: chat.jid,
+                chatId: chat.chatId,
                 enabled: value,
               ),
             ),
@@ -205,7 +207,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             value: chat.emailComposerWatermarkEnabled,
             onChanged: (value) => context.read<ChatBloc>().add(
               ChatEmailComposerWatermarkChanged(
-                chatJid: chat.jid,
+                chatId: chat.chatId,
                 enabled: value,
               ),
             ),
@@ -222,7 +224,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             inheritedValue: settingsState.emailReadReceipts,
             value: chat.emailReadReceiptsEnabled,
             onChanged: (value) => context.read<ChatBloc>().add(
-              ChatEmailReadReceiptsChanged(chatJid: chat.jid, enabled: value),
+              ChatEmailReadReceiptsChanged(chatId: chat.chatId, enabled: value),
             ),
           ),
         ),
@@ -274,7 +276,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           ),
         ),
-      if (!chat.isLinkedXmppThread)
+      if (!isLinkedXmppChat)
         Padding(
           padding: itemPadding,
           child: _ChatSettingsSwitchRow(
@@ -286,7 +288,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             onChanged: spamActionInFlight ? null : onSpamToggle,
           ),
         ),
-      if (!chat.isLinkedXmppThread)
+      if (!isLinkedXmppChat)
         Padding(
           padding: itemPadding,
           child: _ChatSettingsSwitchRow(

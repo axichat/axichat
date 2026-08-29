@@ -349,8 +349,14 @@ class _ChatTileSlot extends StatelessWidget {
         blocklistState.items ??
         cachedBlocklistEntries ??
         const <BlocklistEntry>[];
+    final principalJid = context.watch<ProfileCubit>().state.jid;
     final blocked =
-        blocklistEntryForChat(chat: chat, entries: blocklistEntries) != null;
+        blocklistEntryForChat(
+          chat: chat,
+          entries: blocklistEntries,
+          principalJid: principalJid,
+        ) !=
+        null;
     final spacing = context.spacing;
     final horizontalPadding = EnvScope.of(context).isDesktopPlatform
         ? spacing.xs
@@ -653,8 +659,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
       return _AnimatedChatTile(
         key: ValueKey<String>(
           moved
-              ? 'chat-list-moved-${removedChat.jid}'
-              : 'chat-list-removed-${removedChat.jid}',
+              ? 'chat-list-moved-${removedChat.chatId}'
+              : 'chat-list-removed-${removedChat.chatId}',
         ),
         chat: removedChat,
         contactsByAddressKey: widget.contactsByAddressKey,
@@ -663,8 +669,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         archivedContext: false,
         onArchivedTap: null,
         selectionActive: widget.selectedJids.isNotEmpty,
-        isSelected: widget.selectedJids.contains(removedChat.jid),
-        isOpen: widget.openJid == removedChat.jid,
+        isSelected: widget.selectedJids.contains(removedChat.chatId),
+        isOpen: widget.openJid == removedChat.chatId,
         selfIdentity: widget.selfIdentity,
       );
     }
@@ -675,20 +681,20 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     if (listEquals(_displayedItems, newItems)) {
       return;
     }
-    final currentJids = _displayedItems.map((chat) => chat.jid).toSet();
-    final Set<String> newJids = newItems.map((chat) => chat.jid).toSet();
+    final currentJids = _displayedItems.map((chat) => chat.chatId).toSet();
+    final Set<String> newJids = newItems.map((chat) => chat.chatId).toSet();
     var retainedCount = 0;
     for (final chat in _displayedItems) {
-      if (newJids.contains(chat.jid)) {
+      if (newJids.contains(chat.chatId)) {
         retainedCount += 1;
       }
     }
     final removedCount = _displayedItems.length - retainedCount;
     final insertedCount = newItems
-        .where((chat) => !currentJids.contains(chat.jid))
+        .where((chat) => !currentJids.contains(chat.chatId))
         .length;
-    final stableRetainedJids = _stableRetainedJids(newItems);
-    final movedCount = retainedCount - stableRetainedJids.length;
+    final stableRetainedChatIds = _stableRetainedChatIds(newItems);
+    final movedCount = retainedCount - stableRetainedChatIds.length;
     if (removedCount + insertedCount + movedCount >
         largeAnimatedDeltaItemCount) {
       _resetDisplayedItems(newItems);
@@ -697,7 +703,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
 
     for (int i = _displayedItems.length - 1; i >= 0; i--) {
       final Chat chat = _displayedItems[i];
-      if (newJids.contains(chat.jid)) {
+      if (newJids.contains(chat.chatId)) {
         continue;
       }
       final Chat removedChat = _displayedItems.removeAt(i);
@@ -712,7 +718,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
 
     for (int i = _displayedItems.length - 1; i >= 0; i--) {
       final Chat chat = _displayedItems[i];
-      if (stableRetainedJids.contains(chat.jid)) {
+      if (stableRetainedChatIds.contains(chat.chatId)) {
         continue;
       }
       final Chat movedChat = _displayedItems.removeAt(i);
@@ -728,9 +734,9 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     for (int targetIndex = 0; targetIndex < newItems.length; targetIndex++) {
       final Chat nextChat = newItems[targetIndex];
       if (targetIndex >= _displayedItems.length ||
-          _displayedItems[targetIndex].jid != nextChat.jid) {
+          _displayedItems[targetIndex].chatId != nextChat.chatId) {
         final existingIndex = _displayedItems.indexWhere(
-          (chat) => chat.jid == nextChat.jid,
+          (chat) => chat.chatId == nextChat.chatId,
           targetIndex + 1,
         );
         if (existingIndex != -1) {
@@ -758,25 +764,25 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     }
   }
 
-  Set<String> _stableRetainedJids(List<Chat> newItems) {
-    final oldIndexByJid = <String, int>{};
+  Set<String> _stableRetainedChatIds(List<Chat> newItems) {
+    final oldIndexByChatId = <String, int>{};
     for (var index = 0; index < _displayedItems.length; index++) {
-      oldIndexByJid[_displayedItems[index].jid] = index;
+      oldIndexByChatId[_displayedItems[index].chatId] = index;
     }
-    final retainedJids = <String>[];
+    final retainedChatIds = <String>[];
     final retainedOldIndexes = <int>[];
     for (final chat in newItems) {
-      final oldIndex = oldIndexByJid[chat.jid];
+      final oldIndex = oldIndexByChatId[chat.chatId];
       if (oldIndex == null) {
         continue;
       }
-      retainedJids.add(chat.jid);
+      retainedChatIds.add(chat.chatId);
       retainedOldIndexes.add(oldIndex);
     }
     final stablePositions = _longestIncreasingSubsequencePositions(
       retainedOldIndexes,
     );
-    return {for (final position in stablePositions) retainedJids[position]};
+    return {for (final position in stablePositions) retainedChatIds[position]};
   }
 
   List<int> _longestIncreasingSubsequencePositions(List<int> values) {
@@ -853,7 +859,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
         itemBuilder: (context, index, animation) {
           final chat = _displayedItems[index];
           return _AnimatedChatTile(
-            key: ValueKey<String>('chat-list-row-${chat.jid}'),
+            key: ValueKey<String>('chat-list-row-${chat.chatId}'),
             chat: chat,
             contactsByAddressKey: widget.contactsByAddressKey,
             animation: animation,
@@ -861,8 +867,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
             archivedContext: false,
             onArchivedTap: null,
             selectionActive: widget.selectedJids.isNotEmpty,
-            isSelected: widget.selectedJids.contains(chat.jid),
-            isOpen: widget.openJid == chat.jid,
+            isSelected: widget.selectedJids.contains(chat.chatId),
+            isOpen: widget.openJid == chat.chatId,
             selfIdentity: widget.selfIdentity,
           );
         },
@@ -909,7 +915,7 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void initState() {
     super.initState();
-    _focusNode = FocusNode(debugLabel: 'chat-tile-${widget.item.jid}');
+    _focusNode = FocusNode(debugLabel: 'chat-tile-${widget.item.chatId}');
   }
 
   @override
@@ -1010,7 +1016,7 @@ class _ChatListTileState extends State<ChatListTile> {
     late final VoidCallback tileOnTap;
     if (selectionActive) {
       tileOnTap = () =>
-          context.read<ChatsCubit>().toggleChatSelection(item.jid);
+          context.read<ChatsCubit>().toggleChatSelection(item.chatId);
     } else {
       tileOnTap = () async {
         await _handleTap(item);
@@ -1034,13 +1040,13 @@ class _ChatListTileState extends State<ChatListTile> {
       if (widget.isBlocked) const _BlockedChatTileIndicator(),
     ];
     final tile = AxiListTile(
-      key: Key(item.jid),
+      key: Key(item.chatId),
       onTap: tileOnTap,
       onLongPress: () {
         if (selectionActive) {
-          context.read<ChatsCubit>().toggleChatSelection(item.jid);
+          context.read<ChatsCubit>().toggleChatSelection(item.chatId);
         } else {
-          context.read<ChatsCubit>().ensureChatSelected(item.jid);
+          context.read<ChatsCubit>().ensureChatSelected(item.chatId);
         }
       },
       leadingConstraints: BoxConstraints(
@@ -1109,8 +1115,9 @@ class _ChatListTileState extends State<ChatListTile> {
               ? _ChatSelectionCutoutButton(
                   backgroundColor: tileBackgroundColor,
                   selected: isSelected,
-                  onPressed: () =>
-                      context.read<ChatsCubit>().toggleChatSelection(item.jid),
+                  onPressed: () => context
+                      .read<ChatsCubit>()
+                      .toggleChatSelection(item.chatId),
                 )
               : _ChatActionsMenu(
                   backgroundColor: tileBackgroundColor,
@@ -1258,7 +1265,7 @@ class _ChatListTileState extends State<ChatListTile> {
         return;
       }
     }
-    await context.read<ChatsCubit>().openChat(jid: chat.jid);
+    await context.read<ChatsCubit>().openChat(jid: chat.chatId);
   }
 
   Future<void> _editContact(ContactDirectoryEntry contact) async {
@@ -1294,7 +1301,7 @@ class _ChatListTileState extends State<ChatListTile> {
     );
     if (!mounted || result == null) return;
     final renamed = await context.read<ChatsCubit>().renameContact(
-      jid: chat.jid,
+      jid: chat.chatId,
       displayName: result,
     );
     if (!mounted) return;
@@ -1357,10 +1364,10 @@ class _ChatListTileState extends State<ChatListTile> {
     if (!mounted) return;
     if (confirmed != true) return;
     if (deleteMessages) {
-      await context.read<ChatsCubit>().deleteChatMessages(jid: chat.jid);
+      await context.read<ChatsCubit>().deleteChatMessages(jid: chat.chatId);
       if (!mounted) return;
     }
-    await context.read<ChatsCubit>().deleteChat(jid: chat.jid);
+    await context.read<ChatsCubit>().deleteChat(jid: chat.chatId);
     if (!mounted) return;
     _showMessage(l10n.chatsDeleteSuccess);
   }
@@ -1450,7 +1457,7 @@ class _ChatListTileState extends State<ChatListTile> {
         label: l10n.commonSelect,
         enabled: actionsEnabled,
         onPressed: actionsEnabled
-            ? () => context.read<ChatsCubit>().ensureChatSelected(chat.jid)
+            ? () => context.read<ChatsCubit>().ensureChatSelected(chat.chatId)
             : null,
       ),
       if (chat.type == ChatType.chat &&
@@ -1505,7 +1512,7 @@ class _ChatListTileState extends State<ChatListTile> {
                 await _runOperation(
                   _ChatTileOperation.favorite,
                   () => context.read<ChatsCubit>().toggleFavorited(
-                    jid: chat.jid,
+                    jid: chat.chatId,
                     favorited: !chat.favorited,
                   ),
                 );
@@ -1520,7 +1527,7 @@ class _ChatListTileState extends State<ChatListTile> {
             ? () async {
                 await _runOperation(_ChatTileOperation.archive, () async {
                   await context.read<ChatsCubit>().toggleArchived(
-                    jid: chat.jid,
+                    jid: chat.chatId,
                     archived: !chat.archived,
                   );
                   if (!mounted) return;
@@ -1562,7 +1569,7 @@ class _ChatListTileState extends State<ChatListTile> {
               ? () async {
                   await _runOperation(_ChatTileOperation.visibility, () async {
                     await context.read<ChatsCubit>().toggleHidden(
-                      jid: chat.jid,
+                      jid: chat.chatId,
                       hidden: !chat.hidden,
                     );
                     if (!mounted) return;
@@ -1582,7 +1589,7 @@ class _ChatListTileState extends State<ChatListTile> {
         onPressed: actionsEnabled
             ? () async {
                 await context.read<ChatsCubit>().openChat(
-                  jid: chat.jid,
+                  jid: chat.chatId,
                   route: ChatRouteIndex.settings,
                 );
               }

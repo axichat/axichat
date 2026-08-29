@@ -226,7 +226,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     if (result.isType<mox.PubSubError>()) {
       final error = result.get<mox.PubSubError>();
-      if (allowMissing && error is mox.ItemNotFoundError) {
+      final bool itemIsMissing =
+          error is mox.ItemNotFoundError || error is mox.NoItemReturnedError;
+      if (allowMissing && itemIsMissing) {
         final deviceList = await _rememberDeviceList(
           jid.toBare().toString(),
           LegacyOmemoDeviceList(const <int>[]),
@@ -234,7 +236,7 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         );
         return deviceList;
       }
-      if (!allowMissing && error is mox.ItemNotFoundError) {
+      if (!allowMissing && itemIsMissing) {
         throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
       }
       throw LegacyOmemoException(

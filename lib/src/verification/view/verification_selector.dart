@@ -6,7 +6,6 @@ import 'package:axichat/src/common/bool_tool.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/verification/bloc/verification_cubit.dart';
 import 'package:flutter/material.dart';
@@ -21,59 +20,45 @@ class VerificationSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return BlocBuilder<ProfileCubit, ProfileState>(
+    return BlocBuilder<VerificationCubit, VerificationState>(
       builder: (context, state) {
         final colors = context.colorScheme;
+        final spacing = context.spacing;
         final self =
-            state.fingerprint?.deviceID == fingerprint.deviceID &&
-            state.fingerprint?.jid == fingerprint.jid;
-        return ShadCard(
-          columnMainAxisSize: MainAxisSize.min,
-          rowMainAxisSize: MainAxisSize.min,
-          border: self
-              ? null
-              : ShadBorder.fromBorderSide(
-                  ShadBorderSide(
-                    color: fingerprint.trust.color(colors),
-                    width: context.borderSide.width,
-                    style: context.borderSide.style,
-                    strokeAlign: context.borderSide.strokeAlign,
-                  ),
-                ),
+            state.currentFingerprint?.deviceID == fingerprint.deviceID &&
+            state.currentFingerprint?.jid == fingerprint.jid;
+        return AxiModalSurface(
+          padding: EdgeInsets.all(spacing.s),
+          borderColor: self ? null : fingerprint.trust.color(colors),
           child: Column(
-            spacing: 8.0,
+            mainAxisSize: MainAxisSize.min,
+            spacing: spacing.s,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
                 l10n.verificationDeviceIdLabel(fingerprint.deviceID.toString()),
               ),
-              const SizedBox.square(dimension: 8),
               if (self)
                 Text(l10n.verificationCurrentDevice)
               else
                 SizedBox(
-                  width: 200.0,
+                  width: context.sizing.menuMaxWidth,
                   child: AxiTextFormField(
                     initialValue: fingerprint.label,
                     placeholder: Text(l10n.verificationAddLabelPlaceholder),
-                    onSubmitted: (value) =>
-                        context.read<VerificationCubit>().labelFingerprint(
-                          jid: fingerprint.jid,
-                          device: fingerprint.deviceID,
+                    onSubmitted: (value) async => await context
+                        .read<VerificationCubit>()
+                        .labelFingerprint(
+                          fingerprint: fingerprint,
                           label: value,
                         ),
                   ),
                 ),
-              const SizedBox.square(dimension: 8),
               DisplayFingerprint(fingerprint: fingerprint.fingerprint),
-              const SizedBox.square(dimension: 8),
               if (self)
-                AxiButton.secondary(
-                  loading: state.regenerating,
-                  child: Text(
-                    l10n.verificationRegenerateDevice,
-                    style: TextStyle(color: context.colorScheme.destructive),
-                  ),
+                AxiButton.destructive(
+                  loading: state.loading,
+                  child: Text(l10n.verificationRegenerateDevice),
                   onPressed: () async {
                     if (await confirm(
                           context,
@@ -83,7 +68,9 @@ class VerificationSelector extends StatelessWidget {
                       return;
                     }
                     if (context.mounted) {
-                      context.read<ProfileCubit>().regenerateDevice();
+                      await context
+                          .read<VerificationCubit>()
+                          .regenerateDevice();
                     }
                   },
                 )
@@ -99,10 +86,10 @@ class VerificationSelector extends StatelessWidget {
                     ),
                     AxiDropdown<BTBVTrustState>(
                       value: fingerprint.trust,
-                      onChanged: (trust) =>
-                          context.read<VerificationCubit>().setDeviceTrust(
-                            jid: fingerprint.jid,
-                            device: fingerprint.deviceID,
+                      onChanged: (trust) async => await context
+                          .read<VerificationCubit>()
+                          .setDeviceTrust(
+                            fingerprint: fingerprint,
                             trust: trust,
                           ),
                       options: BTBVTrustState.values
@@ -120,7 +107,6 @@ class VerificationSelector extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox.square(dimension: context.spacing.s),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,

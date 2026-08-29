@@ -401,7 +401,7 @@ class ArchivedChatRoute extends TransitionGoRouteData
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
-      ArchivedChatScreen(locate: _resolveLocate(context, state), jid: jid);
+      ArchivedChatScreen(locate: _resolveLocate(context, state), chatId: jid);
 }
 
 @TypedGoRoute<GuestCalendarRoute>(path: '/guest-calendar')

@@ -132,11 +132,13 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
         final chat = state.chat;
+        final principalJid = context.watch<ProfileCubit>().state.jid;
         if (chat == null ||
             chat.type != ChatType.chat ||
             chat.spam ||
             chat.isAxichatWelcomeThread ||
             chat.isAxiImServerAnnouncementThread ||
+            chat.isLinkedXmppChat(principalJid) ||
             chat.defaultTransport.isEmail) {
           return const SizedBox.shrink();
         }
@@ -148,7 +150,7 @@ class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
                 (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
                     as List<RosterItem>?) ??
                 const <RosterItem>[];
-            final normalizedChatJid = normalizedAddressKey(chat.remoteJid);
+            final normalizedChatJid = normalizedAddressKey(chat.peerJid);
             final rosterEntry = normalizedChatJid == null
                 ? null
                 : rosterItems
@@ -349,6 +351,11 @@ class _ChatScaffoldBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Builder(
       builder: (context) {
+        final principalJid = normalizedBareAddressValue(profileJid);
+        final isLinkedXmppChat =
+            chatEntity != null &&
+            principalJid != null &&
+            chatEntity!.isLinkedXmppChat(principalJid);
         final initialTimelineReadinessPending = owner
             ._initialTimelineReadinessPending(state);
         final effectiveTimelineLoading = _effectiveChatTimelineLoadingState(
@@ -652,7 +659,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                             ...timelineItems,
                             if (chatEntity?.type == ChatType.chat &&
                                 chatEntity?.defaultTransport.isXmpp == true &&
-                                chatEntity?.isLinkedXmppThread == false &&
+                                !isLinkedXmppChat &&
                                 !searchFiltering &&
                                 !state.hasMoreLocalMessages &&
                                 (state.xmppHistoryPaginationState ==
@@ -720,7 +727,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                             quotedMessage: quotedMessage,
                             isGroupChat: isGroupChat,
                             roomState: state.roomState,
-                            currentUserId: currentUserId,
+                            accountJid: chatEntity?.accountJid,
                           );
                     final quotedSenderLabel = quotedMessage == null
                         ? null
@@ -784,7 +791,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                     );
                     if (chatEntity?.type == ChatType.chat &&
                         chatEntity?.defaultTransport.isXmpp == true &&
-                        chatEntity?.isLinkedXmppThread == false &&
+                        !isLinkedXmppChat &&
                         linkedXmppUnreadCount > 0) {
                       final currentNotices = overlayNotices;
                       overlayNotices = Column(
@@ -794,7 +801,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                             count: linkedXmppUnreadCount,
                             onPressed: () => unawaited(
                               locate<ChatsCubit>().openChat(
-                                jid: state.linkedXmppHistory.first.chatJid,
+                                jid: state.linkedXmppHistory.first.chatId,
                               ),
                             ),
                           ),
@@ -884,15 +891,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                         true) {
                       owner._ensureRecipientBarHeightCleared();
                       bottomContent = const _ChatBottomSafeAreaSpacer();
-                    } else if (chatEntity?.isLinkedXmppThread == true) {
-                      owner._ensureRecipientBarHeightCleared();
-                      bottomContent = selfXmppJid?.trim().isNotEmpty == true
-                          ? _LinkedXmppComposerBanner(
-                              principalJid: selfXmppJid!,
-                              onContinue: () =>
-                                  owner._continueFromLinkedChat(chatEntity!),
-                            )
-                          : const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {
                       owner._ensureRecipientBarHeightCleared();
                       composerOverlayBanner = const _ReadOnlyComposerBanner();
@@ -957,8 +955,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 pending,
                                 chat: chat,
                                 quotedDraft: owner._quotedDraft,
-                                supportsHttpFileUpload:
-                                    state.supportsHttpFileUpload,
                                 settingsSnapshot: settingsSnapshot,
                               ),
                             );
@@ -971,8 +967,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 pending,
                                 chat: chatEntity,
                                 quotedDraft: owner._quotedDraft,
-                                supportsHttpFileUpload:
-                                    state.supportsHttpFileUpload,
                                 settingsSnapshot: settingsSnapshot,
                               ),
                           onSend: (composerHadInputFocus) =>
@@ -1008,7 +1002,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                           sendEnabled: !owner._inlineSendDispatching,
                           sending: state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
-                          sendingFromAddress: state.linkedXmppHistory.isNotEmpty
+                          sendingFromAddress: isLinkedXmppChat
+                              ? chatEntity!.accountJid
+                              : state.linkedXmppHistory.isNotEmpty
                               ? selfXmppJid
                               : null,
                           selfIdentity: selfIdentity,
@@ -1048,8 +1044,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 pending,
                                 chat: chat,
                                 quotedDraft: owner._quotedDraft,
-                                supportsHttpFileUpload:
-                                    state.supportsHttpFileUpload,
                                 settingsSnapshot: settingsSnapshot,
                               ),
                             );
@@ -1062,8 +1056,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 pending,
                                 chat: chatEntity,
                                 quotedDraft: owner._quotedDraft,
-                                supportsHttpFileUpload:
-                                    state.supportsHttpFileUpload,
                                 settingsSnapshot: settingsSnapshot,
                               ),
                           buildComposerAccessories:

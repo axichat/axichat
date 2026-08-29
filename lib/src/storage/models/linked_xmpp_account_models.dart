@@ -86,14 +86,14 @@ class LinkedXmppMamSyncStates extends Table {
 @DataClassName('LinkedXmppPendingMutation')
 @TableIndex(
   name: 'linked_xmpp_pending_mutation_target',
-  columns: {#principalJid, #accountJid, #chatJid, #referenceId},
+  columns: {#principalJid, #accountJid, #chatId, #referenceId},
 )
 class LinkedXmppPendingMutations extends Table {
   TextColumn get principalJid => text()();
 
   TextColumn get accountJid => text()();
 
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text()();
 
   TextColumn get mutationId => text()();
 
@@ -117,7 +117,7 @@ class LinkedXmppPendingMutations extends Table {
   Set<Column<Object>> get primaryKey => {
     principalJid,
     accountJid,
-    chatJid,
+    chatId,
     mutationId,
   };
 

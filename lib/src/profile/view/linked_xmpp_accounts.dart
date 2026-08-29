@@ -8,7 +8,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/linked_xmpp_accounts_cubit.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
-import 'package:axichat/src/xmpp/linked/linked_xmpp_inbox_service.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -691,11 +691,6 @@ extension on LinkedXmppAccountStatus {
     LinkedXmppAccountStatus.connected => l10n.sessionCapabilityStatusConnected,
     LinkedXmppAccountStatus.encryptionUnavailable =>
       l10n.linkedXmppStatusEncryptionUnavailable,
-    LinkedXmppAccountStatus.archiveError => l10n.linkedXmppStatusArchiveError,
-    LinkedXmppAccountStatus.mamUnsupported =>
-      l10n.linkedXmppStatusMamUnsupported,
-    LinkedXmppAccountStatus.carbonsUnsupported =>
-      l10n.linkedXmppStatusCarbonsUnsupported,
     LinkedXmppAccountStatus.error => l10n.linkedXmppStatusConnectionFailed,
   };
 
@@ -705,9 +700,6 @@ extension on LinkedXmppAccountStatus {
     LinkedXmppAccountStatus.syncing => AxiStatusChipTone.info,
     LinkedXmppAccountStatus.needsPassword ||
     LinkedXmppAccountStatus.encryptionUnavailable ||
-    LinkedXmppAccountStatus.archiveError ||
-    LinkedXmppAccountStatus.mamUnsupported ||
-    LinkedXmppAccountStatus.carbonsUnsupported ||
     LinkedXmppAccountStatus.error => AxiStatusChipTone.warning,
     LinkedXmppAccountStatus.disabled ||
     LinkedXmppAccountStatus.paused => AxiStatusChipTone.neutral,
@@ -733,8 +725,6 @@ extension on LinkedXmppAccountFailure {
       l10n.linkedXmppCredentialStorageError,
     LinkedXmppAccountFailure.mamUnsupported =>
       l10n.linkedXmppMamUnsupportedError,
-    LinkedXmppAccountFailure.carbonsUnsupported =>
-      l10n.linkedXmppCarbonsUnsupportedError,
     LinkedXmppAccountFailure.authentication => l10n.authPasswordIncorrect,
     LinkedXmppAccountFailure.connection => l10n.authConnectionUnavailable,
     LinkedXmppAccountFailure.archive => l10n.xmppOperationMamGlobalFailure,

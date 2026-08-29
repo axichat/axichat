@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-part of 'linked_xmpp_inbox_service.dart';
+part of 'linked_xmpp_account_service.dart';
 
 enum _LinkedXmppSessionPhase {
   idle,
@@ -11,8 +11,6 @@ enum _LinkedXmppSessionPhase {
   connected,
   stopped,
 }
-
-enum _LinkedXmppPumpWake { event, bootstrap }
 
 enum _LinkedXmppMamArchiveFailure { cursorNotFound }
 
@@ -38,7 +36,7 @@ final class _LinkedXmppSession {
     required this.database,
     required this.messageService,
     required this.buildConnection,
-    required this.buildInboundEncryptionManagers,
+    required this.buildEncryptionManagers,
     required this.onStatus,
     required this.onMamSyncState,
   });
@@ -58,13 +56,12 @@ final class _LinkedXmppSession {
     String principalJid,
     String accountJid,
   )?
-  buildInboundEncryptionManagers;
+  buildEncryptionManagers;
   final void Function(LinkedXmppAccountStatus status) onStatus;
   final void Function(LinkedXmppMamSyncState state) onMamSyncState;
   final Logger _log = Logger('LinkedXmppSession');
   final AsyncQueue _bootstrapOperations = AsyncQueue();
   final AsyncQueue _archiveOperations = AsyncQueue();
-  final AsyncQueue _closeOperations = AsyncQueue();
   final Set<String> _accountDiscoveryUsedCursors = <String>{};
   final Map<String, _LinkedXmppMamQueryPurpose> _mamQueries =
       <String, _LinkedXmppMamQueryPurpose>{};
@@ -79,17 +76,14 @@ final class _LinkedXmppSession {
   final Map<String, Set<String>> _handledMamIds = <String, Set<String>>{};
   final Completer<void> _stopped = Completer<void>();
   final Completer<void> _firstNegotiation = Completer<void>();
-
   _LinkedXmppSessionPhase _phase = _LinkedXmppSessionPhase.idle;
+  bool _archiveAvailable = false;
   bool _bootstrapOnNegotiation = false;
   XmppConnection? _connection;
   _LinkedXmppPresenceManager? _presenceManager;
   StreamIterator<mox.XmppEvent>? _eventIterator;
   Future<void>? _eventPump;
-  Future<void>? _connectionSetup;
-  Future<moxlib.Result<bool, mox.XmppError>>? _initialConnect;
   StreamSubscription<mox.OmemoActivityEvent>? _omemoActivitySubscription;
-  final List<Future<void>> _bootstrapResults = <Future<void>>[];
   int _negotiatedStreamEpoch = 0;
   XmppPingController? _pingController;
 
@@ -121,10 +115,17 @@ final class _LinkedXmppSession {
     }
   }
 
-  bool get canRetireOwnEncryptionDevice =>
-      _phase == _LinkedXmppSessionPhase.connected;
+  XmppConnection? get outboundConnection =>
+      _phase == _LinkedXmppSessionPhase.syncing ||
+          _phase == _LinkedXmppSessionPhase.connected
+      ? _connection
+      : null;
 
-  bool get canQueryArchive => _phase == _LinkedXmppSessionPhase.connected;
+  bool get canRetireOwnEncryptionDevice =>
+      outboundConnection?.getManager<LegacyOmemoManager>()?.isInitialized ==
+      true;
+
+  bool get canQueryArchive => outboundConnection != null && _archiveAvailable;
 
   Future<void> retireOwnEncryptionDevice() async {
     if (_phase == _LinkedXmppSessionPhase.idle) {
@@ -168,13 +169,12 @@ final class _LinkedXmppSession {
     }
     _phase = _LinkedXmppSessionPhase.initialConnecting;
     onStatus(LinkedXmppAccountStatus.connecting);
-    final setup = _setUpConnection();
-    _connectionSetup = setup;
-    return setup;
+    return _setUpConnection();
   }
 
   Future<void> _setUpConnection() async {
     final connection = await buildConnection();
+    XmppConnection? unownedConnection = connection;
     try {
       _throwIfStopped();
       connection.connectionSettings = XmppConnectionSettings(
@@ -207,7 +207,7 @@ final class _LinkedXmppSession {
       _throwIfStopped();
 
       final encryptionManagers =
-          await buildInboundEncryptionManagers?.call(
+          await buildEncryptionManagers?.call(
             principalJid,
             account.accountJid,
           ) ??
@@ -222,39 +222,30 @@ final class _LinkedXmppSession {
         XmppKeepAliveManager(),
         presenceManager,
         PubSubManager(),
-        mox.CarbonsManager(),
         ...encryptionManagers,
         _mamResultGate,
-        mox.MAMManager(),
-        mox.StableIdManager(),
-        mox.DelayedDeliveryManager(),
-        mox.MessageRepliesManager(),
-        mox.MessageRetractionManager(),
-        mox.LastMessageCorrectionManager(),
-        mox.MessageReactionsManager(),
-        mox.MessageProcessingHintManager(),
-        mox.EmeManager(),
-        XhtmlImManager(),
-        mox.OOBManager(),
-        mox.SFSManager(),
-        mox.FileUploadNotificationManager(),
-        mox.MessageManager(),
-        OutboundXmlSanitizerManager(),
-        _LinkedXmppOutboundMessageGate(),
+        ...buildDirectMessageManagers(),
+        mox.EntityCapabilitiesManager(XmppService.entityCapabilitiesNode),
       ]);
+      connection
+          .getManager<mox.MessageManager>()
+          ?.registerMessageSendingCallback(
+            messageDeliveryReceiptRequestSendingCallback,
+          );
       _throwIfStopped();
 
       _connection = connection;
+      unownedConnection = null;
       _presenceManager = presenceManager;
       _omemoActivitySubscription = connection.omemoActivityStream.listen(
-        messageService.emitOmemoActivity,
+        (event) => messageService.emitOmemoActivity(
+          event,
+          accountJid: account.accountJid,
+        ),
       );
       _pingController = XmppPingController(
         connection: () => connection,
-        isConnected: () =>
-            identical(_connection, connection) &&
-            (_phase == _LinkedXmppSessionPhase.syncing ||
-                _phase == _LinkedXmppSessionPhase.connected),
+        isConnected: () => identical(outboundConnection, connection),
         onConnectionFailure: () async {
           if (!identical(_connection, connection) ||
               _phase == _LinkedXmppSessionPhase.stopped) {
@@ -279,7 +270,6 @@ final class _LinkedXmppSession {
         waitUntilLogin: false,
         enableReconnectOnSuccess: true,
       );
-      _initialConnect = initialConnect;
       try {
         final result = await _untilStopped(
           initialConnect.timeout(_connectTimeout),
@@ -300,20 +290,21 @@ final class _LinkedXmppSession {
         );
       }
     } finally {
-      if (!identical(_connection, connection)) {
+      final connectionToDispose = unownedConnection;
+      if (connectionToDispose != null) {
         try {
-          await connection.disableReconnectAndQuiesce();
+          await connectionToDispose.disableReconnectAndQuiesce();
         } finally {
-          await _disposeConnection(connection);
+          await _disposeConnection(connectionToDispose);
         }
       }
     }
   }
 
-  Future<void> close() => _closeOperations.run(_close);
-
-  Future<void> _close() async {
+  Future<void> close() async {
+    if (_phase == _LinkedXmppSessionPhase.stopped) return;
     _phase = _LinkedXmppSessionPhase.stopped;
+    _archiveAvailable = false;
     _pingController?.stop();
     _presenceManager?.discardPendingInitialPresence();
     _negotiatedStreamEpoch += 1;
@@ -322,70 +313,34 @@ final class _LinkedXmppSession {
     }
     final iterator = _eventIterator;
     _eventIterator = null;
+    final connection = _connection;
+    _connection = null;
+    _presenceManager = null;
+    _eventPump = null;
+    _pingController = null;
+    final omemoActivitySubscription = _omemoActivitySubscription;
+    _omemoActivitySubscription = null;
+    _mamIngestionBarrier.cancelPendingIngestions();
+    _mamResultGate.reset();
+    _mamQueries.clear();
+    _mamPageCompletions.clear();
+    _handledMamIds.clear();
     try {
       if (iterator != null) {
         await iterator.cancel();
       }
     } finally {
-      _mamIngestionBarrier.cancelPendingIngestions();
-      _mamResultGate.reset();
-      _mamQueries.clear();
-      _mamPageCompletions.clear();
-      _handledMamIds.clear();
-
-      var quiescedConnection = _connection;
       try {
-        if (quiescedConnection != null) {
-          await quiescedConnection.disableReconnectAndQuiesce();
-        }
-        final setup = _connectionSetup;
-        if (setup != null) {
-          try {
-            await setup;
-          } on LinkedXmppAccountException {
-          }
-        }
-        final adoptedConnection = _connection;
-        if (adoptedConnection != null &&
-            !identical(adoptedConnection, quiescedConnection)) {
-          await adoptedConnection.disableReconnectAndQuiesce();
-          quiescedConnection = adoptedConnection;
-        }
-        final initialConnect = _initialConnect;
-        if (initialConnect != null) {
-          await initialConnect;
-        }
-        await _bootstrapOperations.run(() async {});
-        await _archiveOperations.run(() async {});
-        _bootstrapResults.clear();
-        final eventPump = _eventPump;
-        _eventPump = null;
-        if (eventPump != null) {
-          try {
-            await eventPump;
-          } on LinkedXmppAccountException {
-          }
+        if (connection != null) {
+          await connection.disableReconnectAndQuiesce();
         }
       } finally {
-        final connection = _connection;
-        _connection = null;
-        _presenceManager = null;
-        _connectionSetup = null;
-        _initialConnect = null;
-        _eventPump = null;
-        _pingController = null;
-        final omemoActivitySubscription = _omemoActivitySubscription;
-        _omemoActivitySubscription = null;
         try {
-          try {
-            if (connection != null) {
-              await _disposeConnection(connection);
-            }
-          } finally {
-            await omemoActivitySubscription?.cancel();
+          if (connection != null) {
+            await _disposeConnection(connection);
           }
         } finally {
-          _bootstrapResults.clear();
+          await omemoActivitySubscription?.cancel();
         }
       }
     }
@@ -404,22 +359,6 @@ final class _LinkedXmppSession {
     while (_phase != _LinkedXmppSessionPhase.stopped &&
         identical(_eventIterator, iterator)) {
       nextEvent ??= iterator.moveNext();
-      final bootstrap = _bootstrapResults.isEmpty
-          ? null
-          : _bootstrapResults.first;
-      if (bootstrap != null) {
-        final wake = await Future.any(<Future<_LinkedXmppPumpWake>>[
-          nextEvent.then((_) => _LinkedXmppPumpWake.event),
-          bootstrap.then((_) => _LinkedXmppPumpWake.bootstrap),
-        ]);
-        if (wake == _LinkedXmppPumpWake.bootstrap) {
-          if (_bootstrapResults.isNotEmpty &&
-              identical(_bootstrapResults.first, bootstrap)) {
-            _bootstrapResults.removeAt(0);
-          }
-          continue;
-        }
-      }
       final moved = await nextEvent;
       nextEvent = null;
       if (!moved) break;
@@ -430,7 +369,25 @@ final class _LinkedXmppSession {
       }
       if (event is mox.MessageEvent) {
         await _ingestMessage(event);
+        final connection = _connection;
+        if (connection != null) {
+          await messageService.acknowledgeXmppMessage(
+            event: event,
+            accountJid: account.accountJid,
+            connection: connection,
+          );
+        }
         _mamIngestionBarrier.acknowledgeIngestion(event);
+        continue;
+      }
+      if (event is mox.DeliveryReceiptReceivedEvent ||
+          event is mox.ChatMarkerEvent ||
+          event is XmppTransportChatMarkerEvent ||
+          event is mox.StanzaSendingCancelledEvent) {
+        await messageService.ingestLinkedXmppProtocolEvent(
+          event: event,
+          accountJid: account.accountJid,
+        );
         continue;
       }
       if (event is mox.AuthenticationFailedEvent) {
@@ -460,6 +417,7 @@ final class _LinkedXmppSession {
           _pingController?.stop();
           _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
+          _archiveAvailable = false;
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.connecting);
         } else if ((event.state == mox.XmppConnectionState.error ||
@@ -467,6 +425,7 @@ final class _LinkedXmppSession {
           _pingController?.stop();
           _presenceManager?.discardPendingInitialPresence();
           _negotiatedStreamEpoch += 1;
+          _archiveAvailable = false;
           _phase = _LinkedXmppSessionPhase.reconnecting;
           onStatus(LinkedXmppAccountStatus.error);
         }
@@ -476,12 +435,20 @@ final class _LinkedXmppSession {
         await _connection?.completeReconnect();
         _negotiatedStreamEpoch += 1;
         final streamEpoch = _negotiatedStreamEpoch;
+        _phase = _LinkedXmppSessionPhase.syncing;
+        onStatus(LinkedXmppAccountStatus.syncing);
         if (!_firstNegotiation.isCompleted) {
           _firstNegotiation.complete();
         }
+        fireAndForget(
+          () => messageService.retryPendingXmppAcknowledgementsForAccount(
+            account.accountJid,
+          ),
+          operationName: 'LinkedXmppSession.retryPendingAcknowledgements',
+        );
         if (_bootstrapOnNegotiation) {
-          _bootstrapResults.add(
-            _bootstrapOperations.run(() async {
+          fireAndForget(
+            () => _bootstrapOperations.run(() async {
               try {
                 await _bootstrap(streamEpoch, event);
               } on LinkedXmppAccountException {
@@ -490,6 +457,7 @@ final class _LinkedXmppSession {
                 if (_isCurrentStream(streamEpoch)) rethrow;
               }
             }),
+            operationName: 'LinkedXmppSession.bootstrap',
           );
         }
       }
@@ -517,7 +485,7 @@ final class _LinkedXmppSession {
     }
     final outcome = await messageService.ingestLinkedXmppMessage(
       event: event,
-      sourceAccountJid: account.accountJid,
+      accountJid: account.accountJid,
       delivery: delivery,
     );
 
@@ -544,44 +512,19 @@ final class _LinkedXmppSession {
     if (connection == null || !_isCurrentStream(streamEpoch)) {
       return;
     }
-    _phase = _LinkedXmppSessionPhase.syncing;
-    onStatus(LinkedXmppAccountStatus.syncing);
     _pingController?.setConnected(true);
     final legacyOmemo = connection.getManagerById<LegacyOmemoManager>(
       LegacyOmemoManager.managerId,
     );
-    final mamManager = await _prepareRequiredCapabilities(
-      connection,
-      streamEpoch: streamEpoch,
+    fireAndForget(
+      () => _resolveArchiveReadiness(connection, streamEpoch: streamEpoch),
+      operationName: 'LinkedXmppSession.archiveBootstrap',
     );
-    if (!_isCurrentStream(streamEpoch)) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
-      );
-    }
-    final archiveReady = () async {
-      try {
-        await _archiveOperations.run(
-          () => _syncArchive(mamManager, streamEpoch: streamEpoch),
-        );
-        return true;
-      } on LinkedXmppAccountException catch (error, stackTrace) {
-        if (error.reason != LinkedXmppAccountFailure.archive) rethrow;
-        _log.warning(
-          'Linked XMPP archive synchronization failed; retaining the live '
-          'session for Carbons and a later stream-ready retry.',
-          error.wrapped,
-          stackTrace,
-        );
-        return false;
-      }
-    }();
     final readiness = await Future.wait<bool>(<Future<bool>>[
-      archiveReady,
+      _attemptCarbons(connection),
       _resolveOmemoReadiness(legacyOmemo),
     ]);
     if (!_isCurrentStream(streamEpoch)) return;
-    final archiveSynchronized = readiness.first;
     final omemoReady = readiness.last;
     final presenceManager = _presenceManager;
     if (presenceManager == null) {
@@ -593,81 +536,88 @@ final class _LinkedXmppSession {
     if (!_isCurrentStream(streamEpoch)) return;
     _phase = _LinkedXmppSessionPhase.connected;
     onStatus(
-      !archiveSynchronized
-          ? LinkedXmppAccountStatus.archiveError
-          : omemoReady
+      omemoReady
           ? LinkedXmppAccountStatus.connected
           : LinkedXmppAccountStatus.encryptionUnavailable,
     );
   }
 
-  Future<mox.MAMManager> _prepareRequiredCapabilities(
-    XmppConnection connection, {
-    required int streamEpoch,
-  }) async {
+  Future<bool> _attemptCarbons(XmppConnection connection) async {
     final carbons = connection.getManagerById<mox.CarbonsManager>(
       mox.carbonsManager,
     );
     if (carbons == null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.carbonsUnsupported,
-      );
+      return false;
     }
-    if (!await carbons.isSupported()) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.carbonsUnsupported,
+    try {
+      if (!await carbons.isSupported()) {
+        return false;
+      }
+      final enabled = await carbons.enableCarbons();
+      return enabled;
+    } on Exception catch (error, stackTrace) {
+      _log.warning(
+        'Linked XMPP Carbons enablement failed; live sending remains '
+        'available.',
+        error,
+        stackTrace,
       );
+      return false;
     }
-    if (!_isCurrentStream(streamEpoch)) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
-      );
-    }
-    if (!await carbons.enableCarbons()) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
-      );
-    }
-    if (!_isCurrentStream(streamEpoch)) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
-      );
-    }
+  }
+
+  Future<void> _resolveArchiveReadiness(
+    XmppConnection connection, {
+    required int streamEpoch,
+  }) async {
     final manager = connection.getManagerById<mox.MAMManager>(mox.mamManager);
     final disco = connection.getManagerById<mox.DiscoManager>(mox.discoManager);
     if (manager == null || disco == null) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.mamUnsupported,
+      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
+      return;
+    }
+    try {
+      final bareArchiveSupported = await disco.supportsFeature(
+        mox.JID.fromString(account.accountJid).toBare(),
+        mox.mamXmlns,
+      );
+      if (!_isCurrentStream(streamEpoch)) return;
+      if (!bareArchiveSupported && !await manager.isSupported()) {
+        if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
+        return;
+      }
+      _archiveAvailable = true;
+      await _archiveOperations.run(
+        () => _syncArchive(manager, streamEpoch: streamEpoch),
+      );
+    } on LinkedXmppAccountException catch (error, stackTrace) {
+      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
+      _log.warning(
+        'Linked XMPP archive synchronization failed; live traffic remains '
+        'available.',
+        error.wrapped,
+        stackTrace,
+      );
+    } on Exception catch (error, stackTrace) {
+      if (_isCurrentStream(streamEpoch)) _archiveAvailable = false;
+      _log.warning(
+        'Linked XMPP archive discovery failed; live traffic remains '
+        'available.',
+        error,
+        stackTrace,
       );
     }
-    final bareArchiveSupported = await disco.supportsFeature(
-      mox.JID.fromString(account.accountJid).toBare(),
-      mox.mamXmlns,
-    );
-    if (!_isCurrentStream(streamEpoch)) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.connection,
-      );
-    }
-    if (!bareArchiveSupported && !await manager.isSupported()) {
-      throw const LinkedXmppAccountException(
-        LinkedXmppAccountFailure.mamUnsupported,
-      );
-    }
-    return manager;
   }
 
   Future<bool> _resolveOmemoReadiness(LegacyOmemoManager? manager) async {
-    if (manager == null) return true;
+    if (manager == null) return false;
     try {
       await manager.ensureOwnDevicePublished();
       return true;
     } on LegacyOmemoException catch (error, stackTrace) {
-      if (error.failure != LegacyOmemoFailure.pepUnavailable) rethrow;
       _log.warning(
         'Legacy OMEMO publication is unavailable for this linked account; '
-        'continuing its inbound session without claiming encrypted-inbound '
-        'readiness.',
+        'plaintext traffic remains available.',
         error,
         stackTrace,
       );
@@ -880,19 +830,19 @@ final class _LinkedXmppSession {
   });
 
   Future<MamPageResult> fetchHistoricalArchivePage({
-    String? recipientJid,
+    String? peerJid,
     required String before,
     required int pageSize,
   }) => _archiveOperations.run(
     () => _fetchHistoricalArchivePage(
-      recipientJid: recipientJid,
+      peerJid: peerJid,
       before: before,
       pageSize: pageSize,
     ),
   );
 
   Future<MamPageResult> _fetchHistoricalArchivePage({
-    String? recipientJid,
+    String? peerJid,
     required String before,
     required int pageSize,
   }) async {
@@ -910,11 +860,11 @@ final class _LinkedXmppSession {
     final streamEpoch = _negotiatedStreamEpoch;
     final result = await _queryArchivePage(
       manager: manager,
-      purpose: recipientJid == null
+      purpose: peerJid == null
           ? _LinkedXmppMamQueryPurpose.accountDiscovery
           : _LinkedXmppMamQueryPurpose.chatHistory,
       before: before,
-      withJid: recipientJid,
+      withJid: peerJid,
       pageSize: pageSize,
       streamEpoch: streamEpoch,
     );
@@ -1395,32 +1345,4 @@ final class _LinkedXmppMamResultGate extends mox.XmppManagerBase {
         senderJid.local.isEmpty &&
         senderJid.domain.toLowerCase() == account.domain.toLowerCase();
   }
-}
-
-final class _LinkedXmppOutboundMessageGate extends mox.XmppManagerBase {
-  _LinkedXmppOutboundMessageGate() : super('axi.linked.inbound_only');
-
-  static const int _handlerPriority = 0x7fffffff;
-
-  @override
-  List<mox.StanzaHandler> getOutgoingPreStanzaHandlers() => <mox.StanzaHandler>[
-    mox.StanzaHandler(
-      stanzaTag: 'message',
-      priority: _handlerPriority,
-      callback: _cancelMessage,
-    ),
-  ];
-
-  @override
-  Future<bool> isSupported() async => true;
-
-  Future<mox.StanzaHandlerData> _cancelMessage(
-    mox.Stanza stanza,
-    mox.StanzaHandlerData state,
-  ) async => state
-    ..cancel = true
-    ..done = true
-    ..cancelReason = Exception(
-      'Linked XMPP account sessions are inbound-only.',
-    );
 }

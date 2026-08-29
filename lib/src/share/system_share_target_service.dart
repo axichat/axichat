@@ -327,7 +327,7 @@ class SystemShareTargetService {
             if (timestampOrder != 0) {
               return timestampOrder;
             }
-            return a.jid.compareTo(b.jid);
+            return a.chatId.compareTo(b.chatId);
           });
     return ranked
         .take(maxCount)
@@ -335,7 +335,7 @@ class SystemShareTargetService {
         .map((entry) {
           final chat = entry.$2;
           return SystemShareTarget(
-            jid: chat.jid,
+            jid: chat.chatId,
             label: _targetLabelFor(chat),
             avatarPath: _targetAvatarPathFor(chat),
             rank: entry.$1,
@@ -354,9 +354,9 @@ class SystemShareTargetService {
       return null;
     }
     for (final chat in chats) {
-      if (chat.jid == targetJid &&
+      if (chat.chatId == targetJid &&
           isEligibleChat(chat, smtpEnabled: smtpEnabled)) {
-        return chat.jid;
+        return chat.chatId;
       }
     }
     return null;
@@ -401,7 +401,7 @@ class SystemShareTargetService {
     if (label.isNotEmpty) {
       return label;
     }
-    return chat.jid;
+    return chat.chatId;
   }
 
   static String? _targetAvatarPathFor(Chat chat) {

@@ -346,7 +346,7 @@ enum _ExistingHistoryImportProjectionState {
 final class _EmailChatNoticeSyncKey {
   const _EmailChatNoticeSyncKey({
     required this.credentialScope,
-    required this.chatJid,
+    required this.chatId,
     required this.deltaChatId,
     required this.emailFromAddress,
     required this.emailAddress,
@@ -359,7 +359,7 @@ final class _EmailChatNoticeSyncKey {
   }) {
     return _EmailChatNoticeSyncKey(
       credentialScope: credentialScope ?? '',
-      chatJid: chat.jid.trim(),
+      chatId: chat.chatId.trim(),
       deltaChatId: chat.deltaChatId,
       emailFromAddress: chat.emailFromAddress?.trim() ?? '',
       emailAddress: chat.emailAddress?.trim() ?? '',
@@ -368,7 +368,7 @@ final class _EmailChatNoticeSyncKey {
   }
 
   final String credentialScope;
-  final String chatJid;
+  final String chatId;
   final int? deltaChatId;
   final String emailFromAddress;
   final String emailAddress;
@@ -378,7 +378,7 @@ final class _EmailChatNoticeSyncKey {
   bool operator ==(Object other) {
     return other is _EmailChatNoticeSyncKey &&
         other.credentialScope == credentialScope &&
-        other.chatJid == chatJid &&
+        other.chatId == chatId &&
         other.deltaChatId == deltaChatId &&
         other.emailFromAddress == emailFromAddress &&
         other.emailAddress == emailAddress &&
@@ -389,7 +389,7 @@ final class _EmailChatNoticeSyncKey {
   int get hashCode {
     return Object.hash(
       credentialScope,
-      chatJid,
+      chatId,
       deltaChatId,
       emailFromAddress,
       emailAddress,
@@ -4293,7 +4293,7 @@ class EmailService {
   Future<Chat> ensureChatForEmailChat(Chat chat) async {
     final binding = await _bindEmailChat(chat);
     final db = await _databaseBuilder();
-    return await db.getChat(binding.chat.jid) ?? binding.chat;
+    return await db.getChat(binding.chat.chatId) ?? binding.chat;
   }
 
   Future<Chat?> resolveForwardTarget(Contact target) async {
@@ -4455,7 +4455,7 @@ class EmailService {
       Message(
         stanzaID: _outgoingEmailRowKey(),
         senderJid: senderJid,
-        chatJid: chat.jid,
+        chatId: chat.chatId,
         timestamp: DateTime.timestamp(),
         body: trimmedBody?.isNotEmpty == true ? trimmedBody : null,
         htmlBody: HtmlContentCodec.normalizeHtml(htmlBody),
@@ -4876,7 +4876,7 @@ class EmailService {
 
     Future<
       ({
-        String chatJid,
+        String chatId,
         Chat chat,
         FanOutRecipientState state,
         int? msgId,
@@ -4894,7 +4894,7 @@ class EmailService {
           if (copy.dcChatId == chatId &&
               copy.dcAccountId == binding.deltaAccountId) {
             return (
-              chatJid: entry.jid,
+              chatId: entry.chatId,
               chat: binding.chat,
               state: FanOutRecipientState.sent,
               msgId: copy.dcMsgId,
@@ -4960,7 +4960,7 @@ class EmailService {
           accountId: binding.deltaAccountId,
         );
         return (
-          chatJid: entry.jid,
+          chatId: entry.chatId,
           chat: binding.chat,
           state: FanOutRecipientState.sent,
           msgId: msgId,
@@ -4976,7 +4976,7 @@ class EmailService {
           stackTrace,
         );
         return (
-          chatJid: entry.jid,
+          chatId: entry.chatId,
           chat: entry,
           state: FanOutRecipientState.failed,
           msgId: null,
@@ -4988,7 +4988,7 @@ class EmailService {
     final results =
         <
           ({
-            String chatJid,
+            String chatId,
             Chat chat,
             FanOutRecipientState state,
             int? msgId,
@@ -5009,7 +5009,7 @@ class EmailService {
     }
 
     for (final result in results) {
-      final resolvedTargets = resolution.targetsByChatJid[result.chatJid];
+      final resolvedTargets = resolution.targetsByChatJid[result.chatId];
       if (resolvedTargets == null) {
         continue;
       }
@@ -5111,8 +5111,8 @@ class EmailService {
     final targetsByChatJid = <String, List<EmailRecipientIntent>>{};
     for (final target in targets) {
       final chat = _demoChatForTarget(target);
-      chatsByJid.putIfAbsent(chat.jid, () => chat);
-      targetsByChatJid.putIfAbsent(chat.jid, () => []).add(target);
+      chatsByJid.putIfAbsent(chat.chatId, () => chat);
+      targetsByChatJid.putIfAbsent(chat.chatId, () => []).add(target);
     }
     final statuses = <FanOutRecipientStatus>[];
     for (final entry in chatsByJid.entries) {
@@ -5174,7 +5174,7 @@ class EmailService {
   }
 
   void _scheduleDemoCopiedReply(Chat chat) {
-    if (chat.jid != DemoChats.contact1Jid) return;
+    if (chat.chatId != DemoChats.contact1Jid) return;
     const delay = Duration(milliseconds: 1500);
     unawaited(
       Future<void>.delayed(delay, () async {
@@ -5183,14 +5183,14 @@ class EmailService {
         final db = await _databaseBuilder();
         final timestamp = await _resolveDemoTimestampForChat(
           db: db,
-          jid: chat.jid,
+          jid: chat.chatId,
           candidate: demoNow(),
         );
         final message = Message(
           stanzaID: stanzaId,
           originID: stanzaId,
           senderJid: DemoChats.contact1Jid,
-          chatJid: chat.jid,
+          chatId: chat.chatId,
           body: 'Copied',
           timestamp: timestamp,
           encryptionProtocol: EncryptionProtocol.none,
@@ -5211,12 +5211,11 @@ class EmailService {
     final String resolvedTitle = displayName.isNotEmpty
         ? displayName
         : selectedAddress;
-    return Chat.fromJid(selectedAddress).copyWith(
-      title: resolvedTitle,
+    return Chat.email(
+      chatId: selectedAddress,
       emailAddress: address.isNotEmpty ? address : selectedAddress,
-      transport: MessageTransport.email,
-      lastChangeTimestamp: demoNow(),
-    );
+      contactJid: selectedAddress,
+    ).copyWith(title: resolvedTitle, lastChangeTimestamp: demoNow());
   }
 
   String? _normalizeSubject(String? subject) {
@@ -5415,8 +5414,8 @@ class EmailService {
     final participantJids = participants
         .map((participant) => participant.contactJid)
         .toList();
-    final chatList = await db.getChatsByJids(participantJids);
-    final chatByJid = {for (final chat in chatList) chat.jid: chat};
+    final chatList = await db.getChatsByIds(participantJids);
+    final chatByJid = {for (final chat in chatList) chat.chatId: chat};
     final chats = <Chat>[
       for (final participant in participants)
         if (chatByJid[participant.contactJid] != null)
@@ -6097,12 +6096,12 @@ class EmailService {
       for (final chat in chats) {
         try {
           await db.repairChatSummaryFromMessages(
-            chat.jid,
+            chat.chatId,
             clearStaleLastMessage: true,
           );
         } on Exception catch (error, stackTrace) {
           _log.fine(
-            'Email chat summary repair failed for ${chat.jid}.',
+            'Email chat summary repair failed for ${chat.chatId}.',
             error,
             stackTrace,
           );
@@ -6425,8 +6424,8 @@ class EmailService {
   }) async {
     final addresses = contactsByAddress.keys.toList(growable: false);
     if (addresses.isEmpty) return;
-    final chats = await db.getChatsByJids(addresses);
-    final chatByJid = {for (final chat in chats) chat.jid: chat};
+    final chats = await db.getChatsByIds(addresses);
+    final chatByJid = {for (final chat in chats) chat.chatId: chat};
     for (final entry in contactsByAddress.entries) {
       final address = entry.key;
       final contact = entry.value;
@@ -7347,7 +7346,7 @@ class EmailService {
     }
     final db = await _databaseBuilder();
     return db.getOldestUnreadEmailBackedBoundaryForChat(
-      chat.jid,
+      chat.chatId,
       selfJid: selfJid,
       emailSelfJid: emailSelfJid,
       filter: filter,
@@ -8183,9 +8182,9 @@ class EmailService {
         if (result == null || !result.affectsUserChat) {
           continue;
         }
-        final chatJid = result.chatJid?.trim();
-        if (chatJid != null && chatJid.isNotEmpty) {
-          affectedChatJids.add(chatJid);
+        final chatId = result.chatId?.trim();
+        if (chatId != null && chatId.isNotEmpty) {
+          affectedChatJids.add(chatId);
         }
       }
     }
@@ -8193,8 +8192,8 @@ class EmailService {
       return;
     }
     final db = await _databaseBuilder();
-    for (final chatJid in affectedChatJids) {
-      await db.repairChatSummaryFromMessages(chatJid);
+    for (final chatId in affectedChatJids) {
+      await db.repairChatSummaryFromMessages(chatId);
     }
   }
 
@@ -8487,7 +8486,7 @@ class EmailService {
       if (chat.unreadCount != _emptyUnreadCount) {
         return null;
       }
-      return _notificationThreadKey(chat.jid);
+      return _notificationThreadKey(chat.chatId);
     });
     if (threadKey == null || !_canProcessDeltaWork) {
       return;
@@ -8504,7 +8503,7 @@ class EmailService {
       final db = await _databaseBuilder();
       final chat = await db.getChatByDeltaChatId(chatId, accountId: accountId);
       if (chat == null) return null;
-      return _notificationThreadKey(chat.jid);
+      return _notificationThreadKey(chat.chatId);
     });
     if (threadKey == null || !_canProcessDeltaWork) {
       return;
@@ -8529,7 +8528,7 @@ class EmailService {
     if (senderBare != null && selfBare != null && senderBare == selfBare) {
       return null;
     }
-    var chat = await db.getChat(message.chatJid);
+    var chat = await db.getChat(message.chatId);
     final deltaChatId = id.chatId;
     if (chat == null && deltaChatId != null) {
       chat = await db.getChatByDeltaChatId(
@@ -8548,7 +8547,7 @@ class EmailService {
     return _EmailNotificationTarget(
       message: message,
       chat: chat,
-      threadKey: _notificationThreadKey(chat?.jid ?? message.chatJid),
+      threadKey: _notificationThreadKey(chat?.chatId ?? message.chatId),
       conversationTitle: conversationTitle,
       senderName: _notificationSenderName(
         message: message,
@@ -8577,12 +8576,12 @@ class EmailService {
         message.deltaAccountId == id.accountId;
   }
 
-  String _notificationThreadKey(String chatJid) {
-    final normalized = chatJid.trim();
+  String _notificationThreadKey(String chatId) {
+    final normalized = chatId.trim();
     if (normalized.isEmpty) {
       return normalized;
     }
-    return _notificationPayloadCodec.encodeChatJid(normalized) ?? normalized;
+    return _notificationPayloadCodec.encodeChatId(normalized) ?? normalized;
   }
 
   String _notificationConversationTitle({
@@ -8597,7 +8596,7 @@ class EmailService {
     if (sender != null && sender.isNotEmpty) {
       return _displayNameForAddress(sender);
     }
-    return message.chatJid.trim();
+    return message.chatId.trim();
   }
 
   String _notificationSenderName({
@@ -8626,7 +8625,7 @@ class EmailService {
       return target;
     }
     final siblings = await db.getEmailMessagesByRfcGroup(
-      chatJid: target.message.chatJid,
+      chatId: target.message.chatId,
       originID: originId,
       deltaAccountId: target.message.deltaAccountId,
     );
@@ -10214,14 +10213,14 @@ class EmailService {
     final db = await _databaseBuilder();
     final timestamp = await _resolveDemoTimestampForChat(
       db: db,
-      jid: chat.jid,
+      jid: chat.chatId,
       candidate: demoNow(),
     );
     final message = Message(
       stanzaID: stanzaId,
       originID: stanzaId,
       senderJid: kDemoSelfJid,
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       body: payload.displayText,
       htmlBody: payload.htmlBody,
       subject: normalizedSubject,
@@ -10282,7 +10281,7 @@ class EmailService {
     final db = await _databaseBuilder();
     final timestamp = await _resolveDemoTimestampForChat(
       db: db,
-      jid: chat.jid,
+      jid: chat.chatId,
       candidate: demoNow(),
     );
     final metadata = FileMetadataData(
@@ -10301,7 +10300,7 @@ class EmailService {
       stanzaID: stanzaId,
       originID: stanzaId,
       senderJid: kDemoSelfJid,
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       body: payload.transmitText,
       htmlBody: payload.htmlBody,
       subject: normalizedSubject,
@@ -10453,8 +10452,8 @@ class EmailService {
         unresolved.add(resolved);
         continue;
       }
-      chatByJid.putIfAbsent(chat.jid, () => chat);
-      targetsByChatJid.putIfAbsent(chat.jid, () => []).add(resolved);
+      chatByJid.putIfAbsent(chat.chatId, () => chat);
+      targetsByChatJid.putIfAbsent(chat.chatId, () => []).add(resolved);
     }
     return (
       chatByJid: chatByJid,
@@ -10480,7 +10479,7 @@ class EmailService {
           deltaAccountId: deltaAccountId,
         );
         final db = await _databaseBuilder();
-        return await db.getChat(binding.chat.jid) ?? binding.chat;
+        return await db.getChat(binding.chat.chatId) ?? binding.chat;
       }
     }
     final chat = await ensureChatForAddress(
@@ -10516,10 +10515,10 @@ class EmailService {
     }
     for (final chat in chats) {
       participants.putIfAbsent(
-        chat.jid,
+        chat.chatId,
         () => MessageParticipantData(
           shareId: shareId,
-          contactJid: chat.jid,
+          contactJid: chat.chatId,
           role: MessageParticipantRole.recipient,
         ),
       );
@@ -10860,7 +10859,7 @@ class EmailService {
     final Iterable<String?> candidates = <String?>[
       chat.emailAddress,
       chat.contactJid,
-      chat.jid,
+      chat.chatId,
     ];
     for (final candidate in candidates) {
       final String? bareAddress = bareAddressOrNull(candidate);
@@ -10889,7 +10888,7 @@ class EmailService {
   }
 
   bool _usesOwnEmailBackedThread(Chat chat) {
-    final String normalizedJid = normalizeEmailAddress(chat.jid);
+    final String normalizedJid = normalizeEmailAddress(chat.chatId);
     if (chat.defaultTransport.isEmail ||
         _isSyntheticEmailChatAddress(normalizedJid)) {
       return false;
@@ -10903,13 +10902,13 @@ class EmailService {
   }) async {
     final db = await _databaseBuilder();
     if (_usesOwnEmailBackedThread(chat)) {
-      return await db.getChat(chat.jid) ?? chat;
+      return await db.getChat(chat.chatId) ?? chat;
     }
     final String? recipientAddress = chat.type == ChatType.chat
         ? _recipientAddressForChat(chat)
         : null;
     if (recipientAddress != null &&
-        !sameBareAddress(recipientAddress, chat.jid)) {
+        !sameBareAddress(recipientAddress, chat.chatId)) {
       final Chat? storedByAddress = await db.getChat(recipientAddress);
       if (storedByAddress != null) {
         return storedByAddress;
@@ -10929,7 +10928,7 @@ class EmailService {
         return storedByDelta;
       }
     }
-    final Chat? stored = await db.getChat(chat.jid);
+    final Chat? stored = await db.getChat(chat.chatId);
     return stored ?? chat;
   }
 
@@ -10937,10 +10936,16 @@ class EmailService {
     required Chat requested,
     required Chat mapped,
   }) {
-    if (sameBareAddress(mapped.jid, requested.jid)) {
+    final mappedAddress = normalizeEmailAddress(
+      mapped.emailAddress ?? mapped.chatId,
+    );
+    final requestedAddress = normalizeEmailAddress(
+      requested.emailAddress ?? requested.chatId,
+    );
+    if (mappedAddress == requestedAddress) {
       return true;
     }
-    return _isSyntheticEmailChatAddress(normalizeEmailAddress(requested.jid));
+    return _isSyntheticEmailChatAddress(requestedAddress);
   }
 
   String? _normalizedLocalPartFromAddress(String address) {
@@ -11707,7 +11712,7 @@ class EmailService {
     final existingDeltaChatIds = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       return db.getDeltaChatIdsForAccount(
-        chatJid: resolvedChat.jid,
+        chatId: resolvedChat.chatId,
         deltaAccountId: deltaAccountId,
       );
     });
@@ -11741,7 +11746,7 @@ class EmailService {
           await _trackAppDatabaseOperation(() async {
             final db = await _databaseBuilder();
             await db.upsertEmailChatAccount(
-              chatJid: resolvedChat.jid,
+              chatId: resolvedChat.chatId,
               deltaAccountId: deltaAccountId,
               deltaChatId: trustedKey.deltaChatId,
             );
@@ -11793,7 +11798,7 @@ class EmailService {
         await _trackAppDatabaseOperation(() async {
           final db = await _databaseBuilder();
           await db.upsertEmailChatAccount(
-            chatJid: resolvedChat.jid,
+            chatId: resolvedChat.chatId,
             deltaAccountId: deltaAccountId,
             deltaChatId: chatId,
           );
@@ -11823,7 +11828,7 @@ class EmailService {
           await _trackAppDatabaseOperation(() async {
             final db = await _databaseBuilder();
             await db.upsertEmailChatAccount(
-              chatJid: resolvedChat.jid,
+              chatId: resolvedChat.chatId,
               deltaAccountId: deltaAccountId,
               deltaChatId: activeDeltaChatId,
             );
@@ -11844,7 +11849,7 @@ class EmailService {
       await _trackAppDatabaseOperation(() async {
         final db = await _databaseBuilder();
         await db.upsertEmailChatAccount(
-          chatJid: resolvedChat.jid,
+          chatId: resolvedChat.chatId,
           deltaAccountId: deltaAccountId,
           deltaChatId: activeDeltaChatId,
         );
@@ -11870,14 +11875,14 @@ class EmailService {
     final mappedDeltaChatIds = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       return db.getDeltaChatIdsForAccount(
-        chatJid: resolvedChat.jid,
+        chatId: resolvedChat.chatId,
         deltaAccountId: deltaAccountId,
       );
     });
     final messageDeltaChatIds = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       return db.getMessageDeltaChatIdsForAccount(
-        chatJid: resolvedChat.jid,
+        chatId: resolvedChat.chatId,
         deltaAccountId: deltaAccountId,
       );
     });
@@ -12378,7 +12383,7 @@ class EmailService {
       messages: messages,
     );
     final scopedChatJids = <String>{
-      for (final message in messages) message.chatJid.trim(),
+      for (final message in messages) message.chatId.trim(),
       ?chatJidScope?.trim(),
     }..removeWhere((jid) => jid.isEmpty);
     const pendingDebtLimit = 500;
@@ -12496,7 +12501,7 @@ class EmailService {
       return [message];
     }
     final siblings = await db.getEmailMessagesByRfcGroup(
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       originID: originId,
       deltaAccountId: message.deltaAccountId,
     );
@@ -12747,10 +12752,10 @@ class EmailService {
   }
 
   void reportVisibleEmailContentMessages({
-    required String chatJid,
+    required String chatId,
     required Iterable<Message> messages,
   }) {
-    final normalizedChatJid = normalizeAddress(chatJid) ?? chatJid.trim();
+    final normalizedChatJid = normalizeAddress(chatId) ?? chatId.trim();
     if (normalizedChatJid.isEmpty) {
       return;
     }
@@ -12771,8 +12776,8 @@ class EmailService {
     _scheduleVisibleEmailContentPreparation();
   }
 
-  void clearVisibleEmailContentMessages(String chatJid) {
-    final normalizedChatJid = normalizeAddress(chatJid) ?? chatJid.trim();
+  void clearVisibleEmailContentMessages(String chatId) {
+    final normalizedChatJid = normalizeAddress(chatId) ?? chatId.trim();
     if (normalizedChatJid.isEmpty) {
       return;
     }
@@ -13588,7 +13593,7 @@ class EmailService {
           )) {
             return false;
           }
-          await db.repairChatSummaryFromMessages(reconciled.chatJid);
+          await db.repairChatSummaryFromMessages(reconciled.chatId);
         }
         return true;
       }),
@@ -14371,7 +14376,7 @@ class EmailService {
       }
       for (final message in entry.value) {
         _reportSuccessfulEmailAddresses(
-          recipientAddress: message.chatJid,
+          recipientAddress: message.chatId,
           senderAddress:
               _selfSenderJidForAccount(entry.key) ?? message.senderJid,
         );
@@ -15187,7 +15192,7 @@ class EmailService {
         )) {
           return false;
         }
-        await db.repairChatSummaryFromMessages(updated.chatJid);
+        await db.repairChatSummaryFromMessages(updated.chatId);
         settled =
             updated.hasRfc822BodyContent ||
             updated.rfc822BodyContentUnavailable;

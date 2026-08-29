@@ -30,7 +30,7 @@ enum XmppOperationKind {
 }
 
 extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
-  XmppOperationEvent? toXmppOperationEvent() {
+  XmppOperationEvent? toXmppOperationEvent({String? accountJid}) {
     if (operation == mox.OmemoActivityOperation.persistRatchets &&
         deviceId == null) {
       return null;
@@ -63,6 +63,7 @@ extension OmemoActivityEventXmppOperation on mox.OmemoActivityEvent {
         mox.OmemoActivityStage.end => XmppOperationStage.end,
       },
       isSuccess: error == null,
+      accountJid: normalizedBareAddressValue(accountJid),
       trackingTarget: kind == XmppOperationKind.omemoSession
           ? (jid: normalizedAddressKey(jid) ?? jid, deviceId: deviceId)
           : null,
@@ -82,11 +83,13 @@ final class XmppOperationEvent extends mox.XmppEvent {
     required this.kind,
     required this.stage,
     this.isSuccess = true,
+    this.accountJid,
     this.trackingTarget,
   });
 
   final XmppOperationKind kind;
   final XmppOperationStage stage;
   final bool isSuccess;
+  final String? accountJid;
   final ({String? jid, int? deviceId})? trackingTarget;
 }

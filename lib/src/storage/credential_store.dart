@@ -55,7 +55,7 @@ final class CredentialReadFailure extends CredentialReadResult {
 
 RegisteredCredentialKey linkedXmppPasswordCredentialKey({
   required String principalJid,
-  required String linkedAccountJid,
+  required String accountJid,
 }) {
   String normalizedBareJid(String value, String description) {
     final bareJid = bareAddressOrNull(value);
@@ -66,10 +66,7 @@ RegisteredCredentialKey linkedXmppPasswordCredentialKey({
   }
 
   final principal = normalizedBareJid(principalJid, 'principal');
-  final linkedAccount = normalizedBareJid(
-    linkedAccountJid,
-    'linked XMPP account',
-  );
+  final linkedAccount = normalizedBareJid(accountJid, 'linked XMPP account');
   final scope = crypto.sha256
       .convert(utf8.encode('$principal\u0000$linkedAccount'))
       .toString();

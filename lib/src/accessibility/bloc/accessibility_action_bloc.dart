@@ -223,7 +223,7 @@ class AccessibilityActionBloc
     if (index == -1) return;
     final entry = nextStack[index];
     final filtered = entry.recipients
-        .where((recipient) => recipient.jid != event.jid)
+        .where((recipient) => recipient.address != event.jid)
         .toList();
     nextStack[index] = entry.copyWith(recipients: filtered);
     emit(
@@ -259,7 +259,7 @@ class AccessibilityActionBloc
       return;
     }
     final contact = AccessibilityContact(
-      jid: trimmed,
+      address: trimmed,
       displayName: trimmed,
       subtitle: null,
       source: AccessibilityContactSource.manual,
@@ -329,53 +329,29 @@ class AccessibilityActionBloc
   }
 
   void _refreshContacts() {
-    final map = <String, AccessibilityContact>{};
     final orderedChats = <AccessibilityContact>[];
-    final principalXmppChats = <String, Chat>{};
+    final principalJid = normalizedBareAddressValue(_chatsService.myJid);
+    final principalPeerKeys = <String>{};
     for (final chat in _chats) {
-      if (chat.isLinkedXmppThread ||
-          chat.type != ChatType.chat ||
-          !chat.defaultTransport.isXmpp) {
-        continue;
-      }
-      final recipientJid = normalizedBareAddressValue(chat.remoteJid);
-      if (recipientJid != null) {
-        principalXmppChats[recipientJid] = chat;
-      }
-    }
-    for (final chat in _chats) {
-      final recipientJid = normalizedBareAddressValue(chat.remoteJid);
-      final principalChat = chat.isLinkedXmppThread && recipientJid != null
-          ? principalXmppChats[recipientJid]
-          : null;
-      final contact = AccessibilityContact(
-        jid: chat.jid,
-        displayName: _displayNameForChat(chat),
-        subtitle: chat.contactJid ?? chat.jid,
-        source: AccessibilityContactSource.chat,
-        encryptionProtocol:
-            principalChat?.encryptionProtocol ??
-            (chat.isLinkedXmppThread
-                ? EncryptionProtocol.defaultDirectXmpp
-                : chat.encryptionProtocol),
-        chatType: principalChat?.type ?? chat.type,
-        unreadCount: chat.unreadCount,
-        isGroup: chat.type == ChatType.groupChat,
-        isLinkedXmppThread: chat.isLinkedXmppThread,
-        transport: chat.isLinkedXmppThread
-            ? MessageTransport.xmpp
-            : chat.defaultTransport,
-        recipientJid: chat.remoteJid,
-      );
+      final contact = _accessibilityContactForChat(chat);
       orderedChats.add(contact);
-      map[chat.jid] = contact;
+      if (principalJid != null &&
+          chat.defaultTransport.isXmpp &&
+          chat.type == ChatType.chat &&
+          chat.ownsXmppAccount(principalJid)) {
+        final peerKey = normalizedAddressKey(chat.peerJid);
+        if (peerKey != null) {
+          principalPeerKeys.add(peerKey);
+        }
+      }
     }
     final rosterOnly = <AccessibilityContact>[];
     for (final item in _roster) {
-      if (map.containsKey(item.jid)) continue;
+      final rosterKey = normalizedAddressKey(item.jid);
+      if (rosterKey != null && principalPeerKeys.contains(rosterKey)) continue;
       rosterOnly.add(
         AccessibilityContact(
-          jid: item.jid,
+          address: item.jid,
           displayName: item.contactDisplayName ?? item.title,
           subtitle: item.jid,
           source: AccessibilityContactSource.roster,
@@ -404,7 +380,7 @@ class AccessibilityActionBloc
         continue;
       }
       final updatedRecipients = entry.recipients
-          .map((recipient) => _contactForJid(recipient.jid))
+          .map((recipient) => _contactForJid(recipient.address))
           .toList();
       if (_sameRecipients(entry.recipients, updatedRecipients)) {
         refreshed.add(entry);
@@ -447,7 +423,6 @@ class AccessibilityActionBloc
 
   bool _hasUnsavedInput(AccessibilityActionState state) {
     final entry = state.currentEntry;
-    if (entry.isReadOnlyLinkedHistory) return false;
     if (entry.kind == AccessibilityStepKind.composer ||
         entry.kind == AccessibilityStepKind.chatMessages ||
         entry.kind == AccessibilityStepKind.conversation) {
@@ -462,7 +437,7 @@ class AccessibilityActionBloc
   Set<String> _unreadDigest() {
     final digests = <String>{};
     for (final chat in _chats.where((chat) => chat.unreadCount > 0)) {
-      digests.add('unread-${chat.jid}-${chat.unreadCount}');
+      digests.add('unread-${chat.chatId}-${chat.unreadCount}');
     }
     return digests;
   }
@@ -503,8 +478,8 @@ class AccessibilityActionBloc
         break;
       case AccessibilityCommand.continueLinkedChat:
         final contact = action.contact;
-        if (contact == null || !contact.isLinkedXmppThread) return;
-        await _openChatMessages(_principalXmppContactForLinked(contact), emit);
+        if (contact == null || !contact.isLinkedXmppChat) return;
+        await _continueLinkedChatAsPrincipal(contact, emit);
         break;
       case AccessibilityCommand.addRecipient:
         _enterRecipientPicker(emit);
@@ -576,11 +551,18 @@ class AccessibilityActionBloc
     AccessibilityContact contact,
     Emitter<AccessibilityActionState> emit,
   ) async {
+    var selectedContact = contact;
+    if (contact.sendsViaXmpp && contact.chatId == null) {
+      final chat = await _chatsService.ensurePrincipalXmppChatForPeer(
+        contact.address,
+      );
+      selectedContact = _accessibilityContactForChat(chat);
+    }
     final stack = List<AccessibilityStepEntry>.of(state.stack);
     if (state.stack.last.kind == AccessibilityStepKind.contactPicker) {
       final entry = state.stack.last;
       if (entry.purpose == AccessibilityFlowPurpose.sendMessage) {
-        final recipients = _mergeRecipients(entry.recipients, contact);
+        final recipients = _mergeRecipients(entry.recipients, selectedContact);
         final nextStack = List<AccessibilityStepEntry>.of(state.stack);
         final previousIndex = nextStack.length - 2;
         if (previousIndex >= 0 &&
@@ -647,17 +629,17 @@ class AccessibilityActionBloc
     AccessibilityContact next,
   ) {
     final existing = Map<String, AccessibilityContact>.fromEntries(
-      recipients.map((entry) => MapEntry(entry.jid, entry)),
+      recipients.map((entry) => MapEntry(entry.address, entry)),
     );
-    existing[next.jid] = next;
+    existing[next.address] = next;
     return existing.values.toList();
   }
 
   AccessibilityContact _contactForJid(String jid) {
     return _contacts.firstWhere(
-      (contact) => contact.jid == jid,
+      (contact) => contact.address == jid,
       orElse: () => AccessibilityContact(
-        jid: jid,
+        address: jid,
         displayName: jid,
         subtitle: jid,
         source: AccessibilityContactSource.manual,
@@ -669,31 +651,51 @@ class AccessibilityActionBloc
     );
   }
 
-  AccessibilityContact _principalXmppContactForLinked(
-    AccessibilityContact linkedContact,
-  ) {
-    final recipientJid = normalizedBareAddressValue(linkedContact.wireJid);
-    if (recipientJid != null) {
-      for (final contact in _contacts) {
-        if (!contact.isLinkedXmppThread &&
-            contact.chatType == ChatType.chat &&
-            contact.sendsViaXmpp &&
-            sameBareAddress(contact.wireJid, recipientJid)) {
-          return contact;
-        }
-      }
+  AccessibilityContact _accessibilityContactForChat(Chat chat) {
+    final principalJid = normalizedBareAddressValue(_chatsService.myJid);
+    if (principalJid == null) {
+      throw StateError('Principal XMPP account is unavailable.');
     }
-    final targetJid = recipientJid ?? linkedContact.wireJid;
+    final isLinkedXmppChat = chat.isLinkedXmppChat(principalJid);
+    final String address;
+    if (chat.defaultTransport.isXmpp) {
+      final peerJid = normalizedBareAddressValue(chat.peerJid);
+      if (peerJid == null) {
+        throw StateError('XMPP chat ${chat.chatId} has no peer JID.');
+      }
+      address = peerJid;
+    } else {
+      address = chat.antiAbuseTargetAddress;
+    }
     return AccessibilityContact(
-      jid: targetJid,
-      displayName: linkedContact.displayName,
-      subtitle: targetJid,
-      source: AccessibilityContactSource.manual,
-      encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
-      chatType: ChatType.chat,
-      unreadCount: 0,
-      transport: MessageTransport.xmpp,
+      address: address,
+      chatId: chat.chatId,
+      displayName: _displayNameForChat(chat),
+      subtitle: address,
+      source: AccessibilityContactSource.chat,
+      encryptionProtocol: chat.encryptionProtocol,
+      chatType: chat.type,
+      unreadCount: chat.unreadCount,
+      isGroup: chat.type == ChatType.groupChat,
+      isLinkedXmppChat: isLinkedXmppChat,
+      transport: isLinkedXmppChat
+          ? MessageTransport.xmpp
+          : chat.defaultTransport,
     );
+  }
+
+  Future<void> _continueLinkedChatAsPrincipal(
+    AccessibilityContact contact,
+    Emitter<AccessibilityActionState> emit,
+  ) async {
+    final chatId = contact.chatId;
+    if (chatId == null) {
+      throw StateError('A linked XMPP chat must have a stored chat ID.');
+    }
+    final principalChat = await _chatsService.ensurePrincipalXmppChatFor(
+      chatId,
+    );
+    await _openChatMessages(_accessibilityContactForChat(principalChat), emit);
   }
 
   void _handleInviteDecision(
@@ -745,28 +747,40 @@ class AccessibilityActionBloc
     AccessibilityContact contact,
     Emitter<AccessibilityActionState> emit,
   ) async {
+    var selectedContact = contact;
+    var chatId = contact.chatId;
+    if (chatId == null) {
+      if (!contact.sendsViaXmpp) {
+        throw StateError('An email conversation must have a stored chat ID.');
+      }
+      final created = await _chatsService.ensurePrincipalXmppChatForPeer(
+        contact.address,
+      );
+      selectedContact = _accessibilityContactForChat(created);
+      chatId = created.chatId;
+    }
     Chat? chat;
     for (final entry in _chats) {
-      if (entry.jid == contact.jid) {
+      if (entry.chatId == chatId) {
         chat = entry;
         break;
       }
     }
     if (chat?.open != true) {
-      await _chatsService.openChat(contact.jid);
+      await _chatsService.openChat(chatId);
     }
     final nextStack = List<AccessibilityStepEntry>.of(state.stack);
     final newEntry = AccessibilityStepEntry(
       kind: AccessibilityStepKind.conversation,
       purpose: AccessibilityFlowPurpose.openChat,
-      recipients: [contact],
+      recipients: [selectedContact],
     );
     if (nextStack.isNotEmpty &&
         (nextStack.last.kind == AccessibilityStepKind.chatMessages ||
             nextStack.last.kind == AccessibilityStepKind.conversation ||
             nextStack.last.kind == AccessibilityStepKind.composer)) {
       nextStack[nextStack.length - 1] = nextStack.last.copyWith(
-        recipients: [contact],
+        recipients: [selectedContact],
       );
     } else {
       nextStack.add(newEntry);
@@ -787,6 +801,6 @@ class AccessibilityActionBloc
       return preferred;
     }
     final title = chat.title.trim();
-    return title.isEmpty ? chat.jid : chat.title;
+    return title.isEmpty ? chat.chatId : chat.title;
   }
 }

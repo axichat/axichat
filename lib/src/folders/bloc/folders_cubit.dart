@@ -16,7 +16,8 @@ class FoldersCubit extends Cubit<FoldersState> {
   FoldersCubit({
     required XmppService xmppService,
     String collectionId = 'important',
-    this.chatJid,
+    this.chatId,
+    this.allowMutations = true,
   }) : _xmppService = xmppService,
        collectionId = collectionId.trim().isEmpty
            ? SystemMessageCollection.important.id
@@ -26,7 +27,7 @@ class FoldersCubit extends Cubit<FoldersState> {
            collectionId: collectionId.trim().isEmpty
                ? SystemMessageCollection.important.id
                : collectionId.trim(),
-           chatJid: chatJid,
+           chatId: chatId,
            collections: null,
            memberships: null,
            contactFolderRules: const <String, String>{},
@@ -36,13 +37,13 @@ class FoldersCubit extends Cubit<FoldersState> {
          ),
        ) {
     _itemsSubscription = _xmppService
-        .messageCollectionItemsStream(this.collectionId, chatJid: chatJid)
+        .messageCollectionItemsStream(this.collectionId, chatId: chatId)
         .listen(_handleItems);
     _collectionsSubscription = _xmppService.messageCollectionsStream().listen(
       _handleCollections,
     );
     _membershipsSubscription = _xmppService
-        .allMessageCollectionMembershipsStream(chatJid: chatJid)
+        .allMessageCollectionMembershipsStream(chatId: chatId)
         .listen(_handleMemberships);
     _contactFolderRulesSubscription = _xmppService
         .contactFolderRulesStream()
@@ -54,7 +55,8 @@ class FoldersCubit extends Cubit<FoldersState> {
 
   final XmppService _xmppService;
   final String collectionId;
-  final String? chatJid;
+  final String? chatId;
+  final bool allowMutations;
   late final StreamSubscription<List<FolderMessageItem>> _itemsSubscription;
   late final StreamSubscription<List<MessageCollectionEntry>>
   _collectionsSubscription;
@@ -139,12 +141,12 @@ class FoldersCubit extends Cubit<FoldersState> {
           final subject = message?.subject?.trim().toLowerCase() ?? '';
           final body = message?.body?.trim().toLowerCase() ?? '';
           final chatTitle = chat?.title.trim().toLowerCase() ?? '';
-          final chatJid = item.chatJid.trim().toLowerCase();
+          final chatId = item.chatId.trim().toLowerCase();
           final referenceId = item.messageReferenceId.trim().toLowerCase();
           return subject.contains(query) ||
               body.contains(query) ||
               chatTitle.contains(query) ||
-              chatJid.contains(query) ||
+              chatId.contains(query) ||
               referenceId.contains(query);
         })
         .toList(growable: false);
@@ -206,16 +208,19 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   Future<bool> removeItem(FolderMessageItem item) async {
+    if (!allowMutations) {
+      return false;
+    }
     if (item.isContactRuleDerived) {
       return false;
     }
     final collectionId = item.collectionId.trim();
-    final chatJid = item.chatJid.trim();
+    final chatId = item.chatId.trim();
     final messageReferenceId = item.messageReferenceId.trim();
     final loading = FoldersActionLoading(
       action: FoldersActionType.removeMembership,
       collectionId: collectionId,
-      chatJid: chatJid,
+      chatId: chatId,
       messageReferenceId: messageReferenceId,
     );
     if (state.isFolderActionLoading(loading)) return false;
@@ -233,7 +238,7 @@ class FoldersCubit extends Cubit<FoldersState> {
                   action: FoldersActionType.removeMembership,
                   reason: FoldersFailureReason.removeFailed,
                   collectionId: collectionId,
-                  chatJid: chatJid,
+                  chatId: chatId,
                   messageReferenceId: messageReferenceId,
                 ),
               ),
@@ -247,7 +252,7 @@ class FoldersCubit extends Cubit<FoldersState> {
               actionState: FoldersActionSuccess(
                 action: FoldersActionType.removeMembership,
                 collectionId: collectionId,
-                chatJid: chatJid,
+                chatId: chatId,
                 messageReferenceId: messageReferenceId,
               ),
             ),
@@ -262,7 +267,7 @@ class FoldersCubit extends Cubit<FoldersState> {
                 action: FoldersActionType.removeMembership,
                 reason: FoldersFailureReason.removeFailed,
                 collectionId: collectionId,
-                chatJid: chatJid,
+                chatId: chatId,
                 messageReferenceId: messageReferenceId,
               ),
             ),

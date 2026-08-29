@@ -268,7 +268,7 @@ class _ChatGalleryOverlay extends StatelessWidget {
         return AttachmentGalleryBloc(
           xmppService: context.read<XmppService>(),
           emailService: emailService,
-          chatJid: currentChat.jid,
+          chatId: currentChat.chatId,
           chatOverride: currentChat,
           showChatLabel: false,
           autoLoadEmailImages: settings.autoLoadEmailImages,
@@ -575,7 +575,7 @@ class _ChatRouteOverlayStack extends StatelessWidget {
           useDesktopFade: isDesktopPlatform,
           child: _ChatCalendarOverlay(
             key: ValueKey(
-              '$_chatCalendarPanelKeyPrefix${chatEntity?.jid ?? _chatPanelKeyFallback}',
+              '$_chatCalendarPanelKeyPrefix${chatEntity?.chatId ?? _chatPanelKeyFallback}',
             ),
             chat: chatEntity,
             calendarAvailable: calendarAvailable,

@@ -132,7 +132,7 @@ class _SpamListBody extends StatelessWidget {
         itemCount: items.length,
         itemBuilder: (context, index) {
           final chat = items[index];
-          final isUpdating = updatingJids.contains(chat.jid);
+          final isUpdating = updatingJids.contains(chat.chatId);
           return ListItemPadding(
             child: ChatListTile(
               item: chat,

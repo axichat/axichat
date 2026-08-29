@@ -6,13 +6,13 @@ import 'package:axichat/src/calendar/storage/chat_calendar_storage.dart';
 
 class ChatCalendarBloc extends CalendarBloc {
   ChatCalendarBloc({
-    required String chatJid,
+    required String chatId,
     required super.storage,
     required super.xmppService,
     super.reminderController,
     super.availabilityCoordinator,
   }) : super(
-         storageId: chatCalendarStorageId(chatJid),
+         storageId: chatCalendarStorageId(chatId),
          meetingSchedulingEnabled: false,
        );
 }

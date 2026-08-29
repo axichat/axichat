@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/linked/linked_xmpp_account_service.dart';
+import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -10,18 +14,52 @@ part 'verification_cubit.freezed.dart';
 part 'verification_state.dart';
 
 class VerificationCubit extends Cubit<VerificationState> {
-  VerificationCubit({required this.jid, required OmemoService omemoService})
-    : _omemoService = omemoService,
-      super(const VerificationState(loading: true)) {
+  VerificationCubit({
+    required this.chat,
+    required OmemoService omemoService,
+    LinkedXmppAccountService? linkedXmppAccountService,
+  }) : _linkedXmppAccountService = linkedXmppAccountService,
+       _omemoService = omemoService,
+       super(const VerificationState(loading: true)) {
     _initialize();
   }
 
-  final String jid;
+  final Chat chat;
   final OmemoService _omemoService;
+  final LinkedXmppAccountService? _linkedXmppAccountService;
+
+  ({String accountJid, String peerJid, bool linked}) get _chatIdentity {
+    final principalJid = normalizedBareAddressValue(_omemoService.myJid);
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (principalJid == null ||
+        accountJid == null ||
+        peerJid == null ||
+        chat.accountJid != accountJid ||
+        chat.peerJid != peerJid ||
+        chat.type != ChatType.chat ||
+        !chat.defaultTransport.isXmpp) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    return (
+      accountJid: accountJid,
+      peerJid: peerJid,
+      linked: accountJid != principalJid,
+    );
+  }
 
   Future<void> _initialize() async {
     try {
-      await _omemoService.populateTrustCache(jid: jid);
+      final identity = _chatIdentity;
+      if (identity.linked) {
+        final linkedService = _linkedXmppAccountService;
+        if (linkedService == null) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+        }
+        await linkedService.populateTrustCacheForChat(chat);
+      } else {
+        await _omemoService.populateTrustCache(jid: identity.peerJid);
+      }
       await _loadFingerprints();
     } finally {
       _clearLoadingIfNeeded();
@@ -39,32 +77,62 @@ class VerificationCubit extends Cubit<VerificationState> {
   }
 
   Future<void> _loadFingerprints() async {
-    final fingerprints = await _omemoService.getFingerprints(jid: jid);
-    final myFingerprints = await _omemoService.getFingerprints(
-      jid: _omemoService.myJid!,
-    );
+    final identity = _chatIdentity;
+    late final List<OmemoFingerprint> fingerprints;
+    late final List<OmemoFingerprint> myFingerprints;
+    late final OmemoFingerprint? currentFingerprint;
+    if (identity.linked) {
+      final linkedService = _linkedXmppAccountService;
+      if (linkedService == null) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+      }
+      final result = await linkedService.fingerprintsForChat(chat);
+      fingerprints = result.peerFingerprints;
+      myFingerprints = result.ownFingerprints;
+      currentFingerprint = result.currentFingerprint;
+    } else {
+      fingerprints = await _omemoService.getFingerprints(jid: identity.peerJid);
+      myFingerprints = await _omemoService.getFingerprints(
+        jid: identity.accountJid,
+      );
+      currentFingerprint = await _omemoService.getCurrentFingerprint();
+    }
     emit(
       state.copyWith(
         fingerprints: fingerprints,
         myFingerprints: myFingerprints,
+        currentFingerprint: currentFingerprint,
         loading: false,
       ),
     );
   }
 
   Future<void> setDeviceTrust({
-    required String jid,
-    required int device,
+    required OmemoFingerprint fingerprint,
     required BTBVTrustState trust,
   }) async {
     if (state.loading) return;
     emit(state.copyWith(loading: true));
     try {
-      await _omemoService.setDeviceTrust(
-        jid: jid,
-        device: device,
-        trust: trust,
-      );
+      final identity = _chatIdentity;
+      if (identity.linked) {
+        final linkedService = _linkedXmppAccountService;
+        if (linkedService == null) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+        }
+        await linkedService.setDeviceTrustForChat(
+          chat: chat,
+          fingerprint: fingerprint,
+          trust: trust,
+        );
+      } else {
+        _requireFingerprintInChat(fingerprint, identity);
+        await _omemoService.setDeviceTrust(
+          jid: fingerprint.jid,
+          device: fingerprint.deviceID,
+          trust: trust,
+        );
+      }
       await _loadFingerprints();
     } finally {
       _clearLoadingIfNeeded();
@@ -72,21 +140,65 @@ class VerificationCubit extends Cubit<VerificationState> {
   }
 
   Future<void> labelFingerprint({
-    required String jid,
-    required int device,
+    required OmemoFingerprint fingerprint,
     required String label,
   }) async {
     if (state.loading) return;
     emit(state.copyWith(loading: true));
     try {
-      await _omemoService.labelFingerprint(
-        jid: jid,
-        device: device,
-        label: label,
-      );
+      final identity = _chatIdentity;
+      if (identity.linked) {
+        final linkedService = _linkedXmppAccountService;
+        if (linkedService == null) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+        }
+        await linkedService.labelFingerprintForChat(
+          chat: chat,
+          fingerprint: fingerprint,
+          label: label,
+        );
+      } else {
+        _requireFingerprintInChat(fingerprint, identity);
+        await _omemoService.labelFingerprint(
+          jid: fingerprint.jid,
+          device: fingerprint.deviceID,
+          label: label,
+        );
+      }
       await _loadFingerprints();
     } finally {
       _clearLoadingIfNeeded();
+    }
+  }
+
+  Future<void> regenerateDevice() async {
+    if (state.loading) return;
+    emit(state.copyWith(loading: true));
+    try {
+      final identity = _chatIdentity;
+      if (identity.linked) {
+        final linkedService = _linkedXmppAccountService;
+        if (linkedService == null) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+        }
+        await linkedService.regenerateDeviceForChat(chat);
+      } else {
+        await _omemoService.regenerateDevice();
+      }
+      await _loadFingerprints();
+    } finally {
+      _clearLoadingIfNeeded();
+    }
+  }
+
+  void _requireFingerprintInChat(
+    OmemoFingerprint fingerprint,
+    ({String accountJid, String peerJid, bool linked}) identity,
+  ) {
+    final fingerprintJid = normalizedBareAddressValue(fingerprint.jid);
+    if (fingerprintJid != identity.accountJid &&
+        fingerprintJid != identity.peerJid) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
     }
   }
 

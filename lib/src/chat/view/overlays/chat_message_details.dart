@@ -50,6 +50,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
         return BlocSelector<ProfileCubit, ProfileState, String?>(
           selector: (profileState) => profileState.jid,
           builder: (context, profileJid) {
+            final chat = state.chat;
             final resolvedEmailSelfJid = state.emailSelfJid
                 ?.resolveDeltaPlaceholderJid();
             final bareSender = bareAddress(message.senderJid);
@@ -57,13 +58,19 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 bareSender?.isDeltaPlaceholderJid ?? false;
             final isFromSelf =
                 isPlaceholderSender ||
-                bareSender == bareAddress(profileJid) ||
+                message.isFromAccount(chat?.accountJid) ||
                 (resolvedEmailSelfJid != null &&
                     bareSender == bareAddress(resolvedEmailSelfJid));
+            final displayedAccountJid =
+                chat != null &&
+                    profileJid != null &&
+                    chat.isLinkedXmppChat(profileJid)
+                ? chat.accountJid
+                : null;
             final shareContext = state.shareContexts[message.stanzaID];
             final shareParticipants = _shareParticipants(
               shareContext?.participants ?? const <storage_models.Chat>[],
-              state.chat?.jid,
+              state.chat?.chatId,
               profileJid,
             );
             final transport = state.chat?.transport;
@@ -355,7 +362,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                   key: ValueKey<(MessageTransport, String)>((
                                     participant.defaultTransport,
                                     normalizedAddressKeyOrEmpty(
-                                      participant.jid,
+                                      participant.chatId,
                                     ),
                                   )),
                                   chat: participant,
@@ -387,7 +394,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                   key: ValueKey<(MessageTransport, String)>((
                                     participant.defaultTransport,
                                     normalizedAddressKeyOrEmpty(
-                                      participant.jid,
+                                      participant.chatId,
                                     ),
                                   )),
                                   chat: participant,
@@ -463,6 +470,15 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                         copyValue: senderAddress,
                         copyLabel: copyLabel,
                       ),
+                    if (displayedAccountJid case final accountJid?)
+                      _MessageDetailsInfo(
+                        label: isFromSelf
+                            ? l10n.chatMessageDetailsSendingFromLabel
+                            : l10n.chatMessageDetailsReceivedThroughLabel,
+                        value: accountJid,
+                        copyValue: accountJid,
+                        copyLabel: copyLabel,
+                      ),
                     if (metadataItems.isNotEmpty)
                       Column(
                         spacing: spacing.s,
@@ -522,18 +538,18 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
 
   List<storage_models.Chat> _shareParticipants(
     List<storage_models.Chat> participants,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   ) {
     if (participants.isEmpty) {
       return const <storage_models.Chat>[];
     }
     return participants.where((participant) {
-      final jid = participant.jid;
-      if (chatJid != null && jid == chatJid) {
+      final jid = participant.chatId;
+      if (chatId != null && jid == chatId) {
         return false;
       }
-      if (selfJid != null && jid == selfJid) {
+      if (selfJid != null && sameBareAddress(participant.peerJid, selfJid)) {
         return false;
       }
       return true;
@@ -1007,7 +1023,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
         enabled: !_creatingEmailChat,
         onPressed: () {
           _controller.hide();
-          context.read<ChatsCubit>().openChat(jid: widget.chat.jid);
+          context.read<ChatsCubit>().openChat(jid: widget.chat.chatId);
         },
       ),
       if (widget.canCreateEmailChat)
@@ -1126,8 +1142,9 @@ class _RecipientsRow extends StatelessWidget {
             for (final participant in recipients)
               _RecipientChip(
                 chat: participant,
-                onPressed: () =>
-                    context.read<ChatsCubit>().openChat(jid: participant.jid),
+                onPressed: () => context.read<ChatsCubit>().openChat(
+                  jid: participant.chatId,
+                ),
               ),
           ],
         ),

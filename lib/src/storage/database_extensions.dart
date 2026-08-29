@@ -26,10 +26,10 @@ extension MessageCollectionEntryX on MessageCollectionEntry {
 
 extension AttachmentGalleryQueries on XmppDrift {
   Stream<List<AttachmentGalleryItem>> watchAttachmentGallery({
-    String? chatJid,
+    String? chatId,
     bool includeChat = true,
   }) {
-    final trimmedJid = chatJid?.trim();
+    final trimmedJid = chatId?.trim();
     final messagesTable = messages;
     final messageAttachmentsTable = messageAttachments;
     final fileMetadataTable = fileMetadata;
@@ -50,14 +50,14 @@ extension AttachmentGalleryQueries on XmppDrift {
       joins.add(
         leftOuterJoin(
           chatsTable,
-          chatsTable.jid.equalsExp(messagesTable.chatJid),
+          chatsTable.chatId.equalsExp(messagesTable.chatId),
         ),
       );
     }
     final attachmentQuery = select(messagesTable).join(joins);
     attachmentQuery.where(messagesTable.retracted.equals(false));
     if (trimmedJid != null && trimmedJid.isNotEmpty) {
-      attachmentQuery.where(messagesTable.chatJid.equals(trimmedJid));
+      attachmentQuery.where(messagesTable.chatId.equals(trimmedJid));
     }
     return attachmentQuery.watch().map((rows) {
       final items = rows

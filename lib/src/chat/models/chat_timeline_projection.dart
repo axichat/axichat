@@ -323,7 +323,7 @@ resolveMainChatTimelineMessageAuthor({
   required String? Function(String jid) avatarPathForBareJid,
 }) {
   final normalizedSenderBare = normalizedAddressKey(message.senderJid);
-  final isSelfXmpp = message.isFromConversationAccount(profileJid);
+  final isSelfXmpp = message.isFromAccount(chat?.accountJid);
   final isSelfEmail = message.isFromAccount(resolvedEmailSelfJid);
   final isDeltaPlaceholderSender =
       normalizedSenderBare != null &&
@@ -333,7 +333,7 @@ resolveMainChatTimelineMessageAuthor({
       isMucSelfMessage(
         message: message,
         roomState: roomState,
-        selfJid: profileJid,
+        selfJid: chat?.accountJid,
       );
   final isSelf =
       isSelfXmpp || isSelfEmail || isMucSelf || isDeltaPlaceholderSender;
@@ -365,7 +365,7 @@ resolveMainChatTimelineMessageAuthor({
     message: message,
     sections: roomMemberSections,
   );
-  final roomBareJid = chat == null ? null : normalizedAddressKey(chat.jid);
+  final roomBareJid = chat == null ? null : normalizedAddressKey(chat.chatId);
   final avatarMemberEntry =
       messageMemberEntry ??
       (occupant == null
@@ -468,7 +468,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   )
   participantsForBanner,
@@ -778,7 +778,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   )
   participantsForBanner,
@@ -818,7 +818,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final quotedMessage = replyId == null ? null : messageById[replyId];
   final shareContext = shareContexts[message.stanzaID];
   final bannerParticipants = List<chat_models.Chat>.of(
-    participantsForBanner(shareContext, chat?.jid, currentUserId),
+    participantsForBanner(shareContext, chat?.chatId, currentUserId),
   );
   bool showSubjectHeader = false;
   String? subjectLabel;
@@ -1145,7 +1145,7 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
   reactionPreviewsForMessage,
   required List<chat_models.Chat> Function(
     ShareContext? context,
-    String? chatJid,
+    String? chatId,
     String? selfJid,
   )
   participantsForBanner,

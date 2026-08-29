@@ -8370,15 +8370,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get linkedXmppAccountsDescription =>
-      'Recevez les nouveaux messages directs et l’historique disponible des conversations directes d’un autre compte XMPP. Les discussions de groupe ne sont pas importées. Les messages chiffrés avant la liaison ne peuvent généralement pas être déchiffrés sur ce nouvel appareil.';
+      'Envoyez et recevez des messages directs et importez l’historique disponible des conversations directes via un autre compte XMPP. Les discussions de groupe ne sont pas importées. Les messages chiffrés avant la liaison ne peuvent généralement pas être déchiffrés sur ce nouvel appareil.';
 
   @override
   String get linkedXmppAccountsReplyNotice =>
-      'Les réponses sont toujours envoyées depuis votre compte principal. Un compte lié n’est jamais utilisé pour envoyer des messages.';
+      'Les messages d’une conversation liée sont envoyés depuis ce compte lié. Choisissez Continuer en tant que votre adresse principale pour changer de route.';
 
   @override
   String get linkedXmppAccountsDeviceNotice =>
-      'La connexion liée et son mot de passe restent sur cet appareil. Liez à nouveau le compte sur chaque appareil où vous souhaitez recevoir sa boîte de réception.';
+      'La connexion liée et son mot de passe restent sur cet appareil. Liez à nouveau le compte sur chaque appareil où vous souhaitez utiliser ses conversations.';
 
   @override
   String get linkedXmppLoadOlderConversations =>
@@ -8463,27 +8463,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Connecté ; OMEMO indisponible';
 
   @override
-  String get linkedXmppStatusArchiveError =>
-      'Connecté ; échec de la synchronisation de l’historique';
-
-  @override
   String get linkedXmppStatusConnectionFailed => 'Échec de la connexion';
 
   @override
-  String get linkedXmppStatusMamUnsupported =>
-      'Archives de messages non prises en charge';
-
-  @override
-  String get linkedXmppStatusCarbonsUnsupported =>
-      'Message Carbons non pris en charge';
-
-  @override
   String get linkedXmppMamUnsupportedError =>
-      'Le serveur de ce compte ne prend pas en charge les archives de messages XMPP (XEP-0313), requises pour les comptes liés.';
-
-  @override
-  String get linkedXmppCarbonsUnsupportedError =>
-      'Le serveur de ce compte ne prend pas en charge XMPP Message Carbons (XEP-0280), requis pour les comptes liés.';
+      'L’importation des archives est indisponible, car le serveur de ce compte ne prend pas en charge les archives de messages XMPP (XEP-0313).';
 
   @override
   String get linkedXmppRemoveTitle => 'Supprimer le compte lié ?';
@@ -8545,11 +8529,6 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String chatLinkedReplyQuote(String address, String text) {
-    return 'Reçu via $address :\n> $text';
-  }
-
-  @override
   String get chatLinkedRelatedHistory => 'Historique lié associé';
 
   @override
@@ -8569,4 +8548,15 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'Je vous ai envoyé un message chiffré avec OMEMO, mais votre client ne le prend pas en charge.';
+
+  @override
+  String chatSendingFromLabel(String address) {
+    return 'Envoi depuis $address';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => 'Reçu via';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => 'Envoyé depuis';
 }

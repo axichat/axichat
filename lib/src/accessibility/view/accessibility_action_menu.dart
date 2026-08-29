@@ -126,15 +126,15 @@ bool _isChatStep(AccessibilityStepEntry entry) {
       entry.kind == AccessibilityStepKind.composer;
 }
 
-String? _activeChatJidFor(AccessibilityStepEntry entry) {
+String? _activeChatIdFor(AccessibilityStepEntry entry) {
   if (!_isChatStep(entry)) return null;
   if (entry.recipients.isEmpty) return null;
-  return entry.recipients.first.jid;
+  return entry.recipients.first.chatId;
 }
 
-int _unreadCountFor(List<AccessibilityContact> contacts, String jid) {
+int _unreadCountFor(List<AccessibilityContact> contacts, String chatId) {
   for (final contact in contacts) {
-    if (contact.jid == jid) {
+    if (contact.chatId == chatId) {
       return contact.unreadCount;
     }
   }
@@ -274,7 +274,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
       .where((contact) => contact.source == AccessibilityContactSource.chat)
       .map(
         (contact) => AccessibilityMenuItem(
-          id: 'chat-${contact.jid}',
+          id: 'chat-${contact.address}',
           label: contact.displayName,
           description: _contactSubtitleFor(context, contact),
           kind: AccessibilityMenuItemKind.command,
@@ -385,7 +385,7 @@ List<AccessibilityMenuSection> _contactSectionsFor(
   final items = state.contacts
       .map(
         (contact) => AccessibilityMenuItem(
-          id: 'contact-${contact.jid}',
+          id: 'contact-${contact.address}',
           label: contact.displayName,
           description: _contactSubtitleFor(context, contact),
           kind: purpose == AccessibilityFlowPurpose.sendMessage
@@ -432,9 +432,9 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
   final items = state.contacts.where((contact) => contact.unreadCount > 0).map((
     contact,
   ) {
-    final dismissId = 'unread-${contact.jid}-${contact.unreadCount}';
+    final dismissId = 'unread-${contact.address}-${contact.unreadCount}';
     return AccessibilityMenuItem(
-      id: 'unread-${contact.jid}',
+      id: 'unread-${contact.address}',
       label: contact.displayName,
       description: _unreadDescriptionFor(context, contact),
       kind: AccessibilityMenuItemKind.command,
@@ -541,7 +541,10 @@ List<AccessibilityMenuSection> _conversationSectionsFor(
     _messageSectionFor(context, state, entry, chatState: chatState),
   ];
   final principalJid = state.myJid?.trim();
-  if (entry.isReadOnlyLinkedHistory &&
+  if ((entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation) &&
+      entry.recipients.length == 1 &&
+      entry.recipients.single.isLinkedXmppChat &&
       principalJid != null &&
       principalJid.isNotEmpty) {
     sections.add(
@@ -574,10 +577,10 @@ AccessibilityMenuSection _messageSectionFor(
   AccessibilityChatState? chatState,
 }) {
   final l10n = context.l10n;
-  final targetJid = entry.recipients.isNotEmpty
-      ? entry.recipients.first.jid
-      : chatState?.jid;
-  if (targetJid == null) {
+  final targetAddress = entry.recipients.isNotEmpty
+      ? entry.recipients.first.address
+      : null;
+  if (targetAddress == null) {
     return AccessibilityMenuSection(
       id: 'chat-messages',
       title: l10n.accessibilityMessagesTitle,
@@ -592,7 +595,7 @@ AccessibilityMenuSection _messageSectionFor(
       ],
     );
   }
-  final contact = _contactFor(state, context, targetJid);
+  final contact = _contactFor(state, context, targetAddress);
   final items = <AccessibilityMenuItem>[];
   var lastSender = '';
   final attachmentIndex = chatState?.attachments ?? const {};
@@ -689,15 +692,15 @@ String _unreadDescriptionFor(
 AccessibilityContact _contactFor(
   AccessibilityActionState state,
   BuildContext context,
-  String? jid,
+  String? address,
 ) {
   final l10n = context.l10n;
-  final fallbackJid = jid ?? 'unknown';
-  final fallbackName = jid ?? l10n.accessibilityUnknownContact;
+  final fallbackAddress = address ?? 'unknown';
+  final fallbackName = address ?? l10n.accessibilityUnknownContact;
   return state.contacts.firstWhere(
-    (contact) => contact.jid == fallbackJid,
+    (contact) => contact.address == fallbackAddress,
     orElse: () => AccessibilityContact(
-      jid: fallbackJid,
+      address: fallbackAddress,
       displayName: fallbackName,
       subtitle: fallbackName,
       source: AccessibilityContactSource.chat,
@@ -711,14 +714,14 @@ AccessibilityContact _contactFor(
 
 AccessibilityContact _contactForJid(
   AccessibilityActionState state,
-  String jid,
+  String address,
 ) {
   return state.contacts.firstWhere(
-    (contact) => contact.jid == jid,
+    (contact) => contact.address == address,
     orElse: () => AccessibilityContact(
-      jid: jid,
-      displayName: jid,
-      subtitle: jid,
+      address: address,
+      displayName: address,
+      subtitle: address,
       source: AccessibilityContactSource.manual,
       encryptionProtocol: EncryptionProtocol.none,
       chatType: ChatType.chat,
@@ -740,9 +743,9 @@ String _senderLabelFor(
     return l10n.chatSenderYou;
   }
   final matching = state.contacts.firstWhere(
-    (contact) => sameBareAddress(contact.jid, senderBare),
+    (contact) => sameBareAddress(contact.address, senderBare),
     orElse: () => AccessibilityContact(
-      jid: senderBare,
+      address: senderBare,
       displayName: senderBare,
       subtitle: senderBare,
       source: AccessibilityContactSource.chat,
@@ -1292,8 +1295,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
         state.currentEntry.kind == AccessibilityStepKind.composer ||
         state.currentEntry.kind == AccessibilityStepKind.chatMessages ||
         state.currentEntry.kind == AccessibilityStepKind.conversation;
-    final hasComposer =
-        isConversation && !state.currentEntry.isReadOnlyLinkedHistory;
+    final hasComposer = isConversation;
     final hasNewContact =
         state.currentEntry.kind == AccessibilityStepKind.newContact;
     final actionSections = hasNewContact
@@ -1308,7 +1310,7 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     if (hasComposer) {
       order.add(_composerGroupKey);
     }
-    if (isConversation && !state.currentEntry.isReadOnlyLinkedHistory) {
+    if (isConversation) {
       order.add(_actionsGroupKey);
     }
     if (isConversation && hasSections) {
@@ -1395,7 +1397,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
 
   bool _shouldWarnOnExit(AccessibilityActionState state) {
     final entry = state.currentEntry;
-    if (entry.isReadOnlyLinkedHistory) return false;
     if (entry.kind == AccessibilityStepKind.composer ||
         entry.kind == AccessibilityStepKind.chatMessages ||
         entry.kind == AccessibilityStepKind.conversation) {
@@ -1536,13 +1537,13 @@ class _AccessibilityChatScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entry = state.currentEntry;
-    final chatJid = _activeChatJidFor(entry);
-    if (chatJid == null) {
+    final chatId = _activeChatIdFor(entry);
+    if (chatId == null) {
       return builder(context, null);
     }
-    final unreadCount = _unreadCountFor(state.contacts, chatJid);
+    final unreadCount = _unreadCountFor(state.contacts, chatId);
     return BlocProvider(
-      key: ValueKey(chatJid),
+      key: ValueKey(chatId),
       create: (context) {
         final endpointConfig = context
             .read<SettingsCubit>()
@@ -1552,7 +1553,7 @@ class _AccessibilityChatScope extends StatelessWidget {
             ? context.read<EmailService>()
             : null;
         return AccessibilityChatBloc(
-          jid: chatJid,
+          chatId: chatId,
           messageService: context.read<XmppService>(),
           chatsService: context.read<XmppService>(),
           emailService: emailService,
@@ -1726,8 +1727,7 @@ class _AccessibilityActionContent extends StatelessWidget {
         : _entryLabel(state.currentEntry, context);
     final isConversation = _isChatStep(state.currentEntry);
     final hasChatState = chatState != null;
-    final hasComposer =
-        isConversation && !state.currentEntry.isReadOnlyLinkedHistory;
+    final hasComposer = isConversation;
     final hasNewContact =
         state.currentEntry.kind == AccessibilityStepKind.newContact;
     final sections = _sectionsFor(context, state, chatState: chatState);
@@ -1743,7 +1743,7 @@ class _AccessibilityActionContent extends StatelessWidget {
     ) {
       if (activeJid == null) return 0;
       for (final recipient in recipients) {
-        if (recipient.jid == activeJid) {
+        if (recipient.chatId == activeJid) {
           return recipient.unreadCount;
         }
       }
@@ -1877,9 +1877,9 @@ class _AccessibilityActionContent extends StatelessWidget {
                 initialIndex: messageInitialIndex(
                   messageSection.items,
                   activeUnreadCount(
-                    chatState?.jid ??
+                    chatState?.chatId ??
                         (currentRecipients.isNotEmpty
-                            ? currentRecipients.first.jid
+                            ? currentRecipients.first.chatId
                             : null),
                     currentRecipients,
                   ),
@@ -1903,7 +1903,7 @@ class _AccessibilityActionContent extends StatelessWidget {
               ),
             ),
           ),
-        if (isConversation && !state.currentEntry.isReadOnlyLinkedHistory)
+        if (isConversation)
           FocusTraversalOrder(
             order: actionsOrder,
             child: _AccessibilityGroupMarker(
@@ -2507,7 +2507,9 @@ class _ComposerSection extends StatelessWidget {
                             label: Text(recipient.displayName),
                             onDeleted: () =>
                                 context.read<AccessibilityActionBloc>().add(
-                                  AccessibilityRecipientRemoved(recipient.jid),
+                                  AccessibilityRecipientRemoved(
+                                    recipient.recipientKey,
+                                  ),
                                 ),
                           ),
                         ),

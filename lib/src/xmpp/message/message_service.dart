@@ -17,6 +17,10 @@ enum LinkedXmppIngestionOutcome {
   protocolOnly,
 }
 
+abstract interface class LinkedXmppConnectionProvider {
+  XmppConnection? connectionForAccount(String accountJid);
+}
+
 enum _InboundMutationDisposition {
   notMutation,
   unresolved,
@@ -92,28 +96,45 @@ class TransportChatMarkerManager extends mox.XmppManagerBase {
     if (idAttr == null || idAttr.trim().isEmpty) {
       return state;
     }
-    final threadText = stanza.firstTag('thread')?.innerText().trim();
-
-    try {
-      getAttributes().sendEvent(
-        XmppTransportChatMarkerEvent(
-          from: mox.JID.fromString(fromAttr),
-          to: mox.JID.fromString(toAttr),
-          type: mox.ChatMarker.fromName(element.tag),
-          id: idAttr,
-          isCarbon: state.extensions.get<mox.CarbonsData>()?.isCarbon ?? false,
-          isFromMAM:
-              state.extensions.get<mox.MAMContextData>()?.isFromMAM ?? false,
-          isDelayed: state.extensions.get<mox.DelayedDeliveryData>() != null,
-          messageType: stanza.attributes['type'] as String?,
-          thread: threadText == null || threadText.isEmpty ? null : threadText,
-        ),
-      );
-    } on Exception {
+    final marker = switch (element.tag) {
+      'received' => mox.ChatMarker.received,
+      'displayed' => mox.ChatMarker.displayed,
+      'acknowledged' => mox.ChatMarker.acknowledged,
+      _ => null,
+    };
+    if (marker == null ||
+        !mox.JID.isValidJID(fromAttr) ||
+        !mox.JID.isValidJID(toAttr)) {
       return state;
     }
-
-    return state;
+    final from = mox.JID.fromString(fromAttr);
+    final to = mox.JID.fromString(toAttr);
+    final isCarbon = state.extensions.get<mox.CarbonsData>()?.isCarbon ?? false;
+    final isFromMam =
+        state.extensions.get<mox.MAMContextData>()?.isFromMAM ?? false;
+    final isDelayed = state.extensions.get<mox.DelayedDeliveryData>() != null;
+    final accountJid = getAttributes().getConnectionSettings().jid;
+    if (!isCarbon &&
+        !isFromMam &&
+        !isDelayed &&
+        from.toBare() != accountJid.toBare()) {
+      return state;
+    }
+    final threadText = stanza.firstTag('thread')?.innerText().trim();
+    getAttributes().sendEvent(
+      XmppTransportChatMarkerEvent(
+        from: from,
+        to: to,
+        type: marker,
+        id: idAttr,
+        isCarbon: isCarbon,
+        isFromMAM: isFromMam,
+        isDelayed: isDelayed,
+        messageType: stanza.attributes['type'] as String?,
+        thread: threadText == null || threadText.isEmpty ? null : threadText,
+      ),
+    );
+    return state..done = true;
   }
 }
 
@@ -146,15 +167,10 @@ final class _PendingOutboundMessageStatus {
 }
 
 final class _PendingReadMarker {
-  const _PendingReadMarker({
-    required this.to,
-    required this.stanzaId,
-    required this.chatType,
-  });
+  const _PendingReadMarker({required this.chatId, required this.stanzaId});
 
-  final String to;
+  final String chatId;
   final String stanzaId;
-  final ChatType chatType;
 }
 
 enum XmppReadMarkerSyncStatus { notRequested, skipped, sent, queued }
@@ -175,15 +191,17 @@ final class XmppDisplayedThroughResult {
 
 final class _PendingInboundAcknowledgement {
   const _PendingInboundAcknowledgement({
+    required this.accountJid,
     required this.target,
-    required this.chatJid,
+    required this.chatId,
     required this.stanzaId,
     this.chatMarker = false,
     this.deliveryReceipt = false,
   });
 
+  final String accountJid;
   final String target;
-  final String chatJid;
+  final String? chatId;
   final String stanzaId;
   final bool chatMarker;
   final bool deliveryReceipt;
@@ -195,8 +213,9 @@ final class _PendingInboundAcknowledgement {
     bool? deliveryReceipt,
   }) {
     return _PendingInboundAcknowledgement(
+      accountJid: accountJid,
       target: target,
-      chatJid: chatJid,
+      chatId: chatId,
       stanzaId: stanzaId,
       chatMarker: chatMarker ?? this.chatMarker,
       deliveryReceipt: deliveryReceipt ?? this.deliveryReceipt,
@@ -205,8 +224,9 @@ final class _PendingInboundAcknowledgement {
 
   _PendingInboundAcknowledgement merge(_PendingInboundAcknowledgement pending) {
     return _PendingInboundAcknowledgement(
+      accountJid: accountJid,
       target: target,
-      chatJid: chatJid,
+      chatId: chatId ?? pending.chatId,
       stanzaId: stanzaId,
       chatMarker: chatMarker || pending.chatMarker,
       deliveryReceipt: deliveryReceipt || pending.deliveryReceipt,
@@ -214,7 +234,6 @@ final class _PendingInboundAcknowledgement {
   }
 }
 
-final RegExp _crlfPattern = RegExp(r'[\r\n]');
 const String _calendarSyncAckFailedLog =
     'Failed to acknowledge calendar sync message.';
 const String _pinMutationAckFailedLog = 'Failed to acknowledge pin mutation.';
@@ -408,7 +427,7 @@ final class OutboundMessageErrorEvent extends mox.XmppEvent {
     required this.stanzaEvent,
     required this.stanzaId,
     required this.summaryChatType,
-    required this.summaryChatJid,
+    required this.summaryChatId,
     required this.shouldPersistError,
     required this.errorCondition,
   });
@@ -416,7 +435,7 @@ final class OutboundMessageErrorEvent extends mox.XmppEvent {
   final mox.MessageEvent stanzaEvent;
   final String stanzaId;
   final ChatType? summaryChatType;
-  final String? summaryChatJid;
+  final String? summaryChatId;
   final bool shouldPersistError;
   final StanzaErrorConditionData? errorCondition;
 }
@@ -488,22 +507,24 @@ extension _ChatTypeLogView on ChatType {
 
 final class _OutboundMessageSummary {
   const _OutboundMessageSummary({
+    required this.accountJid,
     required this.kind,
     required this.chatType,
     required this.messageType,
     required this.hasBody,
     required this.hasHtml,
     required this.flags,
-    required this.chatJid,
+    required this.chatId,
   });
 
+  final String accountJid;
   final _OutboundMessageKind kind;
   final ChatType chatType;
   final String messageType;
   final bool hasBody;
   final bool hasHtml;
   final List<_OutboundMessageFlag> flags;
-  final String? chatJid;
+  final String? chatId;
 
   String toLogPayload({String? errorName}) {
     final List<String> parts = <String>[
@@ -532,13 +553,13 @@ final class _OutboundMessageSummary {
 
 final class _OutboundPinMutation {
   const _OutboundPinMutation({
-    required this.chatJid,
+    required this.chatId,
     required this.messageStanzaId,
     required this.pinned,
     required this.scope,
   });
 
-  final String chatJid;
+  final String chatId;
   final String messageStanzaId;
   final bool pinned;
   final PinMessageMutationScope scope;
@@ -546,13 +567,13 @@ final class _OutboundPinMutation {
 
 final class _OutboundReactionMutation {
   const _OutboundReactionMutation({
-    required this.chatJid,
+    required this.chatId,
     required this.messageStanzaId,
     required this.senderJid,
     required this.previousEmojis,
   });
 
-  final String chatJid;
+  final String chatId;
   final String messageStanzaId;
   final String senderJid;
   final List<String> previousEmojis;
@@ -685,7 +706,7 @@ bool _isDefaultDomainSystemMessage(Message message) {
   if (sender != defaultDomain) {
     return false;
   }
-  final chat = normalizedBareAddressValue(message.chatJid);
+  final chat = normalizedBareAddressValue(message.chatId);
   return chat == defaultDomain;
 }
 
@@ -728,17 +749,10 @@ Message _normalizeDefaultDomainSystemMessage(Message message) {
   return message.copyWith(body: normalizedBody);
 }
 
-String? _normalizePinJid(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return null;
-  try {
-    return mox.JID.fromString(trimmed).toBare().toString().toLowerCase();
-  } on Exception {
-    return trimmed.toLowerCase();
-  }
+String? _normalizedChatId(String raw) {
+  final chatId = raw.trim();
+  return chatId.isEmpty ? null : chatId;
 }
-
-String? _normalizePinChatJid(String raw) => _normalizePinJid(raw);
 
 final class _PinChatSyncSession {
   final Set<String> pendingPublishes = <String>{};
@@ -894,10 +908,10 @@ class MamPageResult {
 }
 
 final class _ChatMamSession {
-  _ChatMamSession({this.chatJid});
+  _ChatMamSession({this.chatId});
 
   final AsyncQueue _archiveOperations = AsyncQueue();
-  String? chatJid;
+  String? chatId;
   String? beforeId;
   int? totalCount;
   bool complete = false;
@@ -937,14 +951,14 @@ final class _CalendarSyncWork {
   const _CalendarSyncWork({
     required this.syncMessage,
     required this.event,
-    required this.chatJid,
+    required this.chatId,
     this.metadata,
   });
 
   final CalendarSyncMessage syncMessage;
   final mox.MessageEvent event;
   final FileMetadataData? metadata;
-  final String chatJid;
+  final String chatId;
 }
 
 @visibleForTesting
@@ -1091,7 +1105,6 @@ final _messageCollectionSyncSourceKey = XmppStateStore.registerKey(
 final _messageCollectionSyncPendingPublishesKey = XmppStateStore.registerKey(
   _messageCollectionSyncPendingPublishesKeyName,
 );
-const Duration _httpUploadSlotTimeout = Duration(seconds: 30);
 const Duration _httpUploadPutTimeout = Duration(minutes: 2);
 const Duration _httpAttachmentGetTimeout = Duration(minutes: 2);
 const Duration _linkMediaResolveTimeout = Duration(seconds: 15);
@@ -1168,15 +1181,11 @@ class XmppPeerCapabilities {
     required List<String> features,
     this.assumeAllFeatures = false,
     this.capabilitiesResolvedAt,
-    this.senderPlaintextReady = false,
-    this.senderOmemoReady = false,
   }) : features = List<String>.unmodifiable(features);
 
   final List<String> features;
   final bool assumeAllFeatures;
   final DateTime? capabilitiesResolvedAt;
-  final bool senderPlaintextReady;
-  final bool senderOmemoReady;
 
   bool get supportsMarkers =>
       assumeAllFeatures || features.contains(mox.chatMarkersXmlns);
@@ -1283,6 +1292,8 @@ class XmppAttachmentUpload {
     required String contentType,
     required int sizeBytes,
     required File file,
+    required String accountJid,
+    required EncryptionProtocol encryptionProtocol,
     String? conversationsAesGcmUrl,
     bool temporaryFile = false,
   }) : _putUrl = putUrl,
@@ -1290,6 +1301,8 @@ class XmppAttachmentUpload {
        _contentType = contentType,
        _sizeBytes = sizeBytes,
        _file = file,
+       _accountJid = accountJid,
+       _encryptionProtocol = encryptionProtocol,
        _conversationsAesGcmUrl = conversationsAesGcmUrl,
        _temporaryFile = temporaryFile;
 
@@ -1300,6 +1313,8 @@ class XmppAttachmentUpload {
   final String _contentType;
   final int _sizeBytes;
   final File _file;
+  final String _accountJid;
+  final EncryptionProtocol _encryptionProtocol;
   final String? _conversationsAesGcmUrl;
   final bool _temporaryFile;
 
@@ -1351,8 +1366,68 @@ final class _ResolvedLinkMedia {
   final int? sizeBytes;
 }
 
+List<mox.XmppManagerBase> buildDirectMessageManagers() => <mox.XmppManagerBase>[
+  MessageStanzaManager(),
+  mox.MessageManager(),
+  XhtmlImManager(),
+  mox.CarbonsManager(),
+  mox.MAMManager(),
+  mox.MessageDeliveryReceiptManager(),
+  TransportChatMarkerManager(),
+  mox.ChatMarkerManager(),
+  AxiMessageRepliesManager(),
+  mox.ChatStateManager(),
+  mox.StableIdManager(),
+  mox.DelayedDeliveryManager(),
+  mox.MessageRetractionManager(),
+  mox.LastMessageCorrectionManager(),
+  mox.MessageReactionsManager(),
+  mox.MessageProcessingHintManager(),
+  mox.EmeManager(),
+  mox.OOBManager(),
+  mox.HttpFileUploadManager(),
+  mox.FileUploadNotificationManager(),
+  mox.SFSManager(),
+  OutboundXmlSanitizerManager(),
+];
+
+final class _XmppChatSendContext {
+  const _XmppChatSendContext({required this.chat, required this.connection});
+
+  final Chat chat;
+  final XmppConnection connection;
+
+  String get chatId => chat.chatId;
+
+  String get accountJid {
+    final value = chat.accountJid;
+    if (value == null) {
+      throw StateError('XMPP chat $chatId has no owning account.');
+    }
+    return value;
+  }
+
+  String get peerJid {
+    final value = chat.peerJid;
+    if (value == null) {
+      throw StateError('XMPP chat $chatId has no peer.');
+    }
+    return value;
+  }
+}
+
 mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const int _maxLinkedXmppPendingMutationsPerAccount = 256;
+
+  LinkedXmppConnectionProvider? _linkedXmppConnectionProvider;
+
+  void bindLinkedXmppConnectionProvider(LinkedXmppConnectionProvider provider) {
+    final current = _linkedXmppConnectionProvider;
+    if (current != null && !identical(current, provider)) {
+      throw StateError('A linked XMPP connection provider is already bound.');
+    }
+    _linkedXmppConnectionProvider = provider;
+  }
 
   Future<bool> _isPersonalCalendarPubSubMigrationComplete();
 
@@ -1413,7 +1488,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<List<Chat>> loadChatsByJids(Iterable<String> jids) async {
     return _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getChatsByJids(jids),
+      (db) => db.getChatsByIds(jids),
     );
   }
 
@@ -1478,7 +1553,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     return _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getOldestUnreadMessageForChat(
-        chat.jid,
+        chat.chatId,
         selfJid: selfJid,
         emailSelfJid: emailSelfJid,
         isGroupChat: chat.type == ChatType.groupChat,
@@ -2005,10 +2080,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final localEntries = await _localMessageCollectionEntries(
         includeInactive: true,
       );
-      final localByItemId = <String, MessageCollectionMembershipEntry>{
-        for (final entry in localEntries)
-          _messageCollectionSyncItemId(entry): entry,
-      };
+      final localByItemId = <String, MessageCollectionMembershipEntry>{};
+      for (final entry in localEntries) {
+        final payload = await _buildMessageCollectionPayload(entry);
+        if (payload == null) {
+          continue;
+        }
+        final existing = localByItemId[payload.itemId];
+        if (existing == null ||
+            _messageCollectionLocalMutationWins(entry, existing)) {
+          localByItemId[payload.itemId] = entry;
+        }
+      }
       final localRecords = await _localMessageCollectionDefinitions(
         includeInactive: true,
       );
@@ -2043,6 +2126,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               );
             }
           case MessageCollectionSyncPayload():
+            if (isInternalArchiveStorageJid(remote.chatId)) {
+              await manager.retractEntry(remote.itemId);
+              continue;
+            }
             final local = localByItemId.remove(remote.itemId);
             if (local == null) {
               await _applyMessageCollectionSyncUpdate(remote);
@@ -2110,11 +2197,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final remoteByChat = <String, MdsDisplayedPayload>{};
       for (final payload in snapshot.items) {
+        if (isInternalArchiveStorageJid(payload.chatId)) {
+          await manager.retractDisplayed(payload.itemId);
+          continue;
+        }
         final normalizedPayload = _normalizedMdsDisplayedPayload(payload);
         if (normalizedPayload == null) {
           continue;
         }
-        remoteByChat[normalizedPayload.chatJid] = normalizedPayload;
+        remoteByChat[normalizedPayload.chatId] = normalizedPayload;
         await _applyMdsDisplayedPayload(normalizedPayload);
       }
       if (snapshot.isComplete) {
@@ -3263,14 +3354,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Stream<List<LinkedXmppHistoryPreview>> linkedXmppHistoryPreviewsStream(
-    String recipientJid,
+    String peerJid,
   ) {
     return createSingleItemStream<List<LinkedXmppHistoryPreview>, XmppDatabase>(
       watchFunction: (db) async {
-        final initial = await db.getLinkedXmppHistoryPreviews(recipientJid);
-        return db
-            .watchLinkedXmppHistoryPreviews(recipientJid)
-            .startWith(initial);
+        final initial = await db.getLinkedXmppHistoryPreviews(peerJid);
+        return db.watchLinkedXmppHistoryPreviews(peerJid).startWith(initial);
       },
     );
   }
@@ -3335,30 +3424,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void notifyDemoOutboundTextMessage({
-    required String chatJid,
+    required String chatId,
     required String body,
   }) {
     if (!kEnableDemoChats) return;
     if (this case final DemoScriptService demo) {
-      demo.handleDemoOutboundTextMessage(chatJid: chatJid, body: body);
+      demo.handleDemoOutboundTextMessage(chatId: chatId, body: body);
     }
   }
 
-  void notifyDemoOutboundAttachmentMessage({required String chatJid}) {
+  void notifyDemoOutboundAttachmentMessage({required String chatId}) {
     if (!kEnableDemoChats) return;
     if (this case final DemoScriptService demo) {
-      demo.handleDemoOutboundAttachmentMessage(chatJid: chatJid);
+      demo.handleDemoOutboundAttachmentMessage(chatId: chatId);
     }
   }
 
   Future<void> updateDemoChatSummary({
-    required String chatJid,
+    required String chatId,
     required String lastMessage,
   }) async {
     if (!kEnableDemoChats) return;
-    final timestamp = await _resolveDemoTimestampForChat(chatJid, demoNow());
+    final timestamp = await _resolveDemoTimestampForChat(chatId, demoNow());
     await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(chatJid);
+      final chat = await db.getChat(chatId);
       if (chat == null) return;
       await db.updateChat(
         chat.copyWith(lastMessage: lastMessage, lastChangeTimestamp: timestamp),
@@ -3393,7 +3482,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final initialReactions = await db.getReactionsForMessages(
           initialMessageIds,
         );
+        final chat = await db.getChat(jid);
+        final accountJid = normalizedBareAddressValue(chat?.accountJid);
+        if (chat == null || accountJid == null) {
+          throw XmppMessageException();
+        }
         return _combineMessageAndReactionStreams(
+          accountJid: accountJid,
+          chatType: chat.type,
           messageStream: messagesStream,
           initialMessages: initialMessages,
           initialReactions: initialReactions,
@@ -3414,72 +3510,229 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<LinkedXmppIngestionOutcome> ingestLinkedXmppMessage({
     required mox.MessageEvent event,
-    required String sourceAccountJid,
+    required String accountJid,
     required LinkedXmppMessageDelivery delivery,
   }) async {
-    final accountJid = normalizedBareAddressValue(sourceAccountJid);
-    if (accountJid == null) {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    if (normalizedAccountJid == null) {
       throw const FormatException('Invalid linked XMPP account JID.');
     }
-    if (event.type == _messageTypeError ||
-        event.type == _messageTypeGroupchat ||
+    if (event.type == _messageTypeError) {
+      await _handleError(event, accountJid: normalizedAccountJid);
+      return LinkedXmppIngestionOutcome.protocolOnly;
+    }
+    if (event.type == _messageTypeGroupchat ||
         event.error != null ||
-        (!sameBareAddress(event.from.toString(), accountJid) &&
-            !sameBareAddress(event.to.toString(), accountJid))) {
+        (!sameBareAddress(event.from.toString(), normalizedAccountJid) &&
+            !sameBareAddress(event.to.toString(), normalizedAccountJid))) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     if (_hasOversizedMessageHtml(event, _log) ||
         _hasOversizedMessageBody(event, _log)) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
-    if (_hasInvalidArchiveOrigin(event, accountJid)) {
+    if (_hasInvalidArchiveOrigin(event, normalizedAccountJid)) {
       _log.warning(_mamOriginRejectedLog);
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     return _ingestInboundConversationMessage(
       event,
-      accountJid: accountJid,
-      sourceAccountJid: accountJid,
+      accountJid: normalizedAccountJid,
       delivery: delivery,
       metadata: _extractFileMetadata(event),
+    );
+  }
+
+  Future<void> ingestLinkedXmppProtocolEvent({
+    required mox.XmppEvent event,
+    required String accountJid,
+  }) async {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (normalizedAccountJid == null || principalJid == null) return;
+
+    if (event is mox.StanzaSendingCancelledEvent) {
+      final stanzaId = event.data.stanza.id?.trim();
+      if (stanzaId == null || stanzaId.isEmpty) return;
+      final message = await _dbOpReturning<XmppDatabase, Message?>(
+        (db) => db.getMessageByReferenceId(
+          stanzaId,
+          senderJid: normalizedAccountJid,
+        ),
+      );
+      if (message == null) return;
+      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => db.getChat(message.chatId),
+      );
+      if (chat == null ||
+          !sameBareAddress(chat.accountJid, normalizedAccountJid)) {
+        return;
+      }
+      final omemoError = MessageError.fromOmemo(event.data.cancelReason);
+      await _handleMessageSendFailure(
+        stanzaId,
+        error: omemoError.isNone ? MessageError.unknown : omemoError,
+      );
+      return;
+    }
+
+    final String? peerJid;
+    final String? referenceId;
+    final bool received;
+    final bool displayed;
+    if (event is mox.DeliveryReceiptReceivedEvent) {
+      peerJid = normalizedBareAddressValue(event.from.toString());
+      referenceId = event.id.trim();
+      received = true;
+      displayed = false;
+    } else if (event is mox.ChatMarkerEvent) {
+      peerJid = normalizedBareAddressValue(event.from.toString());
+      referenceId = event.id.trim();
+      received = _chatMarkerCountsAsReceived(event.type);
+      displayed = _chatMarkerCountsAsDisplayed(event.type);
+    } else if (event is XmppTransportChatMarkerEvent) {
+      final from = normalizedBareAddressValue(event.from.toString());
+      final to = normalizedBareAddressValue(event.to.toString());
+      final fromSelf = sameBareAddress(from, normalizedAccountJid);
+      peerJid = fromSelf ? to : from;
+      referenceId = event.id.trim();
+      if (fromSelf) {
+        if (peerJid == null ||
+            referenceId.isEmpty ||
+            !_chatMarkerCountsAsDisplayed(event.type)) {
+          return;
+        }
+        final chatId = await _dbOpReturning<XmppDatabase, String?>((db) async {
+          final chat = await db.getXmppChat(
+            accountJid: normalizedAccountJid,
+            peerJid: peerJid!,
+          );
+          if (chat == null) return null;
+          final target = await db.getMessageByReferenceId(
+            referenceId!,
+            chatId: chat.chatId,
+          );
+          if (target == null || !target.isFromAccount(peerJid)) return null;
+          await db.markMessagesStatusThrough(
+            messageId: referenceId,
+            chatId: chat.chatId,
+            senderJid: peerJid,
+            displayed: true,
+          );
+          return chat.chatId;
+        });
+        if (chatId != null) {
+          await _updateUnreadCountForChat(chatId);
+        }
+        return;
+      }
+      received = _chatMarkerCountsAsReceived(event.type);
+      displayed = _chatMarkerCountsAsDisplayed(event.type);
+    } else {
+      return;
+    }
+    if (peerJid == null ||
+        peerJid.isEmpty ||
+        sameBareAddress(peerJid, normalizedAccountJid) ||
+        referenceId.isEmpty) {
+      return;
+    }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) =>
+          db.getXmppChat(accountJid: normalizedAccountJid, peerJid: peerJid!),
+    );
+    if (chat == null) return;
+    await _applyPeerOutboundMessageStatus(
+      chatId: chat.chatId,
+      id: referenceId,
+      acked: true,
+      received: received,
+      displayed: displayed,
+      applyThrough:
+          event is mox.ChatMarkerEvent || event is XmppTransportChatMarkerEvent,
+      allowQueue: false,
+    );
+  }
+
+  Future<void> acknowledgeXmppMessage({
+    required mox.MessageEvent event,
+    required String accountJid,
+    required XmppConnection connection,
+  }) async {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    if (normalizedAccountJid == null ||
+        !_connectionBelongsToAccount(connection, normalizedAccountJid)) {
+      return;
+    }
+    await _acknowledgeMessageOnAccount(
+      event,
+      accountJid: normalizedAccountJid,
+      connection: connection,
+    );
+  }
+
+  Future<Chat> _ensureInboundXmppChat({
+    required String accountJid,
+    required String peerJid,
+    required ChatType chatType,
+  }) {
+    return Future<Chat>.value(
+      _dbOpReturning<XmppDatabase, Chat>((db) async {
+        final existing = await db.getXmppChat(
+          accountJid: accountJid,
+          peerJid: peerJid,
+        );
+        if (existing != null) return existing;
+        if (chatType == ChatType.chat) {
+          return db.ensureXmppChat(accountJid: accountJid, peerJid: peerJid);
+        }
+        final created = Chat.xmpp(
+          chatId: sameBareAddress(accountJid, myJid)
+              ? peerJid
+              : const Uuid().v4(),
+          accountJid: accountJid,
+          peerJid: peerJid,
+        ).copyWith(type: chatType);
+        await db.createChat(created);
+        final persisted = await db.getXmppChat(
+          accountJid: accountJid,
+          peerJid: peerJid,
+        );
+        if (persisted == null) {
+          throw StateError(
+            'Failed to persist the canonical inbound XMPP chat identity.',
+          );
+        }
+        return persisted;
+      }),
     );
   }
 
   Future<LinkedXmppIngestionOutcome> _ingestInboundConversationMessage(
     mox.MessageEvent event, {
     required String accountJid,
-    required String? sourceAccountJid,
     required LinkedXmppMessageDelivery? delivery,
     required FileMetadataData? metadata,
   }) async {
-    if (sourceAccountJid == null &&
+    final principalAccountJid = normalizedBareAddressValue(myJid);
+    final isPrincipalAccount = sameBareAddress(accountJid, principalAccountJid);
+    if (isPrincipalAccount &&
         await _isBlockedInboundSender(event, isJidBlocked, accountJid)) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
-
-    String? linkedChatJid;
-    String? linkedRecipientJid;
-    if (sourceAccountJid != null) {
-      final principalJid = myJid;
-      if (principalJid == null) {
-        throw XmppAbortedException();
-      }
-      linkedRecipientJid = _chatJidForEvent(
-        event,
-        accountJid: sourceAccountJid,
-      );
-      final linkedConversationId = linkedXmppConversationId(
-        principalJid: principalJid,
-        linkedAccountJid: sourceAccountJid,
-        recipientJid: linkedRecipientJid,
-      );
-      linkedChatJid = linkedXmppChatJid(linkedConversationId);
-    }
+    final peerJid = _peerJidForEvent(event, accountJid: accountJid);
+    final chat = await _ensureInboundXmppChat(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      chatType: event.type == _messageTypeGroupchat
+          ? ChatType.groupChat
+          : ChatType.chat,
+    );
 
     final reactionDisposition = await _handleReactions(
       event,
-      sourceAccountJid: sourceAccountJid,
-      chatJidOverride: linkedChatJid,
+      accountJid: accountJid,
+      chatId: chat.chatId,
     );
     if (reactionDisposition.consumesEvent) {
       return switch (reactionDisposition) {
@@ -3494,8 +3747,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
     var message = Message.fromMox(
       event,
+      chatId: chat.chatId,
       accountJid: accountJid,
-      senderRealJid: sourceAccountJid == null
+      senderRealJid: isPrincipalAccount
           ? _senderRealJidForInboundMessageEvent(event, chatType: chatType)
           : null,
     );
@@ -3505,35 +3759,33 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     final stableKey = _stableKeyForEvent(
       event,
-      scopeOriginIdBySender: sourceAccountJid != null,
+      scopeOriginIdBySender: !isPrincipalAccount,
     );
 
     message = message.copyWith(
       timestamp: message.timestamp ?? DateTime.timestamp(),
     );
-    if (sourceAccountJid == null) {
+    if (isPrincipalAccount) {
       message = _normalizeDefaultDomainSystemMessage(message);
     } else {
-      final linkedSenderJid =
+      final senderJid =
           normalizedBareAddressValue(message.senderJid) ??
           message.senderJid.trim();
       message = message.copyWith(
-        stanzaID: _linkedXmppMessageLocalId(
-          sourceAccountJid: sourceAccountJid,
-          chatJid: linkedChatJid!,
-          identityMaterial: _linkedXmppMessageIdentityMaterial(
+        stanzaID: _inboundMessageLocalId(
+          accountJid: accountJid,
+          chatId: chat.chatId,
+          identityMaterial: _inboundMessageIdentityMaterial(
             message: message,
             event: event,
             wireStanzaId: wireStanzaId,
             stableKey: stableKey,
           ),
         ),
-        senderJid: linkedSenderJid,
-        chatJid: linkedChatJid,
+        senderJid: senderJid,
         originID: normalizeWireMessageReferenceValue(message.trimmedOriginId),
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaId == null ? null : message.serverStanzaBy,
-        sourceAccountJid: sourceAccountJid,
         wireStanzaId: wireStanzaId,
       );
     }
@@ -3545,15 +3797,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             : null);
     final persistedMetadata = message.noStore ? null : resolvedMetadata;
     final hasAttachmentMetadata = resolvedMetadata != null;
-    if (sourceAccountJid == null && message.isMailPushNotifyMarker) {
-      await _acknowledgeMessage(event);
+    if (isPrincipalAccount && message.isMailPushNotifyMarker) {
+      await _acknowledgeMessage(event, chatId: chat.chatId);
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     if (event.isCarbon || event.isFromMAM) {
       final isSelfDirectMessage =
-          !isGroupChat && message.isFromAccount(accountJid);
+          !isGroupChat && sameBareAddress(event.from.toString(), accountJid);
       final isSelfGroupMessage =
-          sourceAccountJid == null &&
+          isPrincipalAccount &&
           _isSelfArchivedMessageEvent(event: event, chatType: chatType);
       if (isSelfDirectMessage || isSelfGroupMessage) {
         message = message.copyWith(acked: true);
@@ -3562,12 +3814,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (persistedMetadata != null) {
       message = message.copyWith(fileMetadataID: persistedMetadata.id);
     }
-    final axiWelcomeDuplicateKey = sourceAccountJid == null
+    final axiWelcomeDuplicateKey = isPrincipalAccount
         ? _axiWelcomeDuplicateKeyForEvent(message, event)
         : null;
-    final stableScope = sourceAccountJid == null
-        ? message.chatJid
-        : '$sourceAccountJid\u0000${message.chatJid}';
+    final stableScope = message.chatId;
 
     if (await _isDuplicate(
       message,
@@ -3577,7 +3827,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       axiWelcomeDuplicateKey: axiWelcomeDuplicateKey,
     )) {
       _log.fine(
-        'Dropping duplicate message for ${message.chatJid} (${message.stanzaID})',
+        'Dropping duplicate message for ${message.chatId} (${message.stanzaID})',
       );
       final duplicateStanzaId = await _hydrateDuplicatePayload(
         incoming: message,
@@ -3592,15 +3842,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           message.pseudoMessageType == null) {
         _scheduleStoredLinkMediaResolution(
           stanzaId: duplicateStanzaId,
-          chatJid: message.chatJid,
+          chatId: message.chatId,
           body: message.body,
           rateLimit: true,
         );
       }
-      if (sourceAccountJid == null) {
-        await _acknowledgeMessage(event);
-      } else {
-        await _seedConversationIndexForDirectChatCreation(message.chatJid);
+      if (isPrincipalAccount) {
+        await _acknowledgeMessage(event, chatId: chat.chatId);
       }
       return LinkedXmppIngestionOutcome.durableMessage;
     }
@@ -3609,18 +3857,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       message = message.copyWith(received: true, displayed: true);
     }
 
-    if (sourceAccountJid == null && stableKey != null) {
+    if (isPrincipalAccount && stableKey != null) {
       _rememberStableKey(stableScope, stableKey);
     }
 
-    if (sourceAccountJid == null) {
-      await _handleChatState(event, message.chatJid);
-    }
+    await _handleChatState(event, message.chatId);
 
     final correctionDisposition = await _handleCorrection(
       event,
-      sourceAccountJid: sourceAccountJid,
-      chatJidOverride: linkedChatJid,
+      accountJid: accountJid,
+      chatId: chat.chatId,
     );
     if (correctionDisposition.consumesEvent) {
       return switch (correctionDisposition) {
@@ -3632,8 +3878,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final retractionDisposition = await _handleRetraction(
       event,
-      sourceAccountJid: sourceAccountJid,
-      chatJidOverride: linkedChatJid,
+      accountJid: accountJid,
+      chatId: chat.chatId,
     );
     if (retractionDisposition.consumesEvent) {
       return switch (retractionDisposition) {
@@ -3643,12 +3889,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         _ => LinkedXmppIngestionOutcome.protocolOnly,
       };
     }
-    if (sourceAccountJid == null && await _handlePinMessageMutation(event)) {
+    if (isPrincipalAccount && await _handlePinMessageMutation(event)) {
       return LinkedXmppIngestionOutcome.durableMutation;
     }
 
     final hasInvite =
-        sourceAccountJid == null &&
+        isPrincipalAccount &&
         (event.get<DirectMucInviteData>() != null ||
             event.get<AxiMucInvitePayload>() != null);
     if (!event.displayable &&
@@ -3657,27 +3903,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !hasAttachmentMetadata) {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
-    if (sourceAccountJid != null && !message.noStore) {
-      final principalJid = myJid;
-      if (principalJid == null) {
-        throw XmppAbortedException();
-      }
-      await _dbOp<XmppDatabase>(
-        (db) => db.ensureLinkedXmppChat(
-          principalJid: principalJid,
-          linkedAccountJid: sourceAccountJid,
-          recipientJid: linkedRecipientJid!,
-        ),
-      );
-    }
     message = _applyArchivedUnreadState(message, event);
-    message = await _resolveInboundReplyIds(
-      message,
-      event: event,
-      accountJid: accountJid,
-      chatType: chatType,
-      sourceAccountJid: sourceAccountJid,
-    );
+    message = await _resolveInboundReplyIds(message, chatType: chatType);
 
     if (persistedMetadata != null) {
       await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(persistedMetadata));
@@ -3687,7 +3914,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _handleFile(event, message.senderJid);
 
     final oldOmemoData = event.get<mox.OmemoData>();
-    if (sourceAccountJid == null && oldOmemoData != null) {
+    if (isPrincipalAccount && oldOmemoData != null) {
       final data = oldOmemoData;
       final newRatchets = data.newRatchets.values.map((e) => e.length);
       final newCount = newRatchets.fold(0, (value, count) => value + count);
@@ -3708,11 +3935,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           Message(
             stanzaID: _connection.generateId(),
             senderJid: accountJid,
-            chatJid: message.chatJid,
+            chatId: message.chatId,
             pseudoMessageType: PseudoMessageType.newDevice,
             pseudoMessageData: pseudoMessageData,
           ),
-          chatType: chatType,
         );
       }
 
@@ -3721,31 +3947,30 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           Message(
             stanzaID: _connection.generateId(),
             senderJid: accountJid,
-            chatJid: message.chatJid,
+            chatId: message.chatId,
             pseudoMessageType: PseudoMessageType.changedDevice,
             pseudoMessageData: pseudoMessageData,
           ),
-          chatType: chatType,
         );
       }
     }
 
     if (!message.noStore) {
-      await _storeMessage(message, chatType: chatType);
+      await _storeMessage(message);
     }
     if (persistedMetadata == null &&
         !message.noStore &&
         message.pseudoMessageType == null) {
       _scheduleStoredLinkMediaResolution(
         stanzaId: message.stanzaID,
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         body: message.body,
         rateLimit: true,
       );
     }
     if (persistedMetadata != null &&
         delivery != LinkedXmppMessageDelivery.historical &&
-        _allowInboundAttachmentAutoDownload(message.chatJid)) {
+        _allowInboundAttachmentAutoDownload(message.chatId)) {
       fireAndForget(
         () => _autoDownloadTrustedInboundAttachment(
           message: message,
@@ -3755,7 +3980,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
 
-    if (sourceAccountJid == null) {
+    if (isPrincipalAccount) {
       await _recordArchiveCursorForInboundMessage(
         message: message,
         event: event,
@@ -3763,27 +3988,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     _messageStream.add(message);
-    if (sourceAccountJid == null) {
-      await _acknowledgeMessage(event);
+    if (isPrincipalAccount) {
+      await _acknowledgeMessage(event, chatId: chat.chatId);
     }
     return message.noStore
         ? LinkedXmppIngestionOutcome.protocolOnly
         : LinkedXmppIngestionOutcome.durableMessage;
   }
 
-  String _linkedXmppMessageLocalId({
-    required String sourceAccountJid,
-    required String chatJid,
+  String _inboundMessageLocalId({
+    required String accountJid,
+    required String chatId,
     required String identityMaterial,
   }) {
     String hash(String value) =>
         crypto.sha256.convert(utf8.encode(value)).toString();
-    return 'linked:${hash(sourceAccountJid).substring(0, 16)}:'
-        '${hash(normalizedAddressKeyOrEmpty(chatJid)).substring(0, 16)}:'
+    return 'xmpp:${hash(accountJid).substring(0, 16)}:'
+        '${hash(chatId.trim()).substring(0, 16)}:'
         '${hash(identityMaterial)}';
   }
 
-  String _linkedXmppMessageIdentityMaterial({
+  String _inboundMessageIdentityMaterial({
     required Message message,
     required mox.MessageEvent event,
     required String? wireStanzaId,
@@ -3823,72 +4048,77 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         '${message.body ?? ''}\u0000${message.htmlBody ?? ''}';
   }
 
-  Future<void> _storeMessage(
-    Message message, {
-    required ChatType chatType,
-  }) async {
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: message.chatJid,
-      requestedChatType: chatType,
+  Future<void> _storeMessage(Message message) async {
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(message.chatId),
     );
+    final accountJid = normalizedBareAddressValue(chat?.accountJid);
+    if (chat == null || accountJid == null) {
+      throw XmppMessageException();
+    }
+    final isPrincipalAccount = sameBareAddress(accountJid, myJid);
+    final resolvedChatType = chat.type;
     final shouldSeedConversationIndex =
+        isPrincipalAccount &&
         resolvedChatType == ChatType.chat &&
         !isMultiDeviceSyncMessage(
           subject: message.subject,
           body: message.body,
         ) &&
         await _dbOpReturning<XmppDatabase, bool>((db) async {
-          final chat = await db.getChat(message.chatJid);
-          return chat == null;
+          final chat = await db.getChat(message.chatId);
+          return chat != null;
         });
     await _dbOp<XmppDatabase>((db) async {
       await db.transaction(() async {
         if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
-          await db.markDirectChatXmppCapable(message.chatJid);
+          await db.markDirectChatXmppCapable(message.chatId);
         }
         await db.saveMessage(
           message,
           chatType: resolvedChatType,
-          selfJid: message.sourceAccountJid ?? myJid,
+          selfJid: accountJid,
           newDirectXmppChatEncryptionProtocol: resolvedChatType == ChatType.chat
               ? EncryptionProtocol.defaultDirectXmpp
               : null,
         );
-        await _applyPendingLinkedXmppMutations(db: db, message: message);
+        if (!isPrincipalAccount) {
+          await _applyPendingXmppMutations(
+            db: db,
+            message: message,
+            accountJid: accountJid,
+          );
+        }
       });
     });
     await _applyMucInviteLifecycleToRoomState(message);
-    if (shouldSeedConversationIndex || message.sourceAccountJid != null) {
-      await _seedConversationIndexForDirectChatCreation(message.chatJid);
+    if (shouldSeedConversationIndex) {
+      await _seedConversationIndexForDirectChatCreation(message.chatId);
     }
-    if (message.sourceAccountJid == null) {
-      await _applyPendingMdsDisplayedForChat(message.chatJid);
-      await _applyPendingSelfDisplayedMarkersForChat(message.chatJid);
-      await _applyPendingOutboundMessageStatusesForChat(message.chatJid);
-    }
-    if (message.sourceAccountJid == null) {
+    if (isPrincipalAccount) {
+      await _applyPendingMdsDisplayedForChat(message.chatId);
+      await _applyPendingSelfDisplayedMarkersForChat(message.chatId);
+      await _applyPendingOutboundMessageStatusesForChat(message.chatId);
       await _applyPendingInboundReactionsForMessage(message);
-    }
-    if (message.sourceAccountJid == null) {
       await _applyPendingInboundPinMutationsForMessage(message);
     }
   }
 
-  Future<void> _applyPendingLinkedXmppMutations({
+  Future<void> _applyPendingXmppMutations({
     required XmppDatabase db,
     required Message message,
+    required String accountJid,
   }) async {
     final principalJid = normalizedBareAddressValue(myJid);
-    final accountJid = normalizedBareAddressValue(message.sourceAccountJid);
-    if (principalJid == null || accountJid == null) return;
+    if (principalJid == null) return;
     final referenceIds = message.referenceIds;
     final pending = await db.getLinkedXmppPendingMutations(
       principalJid: principalJid,
       accountJid: accountJid,
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       referenceIds: referenceIds,
     );
-    final chat = await db.getChat(message.chatJid);
+    final chat = await db.getChat(message.chatId);
     for (final mutation in pending) {
       final sender = mox.JID.fromString(mutation.senderJid);
       switch (mutation.kind) {
@@ -3920,9 +4150,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         case LinkedXmppPendingMutationKind.reaction:
           final senderJid = sender.toBare().toString();
           if (_isDirectReactionSenderAuthorized(
-            message: message,
             senderJid: senderJid,
-            remoteJid: chat?.remoteJid,
+            accountJid: accountJid,
+            peerJid: chat?.peerJid,
           )) {
             final emojis = (jsonDecode(mutation.emojisJson ?? '[]') as List)
                 .cast<String>()
@@ -3964,59 +4194,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _applyMucInviteLifecycleToRoomState(Message message) async {}
 
-  Future<ChatType> _resolvePersistedChatType({
-    required String jid,
-    required ChatType requestedChatType,
-  }) async {
-    if (requestedChatType == ChatType.groupChat) {
-      return ChatType.groupChat;
-    }
-
-    late final mox.JID parsed;
-    try {
-      parsed = mox.JID.fromString(jid);
-    } on Exception {
-      return requestedChatType;
-    }
-    if (parsed.resource.isNotEmpty) {
-      return requestedChatType;
-    }
-
-    final bareJid = parsed.toBare().toString();
-    try {
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(bareJid),
-      );
-      return _resolvedChatTypeForPeer(chatJid: bareJid, chat: chat);
-    } on XmppAbortedException {
-      return requestedChatType;
-    }
-  }
-
-  ChatType _resolvedChatTypeForPeer({required String chatJid, Chat? chat}) {
-    if (chat?.type == ChatType.groupChat) {
-      return ChatType.groupChat;
-    }
-    return ChatType.chat;
-  }
-
   Future<void> _prepareOutboundChatSend({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {}
 
-  String _outboundSenderJidForChat({
-    required String chatJid,
-    required String accountJid,
-    required ChatType chatType,
-  }) => _outboundMessageIdentityForChat(
-    chatJid: chatJid,
-    accountJid: accountJid,
-    chatType: chatType,
-  ).senderJid;
-
   MucActorIdentity _outboundMessageIdentityForChat({
-    required String chatJid,
+    required String chatId,
     required String accountJid,
     required ChatType chatType,
   }) => MucActorIdentity.direct(senderJid: accountJid);
@@ -4031,7 +4215,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return message;
     }
     final senderIdentity = _outboundMessageIdentityForChat(
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       accountJid: accountJid,
       chatType: chatType,
     );
@@ -4068,12 +4252,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) => null;
 
   void _scheduleArchiveSyncAfterJoin({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) {}
 
   Future<bool> _canFetchArchiveForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {
     if (chatType == ChatType.groupChat) {
@@ -4082,26 +4266,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return await resolveMamSupport();
   }
 
-  String _chatJidForEvent(mox.MessageEvent event, {String? accountJid}) {
-    final String resolvedChatJid;
+  String _peerJidForEvent(
+    mox.MessageEvent event, {
+    required String accountJid,
+  }) {
+    final String peerJid;
     if (event.type == _messageTypeGroupchat) {
-      resolvedChatJid = event.from.toBare().toString();
+      peerJid = event.from.toBare().toString();
     } else {
-      final conversationAccountJid = accountJid ?? myJid;
-      if (conversationAccountJid != null &&
-          sameNormalizedAddressValue(
-            event.from.toString(),
-            conversationAccountJid,
-          )) {
-        resolvedChatJid = event.to.toBare().toString();
+      if (sameBareAddress(event.from.toString(), accountJid)) {
+        peerJid = event.to.toBare().toString();
       } else {
-        resolvedChatJid = event.from.toBare().toString();
+        peerJid = event.from.toBare().toString();
       }
     }
-    if (accountJid == null) {
-      return resolvedChatJid;
+    return normalizedBareAddressValue(peerJid) ?? peerJid;
+  }
+
+  Future<String?> _principalChatIdForPeer(String peerJid) async {
+    final accountJid = normalizedBareAddressValue(myJid);
+    final normalizedPeerJid = normalizedBareAddressValue(peerJid);
+    if (accountJid == null || normalizedPeerJid == null) {
+      return null;
     }
-    return normalizedBareAddressValue(resolvedChatJid) ?? resolvedChatJid;
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) =>
+          db.getXmppChat(accountJid: accountJid, peerJid: normalizedPeerJid),
+    );
+    return chat?.chatId;
   }
 
   bool _isInboundMessageMutationAuthorized(mox.MessageEvent event) {
@@ -4140,7 +4332,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   _resolveInboundReactionSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
-    required String chatJid,
+    required String chatId,
     required bool isGroupChat,
     required bool isArchived,
   }) {
@@ -4156,14 +4348,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ({String pinnerJid, bool identityVerified}) _resolveInboundPinSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
-    required String chatJid,
+    required String chatId,
     required bool isGroupChat,
     required bool isArchived,
   }) {
     final senderIdentity = _resolveInboundReactionSenderIdentity(
       senderJid: senderJid,
       senderRealJid: senderRealJid,
-      chatJid: chatJid,
+      chatId: chatId,
       isGroupChat: isGroupChat,
       isArchived: isArchived,
     );
@@ -4174,7 +4366,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   _PendingInboundPinMutation _canonicalizeInboundPinMutationForTarget({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required Message message,
     required _PendingInboundPinMutation mutation,
@@ -4183,27 +4375,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _canPinInChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) async {
+    if (isInternalArchiveStorageJid(chatId)) {
+      return false;
+    }
+    final chat = await _loadPinChat(chatId);
+    if (chat?.archived == true || chat?.isDetachedArchive == true) {
+      return false;
+    }
     if (chatType == ChatType.groupChat) {
       return false;
     }
-    if (isAxichatWelcomeThreadJid(chatJid)) {
+    if (isAxichatWelcomeThreadJid(chatId)) {
       return true;
     }
     if (chatType == ChatType.chat &&
-        (await _loadPinChat(chatJid))?.encryptionProtocol ==
-            EncryptionProtocol.omemo) {
+        chat?.encryptionProtocol == EncryptionProtocol.omemo) {
       return false;
     }
-    final capabilities = await _capabilitiesFor(chatJid);
-    return capabilities.assumeAllFeatures ||
-        capabilities.features.contains(_pinMutationXmlns);
+    if (chat == null) return false;
+    final capabilities = await resolvePeerCapabilitiesForChat(
+      chatId: chat.chatId,
+    );
+    return capabilities.supportsAxichatPins;
   }
 
   bool _canClearAnyPinsForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
   }) => false;
 
@@ -4211,7 +4411,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       false;
 
   Set<String> _selfPinnerJidsForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required String selfPinnerJid,
   }) {
@@ -4244,14 +4444,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<List<PinEntry>> _activeSelfPinRowsForMessage({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required Message message,
     required String messageReferenceId,
     required String selfPinnerJid,
   }) async {
     final pinnerJids = _selfPinnerJidsForChat(
-      chatJid: chatJid,
+      chatId: chatId,
       chatType: chatType,
       selfPinnerJid: selfPinnerJid,
     );
@@ -4271,7 +4471,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       for (final pinnerJid in pinnerJids) {
         for (final pinReference in references) {
           final entry = await db.getMessagePin(
-            chatJid: chatJid,
+            chatId: chatId,
             messageReferenceId: pinReference,
             pinnerJid: pinnerJid,
           );
@@ -4289,7 +4489,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<PinnedMessageAggregate?> _activePinnedAggregateForMessage({
-    required String chatJid,
+    required String chatId,
     required Message message,
     required String messageReferenceId,
     required String selfPinnerJid,
@@ -4302,14 +4502,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     return await _activePinnedAggregateForReferences(
-      chatJid: chatJid,
+      chatId: chatId,
       references: references.toSet(),
       selfPinnerJid: selfPinnerJid,
     );
   }
 
   Future<PinnedMessageAggregate?> _activePinnedAggregateForReference({
-    required String chatJid,
+    required String chatId,
     required String messageReferenceId,
     required String selfPinnerJid,
   }) async {
@@ -4318,14 +4518,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     return await _activePinnedAggregateForReferences(
-      chatJid: chatJid,
+      chatId: chatId,
       references: {normalizedReference},
       selfPinnerJid: selfPinnerJid,
     );
   }
 
   Future<PinnedMessageAggregate?> _activePinnedAggregateForReferences({
-    required String chatJid,
+    required String chatId,
     required Set<String> references,
     required String selfPinnerJid,
   }) async {
@@ -4336,7 +4536,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       db,
     ) async {
       final aggregates = await db.getPinnedMessageAggregates(
-        chatJid: chatJid,
+        chatId: chatId,
         selfPinnerJid: selfPinnerJid,
       );
       for (final aggregate in aggregates) {
@@ -4348,31 +4548,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  bool _isInboundPinSenderAuthorized({
-    required String chatJid,
+  Future<bool> _isInboundPinSenderAuthorized({
+    required String chatId,
     required ChatType chatType,
     required _PendingInboundPinMutation mutation,
-  }) {
+  }) async {
     if (mutation.scope == PinMessageMutationScope.all) {
       return true;
     }
     if (chatType == ChatType.groupChat) {
       return false;
     }
-    return sameNormalizedAddressValue(mutation.pinnerJid, chatJid) ||
+    final chat = await _loadPinChat(chatId);
+    return sameNormalizedAddressValue(mutation.pinnerJid, chat?.peerJid) ||
         sameNormalizedAddressValue(mutation.pinnerJid, myJid);
   }
 
-  void _updateUnsupportedArchiveChats(Set<String> chatJids) {}
+  void _updateUnsupportedArchiveChats(Set<String> chatIds) {}
 
-  Future<void> _sendResolvedChatState({
-    required String jid,
+  Future<void> _sendOutboundChatStateForContext({
+    required _XmppChatSendContext context,
     required mox.ChatState state,
-    required ChatType chatType,
   }) async {
-    await _connection.sendChatState(
+    await context.connection.sendChatState(
       state: state,
-      jid: jid,
+      jid: context.peerJid,
       messageType: _messageTypeChat,
     );
   }
@@ -4443,7 +4643,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       awaitDatabase: awaitDatabase,
     );
     await _clearSharedPinArchiveBootstrapMarkers(
-      chats.map((chat) => chat.remoteJid),
+      chats.map((chat) => chat.peerJid).whereType<String>(),
     );
   }
 
@@ -4476,12 +4676,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return null;
   }
 
-  bool _stableKeySeen(String chatJid, String key) =>
-      _seenStableKeys[chatJid]?.contains(key) ?? false;
+  bool _stableKeySeen(String chatId, String key) =>
+      _seenStableKeys[chatId]?.contains(key) ?? false;
 
-  void _rememberStableKey(String chatJid, String key) {
-    final seen = _seenStableKeys.putIfAbsent(chatJid, () => <String>{});
-    final order = _stableKeyOrder.putIfAbsent(chatJid, () => Queue<String>());
+  void _rememberStableKey(String chatId, String key) {
+    final seen = _seenStableKeys.putIfAbsent(chatId, () => <String>{});
+    final order = _stableKeyOrder.putIfAbsent(chatId, () => Queue<String>());
     if (seen.contains(key)) return;
     seen.add(key);
     order.addLast(key);
@@ -4537,7 +4737,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     const recentMessageLimit = 10;
     return _dbOpReturning<XmppDatabase, bool>((db) async {
       final recentMessages = await db.getChatMessages(
-        message.chatJid,
+        message.chatId,
         start: 0,
         end: recentMessageLimit,
       );
@@ -4557,13 +4757,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? stableKey,
     String? axiWelcomeDuplicateKey,
   }) async {
-    final resolvedAxiWelcomeDuplicateKey = message.sourceAccountJid == null
-        ? axiWelcomeDuplicateKey ??
-              _axiWelcomeDuplicateKeyForEvent(message, event)
-        : null;
-    if (message.sourceAccountJid == null &&
-        stableKey != null &&
-        _stableKeySeen(stableScope, stableKey)) {
+    final resolvedAxiWelcomeDuplicateKey =
+        axiWelcomeDuplicateKey ??
+        _axiWelcomeDuplicateKeyForEvent(message, event);
+    if (stableKey != null && _stableKeySeen(stableScope, stableKey)) {
       return true;
     }
     if (resolvedAxiWelcomeDuplicateKey != null) {
@@ -4572,35 +4769,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       _rememberAxiWelcomeDuplicateKey(resolvedAxiWelcomeDuplicateKey);
     }
-    if (message.sourceAccountJid != null) {
-      return _dbOpReturning<XmppDatabase, bool>(
-        (db) async =>
-            await _storedLinkedXmppDuplicate(db: db, message: message) != null,
-      );
-    }
-    if (message.originID != null) {
-      final existing = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByOriginID(
-          message.originID!,
-          chatJid: message.chatJid,
-          sourceAccountJid: message.sourceAccountJid,
-        ),
-      );
-      if (existing != null) return true;
-    }
-    final mucStanzaId = message.trimmedMucStanzaId;
-    if (mucStanzaId != null) {
-      final existing = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByReferenceId(
-          mucStanzaId,
-          chatJid: message.chatJid,
-          sourceAccountJid: message.sourceAccountJid,
-        ),
-      );
-      if (existing != null) return true;
-    }
     final existing = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(message.stanzaID),
+      (db) => _storedXmppDuplicate(db: db, message: message),
     );
     if (existing != null) {
       return true;
@@ -4614,14 +4784,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<Message?> _storedLinkedXmppDuplicate({
+  Future<Message?> _storedXmppDuplicate({
     required XmppDatabase db,
     required Message message,
   }) async {
-    final sourceAccountJid = message.sourceAccountJid;
-    if (sourceAccountJid == null) {
-      return null;
-    }
     final serverStanzaId = message.serverStanzaId?.trim();
     final serverStanzaBy = message.serverStanzaBy?.trim();
     if (serverStanzaId != null &&
@@ -4629,10 +4795,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         serverStanzaBy != null &&
         serverStanzaBy.isNotEmpty) {
       final existing = await db.getMessageByServerStanzaId(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaBy,
-        sourceAccountJid: sourceAccountJid,
       );
       if (existing != null) {
         return existing;
@@ -4641,9 +4806,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final wireStanzaId = message.wireReferenceId;
     if (wireStanzaId != null) {
       final existing = await db.getMessageByWireStanzaId(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         wireStanzaId: wireStanzaId,
-        sourceAccountJid: sourceAccountJid,
         senderJid: message.senderJid,
       );
       if (existing != null) {
@@ -4654,8 +4818,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (originId != null) {
       final existing = await db.getMessageByOriginID(
         originId,
-        chatJid: message.chatJid,
-        sourceAccountJid: sourceAccountJid,
+        chatId: message.chatId,
         senderJid: message.senderJid,
       );
       if (existing != null) {
@@ -4679,27 +4842,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>((db) async {
       await db.transaction(() async {
         Message? existing;
-        if (incoming.sourceAccountJid != null) {
-          existing = await _storedLinkedXmppDuplicate(
-            db: db,
-            message: incoming,
-          );
-        } else if (incoming.originID?.isNotEmpty == true) {
-          existing = await db.getMessageByOriginID(
-            incoming.originID!,
-            chatJid: incoming.chatJid,
-            sourceAccountJid: incoming.sourceAccountJid,
-          );
-        }
+        existing = await _storedXmppDuplicate(db: db, message: incoming);
         final incomingMucStanzaId = incoming.trimmedMucStanzaId;
-        if (existing == null && incomingMucStanzaId != null) {
-          existing = await db.getMessageByReferenceId(
-            incomingMucStanzaId,
-            chatJid: incoming.chatJid,
-            sourceAccountJid: incoming.sourceAccountJid,
-          );
-        }
-        existing ??= await db.getMessageByStanzaID(incoming.stanzaID);
         if (existing == null) return;
         duplicateMessageId = existing.stanzaID;
 
@@ -4709,9 +4853,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             !preserveReadState &&
             (incoming.received || shouldUpdateDisplayed) &&
             !existing.received;
+        final chat = await db.getChat(incoming.chatId);
+        final accountJid = chat?.accountJid;
         final shouldAckExistingArchivedSelfMessage =
             isArchivedDuplicate &&
-            existing.isFromAccount(incoming.sourceAccountJid ?? myJid);
+            accountJid != null &&
+            existing.isFromAccount(accountJid);
         final shouldUpdateAcked =
             (incoming.acked ||
                 shouldUpdateReceived ||
@@ -4800,36 +4947,38 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           updatedDisplayed = true;
           await db.markMessageDisplayed(
             existing.stanzaID,
-            chatJid: existing.chatJid,
+            chatId: existing.chatId,
           );
         }
         if (shouldUpdateReceived) {
           await db.markMessageReceived(
             existing.stanzaID,
-            chatJid: existing.chatJid,
+            chatId: existing.chatId,
           );
         }
         if (shouldUpdateAcked) {
-          await db.markMessageAcked(
-            existing.stanzaID,
-            chatJid: existing.chatJid,
-          );
+          await db.markMessageAcked(existing.stanzaID, chatId: existing.chatId);
         }
         if (updatedMessageId != null) {
           final updatedMessage = await db.getMessageByStanzaID(
             updatedMessageId!,
           );
           if (updatedMessage != null) {
-            await _applyPendingLinkedXmppMutations(
-              db: db,
-              message: updatedMessage,
-            );
+            final chat = await db.getChat(updatedMessage.chatId);
+            final accountJid = normalizedBareAddressValue(chat?.accountJid);
+            if (accountJid != null && !sameBareAddress(accountJid, myJid)) {
+              await _applyPendingXmppMutations(
+                db: db,
+                message: updatedMessage,
+                accountJid: accountJid,
+              );
+            }
           }
         }
       });
     });
     if (updatedDisplayed) {
-      await _updateUnreadCountForChat(incoming.chatJid);
+      await _updateUnreadCountForChat(incoming.chatId);
     }
     if (updatedMessageId == null) {
       return duplicateMessageId;
@@ -4838,11 +4987,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.getMessageByStanzaID(updatedMessageId!),
     );
     if (updatedMessage != null) {
-      if (updatedMessage.sourceAccountJid == null) {
-        await _applyPendingMdsDisplayedForChat(updatedMessage.chatJid);
-      }
-      await _applyPendingInboundReactionsForMessage(updatedMessage);
-      if (updatedMessage.sourceAccountJid == null) {
+      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => db.getChat(updatedMessage.chatId),
+      );
+      if (sameBareAddress(chat?.accountJid, myJid)) {
+        await _applyPendingMdsDisplayedForChat(updatedMessage.chatId);
+        await _applyPendingInboundReactionsForMessage(updatedMessage);
         await _applyPendingInboundPinMutationsForMessage(updatedMessage);
       }
     }
@@ -4878,7 +5028,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>((db) async {
       final existing = await db.getMessageByStanzaID(stanzaId);
       if (existing == null) return;
-      if (!sameNormalizedAddressValue(existing.chatJid, roomJid)) return;
+      if (!sameNormalizedAddressValue(existing.chatId, roomJid)) return;
       final existingMucStanzaId = existing.trimmedMucStanzaId;
       if (existingMucStanzaId != null && existingMucStanzaId.isNotEmpty) {
         return;
@@ -4910,11 +5060,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
 
   Future<void> _recordArchiveCursorTimestamp(
-    String chatJid,
+    String chatId,
     DateTime? timestamp,
   ) async {
     if (timestamp == null) return;
-    final key = _archiveCursorKeyFor(chatJid);
+    final key = _archiveCursorKeyFor(chatId);
     await _dbOp<XmppStateStore>((ss) async {
       final raw = ss.read(key: key) as String?;
       final existing = raw == null ? null : DateTime.tryParse(raw);
@@ -4925,9 +5075,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }, awaitDatabase: true);
   }
 
-  Future<DateTime?> loadArchiveCursorTimestamp(String chatJid) async {
+  Future<DateTime?> loadArchiveCursorTimestamp(String chatId) async {
     return await _dbOpReturning<XmppStateStore, DateTime?>((ss) {
-      final raw = ss.read(key: _archiveCursorKeyFor(chatJid)) as String?;
+      final raw = ss.read(key: _archiveCursorKeyFor(chatId)) as String?;
       return raw == null ? null : DateTime.tryParse(raw);
     });
   }
@@ -4951,7 +5101,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         )) {
       return;
     }
-    await _recordArchiveCursorTimestamp(message.chatJid, timestamp);
+    await _recordArchiveCursorTimestamp(message.chatId, timestamp);
   }
 
   void _suppressNotificationForMessage(Message message) {
@@ -5004,8 +5154,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  RegisteredStateKey _pinArchiveBootstrapKeyFor(String chatJid) {
-    final normalizedChat = _normalizePinChatJid(chatJid) ?? chatJid.trim();
+  RegisteredStateKey _pinArchiveBootstrapKeyFor(String chatId) {
+    final normalizedChat = _normalizedChatId(chatId) ?? chatId.trim();
     return _pinArchiveBootstrapKeyCache.putIfAbsent(
       normalizedChat,
       () => XmppStateStore.registerKey(
@@ -5014,8 +5164,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  RegisteredStateKey _pinBannerLastSeenKeyFor(String chatJid) {
-    final normalizedChat = _normalizePinChatJid(chatJid) ?? chatJid.trim();
+  RegisteredStateKey _pinBannerLastSeenKeyFor(String chatId) {
+    final normalizedChat = _normalizedChatId(chatId) ?? chatId.trim();
     return _pinBannerLastSeenKeyCache.putIfAbsent(
       normalizedChat,
       () => XmppStateStore.registerKey(
@@ -5024,17 +5174,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<bool> _sharedPinArchiveBootstrapComplete(String chatJid) async {
+  Future<bool> _sharedPinArchiveBootstrapComplete(String chatId) async {
     final raw = await _dbOpReturning<XmppStateStore, String?>(
-      (ss) => ss.read(key: _pinArchiveBootstrapKeyFor(chatJid)) as String?,
+      (ss) => ss.read(key: _pinArchiveBootstrapKeyFor(chatId)) as String?,
     );
     return raw?.trim().isNotEmpty == true;
   }
 
-  Future<void> _markSharedPinArchiveBootstrapComplete(String chatJid) async {
+  Future<void> _markSharedPinArchiveBootstrapComplete(String chatId) async {
     await _dbOp<XmppStateStore>(
       (ss) => ss.write(
-        key: _pinArchiveBootstrapKeyFor(chatJid),
+        key: _pinArchiveBootstrapKeyFor(chatId),
         value: DateTime.timestamp().toUtc().toIso8601String(),
       ),
       awaitDatabase: true,
@@ -5042,21 +5192,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _clearSharedPinArchiveBootstrapMarkers(
-    Iterable<String> chatJids,
+    Iterable<String> chatIds,
   ) async {
-    final normalized = chatJids
-        .map(_normalizePinChatJid)
+    final normalized = chatIds
+        .map(_normalizedChatId)
         .whereType<String>()
         .toSet();
     if (normalized.isEmpty) {
       return;
     }
-    for (final chatJid in normalized) {
-      _pinSyncSession(chatJid).archiveBootstrapInFlight = false;
+    for (final chatId in normalized) {
+      _pinSyncSession(chatId).archiveBootstrapInFlight = false;
     }
     await _dbOp<XmppStateStore>((ss) async {
-      for (final chatJid in normalized) {
-        await ss.delete(key: _pinArchiveBootstrapKeyFor(chatJid));
+      for (final chatId in normalized) {
+        await ss.delete(key: _pinArchiveBootstrapKeyFor(chatId));
       }
     }, awaitDatabase: true);
   }
@@ -5245,20 +5395,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
 
   Stream<List<MessageCollectionMembershipEntry>>
-  messageCollectionMembershipsStream(String collectionId, {String? chatJid}) =>
+  messageCollectionMembershipsStream(String collectionId, {String? chatId}) =>
       createPaginatedStream<MessageCollectionMembershipEntry, XmppDatabase>(
-        watchFunction: (db) async => db.watchMessageCollectionMemberships(
-          collectionId,
-          chatJid: chatJid,
-        ),
+        watchFunction: (db) async =>
+            db.watchMessageCollectionMemberships(collectionId, chatId: chatId),
         getFunction: (db) =>
-            db.getMessageCollectionMemberships(collectionId, chatJid: chatJid),
+            db.getMessageCollectionMemberships(collectionId, chatId: chatId),
       );
 
   Stream<List<MessageCollectionMembershipEntry>>
   allMessageCollectionMembershipsStream({
     bool includeInactive = false,
-    String? chatJid,
+    String? chatId,
   }) =>
       createSingleItemStream<
         List<MessageCollectionMembershipEntry>,
@@ -5266,7 +5414,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       >(
         watchFunction: (db) async => db.watchAllMessageCollectionMemberships(
           includeInactive: includeInactive,
-          chatJid: chatJid,
+          chatId: chatId,
         ),
       );
 
@@ -5282,24 +5430,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Stream<List<FolderMessageItem>> messageCollectionItemsStream(
     String collectionId, {
-    String? chatJid,
+    String? chatId,
   }) => createSingleItemStream<List<FolderMessageItem>, XmppDatabase>(
     watchFunction: (db) async =>
-        db.watchFolderMessageItems(collectionId, chatJid: chatJid),
+        db.watchFolderMessageItems(collectionId, chatId: chatId),
   );
 
   Stream<List<FolderMessageItem>> importantFolderItemsStream({
-    String? chatJid,
+    String? chatId,
   }) => messageCollectionItemsStream(
     SystemMessageCollection.important.id,
-    chatJid: chatJid,
+    chatId: chatId,
   );
 
   Stream<List<MessageCollectionMembershipEntry>> importantMessagesStream({
-    String? chatJid,
+    String? chatId,
   }) => messageCollectionMembershipsStream(
     SystemMessageCollection.important.id,
-    chatJid: chatJid,
+    chatId: chatId,
   );
 
   Future<MessageCollectionEntry> createMessageCollection({
@@ -5364,8 +5512,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required bool active,
   }) async {
     final normalizedCollectionId = collectionId.trim();
-    final normalizedChatJid = chat.jid.trim();
-    if (normalizedCollectionId.isEmpty || normalizedChatJid.isEmpty) {
+    final normalizedChatId = chat.chatId.trim();
+    if (normalizedCollectionId.isEmpty || normalizedChatId.isEmpty) {
       return false;
     }
     final isGroupChat = chat.type == ChatType.groupChat;
@@ -5377,7 +5525,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     await _normalizeMessageCollectionAliasState(
       collectionId: normalizedCollectionId,
-      chatJid: normalizedChatJid,
+      chatId: normalizedChatId,
       canonicalMessageReferenceId: messageReferenceId,
       aliases: message.referenceIds,
       message: message,
@@ -5386,7 +5534,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
         collectionId: normalizedCollectionId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         messageReferenceId: messageReferenceId,
         messageStanzaId: message.isEmailBacked ? null : message.trimmedStanzaId,
         messageOriginId: message.isEmailBacked
@@ -5405,14 +5553,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
           (db) => db.getMessageCollectionMembership(
             collectionId: normalizedCollectionId,
-            chatJid: normalizedChatJid,
+            chatId: normalizedChatId,
             messageReferenceId: messageReferenceId,
           ),
         );
     if (entry == null) {
       return false;
     }
-    await publishMessageCollectionSyncEntry(entry);
+    await _publishMessageCollectionSyncEntry(entry, ownerChat: chat);
     return true;
   }
 
@@ -5421,10 +5569,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     final normalizedCollectionId = item.collectionId.trim();
-    final normalizedChatJid = item.chatJid.trim();
+    final normalizedChatId = item.chatId.trim();
     final normalizedReferenceId = item.messageReferenceId.trim();
     if (normalizedCollectionId.isEmpty ||
-        normalizedChatJid.isEmpty ||
+        normalizedChatId.isEmpty ||
         normalizedReferenceId.isEmpty) {
       return false;
     }
@@ -5433,7 +5581,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
         collectionId: normalizedCollectionId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         messageReferenceId: normalizedReferenceId,
         messageStanzaId: emailBacked ? null : item.messageStanzaId,
         messageOriginId: item.messageOriginId,
@@ -5448,29 +5596,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
           (db) => db.getMessageCollectionMembership(
             collectionId: normalizedCollectionId,
-            chatJid: normalizedChatJid,
+            chatId: normalizedChatId,
             messageReferenceId: normalizedReferenceId,
           ),
         );
     if (entry == null) {
       return false;
     }
-    await publishMessageCollectionSyncEntry(entry);
+    await _publishMessageCollectionSyncEntry(entry, ownerChat: item.chat);
     return true;
   }
 
   Future<void> _normalizeMessageCollectionAliasState({
     required String collectionId,
-    required String chatJid,
+    required String chatId,
     required String canonicalMessageReferenceId,
     required Set<String> aliases,
     required Message message,
   }) async {
     final normalizedCollectionId = collectionId.trim();
-    final normalizedChatJid = chatJid.trim();
+    final normalizedChatId = chatId.trim();
     final canonicalId = canonicalMessageReferenceId.trim();
     if (normalizedCollectionId.isEmpty ||
-        normalizedChatJid.isEmpty ||
+        normalizedChatId.isEmpty ||
         canonicalId.isEmpty) {
       return;
     }
@@ -5482,7 +5630,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>(
       (db) => db.normalizeMessageCollectionMembershipAliases(
         collectionId: normalizedCollectionId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         canonicalMessageReferenceId: canonicalId,
         aliases: normalizedAliases,
         messageStanzaId: message.isEmailBacked ? null : message.trimmedStanzaId,
@@ -5496,8 +5644,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<DateTime?> loadLastSeenPinnedMessageAt(String chatJid) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+  Future<DateTime?> loadLastSeenPinnedMessageAt(String chatId) async {
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return null;
     }
@@ -5508,10 +5656,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> saveLastSeenPinnedMessageAt({
-    required String chatJid,
+    required String chatId,
     required DateTime seenAt,
   }) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -5537,9 +5685,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Stream<List<PinnedMessageAggregate>> pinnedMessagesStream(
-    String chatJid,
+    String chatId,
   ) async* {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       yield const <PinnedMessageAggregate>[];
       return;
@@ -5552,45 +5700,72 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
     setPinSyncActiveForChat(normalizedChat, active: true);
     try {
-      yield* databaseReloadStream
-          .startWith(null)
-          .switchMap((_) async* {
-            try {
-              final stream =
-                  await _dbOpReturning<
-                    XmppDatabase,
-                    Stream<List<PinnedMessageAggregate>>
-                  >((db) async {
-                    final reset = databaseReloadStream.first;
-                    final watchStream = db.watchPinnedMessageAggregates(
-                      chatJid: normalizedChat,
-                      selfPinnerJid: selfPinnerJid,
-                    );
-                    final initial = await db.getPinnedMessageAggregates(
-                      chatJid: normalizedChat,
-                      selfPinnerJid: selfPinnerJid,
-                    );
-                    return watchStream.takeUntil(reset).startWith(initial);
-                  });
-              yield* stream;
-            } on XmppAbortedException {
-              return;
-            }
-          })
-          .handleError(
-            (_, _) {},
-            test: (error) => error is XmppAbortedException,
-          );
+      yield* _watchPinnedMessagesFromStorage(
+        normalizedChat: normalizedChat,
+        selfPinnerJid: selfPinnerJid,
+      );
     } finally {
       setPinSyncActiveForChat(normalizedChat, active: false);
     }
   }
 
-  _PinChatSyncSession _pinSyncSession(String chatJid) =>
-      _pinChatSyncSessions.putIfAbsent(chatJid, _PinChatSyncSession.new);
+  Stream<List<PinnedMessageAggregate>> storedPinnedMessagesStream(
+    String chatId,
+  ) async* {
+    final normalizedChat = _normalizedChatId(chatId);
+    if (normalizedChat == null) {
+      yield const <PinnedMessageAggregate>[];
+      return;
+    }
+    final selfPinnerJid = _selfPinnerJid();
+    if (selfPinnerJid == null) {
+      yield const <PinnedMessageAggregate>[];
+      return;
+    }
+    await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
+    yield* _watchPinnedMessagesFromStorage(
+      normalizedChat: normalizedChat,
+      selfPinnerJid: selfPinnerJid,
+    );
+  }
 
-  _PinChatSyncSession? _pinSyncSessionOrNull(String chatJid) =>
-      _pinChatSyncSessions[chatJid];
+  Stream<List<PinnedMessageAggregate>> _watchPinnedMessagesFromStorage({
+    required String normalizedChat,
+    required String selfPinnerJid,
+  }) async* {
+    yield* databaseReloadStream
+        .startWith(null)
+        .switchMap((_) async* {
+          try {
+            final stream =
+                await _dbOpReturning<
+                  XmppDatabase,
+                  Stream<List<PinnedMessageAggregate>>
+                >((db) async {
+                  final reset = databaseReloadStream.first;
+                  final watchStream = db.watchPinnedMessageAggregates(
+                    chatId: normalizedChat,
+                    selfPinnerJid: selfPinnerJid,
+                  );
+                  final initial = await db.getPinnedMessageAggregates(
+                    chatId: normalizedChat,
+                    selfPinnerJid: selfPinnerJid,
+                  );
+                  return watchStream.takeUntil(reset).startWith(initial);
+                });
+            yield* stream;
+          } on XmppAbortedException {
+            return;
+          }
+        })
+        .handleError((_, _) {}, test: (error) => error is XmppAbortedException);
+  }
+
+  _PinChatSyncSession _pinSyncSession(String chatId) =>
+      _pinChatSyncSessions.putIfAbsent(chatId, _PinChatSyncSession.new);
+
+  _PinChatSyncSession? _pinSyncSessionOrNull(String chatId) =>
+      _pinChatSyncSessions[chatId];
 
   String? _selfBareJid() {
     final selfJid = myJid?.trim();
@@ -5640,23 +5815,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chat == null) {
       return true;
     }
+    final principalJid = normalizedBareAddressValue(myJid);
     if (chat.isAxichatWelcomeThread ||
         chat.isAxiImServerAnnouncementThread ||
-        chat.isLinkedXmppThread) {
+        principalJid == null ||
+        !chat.ownsXmppAccount(principalJid)) {
       return false;
     }
-    final jid = chat.remoteJid.isNotEmpty ? chat.remoteJid : chat.jid;
-    return jid.trim().isNotEmpty;
+    return chat.peerJid != null;
   }
 
-  Future<Chat?> _loadPinChat(String chatJid) async {
+  Future<Chat?> _loadPinChat(String chatId) async {
     return await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(chatJid),
+      (db) => db.getChat(chatId),
     );
   }
 
   Future<Message?> _loadPersistedPinTarget({
-    required String chatJid,
+    required String chatId,
     required Message message,
   }) async {
     final stanzaId = message.trimmedStanzaId;
@@ -5666,17 +5842,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final stored = await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByStanzaID(stanzaId),
     );
+    final chat = await _loadPinChat(chatId);
+    final principalJid = normalizedBareAddressValue(myJid);
     if (stored == null ||
-        !sameNormalizedAddressValue(stored.chatJid, chatJid) ||
+        stored.chatId != chatId ||
         stored.isEmailBacked ||
-        stored.sourceAccountJid != null) {
+        chat == null ||
+        principalJid == null ||
+        !chat.ownsXmppAccount(principalJid)) {
       return null;
     }
     return stored;
   }
 
-  void setPinSyncActiveForChat(String chatJid, {required bool active}) {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+  void setPinSyncActiveForChat(String chatId, {required bool active}) {
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -5687,8 +5867,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _activePinSyncChats.remove(normalizedChat);
   }
 
-  bool _isPinSyncActiveForChat(String chatJid) {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+  bool _isPinSyncActiveForChat(String chatId) {
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return false;
     }
@@ -5696,24 +5876,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> pinMessage({
-    required String chatJid,
+    required String chatId,
     required Message message,
   }) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
     final targetMessage = await _loadPersistedPinTarget(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       message: message,
     );
     if (targetMessage == null) {
       throw XmppMessageException();
     }
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: normalizedChat,
-      requestedChatType: ChatType.chat,
-    );
+    final chat = await _loadPinChat(normalizedChat);
+    if (chat == null) {
+      throw XmppMessageException();
+    }
+    final resolvedChatType = chat.type;
     final rawReference = targetMessage.pinId(
       isGroupChat: resolvedChatType == ChatType.groupChat,
     );
@@ -5721,13 +5902,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     if (!await _canPinInChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: resolvedChatType,
     )) {
       throw XmppPinPermissionException();
     }
     final reference = await _normalizePinMessageReferenceForChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: resolvedChatType,
       messageReferenceId: rawReference,
     );
@@ -5741,7 +5922,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
     final activeAggregate = await _activePinnedAggregateForMessage(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       message: targetMessage,
       messageReferenceId: reference,
       selfPinnerJid: selfPinnerJid,
@@ -5752,7 +5933,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final pinnedAt = DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessagePinMutation(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         messageReferenceId: reference,
         messageStanzaId: targetMessage.trimmedStanzaId,
         messageOriginId: targetMessage.trimmedOriginId,
@@ -5776,24 +5957,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> unpinMessage({
-    required String chatJid,
+    required String chatId,
     required Message message,
   }) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       throw XmppMessageException();
     }
     final targetMessage = await _loadPersistedPinTarget(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       message: message,
     );
     if (targetMessage == null) {
       throw XmppMessageException();
     }
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: normalizedChat,
-      requestedChatType: ChatType.chat,
-    );
+    final chat = await _loadPinChat(normalizedChat);
+    if (chat == null) {
+      throw XmppMessageException();
+    }
+    final resolvedChatType = chat.type;
     final rawReference = targetMessage.pinId(
       isGroupChat: resolvedChatType == ChatType.groupChat,
     );
@@ -5801,13 +5983,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       throw XmppMessageException();
     }
     if (!await _canPinInChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: resolvedChatType,
     )) {
       throw XmppPinPermissionException();
     }
     final reference = await _normalizePinMessageReferenceForChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: resolvedChatType,
       messageReferenceId: rawReference,
     );
@@ -5822,13 +6004,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
     final unpinnedAt = DateTime.timestamp().toUtc();
     final canClearAnyPins = _canClearAnyPinsForChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: resolvedChatType,
     );
     final pinsToClear = canClearAnyPins
         ? const <PinEntry>[]
         : await _activeSelfPinRowsForMessage(
-            chatJid: normalizedChat,
+            chatId: normalizedChat,
             chatType: resolvedChatType,
             message: targetMessage,
             messageReferenceId: reference,
@@ -5850,7 +6032,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             continue;
           }
           await db.applyMessagePinMutation(
-            chatJid: normalizedChat,
+            chatId: normalizedChat,
             messageReferenceId: ownReferenceId,
             messageStanzaId: pinToClear.messageStanzaId,
             messageOriginId: pinToClear.messageOriginId,
@@ -5865,7 +6047,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } else {
       await _dbOp<XmppDatabase>(
         (db) => db.clearMessagePins(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           messageReferenceId: reference,
           pinnedAt: unpinnedAt,
         ),
@@ -5887,8 +6069,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<void> syncPinnedMessagesForChat(String chatJid) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+  Future<void> syncPinnedMessagesForChat(String chatId) async {
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -5897,7 +6079,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final chat = await _loadPinChat(normalizedChat);
     final chatType = chat?.type ?? ChatType.chat;
-    if (!await _canPinInChat(chatJid: normalizedChat, chatType: chatType)) {
+    if (!await _canPinInChat(chatId: normalizedChat, chatType: chatType)) {
       return;
     }
     if (!_connection.hasConnectionSettings) {
@@ -5917,7 +6099,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _normalizeActivePinnedMessageAliasesForChat(normalizedChat);
       try {
         await _ensureSharedPinArchiveBootstrapped(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           chat: chat,
         );
       } on XmppAbortedException {
@@ -5925,10 +6107,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       } on Exception catch (error, stackTrace) {
         _log.fine(_pinArchiveBootstrapFailedLog, error, stackTrace);
       }
-      await _flushPendingSharedPinMutationsForChat(
-        chatJid: normalizedChat,
-        chat: chat,
-      );
+      await _flushPendingSharedPinMutationsForChat(chatId: normalizedChat);
     } on XmppAbortedException {
       return;
     } finally {
@@ -6029,7 +6208,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   _pendingOutboundMessageStatusesByChat = {};
   final Map<String, Map<String, XmppTransportChatMarkerEvent>>
   _pendingSelfDisplayedMarkersByChat = {};
-  final Map<String, _PendingReadMarker> _pendingReadMarkersByTarget = {};
+  final Map<String, _PendingReadMarker> _pendingReadMarkersByChat = {};
   final Map<String, Map<String, _PendingInboundAcknowledgement>>
   _pendingInboundAcknowledgementsByTarget = {};
   final Object _receiptRetryBootstrapOperationKey = Object();
@@ -6139,13 +6318,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageCollectionMembershipEntry entry, {
     MessageCollectionsPubSubManager? managerOverride,
     bool managerReady = false,
+    Chat? ownerChat,
   }) async {
-    final itemId = _messageCollectionSyncItemId(entry);
-    final wireReference = _wireMessageCollectionReferenceForEntry(entry);
-    if (wireReference == null) {
-      await _clearPendingMessageCollectionPublish(itemId);
+    final localItemId = _localMessageCollectionSyncItemId(entry);
+    final payload = await _buildMessageCollectionPayload(
+      entry,
+      ownerChat: ownerChat,
+    );
+    if (payload == null) {
+      await _clearPendingMessageCollectionPublish(localItemId);
       return;
     }
+    final itemId = payload.itemId;
     if (!_connection.hasConnectionSettings) {
       return;
     }
@@ -6167,13 +6351,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await manager.ensureNode();
         await manager.subscribe();
       }
-      final payload = await _buildMessageCollectionPayload(
-        entry,
-        wireReference: wireReference,
-      );
       final published = await manager.publishEntry(payload);
       if (published) {
         await _clearPendingMessageCollectionPublish(itemId);
+        if (localItemId != itemId) {
+          await _clearPendingMessageCollectionPublish(localItemId);
+        }
         return;
       }
     } on Exception {
@@ -6282,10 +6465,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _applyMessageCollectionSyncUpdate(
     MessageCollectionSyncPayload payload,
   ) async {
+    if (isInternalArchiveStorageJid(payload.chatId)) {
+      await _messageCollectionsManager?.retractEntry(payload.itemId);
+      return;
+    }
     await _dbOp<XmppDatabase>((db) async {
+      final localChatId = await _messageCollectionChatId(db, payload);
+      if (localChatId == null) {
+        return;
+      }
       await db.applyMessageCollectionMembershipMutation(
         collectionId: payload.collectionId,
-        chatJid: payload.chatJid,
+        chatId: localChatId,
         messageReferenceId: payload.messageReferenceId,
         messageStanzaId: payload.messageStanzaId,
         messageOriginId: payload.messageOriginId,
@@ -6297,7 +6488,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       await db.normalizeMessageCollectionMembershipAliases(
         collectionId: payload.collectionId,
-        chatJid: payload.chatJid,
+        chatId: localChatId,
         canonicalMessageReferenceId: payload.messageReferenceId,
         aliases: payload.aliases,
         messageStanzaId: payload.messageStanzaId,
@@ -6307,6 +6498,51 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         deltaMsgId: null,
       );
     });
+  }
+
+  Future<String?> _messageCollectionChatId(
+    XmppDatabase db,
+    MessageCollectionSyncPayload payload,
+  ) async {
+    final accountJid = normalizedBareAddressValue(myJid);
+    final peerJid = normalizedBareAddressValue(payload.chatId);
+    if (accountJid == null ||
+        peerJid == null ||
+        isInternalArchiveStorageJid(peerJid)) {
+      return null;
+    }
+    final messages = await db.getMessagesByReferenceIds(payload.aliases);
+    final candidates = <Chat>[];
+    final seenChatIds = <String>{};
+    for (final message in messages) {
+      if (!seenChatIds.add(message.chatId)) {
+        continue;
+      }
+      final owner = await db.getChat(message.chatId);
+      if (owner == null ||
+          !sameBareAddress(owner.accountJid, accountJid) ||
+          !sameBareAddress(owner.peerJid, peerJid)) {
+        continue;
+      }
+      candidates.add(owner);
+    }
+    if (candidates.isNotEmpty) {
+      candidates.sort((left, right) {
+        if (left.archived != right.archived) {
+          return left.archived ? 1 : -1;
+        }
+        return right.lastChangeTimestamp.compareTo(left.lastChangeTimestamp);
+      });
+      return candidates.first.chatId;
+    }
+    final direct = await db.getXmppChat(
+      accountJid: accountJid,
+      peerJid: peerJid,
+    );
+    if (direct != null && !direct.archived) {
+      return direct.chatId;
+    }
+    return null;
   }
 
   _MessageCollectionSyncDecision _resolveMessageCollectionSyncDecision(
@@ -6345,6 +6581,33 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _MessageCollectionSyncDecision.skip;
   }
 
+  bool _messageCollectionLocalMutationWins(
+    MessageCollectionMembershipEntry candidate,
+    MessageCollectionMembershipEntry existing,
+  ) {
+    final candidateUpdatedAt = candidate.addedAt.toUtc();
+    final existingUpdatedAt = existing.addedAt.toUtc();
+    if (candidateUpdatedAt.isAfter(existingUpdatedAt)) {
+      return true;
+    }
+    if (candidateUpdatedAt.isBefore(existingUpdatedAt)) {
+      return false;
+    }
+    if (candidate.active != existing.active) {
+      return !candidate.active;
+    }
+    return _messageCollectionAliasScore(
+          stanzaId: candidate.messageStanzaId,
+          originId: candidate.messageOriginId,
+          mucStanzaId: candidate.messageMucStanzaId,
+        ) >
+        _messageCollectionAliasScore(
+          stanzaId: existing.messageStanzaId,
+          originId: existing.messageOriginId,
+          mucStanzaId: existing.messageMucStanzaId,
+        );
+  }
+
   int _messageCollectionAliasScore({
     required String? stanzaId,
     required String? originId,
@@ -6363,13 +6626,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return score;
   }
 
-  Future<MessageCollectionSyncPayload> _buildMessageCollectionPayload(
+  Future<MessageCollectionSyncPayload?> _buildMessageCollectionPayload(
     MessageCollectionMembershipEntry entry, {
-    required String wireReference,
+    Chat? ownerChat,
   }) async {
+    final wireReference = _wireMessageCollectionReferenceForEntry(entry);
+    if (wireReference == null) {
+      return null;
+    }
+    final suppliedOwner = ownerChat;
+    final chat = suppliedOwner != null && suppliedOwner.chatId == entry.chatId
+        ? suppliedOwner
+        : await _dbOpReturning<XmppDatabase, Chat?>(
+            (db) => db.getChat(entry.chatId),
+          );
+    final wireChatJid = normalizedBareAddressValue(chat?.peerJid);
+    if (wireChatJid == null || isInternalArchiveStorageJid(wireChatJid)) {
+      return null;
+    }
     return MessageCollectionSyncPayload(
       collectionId: entry.collectionId,
-      chatJid: entry.chatJid,
+      chatId: wireChatJid,
       messageReferenceId: wireReference,
       messageStanzaId: entry.deltaMsgId == null
           ? _wireMessageCollectionXmppReference(entry.messageStanzaId)
@@ -6463,12 +6740,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  String _messageCollectionSyncItemId(MessageCollectionMembershipEntry entry) =>
-      MessageCollectionSyncPayload.itemIdFor(
-        collectionId: entry.collectionId,
-        chatJid: entry.chatJid,
-        messageReferenceId: entry.messageReferenceId,
-      );
+  String _localMessageCollectionSyncItemId(
+    MessageCollectionMembershipEntry entry,
+  ) => MessageCollectionSyncPayload.itemIdFor(
+    collectionId: entry.collectionId,
+    chatId: entry.chatId,
+    messageReferenceId: entry.messageReferenceId,
+  );
 
   Future<String> _ensureMessageCollectionSyncSourceId() async {
     final existing = _messageCollectionSourceId?.trim();
@@ -6580,10 +6858,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final localEntries = await _localMessageCollectionEntries(
       includeInactive: true,
     );
-    final localByItemId = <String, MessageCollectionMembershipEntry>{
-      for (final entry in localEntries)
-        _messageCollectionSyncItemId(entry): entry,
-    };
+    final localByItemId = <String, MessageCollectionMembershipEntry>{};
+    final localPayloadsByItemId = <String, MessageCollectionSyncPayload>{};
+    for (final entry in localEntries) {
+      final payload = await _buildMessageCollectionPayload(entry);
+      if (payload == null) {
+        continue;
+      }
+      final existing = localByItemId[payload.itemId];
+      if (existing == null ||
+          _messageCollectionLocalMutationWins(entry, existing)) {
+        localByItemId[payload.itemId] = entry;
+        localPayloadsByItemId[payload.itemId] = payload;
+      }
+    }
     final localRecords = await _localMessageCollectionDefinitions(
       includeInactive: true,
     );
@@ -6606,24 +6894,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         continue;
       }
-      final membershipEntry = localByItemId[itemId];
-      if (membershipEntry == null) {
+      final membershipPayload = localPayloadsByItemId[itemId];
+      if (membershipPayload == null) {
         _pendingMessageCollectionPublishes.remove(itemId);
         continue;
       }
-      final wireReference = _wireMessageCollectionReferenceForEntry(
-        membershipEntry,
-      );
-      if (wireReference == null) {
-        _pendingMessageCollectionPublishes.remove(itemId);
-        continue;
-      }
-      final published = await manager.publishEntry(
-        await _buildMessageCollectionPayload(
-          membershipEntry,
-          wireReference: wireReference,
-        ),
-      );
+      final published = await manager.publishEntry(membershipPayload);
       if (published) {
         _pendingMessageCollectionPublishes.remove(itemId);
       }
@@ -6793,7 +7069,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _applyMdsDisplayedPayload(event.payload);
       })
       ..registerHandler<MdsDisplayedRetractedEvent>((event) async {
-        _pendingMdsDisplayedByChat.remove(event.chatJid.trim());
+        _pendingMdsDisplayedByChat.remove(event.chatId.trim());
       })
       ..registerHandler<mox.ConnectionStateChangedEvent>((event) async {
         if (event.state == ConnectionState.connected) return;
@@ -6803,7 +7079,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _hydrateInboundGroupchatMucStanzaId(event);
       })
       ..registerHandler<mox.MessageEvent>((event) async {
-        if (await _handleError(event)) {
+        final accountJid = normalizedBareAddressValue(myJid);
+        if (accountJid == null) return;
+        if (await _handleError(event, accountJid: accountJid)) {
           _failCalendarSyncMamEvent(event, XmppMessageException());
           return;
         }
@@ -6838,14 +7116,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return;
         }
 
-        final accountJid = myJid?.trim();
-        if (accountJid == null || accountJid.isEmpty) {
-          return;
-        }
         await _ingestInboundConversationMessage(
           event,
           accountJid: accountJid,
-          sourceAccountJid: null,
           delivery: null,
           metadata: metadata,
         );
@@ -6854,7 +7127,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final roomJid = event.roomJid.trim();
         if (roomJid.isEmpty) return;
         _scheduleArchiveSyncAfterJoin(
-          chatJid: roomJid,
+          chatId: roomJid,
           chatType: ChatType.groupChat,
         );
       })
@@ -6867,19 +7140,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ..registerHandler<mox.ChatMarkerEvent>((event) async {
         _log.info('Received chat marker');
 
-        final chatJid = event.from.toBare().toString();
-        if (sameNormalizedAddressValue(chatJid, myJid)) {
+        final peerJid = event.from.toBare().toString();
+        if (sameNormalizedAddressValue(peerJid, myJid)) {
           return;
         }
         await _recordObservedPeerCapabilities(
-          jid: chatJid,
+          jid: peerJid,
           supportsMarkers: true,
         );
+        final chatId = await _principalChatIdForPeer(peerJid);
+        if (chatId == null) return;
         final isDisplayed = _chatMarkerCountsAsDisplayed(event.type);
         final isReceived = _chatMarkerCountsAsReceived(event.type);
         const bool isAcked = true;
         await _applyPeerOutboundMessageStatus(
-          chatJid: chatJid,
+          chatId: chatId,
           id: event.id,
           acked: isAcked,
           received: isReceived,
@@ -6888,16 +7163,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
       })
       ..registerHandler<mox.DeliveryReceiptReceivedEvent>((event) async {
-        final chatJid = event.from.toBare().toString();
-        if (sameNormalizedAddressValue(chatJid, myJid)) {
+        final peerJid = event.from.toBare().toString();
+        if (sameNormalizedAddressValue(peerJid, myJid)) {
           return;
         }
         await _recordObservedPeerCapabilities(
-          jid: chatJid,
+          jid: peerJid,
           supportsReceipts: true,
         );
+        final chatId = await _principalChatIdForPeer(peerJid);
+        if (chatId == null) return;
         await _applyPeerOutboundMessageStatus(
-          chatJid: chatJid,
+          chatId: chatId,
           id: event.id,
           acked: true,
           received: true,
@@ -7229,29 +7506,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   @override
   List<mox.XmppManagerBase> get featureManagers => <mox.XmppManagerBase>[
     ...super.featureManagers,
-    MessageStanzaManager(),
-    mox.MessageManager(),
-    XhtmlImManager(),
-    mox.CarbonsManager(),
-    mox.MAMManager(),
-    mox.MessageDeliveryReceiptManager(),
-    TransportChatMarkerManager(),
-    mox.ChatMarkerManager(),
-    AxiMessageRepliesManager(),
-    mox.ChatStateManager(),
-    mox.DelayedDeliveryManager(),
-    mox.MessageRetractionManager(),
-    mox.LastMessageCorrectionManager(),
-    mox.MessageReactionsManager(),
-    mox.MessageProcessingHintManager(),
-    mox.EmeManager(),
+    ...buildDirectMessageManagers(),
     MUCManager(),
-    mox.OOBManager(),
-    mox.HttpFileUploadManager(),
-    mox.FileUploadNotificationManager(),
-    // mox.StickersManager(),
-    // mox.MUCManager(),
-    mox.SFSManager(),
   ];
 
   @override
@@ -7272,11 +7528,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   mox.MessageEvent _buildOutgoingMessageEvent({
     required Message message,
+    required String peerJid,
     Message? quotedMessage,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     ChatType chatType = ChatType.chat,
   }) {
-    final targetJid = mox.JID.fromString(message.chatJid);
+    final targetJid = mox.JID.fromString(peerJid);
     final isGroupChat = chatType == ChatType.groupChat;
     final quotedJid = quotedMessage == null
         ? null
@@ -7292,10 +7549,46 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       quotedBody: quotedMessage?.body,
       quotedJid: quotedJid,
       extraExtensions: extraExtensions,
-      toJidOverride: toJid,
+      toJid: toJid,
       type: type,
-      includeOriginId: chatType == ChatType.chat,
     );
+  }
+
+  Future<bool> _sendOutboundMessageStanza({
+    required _XmppChatSendContext context,
+    required Message message,
+    required _OutboundMessageKind kind,
+    Message? quotedMessage,
+    List<mox.StanzaHandlerExtension> extraExtensions = const [],
+  }) async {
+    final stanza = _buildOutgoingMessageEvent(
+      message: message,
+      peerJid: context.peerJid,
+      quotedMessage: quotedMessage,
+      extraExtensions: extraExtensions,
+      chatType: context.chat.type,
+    );
+    if (kDebugMode) {
+      final to = stanza.to;
+      final toHasResource = to.resource.trim().isNotEmpty;
+      final toIsBare = to.toBare() == to;
+      final stanzaType = stanza.type ?? 'chat';
+      _log.fine(
+        'Outbound ${kind.label} stanza: '
+        'chatType=${context.chat.type.name} '
+        'type=$stanzaType '
+        'toBare=$toIsBare '
+        'toHasResource=$toHasResource',
+      );
+    }
+    _trackOutboundMessageSummary(
+      stanza: stanza,
+      accountJid: context.accountJid,
+      chatType: context.chat.type,
+      kind: kind,
+      chatId: context.chatId,
+    );
+    return context.connection.sendMessage(stanza);
   }
 
   mox.JID? _parseReplyQuotedJid({required String senderJid}) {
@@ -7309,9 +7602,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   ({String? stanzaId, String? originId, String? mucStanzaId})
   _outboundReplyIds({required Message message, required ChatType chatType}) {
-    if (message.sourceAccountJid != null) {
-      throw XmppMessageException();
-    }
     if (chatType == ChatType.groupChat) {
       final mucStanzaId = message.trimmedMucStanzaId;
       if (mucStanzaId == null) {
@@ -7323,7 +7613,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (originId != null) {
       return (stanzaId: null, originId: originId, mucStanzaId: null);
     }
-    final stanzaId = message.trimmedStanzaId;
+    final stanzaId = message.wireReferenceId ?? message.trimmedStanzaId;
     if (stanzaId == null) {
       throw XmppMessageException();
     }
@@ -7332,14 +7622,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Message> _resolveInboundReplyIds(
     Message message, {
-    required mox.MessageEvent event,
-    required String accountJid,
     required ChatType chatType,
-    String? sourceAccountJid,
   }) async {
-    final referenceId = sourceAccountJid == null
-        ? message.storedReplyId?.trim()
-        : message.replyStanzaId?.trim();
+    final referenceId = message.storedReplyId?.trim();
     if (referenceId == null ||
         referenceId.isEmpty ||
         isLegacyWireMessageReferenceValue(referenceId)) {
@@ -7352,31 +7637,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         replyMucStanzaId: referenceId,
       );
     }
-    if (sourceAccountJid != null) {
-      final explicitReplyOwnerJid = normalizedBareAddressValue(
-        event.extensions.get<mox.ReplyData>()?.jid?.toString(),
-      );
-      final replyOwnerJid =
-          explicitReplyOwnerJid ??
-          _linkedOppositeMessageSenderJid(event: event, accountJid: accountJid);
-      final storedReference = scopedLinkedXmppMessageReference(
-        sourceAccountJid: sourceAccountJid,
-        chatJid: message.chatJid,
-        ownerJid: replyOwnerJid,
-        referenceId: referenceId,
-      );
-      return message.copyWith(
-        replyStanzaId: storedReference,
-        replyOriginId: null,
-        replyMucStanzaId: null,
-      );
-    }
     final target = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(
-        referenceId,
-        chatJid: message.chatJid,
-        sourceAccountJid: sourceAccountJid,
-      ),
+      (db) => db.getMessageByReferenceId(referenceId, chatId: message.chatId),
     );
     if (target?.trimmedOriginId == referenceId) {
       return message.copyWith(
@@ -7406,36 +7668,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  String? _linkedOppositeMessageSenderJid({
-    required mox.MessageEvent event,
-    required String accountJid,
-  }) {
-    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
-    final eventSenderJid = normalizedBareAddressValue(event.from.toString());
-    if (normalizedAccountJid == null || eventSenderJid == null) {
-      return null;
-    }
-    if (sameBareAddress(eventSenderJid, normalizedAccountJid)) {
-      return normalizedBareAddressValue(
-        _chatJidForEvent(event, accountJid: normalizedAccountJid),
-      );
-    }
-    return normalizedAccountJid;
-  }
-
-  Future<Message?> _linkedMessageByDirectionalReference({
+  Future<Message?> _messageByDirectionalReference({
     required XmppDatabase db,
-    required String sourceAccountJid,
-    required String chatJid,
+    required String chatId,
     required String referenceId,
     required String? preferredSenderJid,
     bool allowUniqueFallback = true,
   }) async {
-    final candidates = await db.getMessagesByReferenceIds(
-      <String>[referenceId],
-      chatJid: chatJid,
-      sourceAccountJid: sourceAccountJid,
-    );
+    final candidates = await db.getMessagesByReferenceIds(<String>[
+      referenceId,
+    ], chatId: chatId);
     final normalizedPreferredSenderJid = normalizedBareAddressValue(
       preferredSenderJid,
     );
@@ -7462,7 +7704,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<String?> _resolveOutboundPinMessageId({
-    required String chatJid,
+    required String chatId,
     required String messageId,
     required bool isGroupChat,
   }) async {
@@ -7474,7 +7716,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return trimmedMessageId;
     }
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(trimmedMessageId, chatJid: chatJid),
+      (db) => db.getMessageByReferenceId(trimmedMessageId, chatId: chatId),
     );
     if (message == null) {
       return null;
@@ -7487,16 +7729,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required List<String> emojis,
     required List<String> previousEmojis,
     required ChatType chatType,
+    required _XmppChatSendContext context,
   }) async {
-    final sender = myJid;
-    final fromJid = _myJid;
-    if (sender == null || fromJid == null) {
-      return;
-    }
+    final sender = context.accountJid;
+    final fromJid = mox.JID.fromString(sender);
+    final connection = context.connection;
     final isGroupChat = chatType == ChatType.groupChat;
     if (isGroupChat) {
       await _prepareOutboundChatSend(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         chatType: chatType,
       );
     }
@@ -7504,9 +7745,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (reactionTarget == null || reactionTarget.isEmpty) {
       return;
     }
-    final stanzaId = _connection.generateId();
+    final stanzaId = connection.generateId();
     _log.fine(
-      'Sending reaction stanza=$stanzaId chat=${message.chatJid} '
+      'Sending reaction stanza=$stanzaId chat=${message.chatId} '
       'groupchat=$isGroupChat target=$reactionTarget emojis=$emojis',
     );
     final reactionExtensions = <mox.StanzaHandlerExtension>[
@@ -7517,7 +7758,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     ];
     final reactionEvent = mox.MessageEvent(
       fromJid,
-      mox.JID.fromString(message.chatJid),
+      mox.JID.fromString(context.peerJid),
       false,
       mox.TypedMap<mox.StanzaHandlerExtension>.fromList(reactionExtensions),
       id: stanzaId,
@@ -7525,13 +7766,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     _trackOutboundReactionMutation(
       stanzaId: stanzaId,
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       messageStanzaId: message.stanzaID,
       senderJid: sender,
       previousEmojis: previousEmojis,
     );
     try {
-      final sent = await _connection.sendMessage(reactionEvent);
+      final sent = await connection.sendMessage(reactionEvent);
       if (!sent) {
         throw XmppMessageException();
       }
@@ -7570,9 +7811,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   void _trackOutboundMessageSummary({
     required mox.MessageEvent stanza,
+    required String accountJid,
     required ChatType chatType,
     required _OutboundMessageKind kind,
-    required String chatJid,
+    required String chatId,
   }) {
     final String? stanzaId = stanza.id;
     if (stanzaId == null || stanzaId.isEmpty) {
@@ -7614,15 +7856,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (extensions.get<PinMessageMutationData>() != null)
         _OutboundMessageFlag.pinMutation,
     ];
-    final String? normalizedChatJid = normalizedBareAddressValue(chatJid);
+    final String normalizedChatId = chatId.trim();
     final _OutboundMessageSummary summary = _OutboundMessageSummary(
+      accountJid: accountJid,
       kind: kind,
       chatType: chatType,
       messageType: messageType,
       hasBody: hasBody,
       hasHtml: hasHtml,
       flags: flags,
-      chatJid: normalizedChatJid,
+      chatId: normalizedChatId,
     );
     _outboundMessageSummaries[stanzaId] = summary;
     _trimOutboundMessageSummaries();
@@ -7630,13 +7873,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   void _trackOutboundPinMutation({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
     required String messageStanzaId,
     required bool pinned,
     required PinMessageMutationScope scope,
   }) {
     final trimmedStanzaId = stanzaId.trim();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final trimmedMessageId = messageStanzaId.trim();
     if (trimmedStanzaId.isEmpty ||
         normalizedChat == null ||
@@ -7644,7 +7887,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     _outboundPinMutationsByStanzaId[trimmedStanzaId] = _OutboundPinMutation(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       messageStanzaId: trimmedMessageId,
       pinned: pinned,
       scope: scope,
@@ -7661,13 +7904,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   void _trackOutboundReactionMutation({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
     required String messageStanzaId,
     required String senderJid,
     required List<String> previousEmojis,
   }) {
     final trimmedStanzaId = stanzaId.trim();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final trimmedMessageId = messageStanzaId.trim();
     final normalizedSender = senderJid.trim();
     if (trimmedStanzaId.isEmpty ||
@@ -7678,7 +7921,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     _outboundReactionMutationsByStanzaId[trimmedStanzaId] =
         _OutboundReactionMutation(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           messageStanzaId: trimmedMessageId,
           senderJid: normalizedSender,
           previousEmojis: List<String>.unmodifiable(previousEmojis),
@@ -7699,19 +7942,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _dropOutboundPinMutationByAction({
-    required String chatJid,
+    required String chatId,
     required String messageStanzaId,
     required bool pinned,
     PinMessageMutationScope? scope,
   }) {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final trimmedMessageId = messageStanzaId.trim();
     if (normalizedChat == null || trimmedMessageId.isEmpty) {
       return;
     }
     _outboundPinMutationsByStanzaId.removeWhere(
       (_, mutation) =>
-          mutation.chatJid == normalizedChat &&
+          mutation.chatId == normalizedChat &&
           mutation.messageStanzaId == trimmedMessageId &&
           mutation.pinned == pinned &&
           (scope == null || mutation.scope == scope),
@@ -7719,18 +7962,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   bool _hasOutboundPinMutationInFlight({
-    required String chatJid,
+    required String chatId,
     required String messageStanzaId,
     required bool pinned,
     PinMessageMutationScope? scope,
   }) {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final trimmedMessageId = messageStanzaId.trim();
     if (normalizedChat == null || trimmedMessageId.isEmpty) {
       return false;
     }
     for (final mutation in _outboundPinMutationsByStanzaId.values) {
-      if (mutation.chatJid == normalizedChat &&
+      if (mutation.chatId == normalizedChat &&
           mutation.messageStanzaId == trimmedMessageId &&
           mutation.pinned == pinned &&
           (scope == null || mutation.scope == scope)) {
@@ -7756,24 +7999,79 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     throw XmppMessageException();
   }
 
-  String? _outboundOmemoFingerprint(EncryptionProtocol protocol) {
+  String? _outboundOmemoFingerprint(
+    EncryptionProtocol protocol, {
+    required LegacyOmemoManager? manager,
+  }) {
     if (protocol != EncryptionProtocol.omemo) {
       return null;
     }
     if (this is! OmemoService) {
       throw XmppMessageException();
     }
-    final manager = (this as OmemoService)._legacyOmemoManager;
     if (manager == null || !manager.isInitialized) {
       throw XmppMessageException();
     }
     return manager.engine.ownFingerprint;
   }
 
+  Future<_XmppChatSendContext> _resolveXmppChatSendContext(
+    String chatId,
+  ) async {
+    final chat = await _requireWritableXmppChat(chatId);
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (accountJid == null ||
+        peerJid == null ||
+        chat.accountJid != accountJid ||
+        chat.peerJid != peerJid) {
+      throw XmppMessageException();
+    }
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) {
+      throw XmppMessageException();
+    }
+    if (chat.type == ChatType.groupChat && accountJid != principalJid) {
+      throw XmppMessageException();
+    }
+    final connection = _connectionForAccount(accountJid);
+    if (connection == null) {
+      throw XmppMessageException();
+    }
+    return _XmppChatSendContext(chat: chat, connection: connection);
+  }
+
+  XmppConnection? _connectionForAccount(String accountJid) {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (normalizedAccountJid == null || principalJid == null) {
+      return null;
+    }
+    final connection = normalizedAccountJid == principalJid
+        ? _connection
+        : _linkedXmppConnectionProvider?.connectionForAccount(
+            normalizedAccountJid,
+          );
+    return connection != null &&
+            _connectionBelongsToAccount(connection, normalizedAccountJid)
+        ? connection
+        : null;
+  }
+
+  bool _connectionBelongsToAccount(
+    XmppConnection connection,
+    String accountJid,
+  ) {
+    if (!connection.hasConnectionSettings) return false;
+    return sameBareAddress(
+      connection.connectionSettings.jid.toString(),
+      accountJid,
+    );
+  }
+
   Future<void> storeLocalMessage({
-    required String jid,
+    required String chatId,
     required String text,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -7782,23 +8080,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     PseudoMessageType? pseudoMessageType,
     Map<String, dynamic>? pseudoMessageData,
-    ChatType chatType = ChatType.chat,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
-    final accountJid = myJid;
-    if (accountJid == null) {
-      _log.warning(
-        'Attempted to store a local message before a JID was bound.',
-      );
-      throw XmppMessageException();
-    }
-    await _requireWritableXmppChat(jid);
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: jid,
-      requestedChatType: chatType,
+    final context = await _resolveXmppChatSendContext(chatId);
+    final accountJid = context.accountJid;
+    final resolvedChatType = context.chat.type;
+    final encryptionProtocol = _resolveOutboundEncryptionProtocol(
+      context.chat.encryptionProtocol,
     );
     final senderIdentity = _outboundMessageIdentityForChat(
-      chatJid: jid,
+      chatId: context.chatId,
       accountJid: accountJid,
       chatType: resolvedChatType,
     );
@@ -7823,7 +8114,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
         : pseudoMessageData;
     final timestamp = demoOfflineMode
-        ? await _resolveDemoTimestampForChat(jid, demoNow())
+        ? await _resolveDemoTimestampForChat(context.chatId, demoNow())
         : DateTime.timestamp();
     final ({String? stanzaId, String? originId, String? mucStanzaId})
     resolvedReplyIds = quotedMessage == null
@@ -7833,13 +8124,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             mucStanzaId: null,
           )
         : _outboundReplyIds(message: quotedMessage, chatType: resolvedChatType);
-    final omemoFingerprint = _outboundOmemoFingerprint(encryptionProtocol);
+    final omemoFingerprint = _outboundOmemoFingerprint(
+      encryptionProtocol,
+      manager: context.connection.getManager<LegacyOmemoManager>(),
+    );
     var message = Message(
-      stanzaID: _connection.generateId(),
-      originID: _connection.generateId(),
+      stanzaID: context.connection.generateId(),
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
-      chatJid: jid,
+      chatId: context.chatId,
       occupantID: senderIdentity.occupantId,
       body: messageText,
       htmlBody: normalizedHtml,
@@ -7867,12 +8160,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         message = message.copyWith(fileMetadataID: metadata.id);
       }
     }
-    await _storeMessage(message, chatType: resolvedChatType);
+    await _storeMessage(message);
     onLocalMessageStored?.call(message.stanzaID);
     if (pseudoMessageType == null && message.fileMetadataID == null) {
       _scheduleStoredLinkMediaResolution(
         stanzaId: message.stanzaID,
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         body: message.body,
         rateLimit: false,
       );
@@ -7880,9 +8173,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> sendMessage({
-    required String jid,
+    required String chatId,
     required String text,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -7892,13 +8184,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    ChatType chatType = ChatType.chat,
     void Function(String stanzaId)? onLocalMessageStored,
   }) {
     return _sendOutboundMessage(
-      jid: jid,
+      chatId: chatId,
       text: text,
-      encryptionProtocol: encryptionProtocol,
       htmlBody: htmlBody,
       forwarded: forwarded,
       forwardedFromJid: forwardedFromJid,
@@ -7908,24 +8198,32 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       storeLocally: storeLocally,
       noStore: noStore,
       extraExtensions: extraExtensions,
-      chatType: chatType,
       onLocalMessageStored: onLocalMessageStored,
     );
   }
 
-  Future<void> _requireWritableXmppChat(String chatJid) async {
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(chatJid),
-    );
-    if (chat?.isLinkedXmppThread == true) {
+  Future<Chat> _requireWritableXmppChat(String chatId) async {
+    if (isInternalArchiveStorageJid(chatId)) {
       throw XmppMessageException();
     }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(chatId),
+    );
+    if (chat == null ||
+        chat.archived ||
+        chat.isDetachedArchive ||
+        !chat.defaultTransport.isXmpp ||
+        chat.type == ChatType.note ||
+        normalizedBareAddressValue(chat.accountJid) == null ||
+        normalizedBareAddressValue(chat.peerJid) == null) {
+      throw XmppMessageException();
+    }
+    return chat;
   }
 
   Future<void> _sendOutboundMessage({
-    required String jid,
+    required String chatId,
     required String text,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlBody,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -7935,25 +8233,49 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    ChatType chatType = ChatType.chat,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
-    final accountJid = myJid;
-    if (accountJid == null) {
-      _log.warning('Attempted to send a message before a JID was bound.');
-      throw XmppMessageException();
-    }
+    final context = await _resolveXmppChatSendContext(chatId);
+    await _sendOutboundMessageWithContext(
+      context: context,
+      text: text,
+      htmlBody: htmlBody,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+      quotedMessage: quotedMessage,
+      quotedStanzaId: quotedStanzaId,
+      storeLocally: storeLocally,
+      noStore: noStore,
+      extraExtensions: extraExtensions,
+      onLocalMessageStored: onLocalMessageStored,
+    );
+  }
+
+  Future<void> _sendOutboundMessageWithContext({
+    required _XmppChatSendContext context,
+    required String text,
+    String? htmlBody,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
+    Message? quotedMessage,
+    String? quotedStanzaId,
+    bool? storeLocally,
+    bool noStore = false,
+    List<mox.StanzaHandlerExtension> extraExtensions = const [],
+    void Function(String stanzaId)? onLocalMessageStored,
+  }) async {
+    final accountJid = context.accountJid;
+    final connection = context.connection;
+    final chatId = context.chatId;
     final resolvedEncryptionProtocol = _resolveOutboundEncryptionProtocol(
-      encryptionProtocol,
+      context.chat.encryptionProtocol,
     );
-    await _requireWritableXmppChat(jid);
     final offlineDemo = demoOfflineMode;
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: jid,
-      requestedChatType: chatType,
-    );
+    final resolvedChatType = context.chat.type;
     final senderIdentity = _outboundMessageIdentityForChat(
-      chatJid: jid,
+      chatId: chatId,
       accountJid: accountJid,
       chatType: resolvedChatType,
     );
@@ -7979,7 +8301,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
         : null;
     final DateTime timestamp = offlineDemo
-        ? await _resolveDemoTimestampForChat(jid, demoNow())
+        ? await _resolveDemoTimestampForChat(chatId, demoNow())
         : DateTime.timestamp();
     final ({String? stanzaId, String? originId, String? mucStanzaId})
     resolvedReplyIds = quotedMessage == null
@@ -7991,13 +8313,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : _outboundReplyIds(message: quotedMessage, chatType: resolvedChatType);
     final omemoFingerprint = _outboundOmemoFingerprint(
       resolvedEncryptionProtocol,
+      manager: connection.getManager<LegacyOmemoManager>(),
     );
+    final stanzaId = connection.generateId();
     var message = Message(
-      stanzaID: _connection.generateId(),
-      originID: _connection.generateId(),
+      stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
-      chatJid: jid,
+      wireStanzaId: stanzaId,
+      chatId: chatId,
       occupantID: senderIdentity.occupantId,
       body: messageText,
       htmlBody: normalizedHtml,
@@ -8022,12 +8346,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (shouldStore) {
-      await _storeMessage(message, chatType: resolvedChatType);
+      await _storeMessage(message);
       onLocalMessageStored?.call(message.stanzaID);
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
           stanzaId: message.stanzaID,
-          chatJid: message.chatJid,
+          chatId: message.chatId,
           body: message.body,
           rateLimit: false,
         );
@@ -8035,7 +8359,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     if (resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
         resolvedChatType == ChatType.chat) {
-      final decision = await _omemoDecision(jid: jid);
+      final decision = await _omemoDecision(
+        peerJid: context.peerJid,
+        manager: connection.getManager<LegacyOmemoManager>(),
+      );
       if (!decision.isAllowed) {
         final messageError = _messageErrorForOmemoDecision(decision);
         if (shouldStore) {
@@ -8060,7 +8387,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     try {
-      await _prepareOutboundChatSend(chatJid: jid, chatType: resolvedChatType);
+      await _prepareOutboundChatSend(
+        chatId: chatId,
+        chatType: resolvedChatType,
+      );
       message = await _refreshPendingOutboundMessageIdentityForChat(
         message: message,
         accountJid: accountJid,
@@ -8079,32 +8409,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       throw XmppMessageException();
     }
     try {
-      final mox.MessageEvent stanza = _buildOutgoingMessageEvent(
+      final sent = await _sendOutboundMessageStanza(
+        context: context,
         message: message,
         quotedMessage: quotedMessage,
         extraExtensions: extraExtensions,
-        chatType: resolvedChatType,
-      );
-      if (kDebugMode) {
-        final to = stanza.to;
-        final toHasResource = to.resource.trim().isNotEmpty;
-        final toIsBare = to.toBare() == to;
-        final stanzaType = stanza.type ?? 'chat';
-        _log.fine(
-          'Outbound message stanza: '
-          'chatType=${resolvedChatType.name} '
-          'type=$stanzaType '
-          'toBare=$toIsBare '
-          'toHasResource=$toHasResource',
-        );
-      }
-      _trackOutboundMessageSummary(
-        stanza: stanza,
-        chatType: resolvedChatType,
         kind: _OutboundMessageKind.message,
-        chatJid: message.chatJid,
       );
-      final sent = await _connection.sendMessage(stanza);
       if (!sent) {
         if (shouldStore) {
           await _handleMessageSendFailure(message.stanzaID);
@@ -8140,9 +8451,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<XmppAttachmentUpload> sendLocalOnlyAttachment({
-    required String jid,
+    required String chatId,
     required Attachment attachment,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -8152,14 +8462,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message? quotedMessage,
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
-    ChatType chatType = ChatType.chat,
     XmppAttachmentUpload? upload,
     void Function(String stanzaId)? onLocalMessageStored,
   }) {
     return _sendAttachmentInternal(
-      jid: jid,
+      chatId: chatId,
       attachment: attachment,
-      encryptionProtocol: encryptionProtocol,
       htmlCaption: htmlCaption,
       forwarded: forwarded,
       forwardedFromJid: forwardedFromJid,
@@ -8169,7 +8477,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       quotedMessage: quotedMessage,
       quotedStanzaId: quotedStanzaId,
       groupQuotedStanzaId: groupQuotedStanzaId,
-      chatType: chatType,
       upload: upload,
       onLocalMessageStored: onLocalMessageStored,
       localOnly: true,
@@ -8177,9 +8484,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<XmppAttachmentUpload> sendAttachment({
-    required String jid,
+    required String chatId,
     required Attachment attachment,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -8189,14 +8495,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message? quotedMessage,
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
-    ChatType chatType = ChatType.chat,
     XmppAttachmentUpload? upload,
     void Function(String stanzaId)? onLocalMessageStored,
   }) {
     return _sendAttachmentInternal(
-      jid: jid,
+      chatId: chatId,
       attachment: attachment,
-      encryptionProtocol: encryptionProtocol,
       htmlCaption: htmlCaption,
       forwarded: forwarded,
       forwardedFromJid: forwardedFromJid,
@@ -8206,7 +8510,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       quotedMessage: quotedMessage,
       quotedStanzaId: quotedStanzaId,
       groupQuotedStanzaId: groupQuotedStanzaId,
-      chatType: chatType,
       upload: upload,
       onLocalMessageStored: onLocalMessageStored,
       localOnly: false,
@@ -8214,10 +8517,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<XmppAttachmentUpload> _sendAttachmentInternal({
-    required String jid,
+    required String chatId,
     required Attachment attachment,
     required bool localOnly,
-    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
     String? htmlCaption,
     bool forwarded = false,
     String? forwardedFromJid,
@@ -8227,23 +8529,51 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message? quotedMessage,
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
-    ChatType chatType = ChatType.chat,
     XmppAttachmentUpload? upload,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
-    final accountJid = myJid;
-    if (accountJid == null) {
-      _log.warning('Attempted to send an attachment before a JID was bound.');
-      throw XmppMessageException();
-    }
+    final context = await _resolveXmppChatSendContext(chatId);
+    return _sendAttachmentWithContext(
+      context: context,
+      attachment: attachment,
+      localOnly: localOnly,
+      htmlCaption: htmlCaption,
+      forwarded: forwarded,
+      forwardedFromJid: forwardedFromJid,
+      forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
+      transportGroupId: transportGroupId,
+      attachmentOrder: attachmentOrder,
+      quotedMessage: quotedMessage,
+      quotedStanzaId: quotedStanzaId,
+      groupQuotedStanzaId: groupQuotedStanzaId,
+      upload: upload,
+      onLocalMessageStored: onLocalMessageStored,
+    );
+  }
+
+  Future<XmppAttachmentUpload> _sendAttachmentWithContext({
+    required _XmppChatSendContext context,
+    required Attachment attachment,
+    required bool localOnly,
+    String? htmlCaption,
+    bool forwarded = false,
+    String? forwardedFromJid,
+    String? forwardedOriginalSenderLabel,
+    String? transportGroupId,
+    int? attachmentOrder,
+    Message? quotedMessage,
+    String? quotedStanzaId,
+    String? groupQuotedStanzaId,
+    XmppAttachmentUpload? upload,
+    void Function(String stanzaId)? onLocalMessageStored,
+  }) async {
+    final accountJid = context.accountJid;
+    final connection = context.connection;
+    final chatId = context.chatId;
     final resolvedEncryptionProtocol = _resolveOutboundEncryptionProtocol(
-      encryptionProtocol,
+      context.chat.encryptionProtocol,
     );
-    await _requireWritableXmppChat(jid);
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: jid,
-      requestedChatType: chatType,
-    );
+    final resolvedChatType = context.chat.type;
     final ({String? stanzaId, String? originId, String? mucStanzaId})
     resolvedReplyIds = quotedMessage == null
         ? (
@@ -8268,11 +8598,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         resolvedChatType == ChatType.chat;
     final compatibleUpload =
         upload == null ||
-            upload._isConversationsAesGcm == encryptUploadForLegacyOmemo
+            upload._isConversationsAesGcm == encryptUploadForLegacyOmemo &&
+                sameBareAddress(upload._accountJid, accountJid) &&
+                upload._encryptionProtocol == resolvedEncryptionProtocol
         ? upload
         : null;
     final senderIdentity = _outboundMessageIdentityForChat(
-      chatJid: jid,
+      chatId: chatId,
       accountJid: accountJid,
       chatType: resolvedChatType,
     );
@@ -8322,20 +8654,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final String? resolvedForwardedFrom = forwardedFromJid?.trim();
     final String? resolvedOriginalSender = forwardedOriginalSenderLabel?.trim();
     final DateTime timestamp = demoOfflineMode
-        ? await _resolveDemoTimestampForChat(jid, demoNow())
+        ? await _resolveDemoTimestampForChat(chatId, demoNow())
         : DateTime.timestamp();
     final resolvedGroupQuotedStanzaId =
         _normalizedOutboundQuotedStanzaId(groupQuotedStanzaId) ??
         (transportGroupId == null ? null : quotedMessage?.storedReplyId);
     final omemoFingerprint = _outboundOmemoFingerprint(
       resolvedEncryptionProtocol,
+      manager: connection.getManager<LegacyOmemoManager>(),
     );
+    final stanzaId = connection.generateId();
     var message = Message(
-      stanzaID: _connection.generateId(),
-      originID: _connection.generateId(),
+      stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
-      chatJid: jid,
+      wireStanzaId: stanzaId,
+      chatId: chatId,
       occupantID: senderIdentity.occupantId,
       body: body,
       htmlBody: normalizedHtmlCaption,
@@ -8362,11 +8696,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : null,
     );
     const shouldStore = true;
-    await _storeMessage(message, chatType: resolvedChatType);
+    await _storeMessage(message);
     onLocalMessageStored?.call(message.stanzaID);
     if (!localOnly &&
         !demoOfflineMode &&
-        encryptionProtocol == EncryptionProtocol.omemo &&
+        resolvedEncryptionProtocol == EncryptionProtocol.omemo &&
         !encryptUploadForLegacyOmemo) {
       await _handleMessageSendFailure(
         message.stanzaID,
@@ -8375,7 +8709,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       throw XmppMessageException();
     }
     if (encryptUploadForLegacyOmemo) {
-      final decision = await _omemoDecision(jid: jid);
+      final decision = await _omemoDecision(
+        peerJid: context.peerJid,
+        manager: connection.getManager<LegacyOmemoManager>(),
+      );
       if (!decision.isAllowed) {
         final messageError = _messageErrorForOmemoDecision(decision);
         await _handleMessageSendFailure(message.stanzaID, error: messageError);
@@ -8415,6 +8752,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         contentType: localContentType,
         sizeBytes: localSize,
         file: localFile,
+        accountJid: accountJid,
+        encryptionProtocol: resolvedEncryptionProtocol,
       );
     }
     if (demoOfflineMode) {
@@ -8437,10 +8776,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         contentType: demoContentType,
         sizeBytes: demoSize,
         file: demoFile,
+        accountJid: accountJid,
+        encryptionProtocol: resolvedEncryptionProtocol,
       );
     }
     try {
-      await _prepareOutboundChatSend(chatJid: jid, chatType: resolvedChatType);
+      await _prepareOutboundChatSend(
+        chatId: chatId,
+        chatType: resolvedChatType,
+      );
       message = await _refreshPendingOutboundMessageIdentityForChat(
         message: message,
         accountJid: accountJid,
@@ -8464,7 +8808,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           compatibleUpload ??
           await _uploadAttachment(
             attachmentForSend,
+            connection: connection,
+            accountJid: accountJid,
             encryptForLegacyOmemo: encryptUploadForLegacyOmemo,
+            encryptionProtocol: resolvedEncryptionProtocol,
           );
     } on XmppException {
       if (shouldStore) {
@@ -8493,7 +8840,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         committed: metadata,
         upload: resolvedUpload.metadata,
       );
-      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(updatedMetadata));
       if (compatibleUpload == null) {
         await _uploadAttachmentFile(
           upload: resolvedUpload,
@@ -8502,6 +8848,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           shouldStore: shouldStore,
         );
       }
+      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(updatedMetadata));
     } finally {
       if (compatibleUpload == null) {
         await _deleteTemporaryAttachmentUploadFile(resolvedUpload);
@@ -8524,32 +8871,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final wireMessage = encryptUploadForLegacyOmemo
           ? message.copyWith(body: conversationsAesGcmUrl, htmlBody: null)
           : message;
-      final mox.MessageEvent stanza = _buildOutgoingMessageEvent(
+      final sent = await _sendOutboundMessageStanza(
+        context: context,
         message: wireMessage,
         quotedMessage: encryptUploadForLegacyOmemo ? null : quotedMessage,
         extraExtensions: extraExtensions,
-        chatType: resolvedChatType,
-      );
-      if (kDebugMode) {
-        final to = stanza.to;
-        final toHasResource = to.resource.trim().isNotEmpty;
-        final toIsBare = to.toBare() == to;
-        final stanzaType = stanza.type ?? 'chat';
-        _log.fine(
-          'Outbound attachment stanza: '
-          'chatType=${resolvedChatType.name} '
-          'type=$stanzaType '
-          'toBare=$toIsBare '
-          'toHasResource=$toHasResource',
-        );
-      }
-      _trackOutboundMessageSummary(
-        stanza: stanza,
-        chatType: resolvedChatType,
         kind: _OutboundMessageKind.attachment,
-        chatJid: message.chatJid,
       );
-      final sent = await _connection.sendMessage(stanza);
       if (!sent) {
         if (shouldStore) {
           await _dbOp<XmppDatabase>(
@@ -8585,8 +8913,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return resolvedUpload;
   }
 
-  Future<XmppAttachmentUpload> _uploadDraftAttachment(Attachment attachment) =>
-      _uploadAttachment(attachment);
+  Future<XmppAttachmentUpload> _uploadDraftAttachment(
+    Attachment attachment,
+  ) async {
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
+      throw XmppMessageException();
+    }
+    return _uploadAttachment(
+      attachment,
+      connection: _connection,
+      accountJid: accountJid,
+    );
+  }
 
   Future<void> _uploadDraftAttachmentFile({
     required XmppAttachmentUpload upload,
@@ -8602,28 +8941,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<XmppAttachmentUpload> _uploadAttachment(
     Attachment attachment, {
+    required XmppConnection connection,
+    required String accountJid,
     bool encryptForLegacyOmemo = false,
+    EncryptionProtocol encryptionProtocol = EncryptionProtocol.none,
   }) async {
-    final uploadManager = _connection.getManager<mox.HttpFileUploadManager>();
+    final uploadManager = connection.getManager<mox.HttpFileUploadManager>();
     if (uploadManager == null) {
       _log.warning('HTTP upload manager unavailable; ensure it is registered.');
       throw XmppMessageException();
-    }
-    final decision = await _httpUploadDecision();
-    if (!decision.isAllowed) {
-      if (decision.isError) {
-        throw XmppMessageException();
-      }
-      throw XmppUploadNotSupportedException();
-    }
-    final uploadSupport = httpUploadSupport;
-    _log.fine(
-      'HTTP upload support snapshot: supported=${uploadSupport.supported} '
-      'maxSize=${uploadSupport.maxFileSizeBytes ?? 'unspecified'}',
-    );
-    if (!await uploadManager.isSupported()) {
-      _log.warning('Server does not advertise HTTP file upload support.');
-      throw XmppUploadNotSupportedException();
     }
     final file = File(attachment.path);
     if (!await file.exists()) {
@@ -8719,6 +9045,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         conversationsAesGcmAnchor = _hexEncodeAttachmentKeyMaterial(keyAndIv);
       }
       final slot = await _requestHttpUploadSlot(
+        uploadManager: uploadManager,
         filename: filename,
         sizeBytes: uploadSize,
         contentType: contentType,
@@ -8766,6 +9093,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         contentType: contentType,
         sizeBytes: uploadSize,
         file: uploadFile,
+        accountJid: accountJid,
+        encryptionProtocol: encryptionProtocol,
         conversationsAesGcmUrl: conversationsAesGcmUrl,
         temporaryFile: temporaryFile,
       );
@@ -8867,25 +9196,37 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<_UploadSlot> _requestHttpUploadSlot({
+    required mox.HttpFileUploadManager uploadManager,
     required String filename,
     required int sizeBytes,
     required String contentType,
   }) async {
-    final uploadTarget = httpUploadSupport.entityJid;
-    final maxSize = httpUploadSupport.maxFileSizeBytes;
-    if (maxSize != null && sizeBytes > maxSize) {
-      throw XmppFileTooBigException(maxSize);
-    }
-    if (uploadTarget == null) {
-      throw XmppUploadNotSupportedException();
-    }
     try {
       _log.fine(_uploadSlotRequestLog);
-      return await _requestUploadSlotViaStanza(
-        uploadJid: uploadTarget,
-        filename: filename,
-        sizeBytes: sizeBytes,
+      final result = await uploadManager.requestUploadSlot(
+        filename,
+        sizeBytes,
         contentType: contentType,
+      );
+      if (result.isType<mox.FileTooBigError>()) {
+        throw XmppFileTooBigException(null);
+      }
+      if (!result.isType<mox.HttpFileUploadSlot>()) {
+        throw XmppUploadUnavailableException();
+      }
+      final slot = result.get<mox.HttpFileUploadSlot>();
+      await _validateHttpUploadSlotUrls(
+        putUrl: slot.putUrl,
+        getUrl: slot.getUrl,
+      );
+      return _UploadSlot(
+        getUrl: slot.getUrl,
+        putUrl: slot.putUrl,
+        headers: slot.headers.entries
+            .map(
+              (entry) => _UploadSlotHeader(name: entry.key, value: entry.value),
+            )
+            .toList(growable: false),
       );
     } on XmppUploadUnavailableException {
       _log.severe('HTTP upload service unavailable; request failed.');
@@ -8906,84 +9247,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   bool get canUsePersonalCalendarSync {
     return isPersonalCalendarSyncAccount(myJid);
-  }
-
-  Future<_UploadSlot> _requestUploadSlotViaStanza({
-    required String uploadJid,
-    required String filename,
-    required int sizeBytes,
-    required String contentType,
-  }) async {
-    try {
-      final response = await _connection
-          .sendStanza(
-            mox.StanzaDetails(
-              mox.Stanza.iq(
-                to: uploadJid,
-                type: 'get',
-                children: [
-                  mox.XMLNode.xmlns(
-                    tag: 'request',
-                    xmlns: mox.httpFileUploadXmlns,
-                    attributes: {
-                      'filename': filename,
-                      'size': sizeBytes.toString(),
-                      'content-type': contentType,
-                    },
-                  ),
-                ],
-              ),
-            ),
-          )
-          .timeout(_httpUploadSlotTimeout);
-      if (response == null) {
-        throw XmppUploadUnavailableException();
-      }
-      final type = response.attributes['type']?.toString();
-      if (type != 'result') {
-        final error = response.firstTag('error');
-        final condition = error?.firstTagByXmlns(mox.fullStanzaXmlns)?.tag;
-        if (condition == 'not-acceptable') {
-          throw XmppFileTooBigException(httpUploadSupport.maxFileSizeBytes);
-        }
-        if (condition == 'service-unavailable') {
-          throw XmppUploadMisconfiguredException();
-        }
-        throw XmppUploadUnavailableException();
-      }
-      final slot = response.firstTag('slot', xmlns: mox.httpFileUploadXmlns);
-      final putUrl = slot?.firstTag('put')?.attributes['url']?.toString();
-      final getUrl = slot?.firstTag('get')?.attributes['url']?.toString();
-      if (putUrl == null || getUrl == null) {
-        throw XmppUploadMisconfiguredException();
-      }
-      await _validateHttpUploadSlotUrls(putUrl: putUrl, getUrl: getUrl);
-      return _UploadSlot(
-        getUrl: getUrl,
-        putUrl: putUrl,
-        headers: _parseHttpUploadPutHeaders(slot),
-      );
-    } on TimeoutException {
-      throw XmppUploadUnavailableException();
-    }
-  }
-
-  List<_UploadSlotHeader> _parseHttpUploadPutHeaders(mox.XMLNode? slot) {
-    final put = slot?.firstTag('put');
-    if (put == null) return const [];
-    final headers = <_UploadSlotHeader>[];
-    for (final tag in put.findTags('header')) {
-      final rawName = tag.attributes['name']?.toString() ?? '';
-      final rawValue = tag.innerText();
-      final cleanedName = rawName.replaceAll(_crlfPattern, '').trim();
-      final cleanedValue = rawValue.replaceAll(_crlfPattern, '').trim();
-      if (cleanedName.isEmpty || cleanedValue.isEmpty) continue;
-      if (!_allowedHttpUploadPutHeaders.contains(cleanedName.toLowerCase())) {
-        continue;
-      }
-      headers.add(_UploadSlotHeader(name: cleanedName, value: cleanedValue));
-    }
-    return List.unmodifiable(headers);
   }
 
   Future<void> _validateHttpUploadSlotUrls({
@@ -9208,6 +9471,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> reactToMessage({
+    required String chatId,
     required String stanzaID,
     required String emoji,
   }) async {
@@ -9219,24 +9483,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     )) {
       return false;
     }
-    final sender = myJid;
-    if (sender == null) return false;
-    final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(stanzaID),
-    );
-    if (message == null ||
-        message.isEmailBacked ||
-        message.sourceAccountJid != null) {
+    final context = await _resolveXmppChatSendContext(chatId);
+    final message = await _dbOpReturning<XmppDatabase, Message?>((db) {
+      return db.getMessageByReferenceId(stanzaID, chatId: context.chatId);
+    });
+    if (message == null || message.isEmailBacked) {
       return false;
     }
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(message.chatJid),
-    );
-    if (chat?.isLinkedXmppThread == true) return false;
-    final resolvedChatType = await _resolvePersistedChatType(
-      jid: message.chatJid,
-      requestedChatType: ChatType.chat,
-    );
+    final resolvedChatType = context.chat.type;
+    final sender = context.accountJid;
     final isGroupChat = resolvedChatType == ChatType.groupChat;
     final existing = await _dbOpReturning<XmppDatabase, List<Reaction>>(
       (db) => db.getReactionsForMessageSender(
@@ -9245,6 +9500,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ),
     );
     final emojis = existing.map((reaction) => reaction.emoji).toList();
+    final previousEmojis = List<String>.from(emojis);
     if (emojis.contains(normalizedEmoji)) {
       emojis.remove(normalizedEmoji);
     } else {
@@ -9254,17 +9510,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (isGroupChat && !message.hasMucReference) {
       return false;
     }
-    try {
-      await _sendReactionUpdate(
-        message: message,
-        emojis: sanitizedEmojis,
-        previousEmojis: emojis,
-        chatType: resolvedChatType,
-      );
-      return true;
-    } on Exception {
-      rethrow;
-    }
+    await _sendReactionUpdate(
+      message: message,
+      emojis: sanitizedEmojis,
+      previousEmojis: previousEmojis,
+      chatType: resolvedChatType,
+      context: context,
+    );
+    return true;
   }
 
   Future<Message?> loadMessageByStanzaId(String stanzaID) async {
@@ -9275,85 +9528,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Message?> loadMessageByReferenceId(
     String messageId, {
-    String? chatJid,
+    String? chatId,
   }) async {
-    final scopedReference = parseScopedLinkedXmppMessageReference(messageId);
-    if (scopedReference != null) {
-      final requestedChatJid = normalizedAddressKey(chatJid);
-      if (requestedChatJid != null &&
-          requestedChatJid != scopedReference.chatJid) {
-        return null;
-      }
-      return _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByReferenceId(
-          scopedReference.referenceId,
-          chatJid: scopedReference.chatJid,
-          sourceAccountJid: scopedReference.sourceAccountJid,
-          senderJid: scopedReference.ownerJid,
-        ),
-      );
-    }
     return await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(messageId, chatJid: chatJid),
+      (db) => db.getMessageByReferenceId(messageId, chatId: chatId),
     );
   }
 
   Future<Message?> loadMessageByDeltaId(
     int deltaMessageId, {
-    String? chatJid,
+    String? chatId,
   }) async {
     return _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByDeltaId(deltaMessageId, chatJid: chatJid),
+      (db) => db.getMessageByDeltaId(deltaMessageId, chatId: chatId),
     );
   }
 
   Future<List<Message>> loadMessagesByReferenceIds(
     Iterable<String> messageIds, {
-    String? chatJid,
+    String? chatId,
   }) async {
-    final requestedChatJid = normalizedAddressKey(chatJid);
-    final unscopedIds = <String>[];
-    final scopedReferences =
-        <
-          ({
-            String sourceAccountJid,
-            String chatJid,
-            String ownerJid,
-            String referenceId,
-          })
-        >[];
-    for (final messageId in messageIds) {
-      final scopedReference = parseScopedLinkedXmppMessageReference(messageId);
-      if (scopedReference == null) {
-        unscopedIds.add(messageId);
-        continue;
-      }
-      if (requestedChatJid == null ||
-          requestedChatJid == scopedReference.chatJid) {
-        scopedReferences.add(scopedReference);
-      }
-    }
-    return _dbOpReturning<XmppDatabase, List<Message>>((db) async {
-      final resolved = <Message>[
-        if (unscopedIds.isNotEmpty)
-          ...await db.getMessagesByReferenceIds(unscopedIds, chatJid: chatJid),
-      ];
-      final resolvedStanzaIds = resolved
-          .map((message) => message.stanzaID)
-          .toSet();
-      for (final reference in scopedReferences) {
-        final message = await db.getMessageByReferenceId(
-          reference.referenceId,
-          chatJid: reference.chatJid,
-          sourceAccountJid: reference.sourceAccountJid,
-          senderJid: reference.ownerJid,
-        );
-        if (message != null && resolvedStanzaIds.add(message.stanzaID)) {
-          resolved.add(message);
-        }
-      }
-      return resolved;
-    });
+    return _dbOpReturning<XmppDatabase, List<Message>>(
+      (db) => db.getMessagesByReferenceIds(messageIds, chatId: chatId),
+    );
   }
 
   Future<List<Message>> loadEmailMessagesByRfcGroup(Message message) async {
@@ -9363,7 +9560,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final messages = await _dbOpReturning<XmppDatabase, List<Message>>(
       (db) => db.getEmailMessagesByRfcGroup(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         originID: originId,
         deltaAccountId: message.deltaAccountId,
       ),
@@ -9377,10 +9574,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return groupedMessages;
   }
 
-  Future<List<PinnedMessageAggregate>> loadPinnedMessages(
-    String chatJid,
-  ) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+  Future<List<PinnedMessageAggregate>> loadPinnedMessages(String chatId) async {
+    final normalizedChat = _normalizedChatId(chatId);
     final selfPinnerJid = _selfPinnerJid();
     if (normalizedChat == null || selfPinnerJid == null) {
       return const <PinnedMessageAggregate>[];
@@ -9388,7 +9583,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _ensureLegacyPinnedMessagesMigrated(selfPinnerJid);
     return _dbOpReturning<XmppDatabase, List<PinnedMessageAggregate>>(
       (db) => db.getPinnedMessageAggregates(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         selfPinnerJid: selfPinnerJid,
       ),
     );
@@ -9402,13 +9597,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> markMessagesDisplayedLocally({
     required Iterable<Message> messages,
-    required String chatJid,
+    required String chatId,
     String? selfJid,
     String? emailSelfJid,
   }) async {
     await _markMessagesDisplayedLocallyAndCount(
       messages: messages,
-      chatJid: chatJid,
+      chatId: chatId,
       selfJid: selfJid,
       emailSelfJid: emailSelfJid,
     );
@@ -9416,13 +9611,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<int> _markMessagesDisplayedLocallyAndCount({
     required Iterable<Message> messages,
-    required String chatJid,
+    required String chatId,
     String? selfJid,
     String? emailSelfJid,
     bool includeEmailBacked = true,
   }) async {
-    final normalizedChatJid = chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
       SafeLogging.profileTrace(
         'chat.displayedMark',
         'skip',
@@ -9441,7 +9636,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'chat.displayedMark',
         'skip',
         fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
           'candidateCount': messageList.length,
           'reason': 'emptyStanzaIds',
         },
@@ -9454,7 +9649,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       'chat.displayedMark',
       'start',
       fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
         'candidateCount': messageList.length,
         'stanzaCount': stanzaIds.length,
         'candidateHash': SafeLogging.profileFingerprint(jsonEncode(stanzaIds)),
@@ -9468,7 +9663,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final query = db.update(db.messages)
           ..where(
             (tbl) =>
-                tbl.chatJid.equals(normalizedChatJid) &
+                tbl.chatId.equals(normalizedChatId) &
                 (tbl.stanzaID.isIn(stanzaIds) | tbl.originID.isIn(stanzaIds)) &
                 tbl.displayed.equals(false),
           );
@@ -9484,12 +9679,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         path = 'database';
         updatedRows = messageList.any((message) => !message.displayed) ? 1 : 0;
         for (final id in stanzaIds) {
-          await db.markMessageDisplayed(id, chatJid: normalizedChatJid);
+          await db.markMessageDisplayed(id, chatId: normalizedChatId);
         }
       }
       repairRequested = true;
       await db.repairUnreadCountForChat(
-        normalizedChatJid,
+        normalizedChatId,
         selfJid: selfJid,
         emailSelfJid: emailSelfJid,
       );
@@ -9498,7 +9693,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       'chat.displayedMark',
       'end',
       fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
         'path': path,
         'candidateCount': messageList.length,
         'stanzaCount': stanzaIds.length,
@@ -9512,14 +9707,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<XmppDisplayedThroughResult> markVisibleXmppMessagesDisplayed({
     required Iterable<Message> messages,
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required XmppDisplayedMarkerPolicy markerPolicy,
     String? myOccupantJid,
   }) async {
-    final normalizedChatJid = chatJid.trim();
+    final normalizedChatId = chatId.trim();
     final messageList = messages.toList(growable: false);
-    if (normalizedChatJid.isEmpty) {
+    if (normalizedChatId.isEmpty) {
+      return const XmppDisplayedThroughResult(
+        anchorId: null,
+        updatedRows: 0,
+        markerStatus: XmppReadMarkerSyncStatus.skipped,
+      );
+    }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(normalizedChatId),
+    );
+    final accountJid = normalizedBareAddressValue(chat?.accountJid);
+    if (accountJid == null) {
       return const XmppDisplayedThroughResult(
         anchorId: null,
         updatedRows: 0,
@@ -9531,19 +9737,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final updatedRows = await _markMessagesDisplayedLocallyAndCount(
         messages: _visibleIncomingXmppMessages(
           messages: messageList,
-          chatJid: normalizedChatJid,
+          chatId: normalizedChatId,
           chatType: chatType,
+          accountJid: accountJid,
           myOccupantJid: myOccupantJid,
         ),
-        chatJid: normalizedChatJid,
-        selfJid: myJid,
+        chatId: normalizedChatId,
+        selfJid: accountJid,
         includeEmailBacked: false,
       );
       SafeLogging.profileTrace(
         'chat.xmppDisplayedThrough',
         'end',
         fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
           'candidateCount': messageList.length,
           'anchorHash': null,
           'updatedRows': updatedRows,
@@ -9557,40 +9764,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         markerStatus: XmppReadMarkerSyncStatus.skipped,
       );
     }
-    final linkedUpdatedRows = await _markMessagesDisplayedLocallyAndCount(
-      messages: _visibleIncomingXmppMessages(
-        messages: messageList,
-        chatJid: normalizedChatJid,
-        chatType: chatType,
-        myOccupantJid: myOccupantJid,
-      ).where((message) => message.sourceAccountJid != null),
-      chatJid: normalizedChatJid,
-      selfJid: myJid,
-      includeEmailBacked: false,
-    );
     final anchor = await _newestVisibleIncomingXmppAnchor(
       messages: messageList,
-      chatJid: normalizedChatJid,
+      chatId: normalizedChatId,
       chatType: chatType,
+      accountJid: accountJid,
       myOccupantJid: myOccupantJid,
     );
     if (anchor == null) {
-      return XmppDisplayedThroughResult(
+      return const XmppDisplayedThroughResult(
         anchorId: null,
-        updatedRows: linkedUpdatedRows,
+        updatedRows: 0,
         markerStatus: XmppReadMarkerSyncStatus.skipped,
       );
     }
     final anchorId = anchor.stanzaID.trim();
+    final markerId = anchor.markerId(isGroupChat: false);
     if (markerPolicy == XmppDisplayedMarkerPolicy.defer) {
       SafeLogging.profileTrace(
         'chat.xmppDisplayedThrough',
         'end',
         fields: <String, Object?>{
-          'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+          'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
           'candidateCount': messageList.length,
           'anchorHash': SafeLogging.profileFingerprint(anchorId),
-          'updatedRows': linkedUpdatedRows,
+          'updatedRows': 0,
           'markerStatus': XmppReadMarkerSyncStatus.notRequested.name,
           'deferred': true,
           'elapsedMs': 0,
@@ -9598,15 +9796,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       return XmppDisplayedThroughResult(
         anchorId: anchorId,
-        updatedRows: linkedUpdatedRows,
+        updatedRows: 0,
         markerStatus: XmppReadMarkerSyncStatus.notRequested,
       );
     }
     final stopwatch = Stopwatch()..start();
-    final principalUpdatedRows = await _dbOpReturning<XmppDatabase, int>((db) {
+    final updatedRows = await _dbOpReturning<XmppDatabase, int>((db) {
       return db.markMessagesStatusThrough(
         messageId: anchorId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         senderJid: anchor.senderJid,
         acked: true,
         received: true,
@@ -9614,41 +9812,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         includeEmailBacked: false,
       );
     });
-    if (principalUpdatedRows > 0) {
-      await _updateUnreadCountForChat(normalizedChatJid);
-      fireAndForget(
-        () => _publishMdsDisplayedForChat(normalizedChatJid),
-        operationName: 'MessageService.publishMdsDisplayedForVisibleMessages',
-      );
+    if (updatedRows > 0) {
+      await _updateUnreadCountForChat(normalizedChatId);
+      if (sameBareAddress(accountJid, myJid)) {
+        fireAndForget(
+          () => _publishMdsDisplayedForChat(normalizedChatId),
+          operationName: 'MessageService.publishMdsDisplayedForVisibleMessages',
+        );
+      }
     }
-    final markerRecipient = await _dbOpReturning<XmppDatabase, String>(
-      (db) async =>
-          (await db.getChat(normalizedChatJid))?.remoteJid ?? normalizedChatJid,
-    );
     final markerStatus =
-        principalUpdatedRows > 0 &&
+        updatedRows > 0 &&
+            markerId != null &&
             markerPolicy == XmppDisplayedMarkerPolicy.sendOrQueue
         ? await _sendReadMarkerForDisplayedThrough(
-            to: markerRecipient,
-            stanzaId: anchorId,
-            chatType: chatType,
+            chatId: normalizedChatId,
+            stanzaId: markerId,
           )
         : XmppReadMarkerSyncStatus.notRequested;
     SafeLogging.profileTrace(
       'chat.xmppDisplayedThrough',
       'end',
       fields: <String, Object?>{
-        'chatHash': SafeLogging.profileFingerprint(normalizedChatJid),
+        'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
         'candidateCount': messageList.length,
         'anchorHash': SafeLogging.profileFingerprint(anchorId),
-        'updatedRows': linkedUpdatedRows + principalUpdatedRows,
+        'updatedRows': updatedRows,
         'markerStatus': markerStatus.name,
         'elapsedMs': stopwatch.elapsedMilliseconds,
       },
     );
     return XmppDisplayedThroughResult(
       anchorId: anchorId,
-      updatedRows: linkedUpdatedRows + principalUpdatedRows,
+      updatedRows: updatedRows,
       markerStatus: markerStatus,
     );
   }
@@ -9671,7 +9867,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           >((db) async {
             final frontier = await _localMdsPublishFrontierForChat(
               db,
-              chat.jid,
+              chat.chatId,
             );
             if (frontier == null ||
                 await _isStoredMdsCursorStrictlyAheadOfLocalFrontier(
@@ -9685,7 +9881,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (local == null) {
         continue;
       }
-      final remote = remoteByChat[local.payload.chatJid];
+      final remote = remoteByChat[local.payload.chatId];
       if (remote != null &&
           !await _isLocalMdsDisplayedCursorNewerThanRemote(
             remote: remote,
@@ -9704,15 +9900,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _publishMdsDisplayedForChat(
-    String chatJid, {
+    String chatId, {
     MdsDisplayedPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
     try {
-      final normalizedChatJid = chatJid.trim();
-      if (normalizedChatJid.isEmpty ||
+      final normalizedChatId = chatId.trim();
+      final accountJid = myJid;
+      if (normalizedChatId.isEmpty ||
           !_connection.hasConnectionSettings ||
-          myJid == null) {
+          accountJid == null) {
         return;
       }
       final local =
@@ -9722,7 +9919,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           >((db) async {
             final frontier = await _localMdsPublishFrontierForChat(
               db,
-              normalizedChatJid,
+              normalizedChatId,
             );
             if (frontier == null ||
                 await _isStoredMdsCursorAtOrAheadOfLocalFrontier(
@@ -9744,7 +9941,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await manager.ensureNode();
         await manager.subscribe();
       }
-      final remote = manager.cache[local.payload.chatJid];
+      final remote = manager.cache[local.payload.chatId];
       if (remote != null &&
           !await _isLocalMdsDisplayedCursorNewerThanRemote(
             remote: remote,
@@ -9769,6 +9966,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MdsDisplayedPayload payload, {
     bool allowQueue = true,
   }) async {
+    final accountJid = myJid;
+    if (accountJid == null) {
+      return false;
+    }
+    if (isInternalArchiveStorageJid(payload.chatId)) {
+      await _mdsDisplayedManager?.retractDisplayed(payload.itemId);
+      return false;
+    }
     final normalized = _normalizedMdsDisplayedPayload(payload);
     if (normalized == null) {
       return false;
@@ -9777,12 +9982,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, ({bool resolved, int updatedRows})>((
           db,
         ) async {
-          final chat = await db.getChat(normalized.chatJid);
-          if (chat != null && chat.type != ChatType.chat) {
+          final chat = await db.getChat(normalized.chatId);
+          if (chat == null) {
+            return (resolved: false, updatedRows: 0);
+          }
+          if (chat.type != ChatType.chat || !chat.ownsXmppAccount(accountJid)) {
+            return (resolved: true, updatedRows: 0);
+          }
+          final peerJid = normalizedBareAddressValue(chat.peerJid);
+          if (peerJid == null) {
             return (resolved: true, updatedRows: 0);
           }
           final target = await db.getMessageByServerStanzaId(
-            chatJid: normalized.chatJid,
+            chatId: normalized.chatId,
             serverStanzaId: normalized.serverStanzaId,
             serverStanzaBy: normalized.serverStanzaBy,
           );
@@ -9791,11 +10003,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           final local = await _effectiveMdsDisplayedCursorForChat(
             db,
-            normalized.chatJid,
+            normalized.chatId,
           );
           if (local != null) {
             final comparison = await db.compareChatMessageTimelineOrder(
-              chatJid: normalized.chatJid,
+              chatId: normalized.chatId,
               leftStanzaId: target.stanzaID,
               rightStanzaId: local.message.stanzaID,
             );
@@ -9805,13 +10017,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           }
           final updatedRows = await db.markMessagesStatusThrough(
             messageId: target.stanzaID,
-            chatJid: normalized.chatJid,
-            senderJid: normalized.chatJid,
+            chatId: normalized.chatId,
+            senderJid: peerJid,
             displayed: true,
             includeEmailBacked: false,
           );
           await db.upsertMdsDisplayedCursor(
-            chatJid: normalized.chatJid,
+            chatId: normalized.chatId,
             serverStanzaId: normalized.serverStanzaId,
             serverStanzaBy: normalized.serverStanzaBy,
             messageStanzaId: target.stanzaID,
@@ -9820,29 +10032,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         });
     if (!result.resolved) {
       if (allowQueue) {
-        _pendingMdsDisplayedByChat[normalized.chatJid] = normalized;
+        _pendingMdsDisplayedByChat[normalized.chatId] = normalized;
       }
       return false;
     }
-    _pendingMdsDisplayedByChat.remove(normalized.chatJid);
+    _pendingMdsDisplayedByChat.remove(normalized.chatId);
     if (result.updatedRows > 0) {
-      await _updateUnreadCountForChat(normalized.chatJid);
+      await _updateUnreadCountForChat(normalized.chatId);
     }
     return true;
   }
 
-  Future<void> _applyPendingMdsDisplayedForChat(String chatJid) async {
-    final normalizedChatJid = chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
+  Future<void> _applyPendingMdsDisplayedForChat(String chatId) async {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
       return;
     }
-    final pending = _pendingMdsDisplayedByChat[normalizedChatJid];
+    final pending = _pendingMdsDisplayedByChat[normalizedChatId];
     if (pending == null) {
       return;
     }
     final applied = await _applyMdsDisplayedPayload(pending, allowQueue: false);
     if (applied) {
-      _pendingMdsDisplayedByChat.remove(normalizedChatJid);
+      _pendingMdsDisplayedByChat.remove(normalizedChatId);
     }
   }
 
@@ -9856,16 +10068,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final result = await _dbOpReturning<XmppDatabase, bool>((db) async {
       final remoteTarget = await db.getMessageByServerStanzaId(
-        chatJid: normalizedRemote.chatJid,
+        chatId: normalizedRemote.chatId,
         serverStanzaId: normalizedRemote.serverStanzaId,
         serverStanzaBy: normalizedRemote.serverStanzaBy,
       );
       if (remoteTarget == null) {
-        _pendingMdsDisplayedByChat[normalizedRemote.chatJid] = normalizedRemote;
+        _pendingMdsDisplayedByChat[normalizedRemote.chatId] = normalizedRemote;
         return false;
       }
       final comparison = await db.compareChatMessageTimelineOrder(
-        chatJid: normalizedRemote.chatJid,
+        chatId: normalizedRemote.chatId,
         leftStanzaId: local.message.stanzaID,
         rightStanzaId: remoteTarget.stanzaID,
       );
@@ -9884,7 +10096,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     await _dbOp<XmppDatabase>(
       (db) => db.upsertMdsDisplayedCursor(
-        chatJid: normalized.chatJid,
+        chatId: normalized.chatId,
         serverStanzaId: normalized.serverStanzaId,
         serverStanzaBy: normalized.serverStanzaBy,
         messageStanzaId: messageStanzaId,
@@ -9912,7 +10124,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     XmppDatabase db,
     ({MdsDisplayedPayload payload, Message message}) local,
   ) async {
-    final stored = await db.getMdsDisplayedCursor(local.payload.chatJid);
+    final stored = await db.getMdsDisplayedCursor(local.payload.chatId);
     if (stored == null) {
       return -1;
     }
@@ -9921,24 +10133,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return -1;
     }
     return db.compareChatMessageTimelineOrder(
-      chatJid: local.payload.chatJid,
+      chatId: local.payload.chatId,
       leftStanzaId: stored.message.stanzaID,
       rightStanzaId: local.message.stanzaID,
     );
   }
 
   Future<({MdsDisplayedPayload payload, Message message})?>
-  _localMdsPublishFrontierForChat(XmppDatabase db, String chatJid) async {
-    final normalizedChatJid = chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
+  _localMdsPublishFrontierForChat(XmppDatabase db, String chatId) async {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
+      return null;
+    }
+    final accountJid = myJid;
+    if (accountJid == null) {
+      return null;
+    }
+    final chat = await db.getChat(normalizedChatId);
+    if (chat == null ||
+        chat.type != ChatType.chat ||
+        !chat.ownsXmppAccount(accountJid)) {
+      return null;
+    }
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (peerJid == null) {
       return null;
     }
     final inbound = await db.getLatestDisplayedInboundMdsFrontier(
-      chatJid: normalizedChatJid,
+      chatId: normalizedChatId,
+      senderJid: peerJid,
     );
     final inboundPayload = inbound == null
         ? null
-        : _mdsDisplayedPayloadForMessage(normalizedChatJid, inbound);
+        : _mdsDisplayedPayloadForMessage(normalizedChatId, inbound);
     if (inbound == null || inboundPayload == null) {
       return null;
     }
@@ -9946,22 +10173,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<({MdsDisplayedPayload payload, Message message})?>
-  _effectiveMdsDisplayedCursorForChat(XmppDatabase db, String chatJid) async {
-    final normalizedChatJid = chatJid.trim();
-    if (normalizedChatJid.isEmpty) {
+  _effectiveMdsDisplayedCursorForChat(XmppDatabase db, String chatId) async {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
       return null;
     }
-    final stored = await db.getMdsDisplayedCursor(normalizedChatJid);
+    final stored = await db.getMdsDisplayedCursor(normalizedChatId);
     final storedPayload = stored == null
         ? null
         : _payloadForStoredMdsCursor(stored);
-    final inbound = await _localMdsPublishFrontierForChat(
-      db,
-      normalizedChatJid,
-    );
+    final inbound = await _localMdsPublishFrontierForChat(db, normalizedChatId);
     if (stored != null && storedPayload != null && inbound != null) {
       final comparison = await db.compareChatMessageTimelineOrder(
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         leftStanzaId: stored.message.stanzaID,
         rightStanzaId: inbound.message.stanzaID,
       );
@@ -9982,14 +10206,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   MdsDisplayedPayload? _payloadForStoredMdsCursor(MdsDisplayedCursor stored) =>
       _normalizedMdsDisplayedPayload(
         MdsDisplayedPayload(
-          chatJid: stored.chatJid,
+          chatId: stored.chatId,
           serverStanzaId: stored.serverStanzaId,
           serverStanzaBy: stored.serverStanzaBy,
         ),
       );
 
   MdsDisplayedPayload? _mdsDisplayedPayloadForMessage(
-    String chatJid,
+    String chatId,
     Message message,
   ) {
     final serverStanzaId = message.serverStanzaId?.trim();
@@ -10002,7 +10226,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return _normalizedMdsDisplayedPayload(
       MdsDisplayedPayload(
-        chatJid: chatJid,
+        chatId: chatId,
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaBy,
       ),
@@ -10016,20 +10240,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (accountJid == null || accountJid.isEmpty) {
       return null;
     }
-    final normalizedChatJid =
-        normalizedBareAddressValue(payload.chatJid) ?? payload.chatJid.trim();
+    if (isInternalArchiveStorageJid(payload.chatId)) {
+      return null;
+    }
+    final normalizedChatId =
+        normalizedBareAddressValue(payload.chatId) ?? payload.chatId.trim();
     final serverStanzaBy =
         normalizedBareAddressValue(payload.serverStanzaBy) ??
         payload.serverStanzaBy.trim();
     final serverStanzaId = payload.serverStanzaId.trim();
-    if (normalizedChatJid.isEmpty ||
+    if (normalizedChatId.isEmpty ||
         serverStanzaId.isEmpty ||
         serverStanzaBy.isEmpty ||
         !sameNormalizedAddressValue(serverStanzaBy, accountJid)) {
       return null;
     }
     return MdsDisplayedPayload(
-      chatJid: normalizedChatJid,
+      chatId: normalizedChatId,
       serverStanzaId: serverStanzaId,
       serverStanzaBy: serverStanzaBy,
     );
@@ -10037,25 +10264,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Message?> _newestVisibleIncomingXmppAnchor({
     required Iterable<Message> messages,
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
+    required String accountJid,
     required String? myOccupantJid,
   }) async {
-    final candidates =
-        _visibleIncomingXmppMessages(
-              messages: messages,
-              chatJid: chatJid,
-              chatType: chatType,
-              myOccupantJid: myOccupantJid,
-            )
-            .where((message) => message.sourceAccountJid == null)
-            .toList(growable: false);
+    final candidates = _visibleIncomingXmppMessages(
+      messages: messages,
+      chatId: chatId,
+      chatType: chatType,
+      accountJid: accountJid,
+      myOccupantJid: myOccupantJid,
+    ).toList(growable: false);
     if (candidates.isEmpty) {
       return null;
     }
     return _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getNewestChatMessageByReferenceIds(
-        chatJid: chatJid,
+        chatId: chatId,
         referenceIds: candidates.expand((message) => message.referenceIds),
         includeEmailBacked: false,
       ),
@@ -10064,21 +10290,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Iterable<Message> _visibleIncomingXmppMessages({
     required Iterable<Message> messages,
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
+    required String accountJid,
     required String? myOccupantJid,
   }) sync* {
-    final accountJid = myJid;
-    if (accountJid == null || accountJid.trim().isEmpty) {
-      return;
-    }
     for (final message in messages) {
       final stanzaId = message.stanzaID.trim();
       if (stanzaId.isEmpty ||
           message.isEmailBacked ||
-          !sameNormalizedAddressValue(message.chatJid, chatJid) ||
+          message.chatId != chatId ||
           !message.countsTowardUnread(
-            selfJid: message.sourceAccountJid ?? accountJid,
+            selfJid: accountJid,
             isGroupChat: chatType == ChatType.groupChat,
             myOccupantJid: myOccupantJid,
           )) {
@@ -10107,42 +10330,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> resendMessage(
     String stanzaID, {
-    ChatType? chatType,
+    required String chatId,
     void Function(String stanzaId)? onLocalMessageStored,
   }) async {
-    final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(stanzaID),
-    );
+    final chat = await _requireWritableXmppChat(chatId);
+    final message = await _dbOpReturning<XmppDatabase, Message?>((db) {
+      return db.getMessageByReferenceId(stanzaID, chatId: chat.chatId);
+    });
     final normalizedHtml = message?.normalizedHtmlBody;
     final messageBody = message?.plainText ?? '';
-    if (message == null || message.sourceAccountJid != null) {
+    if (message == null) {
       return false;
     }
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(message.chatJid),
-    );
-    if (chat == null || chat.isLinkedXmppThread) {
-      return false;
-    }
-    final targetChatType = chatType ?? chat.type;
     Message? quoted;
     final storedReplyId = message.storedReplyId;
     if (storedReplyId != null) {
-      quoted = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) =>
-            db.getMessageByReferenceId(storedReplyId, chatJid: message.chatJid),
+      quoted = await loadMessageByReferenceId(
+        storedReplyId,
+        chatId: message.chatId,
       );
     }
     if (messageBody.isEmpty && normalizedHtml == null && quoted == null) {
       return false;
     }
     await sendMessage(
-      jid: chat.jid,
+      chatId: chat.chatId,
       text: messageBody,
       htmlBody: normalizedHtml,
-      encryptionProtocol: chat.encryptionProtocol,
       quotedMessage: quoted,
-      chatType: targetChatType,
       forwarded: message.isForwarded,
       forwardedFromJid: message.forwardedFromJid,
       forwardedOriginalSenderLabel: message.forwardedOriginalSenderLabel,
@@ -10153,33 +10368,42 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> _canSendChatMarkers({
     required String to,
+    required String accountJid,
     required ChatType chatType,
   }) async {
+    if (isInternalArchiveStorageJid(to)) return false;
     if (chatType == ChatType.groupChat) return false;
-    if (sameNormalizedAddressValue(to, myJid)) return false;
+    if (sameNormalizedAddressValue(to, accountJid)) return false;
     return true;
   }
 
-  Future<void> sendReadMarker(
-    String to,
-    String stanzaID, {
-    ChatType chatType = ChatType.chat,
+  Future<void> sendReadMarker({
+    required String chatId,
+    required String stanzaId,
   }) async {
     await _sendReadMarkerForDisplayedThrough(
-      to: to,
-      stanzaId: stanzaID,
-      chatType: chatType,
+      chatId: chatId,
+      stanzaId: stanzaId,
     );
   }
 
   Future<XmppReadMarkerSyncStatus> _sendReadMarkerForDisplayedThrough({
-    required String to,
+    required String chatId,
     required String stanzaId,
-    required ChatType chatType,
   }) async {
-    final target = to.trim();
-    if (target.isEmpty) return XmppReadMarkerSyncStatus.skipped;
-    if (!await _canSendChatMarkers(to: target, chatType: chatType)) {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) return XmppReadMarkerSyncStatus.skipped;
+    final chat = await _requireWritableXmppChat(normalizedChatId);
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (accountJid == null || peerJid == null) {
+      return XmppReadMarkerSyncStatus.skipped;
+    }
+    if (!await _canSendChatMarkers(
+      to: peerJid,
+      accountJid: accountJid,
+      chatType: chat.type,
+    )) {
       return XmppReadMarkerSyncStatus.skipped;
     }
     final normalizedStanzaId = stanzaId.trim();
@@ -10187,19 +10411,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return XmppReadMarkerSyncStatus.skipped;
     }
     final pending = _PendingReadMarker(
-      to: target,
+      chatId: normalizedChatId,
       stanzaId: normalizedStanzaId,
-      chatType: chatType,
     );
-    final targetKey = _readMarkerTargetKey(target);
-    final queuedBeforeSend = targetKey == null
-        ? null
-        : _pendingReadMarkersByTarget[targetKey];
+    final queuedBeforeSend = _pendingReadMarkersByChat[normalizedChatId];
     if (await _sendReadMarkerNow(pending)) {
-      if (targetKey != null &&
-          queuedBeforeSend != null &&
-          identical(_pendingReadMarkersByTarget[targetKey], queuedBeforeSend)) {
-        _pendingReadMarkersByTarget.remove(targetKey);
+      if (queuedBeforeSend != null &&
+          identical(
+            _pendingReadMarkersByChat[normalizedChatId],
+            queuedBeforeSend,
+          )) {
+        _pendingReadMarkersByChat.remove(normalizedChatId);
       }
       return XmppReadMarkerSyncStatus.sent;
     }
@@ -10208,44 +10430,43 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _sendReadMarkerNow(_PendingReadMarker pending) async {
-    return _connection.sendChatMarker(
-      to: pending.to,
-      stanzaID: pending.stanzaId,
-      marker: mox.ChatMarker.displayed,
-      messageType: _messageTypeChat,
-      store: true,
-    );
+    try {
+      final context = await _resolveXmppChatSendContext(pending.chatId);
+      return context.connection.sendChatMarker(
+        to: context.peerJid,
+        stanzaID: pending.stanzaId,
+        marker: mox.ChatMarker.displayed,
+        messageType: _messageTypeChat,
+        store: true,
+      );
+    } on XmppMessageException {
+      return false;
+    }
   }
 
   void _queuePendingReadMarker(_PendingReadMarker pending) {
-    final targetKey = _readMarkerTargetKey(pending.to);
-    if (targetKey == null) return;
-    _pendingReadMarkersByTarget[targetKey] = pending;
+    _pendingReadMarkersByChat[pending.chatId] = pending;
   }
 
-  String? _readMarkerTargetKey(String target) {
-    final targetKey = normalizedBareAddressValue(target) ?? target;
-    final normalizedTargetKey = targetKey.trim();
-    if (normalizedTargetKey.isEmpty) return null;
-    return normalizedTargetKey;
-  }
-
-  Future<void> _flushPendingReadMarkers() async {
-    final entries = _pendingReadMarkersByTarget.entries.toList(growable: false);
+  Future<void> _flushPendingReadMarkers({String? accountJid}) async {
+    final entries = _pendingReadMarkersByChat.entries.toList(growable: false);
     for (final entry in entries) {
       final pending = entry.value;
-      if (!await _canSendChatMarkers(
-        to: pending.to,
-        chatType: pending.chatType,
-      )) {
-        _pendingReadMarkersByTarget.remove(entry.key);
-        continue;
+      if (accountJid != null) {
+        final pendingAccountJid = await _dbOpReturning<XmppDatabase, String?>(
+          (db) async => normalizedBareAddressValue(
+            (await db.getChat(pending.chatId))?.accountJid,
+          ),
+        );
+        if (pendingAccountJid != accountJid) {
+          continue;
+        }
       }
       if (!await _sendReadMarkerNow(pending)) {
         continue;
       }
-      if (identical(_pendingReadMarkersByTarget[entry.key], pending)) {
-        _pendingReadMarkersByTarget.remove(entry.key);
+      if (identical(_pendingReadMarkersByChat[entry.key], pending)) {
+        _pendingReadMarkersByChat.remove(entry.key);
       }
     }
   }
@@ -10278,7 +10499,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (existing != null) {
       _invalidateChatMamSession(existing);
     }
-    _chatMamSessions[sessionId] = _newChatMamSession(chatJid: chat?.jid.trim());
+    _chatMamSessions[sessionId] = _newChatMamSession(
+      chatId: chat?.chatId.trim(),
+    );
   }
 
   void _clearMamNegotiationState() {
@@ -10317,17 +10540,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   bool _shouldCatchUpFromMamOnConnect(Chat chat) {
-    if (_resolvedMamChatJid(chat) == null) return false;
+    if (_mamPeerJid(chat) == null) return false;
     if (!_hasMamNegotiatedStream) return false;
     if (_mamNegotiationResumed) return false;
     return !_shouldSkipInitialMamSyncForChat(chat);
   }
 
   Future<bool> _canFetchMamForChat(Chat chat) async {
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) return false;
-    final chatType = _resolvedChatTypeForPeer(chatJid: jid, chat: chat);
-    return await _canFetchArchiveForChat(chatJid: jid, chatType: chatType);
+    return await _canFetchArchiveForChat(chatId: jid, chatType: chat.type);
   }
 
   Future<MamGlobalSyncOutcome> syncGlobalMamCatchUpForRefresh({
@@ -10355,19 +10577,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return !_mamSupportResolved || _mamSupported;
   }
 
-  String? _resolvedMamChatJid(Chat chat) {
+  String? _mamPeerJid(Chat chat) {
     if (!_chatSupportsArchiveQueries(chat)) return null;
-    final jid = chat.remoteJid.isNotEmpty ? chat.remoteJid : chat.jid;
-    final trimmed = jid.trim();
-    if (trimmed.isEmpty) return null;
-    return trimmed;
+    return chat.peerJid;
   }
 
   Future<MamPageResult> fetchLatestFromArchiveForChat({
     required Chat chat,
     int pageSize = 50,
   }) async {
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null || !await _canFetchMamForChat(chat)) {
       return const MamPageResult(complete: true);
     }
@@ -10417,7 +10636,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!await _canFetchMamForChat(chat)) {
       return;
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       return;
     }
@@ -10470,7 +10689,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String before,
     int pageSize = 50,
   }) async {
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null || !await _canFetchMamForChat(chat)) {
       return const MamPageResult(complete: true);
     }
@@ -10544,7 +10763,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int pageSize = 50,
     String? after,
   }) async {
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null || !await _canFetchMamForChat(chat)) {
       return const MamPageResult(complete: true);
     }
@@ -10564,7 +10783,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     int pageSize = 50,
     String? after,
   }) async {
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null || !await _canFetchMamForChat(chat)) {
       return const MamPageResult(complete: true);
     }
@@ -10627,7 +10846,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       if (await _mamVerificationCandidatesResolved(
         candidateIds,
-        chatJid: chat.jid,
+        chatId: chat.chatId,
       )) {
         return;
       }
@@ -10637,11 +10856,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> _mamVerificationCandidatesResolved(
     Set<String> candidateIds, {
-    required String chatJid,
+    required String chatId,
   }) async {
     final messages = await loadMessagesByReferenceIds(
       candidateIds,
-      chatJid: chatJid,
+      chatId: chatId,
     );
     if (messages.isEmpty) {
       return false;
@@ -10665,7 +10884,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!_shouldCatchUpFromMamOnConnect(chat)) {
       return const <MamPageResult>[];
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       return const <MamPageResult>[];
     }
@@ -10741,7 +10960,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chat.type != ChatType.groupChat && currentLocalCount >= desiredWindow) {
       return (catchUpResults: const <MamPageResult>[], latestResult: null);
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       return (catchUpResults: const <MamPageResult>[], latestResult: null);
     }
@@ -10784,7 +11003,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!await _canFetchMamForChat(chat)) {
       return;
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       return;
     }
@@ -10844,7 +11063,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String? fallbackBeforeId,
     int pageSize = 50,
   }) async {
-    var target = await loadMessageByReferenceId(messageId, chatJid: chat.jid);
+    var target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
     if (target != null) {
       return target;
     }
@@ -10861,13 +11080,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         visibleWindowEmpty: visibleWindowEmpty,
         pageSize: pageSize,
       );
-      target = await loadMessageByReferenceId(messageId, chatJid: chat.jid);
+      target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
       if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
       }
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       return null;
     }
@@ -10884,7 +11103,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         pageSize: pageSize,
       );
-      target = await loadMessageByReferenceId(messageId, chatJid: chat.jid);
+      target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
       if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
@@ -10949,25 +11168,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   _ChatMamSession _chatMamSession(String sessionId, {Chat? chat}) {
     final existing = _chatMamSessions[sessionId];
-    final normalizedChat = chat?.jid.trim();
+    final normalizedChat = chat?.chatId.trim();
     if (existing == null) {
-      final session = _newChatMamSession(chatJid: normalizedChat);
+      final session = _newChatMamSession(chatId: normalizedChat);
       _chatMamSessions[sessionId] = session;
       return session;
     }
     if (normalizedChat != null &&
         normalizedChat.isNotEmpty &&
-        existing.chatJid != normalizedChat) {
+        existing.chatId != normalizedChat) {
       _invalidateChatMamSession(existing);
-      final replacement = _newChatMamSession(chatJid: normalizedChat);
+      final replacement = _newChatMamSession(chatId: normalizedChat);
       _chatMamSessions[sessionId] = replacement;
       return replacement;
     }
     return existing;
   }
 
-  _ChatMamSession _newChatMamSession({String? chatJid}) =>
-      _ChatMamSession(chatJid: chatJid);
+  _ChatMamSession _newChatMamSession({String? chatId}) =>
+      _ChatMamSession(chatId: chatId);
 
   void _invalidateChatMamSession(_ChatMamSession session) {
     session.beforeId = null;
@@ -11000,7 +11219,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       session.complete = session.complete || result.complete;
       return;
     }
-    final jid = _resolvedMamChatJid(chat);
+    final jid = _mamPeerJid(chat);
     if (jid == null) {
       session.complete = true;
       return;
@@ -11027,7 +11246,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool isMuc = false,
   }) async {
     if (!await _canFetchArchiveForChat(
-      chatJid: jid,
+      chatId: jid,
       chatType: isMuc ? ChatType.groupChat : ChatType.chat,
     )) {
       return const MamPageResult(complete: true);
@@ -11462,6 +11681,57 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
+  Future<XmppPeerCapabilities> resolvePeerCapabilitiesForChat({
+    required String chatId,
+    bool forceRefresh = false,
+  }) async {
+    final context = await _resolveXmppChatSendContext(chatId);
+    if (sameBareAddress(context.accountJid, myJid)) {
+      return resolvePeerCapabilities(
+        jid: context.peerJid,
+        forceRefresh: forceRefresh,
+      );
+    }
+    final info = await _peerDiscoInfo(
+      connection: context.connection,
+      peerJid: context.peerJid,
+      forceRefresh: forceRefresh,
+    );
+    return XmppPeerCapabilities(
+      features: info?.features ?? const <String>[],
+      assumeAllFeatures: info == null,
+      capabilitiesResolvedAt: info == null ? null : DateTime.timestamp(),
+    );
+  }
+
+  Future<mox.DiscoInfo?> _peerDiscoInfo({
+    required XmppConnection connection,
+    required String peerJid,
+    required bool forceRefresh,
+  }) async {
+    final barePeer = mox.JID.fromString(peerJid).toBare();
+    final resource = connection
+        .getPresenceManager()
+        ?.resourceManager
+        .getBestResource(barePeer);
+    if (resource == null || resource.trim().isEmpty) {
+      return null;
+    }
+    final peer = barePeer.withResource(resource);
+    final entityCapabilitiesManager = connection
+        .getManager<mox.EntityCapabilitiesManager>();
+    if (!forceRefresh) {
+      final cached = await entityCapabilitiesManager?.getCachedDiscoInfoFromJid(
+        peer,
+      );
+      if (cached != null) return cached;
+    }
+    final discoManager = connection.getManager<mox.DiscoManager>();
+    if (discoManager == null) return null;
+    final result = await discoManager.discoInfoQuery(peer);
+    return result.isType<mox.DiscoInfo>() ? result.get<mox.DiscoInfo>() : null;
+  }
+
   bool _isCapabilityStale(_PeerCapabilities capabilities) {
     final capabilitiesResolvedAt = capabilities.capabilitiesResolvedAt;
     if (capabilitiesResolvedAt == null) return true;
@@ -11508,30 +11778,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<CapabilityDecision> _httpUploadDecision({String? uploadJid}) async {
-    final normalizedUploadJid = uploadJid?.trim();
-    final accountDomain = addressDomainPart(myJid);
-    final target = normalizedUploadJid?.isNotEmpty == true
-        ? normalizedUploadJid!
-        : (httpUploadSupport.entityJid ?? accountDomain);
-    if (target == null || target.trim().isEmpty) {
-      return const CapabilityDecision(CapabilityDecisionKind.unknown);
-    }
-    return decideFeatureSupport(
-      jid: target,
-      feature: mox.httpFileUploadXmlns,
-      featureLabel: 'HTTP upload',
-    );
-  }
-
-  Future<CapabilityDecision> _omemoDecision({required String jid}) async {
-    final manager = _connection.getManager<LegacyOmemoManager>();
+  Future<CapabilityDecision> _omemoDecision({
+    required String peerJid,
+    required LegacyOmemoManager? manager,
+  }) async {
     if (manager == null || !manager.isInitialized) {
       return const CapabilityDecision(CapabilityDecisionKind.unsupported);
     }
     try {
       await manager.requireOwnDeviceReady();
-      await manager.prepareSessions(jid);
+      await manager.prepareSessions(peerJid);
       return const CapabilityDecision(CapabilityDecisionKind.allowed);
     } on LegacyOmemoException catch (error, stackTrace) {
       return CapabilityDecision(
@@ -11585,46 +11841,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return decision;
   }
 
-  Future<CapabilityDecision> _chatStateDecision(String jid) async {
-    const chatStateFeature = 'http://jabber.org/protocol/chatstates';
-    return decideFeatureSupport(
-      jid: jid,
-      feature: chatStateFeature,
-      featureLabel: 'chat states',
-    );
-  }
-
-  void _logChatStateDecision(String jid, CapabilityDecision decision) {
-    if (decision.isAllowed) return;
-    if (decision.isError) {
-      _log.warning(
-        'Failed to resolve chat state capability for $jid',
-        decision.error,
-        decision.stackTrace,
-      );
-      return;
-    }
-    if (decision.isUnknown) {
-      _log.fine('Skipping chat state for $jid (capabilities unknown).');
-      return;
-    }
-    _log.fine('Skipping chat state for $jid (unsupported).');
-  }
-
   Future<void> _sendChatState({
-    required String jid,
+    required String chatId,
     required mox.ChatState state,
   }) async {
-    final decision = await _chatStateDecision(jid);
-    if (!decision.isAllowed) {
-      _logChatStateDecision(jid, decision);
-      return;
-    }
-    final chatType = await _resolvePersistedChatType(
-      jid: jid,
-      requestedChatType: ChatType.chat,
-    );
-    await _sendResolvedChatState(jid: jid, state: state, chatType: chatType);
+    final context = await _resolveXmppChatSendContext(chatId);
+    await _sendOutboundChatStateForContext(context: context, state: state);
   }
 
   Future<void> _resolveMamSupportForAccount() async {
@@ -11694,18 +11916,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final mucChats = chats
-        .where((chat) => chat.type == ChatType.groupChat)
+        .where(
+          (chat) => chat.type == ChatType.groupChat && chat.peerJid != null,
+        )
         .toList();
     if (mucChats.isEmpty) return;
 
     final unsupportedRooms = <String>{};
     for (final chat in mucChats) {
+      final protocolJid = chat.peerJid!;
       final decision = await _featureDecision(
-        jid: chat.jid,
+        jid: protocolJid,
         feature: mox.mamXmlns,
       );
       if (decision.isUnsupported) {
-        unsupportedRooms.add(mox.JID.fromString(chat.jid).toBare().toString());
+        unsupportedRooms.add(
+          mox.JID.fromString(protocolJid).toBare().toString(),
+        );
         continue;
       }
       if (decision.isError) {
@@ -11743,7 +11970,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String? _trimmedIncomingMessageMucStanzaId(
     mox.MessageEvent event, {
-    required String chatJid,
+    required String chatId,
   }) {
     final stanzaIds = event.extensions.get<mox.StableIdData>()?.stanzaIds;
     if (stanzaIds == null || stanzaIds.isEmpty) {
@@ -11752,7 +11979,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     for (final stanzaId in stanzaIds) {
       if (!sameNormalizedAddressValue(
         stanzaId.by.toBare().toString(),
-        chatJid,
+        chatId,
       )) {
         continue;
       }
@@ -11766,12 +11993,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Iterable<String> _incomingMessageReferenceIds(
     mox.MessageEvent event, {
-    required String chatJid,
+    required String chatId,
   }) sync* {
     if (event.type == _messageTypeGroupchat) {
       final mucStanzaId = _trimmedIncomingMessageMucStanzaId(
         event,
-        chatJid: chatJid,
+        chatId: chatId,
       );
       if (mucStanzaId != null) {
         yield mucStanzaId;
@@ -11789,14 +12016,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<Message?> _resolveIncomingReferencedMessage(
     mox.MessageEvent event, {
-    required String chatJid,
+    required String chatId,
   }) async {
     for (final referenceId in _incomingMessageReferenceIds(
       event,
-      chatJid: chatJid,
+      chatId: chatId,
     )) {
       final message = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByReferenceId(referenceId, chatJid: chatJid),
+        (db) => db.getMessageByReferenceId(referenceId, chatId: chatId),
       );
       if (message != null) {
         return message;
@@ -11843,16 +12070,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _cachePeerCapabilities(jid: normalizedJid, capabilities: next);
   }
 
-  Future<void> _updateUnreadCountForChat(String chatJid) async {
-    final normalizedChatJid = chatJid.trim();
-    if (normalizedChatJid.isEmpty) return;
+  Future<void> _updateUnreadCountForChat(String chatId) async {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) return;
     await _dbOp<XmppDatabase>((db) async {
-      final chat = await db.getChat(normalizedChatJid);
+      final chat = await db.getChat(normalizedChatId);
       if (chat == null) {
         return;
       }
       await db.repairUnreadCountForChat(
-        normalizedChatJid,
+        normalizedChatId,
         selfJid: myJid,
         emailSelfJid: chat.emailFromAddress,
       );
@@ -11860,22 +12087,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _queuePendingOutboundMessageStatus({
-    required String chatJid,
+    required String chatId,
     required String messageId,
     required bool acked,
     required bool received,
     required bool displayed,
     required bool applyThrough,
   }) {
-    final normalizedChatJid = chatJid.trim();
+    final normalizedChatId = chatId.trim();
     final normalizedMessageId = messageId.trim();
-    if (normalizedChatJid.isEmpty ||
+    if (normalizedChatId.isEmpty ||
         normalizedMessageId.isEmpty ||
         !acked && !received && !displayed) {
       return;
     }
     final pendingById = _pendingOutboundMessageStatusesByChat.putIfAbsent(
-      normalizedChatJid,
+      normalizedChatId,
       () => <String, _PendingOutboundMessageStatus>{},
     );
     final current =
@@ -11890,17 +12117,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _applyPendingOutboundMessageStatusesForChat(
-    String chatJid,
+    String chatId,
   ) async {
-    final normalizedChatJid = chatJid.trim();
-    final pendingById =
-        _pendingOutboundMessageStatusesByChat[normalizedChatJid];
+    final normalizedChatId = chatId.trim();
+    final pendingById = _pendingOutboundMessageStatusesByChat[normalizedChatId];
     if (pendingById == null || pendingById.isEmpty) {
       return;
     }
     for (final entry in pendingById.entries.toList(growable: false)) {
       final applied = await _applyPeerOutboundMessageStatus(
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
         id: entry.key,
         acked: entry.value.acked,
         received: entry.value.received,
@@ -11913,12 +12139,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (pendingById.isEmpty) {
-      _pendingOutboundMessageStatusesByChat.remove(normalizedChatJid);
+      _pendingOutboundMessageStatusesByChat.remove(normalizedChatId);
     }
   }
 
   Future<bool> _applyPeerOutboundMessageStatus({
-    required String chatJid,
+    required String chatId,
     required String id,
     required bool acked,
     required bool received,
@@ -11926,22 +12152,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required bool applyThrough,
     bool allowQueue = true,
   }) async {
-    final normalizedChatJid = chatJid.trim();
+    final normalizedChatId = chatId.trim();
     final normalizedId = id.trim();
-    if (normalizedChatJid.isEmpty ||
+    if (normalizedChatId.isEmpty ||
         normalizedId.isEmpty ||
         !acked && !received && !displayed) {
       return false;
     }
-    final accountJid = myJid;
-    if (accountJid == null || accountJid.isEmpty) {
-      return false;
-    }
-
     final resolved = await _dbOpReturning<XmppDatabase, bool>((db) async {
+      final chat = await db.getChat(normalizedChatId);
+      final accountJid = normalizedBareAddressValue(chat?.accountJid);
+      if (accountJid == null) return false;
       final target = await db.getMessageByReferenceId(
         normalizedId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
       );
       if (target == null || !target.isFromAccount(accountJid)) {
         return false;
@@ -11949,7 +12173,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _applyOutboundMessageStatus(
         db,
         id: normalizedId,
-        chatJid: normalizedChatJid,
+        chatId: normalizedChatId,
+        accountJid: accountJid,
         acked: acked,
         received: received,
         displayed: displayed,
@@ -11960,7 +12185,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!resolved) {
       if (allowQueue) {
         _queuePendingOutboundMessageStatus(
-          chatJid: normalizedChatJid,
+          chatId: normalizedChatId,
           messageId: normalizedId,
           acked: acked,
           received: received,
@@ -11998,8 +12223,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     await _recordObservedPeerCapabilities(jid: fromBare, supportsMarkers: true);
+    final chatId = await _principalChatIdForPeer(fromBare);
+    if (chatId == null) return false;
     return _applyPeerOutboundMessageStatus(
-      chatJid: fromBare,
+      chatId: chatId,
       id: referenceId,
       acked: true,
       received: _chatMarkerCountsAsReceived(event.type),
@@ -12008,22 +12235,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  void _queuePendingSelfDisplayedMarker(XmppTransportChatMarkerEvent event) {
-    final chatJid = event.to.toBare().toString();
+  void _queuePendingSelfDisplayedMarker(
+    XmppTransportChatMarkerEvent event, {
+    required String chatId,
+  }) {
     final referenceId = event.id.trim();
-    if (chatJid.isEmpty || referenceId.isEmpty) {
+    if (chatId.isEmpty || referenceId.isEmpty) {
       return;
     }
     final pendingById = _pendingSelfDisplayedMarkersByChat.putIfAbsent(
-      chatJid,
+      chatId,
       () => <String, XmppTransportChatMarkerEvent>{},
     );
     pendingById[referenceId] = event;
   }
 
-  Future<void> _applyPendingSelfDisplayedMarkersForChat(String chatJid) async {
-    final normalizedChatJid = chatJid.trim();
-    final pendingById = _pendingSelfDisplayedMarkersByChat[normalizedChatJid];
+  Future<void> _applyPendingSelfDisplayedMarkersForChat(String chatId) async {
+    final normalizedChatId = chatId.trim();
+    final pendingById = _pendingSelfDisplayedMarkersByChat[normalizedChatId];
     if (pendingById == null || pendingById.isEmpty) {
       return;
     }
@@ -12041,7 +12270,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (pendingById.isEmpty) {
-      _pendingSelfDisplayedMarkersByChat.remove(normalizedChatJid);
+      _pendingSelfDisplayedMarkersByChat.remove(normalizedChatId);
     }
   }
 
@@ -12065,10 +12294,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!sameNormalizedAddressValue(fromBare, accountJid)) {
       return false;
     }
-    final chatJid = event.to.toBare().toString();
-    if (chatJid.isEmpty || sameNormalizedAddressValue(chatJid, accountJid)) {
+    final peerJid = event.to.toBare().toString();
+    if (peerJid.isEmpty || sameNormalizedAddressValue(peerJid, accountJid)) {
       return false;
     }
+    final chatId = await _principalChatIdForPeer(peerJid);
+    if (chatId == null) return false;
     final referenceId = event.id.trim();
     if (referenceId.isEmpty) {
       return false;
@@ -12077,38 +12308,57 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final resolved = await _dbOpReturning<XmppDatabase, bool>((db) async {
       final target = await db.getMessageByReferenceId(
         referenceId,
-        chatJid: chatJid,
+        chatId: chatId,
       );
       if (target == null ||
-          !sameNormalizedAddressValue(target.senderJid, chatJid)) {
+          !sameNormalizedAddressValue(target.senderJid, peerJid)) {
         return false;
       }
       await db.markMessagesStatusThrough(
         messageId: referenceId,
-        chatJid: chatJid,
-        senderJid: chatJid,
+        chatId: chatId,
+        senderJid: peerJid,
         displayed: true,
       );
       return true;
     });
     if (!resolved) {
       if (allowQueue) {
-        _queuePendingSelfDisplayedMarker(event);
+        _queuePendingSelfDisplayedMarker(event, chatId: chatId);
       }
       return false;
     }
 
-    await _updateUnreadCountForChat(chatJid);
+    await _updateUnreadCountForChat(chatId);
     fireAndForget(
-      () => _publishMdsDisplayedForChat(chatJid),
+      () => _publishMdsDisplayedForChat(chatId),
       operationName: 'MessageService.publishMdsDisplayedForSelfMarker',
     );
     return true;
   }
 
   Future<({bool acked, bool received})> _acknowledgeMessage(
-    mox.MessageEvent event,
-  ) async {
+    mox.MessageEvent event, {
+    String? chatId,
+  }) async {
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
+      return (acked: false, received: false);
+    }
+    return _acknowledgeMessageOnAccount(
+      event,
+      accountJid: accountJid,
+      connection: _connection,
+      chatId: chatId,
+    );
+  }
+
+  Future<({bool acked, bool received})> _acknowledgeMessageOnAccount(
+    mox.MessageEvent event, {
+    required String accountJid,
+    required XmppConnection connection,
+    String? chatId,
+  }) async {
     if (event.isCarbon) return (acked: false, received: false);
     final bool isDelayed =
         event.extensions.get<mox.DelayedDeliveryData>() != null;
@@ -12130,13 +12380,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final peerBare = event.from.toBare().toString();
-    if (sameNormalizedAddressValue(peerBare, myJid)) {
+    if (sameNormalizedAddressValue(peerBare, accountJid)) {
       return (acked: false, received: false);
     }
-    final chatJid = _chatJidForEvent(event);
+    if (!_connectionBelongsToAccount(connection, accountJid)) {
+      return (acked: false, received: false);
+    }
+    final peerJid = _peerJidForEvent(event, accountJid: accountJid);
+    final localChatId =
+        chatId ??
+        await _dbOpReturning<XmppDatabase, String?>(
+          (db) async => (await db.getXmppChat(
+            accountJid: accountJid,
+            peerJid: peerJid,
+          ))?.chatId,
+        );
     final isMuc = event.type == 'groupchat';
-    final trackedMessage = isMuc
-        ? await _resolveIncomingReferencedMessage(event, chatJid: chatJid)
+    final trackedMessage = isMuc && localChatId != null
+        ? await _resolveIncomingReferencedMessage(event, chatId: localChatId)
         : null;
     if (isMuc) {
       final localReferenceId =
@@ -12146,10 +12407,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (localReferenceId == null) {
         return (acked: false, received: false);
       }
-      await _markIncomingMessageAcknowledged(
-        stanzaId: localReferenceId,
-        chatJid: chatJid,
-      );
+      if (localChatId != null) {
+        await _markIncomingMessageAcknowledged(
+          stanzaId: localReferenceId,
+          chatId: localChatId,
+        );
+      }
       return (acked: true, received: true);
     }
     final directStanzaId = _trimmedIncomingMessageStanzaId(event);
@@ -12158,13 +12421,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return (acked: false, received: false);
     }
     final pending = _PendingInboundAcknowledgement(
+      accountJid: accountJid,
       target: event.from.toString(),
-      chatJid: chatJid,
+      chatId: localChatId,
       stanzaId: directStanzaId,
       chatMarker: markable,
       deliveryReceipt: deliveryReceiptRequested,
     );
-    final sent = await _sendInboundAcknowledgementNow(pending);
+    final sent = await _sendInboundAcknowledgementNow(
+      pending,
+      connection: connection,
+    );
     final acknowledged = sent.chatMarker || sent.deliveryReceipt;
     final unsent = pending.copyWith(
       chatMarker: pending.chatMarker && !sent.chatMarker,
@@ -12176,18 +12443,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (!acknowledged) {
       return (acked: false, received: false);
     }
-    await _markIncomingMessageAcknowledged(
-      stanzaId: directStanzaId,
-      chatJid: chatJid,
-    );
+    if (localChatId != null) {
+      await _markIncomingMessageAcknowledged(
+        stanzaId: directStanzaId,
+        chatId: localChatId,
+      );
+    }
     return (acked: true, received: true);
   }
 
   Future<({bool chatMarker, bool deliveryReceipt})>
-  _sendInboundAcknowledgementNow(_PendingInboundAcknowledgement pending) async {
+  _sendInboundAcknowledgementNow(
+    _PendingInboundAcknowledgement pending, {
+    XmppConnection? connection,
+  }) async {
+    final resolvedConnection =
+        connection ?? _connectionForAccount(pending.accountJid);
+    if (resolvedConnection == null ||
+        !_connectionBelongsToAccount(resolvedConnection, pending.accountJid)) {
+      return (chatMarker: false, deliveryReceipt: false);
+    }
     var sentChatMarker = false;
     if (pending.chatMarker) {
-      sentChatMarker = await _connection.sendChatMarker(
+      sentChatMarker = await resolvedConnection.sendChatMarker(
         to: pending.target,
         stanzaID: pending.stanzaId,
         marker: mox.ChatMarker.received,
@@ -12197,9 +12475,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     var sentDeliveryReceipt = false;
     if (pending.deliveryReceipt) {
-      sentDeliveryReceipt = await _connection.sendMessage(
+      sentDeliveryReceipt = await resolvedConnection.sendMessage(
         mox.MessageEvent(
-          _myJid!,
+          mox.JID.fromString(pending.accountJid),
           mox.JID.fromString(pending.target),
           false,
           mox.TypedMap<mox.StanzaHandlerExtension>.fromList([
@@ -12223,8 +12501,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (normalizedTargetKey.isEmpty || pending.stanzaId.trim().isEmpty) {
       return;
     }
+    final routeKey = '${pending.accountJid}\u0000$normalizedTargetKey';
     final pendingById = _pendingInboundAcknowledgementsByTarget.putIfAbsent(
-      normalizedTargetKey,
+      routeKey,
       () => <String, _PendingInboundAcknowledgement>{},
     );
     pendingById.update(
@@ -12234,19 +12513,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<void> _flushPendingInboundAcknowledgements() async {
+  Future<void> _flushPendingInboundAcknowledgements({
+    String? accountJid,
+  }) async {
     final targetEntries = _pendingInboundAcknowledgementsByTarget.entries
         .toList(growable: false);
     for (final targetEntry in targetEntries) {
       final pendingEntries = targetEntry.value.entries.toList(growable: false);
       for (final pendingEntry in pendingEntries) {
         final pending = pendingEntry.value;
+        if (accountJid != null && pending.accountJid != accountJid) {
+          continue;
+        }
         final sent = await _sendInboundAcknowledgementNow(pending);
         final acknowledged = sent.chatMarker || sent.deliveryReceipt;
-        if (acknowledged) {
+        if (acknowledged && pending.chatId != null) {
           await _markIncomingMessageAcknowledged(
             stanzaId: pending.stanzaId,
-            chatJid: pending.chatJid,
+            chatId: pending.chatId!,
           );
         }
 
@@ -12274,11 +12558,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _markIncomingMessageAcknowledged({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
   }) async {
     await _dbOp<XmppDatabase>((db) async {
-      await db.markMessageReceived(stanzaId, chatJid: chatJid);
-      await db.markMessageAcked(stanzaId, chatJid: chatJid);
+      await db.markMessageReceived(stanzaId, chatId: chatId);
+      await db.markMessageAcked(stanzaId, chatId: chatId);
     });
   }
 
@@ -12287,17 +12571,29 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _flushPendingInboundAcknowledgements();
   }
 
+  Future<void> retryPendingXmppAcknowledgementsForAccount(
+    String accountJid,
+  ) async {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    if (normalizedAccountJid == null) return;
+    await _flushPendingReadMarkers(accountJid: normalizedAccountJid);
+    await _flushPendingInboundAcknowledgements(
+      accountJid: normalizedAccountJid,
+    );
+  }
+
   Future<void> _applyOutboundMessageStatus(
     XmppDatabase db, {
     required String id,
-    required String? chatJid,
+    required String? chatId,
+    required String accountJid,
     required bool acked,
     required bool received,
     required bool displayed,
     bool applyThrough = true,
   }) async {
     final normalizedId = id.trim();
-    final normalizedChatJid = chatJid?.trim();
+    final normalizedChatId = chatId?.trim();
     final normalizedDisplayed = displayed;
     final normalizedReceived = normalizedDisplayed || received;
     final normalizedAcked = normalizedReceived || acked;
@@ -12305,29 +12601,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !normalizedAcked && !normalizedReceived && !normalizedDisplayed) {
       return;
     }
-    final accountJid = myJid?.trim();
+    final normalizedAccountJid = accountJid.trim();
     if (applyThrough &&
-        accountJid != null &&
-        accountJid.isNotEmpty &&
-        normalizedChatJid != null &&
-        normalizedChatJid.isNotEmpty) {
+        normalizedAccountJid.isNotEmpty &&
+        normalizedChatId != null &&
+        normalizedChatId.isNotEmpty) {
       await db.markMessagesStatusThrough(
         messageId: normalizedId,
-        chatJid: normalizedChatJid,
-        senderJid: accountJid,
+        chatId: normalizedChatId,
+        senderJid: normalizedAccountJid,
         acked: normalizedAcked,
         received: normalizedReceived,
         displayed: normalizedDisplayed,
       );
     }
     if (normalizedDisplayed) {
-      await db.markMessageDisplayed(normalizedId, chatJid: normalizedChatJid);
+      await db.markMessageDisplayed(normalizedId, chatId: normalizedChatId);
     }
     if (normalizedReceived) {
-      await db.markMessageReceived(normalizedId, chatJid: normalizedChatJid);
+      await db.markMessageReceived(normalizedId, chatId: normalizedChatId);
     }
     if (normalizedAcked) {
-      await db.markMessageAcked(normalizedId, chatJid: normalizedChatJid);
+      await db.markMessageAcked(normalizedId, chatId: normalizedChatId);
     }
   }
 
@@ -12357,7 +12652,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _pendingOutboundMessageStatusesByChat.clear();
     _pendingMdsDisplayedByChat.clear();
     _pendingSelfDisplayedMarkersByChat.clear();
-    _pendingReadMarkersByTarget.clear();
+    _pendingReadMarkersByChat.clear();
     _pendingInboundAcknowledgementsByTarget.clear();
     _httpUploadSupport = const HttpUploadSupport(supported: false);
     _outboundPinMutationsByStanzaId.clear();
@@ -12405,9 +12700,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   //   final isCarbon = get<mox.CarbonsData>()?.isCarbon ?? false;
   //   final to = event.to.toBare().toString();
   //   final from = event.from.toBare().toString();
-  //   final chatJid = isCarbon ? to : from;
   //
-  //   await _handleChatState(event, chatJid);
   //
   //   if (await _handleCorrection(event, from)) {
   //     throw EventHandlerAbortedException();
@@ -12440,7 +12733,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   //   final message = Message(
   //     stanzaID: event.id ?? _connection.generateId(),
   //     senderJid: from,
-  //     chatJid: chatJid,
   //     body: body,
   //     timestamp: get<mox.DelayedDeliveryData>()?.timestamp,
   //     fileMetadataID: metadata?.id,
@@ -12469,23 +12761,37 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     };
   }
 
-  Future<bool> _handleError(mox.MessageEvent event) async {
+  Future<bool> _handleError(
+    mox.MessageEvent event, {
+    required String accountJid,
+  }) async {
     if (event.type != _messageTypeError) return false;
 
     _log.info('Handling error message...');
     final stanzaId = event.id;
     if (stanzaId == null) return true;
+    final expectedAccountJid = normalizedBareAddressValue(accountJid);
+    if (expectedAccountJid == null) return true;
 
     final stanzaError = event.error;
     final MessageError error = _resolveMessageError(stanzaError);
     final StanzaErrorConditionData? errorCondition = event.extensions
         .get<StanzaErrorConditionData>();
-    _takeOutboundPinMutation(stanzaId);
+    if (sameBareAddress(expectedAccountJid, myJid)) {
+      _takeOutboundPinMutation(stanzaId);
+    }
+    final reactionCandidate = _outboundReactionMutationsByStanzaId[stanzaId];
     final _OutboundReactionMutation? outboundReaction =
-        _takeOutboundReactionMutation(stanzaId);
-    final _OutboundMessageSummary? summary = _outboundMessageSummaries.remove(
-      stanzaId,
-    );
+        reactionCandidate != null &&
+            sameBareAddress(reactionCandidate.senderJid, expectedAccountJid)
+        ? _outboundReactionMutationsByStanzaId.remove(stanzaId)
+        : null;
+    final summaryCandidate = _outboundMessageSummaries[stanzaId];
+    final _OutboundMessageSummary? summary =
+        summaryCandidate != null &&
+            sameBareAddress(summaryCandidate.accountJid, expectedAccountJid)
+        ? _outboundMessageSummaries.remove(stanzaId)
+        : null;
     final bool summaryDisplayable =
         (summary?.hasBody ?? false) ||
         (summary?.hasHtml ?? false) ||
@@ -12499,9 +12805,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !event.displayable;
     Message? persistedMessage;
     try {
-      persistedMessage = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByStanzaID(stanzaId),
-      );
+      persistedMessage = await _dbOpReturning<XmppDatabase, Message?>((
+        db,
+      ) async {
+        final message = summary?.chatId == null
+            ? await db.getMessageByStanzaID(stanzaId)
+            : await db.getMessageByReferenceId(
+                stanzaId,
+                chatId: summary!.chatId,
+                senderJid: expectedAccountJid,
+              );
+        if (message == null) return null;
+        final chat = await db.getChat(message.chatId);
+        return sameBareAddress(chat?.accountJid, expectedAccountJid)
+            ? message
+            : null;
+      });
     } on XmppException {
       persistedMessage = null;
     }
@@ -12523,16 +12842,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     if (shouldPersistError) {
+      final persistedStanzaId = persistedMessage.stanzaID;
       await _dbOp<XmppDatabase>(
-        (db) => db.saveMessageError(stanzaID: stanzaId, error: error),
+        (db) => db.saveMessageError(stanzaID: persistedStanzaId, error: error),
       );
+    }
+    if (!sameBareAddress(expectedAccountJid, myJid) &&
+        summary == null &&
+        outboundReaction == null &&
+        !shouldPersistError) {
+      return true;
     }
     await _eventManager.executeHandlers(
       OutboundMessageErrorEvent(
         stanzaEvent: event,
         stanzaId: stanzaId,
         summaryChatType: summary?.chatType,
-        summaryChatJid: summary?.chatJid,
+        summaryChatId: summary?.chatId,
         shouldPersistError: shouldPersistError,
         errorCondition: errorCondition,
       ),
@@ -12566,13 +12892,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : event.from.toBare().toString();
       await _eventManager.executeHandlers(
         InboundChatStateEvent(
-          chatJid: jid,
+          chatId: jid,
           participantId: participantId,
           state: state,
         ),
       );
       await _dbOp<XmppDatabase>(
-        (db) => db.updateChatState(chatJid: jid, state: state),
+        (db) => db.updateChatState(chatId: jid, state: state),
       );
     }
   }
@@ -12603,38 +12929,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return message.senderJid.trim() == event.from.toString();
   }
 
-  Future<_InboundMutationDisposition> _saveLinkedXmppPendingMutation({
+  Future<_InboundMutationDisposition> _savePendingXmppMutation({
     required mox.MessageEvent event,
-    required String sourceAccountJid,
-    required String chatJid,
+    required String accountJid,
+    required String chatId,
     required String referenceId,
-    required String? referenceOwnerJid,
     required LinkedXmppPendingMutationKind kind,
     String? body,
     String? omemoFingerprint,
     List<String>? emojis,
   }) async {
     final principalJid = normalizedBareAddressValue(myJid);
-    final accountJid = normalizedBareAddressValue(sourceAccountJid);
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
     final senderJid = normalizedBareAddressValue(event.from.toString());
-    final normalizedChatJid = normalizedBareAddressValue(chatJid);
-    final scopedReferenceId = referenceOwnerJid == null
-        ? scopedLinkedXmppConversationReference(
-            sourceAccountJid: accountJid,
-            chatJid: chatJid,
-            referenceId: referenceId,
-          )
-        : scopedLinkedXmppMessageReference(
-            sourceAccountJid: accountJid,
-            chatJid: chatJid,
-            ownerJid: referenceOwnerJid,
-            referenceId: referenceId,
-          );
+    final normalizedChatId = chatId.trim();
+    final normalizedReferenceId = referenceId.trim();
     if (principalJid == null ||
-        accountJid == null ||
+        normalizedAccountJid == null ||
         senderJid == null ||
-        normalizedChatJid == null ||
-        scopedReferenceId == null) {
+        normalizedChatId.isEmpty ||
+        normalizedReferenceId.isEmpty) {
       return _InboundMutationDisposition.permanentlyRejected;
     }
     final delayedAt = event.extensions
@@ -12651,10 +12965,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           orElse: () => null,
         );
     final mutationMaterial = <String>[
-      accountJid,
-      normalizedChatJid,
+      normalizedAccountJid,
+      normalizedChatId,
       kind.name,
-      scopedReferenceId,
+      normalizedReferenceId,
       senderJid,
       stableEventId?.trim() ?? '',
       delayedAt?.toIso8601String() ?? '',
@@ -12670,10 +12984,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.saveLinkedXmppPendingMutation(
         LinkedXmppPendingMutation(
           principalJid: principalJid,
-          accountJid: accountJid,
-          chatJid: normalizedChatJid,
+          accountJid: normalizedAccountJid,
+          chatId: normalizedChatId,
           mutationId: mutationId,
-          referenceId: scopedReferenceId,
+          referenceId: normalizedReferenceId,
           senderJid: senderJid,
           kind: kind,
           body: body,
@@ -12690,8 +13004,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<_InboundMutationDisposition> _handleCorrection(
     mox.MessageEvent event, {
-    String? sourceAccountJid,
-    String? chatJidOverride,
+    required String accountJid,
+    required String chatId,
   }) async {
     final correction = event.extensions.get<mox.LastMessageCorrectionData>();
     if (correction == null) return _InboundMutationDisposition.notMutation;
@@ -12707,9 +13021,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _InboundMutationDisposition.permanentlyRejected;
     }
 
-    final chatJid =
-        chatJidOverride ??
-        _chatJidForEvent(event, accountJid: sourceAccountJid);
+    final isPrincipalAccount = sameBareAddress(accountJid, myJid);
     final actorRealJid = _senderRealJidForInboundMessageEvent(
       event,
       chatType: event.type == _messageTypeGroupchat
@@ -12720,19 +13032,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, _InboundMutationDisposition>((
           db,
         ) async {
-          final message = sourceAccountJid == null
-              ? await db.getMessageByReferenceId(
-                  correction.id,
-                  chatJid: chatJid,
-                )
-              : await _linkedMessageByDirectionalReference(
-                  db: db,
-                  sourceAccountJid: sourceAccountJid,
-                  chatJid: chatJid,
-                  referenceId: correction.id,
-                  preferredSenderJid: event.from.toBare().toString(),
-                  allowUniqueFallback: false,
-                );
+          final message = await _messageByDirectionalReference(
+            db: db,
+            chatId: chatId,
+            referenceId: correction.id,
+            preferredSenderJid: event.from.toBare().toString(),
+            allowUniqueFallback: false,
+          );
           if (message != null) {
             if (!_messageAuthorizedForMutation(
                   message: message,
@@ -12745,7 +13051,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   correctionFingerprint: correctionFingerprint,
                 ) ||
                 !message.editable) {
-              return sourceAccountJid == null
+              return isPrincipalAccount
                   ? _InboundMutationDisposition.unresolved
                   : _InboundMutationDisposition.permanentlyRejected;
             }
@@ -12766,15 +13072,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return _InboundMutationDisposition.unresolved;
         });
     if (disposition != _InboundMutationDisposition.unresolved ||
-        sourceAccountJid == null) {
+        isPrincipalAccount) {
       return disposition;
     }
-    return _saveLinkedXmppPendingMutation(
+    return _savePendingXmppMutation(
       event: event,
-      sourceAccountJid: sourceAccountJid,
-      chatJid: chatJid,
+      accountJid: accountJid,
+      chatId: chatId,
       referenceId: correction.id,
-      referenceOwnerJid: event.from.toBare().toString(),
       kind: LinkedXmppPendingMutationKind.correction,
       body: correctedBody,
       omemoFingerprint: correctionFingerprint,
@@ -12816,7 +13121,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (metadata == null) {
       _scheduleStoredLinkMediaResolution(
         stanzaId: message.stanzaID,
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         body: body,
         rateLimit: true,
       );
@@ -12830,8 +13135,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<_InboundMutationDisposition> _handleRetraction(
     mox.MessageEvent event, {
-    String? sourceAccountJid,
-    String? chatJidOverride,
+    required String accountJid,
+    required String chatId,
   }) async {
     final retraction = event.extensions.get<mox.MessageRetractionData>();
     if (retraction == null) return _InboundMutationDisposition.notMutation;
@@ -12840,9 +13145,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _InboundMutationDisposition.permanentlyRejected;
     }
 
-    final chatJid =
-        chatJidOverride ??
-        _chatJidForEvent(event, accountJid: sourceAccountJid);
+    final isPrincipalAccount = sameBareAddress(accountJid, myJid);
     final actorRealJid = _senderRealJidForInboundMessageEvent(
       event,
       chatType: event.type == _messageTypeGroupchat
@@ -12853,19 +13156,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _dbOpReturning<XmppDatabase, _InboundMutationDisposition>((
           db,
         ) async {
-          final message = sourceAccountJid == null
-              ? await db.getMessageByReferenceId(
-                  retraction.id,
-                  chatJid: chatJid,
-                )
-              : await _linkedMessageByDirectionalReference(
-                  db: db,
-                  sourceAccountJid: sourceAccountJid,
-                  chatJid: chatJid,
-                  referenceId: retraction.id,
-                  preferredSenderJid: event.from.toBare().toString(),
-                  allowUniqueFallback: false,
-                );
+          final message = await _messageByDirectionalReference(
+            db: db,
+            chatId: chatId,
+            referenceId: retraction.id,
+            preferredSenderJid: event.from.toBare().toString(),
+            allowUniqueFallback: false,
+          );
           if (message != null) {
             if (!_messageAuthorizedForMutation(
               message: message,
@@ -12873,7 +13170,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               targetId: retraction.id,
               actorRealJid: actorRealJid,
             )) {
-              return sourceAccountJid == null
+              return isPrincipalAccount
                   ? _InboundMutationDisposition.unresolved
                   : _InboundMutationDisposition.permanentlyRejected;
             }
@@ -12883,15 +13180,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return _InboundMutationDisposition.unresolved;
         });
     if (disposition != _InboundMutationDisposition.unresolved ||
-        sourceAccountJid == null) {
+        isPrincipalAccount) {
       return disposition;
     }
-    return _saveLinkedXmppPendingMutation(
+    return _savePendingXmppMutation(
       event: event,
-      sourceAccountJid: sourceAccountJid,
-      chatJid: chatJid,
+      accountJid: accountJid,
+      chatId: chatId,
       referenceId: retraction.id,
-      referenceOwnerJid: event.from.toBare().toString(),
       kind: LinkedXmppPendingMutationKind.retraction,
     );
   }
@@ -12905,7 +13201,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _log.warning(_mucMutationRejectedLog);
       return true;
     }
-    final normalizedChat = _normalizePinChatJid(_chatJidForEvent(event));
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
+      return true;
+    }
+    final peerJid = _peerJidForEvent(event, accountJid: accountJid);
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getXmppChat(accountJid: accountJid, peerJid: peerJid),
+    );
+    final normalizedChat = _normalizedChatId(chat?.chatId ?? '');
     if (normalizedChat == null) {
       return true;
     }
@@ -12920,7 +13224,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         event,
         isGroupChat: isGroupChat,
       ),
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       isGroupChat: isGroupChat,
       isArchived: _isArchivedOrOfflineMessage(event),
     );
@@ -12937,7 +13241,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : null;
     final chatType = isGroupChat ? ChatType.groupChat : ChatType.chat;
     final reference = await _normalizePinMessageReferenceForChat(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: chatType,
       messageReferenceId: mutation.messageId,
     );
@@ -12956,41 +13260,41 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
     if (mutation.scope == PinMessageMutationScope.all) {
       await _applyInboundPinMutation(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         mutation: pendingMutation,
       );
       if (fromSelf) {
         _dropOutboundPinMutationByAction(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           messageStanzaId: reference,
           pinned: mutation.pinned,
           scope: outboundMutation?.scope ?? mutation.scope,
         );
         await _clearPendingPinMutation(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           messageStanzaId: reference,
           pinned: mutation.pinned,
           scope: outboundMutation?.scope ?? mutation.scope,
         );
       }
       try {
-        await _acknowledgeMessage(event);
+        await _acknowledgeMessage(event, chatId: normalizedChat);
       } catch (error, stackTrace) {
         _log.fine(_pinMutationAckFailedLog, error, stackTrace);
       }
       return true;
     }
     var message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(reference, chatJid: normalizedChat),
+      (db) => db.getMessageByReferenceId(reference, chatId: normalizedChat),
     );
     if (message == null) {
       _queuePendingInboundPinMutation(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         messageReferenceId: reference,
         mutation: pendingMutation,
       );
       message = await _hydrateMissingPinMutationTargetFromArchive(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         chatType: chatType,
         messageReferenceId: reference,
       );
@@ -13006,38 +13310,38 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final resolvedMutation = _canonicalizeInboundPinMutationForTarget(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       chatType: chatType,
       message: message,
       mutation: pendingMutation,
     );
-    if (!_isInboundPinSenderAuthorized(
-      chatJid: normalizedChat,
+    if (!await _isInboundPinSenderAuthorized(
+      chatId: normalizedChat,
       chatType: chatType,
       mutation: resolvedMutation,
     )) {
       return true;
     }
     await _applyInboundPinMutation(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       mutation: resolvedMutation,
     );
     if (fromSelf) {
       _dropOutboundPinMutationByAction(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         messageStanzaId: reference,
         pinned: mutation.pinned,
         scope: outboundMutation?.scope ?? mutation.scope,
       );
       await _clearPendingPinMutation(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         messageStanzaId: reference,
         pinned: mutation.pinned,
         scope: outboundMutation?.scope ?? mutation.scope,
       );
     }
     try {
-      await _acknowledgeMessage(event);
+      await _acknowledgeMessage(event, chatId: normalizedChat);
     } catch (error, stackTrace) {
       _log.fine(_pinMutationAckFailedLog, error, stackTrace);
     }
@@ -13045,11 +13349,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<Message?> _hydrateMissingPinMutationTargetFromArchive({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required String messageReferenceId,
   }) async {
-    final syncSession = _pinSyncSession(chatJid);
+    final syncSession = _pinSyncSession(chatId);
     if (syncSession.archiveBootstrapInFlight) {
       return null;
     }
@@ -13059,14 +13363,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     try {
-      if (!await _canFetchArchiveForChat(
-        chatJid: chatJid,
-        chatType: chatType,
-      )) {
+      if (!await _canFetchArchiveForChat(chatId: chatId, chatType: chatType)) {
         return null;
       }
-      final storedChat = await _loadPinChat(chatJid);
-      final chat = (storedChat ?? Chat.fromJid(chatJid)).copyWith(
+      final storedChat = await _loadPinChat(chatId);
+      if (storedChat == null) return null;
+      final chat = storedChat.copyWith(
         type: chatType,
         transport: MessageTransport.xmpp,
       );
@@ -13094,11 +13396,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   void _queuePendingInboundPinMutation({
-    required String chatJid,
+    required String chatId,
     required String messageReferenceId,
     required _PendingInboundPinMutation mutation,
   }) {
-    final normalizedChat = chatJid.trim();
+    final normalizedChat = chatId.trim();
     final normalizedReference = messageReferenceId.trim();
     if (normalizedChat.isEmpty || normalizedReference.isEmpty) {
       return;
@@ -13117,7 +13419,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Message message,
   ) async {
     final pendingByReference =
-        _pendingInboundPinMutationsByChatAndReference[message.chatJid];
+        _pendingInboundPinMutationsByChatAndReference[message.chatId];
     if (pendingByReference == null || pendingByReference.isEmpty) {
       return;
     }
@@ -13129,7 +13431,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (pendingByReference.isEmpty) {
-      _pendingInboundPinMutationsByChatAndReference.remove(message.chatJid);
+      _pendingInboundPinMutationsByChatAndReference.remove(message.chatId);
     }
     for (final mutation in drained) {
       if (!_pinReferenceMatchesMessage(
@@ -13140,33 +13442,33 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final resolvedMutation = _canonicalizeInboundPinMutationForTarget(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         chatType: mutation.chatType,
         message: message,
         mutation: mutation,
       );
-      if (!_isInboundPinSenderAuthorized(
-        chatJid: message.chatJid,
+      if (!await _isInboundPinSenderAuthorized(
+        chatId: message.chatId,
         chatType: mutation.chatType,
         mutation: resolvedMutation,
       )) {
         continue;
       }
       await _applyInboundPinMutation(
-        chatJid: message.chatJid,
+        chatId: message.chatId,
         mutation: resolvedMutation,
       );
     }
   }
 
   Future<void> _applyInboundPinMutation({
-    required String chatJid,
+    required String chatId,
     required _PendingInboundPinMutation mutation,
   }) async {
     if (mutation.scope == PinMessageMutationScope.all) {
       await _dbOp<XmppDatabase>(
         (db) => db.clearMessagePins(
-          chatJid: chatJid,
+          chatId: chatId,
           messageReferenceId: mutation.messageReferenceId,
           pinnedAt: mutation.timestamp,
         ),
@@ -13179,7 +13481,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return;
       }
       final activeAggregate = await _activePinnedAggregateForReference(
-        chatJid: chatJid,
+        chatId: chatId,
         messageReferenceId: mutation.messageReferenceId,
         selfPinnerJid: selfPinnerJid,
       );
@@ -13190,10 +13492,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppDatabase>((db) async {
       final referencedMessage = await db.getMessageByReferenceId(
         mutation.messageReferenceId,
-        chatJid: chatJid,
+        chatId: chatId,
       );
       await db.applyMessagePinMutation(
-        chatJid: chatJid,
+        chatId: chatId,
         messageReferenceId: mutation.messageReferenceId,
         messageStanzaId: referencedMessage?.trimmedStanzaId,
         messageOriginId: referencedMessage?.trimmedOriginId,
@@ -13208,8 +13510,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<_InboundMutationDisposition> _handleReactions(
     mox.MessageEvent event, {
-    String? sourceAccountJid,
-    String? chatJidOverride,
+    required String accountJid,
+    required String chatId,
   }) async {
     final reactions = event.extensions.get<mox.MessageReactionsData>();
     if (reactions == null) return _InboundMutationDisposition.notMutation;
@@ -13224,9 +13526,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ? _InboundMutationDisposition.notMutation
           : _InboundMutationDisposition.permanentlyRejected;
     }
-    final reactionChatJid =
-        chatJidOverride ??
-        _chatJidForEvent(event, accountJid: sourceAccountJid);
+    final isPrincipalAccount = sameBareAddress(accountJid, myJid);
     final referenceId = reactions.messageId.trim();
     if (referenceId.isEmpty) {
       return event.displayable
@@ -13247,36 +13547,31 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         .toUtc();
     final updatedAt = _reactionUpdateTimestamp(event);
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => sourceAccountJid == null
-          ? db.getMessageByReferenceId(referenceId, chatJid: reactionChatJid)
-          : _linkedMessageByDirectionalReference(
-              db: db,
-              sourceAccountJid: sourceAccountJid,
-              chatJid: reactionChatJid,
-              referenceId: referenceId,
-              preferredSenderJid: null,
-            ),
+      (db) => _messageByDirectionalReference(
+        db: db,
+        chatId: chatId,
+        referenceId: referenceId,
+        preferredSenderJid: null,
+      ),
     );
     if (message == null) {
       _log.fine(
-        'Queueing reaction chat=$reactionChatJid from=$rawSenderJid '
+        'Queueing reaction chat=$chatId from=$rawSenderJid '
         'target=$referenceId fromMam=${event.isFromMAM} emojis=$sanitizedEmojis',
       );
-      final disposition = sourceAccountJid == null
+      final disposition = isPrincipalAccount
           ? _InboundMutationDisposition.applied
-          : await _saveLinkedXmppPendingMutation(
+          : await _savePendingXmppMutation(
               event: event,
-              sourceAccountJid: sourceAccountJid,
-              chatJid: reactionChatJid,
+              accountJid: accountJid,
+              chatId: chatId,
               referenceId: referenceId,
-              referenceOwnerJid: null,
               kind: LinkedXmppPendingMutationKind.reaction,
               emojis: sanitizedEmojis,
             );
-      if (sourceAccountJid == null) {
+      if (isPrincipalAccount) {
         _queuePendingInboundReaction(
-          chatJid: reactionChatJid,
-          sourceAccountJid: null,
+          chatId: chatId,
           referenceId: referenceId,
           rawSenderJid: rawSenderJid,
           senderRealJid: senderRealJid,
@@ -13292,7 +13587,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : disposition;
     }
     _log.fine(
-      'Applying reaction chat=$reactionChatJid from=$rawSenderJid '
+      'Applying reaction chat=$chatId from=$rawSenderJid '
       'target=$referenceId resolved=${message.stanzaID} '
       'fromMam=${event.isFromMAM} emojis=$sanitizedEmojis',
     );
@@ -13311,14 +13606,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : _InboundMutationDisposition.applied;
   }
 
-  String _inboundReactionScopeKey({
-    required String chatJid,
-    required String? sourceAccountJid,
-  }) => sourceAccountJid == null ? chatJid : '$sourceAccountJid\u0000$chatJid';
-
   void _queuePendingInboundReaction({
-    required String chatJid,
-    required String? sourceAccountJid,
+    required String chatId,
     required String referenceId,
     required String rawSenderJid,
     required String? senderRealJid,
@@ -13328,23 +13617,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required DateTime updatedAt,
     required DateTime? delayedAt,
   }) {
-    final normalizedChatJid = chatJid.trim();
+    final normalizedChatId = chatId.trim();
     final normalizedReferenceId = referenceId.trim();
     final normalizedSenderJid = rawSenderJid.trim();
     final normalizedSenderRealJid = bareAddress(senderRealJid)?.trim();
-    if (normalizedChatJid.isEmpty ||
+    if (normalizedChatId.isEmpty ||
         normalizedReferenceId.isEmpty ||
         normalizedSenderJid.isEmpty) {
       return;
     }
     final senderKey = normalizedSenderJid;
-    final scopeKey = _inboundReactionScopeKey(
-      chatJid: normalizedChatJid,
-      sourceAccountJid: sourceAccountJid,
-    );
     final pendingByReference = _pendingInboundReactionsByChatAndReference
         .putIfAbsent(
-          scopeKey,
+          normalizedChatId,
           () => <String, Map<String, _PendingInboundReaction>>{},
         );
     final pendingBySender = pendingByReference.putIfAbsent(
@@ -13370,16 +13655,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _applyPendingInboundReactionsForMessage(Message message) async {
-    final chatJid = message.chatJid.trim();
-    if (chatJid.isEmpty) {
+    final chatId = message.chatId.trim();
+    if (chatId.isEmpty) {
       return;
     }
-    final scopeKey = _inboundReactionScopeKey(
-      chatJid: chatJid,
-      sourceAccountJid: message.sourceAccountJid,
-    );
     final pendingByReference =
-        _pendingInboundReactionsByChatAndReference[scopeKey];
+        _pendingInboundReactionsByChatAndReference[chatId];
     if (pendingByReference == null || pendingByReference.isEmpty) {
       return;
     }
@@ -13391,7 +13672,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     if (pendingByReference.isEmpty) {
-      _pendingInboundReactionsByChatAndReference.remove(scopeKey);
+      _pendingInboundReactionsByChatAndReference.remove(chatId);
     }
     for (final pending in drained) {
       await _applyInboundReactionMutation(
@@ -13437,20 +13718,20 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final senderIdentity = _resolveInboundReactionSenderIdentity(
       senderJid: rawSenderJid,
       senderRealJid: senderRealJid,
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       isGroupChat: isGroupChat,
       isArchived: isArchived,
     );
-    final remoteJid = isGroupChat
+    final chat = isGroupChat
         ? null
-        : await _dbOpReturning<XmppDatabase, String?>(
-            (db) async => (await db.getChat(message.chatJid))?.remoteJid,
+        : await _dbOpReturning<XmppDatabase, Chat?>(
+            (db) => db.getChat(message.chatId),
           );
     if (!isGroupChat &&
         !_isDirectReactionSenderAuthorized(
-          message: message,
           senderJid: senderIdentity.senderJid,
-          remoteJid: remoteJid,
+          accountJid: chat?.accountJid,
+          peerJid: chat?.peerJid,
         )) {
       _log.warning('Rejected direct reaction from unauthorized sender');
       return;
@@ -13548,7 +13829,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required CalendarSyncMessage syncMessage,
     required mox.MessageEvent event,
     required FileMetadataData? metadata,
-    required String chatJid,
+    required String chatId,
   }) {
     _ensureCalendarSyncQueueWorker();
     _calendarSyncQueue.add(
@@ -13556,7 +13837,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         syncMessage: syncMessage,
         event: event,
         metadata: metadata,
-        chatJid: chatJid,
+        chatId: chatId,
       ),
     );
   }
@@ -13845,7 +14126,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _recordCalendarSyncWorkFailure(_CalendarSyncWork work) async {
     try {
       await _recordCalendarMamEnvelopeFailure(
-        mamSession: _calendarMamSessionFor(work.chatJid),
+        mamSession: _calendarMamSessionFor(work.chatId),
         event: work.event,
       );
     } on XmppAbortedException {
@@ -13945,9 +14226,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ? rawSenderJid
         : bareAddress(rawSenderJid) ?? rawSenderJid;
     final selfJid = bareAddress(myJid) ?? myJid;
-    final chatJid = _calendarSyncChatJid(event, selfJid);
+    final chatId = _calendarSyncChatJid(event, selfJid);
     final bool isSelfSender = sameBareAddress(senderJid, selfJid);
-    final bool isSelfCalendar = sameBareAddress(chatJid, selfJid);
+    final bool isSelfCalendar = sameBareAddress(chatId, selfJid);
 
     if (!event.isFromMAM ||
         !isSelfCalendar ||
@@ -13965,7 +14246,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       syncMessage: syncMessage,
       event: event,
       metadata: metadata,
-      chatJid: chatJid,
+      chatId: chatId,
     );
 
     return true; // Handled - don't process as regular chat message
@@ -13974,8 +14255,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _processQueuedCalendarSyncWork(_CalendarSyncWork work) async {
     final syncMessage = work.syncMessage;
     final event = work.event;
-    final chatJid = work.chatJid;
-    final calendarMamSession = _calendarMamSessionFor(chatJid);
+    final chatId = work.chatId;
+    final calendarMamSession = _calendarMamSessionFor(chatId);
 
     if (await _isBlockedInboundSender(event, isJidBlocked, myJid?.toString())) {
       if (event.isFromMAM) {
@@ -14617,8 +14898,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return timestamp?.toUtc();
   }
 
-  _CalendarMamSession _calendarMamSessionFor(String chatJid) {
-    final normalizedJid = bareAddress(chatJid) ?? chatJid.trim();
+  _CalendarMamSession _calendarMamSessionFor(String chatId) {
+    final normalizedJid = bareAddress(chatId) ?? chatId.trim();
     final scope = 'personal:$normalizedJid';
     return _calendarMamSessions.putIfAbsent(scope, _CalendarMamSession.new);
   }
@@ -14640,18 +14921,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _ensureSharedPinArchiveBootstrapped({
-    required String chatJid,
+    required String chatId,
     required Chat? chat,
   }) async {
-    if (await _sharedPinArchiveBootstrapComplete(chatJid)) {
+    if (await _sharedPinArchiveBootstrapComplete(chatId)) {
       return;
     }
-    final chatType = _resolvedChatTypeForPeer(chatJid: chatJid, chat: chat);
+    if (chat == null) return;
+    final chatType = chat.type;
     final isMuc = chatType == ChatType.groupChat;
-    if (!await _canFetchArchiveForChat(chatJid: chatJid, chatType: chatType)) {
+    if (!await _canFetchArchiveForChat(chatId: chatId, chatType: chatType)) {
       return;
     }
-    final syncSession = _pinSyncSession(chatJid);
+    final syncSession = _pinSyncSession(chatId);
     if (!syncSession.markArchiveBootstrapInFlight()) {
       return;
     }
@@ -14661,12 +14943,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       while (true) {
         final result = before.isEmpty
             ? await fetchLatestFromArchive(
-                jid: chatJid,
+                jid: chatId,
                 pageSize: _sharedPinBootstrapPageSize,
                 isMuc: isMuc,
               )
             : await fetchBeforeFromArchive(
-                jid: chatJid,
+                jid: chatId,
                 before: before,
                 pageSize: _sharedPinBootstrapPageSize,
                 isMuc: isMuc,
@@ -14682,7 +14964,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         before = nextBefore;
       }
       if (completed) {
-        await _markSharedPinArchiveBootstrapComplete(chatJid);
+        await _markSharedPinArchiveBootstrapComplete(chatId);
       }
     } finally {
       syncSession.archiveBootstrapInFlight = false;
@@ -14972,6 +15254,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _handleFile(mox.MessageEvent event, String jid) async {}
 
   Stream<List<Message>> _combineMessageAndReactionStreams({
+    required String accountJid,
+    required ChatType chatType,
     required Stream<List<Message>> messageStream,
     required List<Message> initialMessages,
     required List<Reaction> initialReactions,
@@ -14996,7 +15280,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     void emit() {
       if (!controller.hasListener) return;
-      controller.add(_applyReactionPreviews(currentMessages, currentReactions));
+      controller.add(
+        _applyReactionPreviews(
+          currentMessages,
+          currentReactions,
+          accountJid: accountJid,
+          chatType: chatType,
+        ),
+      );
     }
 
     bool matchesIds(Set<String> nextIds) {
@@ -15088,8 +15379,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   List<Message> _applyReactionPreviews(
     List<Message> messages,
-    List<Reaction> reactions,
-  ) {
+    List<Reaction> reactions, {
+    required String accountJid,
+    required ChatType chatType,
+  }) {
     if (messages.isEmpty) return messages;
     if (reactions.isEmpty) {
       return messages
@@ -15111,10 +15404,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final canonicalSenderJid = _canonicalReactionSenderJid(
         senderJid: reaction.senderJid,
-        chatJid: message.chatJid,
-        isGroupChat:
-            _resolvedChatTypeForPeer(chatJid: message.chatJid) ==
-            ChatType.groupChat,
+        chatId: message.chatId,
+        isGroupChat: chatType == ChatType.groupChat,
       );
       final buckets = grouped.putIfAbsent(
         reaction.messageID,
@@ -15124,7 +15415,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         reaction.emoji,
         () => _ReactionBucket(reaction.emoji),
       );
-      bucket.add(canonicalSenderJid, message.sourceAccountJid ?? myJid);
+      bucket.add(canonicalSenderJid, accountJid);
     }
     return messages.map((message) {
       final id = message.stanzaID;
@@ -15150,27 +15441,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String _canonicalReactionSenderJid({
     required String senderJid,
-    required String chatJid,
+    required String chatId,
     required bool isGroupChat,
   }) => _resolveInboundReactionSenderIdentity(
     senderJid: senderJid,
     senderRealJid: null,
-    chatJid: chatJid,
+    chatId: chatId,
     isGroupChat: isGroupChat,
     isArchived: true,
   ).senderJid;
 
   bool _isDirectReactionSenderAuthorized({
-    required Message message,
     required String senderJid,
-    String? remoteJid,
+    required String? accountJid,
+    required String? peerJid,
   }) {
-    final accountJid = message.sourceAccountJid ?? myJid;
     if (accountJid != null &&
         sameNormalizedAddressValue(senderJid, accountJid)) {
       return true;
     }
-    return sameNormalizedAddressValue(senderJid, remoteJid ?? message.chatJid);
+    return peerJid != null && sameNormalizedAddressValue(senderJid, peerJid);
   }
 
   DateTime _reactionUpdateTimestamp(mox.MessageEvent event) =>
@@ -15510,19 +15800,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   @visibleForTesting
   bool scheduleStoredLinkMediaResolutionForTest({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
     required String? body,
     required bool rateLimit,
   }) => _scheduleStoredLinkMediaResolution(
     stanzaId: stanzaId,
-    chatJid: chatJid,
+    chatId: chatId,
     body: body,
     rateLimit: rateLimit,
   );
 
   bool _scheduleStoredLinkMediaResolution({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
     required String? body,
     required bool rateLimit,
   }) {
@@ -15537,7 +15827,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       try {
         await _resolveAndAttachStoredLinkMedia(
           stanzaId: normalizedStanzaId,
-          chatJid: chatJid,
+          chatId: chatId,
           body: body,
           rateLimit: rateLimit,
         );
@@ -15550,7 +15840,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _resolveAndAttachStoredLinkMedia({
     required String stanzaId,
-    required String chatJid,
+    required String chatId,
     required String? body,
     required bool rateLimit,
   }) async {
@@ -15571,7 +15861,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
     if (storedMessage == null) return;
     if (!await _allowRemoteLinkMediaResolution(storedMessage)) return;
-    if (rateLimit && !_allowLinkMediaProbeResolution(chatJid)) return;
+    if (rateLimit && !_allowLinkMediaProbeResolution(chatId)) return;
     final metadata = await _resolveLinkMediaFileMetadata(body);
     if (metadata == null) return;
     var attached = false;
@@ -15590,7 +15880,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attached = true;
     });
     if (!attached) return;
-    if (_allowInboundAttachmentAutoDownload(chatJid)) {
+    if (_allowInboundAttachmentAutoDownload(chatId)) {
       fireAndForget(
         () => _autoDownloadTrustedInboundAttachment(
           message: storedMessage.copyWith(fileMetadataID: metadata.id),
@@ -15602,12 +15892,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _allowRemoteLinkMediaResolution(Message message) async {
-    if (message.isFromConversationAccount(myJid)) return true;
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(message.chatJid),
+      (db) => db.getChat(message.chatId),
     );
-    if (chat == null || chat.spam) return false;
-    if (!chat.isLinkedXmppThread && await isJidBlocked(chat.remoteJid)) {
+    if (chat == null || chat.spam) {
+      return false;
+    }
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (accountJid == null || peerJid == null) return false;
+    if (message.isFromAccount(accountJid)) return true;
+    if (sameBareAddress(accountJid, myJid) && await isJidBlocked(peerJid)) {
       return false;
     }
     return switch (chat.attachmentAutoDownload) {
@@ -16156,16 +16451,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   );
 
   Stream<List<AttachmentGalleryItem>> attachmentGalleryStream({
-    String? chatJid,
+    String? chatId,
   }) => createSingleItemStream<List<AttachmentGalleryItem>, XmppDatabase>(
     watchFunction: (db) async {
       if (db is! XmppDrift) {
         return Stream.value(const <AttachmentGalleryItem>[]);
       }
-      final trimmedJid = chatJid?.trim();
+      final trimmedJid = chatId?.trim();
       final includeChat = trimmedJid == null || trimmedJid.isEmpty;
       return db.watchAttachmentGallery(
-        chatJid: chatJid,
+        chatId: chatId,
         includeChat: includeChat,
       );
     },
@@ -16767,12 +17062,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         ivEncoded.isEmpty) {
       throw XmppMessageException();
     }
-    final keyBytes = base64Decode(keyEncoded);
-    final ivBytes = base64Decode(ivEncoded);
+    late final List<int> keyBytes;
+    late final List<int> ivBytes;
+    try {
+      keyBytes = base64Decode(keyEncoded);
+      ivBytes = base64Decode(ivEncoded);
+    } on FormatException {
+      throw XmppMessageException();
+    }
     switch (scheme) {
       case mox.sfsEncryptionAes128GcmNoPaddingXmlns:
       case mox.sfsEncryptionAes256GcmNoPaddingXmlns:
-        if (cipherBytes.length < _aesGcmTagLengthBytes) {
+        final expectedKeyLength =
+            scheme == mox.sfsEncryptionAes128GcmNoPaddingXmlns ? 16 : 32;
+        if (keyBytes.length != expectedKeyLength ||
+            (ivBytes.length != 12 && ivBytes.length != 16) ||
+            cipherBytes.length < _aesGcmTagLengthBytes) {
           throw XmppMessageException();
         }
         final macBytes = cipherBytes.sublist(
@@ -16784,8 +17089,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
         final secretBox = SecretBox(body, nonce: ivBytes, mac: Mac(macBytes));
         final algorithm = scheme == mox.sfsEncryptionAes128GcmNoPaddingXmlns
-            ? AesGcm.with128bits()
-            : AesGcm.with256bits();
+            ? AesGcm.with128bits(nonceLength: ivBytes.length)
+            : AesGcm.with256bits(nonceLength: ivBytes.length);
         final decrypted = await algorithm.decrypt(
           secretBox,
           secretKey: SecretKey(keyBytes),
@@ -16866,11 +17171,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> _queuePinPublish(String chatJid, String messageStanzaId) async {
+  Future<void> _queuePinPublish(String chatId, String messageStanzaId) async {
     await _ensurePendingPinSyncLoaded();
-    _pinSyncSession(chatJid).queuePublish(messageStanzaId);
+    _pinSyncSession(chatId).queuePublish(messageStanzaId);
     _dropOutboundPinMutationByAction(
-      chatJid: chatJid,
+      chatId: chatId,
       messageStanzaId: messageStanzaId,
       pinned: false,
     );
@@ -16878,13 +17183,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _queuePinRetraction(
-    String chatJid,
+    String chatId,
     String messageStanzaId,
   ) async {
     await _ensurePendingPinSyncLoaded();
-    _pinSyncSession(chatJid).queueRetraction(messageStanzaId);
+    _pinSyncSession(chatId).queueRetraction(messageStanzaId);
     _dropOutboundPinMutationByAction(
-      chatJid: chatJid,
+      chatId: chatId,
       messageStanzaId: messageStanzaId,
       pinned: true,
     );
@@ -16892,13 +17197,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _queuePinClearAllRetraction(
-    String chatJid,
+    String chatId,
     String messageStanzaId,
   ) async {
     await _ensurePendingPinSyncLoaded();
-    _pinSyncSession(chatJid).queueClearAllRetraction(messageStanzaId);
+    _pinSyncSession(chatId).queueClearAllRetraction(messageStanzaId);
     _dropOutboundPinMutationByAction(
-      chatJid: chatJid,
+      chatId: chatId,
       messageStanzaId: messageStanzaId,
       pinned: true,
     );
@@ -17008,17 +17313,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chatIds.isEmpty) {
       return;
     }
-    for (final chatJid in chatIds) {
-      await _flushPendingPinSyncForActiveChat(chatJid);
+    for (final chatId in chatIds) {
+      await _flushPendingPinSyncForActiveChat(chatId);
     }
   }
 
-  Future<void> _flushPendingPinSyncForActiveChat(String chatJid) async {
+  Future<void> _flushPendingPinSyncForActiveChat(String chatId) async {
     if (!_connection.hasConnectionSettings) {
       return;
     }
     await _ensurePendingPinSyncLoaded();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -17028,12 +17333,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _flushPendingPinSyncForNormalizedChat(normalizedChat);
   }
 
-  Future<void> _flushPendingPinSyncForExplicitChat(String chatJid) async {
+  Future<void> _flushPendingPinSyncForExplicitChat(String chatId) async {
     if (!_connection.hasConnectionSettings) {
       return;
     }
     await _ensurePendingPinSyncLoaded();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -17048,21 +17353,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     try {
-      final chat = await _loadPinChat(normalizedChat);
-      await _flushPendingSharedPinMutationsForChat(
-        chatJid: normalizedChat,
-        chat: chat,
-      );
+      await _flushPendingSharedPinMutationsForChat(chatId: normalizedChat);
     } finally {
       syncSession.syncInFlight = false;
     }
   }
 
   Future<void> _flushPendingSharedPinMutationsForChat({
-    required String chatJid,
-    required Chat? chat,
+    required String chatId,
   }) async {
-    final syncSession = _pinSyncSession(chatJid);
+    final syncSession = _pinSyncSession(chatId);
     final selfPinnerJid = _selfPinnerJid();
     if (selfPinnerJid == null) {
       return;
@@ -17078,14 +17378,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         messageId: trimmed,
       );
       if (canonicalMessageId == null) {
         continue;
       }
       if (_hasOutboundPinMutationInFlight(
-        chatJid: chatJid,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinned: false,
         scope: PinMessageMutationScope.all,
@@ -17094,14 +17394,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       var pinnedAt = await _dbOpReturning<XmppDatabase, DateTime?>(
         (db) => db.getPinnedMessageClearAllTimestamp(
-          chatJid: chatJid,
+          chatId: chatId,
           messageReferenceId: canonicalMessageId,
         ),
       );
       if (pinnedAt == null) {
         final record = await _dbOpReturning<XmppDatabase, PinnedMessageEntry?>(
           (db) => db.getPinnedMessage(
-            chatJid: chatJid,
+            chatId: chatId,
             messageStanzaId: canonicalMessageId,
           ),
         );
@@ -17114,8 +17414,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pinnedAt = record.pinnedAt;
       }
       final success = await _sendPinMutationToChat(
-        chatJid: chatJid,
-        chat: chat,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinnedAt: pinnedAt,
         pinned: false,
@@ -17134,14 +17433,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         messageId: trimmed,
       );
       if (canonicalMessageId == null) {
         continue;
       }
       if (_hasOutboundPinMutationInFlight(
-        chatJid: chatJid,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinned: false,
         scope: PinMessageMutationScope.own,
@@ -17150,7 +17449,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final record = await _dbOpReturning<XmppDatabase, PinEntry?>(
         (db) => db.getMessagePin(
-          chatJid: chatJid,
+          chatId: chatId,
           messageReferenceId: canonicalMessageId,
           pinnerJid: selfPinnerJid,
         ),
@@ -17162,8 +17461,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final success = await _sendPinMutationToChat(
-        chatJid: chatJid,
-        chat: chat,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinnedAt: record.pinnedAt,
         pinned: false,
@@ -17182,14 +17480,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final canonicalMessageId = await _normalizePinReferenceForChat(
-        chatJid: chatJid,
+        chatId: chatId,
         messageId: trimmed,
       );
       if (canonicalMessageId == null) {
         continue;
       }
       if (_hasOutboundPinMutationInFlight(
-        chatJid: chatJid,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinned: true,
         scope: PinMessageMutationScope.own,
@@ -17198,7 +17496,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final record = await _dbOpReturning<XmppDatabase, PinEntry?>(
         (db) => db.getMessagePin(
-          chatJid: chatJid,
+          chatId: chatId,
           messageReferenceId: canonicalMessageId,
           pinnerJid: selfPinnerJid,
         ),
@@ -17210,8 +17508,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         continue;
       }
       final success = await _sendPinMutationToChat(
-        chatJid: chatJid,
-        chat: chat,
+        chatId: chatId,
         messageStanzaId: canonicalMessageId,
         pinnedAt: record.pinnedAt,
         pinned: true,
@@ -17230,44 +17527,46 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _sendPinMutationToChat({
-    required String chatJid,
-    required Chat? chat,
+    required String chatId,
     required String messageStanzaId,
     required DateTime pinnedAt,
     required bool pinned,
     PinMessageMutationScope scope = PinMessageMutationScope.own,
   }) async {
-    final accountJid = myJid;
-    if (accountJid == null) {
+    final _XmppChatSendContext context;
+    try {
+      context = await _resolveXmppChatSendContext(chatId);
+    } on XmppException {
       return false;
     }
-    final chatType = _resolvedChatTypeForPeer(chatJid: chatJid, chat: chat);
-    if (!await _canPinInChat(chatJid: chatJid, chatType: chatType)) {
+    final accountJid = context.accountJid;
+    final chatType = context.chat.type;
+    if (!await _canPinInChat(chatId: chatId, chatType: chatType)) {
       return false;
     }
     final isGroupChat = chatType == ChatType.groupChat;
     if (isGroupChat) {
       try {
-        await _prepareOutboundChatSend(chatJid: chatJid, chatType: chatType);
+        await _prepareOutboundChatSend(chatId: chatId, chatType: chatType);
       } on Exception {
         return false;
       }
     }
     final outboundMessageId = await _resolveOutboundPinMessageId(
-      chatJid: chatJid,
+      chatId: chatId,
       messageId: messageStanzaId,
       isGroupChat: isGroupChat,
     );
     if (outboundMessageId == null) {
       return false;
     }
-    final stanzaId = _connection.generateId();
-    final senderJid = _outboundSenderJidForChat(
-      chatJid: chatJid,
+    final stanzaId = context.connection.generateId();
+    final senderJid = _outboundMessageIdentityForChat(
+      chatId: chatId,
       accountJid: accountJid,
       chatType: chatType,
-    );
-    final targetJid = mox.JID.fromString(chatJid);
+    ).senderJid;
+    final targetJid = mox.JID.fromString(context.peerJid);
     final extensions = <mox.StanzaHandlerExtension>[
       mox.MessageIdData(stanzaId),
       const mox.MessageProcessingHintData([mox.MessageProcessingHint.store]),
@@ -17287,7 +17586,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         id: stanzaId,
         type: isGroupChat ? _messageTypeGroupchat : 'chat',
       );
-      final sent = await _connection.sendMessage(stanza);
+      final sent = await context.connection.sendMessage(stanza);
       if (!sent) {
         if (isGroupChat) {
           await _eventManager.executeHandlers(
@@ -17298,13 +17597,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       _trackOutboundMessageSummary(
         stanza: stanza,
+        accountJid: accountJid,
         chatType: chatType,
         kind: _OutboundMessageKind.message,
-        chatJid: chatJid,
+        chatId: chatId,
       );
       _trackOutboundPinMutation(
         stanzaId: stanzaId,
-        chatJid: chatJid,
+        chatId: chatId,
         messageStanzaId: messageStanzaId,
         pinned: pinned,
         scope: scope,
@@ -17321,7 +17621,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _clearPendingPinMutation({
-    required String chatJid,
+    required String chatId,
     required String messageStanzaId,
     required bool pinned,
     PinMessageMutationScope scope = PinMessageMutationScope.own,
@@ -17331,7 +17631,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (trimmed.isEmpty) {
       return;
     }
-    final session = _pinSyncSessionOrNull(chatJid);
+    final session = _pinSyncSessionOrNull(chatId);
     final changed = scope == PinMessageMutationScope.all
         ? session?.removePendingClearAllRetraction(trimmed) == true
         : session?.removePendingMutation(
@@ -17358,9 +17658,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _normalizeActivePinnedMessageAliasesForChat(
-    String chatJid,
+    String chatId,
   ) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (normalizedChat == null) {
       return;
     }
@@ -17370,18 +17670,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         );
     for (final entry in pinnedEntries) {
       await _normalizePinReferenceForChat(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         messageId: entry.messageStanzaId,
       );
     }
   }
 
   Future<String?> _normalizePinReferenceForChat({
-    required String chatJid,
+    required String chatId,
     required String messageId,
   }) async {
     final trimmed = messageId.trim();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     if (trimmed.isEmpty ||
         isLegacyWireMessageReferenceValue(trimmed) ||
         normalizedChat == null) {
@@ -17389,14 +17689,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final identity = await _pinReferenceIdentityForMessageId(
       trimmed,
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
     );
     final canonicalId = identity.canonicalId.trim();
     if (canonicalId.isEmpty || isLegacyWireMessageReferenceValue(canonicalId)) {
       return null;
     }
     await _normalizePinAliasState(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       canonicalMessageStanzaId: canonicalId,
       aliases: identity.aliases,
     );
@@ -17404,7 +17704,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<String?> _normalizePinMessageReferenceForChat({
-    required String chatJid,
+    required String chatId,
     required ChatType chatType,
     required String messageReferenceId,
   }) async {
@@ -17413,7 +17713,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     final referencedMessage = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(rawValue, chatJid: chatJid),
+      (db) => db.getMessageByReferenceId(rawValue, chatId: chatId),
     );
     if (referencedMessage != null &&
         !_pinReferenceMatchesMessage(
@@ -17424,7 +17724,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     final messageId = await _normalizePinReferenceForChat(
-      chatJid: chatJid,
+      chatId: chatId,
       messageId: rawValue,
     );
     if (messageId == null) {
@@ -17443,13 +17743,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<({String canonicalId, Set<String> aliases})>
-  _pinReferenceIdentityForMessageId(String messageId, {String? chatJid}) async {
+  _pinReferenceIdentityForMessageId(String messageId, {String? chatId}) async {
     final trimmed = messageId.trim();
     if (trimmed.isEmpty) {
       return (canonicalId: '', aliases: const <String>{});
     }
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(trimmed, chatJid: chatJid),
+      (db) => db.getMessageByReferenceId(trimmed, chatId: chatId),
     );
     if (message == null) {
       return (canonicalId: trimmed, aliases: <String>{trimmed});
@@ -17463,11 +17763,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _normalizePinAliasState({
-    required String chatJid,
+    required String chatId,
     required String canonicalMessageStanzaId,
     required Set<String> aliases,
   }) async {
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final canonicalId = canonicalMessageStanzaId.trim();
     if (normalizedChat == null || canonicalId.isEmpty) {
       return;
@@ -17479,25 +17779,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     };
     await _dbOp<XmppDatabase>(
       (db) => db.normalizePinnedMessageAliases(
-        chatJid: normalizedChat,
+        chatId: normalizedChat,
         canonicalMessageStanzaId: canonicalId,
         aliases: normalizedAliases,
       ),
     );
     await _rewritePendingPinAliases(
-      chatJid: normalizedChat,
+      chatId: normalizedChat,
       canonicalMessageStanzaId: canonicalId,
       aliases: normalizedAliases,
     );
   }
 
   Future<void> _rewritePendingPinAliases({
-    required String chatJid,
+    required String chatId,
     required String canonicalMessageStanzaId,
     required Set<String> aliases,
   }) async {
     await _ensurePendingPinSyncLoaded();
-    final normalizedChat = _normalizePinChatJid(chatJid);
+    final normalizedChat = _normalizedChatId(chatId);
     final canonicalId = canonicalMessageStanzaId.trim();
     if (normalizedChat == null || canonicalId.isEmpty) {
       return;
@@ -17535,7 +17835,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         syncSession.pendingRetractions.contains(canonicalId)) {
       final record = await _dbOpReturning<XmppDatabase, PinnedMessageEntry?>(
         (db) => db.getPinnedMessage(
-          chatJid: normalizedChat,
+          chatId: normalizedChat,
           messageStanzaId: canonicalId,
         ),
       );
@@ -17552,12 +17852,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final updatedOutboundMutations = <String, _OutboundPinMutation>{};
     for (final entry in _outboundPinMutationsByStanzaId.entries) {
       final mutation = entry.value;
-      if (mutation.chatJid != normalizedChat ||
+      if (mutation.chatId != normalizedChat ||
           !aliasIds.contains(mutation.messageStanzaId)) {
         continue;
       }
       updatedOutboundMutations[entry.key] = _OutboundPinMutation(
-        chatJid: mutation.chatJid,
+        chatId: mutation.chatId,
         messageStanzaId: canonicalId,
         pinned: mutation.pinned,
         scope: mutation.scope,
@@ -17588,14 +17888,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return result == 0;
   }
 
-  bool _allowInboundAttachmentAutoDownload(String chatJid) {
-    final normalized = normalizedBareAddressValue(chatJid);
-    if (normalized == null) {
+  bool _allowInboundAttachmentAutoDownload(String chatId) {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
       return true;
     }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final chatAllowed = _inboundAttachmentAutoDownloadChatLimiter.allowEvent(
-      normalized,
+      normalizedChatId,
       nowMs: nowMs,
     );
     if (!chatAllowed) {
@@ -17604,14 +17904,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return _inboundAttachmentAutoDownloadGlobalLimiter.allowEvent(nowMs: nowMs);
   }
 
-  bool _allowLinkMediaProbeResolution(String chatJid) {
-    final normalized = normalizedBareAddressValue(chatJid);
-    if (normalized == null) {
+  bool _allowLinkMediaProbeResolution(String chatId) {
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
       return true;
     }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final chatAllowed = _linkMediaProbeChatLimiter.allowEvent(
-      normalized,
+      normalizedChatId,
       nowMs: nowMs,
     );
     if (!chatAllowed) {
@@ -17621,12 +17921,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   @visibleForTesting
-  bool consumeInboundAttachmentAutoDownloadSlotForTest(String chatJid) =>
-      _allowInboundAttachmentAutoDownload(chatJid);
+  bool consumeInboundAttachmentAutoDownloadSlotForTest(String chatId) =>
+      _allowInboundAttachmentAutoDownload(chatId);
 
   @visibleForTesting
-  bool consumeLinkMediaProbeSlotForTest(String chatJid) =>
-      _allowLinkMediaProbeResolution(chatJid);
+  bool consumeLinkMediaProbeSlotForTest(String chatId) =>
+      _allowLinkMediaProbeResolution(chatId);
 
   Future<void> _autoDownloadTrustedInboundAttachment({
     required Message message,
@@ -17642,12 +17942,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       if (metadata == null) return;
       final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(message.chatJid),
+        (db) => db.getChat(message.chatId),
       );
       if (chat == null) return;
-      final blocked = chat.isLinkedXmppThread
-          ? false
-          : await isJidBlocked(chat.remoteJid);
+      final accountJid = normalizedBareAddressValue(chat.accountJid);
+      final peerJid = normalizedBareAddressValue(chat.peerJid);
+      if (accountJid == null || peerJid == null) return;
+      final blocked = sameBareAddress(accountJid, myJid)
+          ? await isJidBlocked(peerJid)
+          : false;
       final allowed = allowsAttachmentAutoDownload(
         chat: chat,
         metadata: metadata,
@@ -17670,13 +17973,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  // Future<bool> _downloadAllowed(String chatJid) async {
   //   if (!(await Permission.storage.status).isGranted) return false;
   //   if ((await _connection.getConnectionState()) !=
   //       mox.XmppConnectionState.connected) return false;
   //   var allowed = false;
   //   await _dbOp<XmppDatabase>((db) async {
-  //     allowed = (await db.rosterAccessor.selectOne(chatJid) != null);
   //   });
   //   return allowed;
   // }

@@ -211,11 +211,11 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
         !activeCollectionIds.contains(membership.collectionId)) {
       continue;
     }
-    final chatJid = membership.chatJid.trim();
-    if (chatJid.isEmpty) {
+    final chatId = membership.chatId.trim();
+    if (chatId.isEmpty) {
       continue;
     }
-    (explicitCollectionIdsByChat[chatJid] ??= <String>{}).add(
+    (explicitCollectionIdsByChat[chatId] ??= <String>{}).add(
       membership.collectionId,
     );
   }
@@ -235,7 +235,9 @@ resolveHomeBadgeCountsForTesting({required int chatsUnreadCount}) {
     if (chat.archived || chat.hidden) {
       continue;
     }
-    final collectionIds = <String>{...?explicitCollectionIdsByChat[chat.jid]};
+    final collectionIds = <String>{
+      ...?explicitCollectionIdsByChat[chat.chatId],
+    };
     for (final collectionId in activeCollectionIds) {
       if (chatMatchesContactFolderRule(
         chat: chat,
@@ -458,7 +460,7 @@ class _HomeFolderMessagesTabState extends State<_HomeFolderMessagesTab> {
 
   Future<void> _openItem(m.FolderMessageItem item) async {
     await context.read<ChatsCubit>().openImportantMessage(
-      jid: item.chatJid,
+      jid: item.chatId,
       messageReferenceId: item.messageReferenceId,
     );
   }
@@ -1659,10 +1661,10 @@ _resolveHomeBottomBarLayout({
   );
 }
 
-String? _resolveWelcomeChatJid(List<m.Chat> items) {
+String? _resolveWelcomeChatId(List<m.Chat> items) {
   for (final chat in items) {
     if (chat.isAxichatWelcomeThread) {
-      return chat.jid;
+      return chat.chatId;
     }
   }
   return null;
@@ -1674,46 +1676,46 @@ enum HomeSecondaryPaneKind { none, openChat, welcomeFallback }
 final class HomeSecondaryPane {
   const HomeSecondaryPane.none()
     : kind = HomeSecondaryPaneKind.none,
-      jid = null;
+      chatId = null;
 
-  const HomeSecondaryPane.openChat(this.jid)
+  const HomeSecondaryPane.openChat(this.chatId)
     : kind = HomeSecondaryPaneKind.openChat;
 
-  const HomeSecondaryPane.welcomeFallback(this.jid)
+  const HomeSecondaryPane.welcomeFallback(this.chatId)
     : kind = HomeSecondaryPaneKind.welcomeFallback;
 
   final HomeSecondaryPaneKind kind;
-  final String? jid;
+  final String? chatId;
 
-  bool get hasChatPane => jid != null;
+  bool get hasChatPane => chatId != null;
 
   bool get syncWithOpenChatRoute => kind == HomeSecondaryPaneKind.openChat;
 
   String get scopeKey => switch (kind) {
     HomeSecondaryPaneKind.none => 'none',
-    HomeSecondaryPaneKind.openChat => 'open:$jid',
-    HomeSecondaryPaneKind.welcomeFallback => 'welcome:$jid',
+    HomeSecondaryPaneKind.openChat => 'open:$chatId',
+    HomeSecondaryPaneKind.welcomeFallback => 'welcome:$chatId',
   };
 }
 
 @visibleForTesting
 HomeSecondaryPane resolveHomeSecondaryPane({
-  required String? openJid,
+  required String? openChatId,
   required NavPlacement navPlacement,
   required List<m.Chat> items,
 }) {
-  final trimmedOpenJid = openJid?.trim();
-  if (trimmedOpenJid != null && trimmedOpenJid.isNotEmpty) {
-    return HomeSecondaryPane.openChat(trimmedOpenJid);
+  final trimmedOpenChatId = openChatId?.trim();
+  if (trimmedOpenChatId != null && trimmedOpenChatId.isNotEmpty) {
+    return HomeSecondaryPane.openChat(trimmedOpenChatId);
   }
   if (navPlacement == NavPlacement.bottom) {
     return const HomeSecondaryPane.none();
   }
-  final welcomeJid = _resolveWelcomeChatJid(items)?.trim();
-  if (welcomeJid == null || welcomeJid.isEmpty) {
+  final welcomeChatId = _resolveWelcomeChatId(items)?.trim();
+  if (welcomeChatId == null || welcomeChatId.isEmpty) {
     return const HomeSecondaryPane.none();
   }
-  return HomeSecondaryPane.welcomeFallback(welcomeJid);
+  return HomeSecondaryPane.welcomeFallback(welcomeChatId);
 }
 
 class HomeScreen extends StatefulWidget {
@@ -2327,14 +2329,14 @@ class _HomeContentState extends State<_HomeContent> {
     final navPlacement = env.navPlacement;
     final Storage? calendarStorage = storageManager.authStorage;
     final bool hasCalendarBloc = storageManager.isAuthStorageReady;
-    final String? openJid = context.select<ChatsCubit, String?>(
+    final String? openChatId = context.select<ChatsCubit, String?>(
       (cubit) => cubit.state.openJid,
     );
     final chatItems = context.select<ChatsCubit, List<m.Chat>>(
       (cubit) => cubit.state.items ?? const <m.Chat>[],
     );
     final pane = resolveHomeSecondaryPane(
-      openJid: openJid,
+      openChatId: openChatId,
       navPlacement: navPlacement,
       items: chatItems,
     );
@@ -2361,7 +2363,7 @@ class _HomeContentState extends State<_HomeContent> {
                   required bool chatCalendarActive,
                 }) {
                   final chatPaneActive = homeBranchActive && !showChatCalendar;
-                  final String? resolvedJid = pane.jid?.trim();
+                  final chatId = pane.chatId?.trim();
                   Widget chatPane = Align(
                     alignment: Alignment.topLeft,
                     child: _HomeSecondaryChatPane(
@@ -2371,11 +2373,11 @@ class _HomeContentState extends State<_HomeContent> {
                       compactExitController: _chatCompactExitController,
                     ),
                   );
-                  if (resolvedJid != null && resolvedJid.isNotEmpty) {
+                  if (chatId != null && chatId.isNotEmpty) {
                     final locate = context.read;
                     chatPane = ChatSessionProviders(
                       key: _chatSessionKeyFor(pane.scopeKey),
-                      jid: resolvedJid,
+                      chatId: chatId,
                       settings: settings,
                       emailService: emailEnabled
                           ? locate<EmailService>()
@@ -2471,7 +2473,7 @@ class _HomeContentState extends State<_HomeContent> {
                       ? (selectedBottomIndex == 2 ? 1 : 0)
                       : null;
                   final bool showChatCalendar =
-                      openJid != null && chatRoute.isCalendar;
+                      openChatId != null && chatRoute.isCalendar;
                   final Widget body;
                   if (!hasCalendarBloc) {
                     body = chatLayout(
@@ -2769,8 +2771,8 @@ class _HomeSecondaryChatPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedJid = pane.jid;
-    if (resolvedJid == null || resolvedJid.isEmpty) {
+    final chatId = pane.chatId;
+    if (chatId == null || chatId.isEmpty) {
       return const SizedBox.shrink();
     }
     return Chat(

@@ -114,24 +114,24 @@ mixin DemoScriptService on XmppBase, MessageService {
     if (!kEnableDemoChats || !demoOfflineMode) return;
     if (pseudoMessageType != null) return;
     _handleDemoOutboundTextMessageValues(
-      chatJid: message.chatJid,
+      chatId: message.chatId,
       body: message.body ?? '',
     );
   }
 
   void handleDemoOutboundTextMessage({
-    required String chatJid,
+    required String chatId,
     required String body,
   }) {
     if (!kEnableDemoChats || !demoOfflineMode) return;
-    _handleDemoOutboundTextMessageValues(chatJid: chatJid, body: body);
+    _handleDemoOutboundTextMessageValues(chatId: chatId, body: body);
   }
 
   void _handleDemoOutboundTextMessageValues({
-    required String chatJid,
+    required String chatId,
     required String body,
   }) {
-    if (chatJid != DemoChats.contact1Jid) return;
+    if (chatId != DemoChats.contact1Jid) return;
     if (body.trim().isEmpty) return;
     if (_demoInteractivePhase == _DemoInteractivePhase.idle) {
       _demoInteractivePhase = _DemoInteractivePhase.waitingForFirstReply;
@@ -170,15 +170,12 @@ mixin DemoScriptService on XmppBase, MessageService {
     }
   }
 
-  void handleDemoOutboundAttachmentMessage({required String chatJid}) {
+  void handleDemoOutboundAttachmentMessage({required String chatId}) {
     if (!kEnableDemoChats || !demoOfflineMode) return;
-    if (chatJid != DemoChats.contact1Jid) return;
+    if (chatId != DemoChats.contact1Jid) return;
     if (_demoInteractivePhase != _DemoInteractivePhase.overlaysRunning &&
         _demoInteractivePhase != _DemoInteractivePhase.completed) {
-      _handleDemoOutboundTextMessageValues(
-        chatJid: chatJid,
-        body: 'attachment',
-      );
+      _handleDemoOutboundTextMessageValues(chatId: chatId, body: 'attachment');
       return;
     }
     const responseDelay = Duration(milliseconds: 1500);
@@ -266,7 +263,7 @@ mixin DemoScriptService on XmppBase, MessageService {
     final message = Message(
       stanzaID: _connection.generateId(),
       senderJid: DemoChats.contact1Jid,
-      chatJid: DemoChats.contact1Jid,
+      chatId: DemoChats.contact1Jid,
       body: body,
       timestamp: timestamp,
       acked: true,
@@ -276,7 +273,7 @@ mixin DemoScriptService on XmppBase, MessageService {
     );
     await _dbOp<XmppDatabase>((db) async {
       await db.saveMessage(message);
-      final chat = await db.getChat(message.chatJid);
+      final chat = await db.getChat(message.chatId);
       if (chat != null &&
           message.timestamp != null &&
           chat.lastChangeTimestamp.isBefore(message.timestamp!)) {

@@ -167,7 +167,7 @@ class AttachmentGalleryBloc
   AttachmentGalleryBloc({
     required XmppService xmppService,
     EmailService? emailService,
-    String? chatJid,
+    String? chatId,
     Chat? chatOverride,
     required bool showChatLabel,
     required bool autoLoadEmailImages,
@@ -189,7 +189,7 @@ class AttachmentGalleryBloc
     on<AttachmentGalleryEmailSettingsUpdated>(_onEmailSettingsUpdated);
     on<AttachmentGalleryFileMetadataBatchUpdated>(_onFileMetadataBatchUpdated);
     _itemsSubscription = _xmppService
-        .attachmentGalleryStream(chatJid: chatJid)
+        .attachmentGalleryStream(chatId: chatId)
         .listen(
           (items) => add(AttachmentGalleryItemsUpdated(items: items)),
           onError: (Object error, StackTrace stackTrace) =>
@@ -223,11 +223,13 @@ class AttachmentGalleryBloc
     return _xmppService.loadFileMetadata(metadataId);
   }
 
-  bool _isSelfMessage(Message message) {
-    if (message.isFromAccount(_xmppService.myJid)) {
-      return true;
+  bool _isSelfMessage({required Message message, required Chat? chat}) {
+    if (message.isEmailBacked) {
+      return message.isFromAccount(_emailService?.selfSenderJid) ||
+          message.isFromAccount(_xmppService.myJid);
     }
-    return message.isFromAccount(_emailService?.selfSenderJid);
+    final accountJid = chat?.accountJid;
+    return accountJid != null && message.isFromAccount(accountJid);
   }
 
   Future<bool> downloadEmailMessage(Message message) async {
@@ -398,7 +400,7 @@ class AttachmentGalleryBloc
     );
     if (event.updateAutoDownloadValue && event.chat != null) {
       await _xmppService.toggleChatAttachmentAutoDownload(
-        jid: event.chat!.jid,
+        jid: event.chat!.chatId,
         value: event.autoDownloadValue,
       );
     }
@@ -467,11 +469,11 @@ class AttachmentGalleryBloc
       if (!typeFilter.matches(item.metadata)) {
         continue;
       }
-      final isSelf = _isSelfMessage(item.message);
+      final chat = _chatOverride ?? item.chat;
+      final isSelf = _isSelfMessage(message: item.message, chat: chat);
       if (!sourceFilter.matches(isSelf: isSelf)) {
         continue;
       }
-      final chat = _chatOverride ?? item.chat;
       if (normalizedQuery.isNotEmpty) {
         if (!item.metadata.normalizedFilename.contains(normalizedQuery)) {
           if (!_showChatLabel) {

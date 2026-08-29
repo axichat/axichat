@@ -243,8 +243,9 @@ List<BlocklistEntry> blocklistEntriesForAddress({
 BlocklistEntry? blocklistEntryForChat({
   required Chat chat,
   required Iterable<BlocklistEntry> entries,
+  required String principalJid,
 }) {
-  if (chat.type != ChatType.chat || chat.isLinkedXmppThread) {
+  if (chat.type != ChatType.chat || chat.isLinkedXmppChat(principalJid)) {
     return null;
   }
   if (chat.defaultTransport.isEmail) {
@@ -262,7 +263,7 @@ BlocklistEntry? blocklistEntryForChat({
     }
     return null;
   }
-  final chatBareJid = normalizedAddressKey(chat.remoteJid);
+  final chatBareJid = normalizedAddressKey(chat.peerJid);
   if (chatBareJid == null || chatBareJid.isEmpty) {
     return null;
   }

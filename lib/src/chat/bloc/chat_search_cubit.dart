@@ -87,16 +87,18 @@ class ChatSearchState extends Equatable {
 
 class ChatSearchCubit extends Cubit<ChatSearchState> {
   ChatSearchCubit({
-    required this.jid,
+    required this.chatId,
     required MessageService messageService,
     EmailService? emailService,
+    this.allowRemoteSearch = true,
     this.resultLimit = 200,
   }) : _messageService = messageService,
-       _emailService = emailService,
+       _emailService = allowRemoteSearch ? emailService : null,
        super(const ChatSearchState());
 
-  final String jid;
+  final String chatId;
   final MessageService _messageService;
+  final bool allowRemoteSearch;
   EmailService? _emailService;
   final int resultLimit;
 
@@ -172,7 +174,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<Chat?> _chatForSearch() async {
     final cached = _cachedChat;
     if (cached != null) return cached;
-    final chat = await _messageService.loadChat(jid);
+    final chat = await _messageService.loadChat(chatId);
     _cachedChat = chat;
     return chat;
   }
@@ -195,7 +197,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   Future<void> _maybeLoadSubjects() async {
     if (_subjectsLoaded) return;
     try {
-      final subjects = await _messageService.subjectsForChat(jid);
+      final subjects = await _messageService.subjectsForChat(chatId);
       _subjectsLoaded = true;
       emit(state.copyWith(subjects: subjects));
     } catch (_) {
@@ -267,7 +269,7 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
         }
       } else {
         results = await _messageService.searchChatMessages(
-          jid: jid,
+          jid: chatId,
           query: query,
           subject: subject,
           excludeSubject: state.excludeSubject,

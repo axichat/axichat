@@ -22,22 +22,22 @@ part 'accessibility_chat_state.dart';
 class AccessibilityChatBloc
     extends Bloc<AccessibilityChatEvent, AccessibilityChatState> {
   AccessibilityChatBloc({
-    required String jid,
+    required String chatId,
     required MessageService messageService,
+    required ChatsService chatsService,
     required List<AccessibilityContact> contacts,
     required String? myJid,
     required int initialUnreadCount,
     required int? draftId,
-    ChatsService? chatsService,
     EmailService? emailService,
-  }) : _jid = jid,
+  }) : _chatId = chatId,
        _messageService = messageService,
        _chatsService = chatsService,
        _emailService = emailService,
        _contacts = contacts,
        _myJid = myJid,
        _log = Logger('AccessibilityChatBloc'),
-       super(AccessibilityChatState.initial(jid: jid, draftId: draftId)) {
+       super(AccessibilityChatState.initial(chatId: chatId, draftId: draftId)) {
     on<AccessibilityChatContactsUpdated>(_onContactsUpdated);
     on<AccessibilityChatUnreadUpdated>(_onUnreadUpdated);
     on<AccessibilityChatDraftIdUpdated>(_onDraftIdUpdated);
@@ -48,14 +48,15 @@ class AccessibilityChatBloc
     _startMessageStreamInternal(initialUnreadCount);
   }
 
-  final String _jid;
+  final String _chatId;
   final MessageService _messageService;
-  final ChatsService? _chatsService;
+  final ChatsService _chatsService;
   EmailService? _emailService;
   final Logger _log;
 
   List<AccessibilityContact> _contacts;
   String? _myJid;
+  String? _accountJid;
 
   StreamSubscription<List<Message>>? _messageSubscription;
   int _messageStreamLimit = 0;
@@ -107,14 +108,15 @@ class AccessibilityChatBloc
     }
   }
 
-  bool isSelfMessage(Message message) => message.isFromAccount(_myJid);
+  bool isSelfMessage(Message message) =>
+      message.isFromAccount(message.isEmailBacked ? _myJid : _accountJid);
 
   Future<Chat?> loadChat() async {
     try {
-      return await _messageService.loadChat(_jid);
+      return await _messageService.loadChat(_chatId);
     } on Exception catch (error, stackTrace) {
       _log.warning(
-        'Failed to load accessibility chat $_jid',
+        'Failed to load accessibility chat $_chatId',
         error,
         stackTrace,
       );
@@ -123,16 +125,14 @@ class AccessibilityChatBloc
   }
 
   Future<void> setAttachmentAutoDownload(AttachmentAutoDownload? value) async {
-    final chatsService = _chatsService;
-    if (chatsService == null) return;
     try {
-      await chatsService.toggleChatAttachmentAutoDownload(
-        jid: _jid,
+      await _chatsService.toggleChatAttachmentAutoDownload(
+        jid: _chatId,
         value: value,
       );
     } on Exception catch (error, stackTrace) {
       _log.warning(
-        'Failed to update accessibility chat attachment auto-download $_jid',
+        'Failed to update accessibility chat attachment auto-download $_chatId',
         error,
         stackTrace,
       );
@@ -194,15 +194,15 @@ class AccessibilityChatBloc
         if (emailService == null) {
           _log.warning(
             'Email service unavailable; cannot send to foreign domain '
-            '${contact.jid}',
+            '${contact.address}',
           );
           failures.add(contact.displayName);
           continue;
         }
         try {
           await emailService.sendToAddress(
-            address: contact.jid,
-            displayName: contact.displayName == contact.jid
+            address: contact.address,
+            displayName: contact.displayName == contact.address
                 ? null
                 : contact.displayName,
             body: trimmedMessage,
@@ -210,13 +210,13 @@ class AccessibilityChatBloc
           continue;
         } on DeltaChatException catch (error, stackTrace) {
           _log.warning(
-            'Failed to send accessibility email to ${contact.jid}',
+            'Failed to send accessibility email to ${contact.address}',
             error,
             stackTrace,
           );
         } on Exception catch (error, stackTrace) {
           _log.warning(
-            'Unexpected error sending accessibility email to ${contact.jid}',
+            'Unexpected error sending accessibility email to ${contact.address}',
             error,
             stackTrace,
           );
@@ -225,31 +225,37 @@ class AccessibilityChatBloc
         continue;
       }
       try {
-        if (isAxichatWelcomeThreadJid(contact.wireJid)) {
+        final String chatId;
+        final selectedChatId = contact.chatId;
+        if (selectedChatId != null) {
+          chatId = selectedChatId;
+        } else {
+          final chat = await _chatsService.ensurePrincipalXmppChatForPeer(
+            contact.address,
+          );
+          chatId = chat.chatId;
+        }
+        if (isAxichatWelcomeThreadJid(contact.address)) {
           await _messageService.storeLocalMessage(
-            jid: contact.wireJid,
+            chatId: chatId,
             text: trimmedMessage,
-            encryptionProtocol: contact.encryptionProtocol,
-            chatType: contact.chatType,
           );
         } else {
           await _messageService.sendMessage(
-            jid: contact.wireJid,
+            chatId: chatId,
             text: trimmedMessage,
-            encryptionProtocol: contact.encryptionProtocol,
-            chatType: contact.chatType,
           );
         }
       } on XmppException catch (error, stackTrace) {
         _log.warning(
-          'Failed to send accessibility message to ${contact.jid}',
+          'Failed to send accessibility message to ${contact.address}',
           error,
           stackTrace,
         );
         failures.add(contact.displayName);
       } on Exception catch (error, stackTrace) {
         _log.warning(
-          'Unexpected error sending accessibility message to ${contact.jid}',
+          'Unexpected error sending accessibility message to ${contact.address}',
           error,
           stackTrace,
         );
@@ -292,10 +298,13 @@ class AccessibilityChatBloc
     try {
       final draft = await _messageService.saveDraft(
         id: event.draftId,
-        jids: event.recipients.map((recipient) => recipient.jid).toList(),
+        jids: event.recipients
+            .map((recipient) => recipient.recipientKey)
+            .toList(),
         recipientTransports: {
           for (final recipient in event.recipients)
-            normalizedAddressKeyOrEmpty(recipient.jid): recipient.transport,
+            normalizedAddressKeyOrEmpty(recipient.recipientKey):
+                recipient.transport,
         }..remove(''),
         body: event.body,
       );
@@ -332,14 +341,17 @@ class AccessibilityChatBloc
     final messagePageSize = _messageWindowForUnread(unreadCount);
     _messageStreamLimit = messagePageSize;
     _messageSubscription = _messageService
-        .messageStreamForChat(_jid, end: messagePageSize)
+        .messageStreamForChat(_chatId, end: messagePageSize)
         .listen(
           (messages) => add(
-            AccessibilityChatMessagesUpdated(jid: _jid, messages: messages),
+            AccessibilityChatMessagesUpdated(
+              chatId: _chatId,
+              messages: messages,
+            ),
           ),
           onError: (error, stackTrace) {
             _log.safeWarning(
-              'Message stream error for $_jid',
+              'Message stream error for $_chatId',
               error,
               stackTrace,
             );
@@ -356,7 +368,9 @@ class AccessibilityChatBloc
     AccessibilityChatMessagesUpdated event,
     Emitter<AccessibilityChatState> emit,
   ) async {
-    if (_jid != event.jid) return;
+    if (_chatId != event.chatId) return;
+    final chat = await loadChat();
+    _accountJid = chat?.accountJid;
     final previousIds = state.messages
         .map((message) => _messageId(message))
         .toSet();
@@ -464,10 +478,7 @@ class AccessibilityChatBloc
   }
 
   bool _isFromSelf(Message message) {
-    final senderBare = bareAddress(message.senderJid) ?? message.senderJid;
-    final myJid = _myJid;
-    if (myJid == null) return false;
-    return sameBareAddress(senderBare, myJid);
+    return message.isFromAccount(message.isEmailBacked ? _myJid : _accountJid);
   }
 
   String _senderJidFor(Message message) {
@@ -477,9 +488,9 @@ class AccessibilityChatBloc
   String _senderDisplayNameFor(Message message) {
     final senderBare = bareAddress(message.senderJid) ?? message.senderJid;
     final matching = _contacts.firstWhere(
-      (contact) => sameBareAddress(contact.jid, senderBare),
+      (contact) => sameBareAddress(contact.address, senderBare),
       orElse: () => AccessibilityContact(
-        jid: senderBare,
+        address: senderBare,
         displayName: senderBare,
         subtitle: senderBare,
         source: AccessibilityContactSource.chat,

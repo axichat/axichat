@@ -282,12 +282,6 @@ class AccessibilityStepEntry extends Equatable {
   final bool addingRecipient;
   final int? draftId;
 
-  bool get isReadOnlyLinkedHistory =>
-      (kind == AccessibilityStepKind.chatMessages ||
-          kind == AccessibilityStepKind.conversation) &&
-      recipients.length == 1 &&
-      recipients.single.isLinkedXmppThread;
-
   AccessibilityStepEntry copyWith({
     AccessibilityStepKind? kind,
     AccessibilityFlowPurpose? purpose,
@@ -316,7 +310,7 @@ enum AccessibilityContactSource { chat, roster, manual }
 
 class AccessibilityContact extends Equatable {
   const AccessibilityContact({
-    required this.jid,
+    required this.address,
     required this.displayName,
     required this.subtitle,
     required this.source,
@@ -324,12 +318,13 @@ class AccessibilityContact extends Equatable {
     required this.chatType,
     required this.unreadCount,
     required this.transport,
+    this.chatId,
     this.isGroup = false,
-    this.isLinkedXmppThread = false,
-    this.recipientJid,
+    this.isLinkedXmppChat = false,
   });
 
-  final String jid;
+  final String address;
+  final String? chatId;
   final String displayName;
   final String? subtitle;
   final AccessibilityContactSource source;
@@ -338,10 +333,15 @@ class AccessibilityContact extends Equatable {
   final int unreadCount;
   final MessageTransport transport;
   final bool isGroup;
-  final bool isLinkedXmppThread;
-  final String? recipientJid;
+  final bool isLinkedXmppChat;
 
-  String get wireJid => recipientJid ?? jid;
+  String get recipientKey {
+    final selectedChatId = chatId;
+    if (selectedChatId != null) {
+      return selectedChatId;
+    }
+    return address;
+  }
 
   bool get hasUnread => unreadCount > 0;
 
@@ -349,6 +349,7 @@ class AccessibilityContact extends Equatable {
       chatType != ChatType.chat || transport == MessageTransport.xmpp;
 
   AccessibilityContact copyWith({
+    String? chatId,
     String? displayName,
     String? subtitle,
     AccessibilityContactSource? source,
@@ -356,11 +357,11 @@ class AccessibilityContact extends Equatable {
     ChatType? chatType,
     int? unreadCount,
     bool? isGroup,
-    bool? isLinkedXmppThread,
+    bool? isLinkedXmppChat,
     MessageTransport? transport,
-    String? recipientJid,
   }) => AccessibilityContact(
-    jid: jid,
+    address: address,
+    chatId: chatId ?? this.chatId,
     displayName: displayName ?? this.displayName,
     subtitle: subtitle ?? this.subtitle,
     source: source ?? this.source,
@@ -369,13 +370,13 @@ class AccessibilityContact extends Equatable {
     unreadCount: unreadCount ?? this.unreadCount,
     transport: transport ?? this.transport,
     isGroup: isGroup ?? this.isGroup,
-    isLinkedXmppThread: isLinkedXmppThread ?? this.isLinkedXmppThread,
-    recipientJid: recipientJid ?? this.recipientJid,
+    isLinkedXmppChat: isLinkedXmppChat ?? this.isLinkedXmppChat,
   );
 
   @override
   List<Object?> get props => [
-    jid,
+    address,
+    chatId,
     displayName,
     subtitle,
     source,
@@ -384,7 +385,6 @@ class AccessibilityContact extends Equatable {
     unreadCount,
     transport,
     isGroup,
-    isLinkedXmppThread,
-    recipientJid,
+    isLinkedXmppChat,
   ];
 }

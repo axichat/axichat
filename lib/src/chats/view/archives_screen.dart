@@ -98,14 +98,14 @@ class _ArchivesView extends StatelessWidget {
                           item: archivedItems[index],
                           selectionActive: selectionActive,
                           isSelected: chatsState.selectedJids.contains(
-                            archivedItems[index].jid,
+                            archivedItems[index].chatId,
                           ),
                           isOpen:
-                              chatsState.openJid == archivedItems[index].jid,
+                              chatsState.openJid == archivedItems[index].chatId,
                           selfIdentity: selfIdentity,
                           archivedContext: true,
                           onArchivedTap: (chat) =>
-                              ArchivedChatRoute(jid: chat.jid).push(context),
+                              ArchivedChatRoute(jid: chat.chatId).push(context),
                         ),
                       ),
                     ),

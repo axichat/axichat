@@ -328,13 +328,13 @@ class MessageExporter {
       return _refreshEmailEmlMessages(messages);
     }
     emailService.reportVisibleEmailContentMessages(
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       messages: candidates,
     );
     try {
       await _prepareEmailEmlMessages(emailService, candidates);
     } finally {
-      emailService.clearVisibleEmailContentMessages(chat.jid);
+      emailService.clearVisibleEmailContentMessages(chat.chatId);
     }
     return _refreshEmailEmlMessages(messages);
   }

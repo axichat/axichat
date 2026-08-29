@@ -347,21 +347,21 @@ class _PinnedMessageTile extends StatelessWidget {
     if (message != null) {
       return message;
     }
-    final chatJid = item.chatJid.trim();
+    final chatId = item.chatId.trim();
     final stanzaId = item.messageStanzaId.trim();
-    if (chatJid.isEmpty || stanzaId.isEmpty) {
+    if (chatId.isEmpty || stanzaId.isEmpty) {
       return null;
     }
     return Message(
       stanzaID: stanzaId,
-      senderJid: chatJid,
-      chatJid: chatJid,
+      senderJid: chatId,
+      chatId: chatId,
       timestamp: item.pinnedAt,
     );
   }
 
   bool isSelfMessage({required Message message, required String? accountJid}) {
-    if (message.isFromConversationAccount(accountJid)) {
+    if (message.isFromAccount(accountJid)) {
       return true;
     }
     if (chat.type == ChatType.groupChat) {

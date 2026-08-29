@@ -313,7 +313,7 @@ final class LegacyOmemoEngine {
         signal.Curve.decodePoint(selectedPreKey, 0),
         bundle.signedPreKeyId,
         signal.Curve.decodePoint(bundle._signedPreKeyPublic, 0),
-        bundle._signedPreKeySignature,
+        bundle.signedPreKeySignature,
         signal.IdentityKey.fromBytes(bundle._identityKey, 0),
       );
       await signal.SessionBuilder.fromSignalStore(

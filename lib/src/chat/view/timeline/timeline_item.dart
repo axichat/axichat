@@ -100,7 +100,7 @@ class _LinkedXmppHistoryShelf extends StatelessWidget {
               ],
             ),
             for (final source in sources) ...[
-              Text(source.linkedAccountJid, style: context.textTheme.muted),
+              Text(source.accountJid, style: context.textTheme.muted),
               for (final message in source.messages)
                 AxiListButton(
                   trailing: Icon(
@@ -109,7 +109,7 @@ class _LinkedXmppHistoryShelf extends StatelessWidget {
                   ),
                   onPressed: () => unawaited(
                     context.read<ChatsCubit>().openImportantMessage(
-                      jid: source.chatJid,
+                      jid: source.chatId,
                       messageReferenceId: message.stanzaId,
                     ),
                   ),
@@ -135,7 +135,7 @@ class _LinkedXmppHistoryShelf extends StatelessWidget {
                 ),
               AxiButton.ghost(
                 onPressed: () => unawaited(
-                  context.read<ChatsCubit>().openChat(jid: source.chatJid),
+                  context.read<ChatsCubit>().openChat(jid: source.chatId),
                 ),
                 child: Text(context.l10n.chatLinkedViewHistory),
               ),

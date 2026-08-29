@@ -48,7 +48,6 @@ final class LinkedXmppAccountsState {
   ) => operation == expectedOperation && pendingAccountJid == accountJid;
 
   bool canLoadOlderConversations(String accountJid) =>
-      statuses[accountJid]?.canQueryArchive == true &&
       archiveDiscoveryPhases[accountJid]?.canDiscoverOlder == true;
 
   bool olderConversationsExhausted(String accountJid) =>

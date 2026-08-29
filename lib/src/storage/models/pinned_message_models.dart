@@ -6,32 +6,32 @@ import 'package:drift/drift.dart';
 @DataClassName('PinnedMessageEntry')
 @TableIndex(
   name: 'idx_pinned_messages_chat_pinned',
-  columns: {#chatJid, #active, #pinnedAt, #messageStanzaId},
+  columns: {#chatId, #active, #pinnedAt, #messageStanzaId},
 )
 class PinnedMessages extends Table {
   TextColumn get messageStanzaId => text()();
 
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text()();
 
   DateTimeColumn get pinnedAt => dateTime()();
 
   BoolColumn get active => boolean().withDefault(const Constant(true))();
 
   @override
-  Set<Column<Object>>? get primaryKey => {messageStanzaId, chatJid};
+  Set<Column<Object>>? get primaryKey => {messageStanzaId, chatId};
 }
 
 @DataClassName('PinEntry')
 @TableIndex(
   name: 'idx_message_pins_chat_reference',
-  columns: {#chatJid, #messageReferenceId},
+  columns: {#chatId, #messageReferenceId},
 )
 @TableIndex(
   name: 'idx_message_pins_chat_active_pinned',
-  columns: {#chatJid, #active, #pinnedAt, #messageReferenceId},
+  columns: {#chatId, #active, #pinnedAt, #messageReferenceId},
 )
 class MessagePins extends Table {
-  TextColumn get chatJid => text()();
+  TextColumn get chatId => text()();
 
   TextColumn get messageReferenceId => text()();
 
@@ -52,7 +52,7 @@ class MessagePins extends Table {
 
   @override
   Set<Column<Object>>? get primaryKey => {
-    chatJid,
+    chatId,
     messageReferenceId,
     pinnerJid,
   };
@@ -60,7 +60,7 @@ class MessagePins extends Table {
 
 final class PinnedMessageAggregate {
   const PinnedMessageAggregate({
-    required this.chatJid,
+    required this.chatId,
     required this.messageReferenceId,
     this.messageStanzaId,
     this.messageOriginId,
@@ -70,7 +70,7 @@ final class PinnedMessageAggregate {
     required this.pinnedBySelf,
   });
 
-  final String chatJid;
+  final String chatId;
   final String messageReferenceId;
   final String? messageStanzaId;
   final String? messageOriginId;

@@ -5,14 +5,14 @@ import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/storage/models/chat_models.dart';
 
 const String _availabilityShareSourceTypeKey = 'type';
-const String _availabilityShareSourceChatJidKey = 'chatJid';
+const String _availabilityShareSourceChatJidKey = 'chatId';
 const String _availabilityShareSourcePersonalValue = 'personal';
 const String _availabilityShareSourceChatValue = 'chat';
 const ChatType _availabilityShareDefaultChatType = ChatType.chat;
 
 const String _availabilityShareRecordIdKey = 'id';
 const String _availabilityShareRecordSourceKey = 'source';
-const String _availabilityShareRecordChatJidKey = 'chatJid';
+const String _availabilityShareRecordChatJidKey = 'chatId';
 const String _availabilityShareRecordChatTypeKey = 'chatType';
 const String _availabilityShareRecordOverlayKey = 'overlay';
 const String _availabilityShareRecordUpdatedAtKey = 'updatedAt';
@@ -50,20 +50,20 @@ enum CalendarAvailabilityShareSourceType {
 class CalendarAvailabilityShareSource {
   const CalendarAvailabilityShareSource.personal()
     : type = CalendarAvailabilityShareSourceType.personal,
-      chatJid = null;
+      chatId = null;
 
-  const CalendarAvailabilityShareSource.chat({required this.chatJid})
+  const CalendarAvailabilityShareSource.chat({required this.chatId})
     : type = CalendarAvailabilityShareSourceType.chat;
 
   final CalendarAvailabilityShareSourceType type;
-  final String? chatJid;
+  final String? chatId;
 
   bool get isPersonal => type.isPersonal;
   bool get isChat => type.isChat;
 
   Map<String, dynamic> toJson() => {
     _availabilityShareSourceTypeKey: type.storageValue,
-    if (chatJid != null) _availabilityShareSourceChatJidKey: chatJid,
+    if (chatId != null) _availabilityShareSourceChatJidKey: chatId,
   };
 
   static CalendarAvailabilityShareSource? fromJson(Map<String, dynamic> json) {
@@ -77,28 +77,28 @@ class CalendarAvailabilityShareSource {
     if (type.isPersonal) {
       return const CalendarAvailabilityShareSource.personal();
     }
-    final chatJid = json[_availabilityShareSourceChatJidKey] as String?;
-    if (chatJid == null || chatJid.trim().isEmpty) {
+    final chatId = json[_availabilityShareSourceChatJidKey] as String?;
+    if (chatId == null || chatId.trim().isEmpty) {
       return null;
     }
-    return CalendarAvailabilityShareSource.chat(chatJid: chatJid);
+    return CalendarAvailabilityShareSource.chat(chatId: chatId);
   }
 
   @override
   bool operator ==(Object other) =>
       other is CalendarAvailabilityShareSource &&
       other.type == type &&
-      other.chatJid == chatJid;
+      other.chatId == chatId;
 
   @override
-  int get hashCode => Object.hash(type, chatJid);
+  int get hashCode => Object.hash(type, chatId);
 }
 
 class CalendarAvailabilityShareRecord {
   CalendarAvailabilityShareRecord({
     required this.id,
     required this.source,
-    required this.chatJid,
+    required this.chatId,
     required this.chatType,
     required this.overlay,
     this.lockOverlay = false,
@@ -107,7 +107,7 @@ class CalendarAvailabilityShareRecord {
 
   final String id;
   final CalendarAvailabilityShareSource source;
-  final String chatJid;
+  final String chatId;
   final ChatType chatType;
   final CalendarAvailabilityOverlay overlay;
   final bool lockOverlay;
@@ -116,7 +116,7 @@ class CalendarAvailabilityShareRecord {
   CalendarAvailabilityShareRecord copyWith({
     String? id,
     CalendarAvailabilityShareSource? source,
-    String? chatJid,
+    String? chatId,
     ChatType? chatType,
     CalendarAvailabilityOverlay? overlay,
     bool? lockOverlay,
@@ -124,7 +124,7 @@ class CalendarAvailabilityShareRecord {
   }) => CalendarAvailabilityShareRecord(
     id: id ?? this.id,
     source: source ?? this.source,
-    chatJid: chatJid ?? this.chatJid,
+    chatId: chatId ?? this.chatId,
     chatType: chatType ?? this.chatType,
     overlay: overlay ?? this.overlay,
     lockOverlay: lockOverlay ?? this.lockOverlay,
@@ -134,7 +134,7 @@ class CalendarAvailabilityShareRecord {
   Map<String, dynamic> toJson() => {
     _availabilityShareRecordIdKey: id,
     _availabilityShareRecordSourceKey: source.toJson(),
-    _availabilityShareRecordChatJidKey: chatJid,
+    _availabilityShareRecordChatJidKey: chatId,
     _availabilityShareRecordChatTypeKey: chatType.name,
     _availabilityShareRecordOverlayKey: overlay.toJson(),
     if (lockOverlay) _availabilityShareRecordLockOverlayKey: lockOverlay,
@@ -145,7 +145,7 @@ class CalendarAvailabilityShareRecord {
   static CalendarAvailabilityShareRecord? fromJson(Map<String, dynamic> json) {
     final id = json[_availabilityShareRecordIdKey] as String?;
     final sourceRaw = json[_availabilityShareRecordSourceKey];
-    final chatJid = json[_availabilityShareRecordChatJidKey] as String?;
+    final chatId = json[_availabilityShareRecordChatJidKey] as String?;
     final chatTypeValue = json[_availabilityShareRecordChatTypeKey] as String?;
     final overlayRaw = json[_availabilityShareRecordOverlayKey];
     final lockOverlay =
@@ -153,8 +153,8 @@ class CalendarAvailabilityShareRecord {
     if (id == null ||
         id.trim().isEmpty ||
         sourceRaw is! Map ||
-        chatJid == null ||
-        chatJid.trim().isEmpty ||
+        chatId == null ||
+        chatId.trim().isEmpty ||
         overlayRaw is! Map) {
       return null;
     }
@@ -176,7 +176,7 @@ class CalendarAvailabilityShareRecord {
     return CalendarAvailabilityShareRecord(
       id: id,
       source: source,
-      chatJid: chatJid,
+      chatId: chatId,
       chatType: chatType,
       overlay: overlay,
       lockOverlay: lockOverlay,

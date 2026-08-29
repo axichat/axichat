@@ -199,20 +199,13 @@ sealed class RecipientIntent extends Equatable {
 }
 
 final class XmppRecipientIntent extends RecipientIntent {
-  const XmppRecipientIntent({
-    required this.jid,
-    required this.encryptionProtocol,
-    required this.chatType,
-    required this.recipientKey,
-  });
+  const XmppRecipientIntent({required this.chatId, required this.recipientKey});
 
-  final String jid;
-  final EncryptionProtocol encryptionProtocol;
-  final ChatType chatType;
+  final String chatId;
   final ComposerRecipientKey recipientKey;
 
   @override
-  List<Object?> get props => [jid, encryptionProtocol, chatType, recipientKey];
+  List<Object?> get props => [chatId, recipientKey];
 }
 
 final class EmailRecipientIntent extends RecipientIntent {
@@ -300,24 +293,12 @@ class ComposerRecipient extends Equatable {
           );
     }
     final chat = target.chat;
-    final jid = chat?.isLinkedXmppThread == true
-        ? chat!.remoteJid
-        : chat?.jid ?? target.normalizedOrResolvedAddress;
-    if (jid == null || jid.isEmpty) {
+    if (chat == null || chat.chatId.isEmpty) {
       return const UnresolvedRecipient(
         reason: UnresolvedRecipientReason.missingAddress,
       );
     }
-    return XmppRecipientIntent(
-      jid: jid,
-      encryptionProtocol: chat?.isLinkedXmppThread == true
-          ? EncryptionProtocol.defaultDirectXmpp
-          : target.encryptionProtocol,
-      chatType: chat?.isLinkedXmppThread == true
-          ? ChatType.chat
-          : target.chatType,
-      recipientKey: recipientKey,
-    );
+    return XmppRecipientIntent(chatId: chat.chatId, recipientKey: recipientKey);
   }
 
   EmailRecipientIntent? forcedEmailIntent({required String? emailDomain}) {
@@ -347,7 +328,7 @@ class ComposerRecipient extends Equatable {
       displayName: target.displayName,
       shareSignatureEnabled: target.shareSignatureEnabled,
       recipientKey: recipientKey,
-      sourceChatJid: target.chat?.jid,
+      sourceChatJid: target.chat?.chatId,
       fromAddress: target.chat?.emailFromAddress,
       nativeID: target.nativeID,
     );
@@ -467,9 +448,9 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
   List<String> get recipientAddresses {
     final resolved = <String>[];
     for (final recipient in this) {
-      final chatJid = recipient.target.chatJid;
-      if (chatJid != null && chatJid.isNotEmpty) {
-        resolved.add(chatJid);
+      final chatId = recipient.target.chatId;
+      if (chatId != null && chatId.isNotEmpty) {
+        resolved.add(chatId);
         continue;
       }
       final address = recipient.target.normalizedOrResolvedAddress;
@@ -487,7 +468,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
     final transports = <String, MessageTransport>{};
     for (final recipient in where((recipient) => recipient.included)) {
       final address =
-          recipient.target.chatJid ??
+          recipient.target.chatId ??
           recipient.target.normalizedOrResolvedAddress;
       final key = normalizedAddressKey(address);
       final transport = recipient.target.configuredTransport;
@@ -526,7 +507,7 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
       return false;
     }
     if (recipients.length == 1 &&
-        recipients.single.target.matchesChatJid(chat.jid)) {
+        recipients.single.target.matchesChatId(chat.chatId)) {
       return false;
     }
     return true;

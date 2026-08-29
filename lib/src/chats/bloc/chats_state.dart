@@ -58,23 +58,23 @@ abstract class ChatsState with _$ChatsState {
 @immutable
 final class PendingOpenMessageSelection {
   const PendingOpenMessageSelection({
-    required this.chatJid,
+    required this.chatId,
     required this.referenceId,
   });
 
-  final String chatJid;
+  final String chatId;
   final String referenceId;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         other is PendingOpenMessageSelection &&
-            other.chatJid == chatJid &&
+            other.chatId == chatId &&
             other.referenceId == referenceId;
   }
 
   @override
-  int get hashCode => Object.hash(chatJid, referenceId);
+  int get hashCode => Object.hash(chatId, referenceId);
 }
 
 @immutable
@@ -102,7 +102,7 @@ final class ChatNavigationSession {
 
   String? get openJid => _stack.isEmpty ? null : _stack.last;
 
-  String? get pendingOpenMessageChatJid => pendingOpenMessage?.chatJid;
+  String? get pendingOpenMessageChatJid => pendingOpenMessage?.chatId;
 
   String? get pendingOpenMessageReferenceId => pendingOpenMessage?.referenceId;
 
@@ -160,7 +160,7 @@ final class ChatNavigationSession {
   }) {
     return copyWith(
       pendingOpenMessage: PendingOpenMessageSelection(
-        chatJid: jid,
+        chatId: jid,
         referenceId: referenceId,
       ),
       pendingOpenMessageRequestId: pendingOpenMessageRequestId + 1,

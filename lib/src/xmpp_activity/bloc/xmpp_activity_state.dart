@@ -17,6 +17,7 @@ class XmppOperation {
     required this.id,
     required this.kind,
     required this.startedAt,
+    this.accountJid,
     this.status = XmppOperationStatus.inProgress,
     this.triggerRevision = 0,
     this.targetProgress,
@@ -24,6 +25,7 @@ class XmppOperation {
 
   final String id;
   final XmppOperationKind kind;
+  final String? accountJid;
   final DateTime startedAt;
   final XmppOperationStatus status;
   final int triggerRevision;
@@ -135,11 +137,13 @@ class XmppOperation {
   XmppOperation copyWith({
     XmppOperationStatus? status,
     DateTime? startedAt,
+    String? accountJid,
     int? triggerRevision,
     ({int succeeded, int total})? targetProgress,
   }) => XmppOperation(
     id: id,
     kind: kind,
+    accountJid: accountJid ?? this.accountJid,
     startedAt: startedAt ?? this.startedAt,
     status: status ?? this.status,
     triggerRevision: triggerRevision ?? this.triggerRevision,

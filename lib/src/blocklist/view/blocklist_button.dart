@@ -67,6 +67,7 @@ class _BlocklistAddSheet extends StatelessWidget {
         }
       },
       builder: (context, state) {
+        final principalJid = context.watch<ProfileCubit>().state.jid;
         return RecipientPickerSheet(
           title: Text(l10n.blocklistBlockUser),
           primaryLabel: l10n.blocklistBlock,
@@ -80,11 +81,17 @@ class _BlocklistAddSheet extends StatelessWidget {
           resolveRecipient: _resolveBlocklistTargetTransport,
           recipientKeyBuilder: _blocklistRecipientKey,
           canSubmit: (recipients) {
-            final targets = _selectedBlocklistTargets(recipients);
+            final targets = _selectedBlocklistTargets(
+              recipients,
+              principalJid: principalJid,
+            );
             return targets.isNotEmpty && targets.length == recipients.length;
           },
           onSubmit: (context, recipients) {
-            final targets = _selectedBlocklistTargets(recipients);
+            final targets = _selectedBlocklistTargets(
+              recipients,
+              principalJid: principalJid,
+            );
             if (targets.isEmpty || targets.length != recipients.length) {
               return;
             }
@@ -97,20 +104,28 @@ class _BlocklistAddSheet extends StatelessWidget {
 }
 
 List<BlocklistTarget> _selectedBlocklistTargets(
-  List<ComposerRecipient> recipients,
-) {
+  List<ComposerRecipient> recipients, {
+  required String principalJid,
+}) {
   final targets = <BlocklistTarget>[];
   for (final recipient in recipients) {
-    switch (recipient.intent) {
-      case EmailRecipientIntent(:final address):
+    final target = recipient.target;
+    switch (target.configuredTransport) {
+      case MessageTransport.email:
+        final address = target.preferredEmailAddress;
+        if (address == null) break;
         targets.add(
           BlocklistTarget(address: address, transport: MessageTransport.email),
         );
-      case XmppRecipientIntent(:final jid):
+      case MessageTransport.xmpp:
+        final chat = target.chat;
+        if (chat != null && chat.isLinkedXmppChat(principalJid)) break;
+        final address = chat?.peerJid ?? target.normalizedOrResolvedAddress;
+        if (address == null) break;
         targets.add(
-          BlocklistTarget(address: jid, transport: MessageTransport.xmpp),
+          BlocklistTarget(address: address, transport: MessageTransport.xmpp),
         );
-      case PendingTransportRecipient() || UnresolvedRecipient():
+      case null:
         break;
     }
   }

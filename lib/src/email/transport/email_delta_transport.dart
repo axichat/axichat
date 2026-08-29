@@ -2717,7 +2717,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       Message(
         stanzaID: uuid.v4(),
         senderJid: senderJid,
-        chatJid: chat.jid,
+        chatId: chat.chatId,
         timestamp: DateTime.timestamp(),
         body: trimmedBody?.isNotEmpty == true ? trimmedBody : null,
         htmlBody: HtmlContentCodec.normalizeHtml(htmlBody),
@@ -2766,7 +2766,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     );
     if (existing != null) {
       await db.upsertEmailChatAccount(
-        chatJid: existing.jid,
+        chatId: existing.chatId,
         deltaAccountId: resolvedAccountId,
         deltaChatId: chatId,
       );
@@ -2785,7 +2785,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       remote: remote,
       emailFromAddress: _selfJidForAccount(resolvedAccountId),
     );
-    final existingByAddress = await db.getChat(chat.jid);
+    final existingByAddress = await db.getChat(chat.chatId);
     if (existingByAddress != null) {
       final merged = existingByAddress.copyWith(
         deltaChatId: existingByAddress.deltaChatId ?? chatId,
@@ -2798,7 +2798,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       );
       await db.updateChat(merged);
       await db.upsertEmailChatAccount(
-        chatJid: merged.jid,
+        chatId: merged.chatId,
         deltaAccountId: resolvedAccountId,
         deltaChatId: chatId,
       );
@@ -2806,7 +2806,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     await db.createChat(chat);
     await db.upsertEmailChatAccount(
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       deltaAccountId: resolvedAccountId,
       deltaChatId: chatId,
     );
@@ -2825,7 +2825,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ? remote?.contactName ?? remote?.name ?? emailAddress
         : remote?.name ?? remote?.contactName ?? emailAddress;
     return Chat(
-      jid: emailAddress,
+      chatId: emailAddress,
       title: title,
       type: type,
       lastChangeTimestamp: emptyTimestamp,

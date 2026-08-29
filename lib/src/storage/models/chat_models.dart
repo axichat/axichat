@@ -404,7 +404,7 @@ enum ChatSettingId {
 @Freezed(toJson: false, fromJson: false)
 abstract class Chat with _$Chat implements Insertable<Chat> {
   const factory Chat({
-    required String jid,
+    required String chatId,
     required String title,
     required ChatType type,
     required DateTime lastChangeTimestamp,
@@ -443,8 +443,8 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? contactAvatarPath,
     String? contactAvatarHash,
     String? contactJid,
-    String? linkedAccountJid,
-    String? linkedConversationId,
+    String? accountJid,
+    String? peerJid,
     mox.ChatState? chatState,
     int? deltaChatId,
     String? emailAddress,
@@ -452,7 +452,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
   }) = _Chat;
 
   const factory Chat.fromDb({
-    required String jid,
+    required String chatId,
     required String title,
     required ChatType type,
     required String? myNickname,
@@ -491,21 +491,43 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? contactAvatarPath,
     required String? contactAvatarHash,
     required String? contactJid,
-    required String? linkedAccountJid,
-    required String? linkedConversationId,
+    required String? accountJid,
+    required String? peerJid,
     required mox.ChatState? chatState,
     required int? deltaChatId,
     required String? emailAddress,
     required String? emailFromAddress,
   }) = _ChatFromDb;
 
-  factory Chat.fromJid(String jid) => Chat(
-    jid: jid,
-    title: addressDisplayLabel(jid) ?? mox.JID.fromString(jid).local,
+  factory Chat.xmpp({
+    required String chatId,
+    required String accountJid,
+    required String peerJid,
+  }) => Chat(
+    chatId: chatId,
+    title: addressDisplayLabel(peerJid) ?? mox.JID.fromString(peerJid).local,
     type: ChatType.chat,
     lastChangeTimestamp: DateTime.now(),
     transport: MessageTransport.xmpp,
-    contactJid: jid,
+    contactJid: peerJid,
+    accountJid: accountJid,
+    peerJid: peerJid,
+  );
+
+  factory Chat.email({
+    required String chatId,
+    required String emailAddress,
+    String? contactJid,
+  }) => Chat(
+    chatId: chatId,
+    title:
+        addressDisplayLabel(emailAddress) ??
+        mox.JID.fromString(emailAddress).local,
+    type: ChatType.chat,
+    lastChangeTimestamp: DateTime.now(),
+    transport: MessageTransport.email,
+    contactJid: contactJid ?? emailAddress,
+    emailAddress: emailAddress,
   );
 
   const Chat._();
@@ -513,7 +535,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{
-      'jid': Variable<String>(jid),
+      'jid': Variable<String>(chatId),
       'title': Variable<String>(title),
       'type': Variable<int>(type.index),
       'alert': Variable<String>(alert),
@@ -603,11 +625,11 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     if (contactJid != null) {
       map['contact_jid'] = Variable<String>(contactJid);
     }
-    if (linkedAccountJid != null) {
-      map['linked_account_jid'] = Variable<String>(linkedAccountJid);
+    if (accountJid != null) {
+      map['account_jid'] = Variable<String>(accountJid);
     }
-    if (linkedConversationId != null) {
-      map['linked_thread_id'] = Variable<String>(linkedConversationId);
+    if (peerJid != null) {
+      map['peer_jid'] = Variable<String>(peerJid);
     }
     if (chatState != null) {
       map['chat_state'] = Variable<String>(chatState!.name);
@@ -631,20 +653,19 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
 @UseRowClass(Chat, constructor: 'fromDb')
 @TableIndex(name: 'idx_chats_last_change', columns: {#lastChangeTimestamp})
 @TableIndex(
-  name: 'idx_chats_linked_thread',
-  columns: {#linkedConversationId},
+  name: 'idx_chats_xmpp_identity',
+  columns: {#accountJid, #peerJid},
   unique: true,
 )
 class Chats extends Table {
-  TextColumn get jid => text()();
+  TextColumn get chatId => text().named('jid')();
 
   TextColumn get title => text()();
 
   IntColumn get type => intEnum<ChatType>()();
 
-  IntColumn get transport => intEnum<MessageTransport>().withDefault(
-    Constant(MessageTransport.xmpp.index),
-  )();
+  IntColumn get transport =>
+      intEnum<MessageTransport>().withDefault(const Constant(0))();
 
   TextColumn get myNickname => text().nullable()();
 
@@ -721,10 +742,9 @@ class Chats extends Table {
 
   TextColumn get contactJid => text().nullable()();
 
-  TextColumn get linkedAccountJid => text().nullable()();
+  TextColumn get accountJid => text().nullable()();
 
-  TextColumn get linkedConversationId =>
-      text().named('linked_thread_id').nullable()();
+  TextColumn get peerJid => text().nullable()();
 
   TextColumn get chatState => textEnum<mox.ChatState>().nullable()();
 
@@ -735,7 +755,15 @@ class Chats extends Table {
   TextColumn get emailFromAddress => text().nullable()();
 
   @override
-  Set<Column> get primaryKey => {jid};
+  Set<Column> get primaryKey => {chatId};
+
+  @override
+  List<String> get customConstraints => const <String>[
+    'CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR '
+        '(account_jid IS NOT NULL AND peer_jid IS NOT NULL))',
+    'CHECK (transport != 0 OR type = 2 OR '
+        '(account_jid IS NOT NULL AND peer_jid IS NOT NULL))',
+  ];
 }
 
 extension ChatSettingsSyncModel on Chat {
@@ -809,15 +837,15 @@ class RecipientAddresses extends Table {
 
 @DataClassName('EmailChatAccountData')
 class EmailChatAccounts extends Table {
-  TextColumn get chatJid => text().references(Chats, #jid)();
+  TextColumn get chatId =>
+      text().named('chat_jid').references(Chats, #chatId)();
 
-  IntColumn get deltaAccountId =>
-      integer().withDefault(const Constant(DeltaAccountDefaults.legacyId))();
+  IntColumn get deltaAccountId => integer().withDefault(const Constant(0))();
 
   IntColumn get deltaChatId => integer()();
 
   @override
-  Set<Column> get primaryKey => {chatJid, deltaAccountId, deltaChatId};
+  Set<Column> get primaryKey => {chatId, deltaAccountId, deltaChatId};
 
   @override
   List<String> get customConstraints => const [
@@ -912,15 +940,15 @@ class Contact extends Equatable implements Insertable<Contact> {
 
   bool get hasBackingChat => chat != null;
 
-  String? get chatJid {
-    final value = chat?.jid.trim();
+  String? get chatId {
+    final value = chat?.chatId.trim();
     if (value == null || value.isEmpty) {
       return null;
     }
     return value;
   }
 
-  String get key => chat?.jid ?? normalizedAddress ?? address!;
+  String get key => chat?.chatId ?? normalizedAddress ?? address!;
 
   MessageTransport? get configuredTransport =>
       transport ?? chat?.defaultTransport;
@@ -939,7 +967,7 @@ class Contact extends Equatable implements Insertable<Contact> {
 
   bool get isAxichatWelcomeThread =>
       chat?.isAxichatWelcomeThread ??
-      isAxichatWelcomeThreadJid(chatJid ?? resolvedAddress);
+      isAxichatWelcomeThreadJid(chatId ?? resolvedAddress);
 
   bool get hasEmailThread => chat?.defaultTransport.isEmail ?? false;
 
@@ -969,7 +997,7 @@ class Contact extends Equatable implements Insertable<Contact> {
       normalizedAddress ?? resolvedAddress;
 
   String? get remoteAddress {
-    final threadedAddress = chat?.remoteJid.trim();
+    final threadedAddress = chat?.peerJid?.trim();
     if (threadedAddress != null && threadedAddress.isNotEmpty) {
       return threadedAddress;
     }
@@ -977,13 +1005,9 @@ class Contact extends Equatable implements Insertable<Contact> {
   }
 
   String? get bareRemoteAddress {
-    final bareThreadedAddress = bareAddressOrNull(chat?.remoteJid);
+    final bareThreadedAddress = bareAddressOrNull(chat?.peerJid);
     if (bareThreadedAddress != null && bareThreadedAddress.isNotEmpty) {
       return bareThreadedAddress;
-    }
-    final bareChatJid = bareAddressOrNull(chatJid);
-    if (bareChatJid != null && bareChatJid.isNotEmpty) {
-      return bareChatJid;
     }
     return bareAddressOrNull(resolvedAddress);
   }
@@ -1009,17 +1033,17 @@ class Contact extends Equatable implements Insertable<Contact> {
     if (value != null && value.isNotEmpty) {
       return value;
     }
-    final chatJid = chat?.jid.trim();
-    if (chatJid != null && chatJid.isNotEmpty) {
-      return chatJid;
+    final protocolJid = chat?.peerJid;
+    if (protocolJid != null && protocolJid.isNotEmpty) {
+      return protocolJid;
     }
     throw StateError('Contact has no jid.');
   }
 
   String? get recipientId {
-    final existingChatJid = chatJid;
-    if (existingChatJid != null && existingChatJid.isNotEmpty) {
-      return existingChatJid;
+    final existingChatId = chatId;
+    if (existingChatId != null && existingChatId.isNotEmpty) {
+      return existingChatId;
     }
     return resolvedAddress;
   }
@@ -1029,9 +1053,9 @@ class Contact extends Equatable implements Insertable<Contact> {
     if (chatEmail != null && chatEmail.isNotEmpty) {
       return chatEmail;
     }
-    final chatJid = chat?.jid.trim();
-    if (chatJid != null && chatJid.isNotEmpty) {
-      return chatJid;
+    final protocolJid = chat?.peerJid;
+    if (protocolJid != null && protocolJid.isNotEmpty) {
+      return protocolJid;
     }
     return resolvedAddress;
   }
@@ -1047,9 +1071,9 @@ class Contact extends Equatable implements Insertable<Contact> {
     }
 
     add(address);
-    add(chat?.jid);
+    add(chat?.contactJid);
     add(chat?.emailAddress);
-    add(chat?.remoteJid);
+    add(chat?.peerJid);
     return values;
   }
 
@@ -1083,17 +1107,17 @@ class Contact extends Equatable implements Insertable<Contact> {
     return jid;
   }
 
-  String get colorSeed => chat?.jid ?? resolvedAddress ?? key;
+  String get colorSeed => chat?.chatId ?? resolvedAddress ?? key;
 
-  bool matchesChatJid(String jid) {
-    final trimmed = jid.trim();
+  bool matchesChatId(String chatId) {
+    final trimmed = chatId.trim();
     if (trimmed.isEmpty) {
       return false;
     }
-    final existingChatJid = chatJid;
-    return existingChatJid != null &&
-        existingChatJid.isNotEmpty &&
-        existingChatJid == trimmed;
+    final existingChatId = this.chatId;
+    return existingChatId != null &&
+        existingChatId.isNotEmpty &&
+        existingChatId == trimmed;
   }
 
   bool get needsTransportSelection {
@@ -1149,7 +1173,7 @@ class Contact extends Equatable implements Insertable<Contact> {
   @override
   List<Object?> get props => [
     nativeID,
-    chat?.jid,
+    chat?.chatId,
     address,
     providedDisplayName,
     shareSignatureEnabled,
@@ -1189,13 +1213,36 @@ class ContactPreferences extends Table {
 }
 
 extension ChatThreadExtension on Chat {
-  String get remoteJid => contactJid ?? jid;
+  bool get isDetachedArchive => isInternalArchiveStorageJid(chatId);
 
-  bool get hasDetachedThread => contactJid != null && contactJid != jid;
+  bool ownsXmppAccount(String principalAccountJid) =>
+      accountJid != null && sameBareAddress(accountJid, principalAccountJid);
 
-  bool get isLinkedXmppThread =>
-      linkedAccountJid?.trim().isNotEmpty == true &&
-      linkedConversationId?.trim().isNotEmpty == true;
+  bool isLinkedXmppChat(String principalAccountJid) =>
+      accountJid != null && !sameBareAddress(accountJid, principalAccountJid);
+}
+
+bool isInternalArchiveStorageJid(String? value) {
+  final normalized = value?.trim().toLowerCase();
+  if (normalized == null || normalized.isEmpty) {
+    return false;
+  }
+  final separatorIndex = normalized.lastIndexOf('--arch--');
+  if (separatorIndex <= 0) {
+    return false;
+  }
+  final suffix = normalized.substring(separatorIndex + '--arch--'.length);
+  if (suffix.isEmpty) {
+    return false;
+  }
+  for (final codeUnit in suffix.codeUnits) {
+    final isDigit = codeUnit >= 48 && codeUnit <= 57;
+    final isHexLetter = codeUnit >= 97 && codeUnit <= 102;
+    if (!isDigit && !isHexLetter) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool isAxichatWelcomeThreadJid(String? jid) {
@@ -1203,9 +1250,11 @@ bool isAxichatWelcomeThreadJid(String? jid) {
 }
 
 extension ChatSystemThreadExtension on Chat {
-  bool get isAxichatWelcomeThread => isAxichatWelcomeThreadJid(jid);
+  bool get isAxichatWelcomeThread =>
+      isAxichatWelcomeThreadJid(peerJid ?? chatId);
 
-  bool get isAxiImServerAnnouncementThread => isAxiImServerAnnouncementJid(jid);
+  bool get isAxiImServerAnnouncementThread =>
+      isAxiImServerAnnouncementJid(peerJid);
 }
 
 int compareChatsByLastChangeTimestamp(
@@ -1219,14 +1268,14 @@ int compareChatsByLastChangeTimestamp(
   if (timestampOrder != 0) {
     return timestampOrder;
   }
-  return a.jid.compareTo(b.jid);
+  return a.chatId.compareTo(b.chatId);
 }
 
 extension ChatTransportExtension on Chat {
   bool get supportsEmail => defaultTransport.isEmail || isEmailBacked;
 
   bool get isAxiContact {
-    return remoteJid.isAxiJid;
+    return peerJid?.isAxiJid ?? false;
   }
 
   bool get supportsAxiEmailOutboundOverride =>
@@ -1235,14 +1284,17 @@ extension ChatTransportExtension on Chat {
   bool supportsEmailOutboundOverrideForDomain(String? domain) {
     if (type != ChatType.chat ||
         defaultTransport.isEmail ||
-        isAxichatWelcomeThread ||
-        isLinkedXmppThread) {
+        isAxichatWelcomeThread) {
       return false;
     }
-    if (remoteJid.isAxiJid) {
+    final peer = peerJid;
+    if (peer == null) {
+      return false;
+    }
+    if (peer.isAxiJid) {
       return true;
     }
-    return isAxiJid(remoteJid, axiDomain: domain);
+    return isAxiJid(peer, axiDomain: domain);
   }
 
   bool get isEmailOnlyContact {
@@ -1269,14 +1321,14 @@ extension ChatTransportExtension on Chat {
 
   String get antiAbuseTargetAddress {
     if (!isEmailBacked) {
-      return jid.trim();
+      return peerJid?.trim() ?? contactJid?.trim() ?? chatId.trim();
     }
     final candidates = <String?>[
       emailAddress,
       contactJid,
       contactID,
       emailFromAddress,
-      jid,
+      peerJid,
     ];
     for (final candidate in candidates) {
       final bareAddress = bareAddressOrNull(candidate);
@@ -1291,7 +1343,7 @@ extension ChatTransportExtension on Chat {
       }
       return normalized;
     }
-    return jid.trim();
+    return peerJid?.trim() ?? chatId.trim();
   }
 
   String get spamSyncTargetJid => antiAbuseTargetAddress;
@@ -1319,7 +1371,7 @@ extension ChatLabelExtension on Chat {
     if (contact?.isNotEmpty == true) {
       return contact!;
     }
-    return remoteJid;
+    return peerJid ?? chatId;
   }
 }
 
@@ -1334,9 +1386,9 @@ extension ChatIdentityExtension on Chat {
       values.add(trimmed);
     }
 
-    add(jid);
+    add(peerJid);
     add(emailAddress);
-    add(remoteJid);
+    add(contactJid);
     return values;
   }
 

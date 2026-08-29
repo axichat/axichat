@@ -52,7 +52,7 @@ sealed class MessageCollectionSyncItem {
 final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   const MessageCollectionSyncPayload({
     required this.collectionId,
-    required this.chatJid,
+    required this.chatId,
     required this.messageReferenceId,
     required this.updatedAt,
     required this.active,
@@ -64,7 +64,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
 
   @override
   final String collectionId;
-  final String chatJid;
+  final String chatId;
   final String messageReferenceId;
   final String? messageStanzaId;
   final String? messageOriginId;
@@ -78,7 +78,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   @override
   String get itemId => itemIdFor(
     collectionId: collectionId,
-    chatJid: chatJid,
+    chatId: chatId,
     messageReferenceId: messageReferenceId,
   );
 
@@ -91,11 +91,11 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
 
   static String itemIdFor({
     required String collectionId,
-    required String chatJid,
+    required String chatId,
     required String messageReferenceId,
   }) {
     final digest = crypto.sha256.convert(
-      utf8.encode('$collectionId\n$chatJid\n$messageReferenceId'),
+      utf8.encode('$collectionId\n$chatId\n$messageReferenceId'),
     );
     return digest.toString();
   }
@@ -111,9 +111,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     final collectionId = _normalizeCollectionId(
       node.attributes[_collectionIdAttr]?.toString(),
     );
-    final chatJid = _normalizeChatJid(
-      node.attributes[_chatJidAttr]?.toString(),
-    );
+    final chatId = _normalizeChatJid(node.attributes[_chatJidAttr]?.toString());
     final rawMessageReferenceId = node.attributes[_messageReferenceIdAttr]
         ?.toString();
     final rawMessageStanzaId = node.attributes[_messageStanzaIdAttr]
@@ -139,7 +137,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
         ? null
         : DateTime.tryParse(rawUpdatedAt)?.toUtc();
     if (collectionId == null ||
-        chatJid == null ||
+        chatId == null ||
         messageReferenceId == null ||
         parsedUpdatedAt == null) {
       return null;
@@ -150,7 +148,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     );
     final payload = MessageCollectionSyncPayload(
       collectionId: collectionId,
-      chatJid: chatJid,
+      chatId: chatId,
       messageReferenceId: messageReferenceId,
       messageStanzaId: messageStanzaId,
       messageOriginId: messageOriginId,
@@ -250,7 +248,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       xmlns: messageCollectionsPubSubNode,
       attributes: {
         _collectionIdAttr: collectionId,
-        _chatJidAttr: chatJid,
+        _chatJidAttr: chatId,
         _messageReferenceIdAttr: messageReferenceId,
         _updatedAtAttr: updatedAt.toUtc().toIso8601String(),
         _activeAttr: active ? '1' : '0',
@@ -427,6 +425,8 @@ final class MessageCollectionsPubSubManager
 
   Future<bool> publishEntry(MessageCollectionSyncItem payload) =>
       publishItem(payload);
+
+  Future<bool> retractEntry(String itemId) => retractItem(itemId);
 
   @override
   MessageCollectionSyncItem? parsePayload(

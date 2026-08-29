@@ -511,7 +511,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final nextAvailable = availableChats
         .where(
           (chat) => !recipients.any(
-            (recipient) => recipient.target.matchesChatJid(chat.jid),
+            (recipient) => recipient.target.matchesChatId(chat.chatId),
           ),
         )
         .toList(growable: false);
@@ -1092,10 +1092,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   bool _chatMatchesQuery(Chat chat, String query) {
     final title = chat.title.toLowerCase();
-    final jid = chat.jid.toLowerCase();
+    final jid = chat.chatId.toLowerCase();
     final email = chat.emailAddress?.toLowerCase() ?? '';
     final display = chat.contactDisplayName?.toLowerCase() ?? '';
-    final remote = chat.remoteJid.toLowerCase();
+    final remote = chat.peerJid?.toLowerCase() ?? '';
     return title.startsWith(query) ||
         jid.startsWith(query) ||
         remote.startsWith(query) ||
@@ -1986,7 +1986,8 @@ final class _RecipientAutocompleteOverlayState
       final title = option.displayName;
       final subtitleSource =
           chat?.emailAddress ??
-          chat?.jid ??
+          chat?.peerJid ??
+          chat?.chatId ??
           option.address ??
           option.displayName;
       final subtitle = subtitleSource.isEmpty || subtitleSource == title
@@ -2439,7 +2440,8 @@ class _AutocompleteOptionsListState extends State<_AutocompleteOptionsList> {
             final title = option.displayName;
             final subtitleSource =
                 chat?.emailAddress ??
-                chat?.jid ??
+                chat?.peerJid ??
+                chat?.chatId ??
                 option.address ??
                 option.displayName;
             final subtitle = subtitleSource.isEmpty || subtitleSource == title

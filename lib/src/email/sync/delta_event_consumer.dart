@@ -47,7 +47,7 @@ final class DeltaHydrationResult {
     required this.unreadStateResolved,
     required this.affectsUserChat,
     required this.changedLocalProjection,
-    this.chatJid,
+    this.chatId,
     this.saveResult,
   });
 
@@ -56,7 +56,7 @@ final class DeltaHydrationResult {
   final bool unreadStateResolved;
   final bool affectsUserChat;
   final bool changedLocalProjection;
-  final String? chatJid;
+  final String? chatId;
   final MessageSaveResult? saveResult;
 }
 
@@ -81,7 +81,7 @@ final class _DeltaIngestOutcome {
     required this.ignoredFreshProjection,
     required this.affectsUserChat,
     required this.changedLocalProjection,
-    this.chatJid,
+    this.chatId,
     this.saveResult,
   });
 
@@ -90,7 +90,7 @@ final class _DeltaIngestOutcome {
   final bool ignoredFreshProjection;
   final bool affectsUserChat;
   final bool changedLocalProjection;
-  final String? chatJid;
+  final String? chatId;
   final MessageSaveResult? saveResult;
 }
 
@@ -187,7 +187,7 @@ final class DeltaFreshSyncResult {
 enum MessageDiffField {
   stanzaId,
   senderJid,
-  chatJid,
+  chatId,
   timestamp,
   id,
   originId,
@@ -229,17 +229,17 @@ extension MessageDiffFieldX on MessageDiffField {
   String get logLabel => name;
 }
 
-final class _DeltaChatJidMessageId {
-  const _DeltaChatJidMessageId({
+final class _DeltaChatMessageId {
+  const _DeltaChatMessageId({
     required this.accountId,
+    required this.deltaChatId,
     required this.chatId,
-    required this.chatJid,
     required this.msgId,
   });
 
   final int accountId;
-  final int chatId;
-  final String chatJid;
+  final int deltaChatId;
+  final String chatId;
   final int msgId;
 }
 
@@ -604,7 +604,7 @@ extension MessageDiffX on Message {
 
     addIf(stanzaID != other.stanzaID, MessageDiffField.stanzaId);
     addIf(senderJid != other.senderJid, MessageDiffField.senderJid);
-    addIf(chatJid != other.chatJid, MessageDiffField.chatJid);
+    addIf(chatId != other.chatId, MessageDiffField.chatId);
     addIf(timestamp != other.timestamp, MessageDiffField.timestamp);
     addIf(id != other.id, MessageDiffField.id);
     addIf(originID != other.originID, MessageDiffField.originId);
@@ -975,16 +975,16 @@ class DeltaEventConsumer {
     DateTime? lastTimestamp;
     String? lastPreview;
     if (entry.msgId > 0 && !_isDeltaMessageMarkerId(entry.msgId)) {
-      final messageId = _DeltaChatJidMessageId(
+      final messageId = _DeltaChatMessageId(
         accountId: _deltaAccountId,
-        chatId: chatId,
-        chatJid: updated.jid,
+        deltaChatId: chatId,
+        chatId: updated.chatId,
         msgId: entry.msgId,
       );
       final stored = await _lookupStoredDeltaMessage(db, messageId);
-      final existing = stored?.chatJid == updated.jid ? stored : null;
+      final existing = stored?.chatId == updated.chatId ? stored : null;
       if (existing != null) {
-        if (!existing.isHiddenMultiDeviceSyncMessage) {
+        if (!_isHiddenStoredMultiDeviceSyncMessage(existing, chat: updated)) {
           lastTimestamp = existing.timestamp;
           lastPreview = await _previewTextForStoredMessage(
             db: db,
@@ -1043,7 +1043,7 @@ class DeltaEventConsumer {
       accountId: deltaAccountId,
     );
     if (stored != null) {
-      await _refreshStoredChatSummary(chatJid: stored.jid, db: db);
+      await _refreshStoredChatSummary(chatId: stored.chatId, db: db);
     }
     await _updateUnreadCount(chatId);
   }
@@ -1128,27 +1128,27 @@ class DeltaEventConsumer {
             continue;
           }
           if (cancelled()) return;
-          final chat = await db.getChat(emailChatAccount.chatJid);
+          final chat = await db.getChat(emailChatAccount.chatId);
           if (chat == null) {
             await db.deleteEmailChatAccount(
-              chatJid: emailChatAccount.chatJid,
+              chatId: emailChatAccount.chatId,
               deltaAccountId: deltaAccountId,
               deltaChatId: deltaChatId,
             );
             continue;
           }
           await db.deleteEmailChatAccount(
-            chatJid: chat.jid,
+            chatId: chat.chatId,
             deltaAccountId: deltaAccountId,
             deltaChatId: deltaChatId,
           );
           await _repairActiveDeltaChatReference(
-            chatJid: chat.jid,
+            chatId: chat.chatId,
             removedDeltaChatId: deltaChatId,
             db: db,
           );
           if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
-            await db.removeChat(chat.jid);
+            await db.removeChat(chat.chatId);
           }
         }
       }
@@ -1166,16 +1166,19 @@ class DeltaEventConsumer {
         DateTime? lastTimestamp;
         String? lastPreview;
         if (entry.msgId > 0 && !_isDeltaMessageMarkerId(entry.msgId)) {
-          final messageId = _DeltaChatJidMessageId(
+          final messageId = _DeltaChatMessageId(
             accountId: deltaAccountId,
-            chatId: chatId,
-            chatJid: updated.jid,
+            deltaChatId: chatId,
+            chatId: updated.chatId,
             msgId: entry.msgId,
           );
           final stored = await _lookupStoredDeltaMessage(db, messageId);
-          final existing = stored?.chatJid == updated.jid ? stored : null;
+          final existing = stored?.chatId == updated.chatId ? stored : null;
           if (existing != null) {
-            if (!existing.isHiddenMultiDeviceSyncMessage) {
+            if (!_isHiddenStoredMultiDeviceSyncMessage(
+              existing,
+              chat: updated,
+            )) {
               lastTimestamp = existing.timestamp;
               lastPreview = await _previewTextForStoredMessage(
                 db: db,
@@ -1199,11 +1202,14 @@ class DeltaEventConsumer {
                 db,
                 messageId,
               );
-              final persisted = storedAfterIngest?.chatJid == updated.jid
+              final persisted = storedAfterIngest?.chatId == updated.chatId
                   ? storedAfterIngest
                   : null;
               if (persisted != null &&
-                  !persisted.isHiddenMultiDeviceSyncMessage) {
+                  !_isHiddenStoredMultiDeviceSyncMessage(
+                    persisted,
+                    chat: updated,
+                  )) {
                 lastTimestamp = persisted.timestamp;
                 lastPreview = await _previewTextForStoredMessage(
                   db: db,
@@ -1227,10 +1233,10 @@ class DeltaEventConsumer {
             );
           }
         } else {
-          await _refreshStoredChatSummary(chatJid: updated.jid, db: db);
+          await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
         }
         var storedUnreadCount = await db.countUnreadMessagesForChat(
-          updated.jid,
+          updated.chatId,
           selfJid: _xmppSelfJid,
           emailSelfJid: _selfJid,
         );
@@ -1242,16 +1248,16 @@ class DeltaEventConsumer {
           );
           if (cancelled()) return;
           if (freshSync.projectedLocalState) {
-            await _refreshStoredChatSummary(chatJid: updated.jid, db: db);
+            await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
             storedUnreadCount = await db.countUnreadMessagesForChat(
-              updated.jid,
+              updated.chatId,
               selfJid: _xmppSelfJid,
               emailSelfJid: _selfJid,
             );
           }
         }
         final unreadCount = storedUnreadCount;
-        final refreshed = await db.getChat(updated.jid);
+        final refreshed = await db.getChat(updated.chatId);
         if (refreshed == null) {
           final nextUpdated = updated.unreadCount == unreadCount
               ? updated
@@ -1439,15 +1445,15 @@ class DeltaEventConsumer {
     if (!_storedDeltaLocatorMatches(
       existing,
       msgId: status.id,
-      chatId: resolvedChatId,
+      deltaChatId: resolvedChatId,
       accountId: _deltaAccountId,
-      chatJid: resolvedChat.jid,
+      chatId: resolvedChat.chatId,
     )) {
       final repaired = await db.rehomeDeltaMessage(
         deltaMsgId: status.id,
         deltaAccountId: _deltaAccountId,
         deltaChatId: resolvedChatId,
-        chatJid: resolvedChat.jid,
+        chatId: resolvedChat.chatId,
         senderJid: existing.senderJid,
         selfJid: _xmppSelfJid,
         emailSelfJid: _selfJid,
@@ -1663,7 +1669,7 @@ class DeltaEventConsumer {
       unreadStateResolved: outcome.unreadStateResolved,
       affectsUserChat: outcome.affectsUserChat,
       changedLocalProjection: outcome.changedLocalProjection,
-      chatJid: outcome.chatJid,
+      chatId: outcome.chatId,
       saveResult: outcome.saveResult,
     );
   }
@@ -1674,11 +1680,11 @@ class DeltaEventConsumer {
     if (result == null || !result.affectsUserChat) {
       return;
     }
-    final chatJid = result.chatJid?.trim();
-    if (chatJid == null || chatJid.isEmpty) {
+    final chatId = result.chatId?.trim();
+    if (chatId == null || chatId.isEmpty) {
       return;
     }
-    await _refreshStoredChatSummary(chatJid: chatJid);
+    await _refreshStoredChatSummary(chatId: chatId);
   }
 
   Future<void> _handleMessagesChanged(int chatId, int msgId) async {
@@ -1821,17 +1827,17 @@ class DeltaEventConsumer {
     );
     if (chat == null) return;
     await db.deleteEmailChatAccount(
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       deltaAccountId: deltaAccountId,
       deltaChatId: chatId,
     );
     await _repairActiveDeltaChatReference(
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       removedDeltaChatId: chatId,
       db: db,
     );
     if (await _canRemoveDetachedEmailChat(db: db, chat: chat)) {
-      await db.removeChat(chat.jid);
+      await db.removeChat(chat.chatId);
     }
   }
 
@@ -1842,28 +1848,28 @@ class DeltaEventConsumer {
     if (!chat.defaultTransport.isEmail) {
       return false;
     }
-    if (await db.countEmailChatAccounts(chat.jid) > 0) {
+    if (await db.countEmailChatAccounts(chat.chatId) > 0) {
       return false;
     }
-    return !await db.hasDisplayableMessagesForChat(chat.jid);
+    return !await db.hasDisplayableMessagesForChat(chat.chatId);
   }
 
   Future<void> _repairActiveDeltaChatReference({
-    required String chatJid,
+    required String chatId,
     required int removedDeltaChatId,
     required XmppDatabase db,
   }) async {
-    final chat = await db.getChat(chatJid);
+    final chat = await db.getChat(chatId);
     if (chat == null || chat.deltaChatId != removedDeltaChatId) {
       return;
     }
     final remainingDeltaChatIds = await db.getDeltaChatIdsForAccount(
-      chatJid: chatJid,
+      chatId: chatId,
       deltaAccountId: _deltaAccountId,
     );
     final nextDeltaChatId = remainingDeltaChatIds.firstOrNull;
     if (nextDeltaChatId == null) {
-      await db.clearChatDeltaChatId(chat.jid);
+      await db.clearChatDeltaChatId(chat.chatId);
       return;
     }
     await db.updateChat(chat.copyWith(deltaChatId: nextDeltaChatId));
@@ -1889,7 +1895,7 @@ class DeltaEventConsumer {
       return;
     }
     await db.repairUnreadCountForChat(
-      chat.jid,
+      chat.chatId,
       selfJid: _xmppSelfJid,
       emailSelfJid: _selfJid,
     );
@@ -1898,7 +1904,7 @@ class DeltaEventConsumer {
       'end',
       fields: <String, Object?>{
         'chatId': chatId,
-        'chatHash': SafeLogging.profileFingerprint(chat.jid.trim()),
+        'chatHash': SafeLogging.profileFingerprint(chat.chatId.trim()),
         'elapsedMs': stopwatch.elapsedMilliseconds,
       },
     );
@@ -1924,7 +1930,7 @@ class DeltaEventConsumer {
       'decision',
       fields: <String, Object?>{
         'chatId': chatId,
-        'chatHash': SafeLogging.profileFingerprint(chat.jid.trim()),
+        'chatHash': SafeLogging.profileFingerprint(chat.chatId.trim()),
         'projectedFreshMessages': projectedFreshMessages,
       },
     );
@@ -1941,7 +1947,7 @@ class DeltaEventConsumer {
       accountId: _deltaAccountId,
     );
     if (chat != null) {
-      await _refreshStoredChatSummary(chatJid: chat.jid, db: db);
+      await _refreshStoredChatSummary(chatId: chat.chatId, db: db);
     }
     await _refreshChat(chatId);
     await _updateUnreadCount(chatId);
@@ -1966,7 +1972,7 @@ class DeltaEventConsumer {
       unreadStateResolved: outcome.unreadStateResolved,
       affectsUserChat: outcome.affectsUserChat,
       changedLocalProjection: outcome.changedLocalProjection,
-      chatJid: outcome.chatJid,
+      chatId: outcome.chatId,
       saveResult: outcome.saveResult,
     );
   }
@@ -2091,7 +2097,7 @@ class DeltaEventConsumer {
         accountId: _deltaAccountId,
       );
       if (chat != null) {
-        await _refreshStoredChatSummary(chatJid: chat.jid, db: db);
+        await _refreshStoredChatSummary(chatId: chat.chatId, db: db);
       }
       await _refreshChat(chatId);
       await _updateUnreadCount(chatId);
@@ -2179,7 +2185,7 @@ class DeltaEventConsumer {
       bool ignoredFreshProjection = false,
       bool affectsUserChat = false,
       bool changedLocalProjection = false,
-      String? chatJid,
+      String? chatId,
       MessageSaveResult? saveResult,
     }) {
       return _DeltaIngestOutcome(
@@ -2188,7 +2194,7 @@ class DeltaEventConsumer {
         ignoredFreshProjection: ignoredFreshProjection,
         affectsUserChat: affectsUserChat,
         changedLocalProjection: changedLocalProjection,
-        chatJid: chatJid ?? resolvedChatJid,
+        chatId: chatId ?? resolvedChatJid,
         saveResult: saveResult,
       );
     }
@@ -2227,9 +2233,9 @@ class DeltaEventConsumer {
         changedChatMapping = ensureResult.changedMapping;
       }
       resolvedChatHash = SafeLogging.profileFingerprint(
-        resolvedChat.jid.trim(),
+        resolvedChat.chatId.trim(),
       );
-      resolvedChatJid = resolvedChat.jid;
+      resolvedChatJid = resolvedChat.chatId;
       if (_timedDeltaTraceStepSync(
         () => _isHiddenMultiDeviceSyncMessage(msg, chat: resolvedChat),
         (elapsedMs) => timing.hiddenSyncCheckMs += elapsedMs,
@@ -2252,7 +2258,8 @@ class DeltaEventConsumer {
       );
       if (msg.isEncryptionStatusSystemMessage) {
         await _timedDeltaTraceStep(
-          () => db.ensureEmailEncryptionStatusMarkerForChat(resolvedChat.jid),
+          () =>
+              db.ensureEmailEncryptionStatusMarkerForChat(resolvedChat.chatId),
           (elapsedMs) => timing.encryptionStatusMarkerMs += elapsedMs,
         );
         result = 'encryptionStatusMarker';
@@ -2269,7 +2276,7 @@ class DeltaEventConsumer {
           deltaMsgId: msg.id,
           deltaAccountId: deltaAccountId,
           deltaChatId: chatId,
-          chatJid: resolvedChat.jid,
+          chatId: resolvedChat.chatId,
         ),
         (elapsedMs) => timing.locatorRecoveryMs += elapsedMs,
       );
@@ -2277,15 +2284,15 @@ class DeltaEventConsumer {
           !_storedDeltaLocatorMatches(
             existingByDeltaId,
             msgId: msg.id,
-            chatId: chatId,
+            deltaChatId: chatId,
             accountId: deltaAccountId,
-            chatJid: resolvedChat.jid,
+            chatId: resolvedChat.chatId,
           )) {
         _log.fine(
           'Re-homing Delta message to its current core chat. '
           'msgId=${msg.id} chatId=$chatId accountId=$deltaAccountId '
           'existingStanza=${existingByDeltaId.stanzaID} '
-          'existingChat=${existingByDeltaId.chatJid} '
+          'existingChat=${existingByDeltaId.chatId} '
           'existingDeltaChat=${existingByDeltaId.deltaChatId}.',
         );
         final rehomedDeltaMessage = await _timedDeltaTraceStep<Message?>(
@@ -2293,10 +2300,10 @@ class DeltaEventConsumer {
             deltaMsgId: msg.id,
             deltaAccountId: deltaAccountId,
             deltaChatId: chatId,
-            chatJid: resolvedChat.jid,
+            chatId: resolvedChat.chatId,
             senderJid: msg.isOutgoing
                 ? _resolveOutgoingSenderJid(resolvedChat)
-                : msg.senderAddress ?? resolvedChat.jid,
+                : msg.senderAddress ?? resolvedChat.chatId,
             selfJid: _xmppSelfJid,
             emailSelfJid: _selfJid,
           ),
@@ -2328,10 +2335,10 @@ class DeltaEventConsumer {
           (elapsedMs) => timing.existingUpdateMs += elapsedMs,
         );
         repairedUnread = update.repairedUnread;
-        final hydrationId = _DeltaChatJidMessageId(
+        final hydrationId = _DeltaChatMessageId(
           accountId: deltaAccountId,
-          chatId: chatId,
-          chatJid: resolvedChat.jid,
+          deltaChatId: chatId,
+          chatId: resolvedChat.chatId,
           msgId: msg.id,
         );
         fireAndForget(
@@ -2372,7 +2379,7 @@ class DeltaEventConsumer {
       final isOutgoing = msg.isOutgoing;
       final senderJid = isOutgoing
           ? _resolveOutgoingSenderJid(resolvedChat)
-          : msg.senderAddress ?? resolvedChat.jid;
+          : msg.senderAddress ?? resolvedChat.chatId;
       final emailAddress = resolvedChat.emailAddress?.toLowerCase();
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
@@ -2411,7 +2418,7 @@ class DeltaEventConsumer {
           );
           await _timedDeltaTraceStep(
             () => db.markChatSpam(
-              jid: resolvedChat.jid,
+              jid: resolvedChat.chatId,
               spam: true,
               spamUpdatedAt: timestamp,
             ),
@@ -2424,7 +2431,7 @@ class DeltaEventConsumer {
       var message = Message(
         stanzaID: stanzaId,
         senderJid: senderJid,
-        chatJid: resolvedChat.jid,
+        chatId: resolvedChat.chatId,
         timestamp: timestamp,
         originID: nativeOriginId,
         error: resolvedError,
@@ -2637,7 +2644,7 @@ class DeltaEventConsumer {
       'nativeInfoSupported=${native.nativeInfoSupported} '
       'parsedInfoMessageId=${_diagnosticStringStats(native.parsedInfoMessageId)} '
       'resolvedOriginId=${_diagnosticStringStats(resolvedOriginId)} '
-      'resolvedChatJid=${_diagnosticStringStats(resolvedChat?.jid)} '
+      'resolvedChatId=${_diagnosticStringStats(resolvedChat?.chatId)} '
       'resolvedChatDeltaId=${resolvedChat?.deltaChatId} '
       'subject=${_diagnosticStringStats(msg.subject)} '
       'textLength=${msg.text?.length ?? 0} '
@@ -2793,7 +2800,7 @@ class DeltaEventConsumer {
         'stanzaId:${_diagnosticValue(message.stanzaID)},'
         'originId:${_diagnosticStringStats(message.originID)},'
         'senderJid:${_diagnosticStringStats(message.senderJid)},'
-        'chatJid:${_diagnosticStringStats(message.chatJid)},'
+        'chatId:${_diagnosticStringStats(message.chatId)},'
         'deltaAccountId:${message.deltaAccountId},'
         'deltaChatId:${message.deltaChatId},'
         'deltaMsgId:${message.deltaMsgId},'
@@ -2869,7 +2876,7 @@ class DeltaEventConsumer {
       return;
     }
     final contactAddress = normalizedAddressValue(
-      chat.emailAddress ?? chat.contactJid ?? chat.jid,
+      chat.emailAddress ?? chat.contactJid ?? chat.chatId,
     );
     if (contactAddress == null || contactAddress.isEmpty) {
       return;
@@ -2886,7 +2893,7 @@ class DeltaEventConsumer {
     final learnedChatId = _learnedAutocryptContactKeyChatIds[learnedKey];
     if (learnedChatId != null) {
       await db.upsertEmailChatAccount(
-        chatJid: chat.jid,
+        chatId: chat.chatId,
         deltaAccountId: _deltaAccountId,
         deltaChatId: learnedChatId,
       );
@@ -2908,7 +2915,7 @@ class DeltaEventConsumer {
         return;
       }
       await db.upsertEmailChatAccount(
-        chatJid: chat.jid,
+        chatId: chat.chatId,
         deltaAccountId: _deltaAccountId,
         deltaChatId: imported.chatId,
       );
@@ -2927,13 +2934,13 @@ class DeltaEventConsumer {
 
   Future<Message?> _lookupStoredDeltaMessage(
     XmppDatabase db,
-    _DeltaChatJidMessageId id,
+    _DeltaChatMessageId id,
   ) async {
     final stored = await db.recoverStaleDeltaMessageLocator(
       deltaMsgId: id.msgId,
       deltaAccountId: id.accountId,
-      deltaChatId: id.chatId,
-      chatJid: id.chatJid,
+      deltaChatId: id.deltaChatId,
+      chatId: id.chatId,
     );
     if (stored == null ||
         stored.deltaMsgId != id.msgId ||
@@ -2946,14 +2953,14 @@ class DeltaEventConsumer {
   bool _storedDeltaLocatorMatches(
     Message message, {
     required int msgId,
-    required int chatId,
+    required int deltaChatId,
     required int accountId,
-    required String chatJid,
+    required String chatId,
   }) {
     return message.deltaMsgId == msgId &&
         message.deltaAccountId == accountId &&
-        message.chatJid == chatJid &&
-        message.deltaChatId == chatId;
+        message.chatId == chatId &&
+        message.deltaChatId == deltaChatId;
   }
 
   String _resolveOutgoingSenderJid(Chat chat) {
@@ -2966,7 +2973,7 @@ class DeltaEventConsumer {
   }
 
   bool _isSelfEmailChat(Chat chat) {
-    final normalizedChatJid = normalizedAddressValueOrEmpty(chat.jid);
+    final normalizedChatJid = normalizedAddressValueOrEmpty(chat.chatId);
     final normalizedSelf = normalizedAddressValueOrEmpty(_selfJid);
     if (normalizedChatJid.isNotEmpty && normalizedChatJid == normalizedSelf) {
       return true;
@@ -2988,6 +2995,19 @@ class DeltaEventConsumer {
               ? HtmlContentCodec.toPlainText(msg.html!)
               : null);
     return isMultiDeviceSyncMessage(subject: msg.subject, body: inferredBody);
+  }
+
+  bool _isHiddenStoredMultiDeviceSyncMessage(
+    Message message, {
+    required Chat chat,
+  }) {
+    final peerJid = normalizedAddressValue(chat.emailAddress);
+    final accountJid = normalizedAddressValue(_selfJid);
+    if (peerJid == null || accountJid == null) return false;
+    return message.isHiddenMultiDeviceSyncMessage(
+      peerJid: peerJid,
+      accountJid: accountJid,
+    );
   }
 
   MessageError _messageErrorForDelta(DeltaMessage msg) {
@@ -3182,7 +3202,7 @@ class DeltaEventConsumer {
     if (updatedFields.contains(MessageDiffField.displayed) &&
         !status.isOutgoing) {
       await db.repairUnreadCountForChat(
-        next.chatJid,
+        next.chatId,
         selfJid: _xmppSelfJid,
         emailSelfJid: _selfJid,
       );
@@ -3209,7 +3229,7 @@ class DeltaEventConsumer {
     var repairedUnread = false;
     if (updatedFields.contains(MessageDiffField.displayed) && !msg.isOutgoing) {
       await db.repairUnreadCountForChat(
-        next.chatJid,
+        next.chatId,
         selfJid: _xmppSelfJid,
         emailSelfJid: _selfJid,
       );
@@ -3276,7 +3296,7 @@ class DeltaEventConsumer {
         );
       }
       if (_messageUpdateAffectsChatSummary(statusUpdate.updatedFields)) {
-        await _refreshStoredChatSummary(chatJid: next.chatJid, db: db);
+        await _refreshStoredChatSummary(chatId: next.chatId, db: db);
       }
       _traceDeltaUpdateMessage(
         msgId: msg.id,
@@ -3351,14 +3371,14 @@ class DeltaEventConsumer {
       if (updatedFields.contains(MessageDiffField.displayed) ||
           updatedFields.contains(MessageDiffField.originId)) {
         await db.repairUnreadCountForChat(
-          next.chatJid,
+          next.chatId,
           selfJid: _xmppSelfJid,
           emailSelfJid: _selfJid,
         );
         repairedUnread = true;
       }
       if (_messageUpdateAffectsChatSummary(updatedFields)) {
-        await _refreshStoredChatSummary(chatJid: next.chatJid, db: db);
+        await _refreshStoredChatSummary(chatId: next.chatId, db: db);
       }
     }
     await _ensureEmailEncryptionStatusMarkerForMessage(db: db, message: next);
@@ -3500,7 +3520,7 @@ class DeltaEventConsumer {
       return false;
     }
     await db.repairUnreadCountForChat(
-      message.chatJid,
+      message.chatId,
       selfJid: xmppSelfJid,
       emailSelfJid: emailSelfJid,
     );
@@ -3791,7 +3811,7 @@ class DeltaEventConsumer {
   }
 
   Future<void> _scheduleOriginIdHydration({
-    required _DeltaChatJidMessageId id,
+    required _DeltaChatMessageId id,
   }) async {
     if (_originIdHydrationPending.contains(id.msgId)) {
       return;
@@ -3810,7 +3830,7 @@ class DeltaEventConsumer {
 
   Future<void> _scheduleOriginIdHydrationIfNeeded({
     required Message existing,
-    required _DeltaChatJidMessageId id,
+    required _DeltaChatMessageId id,
   }) async {
     if (!existing.isEmailBacked) {
       return;
@@ -3824,7 +3844,7 @@ class DeltaEventConsumer {
     await _scheduleOriginIdHydration(id: id);
   }
 
-  Future<void> _hydrateOriginId({required _DeltaChatJidMessageId id}) async {
+  Future<void> _hydrateOriginId({required _DeltaChatMessageId id}) async {
     final nativeOriginId = await _resolveOriginId(id.msgId);
     if (nativeOriginId == null) {
       _originIdHydrationExhausted.add(id.msgId);
@@ -3844,11 +3864,11 @@ class DeltaEventConsumer {
       originID: nativeOriginId,
     );
     await db.repairUnreadCountForChat(
-      existing.chatJid,
+      existing.chatId,
       selfJid: _xmppSelfJid,
       emailSelfJid: _selfJid,
     );
-    await _refreshStoredChatSummary(chatJid: existing.chatJid, db: db);
+    await _refreshStoredChatSummary(chatId: existing.chatId, db: db);
   }
 
   Future<String?> _resolveOriginId(int msgId) async {
@@ -3962,18 +3982,20 @@ class DeltaEventConsumer {
   }
 
   Future<void> _refreshStoredChatSummary({
-    required String chatJid,
+    required String chatId,
     XmppDatabase? db,
   }) async {
     final resolvedDb = db ?? await _db();
-    await resolvedDb.repairChatSummaryFromMessages(chatJid);
+    await resolvedDb.repairChatSummaryFromMessages(chatId);
   }
 
   Future<String?> _previewTextForStoredMessage({
     required XmppDatabase db,
     required Message message,
   }) async {
-    if (message.isHiddenMultiDeviceSyncMessage) {
+    final chat = await db.getChat(message.chatId);
+    if (chat != null &&
+        _isHiddenStoredMultiDeviceSyncMessage(message, chat: chat)) {
       return null;
     }
     final preview = ChatSubjectCodec.previewEmailText(
@@ -4052,7 +4074,7 @@ class DeltaEventConsumer {
       remote: remote,
       emailFromAddress: _selfJid,
     );
-    final existingByAddress = await db.getChat(chat.jid);
+    final existingByAddress = await db.getChat(chat.chatId);
     if (existingByAddress != null) {
       final merged = existingByAddress.copyWith(
         deltaChatId: existingByAddress.deltaChatId ?? chatId,
@@ -4064,7 +4086,7 @@ class DeltaEventConsumer {
       );
       await db.updateChat(merged);
       await db.upsertEmailChatAccount(
-        chatJid: merged.jid,
+        chatId: merged.chatId,
         deltaAccountId: deltaAccountId,
         deltaChatId: chatId,
       );
@@ -4072,7 +4094,7 @@ class DeltaEventConsumer {
     }
     await db.createChat(chat);
     await db.upsertEmailChatAccount(
-      chatJid: chat.jid,
+      chatId: chat.chatId,
       deltaAccountId: deltaAccountId,
       deltaChatId: chatId,
     );
@@ -4090,7 +4112,7 @@ class DeltaEventConsumer {
         ? remote?.contactName ?? remote?.name ?? emailAddress
         : remote?.name ?? remote?.contactName ?? emailAddress;
     return Chat(
-      jid: emailAddress,
+      chatId: emailAddress,
       title: title,
       type: type,
       lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
@@ -4122,7 +4144,7 @@ class DeltaEventConsumer {
         remote: remote,
         emailFromAddress: _selfJid,
       );
-      final existingByAddress = await db.getChat(chat.jid);
+      final existingByAddress = await db.getChat(chat.chatId);
       if (existingByAddress != null) {
         final merged = existingByAddress.copyWith(
           deltaChatId: existingByAddress.deltaChatId ?? chatId,
@@ -4134,7 +4156,7 @@ class DeltaEventConsumer {
         );
         await db.updateChat(merged);
         await db.upsertEmailChatAccount(
-          chatJid: merged.jid,
+          chatId: merged.chatId,
           deltaAccountId: deltaAccountId,
           deltaChatId: chatId,
         );
@@ -4142,7 +4164,7 @@ class DeltaEventConsumer {
       }
       await db.createChat(chat);
       await db.upsertEmailChatAccount(
-        chatJid: chat.jid,
+        chatId: chat.chatId,
         deltaAccountId: deltaAccountId,
         deltaChatId: chatId,
       );
@@ -4162,7 +4184,7 @@ class DeltaEventConsumer {
       await db.updateChat(updated);
     }
     await db.upsertEmailChatAccount(
-      chatJid: existing.jid,
+      chatId: existing.chatId,
       deltaAccountId: deltaAccountId,
       deltaChatId: chatId,
     );
@@ -4604,7 +4626,7 @@ class DeltaEventConsumer {
     if (!message.isEmailBackedOpenPgpContent) {
       return;
     }
-    await db.ensureEmailEncryptionStatusMarkerForChat(message.chatJid);
+    await db.ensureEmailEncryptionStatusMarkerForChat(message.chatId);
   }
 
   Future<Message> _attachFileMetadata({
