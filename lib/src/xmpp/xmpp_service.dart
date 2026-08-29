@@ -689,6 +689,65 @@ abstract interface class XmppBase {
     FutureOr<V> Function(D) operation,
   );
 
+  String _principalXmppAccountJidForAction() {
+    final principalJid = myJid;
+    final parsedPrincipalJid = parseJid(principalJid);
+    if (principalJid == null ||
+        parsedPrincipalJid == null ||
+        parsedPrincipalJid.local.isEmpty ||
+        !parsedPrincipalJid.isBare() ||
+        normalizedBareAddressValue(principalJid) != principalJid) {
+      throw StateError('Principal XMPP chat identity is unavailable.');
+    }
+    return principalJid;
+  }
+
+  Chat? _principalXmppActionTargetForStoredChat(Chat chat) {
+    final principalJid = _principalXmppAccountJidForAction();
+    final storedChatId = chat.chatId.trim();
+    if (storedChatId.isEmpty ||
+        chat.chatId != storedChatId ||
+        chat.defaultTransport != MessageTransport.xmpp ||
+        chat.type == ChatType.note) {
+      throw StateError('Chat $storedChatId is not an XMPP conversation.');
+    }
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    final parsedAccountJid = parseJid(accountJid);
+    final parsedPeerJid = parseJid(peerJid);
+    if (accountJid == null ||
+        peerJid == null ||
+        parsedAccountJid == null ||
+        parsedPeerJid == null ||
+        parsedAccountJid.local.isEmpty ||
+        !parsedAccountJid.isBare() ||
+        !parsedPeerJid.isBare() ||
+        normalizedBareAddressValue(accountJid) != accountJid ||
+        normalizedBareAddressValue(peerJid) != peerJid) {
+      throw StateError('Chat $storedChatId has inconsistent XMPP identity.');
+    }
+    return accountJid == principalJid ? chat : null;
+  }
+
+  Future<Chat?> _principalXmppChatForAction(String chatId) async {
+    final storedChatId = chatId.trim();
+    if (storedChatId.isEmpty) {
+      throw StateError(
+        'Cannot resolve an XMPP action without a chat identity.',
+      );
+    }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(storedChatId),
+    );
+    if (chat == null || chat.chatId != storedChatId) {
+      throw StateError('Chat $storedChatId is not an XMPP conversation.');
+    }
+    return _principalXmppActionTargetForStoredChat(chat);
+  }
+
+  bool isPrincipalXmppChatActionTarget(Chat chat) =>
+      _principalXmppActionTargetForStoredChat(chat) != null;
+
   Future<void> _dbOp<T extends Database>(
     FutureOr<void> Function(T) operation, {
     bool awaitDatabase = false,
@@ -1279,7 +1338,7 @@ class XmppService extends XmppBase
   }
 
   @override
-  String? get myJid => _myJid?.toBare().toString();
+  String? get myJid => normalizedBareAddressValue(_myJid?.toBare().toString());
 
   @override
   mox.JID? _myJid;

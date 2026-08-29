@@ -349,12 +349,13 @@ class _ChatTileSlot extends StatelessWidget {
         blocklistState.items ??
         cachedBlocklistEntries ??
         const <BlocklistEntry>[];
-    final principalJid = context.watch<ProfileCubit>().state.jid;
     final blocked =
         blocklistEntryForChat(
           chat: chat,
           entries: blocklistEntries,
-          principalJid: principalJid,
+          canManageXmppBlock: blocklistState.canManageXmppBlockForChat(
+            chat.chatId,
+          ),
         ) !=
         null;
     final spacing = context.spacing;

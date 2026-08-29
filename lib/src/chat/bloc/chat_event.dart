@@ -263,8 +263,8 @@ final class _RoomStateUpdated extends ChatEvent {
   List<Object?> get props => [roomState];
 }
 
-final class _RoomRosterUpdated extends ChatEvent {
-  const _RoomRosterUpdated(this.items);
+final class _RosterUpdated extends ChatEvent {
+  const _RosterUpdated(this.items);
 
   final List<RosterItem> items;
 
@@ -739,44 +739,17 @@ final class ChatAlertHidden extends ChatEvent {
   List<Object?> get props => [chatId, forever];
 }
 
-final class ChatSpamStatusRequested extends ChatEvent {
-  const ChatSpamStatusRequested({
-    required this.chat,
-    required this.sendToSpam,
-    required this.successTitle,
-    required this.successMessage,
-    required this.failureMessage,
-  });
-
-  final Chat chat;
-  final bool sendToSpam;
-  final String successTitle;
-  final String successMessage;
-  final String failureMessage;
-
-  @override
-  List<Object?> get props => [
-    chat,
-    sendToSpam,
-    successTitle,
-    successMessage,
-    failureMessage,
-  ];
-}
-
 final class ChatContactAddRequested extends ChatEvent {
   const ChatContactAddRequested({
-    required this.chat,
+    required this.chatId,
     required this.failureMessage,
-    this.acceptedCompleter,
   });
 
-  final Chat chat;
+  final String chatId;
   final String failureMessage;
-  final Completer<bool>? acceptedCompleter;
 
   @override
-  List<Object?> get props => [chat, failureMessage];
+  List<Object?> get props => [chatId, failureMessage];
 }
 
 final class ChatRecipientEmailChatRequested extends ChatEvent {

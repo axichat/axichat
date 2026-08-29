@@ -1117,6 +1117,10 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Chat>> getUnreadChatsForFolderBadges();
 
+  Stream<List<Chat>> watchBlocklistCandidateChats({
+    required String principalJid,
+  });
+
   Future<List<Chat>> getChatsByIds(Iterable<String> chatIds);
 
   Future<List<Chat>> getDeltaChats({int? accountId});
@@ -10919,6 +10923,29 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   @override
   Future<List<Chat>> getUnreadChatsForFolderBadges() {
     return chatsAccessor.selectUnreadForFolderBadges();
+  }
+
+  @override
+  Stream<List<Chat>> watchBlocklistCandidateChats({
+    required String principalJid,
+  }) {
+    return (select(chats)
+          ..where(
+            (table) =>
+                table.type.equals(ChatType.note.index).not() &
+                (table.transport.equals(MessageTransport.email.index) |
+                    (table.transport.equals(MessageTransport.xmpp.index) &
+                        table.accountJid.equals(principalJid))),
+          )
+          ..orderBy([
+            (table) => OrderingTerm(
+              expression: table.lastChangeTimestamp,
+              mode: OrderingMode.desc,
+            ),
+            (table) =>
+                OrderingTerm(expression: table.chatId, mode: OrderingMode.asc),
+          ]))
+        .watch();
   }
 
   @override

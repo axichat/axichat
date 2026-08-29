@@ -129,7 +129,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     : _chatsService = xmppService,
       _xmppService = xmppService,
       _emailService = emailService,
-      super(_seedInitialState(xmppService.cachedChatList)) {
+      super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
     _recipientAddressSuggestionsSubscription = _chatsService
         .recipientAddressSuggestionsStream()
@@ -142,7 +142,10 @@ class ChatsCubit extends Cubit<ChatsState> {
         .listen(_updateContactFolderRules);
   }
 
-  static ChatsState _seedInitialState(List<Chat>? cached) {
+  static ChatsState _seedInitialState(
+    XmppService xmppService,
+    List<Chat>? cached,
+  ) {
     final items = cached ?? const <Chat>[];
     final derived = _deriveChatViews(
       items: items,
@@ -173,6 +176,10 @@ class ChatsCubit extends Cubit<ChatsState> {
       archivedItems: derived.archivedItems,
       selectedChats: derived.selectedChats,
       spamVisibleItems: spamVisibleItems,
+      manageableSpamChatIds: _deriveManageableSpamChatIds(
+        items: items,
+        xmppService: xmppService,
+      ),
     );
   }
 
@@ -580,6 +587,19 @@ class ChatsCubit extends Cubit<ChatsState> {
     return visibleItems;
   }
 
+  static Set<String> _deriveManageableSpamChatIds({
+    required List<Chat> items,
+    required XmppService xmppService,
+  }) => {
+    for (final chat in items)
+      if (chat.spam &&
+          (chat.defaultTransport.isEmail ||
+              (chat.type != ChatType.note &&
+                  chat.defaultTransport.isXmpp &&
+                  xmppService.isPrincipalXmppChatActionTarget(chat))))
+        chat.chatId,
+  };
+
   void _updateChats(List<Chat> items) {
     final availableJids = items.map((chat) => chat.chatId).toSet();
     final retainedSelection = state.selectedJids
@@ -633,6 +653,10 @@ class ChatsCubit extends Cubit<ChatsState> {
         archivedItems: derived.archivedItems,
         selectedChats: derived.selectedChats,
         spamVisibleItems: spamVisibleItems,
+        manageableSpamChatIds: _deriveManageableSpamChatIds(
+          items: items,
+          xmppService: _xmppService,
+        ),
       ),
     );
   }
@@ -888,35 +912,55 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.toggleChatHidden(jid: jid, hidden: hidden);
   }
 
-  Future<bool?> setSpamStatus({required Chat chat, required bool spam}) async {
-    final principalJid = _xmppService.myJid;
-    if (principalJid == null || chat.isLinkedXmppChat(principalJid)) {
-      return false;
+  Future<bool?> setSpamStatus({
+    required String chatId,
+    required bool spam,
+  }) async {
+    final storedChatId = chatId.trim();
+    if (storedChatId.isEmpty) {
+      throw StateError('Cannot update spam state without a chat identity.');
     }
-    final jid = chat.chatId;
-    final spamTargetJid = chat.antiAbuseTargetAddress;
-    if (state.spamUpdatingJids.contains(jid)) {
+    if (state.spamUpdatingJids.contains(storedChatId)) {
       return null;
     }
-    emit(state.copyWith(spamUpdatingJids: {...state.spamUpdatingJids, jid}));
+    emit(
+      state.copyWith(
+        spamUpdatingJids: {...state.spamUpdatingJids, storedChatId},
+      ),
+    );
     bool success = false;
     try {
-      await _xmppService.setSpamStatus(jid: spamTargetJid, spam: spam);
-      success = true;
+      final chat = await _xmppService.loadChat(storedChatId);
+      if (chat == null) {
+        throw StateError('Cannot update spam state for a missing chat.');
+      }
+      if (chat.defaultTransport.isEmail) {
+        final address = chat.antiAbuseTargetAddress;
+        if (address.isEmpty) {
+          throw StateError('Email chat $storedChatId has no spam address.');
+        }
+        await _xmppService.setSpamStatus(jid: address, spam: spam);
+        success = true;
+      } else {
+        success = await _xmppService.setXmppChatSpamStatus(
+          chatId: storedChatId,
+          spam: spam,
+        );
+      }
     } on XmppException {
       success = false;
     } finally {
       emit(
         state.copyWith(
-          spamUpdatingJids: {...state.spamUpdatingJids}..remove(jid),
+          spamUpdatingJids: {...state.spamUpdatingJids}..remove(storedChatId),
         ),
       );
     }
     return success;
   }
 
-  Future<bool?> moveSpamToInbox({required Chat chat}) =>
-      setSpamStatus(chat: chat, spam: false);
+  Future<bool?> moveSpamToInbox({required String chatId}) =>
+      setSpamStatus(chatId: chatId, spam: false);
 
   Future<List<Message>> loadChatHistory(String jid) {
     return _chatsService.loadCompleteChatHistory(jid: jid);

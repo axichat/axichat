@@ -42,6 +42,8 @@ class RecipientPickerSheet extends StatefulWidget {
     this.maxRecipients,
     this.loading = false,
     this.errorText,
+    this.chatCandidates,
+    this.databaseSuggestionAddresses,
     this.chatFilter,
     this.databaseSuggestionFilter,
     this.resolveRecipient,
@@ -59,6 +61,8 @@ class RecipientPickerSheet extends StatefulWidget {
   final int? maxRecipients;
   final bool loading;
   final String? errorText;
+  final List<Chat>? chatCandidates;
+  final List<String>? databaseSuggestionAddresses;
   final RecipientPickerChatFilter? chatFilter;
   final RecipientPickerAddressFilter? databaseSuggestionFilter;
   final RecipientPickerResolver? resolveRecipient;
@@ -91,14 +95,19 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
         const <RosterItem>[];
     final chatsState = context.watch<ChatsCubit>().state;
     final selfJid = context.watch<ChatsCubit>().selfJid;
+    final chatCandidates =
+        widget.chatCandidates ?? chatsState.items ?? const <Chat>[];
     final availableChats = widget.chatFilter == null
-        ? chatsState.items ?? const <Chat>[]
-        : (chatsState.items ?? const <Chat>[])
+        ? chatCandidates
+        : chatCandidates
               .where((chat) => widget.chatFilter!(chat, selfJid))
               .toList(growable: false);
+    final databaseSuggestionAddresses =
+        widget.databaseSuggestionAddresses ??
+        chatsState.recipientAddressSuggestions;
     final suggestions = widget.databaseSuggestionFilter == null
-        ? chatsState.recipientAddressSuggestions
-        : chatsState.recipientAddressSuggestions
+        ? databaseSuggestionAddresses
+        : databaseSuggestionAddresses
               .where((address) {
                 return widget.databaseSuggestionFilter!(address, selfJid);
               })

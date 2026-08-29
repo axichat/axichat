@@ -85,7 +85,7 @@ class _ChatBottomSafeAreaSpacer extends StatelessWidget {
   }
 }
 
-class _UnknownSenderBanner extends StatefulWidget {
+class _UnknownSenderBanner extends StatelessWidget {
   const _UnknownSenderBanner({
     required this.readOnly,
     required this.isSelfChat,
@@ -95,139 +95,80 @@ class _UnknownSenderBanner extends StatefulWidget {
 
   final bool readOnly;
   final bool isSelfChat;
-  final Future<bool> Function()? onAddContact;
+  final VoidCallback? onAddContact;
   final Future<void> Function()? onReportSpam;
 
   @override
-  State<_UnknownSenderBanner> createState() => _UnknownSenderBannerState();
-}
-
-class _UnknownSenderBannerState extends State<_UnknownSenderBanner> {
-  var _requestingContact = false;
-  var _addingContact = false;
-
-  Future<void> _handleAddContact() async {
-    final onAddContact = widget.onAddContact;
-    if (onAddContact == null || _requestingContact || _addingContact) {
-      return;
-    }
-    setState(() {
-      _requestingContact = true;
-    });
-    final accepted = await onAddContact();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _requestingContact = false;
-      _addingContact = accepted;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (widget.readOnly || widget.isSelfChat) {
+    if (readOnly || isSelfChat) {
       return const SizedBox.shrink();
     }
     return BlocBuilder<ChatBloc, ChatState>(
       builder: (context, state) {
-        final chat = state.chat;
-        final principalJid = context.watch<ProfileCubit>().state.jid;
-        if (chat == null ||
-            chat.type != ChatType.chat ||
-            chat.spam ||
-            chat.isAxichatWelcomeThread ||
-            chat.isAxiImServerAnnouncementThread ||
-            chat.isLinkedXmppChat(principalJid) ||
-            chat.defaultTransport.isEmail) {
+        if (!state.canAddContact) {
           return const SizedBox.shrink();
         }
-        return BlocBuilder<RosterCubit, RosterState>(
-          buildWhen: (previous, current) => previous.items != current.items,
-          builder: (context, rosterState) {
-            final rosterItems =
-                rosterState.items ??
-                (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
-                    as List<RosterItem>?) ??
-                const <RosterItem>[];
-            final normalizedChatJid = normalizedAddressKey(chat.peerJid);
-            final rosterEntry = normalizedChatJid == null
-                ? null
-                : rosterItems
-                      .where(
-                        (entry) =>
-                            normalizedAddressKey(entry.jid) ==
-                            normalizedChatJid,
-                      )
-                      .firstOrNull;
-            if (rosterEntry != null) {
-              return const SizedBox.shrink();
-            }
-            final l10n = context.l10n;
-            final spacing = context.spacing;
-            final iconSize = spacing.m;
-            final actions = <Widget>[
-              if (widget.onAddContact != null)
-                ContextActionButton(
-                  icon: Icon(LucideIcons.userPlus, size: iconSize),
-                  label: l10n.rosterAddTitle,
-                  loading: _requestingContact || _addingContact,
-                  onPressed: _requestingContact || _addingContact
-                      ? null
-                      : _handleAddContact,
-                ),
-              if (widget.onReportSpam != null)
-                ContextActionButton(
-                  icon: Icon(LucideIcons.shieldAlert, size: iconSize),
-                  label: l10n.chatReportSpam,
-                  onPressed: () async {
-                    await widget.onReportSpam!();
-                  },
-                  destructive: true,
-                ),
-            ];
-            return ListItemPadding(
-              child: ShadCard(
-                padding: EdgeInsets.all(spacing.m),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        final l10n = context.l10n;
+        final spacing = context.spacing;
+        final iconSize = spacing.m;
+        final actions = <Widget>[
+          if (onAddContact != null)
+            ContextActionButton(
+              icon: Icon(LucideIcons.userPlus, size: iconSize),
+              label: l10n.rosterAddTitle,
+              loading: state.contactAddStatus.isLoading,
+              onPressed: state.contactAddStatus.isLoading ? null : onAddContact,
+            ),
+          if (state.canReportSpam && onReportSpam != null)
+            ContextActionButton(
+              icon: Icon(LucideIcons.shieldAlert, size: iconSize),
+              label: l10n.chatReportSpam,
+              onPressed: () async {
+                await onReportSpam!();
+              },
+              destructive: true,
+            ),
+        ];
+        return ListItemPadding(
+          child: ShadCard(
+            padding: EdgeInsets.all(spacing.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(
-                          LucideIcons.userX,
-                          size: iconSize,
-                          color: context.colorScheme.destructive,
-                        ),
-                        SizedBox(width: spacing.s),
-                        Expanded(
-                          child: Text(
-                            l10n.accessibilityUnknownContact,
-                            style: context.textTheme.small.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Icon(
+                      LucideIcons.userX,
+                      size: iconSize,
+                      color: context.colorScheme.destructive,
                     ),
-                    SizedBox(height: spacing.s),
-                    Text(
-                      l10n.chatAttachmentBlockedDescription,
-                      style: context.textTheme.muted,
-                    ),
-                    if (actions.isNotEmpty) ...[
-                      SizedBox(height: spacing.s),
-                      Wrap(
-                        spacing: spacing.s,
-                        runSpacing: spacing.s,
-                        children: actions,
+                    SizedBox(width: spacing.s),
+                    Expanded(
+                      child: Text(
+                        l10n.accessibilityUnknownContact,
+                        style: context.textTheme.small.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
-              ),
-            );
-          },
+                SizedBox(height: spacing.s),
+                Text(
+                  l10n.chatAttachmentBlockedDescription,
+                  style: context.textTheme.muted,
+                ),
+                if (actions.isNotEmpty) ...[
+                  SizedBox(height: spacing.s),
+                  Wrap(
+                    spacing: spacing.s,
+                    runSpacing: spacing.s,
+                    children: actions,
+                  ),
+                ],
+              ],
+            ),
+          ),
         );
       },
     );

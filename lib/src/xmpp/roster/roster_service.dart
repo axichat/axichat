@@ -146,6 +146,19 @@ mixin RosterService
     );
   }
 
+  Future<bool> addXmppChatPeerToRoster({required String chatId}) async {
+    final chat = await _principalXmppChatForAction(chatId);
+    if (chat == null) return false;
+    if (chat.type != ChatType.chat) {
+      throw StateError('Chat ${chat.chatId} is not a direct conversation.');
+    }
+    final title = chat.contactDisplayName?.trim().isNotEmpty == true
+        ? chat.contactDisplayName!.trim()
+        : chat.title.trim();
+    await addToRoster(jid: chat.peerJid!, title: title.isEmpty ? null : title);
+    return true;
+  }
+
   Future<void> renameRosterContact({
     required String jid,
     required String title,

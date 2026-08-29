@@ -67,7 +67,6 @@ class _BlocklistAddSheet extends StatelessWidget {
         }
       },
       builder: (context, state) {
-        final principalJid = context.watch<ProfileCubit>().state.jid;
         return RecipientPickerSheet(
           title: Text(l10n.blocklistBlockUser),
           primaryLabel: l10n.blocklistBlock,
@@ -78,24 +77,26 @@ class _BlocklistAddSheet extends StatelessWidget {
               ? state.notice.resolve(l10n)
               : null,
           onClose: onClose,
+          chatCandidates: state.candidateChats,
+          databaseSuggestionAddresses: const <String>[],
           resolveRecipient: _resolveBlocklistTargetTransport,
           recipientKeyBuilder: _blocklistRecipientKey,
           canSubmit: (recipients) {
-            final targets = _selectedBlocklistTargets(
-              recipients,
-              principalJid: principalJid,
-            );
-            return targets.isNotEmpty && targets.length == recipients.length;
+            final selection = _selectedBlocklistTargets(recipients);
+            final selectedCount =
+                selection.xmppChatIds.length + selection.targets.length;
+            return selectedCount > 0 && selectedCount == recipients.length;
           },
           onSubmit: (context, recipients) {
-            final targets = _selectedBlocklistTargets(
-              recipients,
-              principalJid: principalJid,
-            );
-            if (targets.isEmpty || targets.length != recipients.length) {
+            final selection = _selectedBlocklistTargets(recipients);
+            if (selection.xmppChatIds.length + selection.targets.length !=
+                recipients.length) {
               return;
             }
-            context.read<BlocklistCubit>().blockTargets(targets: targets);
+            context.read<BlocklistCubit>().blockSelections(
+              xmppChatIds: selection.xmppChatIds,
+              targets: selection.targets,
+            );
           },
         );
       },
@@ -103,10 +104,9 @@ class _BlocklistAddSheet extends StatelessWidget {
   }
 }
 
-List<BlocklistTarget> _selectedBlocklistTargets(
-  List<ComposerRecipient> recipients, {
-  required String principalJid,
-}) {
+({List<String> xmppChatIds, List<BlocklistTarget> targets})
+_selectedBlocklistTargets(List<ComposerRecipient> recipients) {
+  final xmppChatIds = <String>[];
   final targets = <BlocklistTarget>[];
   for (final recipient in recipients) {
     final target = recipient.target;
@@ -118,9 +118,12 @@ List<BlocklistTarget> _selectedBlocklistTargets(
           BlocklistTarget(address: address, transport: MessageTransport.email),
         );
       case MessageTransport.xmpp:
-        final chat = target.chat;
-        if (chat != null && chat.isLinkedXmppChat(principalJid)) break;
-        final address = chat?.peerJid ?? target.normalizedOrResolvedAddress;
+        final chatId = target.chatId;
+        if (chatId != null) {
+          xmppChatIds.add(chatId);
+          break;
+        }
+        final address = target.normalizedOrResolvedAddress;
         if (address == null) break;
         targets.add(
           BlocklistTarget(address: address, transport: MessageTransport.xmpp),
@@ -129,7 +132,7 @@ List<BlocklistTarget> _selectedBlocklistTargets(
         break;
     }
   }
-  return targets;
+  return (xmppChatIds: xmppChatIds, targets: targets);
 }
 
 ComposerRecipientKey _blocklistRecipientKey(Contact target) {

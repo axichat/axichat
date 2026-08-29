@@ -185,10 +185,19 @@ String? _normalizedBlocklistOperationAddress(
 }
 
 sealed class BlocklistState extends Equatable {
-  const BlocklistState({this.items, this.visibleItems});
+  const BlocklistState({
+    this.items,
+    this.visibleItems,
+    this.candidateChats = const <Chat>[],
+  });
 
   final List<BlocklistEntry>? items;
   final List<BlocklistEntry>? visibleItems;
+  final List<Chat> candidateChats;
+
+  bool canManageXmppBlockForChat(String chatId) => candidateChats.any(
+    (chat) => chat.chatId == chatId && chat.defaultTransport.isXmpp,
+  );
 
   List<BlocklistAddressEntry>? get visibleAddressItems {
     final entries = visibleItems;
@@ -199,7 +208,7 @@ sealed class BlocklistState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [items, visibleItems];
+  List<Object?> get props => [items, visibleItems, candidateChats];
 }
 
 List<BlocklistAddressEntry> groupBlocklistEntries(
@@ -243,9 +252,9 @@ List<BlocklistEntry> blocklistEntriesForAddress({
 BlocklistEntry? blocklistEntryForChat({
   required Chat chat,
   required Iterable<BlocklistEntry> entries,
-  required String principalJid,
+  required bool canManageXmppBlock,
 }) {
-  if (chat.type != ChatType.chat || chat.isLinkedXmppChat(principalJid)) {
+  if (chat.type != ChatType.chat) {
     return null;
   }
   if (chat.defaultTransport.isEmail) {
@@ -261,6 +270,9 @@ BlocklistEntry? blocklistEntryForChat({
         return entry;
       }
     }
+    return null;
+  }
+  if (!canManageXmppBlock) {
     return null;
   }
   final chatBareJid = normalizedAddressKey(chat.peerJid);
@@ -302,7 +314,11 @@ final class BlocklistNotice extends Equatable {
 }
 
 final class BlocklistAvailable extends BlocklistState {
-  const BlocklistAvailable({required super.items, required super.visibleItems});
+  const BlocklistAvailable({
+    required super.items,
+    required super.visibleItems,
+    super.candidateChats,
+  });
 }
 
 final class BlocklistLoading extends BlocklistState {
@@ -310,6 +326,7 @@ final class BlocklistLoading extends BlocklistState {
     required this.operation,
     super.items,
     super.visibleItems,
+    super.candidateChats,
   });
 
   final BlocklistOperation operation;
@@ -317,7 +334,7 @@ final class BlocklistLoading extends BlocklistState {
   String? get jid => operation.address;
 
   @override
-  List<Object?> get props => [items, visibleItems, operation];
+  List<Object?> get props => [items, visibleItems, candidateChats, operation];
 }
 
 final class BlocklistSuccess extends BlocklistState {
@@ -326,13 +343,20 @@ final class BlocklistSuccess extends BlocklistState {
     this.operation,
     super.items,
     super.visibleItems,
+    super.candidateChats,
   });
 
   final BlocklistNotice notice;
   final BlocklistOperation? operation;
 
   @override
-  List<Object?> get props => [items, visibleItems, notice, operation];
+  List<Object?> get props => [
+    items,
+    visibleItems,
+    candidateChats,
+    notice,
+    operation,
+  ];
 }
 
 final class BlocklistFailure extends BlocklistState {
@@ -341,11 +365,18 @@ final class BlocklistFailure extends BlocklistState {
     this.operation,
     super.items,
     super.visibleItems,
+    super.candidateChats,
   });
 
   final BlocklistNotice notice;
   final BlocklistOperation? operation;
 
   @override
-  List<Object?> get props => [items, visibleItems, notice, operation];
+  List<Object?> get props => [
+    items,
+    visibleItems,
+    candidateChats,
+    notice,
+    operation,
+  ];
 }

@@ -32,6 +32,7 @@ class SpamList extends StatelessWidget {
           buildWhen: (previous, current) =>
               previous.items != current.items ||
               previous.spamVisibleItems != current.spamVisibleItems ||
+              previous.manageableSpamChatIds != current.manageableSpamChatIds ||
               previous.spamUpdatingJids != current.spamUpdatingJids,
           builder: (context, state) {
             if (state.items == null) {
@@ -43,6 +44,7 @@ class SpamList extends StatelessWidget {
             }
             return _SpamListBody(
               items: state.spamVisibleItems,
+              manageableChatIds: state.manageableSpamChatIds,
               updatingJids: state.spamUpdatingJids,
             );
           },
@@ -97,9 +99,14 @@ class _SpamSearchSyncState extends State<_SpamSearchSync> {
 }
 
 class _SpamListBody extends StatelessWidget {
-  const _SpamListBody({required this.items, required this.updatingJids});
+  const _SpamListBody({
+    required this.items,
+    required this.manageableChatIds,
+    required this.updatingJids,
+  });
 
   final List<Chat> items;
+  final Set<String> manageableChatIds;
   final Set<String> updatingJids;
 
   @override
@@ -142,7 +149,9 @@ class _SpamListBody extends StatelessWidget {
               selfIdentity: selfIdentity,
               spamContext: true,
               spamUpdating: isUpdating,
-              onMoveToInbox: () => _moveToInbox(context, chat),
+              onMoveToInbox: manageableChatIds.contains(chat.chatId)
+                  ? () => _moveToInbox(context, chat)
+                  : null,
             ),
           );
         },
@@ -153,7 +162,9 @@ class _SpamListBody extends StatelessWidget {
 
 Future<void> _moveToInbox(BuildContext context, Chat chat) async {
   final toaster = ShadToaster.maybeOf(context);
-  final success = await context.read<ChatsCubit>().moveSpamToInbox(chat: chat);
+  final success = await context.read<ChatsCubit>().moveSpamToInbox(
+    chatId: chat.chatId,
+  );
   if (!context.mounted) {
     return;
   }

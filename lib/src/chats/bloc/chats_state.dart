@@ -26,6 +26,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(<Chat>[]) List<Chat> archivedItems,
     @Default(<Chat>[]) List<Chat> selectedChats,
     @Default(<Chat>[]) List<Chat> spamVisibleItems,
+    @Default(<String>{}) Set<String> manageableSpamChatIds,
     @Default(<String>{}) Set<String> spamUpdatingJids,
     @Default(<String>[]) List<String> recipientAddressSuggestions,
     @Default(0) int demoResetRevision,

@@ -3714,8 +3714,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required LinkedXmppMessageDelivery? delivery,
     required FileMetadataData? metadata,
   }) async {
-    final principalAccountJid = normalizedBareAddressValue(myJid);
-    final isPrincipalAccount = sameBareAddress(accountJid, principalAccountJid);
+    final principalAccountJid = myJid;
+    final isPrincipalAccount = accountJid == principalAccountJid;
     if (isPrincipalAccount &&
         await _isBlockedInboundSender(event, isJidBlocked, accountJid)) {
       return LinkedXmppIngestionOutcome.protocolOnly;
@@ -14249,7 +14249,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: chatId,
     );
 
-    return true; // Handled - don't process as regular chat message
+    return true;
   }
 
   Future<void> _processQueuedCalendarSyncWork(_CalendarSyncWork work) async {
@@ -14294,7 +14294,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } else {
       _log.info('Received calendar sync message type: ${syncMessage.type}');
     }
-    // Handle snapshot messages by downloading and decoding the file
     if (_isSnapshotCalendarMessage(syncMessage)) {
       final applied = await _handleCalendarSnapshot(
         syncMessage,
@@ -15898,11 +15897,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (chat == null || chat.spam) {
       return false;
     }
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    if (accountJid == null || peerJid == null) return false;
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    if (accountJid == null ||
+        peerJid == null ||
+        normalizedBareAddressValue(accountJid) != accountJid ||
+        normalizedBareAddressValue(peerJid) != peerJid) {
+      return false;
+    }
     if (message.isFromAccount(accountJid)) return true;
-    if (sameBareAddress(accountJid, myJid) && await isJidBlocked(peerJid)) {
+    if (accountJid == myJid && await isJidBlocked(peerJid)) {
       return false;
     }
     return switch (chat.attachmentAutoDownload) {
@@ -17945,12 +17949,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         (db) => db.getChat(message.chatId),
       );
       if (chat == null) return;
-      final accountJid = normalizedBareAddressValue(chat.accountJid);
-      final peerJid = normalizedBareAddressValue(chat.peerJid);
-      if (accountJid == null || peerJid == null) return;
-      final blocked = sameBareAddress(accountJid, myJid)
-          ? await isJidBlocked(peerJid)
-          : false;
+      final accountJid = chat.accountJid;
+      final peerJid = chat.peerJid;
+      if (accountJid == null ||
+          peerJid == null ||
+          normalizedBareAddressValue(accountJid) != accountJid ||
+          normalizedBareAddressValue(peerJid) != peerJid) {
+        return;
+      }
+      final blocked = accountJid == myJid ? await isJidBlocked(peerJid) : false;
       final allowed = allowsAttachmentAutoDownload(
         chat: chat,
         metadata: metadata,

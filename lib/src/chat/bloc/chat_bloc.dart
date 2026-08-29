@@ -478,7 +478,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatPinnedMessageSelected>(_onChatPinnedMessageSelected);
     on<ChatImportantMessageSelected>(_onChatImportantMessageSelected);
     on<_RoomStateUpdated>(_onRoomStateUpdated, transformer: restartable());
-    on<_RoomRosterUpdated>(_onRoomRosterUpdated);
+    on<_RosterUpdated>(_onRosterUpdated);
     on<_RoomChatsUpdated>(_onRoomChatsUpdated);
     on<_RoomSelfAvatarUpdated>(_onRoomSelfAvatarUpdated);
     on<_EmailSyncStateChanged>(_onEmailSyncStateChanged);
@@ -536,8 +536,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatEncryptionRepaired>(_onChatEncryptionRepaired);
     on<ChatCapabilitiesRequested>(_onChatCapabilitiesRequested);
     on<ChatAlertHidden>(_onChatAlertHidden);
-    on<ChatSpamStatusRequested>(_onChatSpamStatusRequested);
-    on<ChatContactAddRequested>(_onChatContactAddRequested);
+    on<ChatContactAddRequested>(
+      _onChatContactAddRequested,
+      transformer: droppable(),
+    );
     on<ChatRecipientEmailChatRequested>(_onChatRecipientEmailChatRequested);
     on<ChatMessagePinRequested>(
       _onChatMessagePinRequested,
@@ -638,6 +640,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (sessionMode.allowsRemoteActivity) {
       if (messageService case final XmppService xmppService) {
         _xmppService = xmppService;
+        _rosterSubscription = xmppService.rosterStream().listen(
+          (items) => add(_RosterUpdated(items)),
+        );
         add(_XmppConnectionStateChanged(xmppService.connectionState));
         _connectivitySubscription = xmppService.connectivityStream.listen(
           (connectionState) =>
@@ -715,7 +720,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   String? _lastSeenPinnedMessageSourceKey;
   DateTime? _lastSeenPinnedMessageAt;
   StreamSubscription<RoomState>? _roomSubscription;
-  StreamSubscription<List<RosterItem>>? _roomRosterSubscription;
+  StreamSubscription<List<RosterItem>>? _rosterSubscription;
   StreamSubscription<List<Chat>>? _roomChatsSubscription;
   StreamSubscription<Avatar?>? _roomSelfAvatarSubscription;
   StreamSubscription<List<String>>? _typingParticipantsSubscription;
@@ -752,7 +757,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       const <EmailContentJobKey, Message>{};
   Future<void> _autoDownloadQueue = Future<void>.value();
   int _messageSubscriptionGeneration = 0;
-  List<RosterItem> _roomRosterItems = const <RosterItem>[];
+  List<RosterItem>? _rosterItems;
   Map<String, String>? _roomChatsAvatarSnapshot;
   String? _roomSelfAvatarPath;
   String? _unreadBoundaryStanzaId;
@@ -1164,6 +1169,54 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   bool _isLinkedXmppChat(Chat chat) {
     final principalJid = normalizedBareAddressValue(_chatsService.myJid);
     return principalJid != null && chat.isLinkedXmppChat(principalJid);
+  }
+
+  ChatState _withChatActionAvailability(ChatState source, Chat chat) {
+    final xmppService = _xmppService;
+    final remoteActionsAvailable =
+        sessionMode.allowsRemoteActivity && xmppService != null;
+    var principalXmppActionsAvailable = false;
+    if (remoteActionsAvailable &&
+        chat.defaultTransport.isXmpp &&
+        chat.type != ChatType.note) {
+      principalXmppActionsAvailable = xmppService
+          .isPrincipalXmppChatActionTarget(chat);
+    }
+    final canManageTransportActions =
+        remoteActionsAvailable &&
+        (chat.defaultTransport.isEmail || principalXmppActionsAvailable);
+    return _withRosterContactAvailability(
+      source.copyWith(
+        canReportSpam: canManageTransportActions,
+        canManageBlock: canManageTransportActions,
+      ),
+      chat,
+    );
+  }
+
+  ChatState _withRosterContactAvailability(ChatState source, Chat chat) {
+    var canAddContact = false;
+    final rosterItems = _rosterItems;
+    if (source.canManageBlock &&
+        chat.defaultTransport.isXmpp &&
+        chat.type == ChatType.chat &&
+        !chat.spam &&
+        !chat.isAxichatWelcomeThread &&
+        !chat.isAxiImServerAnnouncementThread &&
+        rosterItems != null) {
+      final peerJid = chat.peerJid;
+      final parsedPeerJid = parseJid(peerJid);
+      if (peerJid == null ||
+          parsedPeerJid == null ||
+          !parsedPeerJid.isBare() ||
+          normalizedBareAddressValue(peerJid) != peerJid) {
+        throw StateError('Chat ${chat.chatId} has inconsistent XMPP identity.');
+      }
+      canAddContact = !rosterItems.any(
+        (entry) => sameBareAddress(entry.jid, peerJid),
+      );
+    }
+    return source.copyWith(canAddContact: canAddContact);
   }
 
   bool _xmppAllowedForChat(Chat chat) {
@@ -2109,9 +2162,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final roomSubscription = _roomSubscription;
     _roomSubscription = null;
     await _detachAndCancelSubscription(roomSubscription);
-    final roomRosterSubscription = _roomRosterSubscription;
-    _roomRosterSubscription = null;
-    await _detachAndCancelSubscription(roomRosterSubscription);
+    final rosterSubscription = _rosterSubscription;
+    _rosterSubscription = null;
+    await _detachAndCancelSubscription(rosterSubscription);
     final roomChatsSubscription = _roomChatsSubscription;
     _roomChatsSubscription = null;
     await _detachAndCancelSubscription(roomChatsSubscription);
@@ -2256,59 +2309,56 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (resetPinnedMessages) {
       _clearLastSeenPinnedMessageCache();
     }
-    emit(
-      _withEmailContentPreparationProjection(
-        state.copyWith(
-          chat: event.chat,
-          showAlert: event.chat.alert != null && state.chat?.alert == null,
-          roomState: nextRoomState,
-          roomMemberSections: nextRoomState == null
-              ? const <RoomMemberSection>[]
-              : nextRoomMemberSections,
-          xmppOmemoReady:
-              event.chat.defaultTransport.isXmpp &&
-              (!_isLinkedXmppChat(event.chat) ||
-                  _linkedXmppAccountService?.statuses[event.chat.accountJid] ==
-                      LinkedXmppAccountStatus.connected),
-          xmppCapabilities: capabilitiesShouldReset || !showXmppCapabilities
-              ? null
-              : state.xmppCapabilities,
-          typingParticipants: typingShouldClear
-              ? const []
-              : state.typingParticipants,
-          typing: event.chat.defaultTransport.isEmail ? false : state.typing,
-          viewFilter: nextViewFilter,
-          hasMoreLocalMessages: paginationContextChanged
-              ? false
-              : state.hasMoreLocalMessages,
-          xmppHistoryPaginationState: _xmppPaginationStateFor(
-            event.chat,
-            previous: state.xmppHistoryPaginationState,
-            reset: paginationContextChanged,
-          ),
-          pinnedMessages: resetPinnedMessages
-              ? const <PinnedMessageItem>[]
-              : state.pinnedMessages,
-          pinnedMessagesStatus: resetPinnedMessages
-              ? ChatPinnedMessagesStatus.idle
-              : state.pinnedMessagesStatus,
-          latestPinnedMessageNotice: resetPinnedMessages
-              ? null
-              : state.latestPinnedMessageNotice,
-          lastSeenPinnedMessageAt: resetPinnedMessages
-              ? null
-              : state.lastSeenPinnedMessageAt,
-          unreadBoundaryStanzaId: state.unreadBoundaryStanzaId,
-          initialUnreadBootstrapStatus:
-              seededUnreadCount != null &&
-                  seededUnreadCount > _emptyMessageCount
-              ? ChatInitialUnreadBootstrapStatus.loading
-              : paginationContextChanged
-              ? ChatInitialUnreadBootstrapStatus.idle
-              : state.initialUnreadBootstrapStatus,
-        ),
+    var nextState = state.copyWith(
+      chat: event.chat,
+      showAlert: event.chat.alert != null && state.chat?.alert == null,
+      roomState: nextRoomState,
+      roomMemberSections: nextRoomState == null
+          ? const <RoomMemberSection>[]
+          : nextRoomMemberSections,
+      xmppOmemoReady:
+          event.chat.defaultTransport.isXmpp &&
+          (!_isLinkedXmppChat(event.chat) ||
+              _linkedXmppAccountService?.statuses[event.chat.accountJid] ==
+                  LinkedXmppAccountStatus.connected),
+      xmppCapabilities: capabilitiesShouldReset || !showXmppCapabilities
+          ? null
+          : state.xmppCapabilities,
+      typingParticipants: typingShouldClear
+          ? const []
+          : state.typingParticipants,
+      typing: event.chat.defaultTransport.isEmail ? false : state.typing,
+      viewFilter: nextViewFilter,
+      hasMoreLocalMessages: paginationContextChanged
+          ? false
+          : state.hasMoreLocalMessages,
+      xmppHistoryPaginationState: _xmppPaginationStateFor(
+        event.chat,
+        previous: state.xmppHistoryPaginationState,
+        reset: paginationContextChanged,
       ),
+      pinnedMessages: resetPinnedMessages
+          ? const <PinnedMessageItem>[]
+          : state.pinnedMessages,
+      pinnedMessagesStatus: resetPinnedMessages
+          ? ChatPinnedMessagesStatus.idle
+          : state.pinnedMessagesStatus,
+      latestPinnedMessageNotice: resetPinnedMessages
+          ? null
+          : state.latestPinnedMessageNotice,
+      lastSeenPinnedMessageAt: resetPinnedMessages
+          ? null
+          : state.lastSeenPinnedMessageAt,
+      unreadBoundaryStanzaId: state.unreadBoundaryStanzaId,
+      initialUnreadBootstrapStatus:
+          seededUnreadCount != null && seededUnreadCount > _emptyMessageCount
+          ? ChatInitialUnreadBootstrapStatus.loading
+          : paginationContextChanged
+          ? ChatInitialUnreadBootstrapStatus.idle
+          : state.initialUnreadBootstrapStatus,
     );
+    nextState = _withChatActionAvailability(nextState, event.chat);
+    emit(_withEmailContentPreparationProjection(nextState));
     await _syncLinkedXmppHistorySubscription(event.chat, emit);
     if (_isClosing || emit.isDone) return;
     await _syncLinkedXmppAccountStatusSubscription(event.chat, emit);
@@ -2473,9 +2523,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final roomSubscription = _roomSubscription;
     _roomSubscription = null;
     await _detachAndCancelSubscription(roomSubscription);
-    final roomRosterSubscription = _roomRosterSubscription;
-    _roomRosterSubscription = null;
-    await _detachAndCancelSubscription(roomRosterSubscription);
     final roomChatsSubscription = _roomChatsSubscription;
     _roomChatsSubscription = null;
     await _detachAndCancelSubscription(roomChatsSubscription);
@@ -2486,7 +2533,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (sessionMode.allowsRemoteActivity && chat.type == ChatType.groupChat) {
       _subscribeRoomMemberSources();
     } else {
-      _roomRosterItems = const <RosterItem>[];
       _roomChatsAvatarSnapshot = null;
       _roomSelfAvatarPath = null;
     }
@@ -2692,9 +2738,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  void _onRoomRosterUpdated(_RoomRosterUpdated event, Emitter<ChatState> emit) {
-    _roomRosterItems = event.items;
+  void _onRosterUpdated(_RosterUpdated event, Emitter<ChatState> emit) {
+    _rosterItems = event.items;
     _refreshRoomMemberSections(emit);
+    if (_isClosing || emit.isDone) return;
+    final chat = state.chat;
+    if (chat == null) return;
+    final nextState = _withRosterContactAvailability(state, chat);
+    if (nextState != state) {
+      emit(nextState);
+    }
   }
 
   void _onRoomChatsUpdated(_RoomChatsUpdated event, Emitter<ChatState> emit) {
@@ -2713,9 +2766,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final xmppService = _xmppService;
     if (xmppService == null) return;
     _roomChatsAvatarSnapshot = null;
-    _roomRosterSubscription = xmppService.rosterStream().listen((items) {
-      add(_RoomRosterUpdated(items));
-    });
     _roomChatsSubscription = _chatsService.allChatsStream().listen((items) {
       final avatarPaths = _chatAvatarPathsByBareJid(items);
       if (mapEquals(avatarPaths, _roomChatsAvatarSnapshot)) {
@@ -2817,7 +2867,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   Map<String, String> _buildAvatarPathsByBareJid() {
     final avatarPaths = <String, String>{};
-    for (final item in _roomRosterItems) {
+    for (final item in _rosterItems ?? const <RosterItem>[]) {
       final jid = _normalizedBareJid(item.jid);
       if (jid == null) continue;
       final path = _trimmedAvatarPath(item.avatarPath);
@@ -8170,82 +8220,39 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  Future<void> _onChatSpamStatusRequested(
-    ChatSpamStatusRequested event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = event.chat;
-    if (_isLinkedXmppChat(chat)) {
-      return;
-    }
-    final xmppService = _xmppService;
-    if (xmppService == null) return;
-    final spamTargetJid = chat.antiAbuseTargetAddress;
-    if (spamTargetJid.isEmpty) {
-      return;
-    }
-    try {
-      await xmppService.setSpamStatus(
-        jid: spamTargetJid,
-        spam: event.sendToSpam,
-      );
-    } on Exception catch (error, stackTrace) {
-      _log.safeWarning('Failed to update spam status', error, stackTrace);
-      emit(
-        _attachToast(
-          state,
-          ChatToast(
-            messageText: event.failureMessage,
-            variant: ChatToastVariant.destructive,
-          ),
-        ),
-      );
-      return;
-    }
-    emit(_attachToast(state, ChatToast(messageText: event.successMessage)));
-  }
-
   Future<void> _onChatContactAddRequested(
     ChatContactAddRequested event,
     Emitter<ChatState> emit,
   ) async {
     if (!sessionMode.allowsRemoteActivity) {
-      final completer = event.acceptedCompleter;
-      if (completer != null && !completer.isCompleted) {
-        completer.complete(false);
-      }
       return;
     }
-    final acceptedCompleter = event.acceptedCompleter;
-    final chat = event.chat;
-    if (_isLinkedXmppChat(chat)) {
-      acceptedCompleter?.complete(false);
-      return;
-    }
-    final remoteJid = chat.defaultTransport.isEmail
-        ? chat.emailAddress?.trim()
-        : chat.peerJid?.trim();
-    if (remoteJid == null) {
-      acceptedCompleter?.complete(false);
-      return;
-    }
-    if (remoteJid.isEmpty) {
-      acceptedCompleter?.complete(false);
-      return;
-    }
-    final rosterTitle = chat.contactDisplayName?.trim().isNotEmpty == true
-        ? chat.contactDisplayName!.trim()
-        : chat.title;
+    emit(state.copyWith(contactAddStatus: RequestStatus.loading));
     try {
-      if (chat.defaultTransport.isEmail) {
+      final chat = state.chat;
+      final requestedChatId = event.chatId.trim();
+      if (chat == null ||
+          requestedChatId.isEmpty ||
+          chat.chatId != requestedChatId) {
+        throw StateError('Cannot add a contact for an unavailable chat.');
+      }
+      final storedChat = await _messageService.loadChat(requestedChatId);
+      if (storedChat == null) {
+        throw StateError('Cannot add a contact for a missing chat.');
+      }
+      if (storedChat.defaultTransport.isEmail) {
+        final remoteJid = storedChat.emailAddress?.trim();
+        if (remoteJid == null || remoteJid.isEmpty) {
+          throw StateError('Email chat ${storedChat.chatId} has no address.');
+        }
         final emailService = _emailService;
         if (emailService == null) {
-          acceptedCompleter?.complete(false);
           return;
         }
+        final rosterTitle =
+            storedChat.contactDisplayName?.trim().isNotEmpty == true
+            ? storedChat.contactDisplayName!.trim()
+            : storedChat.title;
         await emailService.ensureChatForAddress(
           address: remoteJid,
           displayName: rosterTitle,
@@ -8253,13 +8260,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       } else {
         final xmppService = _xmppService;
         if (xmppService == null) {
-          acceptedCompleter?.complete(false);
           return;
         }
-        await xmppService.addToRoster(
-          jid: remoteJid,
-          title: rosterTitle.isNotEmpty ? rosterTitle : null,
+        final performed = await xmppService.addXmppChatPeerToRoster(
+          chatId: requestedChatId,
         );
+        if (!performed) {
+          return;
+        }
       }
     } on EmailServiceException catch (error, stackTrace) {
       _log.safeWarning('Failed to add contact', error, stackTrace);
@@ -8272,9 +8280,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
-      acceptedCompleter?.complete(false);
-      return;
-    } on Exception catch (error, stackTrace) {
+    } on XmppRosterException catch (error, stackTrace) {
       _log.safeWarning('Failed to add contact', error, stackTrace);
       emit(
         _attachToast(
@@ -8285,11 +8291,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ),
         ),
       );
-      acceptedCompleter?.complete(false);
-      return;
+    } finally {
+      emit(state.copyWith(contactAddStatus: RequestStatus.none));
     }
-
-    acceptedCompleter?.complete(true);
   }
 
   Future<void> _onChatRecipientEmailChatRequested(
@@ -10510,13 +10514,12 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           return true;
         }
       }
+      return false;
     }
-    if (_isLinkedXmppChat(chat)) return false;
+    if (chat.type == ChatType.note) return false;
     final xmppService = _xmppService;
     if (xmppService == null) return false;
-    final peerJid = chat.peerJid;
-    if (peerJid == null) return false;
-    return xmppService.isJidBlocked(peerJid);
+    return xmppService.isXmppChatPeerBlocked(chatId: chat.chatId);
   }
 
   Future<bool> _hasLocalAttachmentFile(FileMetadataData metadata) async {

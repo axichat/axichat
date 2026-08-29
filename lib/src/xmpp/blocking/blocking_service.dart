@@ -132,6 +132,13 @@ mixin BlockingService on XmppBase, BaseStreamService {
   Stream<anti_abuse.AddressBlockSyncUpdate> get addressBlockSyncUpdateStream =>
       _addressBlockSyncUpdateController.stream;
 
+  Stream<List<Chat>> principalBlocklistCandidateChatsStream() =>
+      createSingleItemStream<List<Chat>, XmppDatabase>(
+        watchFunction: (db) async => db.watchBlocklistCandidateChats(
+          principalJid: _principalXmppAccountJidForAction(),
+        ),
+      );
+
   void emitSpamSyncUpdate(anti_abuse.SpamSyncUpdate update) {
     if (_spamSyncUpdateController.isClosed) return;
     _spamSyncUpdateController.add(update);
@@ -454,6 +461,16 @@ mixin BlockingService on XmppBase, BaseStreamService {
     await retractSpamSync(normalized);
   }
 
+  Future<bool> setXmppChatSpamStatus({
+    required String chatId,
+    required bool spam,
+  }) async {
+    final chat = await _principalXmppChatForAction(chatId);
+    if (chat == null) return false;
+    await setSpamStatus(jid: chat.peerJid!, spam: spam);
+    return true;
+  }
+
   Future<void> setAddressBlockStatus({
     required String address,
     required bool blocked,
@@ -574,6 +591,11 @@ mixin BlockingService on XmppBase, BaseStreamService {
       _blockedJids.add(normalized);
     }
     return blocked;
+  }
+
+  Future<bool> isXmppChatPeerBlocked({required String chatId}) async {
+    final chat = await _principalXmppChatForAction(chatId);
+    return chat == null ? false : isJidBlocked(chat.peerJid!);
   }
 
   @override
@@ -1626,6 +1648,13 @@ mixin BlockingService on XmppBase, BaseStreamService {
     await _connection.block(jid);
   }
 
+  Future<bool> blockXmppChatPeer({required String chatId}) async {
+    final chat = await _principalXmppChatForAction(chatId);
+    if (chat == null) return false;
+    await block(jid: chat.peerJid!);
+    return true;
+  }
+
   Future<void> blockAndReport({
     required String jid,
     required SpamReportReason reason,
@@ -1680,6 +1709,13 @@ mixin BlockingService on XmppBase, BaseStreamService {
   Future<void> unblock({required String jid}) async {
     _blockingLogger.info('Requesting to unblock $jid...');
     await _connection.unblock(jid);
+  }
+
+  Future<bool> unblockXmppChatPeer({required String chatId}) async {
+    final chat = await _principalXmppChatForAction(chatId);
+    if (chat == null) return false;
+    await unblock(jid: chat.peerJid!);
+    return true;
   }
 
   Future<void> unblockAll() async {

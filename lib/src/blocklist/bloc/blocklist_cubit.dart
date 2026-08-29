@@ -58,6 +58,9 @@ class BlocklistCubit extends Cubit<BlocklistState>
     );
     _addressBlockSyncSubscription = _xmppService.addressBlockSyncUpdateStream
         .listen(_handleAddressBlockSyncUpdate);
+    _candidateChatsSubscription = _xmppService
+        .principalBlocklistCandidateChatsStream()
+        .listen(_handleCandidateChats);
   }
 
   final XmppService _xmppService;
@@ -72,6 +75,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
   _emailBlocklistSubscription;
   late final StreamSubscription<anti_abuse.AddressBlockSyncUpdate>
   _addressBlockSyncSubscription;
+  late final StreamSubscription<List<Chat>> _candidateChatsSubscription;
 
   @override
   void onChange(Change<BlocklistState> change) {
@@ -90,6 +94,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
     await _xmppBlocklistSubscription.cancel();
     await _emailBlocklistSubscription.cancel();
     await _addressBlockSyncSubscription.cancel();
+    await _candidateChatsSubscription.cancel();
     return super.close();
   }
 
@@ -170,16 +175,49 @@ class BlocklistCubit extends Cubit<BlocklistState>
   }
 
   Future<void> blockTargets({required List<BlocklistTarget> targets}) async {
+    await blockSelections(xmppChatIds: const <String>[], targets: targets);
+  }
+
+  Future<void> blockChat({required String chatId}) async {
+    await blockSelections(
+      xmppChatIds: <String>[chatId],
+      targets: const <BlocklistTarget>[],
+    );
+  }
+
+  Future<void> blockSelections({
+    required List<String> xmppChatIds,
+    required List<BlocklistTarget> targets,
+  }) async {
+    final normalizedChatIds = <String>[];
+    final seenChatIds = <String>{};
+    for (final chatId in xmppChatIds) {
+      final normalizedChatId = chatId.trim();
+      if (normalizedChatId.isEmpty) {
+        throw StateError('Cannot block without a chat identity.');
+      }
+      if (seenChatIds.add(normalizedChatId)) {
+        normalizedChatIds.add(normalizedChatId);
+      }
+    }
     final normalizedTargets = _normalizeBlocklistTargets(targets);
-    final operation = BlocklistOperation.blockMany(targets: normalizedTargets);
-    if (normalizedTargets.isEmpty) {
+    final chatTargets = <BlocklistTarget>[];
+    for (final chatId in normalizedChatIds) {
+      chatTargets.add(await _xmppTargetForChatId(chatId));
+    }
+    final operationTargets = _normalizeBlocklistTargets(<BlocklistTarget>[
+      ...chatTargets,
+      ...normalizedTargets,
+    ]);
+    final operation = BlocklistOperation.blockMany(targets: operationTargets);
+    if (operationTargets.isEmpty) {
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
       );
       return;
     }
-    if (normalizedTargets.any(_isInvalidBlocklistTarget)) {
+    if (operationTargets.any(_isInvalidBlocklistTarget)) {
       _emitFailure(
         const BlocklistNotice(BlocklistNoticeType.invalidJid),
         operation: operation,
@@ -189,6 +227,23 @@ class BlocklistCubit extends Cubit<BlocklistState>
     _emitLoading(operation: operation);
     final failed = <BlocklistTarget>[];
     var unsupported = false;
+    for (var index = 0; index < normalizedChatIds.length; index += 1) {
+      final target = chatTargets[index];
+      try {
+        final performed = await _xmppService.blockXmppChatPeer(
+          chatId: normalizedChatIds[index],
+        );
+        if (!performed) {
+          failed.add(target);
+          unsupported = true;
+        }
+      } on XmppBlockUnsupportedException catch (_) {
+        failed.add(target);
+        unsupported = true;
+      } on XmppBlocklistException catch (_) {
+        failed.add(target);
+      }
+    }
     for (final target in normalizedTargets) {
       try {
         if (target.transport.isEmail) {
@@ -210,7 +265,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
       }
     }
     if (failed.isNotEmpty) {
-      if (unsupported && failed.length == normalizedTargets.length) {
+      if (unsupported && failed.length == operationTargets.length) {
         _emitFailure(
           const BlocklistNotice(BlocklistNoticeType.blockUnsupported),
           operation: operation,
@@ -232,16 +287,28 @@ class BlocklistCubit extends Cubit<BlocklistState>
       return;
     }
     _emitSuccess(
-      normalizedTargets.length == 1
+      operationTargets.length == 1
           ? BlocklistNotice(
               BlocklistNoticeType.blocked,
-              address: normalizedTargets.single.address,
+              address: operationTargets.single.address,
             )
           : BlocklistNotice(
               BlocklistNoticeType.blockedMultiple,
-              count: normalizedTargets.length,
+              count: operationTargets.length,
             ),
       operation: operation,
+    );
+  }
+
+  Future<BlocklistTarget> _xmppTargetForChatId(String chatId) async {
+    final chat = await _xmppService.loadChat(chatId);
+    if (chat == null) {
+      throw StateError('Chat $chatId is not an XMPP conversation.');
+    }
+    _xmppService.isPrincipalXmppChatActionTarget(chat);
+    return BlocklistTarget(
+      address: chat.peerJid!,
+      transport: MessageTransport.xmpp,
     );
   }
 
@@ -472,6 +539,50 @@ class BlocklistCubit extends Cubit<BlocklistState>
     );
   }
 
+  Future<void> unblockChat({required String chatId}) async {
+    final storedChatId = chatId.trim();
+    if (storedChatId.isEmpty) {
+      throw StateError('Cannot unblock without a chat identity.');
+    }
+    final target = await _xmppTargetForChatId(storedChatId);
+    final operation = BlocklistOperation.unblock(
+      address: target.address,
+      transport: target.transport,
+    );
+    _emitLoading(operation: operation);
+    try {
+      final performed = await _xmppService.unblockXmppChatPeer(
+        chatId: storedChatId,
+      );
+      if (!performed) {
+        _emitFailure(
+          const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
+          operation: operation,
+        );
+        return;
+      }
+    } on XmppBlockUnsupportedException catch (_) {
+      _emitFailure(
+        const BlocklistNotice(BlocklistNoticeType.unblockUnsupported),
+        operation: operation,
+      );
+      return;
+    } on XmppBlocklistException catch (_) {
+      _emitFailure(
+        BlocklistNotice(
+          BlocklistNoticeType.unblockFailed,
+          address: target.address,
+        ),
+        operation: operation,
+      );
+      return;
+    }
+    _emitSuccess(
+      BlocklistNotice(BlocklistNoticeType.unblocked, address: target.address),
+      operation: operation,
+    );
+  }
+
   Future<void> unblockContact({
     required String address,
     required bool includeEmail,
@@ -617,6 +728,10 @@ class BlocklistCubit extends Cubit<BlocklistState>
     _emitMerged();
   }
 
+  void _handleCandidateChats(List<Chat> items) {
+    emit(_stateWithCandidateChats(state, List<Chat>.unmodifiable(items)));
+  }
+
   void _handleAddressBlockSyncUpdate(anti_abuse.AddressBlockSyncUpdate update) {
     final normalized = normalizedAddressValue(update.address);
     if (normalized == null || normalized.isEmpty) {
@@ -653,7 +768,13 @@ class BlocklistCubit extends Cubit<BlocklistState>
 
   void _emitMerged() {
     if (_xmppBlocklist == null && _emailBlocklist == null) {
-      emit(const BlocklistAvailable(items: null, visibleItems: null));
+      emit(
+        BlocklistAvailable(
+          items: null,
+          visibleItems: null,
+          candidateChats: state.candidateChats,
+        ),
+      );
       return;
     }
     final entries = <BlocklistEntry>[
@@ -680,11 +801,18 @@ class BlocklistCubit extends Cubit<BlocklistState>
           operation: current.operation,
           items: entries,
           visibleItems: visibleItems,
+          candidateChats: current.candidateChats,
         ),
       );
       return;
     }
-    emit(BlocklistAvailable(items: entries, visibleItems: visibleItems));
+    emit(
+      BlocklistAvailable(
+        items: entries,
+        visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
+      ),
+    );
   }
 
   BlocklistState _stateWithVisible(
@@ -696,23 +824,60 @@ class BlocklistCubit extends Cubit<BlocklistState>
       BlocklistAvailable() => BlocklistAvailable(
         items: items,
         visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
       ),
       BlocklistLoading() => BlocklistLoading(
         operation: current.operation,
         items: items,
         visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
       ),
       BlocklistSuccess() => BlocklistSuccess(
         current.notice,
         operation: current.operation,
         items: items,
         visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
       ),
       BlocklistFailure() => BlocklistFailure(
         current.notice,
         operation: current.operation,
         items: items,
         visibleItems: visibleItems,
+        candidateChats: current.candidateChats,
+      ),
+    };
+  }
+
+  BlocklistState _stateWithCandidateChats(
+    BlocklistState current,
+    List<Chat> candidateChats,
+  ) {
+    return switch (current) {
+      BlocklistAvailable() => BlocklistAvailable(
+        items: current.items,
+        visibleItems: current.visibleItems,
+        candidateChats: candidateChats,
+      ),
+      BlocklistLoading() => BlocklistLoading(
+        operation: current.operation,
+        items: current.items,
+        visibleItems: current.visibleItems,
+        candidateChats: candidateChats,
+      ),
+      BlocklistSuccess() => BlocklistSuccess(
+        current.notice,
+        operation: current.operation,
+        items: current.items,
+        visibleItems: current.visibleItems,
+        candidateChats: candidateChats,
+      ),
+      BlocklistFailure() => BlocklistFailure(
+        current.notice,
+        operation: current.operation,
+        items: current.items,
+        visibleItems: current.visibleItems,
+        candidateChats: candidateChats,
       ),
     };
   }
@@ -810,6 +975,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: operation,
         items: state.items,
         visibleItems: state.visibleItems,
+        candidateChats: state.candidateChats,
       ),
     );
   }
@@ -824,6 +990,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: operation,
         items: state.items,
         visibleItems: state.visibleItems,
+        candidateChats: state.candidateChats,
       ),
     );
   }
@@ -838,6 +1005,7 @@ class BlocklistCubit extends Cubit<BlocklistState>
         operation: operation,
         items: state.items,
         visibleItems: state.visibleItems,
+        candidateChats: state.candidateChats,
       ),
     );
   }

@@ -33,8 +33,6 @@ class _ChatSettingsButtons extends StatelessWidget {
     final BlocklistState blocklistState = context.watch<BlocklistCubit>().state;
     final chatsState = context.watch<ChatsCubit>().state;
     final settingsState = context.watch<SettingsCubit>().state;
-    final principalJid = context.watch<ProfileCubit>().state.jid;
-    final isLinkedXmppChat = chat.isLinkedXmppChat(principalJid);
     final bool signatureActive =
         chat.shareSignatureEnabled ?? settingsState.shareTokenSignatureEnabled;
     final String signatureHint = signatureActive
@@ -276,7 +274,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             ),
           ),
         ),
-      if (!isLinkedXmppChat)
+      if (state.canReportSpam)
         Padding(
           padding: itemPadding,
           child: _ChatSettingsSwitchRow(
@@ -288,7 +286,7 @@ class _ChatSettingsButtons extends StatelessWidget {
             onChanged: spamActionInFlight ? null : onSpamToggle,
           ),
         ),
-      if (!isLinkedXmppChat)
+      if (state.canManageBlock)
         Padding(
           padding: itemPadding,
           child: _ChatSettingsSwitchRow(
@@ -303,6 +301,12 @@ class _ChatSettingsButtons extends StatelessWidget {
                       return;
                     }
                     if (blocked) {
+                      if (blockTransport.isXmpp) {
+                        context.read<BlocklistCubit>().blockChat(
+                          chatId: chat.chatId,
+                        );
+                        return;
+                      }
                       final address = resolvedBlockAddress;
                       if (address == null || address.isEmpty) {
                         return;
@@ -315,6 +319,12 @@ class _ChatSettingsButtons extends StatelessWidget {
                     }
                     final entry = blocklistEntry;
                     if (entry == null) {
+                      return;
+                    }
+                    if (blockTransport.isXmpp) {
+                      context.read<BlocklistCubit>().unblockChat(
+                        chatId: chat.chatId,
+                      );
                       return;
                     }
                     context.read<BlocklistCubit>().unblock(entry: entry);

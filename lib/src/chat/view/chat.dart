@@ -4570,7 +4570,7 @@ class _ChatState extends State<Chat> {
         ? l10n.chatSpamSent(chatTitle)
         : l10n.chatSpamRestored(chatTitle);
     final success = await context.read<ChatsCubit>().setSpamStatus(
-      chat: chat,
+      chatId: chat.chatId,
       spam: sendToSpam,
     );
     if (!mounted || success == null) {
@@ -4583,22 +4583,19 @@ class _ChatState extends State<Chat> {
     FeedbackSystem.showError(context, l10n.chatSpamUpdateFailed);
   }
 
-  Future<bool> _handleAddContact() async {
+  void _handleAddContact() {
     final chat = context.read<ChatBloc>().state.chat;
-    if (chat == null) return false;
+    if (chat == null) return;
     if (chat.peerJid?.trim().isEmpty != false) {
-      return false;
+      return;
     }
     final l10n = context.l10n;
-    final acceptedCompleter = Completer<bool>();
     context.read<ChatBloc>().add(
       ChatContactAddRequested(
-        chat: chat,
+        chatId: chat.chatId,
         failureMessage: l10n.attachmentGalleryRosterErrorTitle,
-        acceptedCompleter: acceptedCompleter,
       ),
     );
-    return acceptedCompleter.future;
   }
 
   void _handleSubjectChanged(String text) {
@@ -4898,11 +4895,11 @@ class _ChatState extends State<Chat> {
   BlocklistEntry? _resolveChatBlocklistEntry({
     required chat_models.Chat chat,
     required List<BlocklistEntry> entries,
-    required String principalJid,
+    required bool canManageXmppBlock,
   }) => blocklistEntryForChat(
     chat: chat,
     entries: entries,
-    principalJid: principalJid,
+    canManageXmppBlock: canManageXmppBlock,
   );
 
   String? _resolveChatBlockAddress({required chat_models.Chat chat}) {
@@ -8457,7 +8454,7 @@ class _ChatState extends State<Chat> {
                     : _resolveChatBlocklistEntry(
                         chat: chatEntity,
                         entries: blocklistEntries,
-                        principalJid: profileJid,
+                        canManageXmppBlock: state.canManageBlock,
                       );
                 final bool isChatBlocked = chatBlocklistEntry != null;
                 final String? blockAddress = chatEntity == null
