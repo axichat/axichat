@@ -298,3 +298,5 @@ AttachmentDownloadResolution resolveAttachmentDownloadResolution({
   }
   return AttachmentDownloadResolution.emailAttachment;
 }
+
+String deltaFileMetadataId(int messageId) => 'dc-file-$messageId';

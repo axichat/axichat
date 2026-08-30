@@ -930,23 +930,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                               : null,
                         );
                         bottomContent = _ComposerModeTransition(
-                          child: _EmailSenderComposerSection(
-                            senderAddresses: state.emailSenderAddresses,
-                            selectedAddress: owner._emailSenderAddressForState(
-                              state,
-                            ),
-                            mailboxAddress: chatEntity?.emailMailboxAddress,
-                            principalAddress: state.emailSelfJid,
-                            mailboxLinked: state.emailMailboxLinked,
-                            principalHandoffActive:
-                                owner._principalEmailHandoffActive,
-                            onChanged: owner._handleEmailSenderChanged,
-                            onStartPrincipalHandoff:
-                                owner._startPrincipalEmailHandoff,
-                            onCancelPrincipalHandoff:
-                                owner._cancelPrincipalEmailHandoff,
-                            child: composerChild,
-                          ),
+                          child: composerChild,
                         );
                       } else {
                         composerChild = _ChatComposerSection(
@@ -1054,23 +1038,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                               ),
                         );
                         bottomContent = _ComposerModeTransition(
-                          child: _EmailSenderComposerSection(
-                            senderAddresses: state.emailSenderAddresses,
-                            selectedAddress: owner._emailSenderAddressForState(
-                              state,
-                            ),
-                            mailboxAddress: chatEntity?.emailMailboxAddress,
-                            principalAddress: state.emailSelfJid,
-                            mailboxLinked: state.emailMailboxLinked,
-                            principalHandoffActive:
-                                owner._principalEmailHandoffActive,
-                            onChanged: owner._handleEmailSenderChanged,
-                            onStartPrincipalHandoff:
-                                owner._startPrincipalEmailHandoff,
-                            onCancelPrincipalHandoff:
-                                owner._cancelPrincipalEmailHandoff,
-                            child: composerChild,
-                          ),
+                          child: composerChild,
                         );
                         if (roomBootstrapInProgress) {
                           composerOverlayBanner =

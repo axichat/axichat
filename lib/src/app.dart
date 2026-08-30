@@ -1797,7 +1797,10 @@ class _ShortcutBindings extends StatelessWidget {
             actions: {
               ComposeIntent: CallbackAction<ComposeIntent>(
                 onInvoke: (_) {
-                  openComposeDraft(context);
+                  openComposeDraft(
+                    context,
+                    attachmentMetadataIds: const <String>[],
+                  );
                   return null;
                 },
               ),

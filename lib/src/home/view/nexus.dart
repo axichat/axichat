@@ -399,6 +399,10 @@ class _EmailHistoryImportBannerState extends State<_EmailHistoryImportBanner> {
       if (context.mounted) {
         _showEmailHistoryImportFailed(context);
       }
+    } on EmailDeltaWorkerRuntimeException {
+      if (context.mounted) {
+        _showEmailHistoryImportFailed(context);
+      }
     } on DeltaSafeException {
       if (context.mounted) {
         _showEmailHistoryImportFailed(context);

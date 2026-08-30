@@ -300,7 +300,6 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         emailTargets: partition.email,
         body: body,
         shareTokenSignatureEnabled: false,
-        emailSenderAddress: context.read<ProfileCubit>().state.jid,
         ownerId: _sendOwnerId,
         attachments: <Attachment>[attachment],
       );

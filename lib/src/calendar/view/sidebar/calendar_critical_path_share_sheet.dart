@@ -348,7 +348,6 @@ class _CalendarCriticalPathShareSheetState
         emailTargets: partition.email,
         body: '',
         shareTokenSignatureEnabled: false,
-        emailSenderAddress: context.read<ProfileCubit>().state.jid,
         ownerId: _sendOwnerId,
         attachments: <Attachment>[attachment],
       );
