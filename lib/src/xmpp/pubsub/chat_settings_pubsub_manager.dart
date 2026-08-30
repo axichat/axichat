@@ -7,27 +7,24 @@ import 'dart:convert';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
-import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 const String chatSettingsPubSubNode = 'urn:axi:chat-settings';
 const String chatSettingsNotifyFeature = 'urn:axi:chat-settings+notify';
-const int chatSettingsSyncMaxItems = 1000;
 const int chatSettingsSyncMaxPayloadBytes = 32 * 1024;
 const int chatSettingsSyncSourceIdMaxBytes = 128;
 
 const String _chatSettingsTag = 'chat-settings';
 const String _chatSettingsDataTag = 'data';
 const String _addressAttr = 'address';
+const String _accountAttr = 'account';
 const String _updatedAtAttr = 'updated_at';
 const String _sourceIdAttr = 'source_id';
-const String _defaultMaxItems = '$chatSettingsSyncMaxItems';
-const String _sourceIdFallback = 'legacy';
+const String _defaultMaxItems = 'max';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ChatSettingsPubSubManager.bootstrapOnNegotiations';
@@ -36,25 +33,45 @@ const String _refreshOperationName =
 
 final class ChatSettingsSyncPayload {
   const ChatSettingsSyncPayload({
+    required this.accountJid,
     required this.addressKey,
     required this.settings,
     required this.updatedAt,
     required this.sourceId,
   });
 
+  final String? accountJid;
   final String addressKey;
   final Map<String, dynamic> settings;
   final DateTime updatedAt;
-  final String sourceId;
+  final String? sourceId;
 
-  String get itemId => itemIdFor(addressKey: addressKey);
+  String get itemId => switch (accountJid) {
+    final accountJid? => itemIdForAccount(
+      accountJid: accountJid,
+      addressKey: addressKey,
+    ),
+    null => itemIdFor(addressKey: addressKey),
+  };
 
   String? get encodedSettings =>
       encodeSettingsData(completeSettingsData(settings));
 
   static String itemIdFor({required String addressKey}) {
-    final digest = crypto.sha256.convert(utf8.encode(addressKey));
-    return 'chat-settings:$digest';
+    return ChatSettingsSyncIdentity(
+      accountJid: null,
+      addressKey: addressKey,
+    ).itemId;
+  }
+
+  static String itemIdForAccount({
+    required String accountJid,
+    required String addressKey,
+  }) {
+    return ChatSettingsSyncIdentity(
+      accountJid: accountJid,
+      addressKey: addressKey,
+    ).itemId;
   }
 
   static String? encodeSettingsData(Object? raw) {
@@ -113,26 +130,6 @@ final class ChatSettingsSyncPayload {
     return Map<String, dynamic>.unmodifiable(settings);
   }
 
-  static ChatSettingsSyncPayload? fromChat(Chat chat) {
-    final addressKey = normalizedAddressKey(
-      chat.peerJid ?? chat.emailAddress ?? chat.contactJid,
-    );
-    if (addressKey == null || addressKey.isEmpty) {
-      return null;
-    }
-    final updatedAt = chat.chatSettingsUpdatedAt;
-    final sourceId = chat.chatSettingsSourceId?.trim();
-    if (updatedAt == null || sourceId == null || sourceId.isEmpty) {
-      return null;
-    }
-    return ChatSettingsSyncPayload(
-      addressKey: addressKey,
-      settings: settingsDataForChat(chat),
-      updatedAt: updatedAt.toUtc(),
-      sourceId: sourceId,
-    );
-  }
-
   static ChatSettingsSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
     if (node.tag != _chatSettingsTag) {
       return null;
@@ -143,13 +140,18 @@ final class ChatSettingsSyncPayload {
     final addressKey = normalizedAddressKey(
       node.attributes[_addressAttr]?.toString(),
     );
+    final accountAttributePresent = node.attributes.containsKey(_accountAttr);
+    final accountJid = normalizedBareAddressValue(
+      node.attributes[_accountAttr]?.toString(),
+    );
     final rawUpdatedAt = node.attributes[_updatedAtAttr]?.toString().trim();
-    if (addressKey == null || addressKey.isEmpty || rawUpdatedAt == null) {
+    if (addressKey == null ||
+        (accountAttributePresent && accountJid == null) ||
+        rawUpdatedAt == null) {
       return null;
     }
     final updatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
-    if (updatedAt == null ||
-        !SyncVersion.canAdvanceSecondPrecision(updatedAt)) {
+    if (updatedAt == null) {
       return null;
     }
     final settings = decodeSettingsData(
@@ -159,6 +161,7 @@ final class ChatSettingsSyncPayload {
       return null;
     }
     final payload = ChatSettingsSyncPayload(
+      accountJid: accountJid,
       addressKey: addressKey,
       settings: settings,
       updatedAt: updatedAt,
@@ -183,46 +186,22 @@ final class ChatSettingsSyncPayload {
       xmlns: chatSettingsPubSubNode,
       attributes: {
         _addressAttr: addressKey,
+        _accountAttr: ?accountJid,
         _updatedAtAttr: updatedAt.toUtc().toIso8601String(),
-        _sourceIdAttr: (_normalizeSourceId(sourceId)),
+        _sourceIdAttr: ?_normalizeSourceId(sourceId),
       },
       children: [mox.XMLNode(tag: _chatSettingsDataTag, text: encodedSettings)],
     );
   }
 
-  Chat applyToChat(Chat chat) {
-    var next = chat;
-    for (final entry in completeSettingsData(settings).entries) {
-      final settingId = settingIdForKey(entry.key);
-      if (settingId == null) {
-        continue;
-      }
-      next = settingId.applySyncedValue(
-        next,
-        entry.value,
-        updatedAt: updatedAt.toUtc(),
-        sourceId: sourceId,
-      );
-    }
-    return next;
-  }
-
-  static Map<String, dynamic> settingsDataForChat(Chat chat) {
-    return Map<String, dynamic>.unmodifiable({
-      for (final settingId in ChatSettingId.syncedSettings)
-        settingId.syncKey: settingId.syncValueFrom(chat),
-    });
-  }
-
   static Map<String, dynamic> completeSettingsData(
-    Map<String, dynamic> settings, {
-    Map<String, dynamic> fallback = const <String, dynamic>{},
-  }) {
+    Map<String, dynamic> settings,
+  ) {
     return Map<String, dynamic>.unmodifiable({
       for (final settingId in ChatSettingId.syncedSettings)
         settingId.syncKey: settings.containsKey(settingId.syncKey)
             ? settings[settingId.syncKey]
-            : fallback[settingId.syncKey],
+            : null,
     });
   }
 
@@ -259,17 +238,17 @@ final class ChatSettingsSyncPayload {
     };
   }
 
-  static String _normalizeSourceId(String? value) {
+  static String? _normalizeSourceId(String? value) {
     final trimmed = value?.trim();
     if (trimmed == null || trimmed.isEmpty) {
-      return _sourceIdFallback;
+      return null;
     }
     final clamped = clampUtf8Value(
       trimmed,
       maxBytes: chatSettingsSyncSourceIdMaxBytes,
     );
     if (clamped == null || clamped.trim().isEmpty) {
-      return _sourceIdFallback;
+      return null;
     }
     return clamped;
   }
@@ -359,6 +338,8 @@ final class ChatSettingsPubSubManager
 
   Future<bool> publishSettings(ChatSettingsSyncPayload payload) =>
       publishItem(payload);
+
+  Future<bool> retractSettings(String itemId) => retractItem(itemId);
 
   @override
   ChatSettingsSyncPayload? parsePayload(

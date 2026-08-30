@@ -134,6 +134,10 @@ enum GlobalSettingId {
 
   bool get isDeviceOnly => deviceOnlySettings.contains(this);
 
+  static Set<String> get syncedJsonKeys => Set<String>.unmodifiable(
+    syncedSettings.map((settingId) => settingId.jsonKey).whereType<String>(),
+  );
+
   String? get jsonKey => switch (this) {
     GlobalSettingId.language => 'language',
     GlobalSettingId.themeMode => 'theme_mode',
@@ -168,29 +172,6 @@ enum GlobalSettingId {
     _ => null,
   };
 }
-
-const List<String> _syncedSettingsKeys = <String>[
-  'language',
-  'chat_read_receipts',
-  'email_read_receipts',
-  'email_sender_display_name',
-  'chat_send_on_enter',
-  'email_send_on_enter',
-  'email_send_confirmation_enabled',
-  'indicate_typing',
-  'low_motion',
-  'colorful_avatars',
-  'share_token_signature_enabled',
-  'unscheduled_sidebar_order',
-  'reminder_sidebar_order',
-  'message_text_size',
-  'auto_load_email_images',
-  'email_composer_watermark_enabled',
-  'auto_download_images',
-  'auto_download_videos',
-  'auto_download_documents',
-  'auto_download_archives',
-];
 
 @freezed
 abstract class SettingsState with _$SettingsState {
@@ -252,9 +233,10 @@ abstract class SettingsState with _$SettingsState {
     @JsonKey(includeFromJson: false, includeToJson: false)
     @Default(<GlobalSettingId, RequestStatus>{})
     Map<GlobalSettingId, RequestStatus> globalSettingStatuses,
-    @Default(false) bool settingsSyncHasConfirmedSnapshot,
+    // ignore: invalid_annotation_target
+    @JsonKey(name: 'settings_sync_pending_patch')
     @Default(<String, dynamic>{})
-    Map<String, dynamic> settingsSyncConfirmedJson,
+    Map<String, dynamic> settingsSyncPendingPatch,
   }) = _SettingsState;
 
   factory SettingsState.fromJson(Map<String, Object?> json) =>
@@ -292,30 +274,43 @@ extension SettingsStateSync on SettingsState {
   Map<String, dynamic> get syncedSettingsJson {
     final json = toJson();
     return Map<String, dynamic>.unmodifiable({
-      for (final key in _syncedSettingsKeys)
+      for (final key in GlobalSettingId.syncedJsonKeys)
         if (json.containsKey(key)) key: json[key],
     });
   }
 
   SettingsState mergeSyncedSettingsJson(Map<String, dynamic> incoming) {
-    final merged = Map<String, dynamic>.from(toJson());
-    for (final key in _syncedSettingsKeys) {
-      if (incoming.containsKey(key)) {
-        merged[key] = incoming[key];
+    var mergedState = this;
+    for (final key in GlobalSettingId.syncedJsonKeys) {
+      if (!incoming.containsKey(key)) continue;
+      final merged = Map<String, dynamic>.from(mergedState.toJson())
+        ..[key] = incoming[key];
+      try {
+        final parsed = SettingsState.fromJson(merged);
+        mergedState = parsed.copyWith(
+          feedbackPromptVisible: mergedState.feedbackPromptVisible,
+          emailSenderDisplayNameApplicationStatus:
+              parsed.emailSenderDisplayName ==
+                  mergedState.emailSenderDisplayName
+              ? mergedState.emailSenderDisplayNameApplicationStatus
+              : RequestStatus.none,
+          globalSettingStatuses: mergedState.globalSettingStatuses,
+          settingsSyncPendingPatch: mergedState.settingsSyncPendingPatch,
+        );
+      } on CheckedFromJsonException {
+        continue;
+      } on FormatException {
+        continue;
       }
     }
-    try {
-      final nextState = SettingsState.fromJson(merged);
-      return nextState.copyWith(
-        feedbackPromptVisible: feedbackPromptVisible,
-        emailSenderDisplayNameApplicationStatus:
-            nextState.emailSenderDisplayName == emailSenderDisplayName
-            ? emailSenderDisplayNameApplicationStatus
-            : RequestStatus.none,
-      );
-    } catch (_) {
-      return this;
-    }
+    return mergedState;
+  }
+
+  SettingsState replaceSyncedSettingsJson(Map<String, dynamic> incoming) {
+    return mergeSyncedSettingsJson(<String, dynamic>{
+      ...const SettingsState().syncedSettingsJson,
+      ...incoming,
+    });
   }
 
   Set<GlobalSettingId> get unsyncedGlobalSettingIds {
@@ -332,14 +327,10 @@ extension SettingsStateSync on SettingsState {
     final key = settingId.jsonKey;
     if (!settingId.isSynced ||
         key == null ||
-        isGlobalSettingLoading(settingId) ||
-        !settingsSyncHasConfirmedSnapshot) {
+        isGlobalSettingLoading(settingId)) {
       return false;
     }
-    return !const DeepCollectionEquality().equals(
-      syncedSettingsJson[key],
-      settingsSyncConfirmedJson[key],
-    );
+    return settingsSyncPendingPatch.containsKey(key);
   }
 
   Set<GlobalSettingId> changedGlobalSettingIds(
@@ -368,9 +359,8 @@ extension SettingsStateSync on SettingsState {
   }
 
   SettingsState markGlobalSettingsLoading(
-    Iterable<GlobalSettingId> settingIds, {
-    Map<String, dynamic>? confirmedBaseline,
-  }) {
+    Iterable<GlobalSettingId> settingIds,
+  ) {
     final nextStatuses = Map<GlobalSettingId, RequestStatus>.from(
       globalSettingStatuses,
     );
@@ -383,16 +373,12 @@ extension SettingsStateSync on SettingsState {
       globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable(
         nextStatuses,
       ),
-      settingsSyncHasConfirmedSnapshot:
-          settingsSyncHasConfirmedSnapshot || confirmedBaseline != null,
-      settingsSyncConfirmedJson: confirmedBaseline ?? settingsSyncConfirmedJson,
     );
   }
 
   SettingsState clearGlobalSettingsLoading(
-    Iterable<GlobalSettingId> settingIds, {
-    Map<String, dynamic>? confirmedSnapshot,
-  }) {
+    Iterable<GlobalSettingId> settingIds,
+  ) {
     final nextStatuses = Map<GlobalSettingId, RequestStatus>.from(
       globalSettingStatuses,
     );
@@ -403,9 +389,6 @@ extension SettingsStateSync on SettingsState {
       globalSettingStatuses: Map<GlobalSettingId, RequestStatus>.unmodifiable(
         nextStatuses,
       ),
-      settingsSyncHasConfirmedSnapshot:
-          settingsSyncHasConfirmedSnapshot || confirmedSnapshot != null,
-      settingsSyncConfirmedJson: confirmedSnapshot ?? settingsSyncConfirmedJson,
     );
   }
 }

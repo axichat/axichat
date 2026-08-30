@@ -695,15 +695,6 @@ final class ChatSavedTransportOverrideChanged extends ChatEvent {
   List<Object?> get props => [chatId, transport];
 }
 
-final class ChatSettingSyncRetried extends ChatEvent {
-  const ChatSettingSyncRetried(this.settingId);
-
-  final ChatSettingId settingId;
-
-  @override
-  List<Object?> get props => [settingId];
-}
-
 final class ChatEncryptionChanged extends ChatEvent {
   const ChatEncryptionChanged({required this.protocol});
 

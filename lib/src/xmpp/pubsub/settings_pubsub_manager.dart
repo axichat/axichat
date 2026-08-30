@@ -6,7 +6,6 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
-import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
@@ -25,7 +24,6 @@ const String _settingsUpdatedAtAttr = 'updated_at';
 const String _settingsSourceIdAttr = 'source_id';
 const String _settingsItemId = 'current';
 const String _defaultMaxItems = '$settingsSyncMaxItems';
-const String _settingsSourceIdFallback = 'legacy';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _settingsPubSubBootstrapOperationName =
     'SettingsPubSubManager.bootstrapOnNegotiations';
@@ -43,7 +41,7 @@ final class SettingsSyncPayload {
 
   final Map<String, dynamic> settings;
   final DateTime updatedAt;
-  final String sourceId;
+  final String? sourceId;
 
   String get itemId => _settingsItemId;
 
@@ -120,7 +118,7 @@ final class SettingsSyncPayload {
       return null;
     }
     final parsedUpdatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
-    if (parsedUpdatedAt == null || !SyncVersion.canAdvance(parsedUpdatedAt)) {
+    if (parsedUpdatedAt == null) {
       return null;
     }
 
@@ -151,23 +149,23 @@ final class SettingsSyncPayload {
       xmlns: settingsPubSubNode,
       attributes: {
         _settingsUpdatedAtAttr: updatedAt.toUtc().toIso8601String(),
-        _settingsSourceIdAttr: (_normalizeSourceId(sourceId)),
+        _settingsSourceIdAttr: ?_normalizeSourceId(sourceId),
       },
       children: [mox.XMLNode(tag: _settingsDataTag, text: encodedSettings)],
     );
   }
 
-  static String _normalizeSourceId(String? value) {
+  static String? _normalizeSourceId(String? value) {
     final trimmed = value?.trim();
     if (trimmed == null || trimmed.isEmpty) {
-      return _settingsSourceIdFallback;
+      return null;
     }
     final clamped = clampUtf8Value(
       trimmed,
       maxBytes: settingsSyncSourceIdMaxBytes,
     );
     if (clamped == null || clamped.trim().isEmpty) {
-      return _settingsSourceIdFallback;
+      return null;
     }
     return clamped;
   }

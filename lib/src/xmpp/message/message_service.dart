@@ -1474,21 +1474,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<Chat?> loadChat(String jid) async {
-    return _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(jid));
+    return applyStoredChatSettings(
+      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getChat(jid)),
+    );
   }
 
   Future<List<Chat>> loadChats({
     int start = 0,
     int end = basePageItemLimit,
   }) async {
-    return _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getChats(start: start, end: end),
+    return applyStoredChatSettingsToList(
+      await _dbOpReturning<XmppDatabase, List<Chat>>(
+        (db) => db.getChats(start: start, end: end),
+      ),
     );
   }
 
   Future<List<Chat>> loadChatsByJids(Iterable<String> jids) async {
-    return _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getChatsByIds(jids),
+    return applyStoredChatSettingsToList(
+      await _dbOpReturning<XmppDatabase, List<Chat>>(
+        (db) => db.getChatsByIds(jids),
+      ),
     );
   }
 
@@ -9262,7 +9268,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final putIsHttps = putUri.scheme.toLowerCase() == 'https';
     final getIsHttps = getUri.scheme.toLowerCase() == 'https';
     if (putIsHttps && getIsHttps) {
-      // continue
     } else if (allowInsecure) {
       _log.warning(
         'Using non-HTTPS upload slot URLs '
@@ -15891,9 +15896,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<bool> _allowRemoteLinkMediaResolution(Message message) async {
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(message.chatId),
-    );
+    final chat = await loadChat(message.chatId);
     if (chat == null || chat.spam) {
       return false;
     }
@@ -16451,22 +16454,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             },
           );
       return stream.startWith(initialById);
-    },
-  );
-
-  Stream<List<AttachmentGalleryItem>> attachmentGalleryStream({
-    String? chatId,
-  }) => createSingleItemStream<List<AttachmentGalleryItem>, XmppDatabase>(
-    watchFunction: (db) async {
-      if (db is! XmppDrift) {
-        return Stream.value(const <AttachmentGalleryItem>[]);
-      }
-      final trimmedJid = chatId?.trim();
-      final includeChat = trimmedJid == null || trimmedJid.isEmpty;
-      return db.watchAttachmentGallery(
-        chatId: chatId,
-        includeChat: includeChat,
-      );
     },
   );
 
@@ -17945,9 +17932,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         (db) => db.getFileMetadata(trimmedMetadataId),
       );
       if (metadata == null) return;
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(message.chatId),
-      );
+      final chat = await loadChat(message.chatId);
       if (chat == null) return;
       final accountJid = chat.accountJid;
       final peerJid = chat.peerJid;

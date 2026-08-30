@@ -54,7 +54,6 @@ import 'package:axichat/src/common/url_safety.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
-import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
@@ -530,11 +529,25 @@ abstract interface class XmppBase {
     required bool archivesEnabled,
   });
 
-  Stream<Map<String, dynamic>> get settingsSyncUpdateStream;
+  Stream<
+    ({
+      String accountJid,
+      Map<String, dynamic> current,
+      Map<String, dynamic> pendingPatch,
+    })
+  >
+  get settingsSyncUpdateStream;
 
-  Future<void> seedSettingsSyncSnapshot(Map<String, dynamic> settings);
+  Future<void> seedSettingsSyncSnapshot(
+    Map<String, dynamic> settings, {
+    required Map<String, dynamic> pendingPatch,
+  });
 
-  Future<bool> updateSettingsSyncSnapshot(Map<String, dynamic> settings);
+  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch);
+
+  Future<Chat?> applyStoredChatSettings(Chat? chat);
+
+  Future<List<Chat>> applyStoredChatSettingsToList(List<Chat> chats);
 
   Stream<PersonalCalendarSnapshotSyncSignal> get personalCalendarSnapshotStream;
 
@@ -1112,6 +1125,7 @@ class XmppService extends XmppBase
               blocklist: await db.getBlocklist(start: 0, end: 0),
             ),
           );
+      final chats = await applyStoredChatSettingsToList(snapshotData.chats);
       final snapshot = ForegroundNotificationSnapshot(
         accountJid: accountJid,
         backgroundMessageNotificationsEnabled:
@@ -1121,7 +1135,7 @@ class XmppService extends XmppBase
         notificationPreviewsEnabled: _foregroundNotificationPreviewsEnabled,
         strings: _foregroundNotificationStrings,
         chatPolicies: _foregroundNotificationPoliciesFor(
-          snapshotData.chats,
+          chats,
           accountJid: accountJid,
         ),
         blockedJids: snapshotData.blocklist.map((entry) => entry.jid),
@@ -2533,8 +2547,10 @@ class XmppService extends XmppBase
           message.isMailPushNotifyMarker) {
         return;
       }
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) async => db.getChat(message.chatId),
+      final chat = await applyStoredChatSettings(
+        await _dbOpReturning<XmppDatabase, Chat?>(
+          (db) async => db.getChat(message.chatId),
+        ),
       );
       final notificationBehavior = chat?.effectiveNotificationBehavior;
       if (notificationBehavior?.isMuted ?? false) {
@@ -4710,10 +4726,6 @@ class XmppService extends XmppBase
       _addressBlockSyncUpdateController =
           StreamController<anti_abuse.AddressBlockSyncUpdate>.broadcast();
     }
-    if (_settingsSyncUpdateController.isClosed) {
-      _settingsSyncUpdateController =
-          StreamController<Map<String, dynamic>>.broadcast();
-    }
     if (_connectivityStream.isClosed) {
       _connectivityStream = StreamController<ConnectionState>.broadcast();
     }
@@ -4743,9 +4755,6 @@ class XmppService extends XmppBase
     }
     if (!_addressBlockSyncUpdateController.isClosed) {
       await _addressBlockSyncUpdateController.close();
-    }
-    if (!_settingsSyncUpdateController.isClosed) {
-      await _settingsSyncUpdateController.close();
     }
     if (!_connectivityStream.isClosed) {
       await _connectivityStream.close();

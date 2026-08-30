@@ -26,82 +26,103 @@ final _settingsSyncSnapshotSourceIdKey = XmppStateStore.registerKey(
   _settingsSyncSnapshotSourceIdKeyName,
 );
 
-enum _SettingsSyncDecision { applyRemote, publishLocal, skip }
-
 mixin SettingsSyncService on XmppBase, BaseStreamService {
   String? _settingsDeviceSourceId;
-  String? _settingsSnapshotJson;
-  DateTime? _settingsSnapshotUpdatedAt;
-  String? _settingsSnapshotSourceId;
-  String? _storedSettingsSnapshotJson;
-  DateTime? _storedSettingsSnapshotUpdatedAt;
-  String? _storedSettingsSnapshotSourceId;
-  bool _settingsSyncStateLoaded = false;
-  bool _settingsSnapshotInFlight = false;
-
-  StreamController<Map<String, dynamic>> _settingsSyncUpdateController =
-      StreamController<Map<String, dynamic>>.broadcast();
+  String? _settingsSyncAccountJid;
+  SettingsSyncState? _settingsSyncState;
+  AsyncQueue _settingsSyncOperations = AsyncQueue();
+  StreamController<
+    ({
+      String accountJid,
+      Map<String, dynamic> current,
+      Map<String, dynamic> pendingPatch,
+    })
+  >
+  _settingsSyncUpdateController = StreamController.broadcast();
 
   SettingsPubSubManager? get _settingsManager =>
       _connection.getManager<SettingsPubSubManager>();
 
   @override
-  Stream<Map<String, dynamic>> get settingsSyncUpdateStream =>
-      _settingsSyncUpdateController.stream;
+  Stream<
+    ({
+      String accountJid,
+      Map<String, dynamic> current,
+      Map<String, dynamic> pendingPatch,
+    })
+  >
+  get settingsSyncUpdateStream => _settingsSyncUpdateController.stream;
 
   @override
-  Future<void> seedSettingsSyncSnapshot(Map<String, dynamic> settings) async {
-    await _ensureSettingsSyncStateLoaded();
-    final encoded = SettingsSyncPayload.encodeSettingsData(
-      _settingsSnapshotWithPreservedKeys(settings),
-    );
-    if (encoded == null) {
-      return;
-    }
-    if (_settingsSnapshotJson != encoded) {
-      _settingsSnapshotUpdatedAt = null;
-      _settingsSnapshotSourceId = null;
-    }
-    _settingsSnapshotJson = encoded;
+  Future<void> seedSettingsSyncSnapshot(
+    Map<String, dynamic> settings, {
+    required Map<String, dynamic> pendingPatch,
+  }) {
+    final accountJid = normalizedBareAddressValue(myJid);
+    return _settingsSyncOperations.run(() async {
+      if (accountJid == null || !sameBareAddress(myJid, accountJid)) {
+        throw XmppAbortedException();
+      }
+      final seeded = SettingsSyncState(
+        current: Map<String, dynamic>.unmodifiable(settings),
+        pendingPatch: Map<String, dynamic>.unmodifiable(pendingPatch),
+      );
+      final existing = _settingsSyncAccountJid == accountJid
+          ? _settingsSyncState
+          : null;
+      _settingsSyncAccountJid = accountJid;
+      _settingsSyncState = existing == null
+          ? seeded
+          : seeded.reconcile(existing.current);
+      await _deleteLegacySettingsSnapshots();
+      _emitSettingsSyncState();
+    });
   }
 
   @override
-  Future<bool> updateSettingsSyncSnapshot(Map<String, dynamic> settings) async {
-    try {
-      await _ensureSettingsSyncStateLoaded();
-      final encoded = SettingsSyncPayload.encodeSettingsData(
-        _settingsSnapshotWithPreservedKeys(settings),
-      );
-      if (encoded == null) {
+  Future<bool> applySettingsSyncPatch(Map<String, dynamic> patch) {
+    final accountJid = normalizedBareAddressValue(myJid);
+    return _settingsSyncOperations.run(() async {
+      if (accountJid == null ||
+          patch.isEmpty ||
+          !sameBareAddress(myJid, accountJid) ||
+          _settingsSyncAccountJid != accountJid) {
         return false;
       }
-      final sourceId = await _ensureSettingsDeviceSourceId();
-      final version = SyncVersion.nextLocal(
-        now: DateTime.timestamp(),
-        sourceId: sourceId,
-        previous: _latestSettingsSyncVersion,
-      );
-      _settingsSnapshotJson = encoded;
-      _settingsSnapshotUpdatedAt = version.updatedAt;
-      _settingsSnapshotSourceId = version.sourceId;
-      await _persistSettingsSyncStateIfAvailable();
-      if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
+      try {
+        final state = _settingsSyncState;
+        if (state == null) {
+          return false;
+        }
+        _settingsSyncState = state.applyLocalPatch(patch);
+        _emitSettingsSyncState();
+        if (!sameBareAddress(myJid, accountJid)) return false;
+        if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
+          return false;
+        }
+        return _publishCurrentSettingsState(accountJid: accountJid);
+      } on XmppAbortedException {
         return false;
       }
-      return await _publishCurrentSettingsSnapshot();
-    } on XmppAbortedException {
+    });
+  }
+
+  Future<bool> syncSettingsSnapshot() =>
+      _settingsSyncOperations.run(_syncSettingsSnapshot);
+
+  Future<bool> _syncSettingsSnapshot() async {
+    final accountJid = normalizedBareAddressValue(myJid);
+    if (accountJid == null) {
       return false;
     }
-  }
-
-  Future<bool> syncSettingsSnapshot() async {
-    if (_settingsSnapshotInFlight) {
-      return true;
-    }
-    _settingsSnapshotInFlight = true;
     try {
-      await _ensureSettingsSyncStateLoaded();
+      if (!sameBareAddress(myJid, accountJid)) {
+        return false;
+      }
       final support = await refreshPubSubSupport();
+      if (!sameBareAddress(myJid, accountJid)) {
+        return false;
+      }
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
         featureLabel: 'settings sync',
@@ -115,449 +136,161 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       }
       await manager.ensureNode();
       await manager.subscribe();
-      final snapshot = await manager.fetchAllWithStatus();
-      if (!snapshot.isSuccess) {
-        return false;
-      }
-      final remote = snapshot.items.isEmpty ? null : snapshot.items.last;
-      if (remote == null) {
-        if (_settingsSnapshotJson == null) {
-          return true;
-        }
-        return await _publishCurrentSettingsSnapshot(managerOverride: manager);
-      }
-      return await _reconcileIncomingSettingsSync(
-        remote,
-        managerOverride: manager,
+      return _reconcileSettingsSyncServerSnapshot(
+        manager,
+        accountJid: accountJid,
       );
     } on XmppAbortedException {
       return false;
-    } finally {
-      _settingsSnapshotInFlight = false;
     }
   }
 
-  Future<bool> _reconcileIncomingSettingsSync(
-    SettingsSyncPayload remote, {
-    SettingsPubSubManager? managerOverride,
+  Future<bool> _reconcileSettingsSyncServerSnapshot(
+    SettingsPubSubManager manager, {
+    required String accountJid,
   }) async {
-    switch (_resolveIncomingSettingsSyncDecision(remote)) {
-      case _SettingsSyncDecision.applyRemote:
-        await _applyRemoteSettingsSync(remote);
-        return true;
-      case _SettingsSyncDecision.publishLocal:
-        return await _publishCurrentSettingsSnapshot(
-          managerOverride: managerOverride,
-        );
-      case _SettingsSyncDecision.skip:
-        final encoded = SettingsSyncPayload.encodeSettingsData(remote.settings);
-        if (encoded != null && encoded == _settingsSnapshotJson) {
-          _emitSettingsSyncSnapshot(encoded);
-        }
-        return true;
-    }
-  }
-
-  Future<void> _applyRemoteSettingsSync(SettingsSyncPayload payload) async {
-    final encoded = SettingsSyncPayload.encodeSettingsData(payload.settings);
-    if (encoded == null) {
-      return;
-    }
-    _settingsSnapshotJson = encoded;
-    _settingsSnapshotUpdatedAt = payload.updatedAt.toUtc();
-    _settingsSnapshotSourceId = payload.sourceId.trim();
-    await _persistSettingsSyncStateIfAvailable();
-    _emitSettingsSyncSnapshot(encoded);
-  }
-
-  _SettingsSyncDecision _resolveIncomingSettingsSyncDecision(
-    SettingsSyncPayload remote,
-  ) {
-    final localSnapshotJson = _settingsSnapshotJson;
-    final localUpdatedAt = _settingsSnapshotUpdatedAt;
-    final localSourceId = _settingsSnapshotSourceId?.trim();
-    if (localSnapshotJson != null &&
-        localUpdatedAt != null &&
-        localSourceId != null &&
-        localSourceId.isNotEmpty) {
-      return _resolveSettingsSyncDecision(
-        localUpdatedAt: localUpdatedAt,
-        localSourceId: localSourceId,
-        remote: remote,
-      );
-    }
-    return _resolveStoredSettingsSyncDecision(remote);
-  }
-
-  _SettingsSyncDecision _resolveStoredSettingsSyncDecision(
-    SettingsSyncPayload remote,
-  ) {
-    final localSnapshotJson = _settingsSnapshotJson;
-    if (localSnapshotJson == null) {
-      return _SettingsSyncDecision.applyRemote;
-    }
-    final storedSnapshotJson = _storedSettingsSnapshotJson;
-    if (storedSnapshotJson == null) {
-      return _SettingsSyncDecision.applyRemote;
-    }
-    final storedUpdatedAt = _storedSettingsSnapshotUpdatedAt;
-    final storedSourceId = _storedSettingsSnapshotSourceId?.trim();
-    if (localSnapshotJson == storedSnapshotJson) {
-      if (storedUpdatedAt == null ||
-          storedSourceId == null ||
-          storedSourceId.isEmpty) {
-        return _SettingsSyncDecision.applyRemote;
-      }
-      return _resolveSettingsSyncDecision(
-        localUpdatedAt: storedUpdatedAt,
-        localSourceId: storedSourceId,
-        remote: remote,
-      );
-    }
-
-    final remoteSnapshotJson = SettingsSyncPayload.encodeSettingsData(
-      remote.settings,
-    );
-    if (remoteSnapshotJson == storedSnapshotJson) {
-      return _SettingsSyncDecision.publishLocal;
-    }
-    if (storedUpdatedAt == null ||
-        storedSourceId == null ||
-        storedSourceId.isEmpty) {
-      return _SettingsSyncDecision.applyRemote;
-    }
-    final decision = _resolveSettingsSyncDecision(
-      localUpdatedAt: storedUpdatedAt,
-      localSourceId: storedSourceId,
-      remote: remote,
-    );
-    return decision == _SettingsSyncDecision.skip
-        ? _SettingsSyncDecision.applyRemote
-        : decision;
-  }
-
-  Future<void> _handleSettingsSyncRetraction(String itemId) async {
-    final normalized = itemId.trim();
-    if (normalized.isNotEmpty &&
-        normalized != SettingsSyncPayload.currentItemId) {
-      return;
-    }
-    if (_settingsSnapshotJson == null ||
-        !_hasInitializedConnection ||
-        !_connection.hasConnectionSettings) {
-      return;
-    }
-    await _publishCurrentSettingsSnapshot();
-  }
-
-  _SettingsSyncDecision _resolveSettingsSyncDecision({
-    required DateTime localUpdatedAt,
-    required String localSourceId,
-    required SettingsSyncPayload remote,
-  }) {
-    final comparison =
-        SyncVersion(
-          updatedAt: remote.updatedAt,
-          sourceId: remote.sourceId,
-        ).compareTo(
-          SyncVersion(updatedAt: localUpdatedAt, sourceId: localSourceId),
-        );
-    if (comparison > 0) {
-      return _SettingsSyncDecision.applyRemote;
-    }
-    if (comparison < 0) {
-      return _SettingsSyncDecision.publishLocal;
-    }
-    return _SettingsSyncDecision.skip;
-  }
-
-  Future<bool> _publishCurrentSettingsSnapshot({
-    SettingsPubSubManager? managerOverride,
-  }) async {
-    final snapshotJson = _settingsSnapshotJson;
-    if (snapshotJson == null) {
-      return true;
-    }
-    final publishingAccountJid = myJid;
-    final decoded = SettingsSyncPayload.decodeSettingsData(snapshotJson);
-    if (decoded == null) {
+    if (!sameBareAddress(myJid, accountJid)) {
       return false;
     }
-    var updatedAt = _settingsSnapshotUpdatedAt;
-    var sourceId = _settingsSnapshotSourceId?.trim();
-    if (updatedAt == null || sourceId == null || sourceId.isEmpty) {
-      sourceId = await _ensureSettingsDeviceSourceId();
-      final version = SyncVersion.nextLocal(
-        now: DateTime.timestamp(),
-        sourceId: sourceId,
-        previous: _latestSettingsSyncVersion,
-      );
-      updatedAt = version.updatedAt;
-      sourceId = version.sourceId;
-      _settingsSnapshotUpdatedAt = version.updatedAt;
-      _settingsSnapshotSourceId = version.sourceId;
-      await _persistSettingsSyncStateIfAvailable();
+    final snapshot = await manager.fetchAllWithStatus();
+    if (!snapshot.isSuccess || !sameBareAddress(myJid, accountJid)) {
+      return false;
     }
-    final manager = managerOverride ?? _settingsManager;
+    if (snapshot.items.isEmpty && !snapshot.isComplete) {
+      return true;
+    }
+    final serverSettings = snapshot.items.isEmpty
+        ? const <String, dynamic>{}
+        : snapshot.items.last.settings;
+    final existing = _settingsSyncAccountJid == accountJid
+        ? _settingsSyncState
+        : null;
+    final state =
+        (existing ??
+                const SettingsSyncState(
+                  current: <String, dynamic>{},
+                  pendingPatch: <String, dynamic>{},
+                ))
+            .reconcile(serverSettings);
+    _settingsSyncAccountJid = accountJid;
+    _settingsSyncState = state;
+    _emitSettingsSyncState();
+    if (!sameBareAddress(myJid, accountJid)) {
+      return false;
+    }
+    if (!state.hasPendingPatch) {
+      return true;
+    }
+    return _publishCurrentSettingsState(
+      accountJid: accountJid,
+      managerOverride: manager,
+    );
+  }
+
+  Future<bool> _publishCurrentSettingsState({
+    required String accountJid,
+    SettingsPubSubManager? managerOverride,
+  }) async {
+    if (!sameBareAddress(myJid, accountJid) ||
+        _settingsSyncAccountJid != accountJid) {
+      return false;
+    }
+    final state = _settingsSyncState;
+    if (state == null) {
+      return false;
+    }
+    if (!state.hasPendingPatch) {
+      return true;
+    }
+    final manager = switch (managerOverride) {
+      final manager? => manager,
+      null => _settingsManager,
+    };
     if (manager == null) {
       return false;
     }
+    final sentCurrent = state.current;
+    final sourceId = await _ensureSettingsDeviceSourceId();
+    if (!sameBareAddress(myJid, accountJid)) {
+      return false;
+    }
+    final payload = SettingsSyncPayload(
+      settings: sentCurrent,
+      updatedAt: DateTime.timestamp().toUtc(),
+      sourceId: sourceId,
+    );
     try {
       await manager.ensureNode();
-      final published = await manager.publishSettings(
-        SettingsSyncPayload(
-          settings: decoded,
-          updatedAt: updatedAt,
-          sourceId: sourceId,
-        ),
-      );
-      if (published &&
-          sameBareAddress(myJid, publishingAccountJid) &&
-          _settingsSnapshotJson == snapshotJson &&
-          _settingsSnapshotUpdatedAt == updatedAt &&
-          _settingsSnapshotSourceId?.trim() == sourceId) {
-        _emitSettingsSyncSnapshot(snapshotJson);
+      if (!sameBareAddress(myJid, accountJid)) {
+        return false;
       }
-      return published;
+      final published = await manager.publishSettings(payload);
+      if (!published || !sameBareAddress(myJid, accountJid)) {
+        return false;
+      }
+      final latest = _settingsSyncState;
+      if (latest == null || _settingsSyncAccountJid != accountJid) {
+        return false;
+      }
+      _settingsSyncState = latest.acknowledge(sentCurrent);
+      _emitSettingsSyncState();
+      return true;
     } on XmppAbortedException {
       return false;
     }
   }
 
-  Map<String, dynamic> _settingsSnapshotWithPreservedKeys(
-    Map<String, dynamic> settings,
-  ) {
-    final existing = SettingsSyncPayload.decodeSettingsData(
-      _settingsSnapshotJson,
-    );
-    if (existing == null) {
-      return settings;
-    }
-    return <String, dynamic>{...existing, ...settings};
+  void _emitSettingsSyncState() {
+    final accountJid = _settingsSyncAccountJid;
+    final state = _settingsSyncState;
+    if (accountJid == null || state == null) return;
+    _settingsSyncUpdateController.add((
+      accountJid: accountJid,
+      current: state.current,
+      pendingPatch: state.pendingPatch,
+    ));
   }
 
-  SyncVersion? get _latestSettingsSyncVersion {
-    final currentUpdatedAt = _settingsSnapshotUpdatedAt;
-    final storedUpdatedAt = _storedSettingsSnapshotUpdatedAt;
-    final current = currentUpdatedAt == null
-        ? null
-        : SyncVersion(
-            updatedAt: currentUpdatedAt,
-            sourceId: _settingsSnapshotSourceId ?? '',
-          );
-    final stored = storedUpdatedAt == null
-        ? null
-        : SyncVersion(
-            updatedAt: storedUpdatedAt,
-            sourceId: _storedSettingsSnapshotSourceId ?? '',
-          );
-    if (current == null) {
-      return stored;
-    }
-    if (stored == null || current.compareTo(stored) >= 0) {
-      return current;
-    }
-    return stored;
-  }
-
-  void _emitSettingsSyncSnapshot(String encoded) {
-    if (_settingsSyncUpdateController.isClosed) {
+  Future<void> _deleteLegacySettingsSnapshots() async {
+    if (!isStateStoreReady || myJid == null) {
       return;
     }
-    final decoded = SettingsSyncPayload.decodeSettingsData(encoded);
-    if (decoded != null) {
-      _settingsSyncUpdateController.add(decoded);
-    }
+    await _dbOp<XmppStateStore>((store) async {
+      await store.delete(key: _settingsSyncSnapshotPayloadKey);
+      await store.delete(key: _settingsSyncSnapshotUpdatedAtKey);
+      await store.delete(key: _settingsSyncSnapshotSourceIdKey);
+    });
   }
 
   Future<String> _ensureSettingsDeviceSourceId() async {
-    await _ensureSettingsSyncStateLoaded();
     final existing = _settingsDeviceSourceId?.trim();
     if (existing != null && existing.isNotEmpty) {
       return existing;
     }
+    if (isStateStoreReady && myJid != null) {
+      final stored = await _dbOpReturning<XmppStateStore, String?>((store) {
+        final value = store
+            .read(key: _settingsSyncSourceKey)
+            ?.toString()
+            .trim();
+        if (value == null || value.isEmpty) {
+          return null;
+        }
+        return clampUtf8Value(value, maxBytes: settingsSyncSourceIdMaxBytes);
+      });
+      if (stored != null && stored.isNotEmpty) {
+        _settingsDeviceSourceId = stored;
+        return stored;
+      }
+    }
     final generated = const Uuid().v4();
     _settingsDeviceSourceId = generated;
-    await _persistSettingsSyncStateIfAvailable();
+    if (isStateStoreReady && myJid != null) {
+      await _dbOp<XmppStateStore>(
+        (store) => store.write(key: _settingsSyncSourceKey, value: generated),
+      );
+    }
     return generated;
-  }
-
-  Future<void> _ensureSettingsSyncStateLoaded() async {
-    if (_settingsSyncStateLoaded || !_canAccessSettingsSyncStateStore) {
-      return;
-    }
-    ({
-      Object? deviceSourceId,
-      Object? snapshotPayload,
-      Object? snapshotUpdatedAt,
-      Object? snapshotSourceId,
-    })?
-    state;
-    try {
-      state =
-          await _dbOpReturning<
-            XmppStateStore,
-            ({
-              Object? deviceSourceId,
-              Object? snapshotPayload,
-              Object? snapshotUpdatedAt,
-              Object? snapshotSourceId,
-            })
-          >(
-            (ss) => (
-              deviceSourceId: ss.read(key: _settingsSyncSourceKey),
-              snapshotPayload: ss.read(key: _settingsSyncSnapshotPayloadKey),
-              snapshotUpdatedAt: ss.read(
-                key: _settingsSyncSnapshotUpdatedAtKey,
-              ),
-              snapshotSourceId: ss.read(key: _settingsSyncSnapshotSourceIdKey),
-            ),
-          );
-    } on XmppAbortedException {
-      return;
-    }
-    final loadedDeviceSourceId = _normalizeSettingsSourceId(
-      state.deviceSourceId,
-    );
-    if (_settingsDeviceSourceId == null &&
-        loadedDeviceSourceId != null &&
-        loadedDeviceSourceId.isNotEmpty) {
-      _settingsDeviceSourceId = loadedDeviceSourceId;
-    }
-
-    final loadedSnapshotJson = _normalizeSettingsSnapshotJson(
-      state.snapshotPayload,
-    );
-    final loadedSnapshotUpdatedAt = _parseSettingsSnapshotAt(
-      state.snapshotUpdatedAt,
-    );
-    final loadedSnapshotSourceId = _normalizeSettingsSourceId(
-      state.snapshotSourceId,
-    );
-    _storedSettingsSnapshotJson = loadedSnapshotJson;
-    _storedSettingsSnapshotUpdatedAt = loadedSnapshotUpdatedAt;
-    _storedSettingsSnapshotSourceId = loadedSnapshotSourceId;
-    _restoreCurrentSettingsSnapshotFromStoredState(
-      snapshotJson: loadedSnapshotJson,
-      snapshotUpdatedAt: loadedSnapshotUpdatedAt,
-      snapshotSourceId: loadedSnapshotSourceId,
-    );
-    _settingsSyncStateLoaded = true;
-  }
-
-  void _restoreCurrentSettingsSnapshotFromStoredState({
-    required String? snapshotJson,
-    required DateTime? snapshotUpdatedAt,
-    required String? snapshotSourceId,
-  }) {
-    final currentSnapshotJson = _settingsSnapshotJson;
-    final currentSnapshotUpdatedAt = _settingsSnapshotUpdatedAt;
-    final currentSnapshotSourceId = _settingsSnapshotSourceId?.trim();
-    if (currentSnapshotJson == null) {
-      _settingsSnapshotJson = snapshotJson;
-      _settingsSnapshotUpdatedAt = snapshotUpdatedAt;
-      _settingsSnapshotSourceId = snapshotSourceId;
-      return;
-    }
-    if (snapshotJson == currentSnapshotJson) {
-      _settingsSnapshotUpdatedAt ??= snapshotUpdatedAt;
-      if ((_settingsSnapshotSourceId == null ||
-              _settingsSnapshotSourceId!.trim().isEmpty) &&
-          snapshotSourceId != null &&
-          snapshotSourceId.isNotEmpty) {
-        _settingsSnapshotSourceId = snapshotSourceId;
-      }
-      return;
-    }
-    if (currentSnapshotUpdatedAt != null &&
-        currentSnapshotSourceId != null &&
-        currentSnapshotSourceId.isNotEmpty) {
-      _settingsSnapshotUpdatedAt = currentSnapshotUpdatedAt.toUtc();
-      _settingsSnapshotSourceId = currentSnapshotSourceId;
-      return;
-    }
-    _settingsSnapshotUpdatedAt = null;
-    _settingsSnapshotSourceId = null;
-  }
-
-  bool get _canAccessSettingsSyncStateStore =>
-      isStateStoreReady && _myJid != null;
-
-  Future<void> _persistSettingsSyncStateIfAvailable() async {
-    if (!_canAccessSettingsSyncStateStore) {
-      return;
-    }
-    final deviceSourceId = _settingsDeviceSourceId?.trim();
-    final snapshotJson = _settingsSnapshotJson;
-    final snapshotUpdatedAt = _settingsSnapshotUpdatedAt;
-    final snapshotSourceId = _settingsSnapshotSourceId?.trim();
-    try {
-      await _dbOp<XmppStateStore>((ss) async {
-        if (deviceSourceId != null && deviceSourceId.isNotEmpty) {
-          await ss.write(key: _settingsSyncSourceKey, value: deviceSourceId);
-        }
-        if (snapshotJson != null) {
-          await ss.write(
-            key: _settingsSyncSnapshotPayloadKey,
-            value: snapshotJson,
-          );
-        }
-        if (snapshotUpdatedAt != null) {
-          await ss.write(
-            key: _settingsSyncSnapshotUpdatedAtKey,
-            value: snapshotUpdatedAt.toIso8601String(),
-          );
-        }
-        if (snapshotSourceId != null && snapshotSourceId.isNotEmpty) {
-          await ss.write(
-            key: _settingsSyncSnapshotSourceIdKey,
-            value: snapshotSourceId,
-          );
-        }
-      });
-    } on XmppAbortedException {
-      return;
-    }
-    if (snapshotJson != null) {
-      _storedSettingsSnapshotJson = snapshotJson;
-    }
-    if (snapshotUpdatedAt != null) {
-      _storedSettingsSnapshotUpdatedAt = snapshotUpdatedAt.toUtc();
-    }
-    if (snapshotSourceId != null && snapshotSourceId.isNotEmpty) {
-      _storedSettingsSnapshotSourceId = snapshotSourceId;
-    }
-    _settingsSyncStateLoaded = true;
-  }
-
-  DateTime? _parseSettingsSnapshotAt(Object? raw) {
-    final normalized = raw?.toString().trim();
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-    final parsed = DateTime.tryParse(normalized)?.toUtc();
-    if (parsed == null || !SyncVersion.canAdvance(parsed)) {
-      return null;
-    }
-    return parsed;
-  }
-
-  String? _normalizeSettingsSnapshotJson(Object? raw) {
-    final normalized = raw?.toString().trim();
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-    return SettingsSyncPayload.decodeSettingsData(normalized) == null
-        ? null
-        : normalized;
-  }
-
-  String? _normalizeSettingsSourceId(Object? raw) {
-    final normalized = raw?.toString().trim();
-    if (normalized == null || normalized.isEmpty) {
-      return null;
-    }
-    return clampUtf8Value(normalized, maxBytes: settingsSyncSourceIdMaxBytes);
   }
 
   @override
@@ -579,11 +312,29 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       ),
     );
     manager
-      ..registerHandler<SettingsSyncUpdatedEvent>((event) async {
-        await _reconcileIncomingSettingsSync(event.payload);
+      ..registerHandler<SettingsSyncUpdatedEvent>((_) async {
+        await _settingsSyncOperations.run(() async {
+          final settingsManager = _settingsManager;
+          final accountJid = myJid;
+          if (settingsManager != null && accountJid != null) {
+            await _reconcileSettingsSyncServerSnapshot(
+              settingsManager,
+              accountJid: accountJid,
+            );
+          }
+        });
       })
-      ..registerHandler<SettingsSyncRetractedEvent>((event) async {
-        await _handleSettingsSyncRetraction(event.itemId);
+      ..registerHandler<SettingsSyncRetractedEvent>((_) async {
+        await _settingsSyncOperations.run(() async {
+          final settingsManager = _settingsManager;
+          final accountJid = myJid;
+          if (settingsManager != null && accountJid != null) {
+            await _reconcileSettingsSyncServerSnapshot(
+              settingsManager,
+              accountJid: accountJid,
+            );
+          }
+        });
       });
   }
 
@@ -602,13 +353,11 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
   @override
   Future<void> _reset() async {
     _settingsDeviceSourceId = null;
-    _settingsSnapshotJson = null;
-    _settingsSnapshotUpdatedAt = null;
-    _settingsSnapshotSourceId = null;
-    _storedSettingsSnapshotJson = null;
-    _storedSettingsSnapshotUpdatedAt = null;
-    _storedSettingsSnapshotSourceId = null;
-    _settingsSyncStateLoaded = false;
+    _settingsSyncAccountJid = null;
+    _settingsSyncState = null;
+    await _settingsSyncUpdateController.close();
+    _settingsSyncUpdateController = StreamController.broadcast();
+    _settingsSyncOperations = AsyncQueue();
     await super._reset();
   }
 }

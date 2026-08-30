@@ -62,12 +62,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       onShow: _refreshFeedbackPromptSchedule,
       onRestart: _refreshFeedbackPromptSchedule,
     );
-    final service = _xmppService;
-    if (service != null) {
-      _settingsSyncSubscription = service.settingsSyncUpdateStream
-          .asyncMap(_handleRemoteSettingsSync)
-          .listen(null);
-    }
   }
 
   static const int _settingsEnvelopeVersion = 3;
@@ -127,10 +121,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   SettingsState _bootstrapState;
   final Map<String, Map<String, dynamic>> _accountSettingsJsonByKey =
       <String, Map<String, dynamic>>{};
-  final Map<String, Map<String, dynamic>> _pendingRemoteSettingsSyncByKey =
-      <String, Map<String, dynamic>>{};
   Map<String, dynamic>? _legacyAccountSettingsJson;
-  String? _activeAccountKey;
   var _deviceAppearanceMigrationPending = false;
   var _deviceCalendarViewMigrationPending = false;
   bool get canBackgroundMessaging =>
@@ -317,12 +308,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     bool enabled, {
     String? accountJid,
   }) async {
-    final accountKey = _accountKeyForJid(accountJid);
-    if (_activeAccountKey == null) {
-      if (accountKey == null) return;
-      await activateAccountSettings(accountJid);
-    } else if (accountKey != null && accountKey != _activeAccountKey) {
-      await activateAccountSettings(accountJid);
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
+    if (principalJid == null) return;
+    if (accountJid != null && !sameBareAddress(accountJid, principalJid)) {
+      throw StateError('Settings account must match the principal XMPP JID.');
     }
     await _emitLocalSettingsState(
       state.copyWith(backgroundMessagingEnabled: enabled),
@@ -331,11 +320,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<void> activateAccountSettings(String? accountJid) async {
-    _persistVisibleState(state);
+    final requestedAccountJid = _normalizedAccountJid(accountJid);
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
+    if (requestedAccountJid != null &&
+        (principalJid == null ||
+            !sameBareAddress(requestedAccountJid, principalJid))) {
+      throw StateError('Settings account must match the principal XMPP JID.');
+    }
+    await _settingsSyncSubscription?.cancel();
+    _settingsSyncSubscription = null;
     _cancelFeedbackPromptTimer();
-    final accountKey = _accountKeyForJid(accountJid);
-    _activeAccountKey = accountKey;
-    if (accountKey == null) {
+    if (requestedAccountJid == null) {
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
@@ -343,8 +338,18 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _applySettingsSideEffects(nextState);
       return;
     }
+    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+      return;
+    }
+    final accountKey = _accountKeyForJid(principalJid)!;
 
     final storedJson = _accountSettingsJsonByKey[accountKey];
+    Map<String, dynamic>? migratedAccountJson = storedJson;
+    var hasStoredPendingPatch =
+        storedJson?.containsKey('settings_sync_pending_patch') == true;
+    var legacyConfirmed = hasStoredPendingPatch
+        ? null
+        : _legacyConfirmedSettingsFrom(storedJson);
     final bool hadPendingDeviceSettingsMigration =
         _deviceAppearanceMigrationPending ||
         _deviceCalendarViewMigrationPending;
@@ -358,28 +363,49 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         ? _newAccountSettingsState()
         : _accountStateFromJson(storedJson);
     if (storedJson == null) {
-      final legacyAccountJson = await _legacyAccountSettingsJsonFor(accountJid);
+      final legacyAccountJson = await _legacyAccountSettingsJsonFor(
+        principalJid,
+      );
+      if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+        return;
+      }
       if (legacyAccountJson != null) {
+        migratedAccountJson = legacyAccountJson;
         nextState = _accountStateFromJson(legacyAccountJson);
+        hasStoredPendingPatch = legacyAccountJson.containsKey(
+          'settings_sync_pending_patch',
+        );
+        legacyConfirmed = _legacyConfirmedSettingsFrom(legacyAccountJson);
       }
       final legacyBackgroundPreference =
-          await _legacyBackgroundMessagingPreference(accountJid);
+          await _legacyBackgroundMessagingPreference(principalJid);
+      if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+        return;
+      }
       if (legacyBackgroundPreference != null) {
         nextState = nextState.copyWith(
           backgroundMessagingEnabled: legacyBackgroundPreference,
         );
       }
+      final latestStoredJson = _accountSettingsJsonByKey[accountKey];
+      if (latestStoredJson != null) {
+        migratedAccountJson = latestStoredJson;
+        nextState = _accountStateFromJson(latestStoredJson);
+        hasStoredPendingPatch = latestStoredJson.containsKey(
+          'settings_sync_pending_patch',
+        );
+        legacyConfirmed = hasStoredPendingPatch
+            ? null
+            : _legacyConfirmedSettingsFrom(latestStoredJson);
+      }
     }
-    final pendingRemoteSettings = _pendingRemoteSettingsSyncByKey.remove(
-      accountKey,
-    );
-    if (pendingRemoteSettings != null) {
-      nextState = nextState
-          .mergeSyncedSettingsJson(pendingRemoteSettings)
-          .clearGlobalSettingsLoading(
-            GlobalSettingId.syncedSettings,
-            confirmedSnapshot: pendingRemoteSettings,
-          );
+    if (!hasStoredPendingPatch && migratedAccountJson != null) {
+      nextState = nextState.copyWith(
+        settingsSyncPendingPatch: SettingsSyncState.pendingPatchFromLegacy(
+          current: nextState.syncedSettingsJson,
+          confirmed: legacyConfirmed,
+        ),
+      );
     }
     nextState = _feedbackPromptStateForNow(nextState);
     nextState = _withBootstrapDeviceSettings(nextState);
@@ -389,11 +415,31 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _applySettingsSideEffects(nextState);
     await _applyEmailSenderDisplayName(nextState.emailSenderDisplayName);
-    _scheduleFeedbackPrompt(nextState);
+    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+      return;
+    }
     if (hadPendingDeviceSettingsMigration) {
       await _persistHydratedEnvelope();
     }
-    await _seedSettingsSyncSnapshotIfActive();
+    if (!sameBareAddress(_xmppService?.myJid, principalJid)) {
+      return;
+    }
+    final latestAccountJson = _accountSettingsJsonByKey[accountKey];
+    if (latestAccountJson == null) {
+      return;
+    }
+    final latestAccountState = _accountStateFromJson(latestAccountJson);
+    _scheduleFeedbackPrompt(state);
+    final service = _xmppService;
+    if (service != null) {
+      _settingsSyncSubscription = service.settingsSyncUpdateStream
+          .asyncMap(_handleRemoteSettingsSync)
+          .listen(null);
+      await service.seedSettingsSyncSnapshot(
+        latestAccountState.syncedSettingsJson,
+        pendingPatch: latestAccountState.settingsSyncPendingPatch,
+      );
+    }
   }
 
   Future<void> activateBackgroundMessagingAccount(String? accountJid) async {
@@ -408,10 +454,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     _persistVisibleState(state);
     _accountSettingsJsonByKey.remove(accountKey);
-    _pendingRemoteSettingsSyncByKey.remove(accountKey);
-    if (_activeAccountKey == accountKey) {
+    if (sameBareAddress(_xmppService?.myJid, normalizedAccountJid)) {
+      await _settingsSyncSubscription?.cancel();
+      _settingsSyncSubscription = null;
       _cancelFeedbackPromptTimer();
-      _activeAccountKey = null;
       final nextState = _bootstrapState.copyWith(feedbackPromptVisible: false);
       if (nextState != state) {
         emit(nextState);
@@ -569,7 +615,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Future<void> snoozeFeedbackPrompt() async {
-    if (_activeAccountKey == null) {
+    if (_normalizedAccountJid(_xmppService?.myJid) == null) {
       return;
     }
     final nextState = state.copyWith(
@@ -587,21 +633,22 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void showFeedbackPrompt() {
-    if (_activeAccountKey == null || state.feedbackPromptVisible) {
+    if (_normalizedAccountJid(_xmppService?.myJid) == null ||
+        state.feedbackPromptVisible) {
       return;
     }
     _cancelFeedbackPromptTimer();
     emit(state.copyWith(feedbackPromptVisible: true));
   }
 
-  Future<void> dismissFeedbackPrompt({String? accountJid}) async {
-    final accountKey = accountJid == null
-        ? _activeAccountKey
-        : _accountKeyForJid(accountJid);
-    if (accountKey == null) {
+  Future<void> dismissFeedbackPrompt({required String accountJid}) async {
+    final normalizedAccountJid = _normalizedAccountJid(accountJid);
+    if (normalizedAccountJid == null) {
       return;
     }
-    if (accountKey == _activeAccountKey) {
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
+    final accountKey = _accountKeyForJid(normalizedAccountJid)!;
+    if (sameBareAddress(normalizedAccountJid, principalJid)) {
       _cancelFeedbackPromptTimer();
       await _emitLocalSettingsState(
         state.copyWith(
@@ -639,7 +686,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void _refreshFeedbackPromptSchedule() {
-    if (_activeAccountKey == null) {
+    if (_normalizedAccountJid(_xmppService?.myJid) == null) {
       _cancelFeedbackPromptTimer();
       return;
     }
@@ -654,7 +701,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   void _scheduleFeedbackPrompt(SettingsState currentState) {
     _cancelFeedbackPromptTimer();
     final nextDisplayAt = currentState.feedbackPromptNextDisplayAt;
-    if (_activeAccountKey == null ||
+    if (_normalizedAccountJid(_xmppService?.myJid) == null ||
         currentState.feedbackPromptDismissed ||
         currentState.feedbackPromptVisible ||
         nextDisplayAt == null) {
@@ -1239,20 +1286,29 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         .changedGlobalSettingIds(nextState, hints: changedSettingIds)
         .where((settingId) => settingId.isSynced)
         .toSet();
+    final patch = <String, dynamic>{};
+    for (final settingId in changedSyncedSettingIds) {
+      final key = settingId.jsonKey;
+      if (key != null) {
+        patch[key] = nextState.syncedSettingsJson[key];
+      }
+    }
     final shouldPublish =
-        _activeAccountKey != null &&
-        !const DeepCollectionEquality().equals(
-          previousState.syncedSettingsJson,
-          nextState.syncedSettingsJson,
-        );
-    final emittedState = service == null || !shouldPublish
+        service != null &&
+        _normalizedAccountJid(service.myJid) != null &&
+        changedSyncedSettingIds.isNotEmpty;
+    final emittedState = !shouldPublish
         ? nextState
-        : nextState.markGlobalSettingsLoading(
-            changedSyncedSettingIds,
-            confirmedBaseline: previousState.settingsSyncHasConfirmedSnapshot
-                ? null
-                : previousState.syncedSettingsJson,
-          );
+        : nextState
+              .copyWith(
+                settingsSyncPendingPatch: Map<String, dynamic>.unmodifiable(
+                  <String, dynamic>{
+                    ...previousState.settingsSyncPendingPatch,
+                    ...patch,
+                  },
+                ),
+              )
+              .markGlobalSettingsLoading(changedSyncedSettingIds);
     emit(emittedState);
     _persistVisibleState(emittedState);
     _applySettingsSideEffects(emittedState);
@@ -1262,23 +1318,20 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (!shouldPublish) {
       return;
     }
-    if (service == null) {
-      return;
-    }
     await _publishSettingsSnapshot(
       service: service,
-      snapshot: nextState.syncedSettingsJson,
+      patch: patch,
       changedSettingIds: changedSyncedSettingIds,
     );
   }
 
   Future<void> _publishSettingsSnapshot({
     required XmppService service,
-    required Map<String, dynamic> snapshot,
+    required Map<String, dynamic> patch,
     required Set<GlobalSettingId> changedSettingIds,
   }) async {
-    final publishingAccountKey = _activeAccountKey;
-    if (publishingAccountKey == null) {
+    final publishingAccountJid = _normalizedAccountJid(service.myJid);
+    if (publishingAccountJid == null) {
       return;
     }
     if (changedSettingIds.isEmpty) {
@@ -1286,48 +1339,60 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
     emit(state.markGlobalSettingsLoading(changedSettingIds));
     try {
-      await service.updateSettingsSyncSnapshot(snapshot);
+      await service.applySettingsSyncPatch(patch);
     } finally {
-      if (_activeAccountKey == publishingAccountKey) {
+      if (sameBareAddress(service.myJid, publishingAccountJid)) {
         final currentState = state;
-        final stillCurrentSettingIds = changedSettingIds
-            .where(
-              (settingId) => const DeepCollectionEquality().equals(
-                currentState.syncedSettingsJson[settingId.jsonKey],
-                snapshot[settingId.jsonKey],
-              ),
-            )
-            .toSet();
-        if (stillCurrentSettingIds.isNotEmpty) {
-          emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
-        }
+        final stillCurrentSettingIds = changedSettingIds.where((settingId) {
+          final key = settingId.jsonKey;
+          return key != null &&
+              const DeepCollectionEquality().equals(
+                currentState.syncedSettingsJson[key],
+                patch[key],
+              );
+        });
+        emit(currentState.clearGlobalSettingsLoading(stillCurrentSettingIds));
       }
     }
   }
 
   Future<void> _handleRemoteSettingsSync(
-    Map<String, dynamic> syncedSettings,
+    ({
+      String accountJid,
+      Map<String, dynamic> current,
+      Map<String, dynamic> pendingPatch,
+    })
+    syncedSettings,
   ) async {
-    final eventAccountKey = _accountKeyForJid(_xmppService?.myJid);
-    if (_activeAccountKey == null) {
-      if (eventAccountKey != null) {
-        _pendingRemoteSettingsSyncByKey[eventAccountKey] =
-            Map<String, dynamic>.from(syncedSettings);
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
+    if (principalJid == null ||
+        !sameBareAddress(syncedSettings.accountJid, principalJid)) {
+      return;
+    }
+    const equality = DeepCollectionEquality();
+    final localPendingPatch = Map<String, dynamic>.from(
+      state.settingsSyncPendingPatch,
+    );
+    for (final entry in state.settingsSyncPendingPatch.entries) {
+      if (syncedSettings.pendingPatch.containsKey(entry.key)) {
+        continue;
       }
-      return;
+      if (syncedSettings.current.containsKey(entry.key) &&
+          equality.equals(syncedSettings.current[entry.key], entry.value)) {
+        localPendingPatch.remove(entry.key);
+      }
     }
-    if (eventAccountKey != null && eventAccountKey != _activeAccountKey) {
-      _pendingRemoteSettingsSyncByKey[eventAccountKey] =
-          Map<String, dynamic>.from(syncedSettings);
-      return;
-    }
+    final pendingPatch = Map<String, dynamic>.unmodifiable(<String, dynamic>{
+      ...syncedSettings.pendingPatch,
+      ...localPendingPatch,
+    });
     final previousDisplayName = state.emailSenderDisplayName;
     final nextState = state
-        .mergeSyncedSettingsJson(syncedSettings)
-        .clearGlobalSettingsLoading(
-          GlobalSettingId.syncedSettings,
-          confirmedSnapshot: syncedSettings,
-        );
+        .replaceSyncedSettingsJson(<String, dynamic>{
+          ...syncedSettings.current,
+          ...pendingPatch,
+        })
+        .copyWith(settingsSyncPendingPatch: pendingPatch);
     if (nextState == state) {
       return;
     }
@@ -1337,7 +1402,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (previousDisplayName != nextState.emailSenderDisplayName) {
       final displayName = nextState.emailSenderDisplayName;
       final applied = await _applyEmailSenderDisplayName(displayName);
-      if (_activeAccountKey != eventAccountKey ||
+      if (!sameBareAddress(_xmppService?.myJid, principalJid) ||
           state.emailSenderDisplayName != displayName) {
         return;
       }
@@ -1351,12 +1416,11 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
 
   Future<bool> _applyEmailSenderDisplayName(String? displayName) async {
     final emailService = _emailService;
-    final activeAccountKey = _activeAccountKey;
-    if (emailService == null || activeAccountKey == null) {
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
+    if (emailService == null || principalJid == null) {
       return false;
     }
-    if (_accountKeyForJid(emailService.activeAccount?.address) !=
-        activeAccountKey) {
+    if (!sameBareAddress(emailService.activeAccount?.address, principalJid)) {
       return false;
     }
     return emailService.setSenderDisplayName(displayName);
@@ -1367,18 +1431,17 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     if (emailService == null) {
       return;
     }
-    final activeAccountKey = _activeAccountKey;
+    final principalJid = _normalizedAccountJid(_xmppService?.myJid);
     final displayName = state.emailSenderDisplayName;
     final isApplied = await emailService.isSenderDisplayNameApplied(
       displayName,
     );
-    if (_activeAccountKey != activeAccountKey ||
+    if (!sameBareAddress(_xmppService?.myJid, principalJid) ||
         state.emailSenderDisplayName != displayName) {
       return;
     }
-    if (activeAccountKey == null ||
-        _accountKeyForJid(emailService.activeAccount?.address) !=
-            activeAccountKey) {
+    if (principalJid == null ||
+        !sameBareAddress(emailService.activeAccount?.address, principalJid)) {
       _setEmailSenderDisplayNameApplicationStatus(RequestStatus.none);
       return;
     }
@@ -1466,7 +1529,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         appIconStyle: nextState.appIconStyle,
       );
     }
-    if (_activeAccountKey != null) {
+    if (_normalizedAccountJid(_xmppService?.myJid) != null) {
       return _withBootstrapDeviceSettings(nextState);
     }
     return _bootstrapStateFrom(nextState);
@@ -1535,7 +1598,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   void _persistVisibleState(SettingsState visibleState) {
-    final accountKey = _activeAccountKey;
+    final accountKey = _accountKeyForJid(_xmppService?.myJid);
     if (accountKey == null) {
       _bootstrapState = _bootstrapStateFrom(visibleState);
       return;
@@ -1556,7 +1619,9 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       ..remove(_hideCompletedUnscheduledJsonKey)
       ..remove(_hideCompletedRemindersJsonKey)
       ..remove(_hideCompletedCriticalPathsJsonKey)
-      ..remove(_calendarTaskListSortModeJsonKey);
+      ..remove(_calendarTaskListSortModeJsonKey)
+      ..remove('settings_sync_has_confirmed_snapshot')
+      ..remove('settings_sync_confirmed_json');
   }
 
   void _migrateDeviceAppearanceFrom(Map<String, dynamic>? accountJson) {
@@ -1614,27 +1679,15 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   }
 
   Map<String, dynamic> _bootstrapJsonFromState(SettingsState state) {
-    return _bootstrapStateFrom(state).toJson();
+    return Map<String, dynamic>.from(_bootstrapStateFrom(state).toJson())
+      ..remove('settings_sync_has_confirmed_snapshot')
+      ..remove('settings_sync_confirmed_json')
+      ..remove('settings_sync_pending_patch')
+      ..removeWhere((key, _) => GlobalSettingId.syncedJsonKeys.contains(key));
   }
 
   SettingsState _accountStateFromJson(Map<String, dynamic> json) {
     return _withBootstrapDeviceSettings(_settingsStateFromStoredJson(json));
-  }
-
-  Future<void> _seedSettingsSyncSnapshotIfActive() async {
-    final service = _xmppService;
-    if (service == null || _activeAccountKey == null) {
-      return;
-    }
-    try {
-      await service.seedSettingsSyncSnapshot(state.syncedSettingsJson);
-    } on Exception catch (error, stackTrace) {
-      _log.fine(
-        'Failed to seed settings sync snapshot for active account.',
-        error,
-        stackTrace,
-      );
-    }
   }
 
   String? _accountKeyForJid(String? accountJid) {
@@ -1645,8 +1698,23 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     return crypto.sha256.convert(utf8.encode(normalized)).toString();
   }
 
+  Map<String, dynamic>? _legacyConfirmedSettingsFrom(
+    Map<String, dynamic>? json,
+  ) {
+    if (json?['settings_sync_has_confirmed_snapshot'] != true) {
+      return null;
+    }
+    final raw = json?['settings_sync_confirmed_json'];
+    if (raw is! Map) {
+      return null;
+    }
+    return Map<String, dynamic>.unmodifiable(
+      raw.map((key, value) => MapEntry(key.toString(), value)),
+    );
+  }
+
   String? _normalizedAccountJid(String? accountJid) {
-    final normalized = normalizedAddressValue(accountJid);
+    final normalized = normalizedBareAddressValue(accountJid);
     if (normalized == null || normalized.isEmpty) {
       return null;
     }
@@ -1917,9 +1985,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       final legacyState = _settingsStateFromStoredJson(json);
       _bootstrapState = _bootstrapStateFrom(legacyState);
       _accountSettingsJsonByKey.clear();
-      _pendingRemoteSettingsSyncByKey.clear();
-      _legacyAccountSettingsJson = _accountJsonFromState(legacyState);
-      _activeAccountKey = null;
+      _legacyAccountSettingsJson = <String, dynamic>{
+        ...json,
+        ...legacyState.toJson(),
+      };
       _deviceAppearanceMigrationPending = false;
       _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
@@ -1928,9 +1997,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
         _capability,
       ).copyWith(themeMode: ThemeMode.system, shadColor: ShadColor.neutral);
       _accountSettingsJsonByKey.clear();
-      _pendingRemoteSettingsSyncByKey.clear();
       _legacyAccountSettingsJson = null;
-      _activeAccountKey = null;
       _deviceAppearanceMigrationPending = false;
       _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;
@@ -1956,9 +2023,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     _accountSettingsJsonByKey
       ..clear()
       ..addAll(_accountsFromJson(json[_settingsEnvelopeAccountsKey]));
-    _pendingRemoteSettingsSyncByKey.clear();
     _legacyAccountSettingsJson = null;
-    _activeAccountKey = null;
     if (!_deviceAppearanceMigrationPending) {
       _completeDeviceAppearanceMigration();
     }

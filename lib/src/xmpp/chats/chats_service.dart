@@ -30,8 +30,9 @@ final class InboundChatStateEvent extends mox.XmppEvent {
 final _chatSettingsSyncSourceKey = XmppStateStore.registerKey(
   'chat_settings_sync_source_id',
 );
-
-enum _ChatSettingsSyncDecision { applyRemote, publishLocal, skip }
+final _chatSettingsSyncStatesKey = XmppStateStore.registerKey(
+  'chat_settings_sync_states_v1',
+);
 
 final class _TypingParticipantsSession {
   _TypingParticipantsSession({
@@ -139,12 +140,198 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<List<ChatSettingsSyncPayload>>? _chatSettingsLoginSync;
   int? _chatSettingsLoginSyncEpoch;
   String? _chatSettingsSourceId;
+  AsyncQueue _chatSettingsSyncOperations = AsyncQueue();
   List<Chat>? _cachedChatList;
-  bool? _lastMarkerResponsive;
   bool _conversationIndexSnapshotResolved = false;
   bool _conversationAnnotationsSnapshotResolved = false;
 
   List<Chat>? get cachedChatList => _cachedChatList;
+
+  Map<String, ChatSettingsSyncState> _chatSettingsStatesFromStored(
+    Object? raw,
+  ) {
+    if (raw == null) return <String, ChatSettingsSyncState>{};
+    if (raw is! Map) {
+      throw const FormatException('Invalid stored chat settings collection.');
+    }
+    final states = <String, ChatSettingsSyncState>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String || entry.value is! Map) {
+        throw const FormatException('Invalid stored chat settings entry.');
+      }
+      final state = ChatSettingsSyncState.fromJson(<String, dynamic>{
+        for (final value in (entry.value as Map).entries)
+          if (value.key is String) value.key as String: value.value,
+      });
+      if (entry.key != state.itemId) {
+        throw const FormatException('Stored chat settings key changed.');
+      }
+      states[state.itemId] = state;
+    }
+    return states;
+  }
+
+  Map<String, Map<String, dynamic>> _storedChatSettingsStates(
+    Map<String, ChatSettingsSyncState> states,
+  ) => <String, Map<String, dynamic>>{
+    for (final state in states.values) state.itemId: state.toJson(),
+  };
+
+  Future<Map<String, ChatSettingsSyncState>> _loadChatSettingsStates() async =>
+      await _dbOpReturning<XmppStateStore, Map<String, ChatSettingsSyncState>>(
+        (store) => _chatSettingsStatesFromStored(
+          store.read(key: _chatSettingsSyncStatesKey),
+        ),
+      );
+
+  Stream<Map<String, ChatSettingsSyncState>> _chatSettingsStatesStream() =>
+      createSingleStateStoreStream<Map<String, ChatSettingsSyncState>>(
+        watchFunction: (store) async {
+          final initial = _chatSettingsStatesFromStored(
+            store.read(key: _chatSettingsSyncStatesKey),
+          );
+          final updates = store.watch<Object?>(key: _chatSettingsSyncStatesKey);
+          return updates == null
+              ? Stream.value(initial)
+              : updates.map(_chatSettingsStatesFromStored).startWith(initial);
+        },
+      );
+
+  Chat _applyStoredChatSettingsFrom(
+    Chat chat,
+    Map<String, ChatSettingsSyncState> states, {
+    required String principalJid,
+  }) {
+    final identity = chat.chatSettingsSyncIdentity(principalJid: principalJid);
+    if (identity == null) return chat;
+    final stored = states[identity.itemId];
+    if (stored == null) return chat;
+    if (stored.accountJid != identity.accountJid ||
+        stored.addressKey != identity.addressKey) {
+      throw StateError('Stored chat settings identity changed.');
+    }
+    var projected = chat;
+    for (final settingId in ChatSettingId.syncedSettings) {
+      if (stored.settings.current.containsKey(settingId.syncKey)) {
+        projected = settingId.applyOverrideValue(
+          projected,
+          stored.settings.current[settingId.syncKey],
+        );
+      }
+    }
+    return projected.copyWith(
+      chatSettingsPendingPatch: stored.settings.pendingPatch,
+    );
+  }
+
+  List<Chat> _applyStoredChatSettingsToList(
+    List<Chat> chats,
+    Map<String, ChatSettingsSyncState> states, {
+    required String principalJid,
+  }) => List<Chat>.unmodifiable(
+    chats.map(
+      (chat) => _applyStoredChatSettingsFrom(
+        chat,
+        states,
+        principalJid: principalJid,
+      ),
+    ),
+  );
+
+  Stream<List<Chat>> _withStoredChatSettings(Stream<List<Chat>> chats) {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return const Stream<List<Chat>>.empty();
+    return chats.combineLatest(
+      _chatSettingsStatesStream(),
+      (items, states) => _applyStoredChatSettingsToList(
+        items,
+        states,
+        principalJid: principalJid,
+      ),
+    );
+  }
+
+  Stream<Chat?> _withStoredChatSetting(Stream<Chat?> chats) {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return const Stream<Chat?>.empty();
+    return chats.combineLatest(
+      _chatSettingsStatesStream(),
+      (chat, states) => chat == null
+          ? null
+          : _applyStoredChatSettingsFrom(
+              chat,
+              states,
+              principalJid: principalJid,
+            ),
+    );
+  }
+
+  Stream<List<AttachmentGalleryItem>> attachmentGalleryStream({
+    String? chatId,
+  }) {
+    final trimmedChatId = chatId?.trim();
+    final includeChat = trimmedChatId == null || trimmedChatId.isEmpty;
+    final items =
+        createSingleItemStream<List<AttachmentGalleryItem>, XmppDatabase>(
+          watchFunction: (db) async {
+            if (db is! XmppDrift) {
+              return Stream.value(const <AttachmentGalleryItem>[]);
+            }
+            return db.watchAttachmentGallery(
+              chatId: chatId,
+              includeChat: includeChat,
+            );
+          },
+        );
+    if (!includeChat) {
+      return items;
+    }
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) {
+      return const Stream<List<AttachmentGalleryItem>>.empty();
+    }
+    return items.combineLatest(
+      _chatSettingsStatesStream(),
+      (galleryItems, states) => List<AttachmentGalleryItem>.unmodifiable(
+        galleryItems.map(
+          (item) => item.chat == null
+              ? item
+              : AttachmentGalleryItem(
+                  message: item.message,
+                  metadata: item.metadata,
+                  chat: _applyStoredChatSettingsFrom(
+                    item.chat!,
+                    states,
+                    principalJid: principalJid,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<Chat?> applyStoredChatSettings(Chat? chat) async {
+    if (chat == null) return null;
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return chat;
+    return _applyStoredChatSettingsFrom(
+      chat,
+      await _loadChatSettingsStates(),
+      principalJid: principalJid,
+    );
+  }
+
+  @override
+  Future<List<Chat>> applyStoredChatSettingsToList(List<Chat> chats) async {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return chats;
+    return _applyStoredChatSettingsToList(
+      chats,
+      await _loadChatSettingsStates(),
+      principalJid: principalJid,
+    );
+  }
 
   void stageOpenChatUnreadBoundarySeed({
     required String chatId,
@@ -336,10 +523,30 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         await _applyConversationIndexRetraction(event.peerBare);
       })
       ..registerHandler<ChatSettingsSyncUpdatedEvent>((event) async {
-        await _applyChatSettingsSyncUpdate(event.payload);
+        await _chatSettingsSyncOperations.run(() async {
+          final manager = _chatSettingsManager;
+          if (manager == null) return;
+          final state = await _applyChatSettingsSyncUpdate(
+            event.payload,
+            managerOverride: manager,
+          );
+          if (state == null || !state.settings.hasPendingPatch) return;
+          await _publishChatSettingsState(
+            state,
+            managerOverride: manager,
+            managerReady: true,
+          );
+        });
       })
       ..registerHandler<ChatSettingsSyncRetractedEvent>((event) async {
-        await _handleChatSettingsSyncRetraction(event.itemId);
+        await _chatSettingsSyncOperations.run(() async {
+          final manager = _chatSettingsManager;
+          if (manager == null) return;
+          await _applyChatSettingsSyncRetraction(
+            event.itemId,
+            manager: manager,
+          );
+        });
       });
   }
 
@@ -441,7 +648,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return pendingSync;
     }
     final syncEpoch = _bootstrapOperationEpoch;
-    final task = _syncChatSettingsSnapshot(syncEpoch);
+    final task = _chatSettingsSyncOperations.run(
+      () => _syncChatSettingsSnapshot(syncEpoch),
+    );
     _chatSettingsLoginSync = task;
     _chatSettingsLoginSyncEpoch = syncEpoch;
     return task.whenComplete(() {
@@ -449,6 +658,123 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         _chatSettingsLoginSync = null;
         _chatSettingsLoginSyncEpoch = null;
       }
+    });
+  }
+
+  Future<ChatSettingsSyncState> _applyChatSettingsPatch({
+    required ChatSettingsSyncIdentity identity,
+    required Map<String, dynamic> initialCurrent,
+    required Map<String, dynamic> patch,
+  }) async => await _dbOpReturning<XmppStateStore, ChatSettingsSyncState>((
+    store,
+  ) async {
+    final states = _chatSettingsStatesFromStored(
+      store.read(key: _chatSettingsSyncStatesKey),
+    );
+    final existing = states[identity.itemId];
+    if (existing != null &&
+        (existing.accountJid != identity.accountJid ||
+            existing.addressKey != identity.addressKey)) {
+      throw StateError('Stored chat settings identity changed.');
+    }
+    final settings =
+        (existing?.settings ??
+                SettingsSyncState(
+                  current: Map<String, dynamic>.unmodifiable(initialCurrent),
+                  pendingPatch: const <String, dynamic>{},
+                ))
+            .applyLocalPatch(patch);
+    final state = ChatSettingsSyncState(
+      itemId: identity.itemId,
+      accountJid: identity.accountJid,
+      addressKey: identity.addressKey,
+      settings: settings,
+    );
+    states[state.itemId] = state;
+    await store.write(
+      key: _chatSettingsSyncStatesKey,
+      value: _storedChatSettingsStates(states),
+    );
+    return state;
+  });
+
+  Future<ChatSettingsSyncState> _reconcileStoredChatSettings({
+    required ChatSettingsSyncIdentity identity,
+    required Map<String, dynamic> server,
+  }) async => await _dbOpReturning<XmppStateStore, ChatSettingsSyncState>((
+    store,
+  ) async {
+    final states = _chatSettingsStatesFromStored(
+      store.read(key: _chatSettingsSyncStatesKey),
+    );
+    final state = _reconciledChatSettingsState(
+      existing: states[identity.itemId],
+      identity: identity,
+      server: server,
+    );
+    states[state.itemId] = state;
+    await store.write(
+      key: _chatSettingsSyncStatesKey,
+      value: _storedChatSettingsStates(states),
+    );
+    return state;
+  });
+
+  ChatSettingsSyncState _reconciledChatSettingsState({
+    required ChatSettingsSyncState? existing,
+    required ChatSettingsSyncIdentity identity,
+    required Map<String, dynamic> server,
+  }) {
+    if (existing != null &&
+        (existing.accountJid != identity.accountJid ||
+            existing.addressKey != identity.addressKey)) {
+      throw StateError('Stored chat settings identity changed.');
+    }
+    return ChatSettingsSyncState(
+      itemId: identity.itemId,
+      accountJid: identity.accountJid,
+      addressKey: identity.addressKey,
+      settings:
+          (existing?.settings ??
+                  const SettingsSyncState(
+                    current: <String, dynamic>{},
+                    pendingPatch: <String, dynamic>{},
+                  ))
+              .reconcile(server),
+    );
+  }
+
+  Future<void> _acknowledgeStoredChatSettings({
+    required String itemId,
+    required Map<String, dynamic> sentCurrent,
+  }) => _acknowledgeStoredChatSettingsBatch(<String, Map<String, dynamic>>{
+    itemId: sentCurrent,
+  });
+
+  Future<void> _acknowledgeStoredChatSettingsBatch(
+    Map<String, Map<String, dynamic>> sentCurrentByItemId,
+  ) async {
+    if (sentCurrentByItemId.isEmpty) return;
+    await _dbOp<XmppStateStore>((store) async {
+      final states = _chatSettingsStatesFromStored(
+        store.read(key: _chatSettingsSyncStatesKey),
+      );
+      for (final entry in sentCurrentByItemId.entries) {
+        final existing = states[entry.key];
+        if (existing == null) {
+          throw StateError('Stored chat settings state is unavailable.');
+        }
+        states[entry.key] = ChatSettingsSyncState(
+          itemId: existing.itemId,
+          accountJid: existing.accountJid,
+          addressKey: existing.addressKey,
+          settings: existing.settings.acknowledge(entry.value),
+        );
+      }
+      await store.write(
+        key: _chatSettingsSyncStatesKey,
+        value: _storedChatSettingsStates(states),
+      );
     });
   }
 
@@ -471,8 +797,20 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (_bootstrapRunAborted(syncEpoch)) {
         throw XmppAbortedException();
       }
-      await _applyChatSettingsSyncSnapshot(snapshot.items, manager: manager);
-      return snapshot.items;
+      final validItems = <ChatSettingsSyncPayload>[];
+      for (final payload in snapshot.items) {
+        if (isInternalArchiveStorageJid(payload.addressKey)) {
+          await manager.retractSettings(payload.itemId);
+          continue;
+        }
+        validItems.add(payload);
+      }
+      await _applyChatSettingsSyncSnapshot(
+        validItems,
+        manager: manager,
+        isComplete: snapshot.isComplete,
+      );
+      return List<ChatSettingsSyncPayload>.unmodifiable(validItems);
     } on XmppAbortedException {
       return _emptyChatSettingsSnapshot;
     }
@@ -481,38 +819,67 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<void> _applyChatSettingsSyncSnapshot(
     List<ChatSettingsSyncPayload> items, {
     required ChatSettingsPubSubManager manager,
+    required bool isComplete,
   }) async {
-    final remoteByAddressKey = <String, ChatSettingsSyncPayload>{
-      for (final item in items) item.addressKey: item,
-    };
-    for (final payload in items) {
-      await _applyChatSettingsSyncUpdate(payload, managerOverride: manager);
-    }
-    final localChats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getChats(start: 0, end: 0),
+    final pendingStates = await _reconcileStoredChatSettingsSnapshot(
+      items,
+      isComplete: isComplete,
     );
-    for (final chat in localChats) {
-      if (!chat.hasChatSettingsSyncPayload) {
-        continue;
-      }
-      final addressKey = normalizedAddressKey(
-        chat.peerJid ?? chat.emailAddress ?? chat.contactJid,
-      );
-      if (addressKey == null || addressKey.isEmpty) {
-        continue;
-      }
-      if (remoteByAddressKey.containsKey(addressKey) &&
-          chat.chatSettingsUpdatedAt != null &&
-          chat.chatSettingsSourceId?.trim().isNotEmpty == true) {
-        continue;
-      }
-      await _publishChatSettingsForChat(
-        chat,
-        managerOverride: manager,
-        managerReady: true,
-      );
-    }
+    scheduleForegroundNotificationSnapshotPublish();
+    await _publishChatSettingsStates(
+      pendingStates,
+      manager: manager,
+      managerReady: true,
+    );
   }
+
+  Future<List<ChatSettingsSyncState>> _reconcileStoredChatSettingsSnapshot(
+    List<ChatSettingsSyncPayload> items, {
+    required bool isComplete,
+  }) async => await _dbOpReturning<XmppStateStore, List<ChatSettingsSyncState>>(
+    (store) async {
+      final states = _chatSettingsStatesFromStored(
+        store.read(key: _chatSettingsSyncStatesKey),
+      );
+      final remoteItemIds = <String>{};
+      for (final payload in items) {
+        final identity = _chatSettingsIdentityForPayload(payload);
+        remoteItemIds.add(identity.itemId);
+        states[identity.itemId] = _reconciledChatSettingsState(
+          existing: states[identity.itemId],
+          identity: identity,
+          server: ChatSettingsSyncPayload.completeSettingsData(
+            payload.settings,
+          ),
+        );
+      }
+      if (isComplete) {
+        final emptyServerSettings =
+            ChatSettingsSyncPayload.completeSettingsData(
+              const <String, dynamic>{},
+            );
+        for (final existing in states.values.toList(growable: false)) {
+          if (remoteItemIds.contains(existing.itemId)) continue;
+          final identity = ChatSettingsSyncIdentity(
+            accountJid: existing.accountJid,
+            addressKey: existing.addressKey,
+          );
+          states[existing.itemId] = _reconciledChatSettingsState(
+            existing: existing,
+            identity: identity,
+            server: emptyServerSettings,
+          );
+        }
+      }
+      await store.write(
+        key: _chatSettingsSyncStatesKey,
+        value: _storedChatSettingsStates(states),
+      );
+      return List<ChatSettingsSyncState>.unmodifiable(
+        states.values.where((state) => state.settings.hasPendingPatch),
+      );
+    },
+  );
 
   RegisteredStateKey _transportKeyFor(String jid) => _transportKeys.putIfAbsent(
     jid,
@@ -641,24 +1008,27 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Stream<List<Chat>> homeChatsStream({
     int recentLimit = _defaultChatPreloadLimit,
   }) =>
-      createPaginatedStream<Chat, XmppDatabase>(
-        watchFunction: (db) async =>
-            db.watchHomeChats(recentLimit: recentLimit),
-        getFunction: (db) => db.getHomeChats(recentLimit: recentLimit),
+      _withStoredChatSettings(
+        createPaginatedStream<Chat, XmppDatabase>(
+          watchFunction: (db) async =>
+              db.watchHomeChats(recentLimit: recentLimit),
+          getFunction: (db) => db.getHomeChats(recentLimit: recentLimit),
+        ),
       ).map((items) {
         _cacheSortedChatList(chats: items, limit: recentLimit);
         return items;
       });
 
-  Stream<List<Chat>> allChatsStream() =>
-      createPaginatedStream<Chat, XmppDatabase>(
-        watchFunction: (db) async => db.watchAllChats(),
-        getFunction: (db) => db.getAllChats(),
-      );
+  Stream<List<Chat>> allChatsStream() => _withStoredChatSettings(
+    createPaginatedStream<Chat, XmppDatabase>(
+      watchFunction: (db) async => db.watchAllChats(),
+      getFunction: (db) => db.getAllChats(),
+    ),
+  );
 
   Future<List<Chat>> allChats() async {
-    final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-      (db) => db.getAllChats(),
+    final chats = await applyStoredChatSettingsToList(
+      await _dbOpReturning<XmppDatabase, List<Chat>>((db) => db.getAllChats()),
     );
     return sortChats(chats);
   }
@@ -669,8 +1039,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (limit <= _chatPreloadDisabledLimit) return null;
     List<Chat> chats;
     try {
-      chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
-        (db) => db.getChats(start: _chatPreloadStart, end: limit),
+      chats = await applyStoredChatSettingsToList(
+        await _dbOpReturning<XmppDatabase, List<Chat>>(
+          (db) => db.getChats(start: _chatPreloadStart, end: limit),
+        ),
       );
     } on XmppAbortedException {
       return null;
@@ -679,12 +1051,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Stream<List<Chat>> unreadChatsForFolderBadgesStream() =>
-      createSingleItemStream<List<Chat>, XmppDatabase>(
-        watchFunction: (db) async {
-          final stream = db.watchUnreadChatsForFolderBadges();
-          final initial = await db.getUnreadChatsForFolderBadges();
-          return stream.startWith(initial);
-        },
+      _withStoredChatSettings(
+        createSingleItemStream<List<Chat>, XmppDatabase>(
+          watchFunction: (db) async {
+            final stream = db.watchUnreadChatsForFolderBadges();
+            final initial = await db.getUnreadChatsForFolderBadges();
+            return stream.startWith(initial);
+          },
+        ),
       );
 
   void clearCachedChatList() {
@@ -720,10 +1094,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             ),
       );
 
-  Stream<Chat?> chatStream(String jid) =>
-      createSingleItemStream<Chat?, XmppDatabase>(
-        watchFunction: (db) async => db.watchChat(jid),
-      );
+  Stream<Chat?> chatStream(String jid) => _withStoredChatSetting(
+    createSingleItemStream<Chat?, XmppDatabase>(
+      watchFunction: (db) async => db.watchChat(jid),
+    ),
+  );
 
   Stream<List<String>> typingParticipantsStream(String jid) {
     return _typingSessionFor(jid, create: true)!.stream;
@@ -745,6 +1120,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     _chatSettingsLoginSync = null;
     _chatSettingsLoginSyncEpoch = null;
     _chatSettingsSourceId = null;
+    _chatSettingsSyncOperations = AsyncQueue();
     await super._reset();
   }
 
@@ -922,9 +1298,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required String jid,
     required bool muted,
   }) async {
-    await _dbOp<XmppDatabase>((db) => db.markChatMuted(jid: jid, muted: muted));
-    await _syncConversationIndexMeta(jid: jid);
-    scheduleForegroundNotificationSnapshotPublish();
+    await setChatNotificationBehavior(
+      jid: jid,
+      behavior: muted ? ChatNotificationBehavior.muted : null,
+    );
   }
 
   Future<bool> setChatNotificationPreviewSetting({
@@ -934,11 +1311,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.notificationPreview,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        notificationPreviewSetting: setting,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: setting?.name,
     );
   }
 
@@ -949,12 +1322,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     final published = await _updateLocalChatSetting(
       settingId: ChatSettingId.notificationBehavior,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        notificationBehavior: behavior,
-        muted: behavior == ChatNotificationBehavior.muted,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: behavior?.name,
     );
     await _syncConversationIndexMeta(jid: jid);
     return published;
@@ -967,11 +1335,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.shareSignature,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        shareSignatureEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
   }
 
@@ -982,11 +1346,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.attachmentAutoDownload,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        attachmentAutoDownload: value,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: value?.name,
     );
   }
 
@@ -997,11 +1357,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.emailImageAutoload,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        emailRemoteImagesEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
   }
 
@@ -1012,11 +1368,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.typingIndicators,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        typingIndicatorsEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
   }
 
@@ -1027,11 +1379,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.emailReadReceipts,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        emailReadReceiptsEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
   }
 
@@ -1042,11 +1390,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.emailSendConfirmation,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        emailSendConfirmationEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
   }
 
@@ -1057,120 +1401,116 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.emailComposerWatermark,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        emailComposerWatermarkEnabled: enabled,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
+      value: enabled,
     );
-  }
-
-  Future<bool> retryChatSettingsSync(String jid) async {
-    try {
-      final normalizedJid = jid.trim();
-      if (normalizedJid.isEmpty) return false;
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(normalizedJid),
-      );
-      if (chat == null || !chat.hasChatSettingsSyncPayload) {
-        return true;
-      }
-      return _publishChatSettingsForChat(chat);
-    } on XmppAbortedException {
-      return false;
-    }
   }
 
   Future<({bool localApplied, bool published})> resetChatSettingOverrides(
     ChatSettingId settingId, {
     Iterable<String> chatIds = const <String>[],
-  }) async {
-    var localApplied = false;
-    try {
-      final targetChatIds = chatIds
-          .map((chatId) => chatId.trim())
-          .where((chatId) => chatId.isNotEmpty)
-          .toSet();
-      final sourceId = await _ensureChatSettingsSourceId();
-      final updatedChats = await _dbOpReturning<XmppDatabase, List<Chat>>((
-        db,
-      ) async {
-        final existing = await db.getChats(start: 0, end: 0);
-        final targets = existing
-            .where((chat) {
-              if (targetChatIds.isNotEmpty) {
-                if (!targetChatIds.contains(chat.chatId)) {
-                  return false;
-                }
-              }
-              if (settingId == ChatSettingId.notificationBehavior) {
-                return chat.effectiveNotificationBehavior != null;
-              }
-              return settingId.syncValueFrom(chat) != null;
-            })
-            .toList(growable: false);
-        final updated = <Chat>[];
+  }) {
+    return _chatSettingsSyncOperations.run(() async {
+      var localApplied = false;
+      try {
+        final principalJid = myJid;
+        if (principalJid == null) {
+          return (localApplied: false, published: false);
+        }
+        final targetChatIds = chatIds
+            .map((chatId) => chatId.trim())
+            .where((chatId) => chatId.isNotEmpty)
+            .toSet();
+        final existing = await applyStoredChatSettingsToList(
+          await _dbOpReturning<XmppDatabase, List<Chat>>(
+            (db) => db.getChats(start: 0, end: 0),
+          ),
+        );
+        final targets = existing.where((chat) {
+          if (chat.archived || chat.isDetachedArchive) return false;
+          if (targetChatIds.isNotEmpty &&
+              !targetChatIds.contains(chat.chatId)) {
+            return false;
+          }
+          if (settingId == ChatSettingId.notificationBehavior) {
+            return chat.effectiveNotificationBehavior != null;
+          }
+          return settingId.syncValueFrom(chat) != null;
+        });
+        final updates = <({String chatId, ChatSettingsSyncState syncState})>[];
         for (final chat in targets) {
-          final version = _nextLocalChatSettingsVersion(chat, sourceId);
-          final next = settingId.applySyncedValue(
-            chat,
-            null,
-            updatedAt: version.updatedAt,
-            sourceId: version.sourceId,
+          final identity = chat.chatSettingsSyncIdentity(
+            principalJid: principalJid,
           );
-          await db.updateChatSettingsSyncState(next);
-          updated.add(next);
+          if (identity == null) continue;
+          updates.add((
+            chatId: chat.chatId,
+            syncState: await _applyChatSettingsPatch(
+              identity: identity,
+              initialCurrent: chat.completeChatSettingsSyncJson,
+              patch: <String, dynamic>{settingId.syncKey: null},
+            ),
+          ));
         }
-        return updated;
-      });
-      localApplied = updatedChats.isNotEmpty;
-      if (localApplied && _isForegroundNotificationChatSetting(settingId)) {
-        scheduleForegroundNotificationSnapshotPublish();
-      }
-      var published = true;
-      for (final chat in updatedChats) {
-        published = await _publishChatSettingsForChat(chat) && published;
-        if (settingId == ChatSettingId.notificationBehavior) {
-          await _syncConversationIndexMeta(jid: chat.chatId);
+        localApplied = updates.isNotEmpty;
+        if (localApplied && _isForegroundNotificationChatSetting(settingId)) {
+          scheduleForegroundNotificationSnapshotPublish();
         }
+        var published = true;
+        for (final update in updates) {
+          published =
+              await _publishChatSettingsState(update.syncState) && published;
+          if (settingId == ChatSettingId.notificationBehavior) {
+            await _syncConversationIndexMeta(jid: update.chatId);
+          }
+        }
+        return (localApplied: localApplied, published: published);
+      } on XmppAbortedException {
+        return (localApplied: localApplied, published: false);
       }
-      return (localApplied: localApplied, published: published);
-    } on XmppAbortedException {
-      return (localApplied: localApplied, published: false);
-    }
+    });
   }
 
   Future<bool> _updateLocalChatSetting({
     required ChatSettingId settingId,
     required String jid,
-    required Chat Function(Chat chat, DateTime updatedAt, String sourceId)
-    update,
-  }) async {
-    try {
-      final normalizedJid = jid.trim();
-      if (normalizedJid.isEmpty) return false;
-      final sourceId = await _ensureChatSettingsSourceId();
-      final updatedChat = await _dbOpReturning<XmppDatabase, Chat?>((db) async {
-        final existing = await db.getChat(normalizedJid);
-        if (existing == null) {
-          return null;
+    required Object? value,
+  }) {
+    return _chatSettingsSyncOperations.run(() async {
+      try {
+        final normalizedJid = jid.trim();
+        if (normalizedJid.isEmpty) return false;
+        final principalJid = myJid;
+        if (principalJid == null) {
+          return false;
         }
-        final version = _nextLocalChatSettingsVersion(existing, sourceId);
-        final next = update(existing, version.updatedAt, version.sourceId);
-        await db.updateChatSettingsSyncState(next);
-        return next;
-      });
-      if (updatedChat == null) {
+        final existing = await applyStoredChatSettings(
+          await _dbOpReturning<XmppDatabase, Chat?>(
+            (db) => db.getChat(normalizedJid),
+          ),
+        );
+        if (existing == null ||
+            existing.archived ||
+            existing.isDetachedArchive) {
+          return false;
+        }
+        final identity = existing.chatSettingsSyncIdentity(
+          principalJid: principalJid,
+        );
+        if (identity == null) return false;
+        final updatedState = await _applyChatSettingsPatch(
+          identity: identity,
+          initialCurrent: existing.completeChatSettingsSyncJson,
+          patch: <String, dynamic>{settingId.syncKey: value},
+        );
+        final published = await _publishChatSettingsState(updatedState);
+        if (_isForegroundNotificationChatSetting(settingId)) {
+          scheduleForegroundNotificationSnapshotPublish();
+        }
+        return published;
+      } on XmppAbortedException {
         return false;
       }
-      final published = await _publishChatSettingsForChat(updatedChat);
-      if (_isForegroundNotificationChatSetting(settingId)) {
-        scheduleForegroundNotificationSnapshotPublish();
-      }
-      return published;
-    } on XmppAbortedException {
-      return false;
-    }
+    });
   }
 
   bool _isForegroundNotificationChatSetting(ChatSettingId settingId) {
@@ -1217,235 +1557,175 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _chatSettingsManager;
   }
 
-  Future<bool> _publishChatSettingsForChat(
-    Chat chat, {
+  Future<bool> _publishChatSettingsState(
+    ChatSettingsSyncState state, {
     ChatSettingsPubSubManager? managerOverride,
     bool managerReady = false,
   }) async {
+    if (!state.settings.hasPendingPatch) {
+      return true;
+    }
+    final sentCurrent = await _sendChatSettingsState(
+      state,
+      managerOverride: managerOverride,
+      managerReady: managerReady,
+    );
+    if (sentCurrent == null) {
+      return false;
+    }
     try {
-      final publishingAccountJid = myJid;
-      final readyChat = await _ensureChatSettingsPayloadIdentity(chat);
-      final payload = ChatSettingsSyncPayload.fromChat(readyChat);
-      if (payload == null) {
-        return false;
-      }
-      if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
-        return false;
-      }
-      final manager = managerOverride ?? await _chatSettingsManagerForSync();
-      if (manager == null) {
-        return false;
-      }
-      if (!managerReady) {
-        await manager.ensureNode();
-      }
-      final published = await manager.publishSettings(payload);
-      if (published && sameBareAddress(myJid, publishingAccountJid)) {
-        await _confirmChatSettingsSync(payload);
-      }
-      return published;
+      await _acknowledgeStoredChatSettings(
+        itemId: state.itemId,
+        sentCurrent: sentCurrent,
+      );
+      return true;
     } on XmppAbortedException {
       return false;
     }
   }
 
-  Future<Chat> _ensureChatSettingsPayloadIdentity(Chat chat) async {
-    final updatedAt = chat.chatSettingsUpdatedAt;
-    final existingSourceId = chat.chatSettingsSourceId?.trim();
-    if (updatedAt != null &&
-        existingSourceId != null &&
-        existingSourceId.isNotEmpty &&
-        SyncVersion.canAdvanceSecondPrecision(updatedAt)) {
-      return chat;
+  Future<void> _publishChatSettingsStates(
+    Iterable<ChatSettingsSyncState> states, {
+    required ChatSettingsPubSubManager manager,
+    required bool managerReady,
+  }) async {
+    final sentCurrentByItemId = <String, Map<String, dynamic>>{};
+    for (final state in states) {
+      if (!state.settings.hasPendingPatch) continue;
+      final sentCurrent = await _sendChatSettingsState(
+        state,
+        managerOverride: manager,
+        managerReady: managerReady,
+      );
+      if (sentCurrent != null) {
+        sentCurrentByItemId[state.itemId] = sentCurrent;
+      }
     }
-    if (!chat.hasChatSettingsSyncPayload) {
-      return chat;
-    }
-    final localSourceId = await _ensureChatSettingsSourceId();
-    final version = _nextLocalChatSettingsVersion(chat, localSourceId);
-    final next = chat.copyWith(
-      chatSettingsUpdatedAt: version.updatedAt,
-      chatSettingsSourceId: version.sourceId,
-    );
-    await _dbOp<XmppDatabase>((db) => db.updateChatSettingsSyncState(next));
-    return next;
+    await _acknowledgeStoredChatSettingsBatch(sentCurrentByItemId);
   }
 
-  SyncVersion _nextLocalChatSettingsVersion(Chat chat, String sourceId) {
-    final previousUpdatedAt = chat.chatSettingsUpdatedAt;
-    return SyncVersion.nextLocalSecondPrecision(
-      now: DateTime.timestamp(),
-      sourceId: sourceId,
-      previous: previousUpdatedAt == null
-          ? null
-          : SyncVersion.secondPrecision(
-              updatedAt: previousUpdatedAt,
-              sourceId: chat.chatSettingsSourceId ?? '',
-            ),
-    );
-  }
-
-  Future<Chat?> _chatForChatSettingsAddressKey(
-    XmppDatabase db,
-    String addressKey,
-  ) async {
-    final normalizedAddress = normalizedAddressKey(addressKey);
-    if (normalizedAddress == null || normalizedAddress.isEmpty) {
+  Future<Map<String, dynamic>?> _sendChatSettingsState(
+    ChatSettingsSyncState state, {
+    ChatSettingsPubSubManager? managerOverride,
+    required bool managerReady,
+  }) async {
+    try {
+      final principalJid = myJid;
+      if (principalJid == null) {
+        return null;
+      }
+      if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
+        return null;
+      }
+      final manager = managerOverride ?? await _chatSettingsManagerForSync();
+      if (manager == null || myJid != principalJid) {
+        return null;
+      }
+      if (!managerReady) {
+        await manager.ensureNode();
+      }
+      if (myJid != principalJid) {
+        return null;
+      }
+      final sentCurrent = state.settings.current;
+      final sourceId = await _ensureChatSettingsSourceId();
+      if (myJid != principalJid) {
+        return null;
+      }
+      final payload = ChatSettingsSyncPayload(
+        accountJid: state.accountJid,
+        addressKey: state.addressKey,
+        settings: sentCurrent,
+        updatedAt: DateTime.timestamp().toUtc(),
+        sourceId: sourceId,
+      );
+      final published = await manager.publishSettings(payload);
+      if (!published || myJid != principalJid) {
+        return null;
+      }
+      return sentCurrent;
+    } on XmppAbortedException {
       return null;
     }
-    final direct = await db.getChat(normalizedAddress);
-    if (direct != null) {
-      return direct;
-    }
-    for (final candidate in await db.getChats(start: 0, end: 0)) {
-      final candidateAddressKey = normalizedAddressKey(candidate.chatId);
-      if (candidateAddressKey == normalizedAddress) {
-        return candidate;
-      }
-    }
-    return null;
   }
 
-  Future<void> _confirmChatSettingsSync(ChatSettingsSyncPayload payload) async {
-    final encoded = payload.encodedSettings;
-    if (encoded == null) {
-      return;
-    }
-    await _dbOp<XmppDatabase>((db) async {
-      final existing = await _chatForChatSettingsAddressKey(
-        db,
-        payload.addressKey,
-      );
-      if (existing == null) {
-        return;
-      }
-      final currentUpdatedAt = existing.chatSettingsUpdatedAt;
-      final currentSourceId = existing.chatSettingsSourceId;
-      if (currentUpdatedAt == null || currentSourceId == null) {
-        return;
-      }
-      final currentVersion = SyncVersion.secondPrecision(
-        updatedAt: currentUpdatedAt,
-        sourceId: currentSourceId,
-      );
-      final publishedVersion = SyncVersion.secondPrecision(
-        updatedAt: payload.updatedAt,
-        sourceId: payload.sourceId,
-      );
-      if (currentVersion != publishedVersion) {
-        return;
-      }
-      final String? currentEncoded = ChatSettingsSyncPayload.encodeSettingsData(
-        ChatSettingsSyncPayload.settingsDataForChat(existing),
-      );
-      if (currentEncoded != encoded) {
-        return;
-      }
-      await db.updateChatSettingsSyncState(
-        existing.copyWith(
-          chatSettingsConfirmedJson: encoded,
-          chatSettingsConfirmedUpdatedAt: publishedVersion.updatedAt,
-          chatSettingsConfirmedSourceId: publishedVersion.sourceId,
-        ),
-      );
-    });
-  }
-
-  Future<void> _applyChatSettingsSyncUpdate(
+  Future<ChatSettingsSyncState?> _applyChatSettingsSyncUpdate(
     ChatSettingsSyncPayload payload, {
     ChatSettingsPubSubManager? managerOverride,
   }) async {
-    final local = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => _chatForChatSettingsAddressKey(db, payload.addressKey),
-    );
-    if (local == null) {
-      return;
-    }
-    switch (_resolveChatSettingsSyncDecision(local: local, remote: payload)) {
-      case _ChatSettingsSyncDecision.applyRemote:
-        await _saveRemoteChatSettingsSync(local: local, remote: payload);
-        await _syncConversationIndexMeta(jid: local.chatId);
-        scheduleForegroundNotificationSnapshotPublish();
-      case _ChatSettingsSyncDecision.publishLocal:
-        await _publishChatSettingsForChat(
-          local,
-          managerOverride: managerOverride,
-          managerReady: managerOverride != null,
-        );
-      case _ChatSettingsSyncDecision.skip:
-        await _confirmChatSettingsSync(payload);
-    }
-  }
-
-  _ChatSettingsSyncDecision _resolveChatSettingsSyncDecision({
-    required Chat local,
-    required ChatSettingsSyncPayload remote,
-  }) {
-    final localUpdatedAt = local.chatSettingsUpdatedAt;
-    final localSourceId = local.chatSettingsSourceId?.trim();
-    if (localUpdatedAt == null ||
-        localSourceId == null ||
-        localSourceId.isEmpty) {
-      return _ChatSettingsSyncDecision.applyRemote;
-    }
-    final comparison =
-        SyncVersion(
-          updatedAt: remote.updatedAt,
-          sourceId: remote.sourceId,
-        ).compareTo(
-          SyncVersion(updatedAt: localUpdatedAt, sourceId: localSourceId),
-        );
-    if (comparison > 0) {
-      return _ChatSettingsSyncDecision.applyRemote;
-    }
-    if (comparison < 0) {
-      return _ChatSettingsSyncDecision.publishLocal;
-    }
-    return _ChatSettingsSyncDecision.skip;
-  }
-
-  Future<void> _saveRemoteChatSettingsSync({
-    required Chat local,
-    required ChatSettingsSyncPayload remote,
-  }) async {
-    final encoded = remote.encodedSettings;
-    if (encoded == null) {
-      return;
-    }
-    final next = remote.applyToChat(local);
-    await _dbOp<XmppDatabase>(
-      (db) => db.updateChatSettingsSyncState(
-        next.copyWith(
-          chatSettingsConfirmedJson: encoded,
-          chatSettingsConfirmedUpdatedAt: remote.updatedAt.toUtc(),
-          chatSettingsConfirmedSourceId: remote.sourceId,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _handleChatSettingsSyncRetraction(String itemId) async {
-    final normalized = itemId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>((db) async {
-      for (final candidate in await db.getChats(start: 0, end: 0)) {
-        final addressKey = normalizedAddressKey(candidate.chatId);
-        if (addressKey == null || addressKey.isEmpty) {
-          continue;
-        }
-        if (ChatSettingsSyncPayload.itemIdFor(addressKey: addressKey) ==
-            normalized) {
-          return candidate;
-        }
-      }
+    if (isInternalArchiveStorageJid(payload.addressKey)) {
+      final manager = managerOverride ?? _chatSettingsManager;
+      await manager?.retractSettings(payload.itemId);
       return null;
-    });
-    if (chat == null || !chat.hasChatSettingsSyncPayload) {
-      return;
     }
-    await _publishChatSettingsForChat(chat);
+    final serverSettings = ChatSettingsSyncPayload.completeSettingsData(
+      payload.settings,
+    );
+    final state = await _reconcileStoredChatSettings(
+      identity: _chatSettingsIdentityForPayload(payload),
+      server: serverSettings,
+    );
+    scheduleForegroundNotificationSnapshotPublish();
+    return state;
+  }
+
+  ChatSettingsSyncIdentity _chatSettingsIdentityForPayload(
+    ChatSettingsSyncPayload payload,
+  ) {
+    final identity = ChatSettingsSyncIdentity(
+      accountJid: payload.accountJid,
+      addressKey: payload.addressKey,
+    );
+    if (identity.itemId != payload.itemId) {
+      throw const FormatException('Chat settings item ID does not match.');
+    }
+    return identity;
+  }
+
+  Future<void> _applyChatSettingsSyncRetraction(
+    String itemId, {
+    required ChatSettingsPubSubManager manager,
+  }) async {
+    final normalizedItemId = itemId.trim();
+    if (normalizedItemId.isEmpty) return;
+    final state = await _dbOpReturning<XmppStateStore, ChatSettingsSyncState?>((
+      store,
+    ) async {
+      final states = _chatSettingsStatesFromStored(
+        store.read(key: _chatSettingsSyncStatesKey),
+      );
+      final existing = states[normalizedItemId];
+      if (existing == null) return null;
+      final identity = ChatSettingsSyncIdentity(
+        accountJid: existing.accountJid,
+        addressKey: existing.addressKey,
+      );
+      if (identity.itemId != normalizedItemId) {
+        throw StateError('Stored chat settings identity changed.');
+      }
+      final reconciled = _reconciledChatSettingsState(
+        existing: existing,
+        identity: identity,
+        server: ChatSettingsSyncPayload.completeSettingsData(
+          const <String, dynamic>{},
+        ),
+      );
+      states[normalizedItemId] = reconciled;
+      await store.write(
+        key: _chatSettingsSyncStatesKey,
+        value: _storedChatSettingsStates(states),
+      );
+      return reconciled;
+    });
+    if (state == null) return;
+    scheduleForegroundNotificationSnapshotPublish();
+    if (state.settings.hasPendingPatch) {
+      await _publishChatSettingsState(
+        state,
+        managerOverride: manager,
+        managerReady: true,
+      );
+    }
   }
 
   Future<void> toggleChatFavorited({
@@ -1501,7 +1781,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Future<Chat?> loadOpenChat() async {
-    return _dbOpReturning<XmppDatabase, Chat?>((db) => db.getOpenChat());
+    return applyStoredChatSettings(
+      await _dbOpReturning<XmppDatabase, Chat?>((db) => db.getOpenChat()),
+    );
   }
 
   Future<void> preloadChatWindow({
@@ -1534,21 +1816,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _updateLocalChatSetting(
       settingId: ChatSettingId.readReceipts,
       jid: jid,
-      update: (chat, updatedAt, sourceId) => chat.copyWith(
-        markerResponsive: responsive,
-        chatSettingsUpdatedAt: updatedAt,
-        chatSettingsSourceId: sourceId,
-      ),
-    );
-  }
-
-  Future<void> toggleAllChatsMarkerResponsive({
-    required bool responsive,
-  }) async {
-    if (_lastMarkerResponsive == responsive) return;
-    _lastMarkerResponsive = responsive;
-    await _dbOp<XmppDatabase>(
-      (db) => db.markChatsMarkerResponsive(responsive: responsive),
+      value: responsive,
     );
   }
 
@@ -1930,7 +2198,15 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Future<void> _syncConversationIndexMetaForChat(Chat chat) async {
-    final item = _conversationIndexItemForLocalChat(chat);
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return;
+    final item = _conversationIndexItemForLocalChat(
+      _applyStoredChatSettingsFrom(
+        chat,
+        await _loadChatSettingsStates(),
+        principalJid: principalJid,
+      ),
+    );
     if (item == null) return;
     final manager = item.isDirect
         ? await _conversationIndexManagerForSync()

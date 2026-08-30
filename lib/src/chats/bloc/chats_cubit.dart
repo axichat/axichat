@@ -859,39 +859,10 @@ class ChatsCubit extends Cubit<ChatsState> {
     ChatSettingId settingId, {
     Iterable<String> chatIds = const <String>[],
   }) async {
-    final targetChatIds = chatIds
-        .map((chatId) => chatId.trim())
-        .where((chatId) => chatId.isNotEmpty)
-        .toSet();
     final result = await _chatsService.resetChatSettingOverrides(
       settingId,
-      chatIds: targetChatIds,
+      chatIds: chatIds,
     );
-    final items = state.items;
-    if (items == null) {
-      return result.published;
-    }
-    if (!result.localApplied && !result.published) {
-      return result.published;
-    }
-    final updatedItems = items
-        .map((chat) {
-          if (targetChatIds.isNotEmpty &&
-              !targetChatIds.contains(chat.chatId)) {
-            return chat;
-          }
-          final hasOverride = settingId == ChatSettingId.notificationBehavior
-              ? chat.effectiveNotificationBehavior != null
-              : settingId.syncValueFrom(chat) != null;
-          if (!hasOverride) {
-            return chat;
-          }
-          return settingId.clearOverrideValue(chat);
-        })
-        .toList(growable: false);
-    if (!listEquals(items, updatedItems)) {
-      _updateChats(updatedItems);
-    }
     return result.published;
   }
 

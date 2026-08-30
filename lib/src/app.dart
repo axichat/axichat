@@ -254,6 +254,7 @@ class _AxichatState extends State<Axichat> {
                   emailEncryptionBetaEnabledByAddress:
                       settingsState.emailEncryptionBetaEnabledByAddress,
                   xmppSelfJidProvider: () => _xmppService.myJid,
+                  applyStoredChatSettings: _xmppService.applyStoredChatSettings,
                   mailPushHints: _xmppService.mailPushHintStream,
                 );
                 context.read<SettingsCubit>().attachEmailService(emailService);

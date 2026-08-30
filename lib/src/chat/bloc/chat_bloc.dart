@@ -528,10 +528,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatSavedTransportOverrideChanged,
       transformer: sequential(),
     );
-    on<ChatSettingSyncRetried>(
-      _onChatSettingSyncRetried,
-      transformer: sequential(),
-    );
     on<ChatEncryptionChanged>(_onChatEncryptionChanged);
     on<ChatEncryptionRepaired>(_onChatEncryptionRepaired);
     on<ChatCapabilitiesRequested>(_onChatCapabilitiesRequested);
@@ -7716,25 +7712,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
   }
 
-  Future<void> _onChatSettingSyncRetried(
-    ChatSettingSyncRetried event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (state.isChatSettingLoading(event.settingId)) {
-      return;
-    }
-    final chat = state.chat;
-    if (chat == null) {
-      return;
-    }
-    emit(state.markChatSettingLoading(event.settingId));
-    try {
-      await _chatsService.retryChatSettingsSync(chat.chatId);
-    } finally {
-      emit(state.clearChatSettingLoading(event.settingId));
-    }
-  }
-
   Future<void> _onChatNotificationPreviewSettingChanged(
     ChatNotificationPreviewSettingChanged event,
     Emitter<ChatState> emit,
@@ -7754,9 +7731,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatNotificationBehaviorChanged event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
     final chat = event.chat;
     await _runChatSettingMutation(
       emit: emit,

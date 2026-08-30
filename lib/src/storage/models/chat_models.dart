@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:convert';
-
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/storage/models/message_models.dart';
+import 'package:axichat/src/storage/models/settings_sync_models.dart';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:equatable/equatable.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -386,18 +385,6 @@ enum ChatSettingId {
     };
   }
 
-  Chat applySyncedValue(
-    Chat chat,
-    Object? value, {
-    required DateTime updatedAt,
-    required String sourceId,
-  }) {
-    return applyOverrideValue(chat, value).copyWith(
-      chatSettingsUpdatedAt: updatedAt,
-      chatSettingsSourceId: sourceId,
-    );
-  }
-
   Chat clearOverrideValue(Chat chat) => applyOverrideValue(chat, null);
 }
 
@@ -437,6 +424,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     String? chatSettingsConfirmedJson,
     DateTime? chatSettingsConfirmedUpdatedAt,
     String? chatSettingsConfirmedSourceId,
+    @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     @Default(EncryptionProtocol.none) EncryptionProtocol encryptionProtocol,
     String? contactID,
     String? contactDisplayName,
@@ -485,6 +473,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required String? chatSettingsConfirmedJson,
     required DateTime? chatSettingsConfirmedUpdatedAt,
     required String? chatSettingsConfirmedSourceId,
+    @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     required EncryptionProtocol encryptionProtocol,
     required String? contactID,
     required String? contactDisplayName,
@@ -548,54 +537,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'archived': Variable<bool>(archived),
       'hidden': Variable<bool>(hidden),
       'spam': Variable<bool>(spam),
-      if (notificationPreviewSetting != null)
-        'notification_preview_setting': Variable<int>(
-          notificationPreviewSetting!.index,
-        ),
-      if (notificationBehavior != null)
-        'notification_behavior': Variable<int>(notificationBehavior!.index),
-      if (markerResponsive != null)
-        'marker_responsive': Variable<bool>(markerResponsive!),
-      if (shareSignatureEnabled != null)
-        'share_signature_enabled': Variable<bool>(shareSignatureEnabled!),
-      if (attachmentAutoDownload != null)
-        'attachment_auto_download': Variable<int>(
-          attachmentAutoDownload!.index,
-        ),
-      if (emailRemoteImagesEnabled != null)
-        'email_remote_images_enabled': Variable<bool>(
-          emailRemoteImagesEnabled!,
-        ),
-      if (typingIndicatorsEnabled != null)
-        'typing_indicators_enabled': Variable<bool>(typingIndicatorsEnabled!),
-      if (emailReadReceiptsEnabled != null)
-        'email_read_receipts_enabled': Variable<bool>(
-          emailReadReceiptsEnabled!,
-        ),
-      if (emailSendConfirmationEnabled != null)
-        'email_send_confirmation_enabled': Variable<bool>(
-          emailSendConfirmationEnabled!,
-        ),
-      if (emailComposerWatermarkEnabled != null)
-        'email_composer_watermark_enabled': Variable<bool>(
-          emailComposerWatermarkEnabled!,
-        ),
-      if (chatSettingsUpdatedAt != null)
-        'chat_settings_updated_at': Variable<DateTime>(chatSettingsUpdatedAt!),
-      if (chatSettingsSourceId != null)
-        'chat_settings_source_id': Variable<String>(chatSettingsSourceId!),
-      if (chatSettingsConfirmedJson != null)
-        'chat_settings_confirmed_json': Variable<String>(
-          chatSettingsConfirmedJson!,
-        ),
-      if (chatSettingsConfirmedUpdatedAt != null)
-        'chat_settings_confirmed_updated_at': Variable<DateTime>(
-          chatSettingsConfirmedUpdatedAt!,
-        ),
-      if (chatSettingsConfirmedSourceId != null)
-        'chat_settings_confirmed_source_id': Variable<String>(
-          chatSettingsConfirmedSourceId!,
-        ),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
     if (myNickname != null) {
@@ -773,54 +714,49 @@ extension ChatSettingsSyncModel on Chat {
   ChatNotificationBehavior? get notificationBehaviorSyncValue =>
       effectiveNotificationBehavior;
 
-  Map<String, dynamic> get chatSettingsSyncJson {
-    final values = <String, dynamic>{};
-    for (final settingId in ChatSettingId.syncedSettings) {
-      final value = settingId.syncValueFrom(this);
-      if (value != null) {
-        values[settingId.syncKey] = value;
-      }
+  Map<String, dynamic> get completeChatSettingsSyncJson =>
+      Map<String, dynamic>.unmodifiable(<String, dynamic>{
+        for (final settingId in ChatSettingId.syncedSettings)
+          settingId.syncKey: settingId.syncValueFrom(this),
+      });
+
+  ChatSettingsSyncIdentity? chatSettingsSyncIdentity({
+    required String principalJid,
+  }) {
+    final normalizedPrincipalJid = normalizedBareAddressValue(principalJid);
+    if (normalizedPrincipalJid == null) {
+      throw const FormatException('Invalid principal XMPP account JID.');
     }
-    return Map<String, dynamic>.unmodifiable(values);
-  }
-
-  bool get hasChatSettingsSyncOverrides => chatSettingsSyncJson.isNotEmpty;
-
-  bool get hasChatSettingsSyncPayload {
-    final sourceId = chatSettingsSourceId?.trim();
-    return hasChatSettingsSyncOverrides ||
-        (chatSettingsUpdatedAt != null &&
-            sourceId != null &&
-            sourceId.isNotEmpty);
+    final xmppAccountJid = normalizedBareAddressValue(accountJid);
+    final xmppPeerJid = normalizedAddressKey(peerJid);
+    if (xmppAccountJid != null && xmppPeerJid != null) {
+      return ChatSettingsSyncIdentity(
+        accountJid: xmppAccountJid,
+        addressKey: xmppPeerJid,
+      );
+    }
+    if (xmppAccountJid != null || xmppPeerJid != null) {
+      return null;
+    }
+    if (!defaultTransport.isEmail) {
+      return null;
+    }
+    final normalizedEmailAddress = normalizedAddressKey(emailAddress);
+    if (normalizedEmailAddress == null) {
+      return null;
+    }
+    return ChatSettingsSyncIdentity(
+      accountJid: null,
+      addressKey: normalizedEmailAddress,
+    );
   }
 
   bool isChatSettingNotSynced(ChatSettingId settingId) {
-    final confirmed = chatSettingsConfirmedJson?.trim();
-    if (confirmed == null || confirmed.isEmpty) {
-      return hasChatSettingsSyncOverrides &&
-          settingId.syncValueFrom(this) != null;
-    }
-    final confirmedValue = _decodeConfirmedChatSettingsValue(
-      confirmed,
-      settingId.syncKey,
-    );
-    return confirmedValue != settingId.syncValueFrom(this);
+    return chatSettingsPendingPatch.containsKey(settingId.syncKey);
   }
 
   Set<ChatSettingId> get unsyncedChatSettingIds {
     return ChatSettingId.syncedSettings.where(isChatSettingNotSynced).toSet();
-  }
-
-  Object? _decodeConfirmedChatSettingsValue(String raw, String key) {
-    try {
-      final value = jsonDecode(raw);
-      if (value is! Map) {
-        return null;
-      }
-      return value[key];
-    } on FormatException {
-      return null;
-    }
   }
 }
 

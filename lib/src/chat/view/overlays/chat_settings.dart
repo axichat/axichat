@@ -510,7 +510,6 @@ class _ChatSettingsRow extends StatelessWidget {
     this.titleColor,
     required this.trailing,
     this.statusKind,
-    this.retrySettingId,
     this.loading = false,
   });
 
@@ -519,7 +518,6 @@ class _ChatSettingsRow extends StatelessWidget {
   final Color? titleColor;
   final Widget trailing;
   final _ChatSettingStatusKind? statusKind;
-  final ChatSettingId? retrySettingId;
   final bool loading;
 
   @override
@@ -544,10 +542,7 @@ class _ChatSettingsRow extends StatelessWidget {
       if (statusKind != null)
         Padding(
           padding: EdgeInsets.only(top: spacing.s),
-          child: _ChatSettingStatusText(
-            kind: statusKind!,
-            retrySettingId: retrySettingId,
-          ),
+          child: _ChatSettingStatusText(kind: statusKind!),
         ),
     ];
     return Row(
@@ -569,13 +564,9 @@ class _ChatSettingsRow extends StatelessWidget {
 enum _ChatSettingStatusKind { notSynced }
 
 class _ChatSettingStatusText extends StatelessWidget {
-  const _ChatSettingStatusText({
-    required this.kind,
-    required this.retrySettingId,
-  });
+  const _ChatSettingStatusText({required this.kind});
 
   final _ChatSettingStatusKind kind;
-  final ChatSettingId? retrySettingId;
 
   @override
   Widget build(BuildContext context) {
@@ -583,19 +574,7 @@ class _ChatSettingStatusText extends StatelessWidget {
       _ChatSettingStatusKind.notSynced =>
         context.l10n.settingsSyncStatusNotSynced,
     };
-    final settingId = retrySettingId;
-    if (settingId == null) {
-      return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
-    }
-    return AxiButton.link(
-      size: AxiButtonSize.sm,
-      foregroundColor: context.colorScheme.warning,
-      tooltip: context.l10n.commonRetry,
-      semanticLabel: context.l10n.commonRetry,
-      onPressed: () =>
-          context.read<ChatBloc>().add(ChatSettingSyncRetried(settingId)),
-      child: Text(label),
-    );
+    return AxiStatusChip(label: label, tone: AxiStatusChipTone.warning);
   }
 }
 
@@ -805,7 +784,6 @@ class _ChatNotificationPreviewControl extends StatelessWidget {
       title: l10n.settingsNotificationPreviews,
       subtitle: l10n.settingsNotificationPreviewsDescription,
       statusKind: _chatSettingStatusKind(state, settingId),
-      retrySettingId: settingId,
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
@@ -896,7 +874,6 @@ class _ChatInheritedBoolControl extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       statusKind: _chatSettingStatusKind(state, settingId),
-      retrySettingId: settingId,
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
@@ -961,7 +938,6 @@ class _ChatNotificationBehaviorControl extends StatelessWidget {
       title: l10n.chatMuteNotifications,
       subtitle: l10n.settingsMuteNotificationsDescription,
       statusKind: _chatSettingStatusKind(state, settingId),
-      retrySettingId: settingId,
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
@@ -1070,7 +1046,6 @@ class _ChatInheritedAttachmentAutoDownloadControl extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       statusKind: _chatSettingStatusKind(state, settingId),
-      retrySettingId: settingId,
       loading: state.isChatSettingLoading(settingId),
       trailing: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),

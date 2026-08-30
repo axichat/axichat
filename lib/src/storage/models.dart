@@ -5,6 +5,7 @@ export 'models/message_models.dart';
 export 'models/message_collection_models.dart';
 export 'models/meeting_models.dart';
 export 'models/pinned_message_models.dart';
+export 'models/settings_sync_models.dart';
 export 'models/omemo_models.dart';
 export 'models/avatar_models.dart';
 export 'models/chat_models.dart';

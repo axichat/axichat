@@ -1138,6 +1138,7 @@ class EmailService {
     Map<String, bool> emailEncryptionBetaEnabledByAddress =
         const <String, bool>{},
     String? Function()? xmppSelfJidProvider,
+    Future<Chat?> Function(Chat?)? applyStoredChatSettings,
     Stream<Object?>? mailPushHints,
   }) : _credentialStore = credentialStore,
        _databaseBuilder = databaseBuilder,
@@ -1147,6 +1148,7 @@ class EmailService {
          emailEncryptionBetaEnabledByAddress,
        ),
        _xmppSelfJidProvider = xmppSelfJidProvider,
+       _applyStoredChatSettings = applyStoredChatSettings,
        _connectionConfigBuilder =
            connectionConfigBuilder ??
            const EmailConnectionConfigBuilder(_defaultConnectionConfig),
@@ -1196,6 +1198,7 @@ class EmailService {
   bool _emailReadReceiptsEnabled;
   Map<String, bool> _emailEncryptionBetaEnabledByAddress;
   final String? Function()? _xmppSelfJidProvider;
+  final Future<Chat?> Function(Chat?)? _applyStoredChatSettings;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
   final StreamController<EmailCalendarAttachmentMessage>
@@ -8535,6 +8538,10 @@ class EmailService {
         deltaChatId,
         accountId: id.accountId,
       );
+    }
+    final applyStoredChatSettings = _applyStoredChatSettings;
+    if (applyStoredChatSettings != null) {
+      chat = await applyStoredChatSettings(chat);
     }
     final notificationBehavior = chat?.effectiveNotificationBehavior;
     if (notificationBehavior?.isMuted ?? false) {

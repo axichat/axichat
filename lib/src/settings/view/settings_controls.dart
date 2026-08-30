@@ -2317,7 +2317,9 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
   Future<void> _confirmAlreadyResponded() async {
     await _runAction(
       _FeedbackPromptAction.dismissing,
-      context.read<SettingsCubit>().dismissFeedbackPrompt,
+      () => context.read<SettingsCubit>().dismissFeedbackPrompt(
+        accountJid: widget.accountJid,
+      ),
     );
     if (!mounted) {
       return;
@@ -2332,7 +2334,9 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
     if (_dontAskAgain) {
       await _runAction(
         _FeedbackPromptAction.dismissing,
-        context.read<SettingsCubit>().dismissFeedbackPrompt,
+        () => context.read<SettingsCubit>().dismissFeedbackPrompt(
+          accountJid: widget.accountJid,
+        ),
       );
     } else {
       await _runAction(

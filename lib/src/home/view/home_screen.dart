@@ -1082,9 +1082,13 @@ class HomeRouteHost extends StatelessWidget {
           if (success == null) {
             return;
           }
+          final accountJid = success.senderAddress;
+          if (accountJid == null) {
+            return;
+          }
           try {
             await context.read<SettingsCubit>().dismissFeedbackPrompt(
-              accountJid: success.senderAddress,
+              accountJid: accountJid,
             );
           } finally {
             if (context.mounted) {
