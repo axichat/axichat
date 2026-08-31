@@ -1217,37 +1217,11 @@ extension ChatTransportExtension on Chat {
   }
 
   String get antiAbuseTargetAddress {
-    if (!isEmailBacked) {
-      final peerAddress = validatedBareAddress(peerJid);
-      final normalizedPeerAddress = normalizedAddressValue(peerAddress);
-      if (normalizedPeerAddress == null || normalizedPeerAddress.isEmpty) {
-        throw StateError(
-          'XMPP chat $chatId has no valid protocol peer address.',
-        );
-      }
-      return normalizedPeerAddress;
+    final normalizedPeerJid = normalizedAddressValue(peerJid);
+    if (normalizedPeerJid == null || normalizedPeerJid.isDeltaPlaceholderJid) {
+      throw StateError('Chat has no protocol peer identity.');
     }
-    final candidates = <String?>[
-      emailAddress,
-      contactJid,
-      contactID,
-      emailFromAddress,
-      peerJid,
-    ];
-    for (final candidate in candidates) {
-      final bareAddress = validatedBareAddress(candidate);
-      if (bareAddress == null) {
-        continue;
-      }
-      final normalized = normalizedAddressValue(bareAddress);
-      if (normalized == null ||
-          normalized.isEmpty ||
-          normalized.isDeltaPlaceholderJid) {
-        continue;
-      }
-      return normalized;
-    }
-    throw StateError('Email chat $chatId has no valid recipient address.');
+    return normalizedPeerJid;
   }
 
   String get spamSyncTargetJid => antiAbuseTargetAddress;

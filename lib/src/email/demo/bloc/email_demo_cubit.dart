@@ -200,7 +200,6 @@ class EmailDemoCubit extends Cubit<EmailDemoState> {
         }
         final report = await _emailService.fanOutSend(
           targets: [demoIntent],
-          senderAddress: kDemoSelfJid,
           body: body,
         );
         if (report.hasFailures) {

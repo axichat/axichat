@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:uuid/uuid.dart';
+
 String deviceLocalDeltaMessageKey({
   required int accountId,
   required int chatId,
@@ -24,6 +26,18 @@ String deviceLocalDeltaFileMetadataId({
     );
   }
   return 'dc-file-$accountId-$messageId';
+}
+
+String deviceLocalPendingDeltaMessageKey({
+  required int accountId,
+  required int chatId,
+}) {
+  if (accountId <= 0 || chatId <= 0) {
+    throw ArgumentError(
+      'A positive Delta account and chat locator is required.',
+    );
+  }
+  return 'dc-pending-$accountId-$chatId-${const Uuid().v4()}';
 }
 
 String deviceLocalDeltaLinkMediaMetadataId({

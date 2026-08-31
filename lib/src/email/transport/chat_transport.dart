@@ -37,6 +37,7 @@ abstract class ChatTransport {
     String? shareId,
     String? localBodyOverride,
     String? htmlBody,
+    String? replyToRfc724Mid,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
@@ -49,6 +50,7 @@ abstract class ChatTransport {
     String? shareId,
     String? captionOverride,
     String? htmlCaption,
+    String? replyToRfc724Mid,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   });
@@ -70,7 +72,7 @@ abstract class ChatTransport {
   });
 
   /// Returns the coarse connectivity state defined by Delta Chat core.
-  Future<int?> connectivity();
+  Future<int?> connectivity({int? accountId});
 
   /// Stream of raw core events emitted by the transport.
   Stream<DeltaCoreEvent> get events;

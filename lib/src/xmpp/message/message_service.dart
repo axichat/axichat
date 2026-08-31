@@ -2112,9 +2112,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required List<DraftRecipientSelection> recipients,
     required String body,
     String? subject,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
+    DraftQuoteTarget? quoteTarget,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -10314,6 +10312,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return await _dbOpReturning<XmppDatabase, Message?>(
       (db) => db.getMessageByProtocolReferenceId(messageId, chatId: chatId),
     );
+  }
+
+  Future<Message?> loadMessageByDraftQuoteTarget(
+    DraftQuoteTarget target, {
+    String? chatId,
+  }) async {
+    final emailMessageId = target.emailMessageId;
+    final emailAccountJid = target.emailAccountJid;
+    if (emailMessageId != null && emailAccountJid != null) {
+      final message = await _dbOpReturning<XmppDatabase, Message?>(
+        (db) => db.getEmailMessageByWireIdentity(
+          accountJid: emailAccountJid,
+          emailMessageId: emailMessageId,
+        ),
+      );
+      final normalizedChatId = chatId?.trim();
+      if (message == null ||
+          (normalizedChatId != null &&
+              normalizedChatId.isNotEmpty &&
+              message.chatId != normalizedChatId)) {
+        return null;
+      }
+      return message;
+    }
+    final xmppReferenceId = target.xmppReferenceId;
+    if (xmppReferenceId == null) {
+      return null;
+    }
+    return loadMessageByReferenceId(xmppReferenceId, chatId: chatId);
   }
 
   Future<Message?> loadMessageByDeltaId(

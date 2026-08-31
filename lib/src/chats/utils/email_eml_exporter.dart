@@ -10,7 +10,9 @@ import 'package:axichat/src/chats/utils/export_tools.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
+import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/database.dart' show MessageAttachmentData;
 import 'package:axichat/src/storage/models.dart';
 import 'package:path/path.dart' as p;
@@ -942,14 +944,20 @@ Future<void> _writeEmlFile({
     _writeHeader(
       sink,
       'From',
-      _headerFromRaw(content.mimeHeaders, 'from') ??
-          _addressHeaderValue(message.senderJid),
+      _resolvedAddressHeader(
+        rawHeaders: content.mimeHeaders,
+        headerName: 'from',
+        address: message.senderJid,
+      ),
     );
     _writeHeader(
       sink,
       'To',
-      _headerFromRaw(content.mimeHeaders, 'to') ??
-          _addressHeaderValue(_recipientAddress(chat, message)),
+      _resolvedAddressHeader(
+        rawHeaders: content.mimeHeaders,
+        headerName: 'to',
+        address: _recipientAddress(chat, message),
+      ),
     );
     _writeOptionalHeader(sink, 'Cc', _headerFromRaw(content.mimeHeaders, 'cc'));
     _writeHeader(sink, 'Subject', _subjectHeader(message, content.mimeHeaders));
@@ -959,7 +967,7 @@ Future<void> _writeEmlFile({
       _headerFromRaw(content.mimeHeaders, 'date') ??
           _formatRfc822Date(message.timestamp ?? DateTime.now().toUtc()),
     );
-    _writeHeader(
+    _writeOptionalHeader(
       sink,
       'Message-ID',
       _messageIdHeader(message, content.mimeHeaders),
@@ -1235,59 +1243,50 @@ bool _hasExportableEmlContent(
 }
 
 String _recipientAddress(Chat chat, Message message) {
-  final localAddress = chat.emailMailboxAddress?.trim();
-  final senderIsLocal =
-      localAddress != null &&
-      localAddress.isNotEmpty &&
-      sameNormalizedAddressValue(message.senderJid, localAddress);
-  final candidates = senderIsLocal
-      ? <String?>[
-          chat.emailAddress,
-          chat.contactJid,
-          chat.chatId,
-          message.chatId,
-          localAddress,
-        ]
-      : <String?>[
-          localAddress,
-          chat.emailAddress,
-          chat.contactJid,
-          chat.chatId,
-          message.chatId,
-        ];
-  for (final candidate in candidates) {
-    final trimmed = candidate?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      return trimmed;
-    }
+  final localAddress = normalizedAddressValue(chat.accountJid);
+  if (localAddress == null || localAddress.isDeltaPlaceholderJid) {
+    throw StateError('Email chat is missing its account address');
   }
-  return 'unknown@example.invalid';
+  final peerAddress = normalizedAddressValue(chat.peerJid);
+  if (peerAddress == null || peerAddress.isDeltaPlaceholderJid) {
+    throw StateError('Email chat is missing its peer address');
+  }
+  return sameNormalizedAddressValue(message.senderJid, localAddress)
+      ? peerAddress
+      : localAddress;
 }
 
 String _addressHeaderValue(String value) {
   final sanitized = sanitizeEmailHeaderValue(value);
-  return sanitized == null || sanitized.isEmpty
-      ? 'unknown@example.invalid'
-      : sanitized;
+  if (sanitized == null || sanitized.isEmpty) {
+    throw StateError('Email export address is invalid');
+  }
+  return sanitized;
 }
 
-String _messageIdHeader(Message message, String? rawHeaders) {
+String _resolvedAddressHeader({
+  required String? rawHeaders,
+  required String headerName,
+  required String address,
+}) {
+  final rawAddress = _headerFromRaw(rawHeaders, headerName);
+  if (rawAddress != null && rawAddress.trim().isNotEmpty) {
+    return rawAddress;
+  }
+  return _addressHeaderValue(address);
+}
+
+String? _messageIdHeader(Message message, String? rawHeaders) {
   final rawMessageId = _headerFromRaw(rawHeaders, 'message-id');
-  if (rawMessageId != null && rawMessageId.trim().isNotEmpty) {
-    return rawMessageId;
+  final normalizedRawMessageId = genuineEmailMessageId(rawMessageId);
+  if (normalizedRawMessageId != null) {
+    return '<$normalizedRawMessageId>';
   }
-  final originId = message.originID?.trim();
-  final stanzaId = message.stanzaID.trim();
-  final String candidate;
-  if (originId != null && originId.isNotEmpty) {
-    candidate = originId;
-  } else if (stanzaId.isNotEmpty) {
-    candidate = stanzaId;
-  } else {
-    throw StateError('Cannot export a message without an identifier.');
+  final originMessageId = genuineEmailMessageId(message.originID);
+  if (originMessageId == null) {
+    return null;
   }
-  final normalized = candidate.replaceAll(RegExp(r'[^a-zA-Z0-9._%+-]'), '.');
-  return '<$normalized@axichat.local>';
+  return '<$originMessageId>';
 }
 
 String _subjectHeader(Message message, String? rawHeaders) {

@@ -21,6 +21,7 @@ import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.dart';
@@ -1922,8 +1923,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await locate<ShareIntentCubit>().consumeIfCurrent(payload);
         return;
       }
-      locate<ShareComposerSeedQueue>().enqueue(
-        jid: targetJid,
+      locate<ComposerHandoffQueue>().enqueue(
+        chatId: targetJid,
         body: body,
         attachments: attachments,
       );

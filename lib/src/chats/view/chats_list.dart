@@ -536,7 +536,7 @@ class _EmailChatTitle extends StatelessWidget {
                   color: colors.foreground,
                 ),
               ),
-              if (chat.emailMailboxAddress case final mailbox?)
+              if (chat.accountJid case final mailbox?)
                 if (!sameBareAddress(mailbox, selfIdentity.jid))
                   Text(
                     context.l10n.chatExternalMailboxReceivedAt(mailbox),

@@ -28,6 +28,7 @@ import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:delta_ffi/delta_safe.dart';
@@ -50,6 +51,7 @@ import 'package:axichat/src/email/transport/email_delta_worker_runtime.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
+import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/email/util/email_link_media_metadata.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
@@ -867,6 +869,11 @@ final class EmailServiceExternalSendingUnavailableException
   const EmailServiceExternalSendingUnavailableException();
 }
 
+final class EmailServiceCrossAccountReplyUnavailableException
+    extends EmailServiceException {
+  const EmailServiceCrossAccountReplyUnavailableException();
+}
+
 final class EmailServiceExistingHistoryImportUnsupportedException
     extends EmailServiceException {
   const EmailServiceExistingHistoryImportUnsupportedException();
@@ -1161,10 +1168,16 @@ class EmailService {
     blocking = EmailBlockingService(
       databaseBuilder: databaseBuilder,
       onBlock: DeltaChatBlockCallback(
-        (address) => _transport.blockContact(address),
+        (address) async => _transport.blockContact(
+          address,
+          accountId: await _principalDeltaAccountId(),
+        ),
       ),
       onUnblock: DeltaChatBlockCallback(
-        (address) => _transport.unblockContact(address),
+        (address) async => _transport.unblockContact(
+          address,
+          accountId: await _principalDeltaAccountId(),
+        ),
       ),
     );
     spam = EmailSpamService(databaseBuilder: databaseBuilder);
@@ -1174,6 +1187,7 @@ class EmailService {
         operationName: 'EmailService.mailPushHint',
       );
     });
+    _registerForegroundEmailFetchListener();
     _attachTransportListener();
   }
 
@@ -1190,6 +1204,8 @@ class EmailService {
   final Future<Chat?> Function(Chat?)? _applyStoredChatSettings;
   final NotificationService? _notificationService;
   final ForegroundTaskBridge? _foregroundBridge;
+  final AsyncQueue _foregroundEmailStorageClaimQueue = AsyncQueue();
+  Completer<void>? _foregroundEmailStorageIdle;
   StreamSubscription<Object?>? _mailPushHintSubscription;
   AppLocalizations? _localizations;
   final _EmailCredentialRuntimeSession _credentialSession =
@@ -2496,8 +2512,9 @@ class EmailService {
     }
   }
 
-  Future<void> cancelEmailEncryptionKeyExport() {
-    return _transport.cancelImex();
+  Future<void> cancelEmailEncryptionKeyExport() async {
+    final account = await _requireActiveEncryptionAccount();
+    await _transport.cancelImex(accountId: account.deltaAccountId);
   }
 
   Future<void> cleanupEmailEncryptionTempPath(String path) async {
@@ -2618,6 +2635,7 @@ class EmailService {
 
   Future<bool> _shouldReconfigureTransport({
     required String scope,
+    required int deltaAccountId,
     required Map<String, String> connectionOverrides,
     required bool persistCredentials,
   }) async {
@@ -2634,7 +2652,10 @@ class EmailService {
     try {
       for (final key in _connectionOverrideConfigKeys) {
         final expectedValue = connectionOverrides[key];
-        final currentValue = await _transport.getCoreConfig(key);
+        final currentValue = await _transport.getCoreConfig(
+          key,
+          accountId: deltaAccountId,
+        );
         final normalizedExpected = _normalizeConnectionConfigValue(
           key: key,
           value: expectedValue,
@@ -2663,6 +2684,7 @@ class EmailService {
   }
 
   Future<void> _applyConnectionOverridesWithoutPassword({
+    required int deltaAccountId,
     required Map<String, String> connectionOverrides,
   }) async {
     if (!_hasConnectionOverrides(connectionOverrides)) {
@@ -2676,6 +2698,7 @@ class EmailService {
       await _transport.setCoreConfig(
         key: key,
         value: normalizedValue ?? _connectionOverrideClearedValue,
+        accountId: deltaAccountId,
       );
     }
   }
@@ -3144,7 +3167,8 @@ class EmailService {
       }
     }
     try {
-      return await _transport.isConfigured();
+      final account = await _accountBindingForScope(scope: scope);
+      return await _transport.isConfigured(accountId: account.deltaAccountId);
     } on Exception {
       return false;
     }
@@ -3426,6 +3450,7 @@ class EmailService {
     );
     if (needsInit) {
       final initWatch = Stopwatch()..start();
+      await _claimForegroundEmailStorage();
       _credentialSession.bindDatabaseRuntime(
         databasePrefix: databasePrefix,
         databasePassphrase: databasePassphrase,
@@ -3542,6 +3567,7 @@ class EmailService {
     if (alreadyProvisioned) {
       requiresReconfigure = await _shouldReconfigureTransport(
         scope: scope,
+        deltaAccountId: deltaAccountId,
         connectionOverrides: connectionOverrides,
         persistCredentials: shouldPersistCredentials,
       );
@@ -3563,6 +3589,7 @@ class EmailService {
         requiresReconfigure &&
         transportConfigured) {
       await _applyConnectionOverridesWithoutPassword(
+        deltaAccountId: deltaAccountId,
         connectionOverrides: connectionOverrides,
       );
       await _markConnectionOverridesApplied(
@@ -4257,6 +4284,7 @@ class EmailService {
     await _mailPushHintSubscription?.cancel();
     _mailPushHintSubscription = null;
     await shutdown();
+    _foregroundBridge?.unregisterListener(foregroundClientEmailDelta);
   }
 
   Future<bool> _shutdownForLogout({
@@ -4724,26 +4752,31 @@ class EmailService {
     String? htmlBody,
     EmailAttachment? attachment,
   }) async {
-    final hydrateAfterSend = !_transport.persistsAppStateInternally;
+    final recordLocally = !_transport.persistsAppStateInternally;
     final int msgId;
     try {
       msgId = await _guardDeltaOperation(operation: operation, body: send);
     } on Exception {
-      await _recordFailedOutgoingEmail(
-        chatId: chatId,
-        accountId: accountId,
-        chat: chat,
-        senderJid: _requiredOutgoingSenderJid(chat: chat, accountId: accountId),
-        body: body,
-        subject: subject,
-        quotingStanzaId: quotingStanzaId,
-        localBodyOverride: localBodyOverride,
-        htmlBody: htmlBody,
-        attachment: attachment,
-      );
+      if (recordLocally) {
+        await _recordFailedOutgoingEmail(
+          chatId: chatId,
+          accountId: accountId,
+          chat: chat,
+          senderJid: _requiredOutgoingSenderJid(
+            chat: chat,
+            accountId: accountId,
+          ),
+          body: body,
+          subject: subject,
+          quotingStanzaId: quotingStanzaId,
+          localBodyOverride: localBodyOverride,
+          htmlBody: htmlBody,
+          attachment: attachment,
+        );
+      }
       rethrow;
     }
-    if (hydrateAfterSend) {
+    if (recordLocally) {
       await _deltaConsumerForAccount(accountId).hydrateMessage(msgId);
       final db = await _databaseBuilder();
       if (shareId != null) {
@@ -4815,7 +4848,7 @@ class EmailService {
   }
 
   Future<void> _recordFailedOutgoingEmail({
-    required int? chatId,
+    required int chatId,
     required int accountId,
     required Chat chat,
     required String senderJid,
@@ -4830,7 +4863,6 @@ class EmailService {
     final db = await _databaseBuilder();
     final displayBody = localBodyOverride ?? body;
     final trimmedBody = displayBody?.trim();
-    final String stanzaId = const Uuid().v4();
     final FileMetadataData? metadata = attachment == null
         ? null
         : await _persistFailedOutgoingAttachment(
@@ -4840,7 +4872,10 @@ class EmailService {
           );
     await db.saveMessage(
       Message(
-        stanzaID: stanzaId,
+        stanzaID: deviceLocalPendingDeltaMessageKey(
+          accountId: accountId,
+          chatId: chatId,
+        ),
         senderJid: senderJid,
         chatId: chat.chatId,
         timestamp: DateTime.timestamp(),
@@ -4895,7 +4930,6 @@ class EmailService {
     await db.saveFileMetadata(metadata);
     return metadata;
   }
-
   Future<int> sendMessage({
     required String chatId,
     required String body,
@@ -4905,6 +4939,7 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
+    String? replyToRfc724Mid,
   }) async {
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
@@ -4933,11 +4968,9 @@ class EmailService {
     if (normalizedSubject != null) {
       shareId = ShareTokenCodec.generateShareId();
       final db = await _databaseBuilder();
-      final senderJid = binding.senderJid;
-      final participants = await _shareParticipants(
+      final participants = _shareParticipants(
         shareId: shareId,
         chats: [binding.chat],
-        senderJid: senderJid,
       );
       final shareRecord = MessageShareData(
         shareId: shareId,
@@ -4965,6 +4998,7 @@ class EmailService {
         localBodyOverride: payload.displayText,
         htmlBody: payload.htmlBody,
         quotingStanzaId: quotedStanzaId,
+        replyToRfc724Mid: replyToRfc724Mid,
         accountId: binding.deltaAccountId,
         forcePlaintext: mode.forcePlaintext,
         skipAutocrypt: mode.skipAutocrypt,
@@ -5068,6 +5102,20 @@ class EmailService {
     }
     final binding = await _bindEmailChat(chatId);
     final deltaChatId = binding.deltaChatId;
+    final String? replyToRfc724Mid;
+    if (quotedDraft?.deltaAccountId case final quotedAccountId?) {
+      replyToRfc724Mid = quotedAccountId == binding.deltaAccountId
+          ? null
+          : genuineEmailMessageId(quotedDraft?.originID);
+      if (quotedAccountId != binding.deltaAccountId &&
+          replyToRfc724Mid == null) {
+        throw StateError(
+          'Cross-account email reply is missing its RFC Message-ID',
+        );
+      }
+    } else {
+      replyToRfc724Mid = null;
+    }
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     await _ensureReady();
     final normalizedSubject = _normalizeSubject(effectiveSubject);
@@ -5080,11 +5128,9 @@ class EmailService {
     if (normalizedSubject != null) {
       shareId = ShareTokenCodec.generateShareId();
       final db = await _databaseBuilder();
-      final senderJid = binding.senderJid;
-      final participants = await _shareParticipants(
+      final participants = _shareParticipants(
         shareId: shareId,
         chats: [binding.chat],
-        senderJid: senderJid,
       );
       final shareRecord = MessageShareData(
         shareId: shareId,
@@ -5115,7 +5161,7 @@ class EmailService {
         captionOverride: payload.displayText,
         htmlCaption: payload.htmlBody,
         quotingStanzaId: effectiveQuotedStanzaId,
-        quotedMessageId: quotedMessageId,
+        replyToRfc724Mid: replyToRfc724Mid,
         accountId: binding.deltaAccountId,
         forcePlaintext: mode.forcePlaintext,
         skipAutocrypt: mode.skipAutocrypt,
@@ -5166,9 +5212,19 @@ class EmailService {
     String? shareId,
     String? subject,
     String? quotedStanzaId,
+    Message? quotedMessage,
     CalendarMethod? calendarMethod,
     int? quotedDeltaMsgId,
   }) async {
+    if (quotedStanzaId != null && quotedMessage != null) {
+      throw ArgumentError('A fan-out send cannot carry two quote identities.');
+    }
+    final String? localQuoteReference;
+    if (quotedMessage != null) {
+      localQuoteReference = quotedMessage.stanzaID;
+    } else {
+      localQuoteReference = quotedStanzaId;
+    }
     if (kEnableDemoChats) {
       return _fanOutSendDemo(
         targets: targets,
@@ -5178,7 +5234,7 @@ class EmailService {
         htmlCaption: htmlCaption,
         shareId: shareId,
         subject: subject,
-        quotedStanzaId: quotedStanzaId,
+        quotedStanzaId: localQuoteReference,
       );
     }
     if (targets.isEmpty) {
@@ -5214,6 +5270,35 @@ class EmailService {
       throw const FanOutEmptyMessageException();
     }
     await _ensureReady();
+    final db = await _databaseBuilder();
+    final Chat? quotedChat;
+    final String? replyToRfc724Mid;
+    if (quotedMessage == null) {
+      quotedChat = null;
+      replyToRfc724Mid = null;
+    } else {
+      final quotedAccountId = quotedMessage.deltaAccountId;
+      final quotedMessageId = genuineEmailMessageId(quotedMessage.originID);
+      final storedQuotedMessage = await db.getMessageByStanzaID(
+        quotedMessage.stanzaID,
+      );
+      final storedQuotedChat = await db.getChat(quotedMessage.chatId);
+      if (quotedAccountId == null ||
+          quotedMessageId == null ||
+          storedQuotedMessage == null ||
+          storedQuotedMessage.chatId != quotedMessage.chatId ||
+          storedQuotedMessage.deltaAccountId != quotedAccountId ||
+          genuineEmailMessageId(storedQuotedMessage.originID) !=
+              quotedMessageId ||
+          storedQuotedChat == null ||
+          storedQuotedChat.type != ChatType.chat ||
+          !storedQuotedChat.defaultTransport.isEmail ||
+          storedQuotedChat.peerJid == null) {
+        throw const EmailServiceCrossAccountReplyUnavailableException();
+      }
+      quotedChat = storedQuotedChat;
+      replyToRfc724Mid = quotedMessageId;
+    }
     final resolution = await _resolveFanOutTargets(targets);
     final targetChatsByJid = resolution.chatByJid;
     if (targetChatsByJid.isEmpty) {
@@ -5231,7 +5316,6 @@ class EmailService {
         ],
       );
     }
-    final db = await _databaseBuilder();
     final existingShare = shareId == null
         ? null
         : await db.getMessageShareById(shareId);
@@ -5269,7 +5353,7 @@ class EmailService {
       shareToken: subjectShareToken,
       tokenAsSignature: tokenAsSignature,
     );
-    final participants = await _shareParticipants(
+    final participants = _shareParticipants(
       shareId: effectiveShareId,
       chats: targetChatsByJid.values,
       existingParticipants: existingParticipants,
@@ -5312,6 +5396,10 @@ class EmailService {
         caption: captionPayload.transmitText,
       );
       try {
+        if (quotedChat != null &&
+            !sameBareAddress(entry.peerJid, quotedChat.peerJid)) {
+          throw const EmailServiceCrossAccountReplyUnavailableException();
+        }
         final resolvedBinding = await _bindEmailChat(entry.chatId);
         binding = resolvedBinding;
         final chatId = resolvedBinding.deltaChatId;
@@ -5340,7 +5428,8 @@ class EmailService {
                     shareId: effectiveShareId,
                     captionOverride: captionPayload.displayText,
                     htmlCaption: captionPayload.htmlBody,
-                    quotingStanzaId: quotedStanzaId,
+                    quotingStanzaId: localQuoteReference,
+                    replyToRfc724Mid: replyToRfc724Mid,
                     accountId: resolvedBinding.deltaAccountId,
                     forcePlaintext: mode.forcePlaintext,
                     skipAutocrypt: mode.skipAutocrypt,
@@ -5353,8 +5442,9 @@ class EmailService {
                     shareId: effectiveShareId,
                     captionOverride: captionPayload.displayText,
                     htmlCaption: captionPayload.htmlBody,
-                    quotingStanzaId: quotedStanzaId,
+                    quotingStanzaId: localQuoteReference,
                     quotedMessageId: quotedDeltaMsgId,
+                    replyToRfc724Mid: replyToRfc724Mid,
                     accountId: resolvedBinding.deltaAccountId,
                     forcePlaintext: mode.forcePlaintext,
                     skipAutocrypt: mode.skipAutocrypt,
@@ -5370,7 +5460,8 @@ class EmailService {
               shareId: effectiveShareId,
               localBodyOverride: effectiveBodyPayload.displayText,
               htmlBody: effectiveBodyPayload.htmlBody,
-              quotingStanzaId: quotedStanzaId,
+              quotingStanzaId: localQuoteReference,
+              replyToRfc724Mid: replyToRfc724Mid,
               accountId: resolvedBinding.deltaAccountId,
               forcePlaintext: mode.forcePlaintext,
               skipAutocrypt: mode.skipAutocrypt,
@@ -5389,7 +5480,7 @@ class EmailService {
           error: null,
         );
       } on Exception catch (error, stackTrace) {
-        if (binding != null) {
+        if (binding != null && !_transport.persistsAppStateInternally) {
           await _recordFailedOutgoingEmail(
             chatId: binding.deltaChatId,
             accountId: binding.deltaAccountId,
@@ -5397,7 +5488,7 @@ class EmailService {
             senderJid: binding.accountAddress,
             body: captionPayload.transmitText,
             subject: effectiveSubject,
-            quotingStanzaId: quotedStanzaId,
+            quotingStanzaId: localQuoteReference,
             localBodyOverride: captionPayload.displayText,
             htmlBody: captionPayload.htmlBody,
             attachment: outgoingAttachment,
@@ -5643,23 +5734,18 @@ class EmailService {
   }
 
   Chat _demoChatForTarget(EmailRecipientIntent target) {
-    final address = target.address.trim();
-    if (address.isEmpty) {
-      throw StateError('Email recipient address is unavailable.');
+    final address = normalizedAddressValue(target.address);
+    if (address == null) {
+      throw const FanOutResolveFailedException();
     }
-    final String selectedAddress;
-    final sourceChatId = target.sourceChatId;
-    if (sourceChatId != null && sourceChatId.isNotEmpty) {
-      selectedAddress = sourceChatId;
-    } else {
-      selectedAddress = address;
-    }
+    final sourceChatId = target.sourceChatId?.trim();
+    final selectedChatId = sourceChatId != null && sourceChatId.isNotEmpty
+        ? sourceChatId
+        : address;
     final displayName = target.displayName.trim();
-    final String resolvedTitle = displayName.isNotEmpty
-        ? displayName
-        : selectedAddress;
+    final String resolvedTitle = displayName.isNotEmpty ? displayName : address;
     return Chat.email(
-      chatId: selectedAddress,
+      chatId: selectedChatId,
       emailAddress: address,
       contactJid: address,
     ).copyWith(title: resolvedTitle, lastChangeTimestamp: demoNow());
@@ -5859,10 +5945,13 @@ class EmailService {
     );
     if (shareId == null) return null;
     final participants = await db.getParticipantsForShare(shareId);
-    final participantJids = participants
+    final participantChatIds = participants
+        .where(
+          (participant) => participant.role == MessageParticipantRole.recipient,
+        )
         .map((participant) => participant.contactJid)
         .toList();
-    final chatList = await db.getChatsByIds(participantJids);
+    final chatList = await db.getChatsByIds(participantChatIds);
     final chatByJid = {for (final chat in chatList) chat.chatId: chat};
     final chats = <Chat>[
       for (final participant in participants)
@@ -6287,21 +6376,31 @@ class EmailService {
     if (!await _ensureBackgroundSyncReady()) {
       return;
     }
+    final accountId = await _principalDeltaAccountId();
     final contactIds = await _transport.getContactIds(
       flags: _deltaContactListFlags,
+      accountId: accountId,
     );
     if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
       return;
     }
-    final contacts = await _hydrateContactsByIds(contactIds);
+    final contacts = await _hydrateContactsByIds(
+      contactIds,
+      accountId: accountId,
+    );
     if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
       return;
     }
-    final blockedIds = await _transport.getBlockedContactIds();
+    final blockedIds = await _transport.getBlockedContactIds(
+      accountId: accountId,
+    );
     if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
       return;
     }
-    final blocked = await _hydrateContactsByIds(blockedIds);
+    final blocked = await _hydrateContactsByIds(
+      blockedIds,
+      accountId: accountId,
+    );
     if (!_acceptsRuntimeWork || _blocksRuntimeReentry) {
       return;
     }
@@ -7712,6 +7811,91 @@ class EmailService {
     _credentialSession.activateAccount(scope: scope, account: account);
   }
 
+  void _registerForegroundEmailFetchListener() {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    _foregroundBridge?.registerListener(
+      foregroundClientEmailDelta,
+      _handleForegroundEmailTaskData,
+    );
+  }
+
+  Future<void> _handleForegroundEmailTaskData(String data) async {
+    if (data == ForegroundSocket.emailBackgroundFetchIdleMessage) {
+      final idle = _foregroundEmailStorageIdle;
+      if (idle != null && !idle.isCompleted) {
+        idle.complete();
+      }
+      return;
+    }
+    if (data != ForegroundSocket.emailBackgroundFetchTickMessage ||
+        !_transport.accountsActive ||
+        _nativeCleanupPending ||
+        _blocksRuntimeReentry) {
+      return;
+    }
+    final bridge = _foregroundBridge;
+    if (bridge == null) {
+      return;
+    }
+    await bridge.send([ForegroundSocket.emailBackgroundFetchHandledMessage]);
+    if (!_acceptsRuntimeWork || !hasActiveSession || _transport.isIoRunning) {
+      return;
+    }
+    try {
+      await _requestEmailCatchUp(_EmailCatchUpReason.periodicIdleTick);
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.fine('Foreground email fetch failed.', error, stackTrace);
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.fine('Foreground email worker fetch failed.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.fine('Foreground email fetch timed out.', error, stackTrace);
+    } on EmailServiceStoppingException catch (error, stackTrace) {
+      _log.fine(
+        'Foreground email fetch stopped with the session.',
+        error,
+        stackTrace,
+      );
+    }
+  }
+
+  Future<void> _claimForegroundEmailStorage() {
+    if (!Platform.isAndroid) {
+      return Future<void>.value();
+    }
+    return _foregroundEmailStorageClaimQueue.run(() async {
+      final bridge = _foregroundBridge;
+      if (bridge == null || !await bridge.isRunning()) {
+        return;
+      }
+      final idle = Completer<void>();
+      _foregroundEmailStorageIdle = idle;
+      try {
+        await bridge
+            .send([ForegroundSocket.emailBackgroundFetchPauseMessage])
+            .timeout(const Duration(seconds: 30));
+        await idle.future.timeout(const Duration(seconds: 30));
+      } on MissingPluginException catch (error, stackTrace) {
+        _log.fine(
+          'Foreground email ownership coordination is unavailable.',
+          error,
+          stackTrace,
+        );
+      } on TimeoutException catch (error, stackTrace) {
+        _log.warning(
+          'Foreground email worker did not release account storage in time.',
+          error,
+          stackTrace,
+        );
+      } finally {
+        if (identical(_foregroundEmailStorageIdle, idle)) {
+          _foregroundEmailStorageIdle = null;
+        }
+      }
+    });
+  }
+
   Future<void> setForegroundKeepalive(bool enabled) async {
     if (!enabled) {
       await _stopForegroundKeepalive();
@@ -9070,10 +9254,16 @@ class EmailService {
     if (message.warning == MessageWarning.emailSpamQuarantined) {
       return null;
     }
-    final selfJid = _selfSenderJidForAccount(id.accountId) ?? selfSenderJid;
+    final selfJid = _selfSenderJidForAccount(id.accountId);
+    if (selfJid == null) {
+      return null;
+    }
     final senderBare = bareAddressValue(message.senderJid);
     final selfBare = bareAddressValue(selfJid);
-    if (senderBare != null && selfBare != null && senderBare == selfBare) {
+    if (senderBare == null || selfBare == null) {
+      return null;
+    }
+    if (senderBare == selfBare) {
       return null;
     }
     var chat = await db.getChat(message.chatId);
@@ -9767,7 +9957,10 @@ class EmailService {
     required _EmailSyncSource source,
   }) async {
     try {
-      return await _transport.connectivity().timeout(_connectivityProbeTimeout);
+      final accountId = await _principalDeltaAccountId();
+      return await _transport
+          .connectivity(accountId: accountId)
+          .timeout(_connectivityProbeTimeout);
     } on TimeoutException catch (error, stackTrace) {
       _log.warning(
         'Timed out refreshing email connectivity. source=${source.name}',
@@ -9906,8 +10099,9 @@ class EmailService {
     }
     _lastConnectivityDetailLoggedAt = now;
     try {
+      final accountId = await _principalDeltaAccountId();
       final detail = _sanitizeConnectivityDetail(
-        await _transport.connectivityDetails(),
+        await _transport.connectivityDetails(accountId: accountId),
       );
       _log.fine(
         '$_emailConnectivityDetailLogPrefix: '
@@ -10460,10 +10654,18 @@ class EmailService {
   }
 
   Future<EmailImapCapabilities> _resolveImapCapabilities() async {
-    final idleFlag = await _readImapConfigBool(_imapIdleConfigKey);
-    final idleTimeout = await _readImapConfigInt(_imapIdleTimeoutConfigKey);
+    final accountId = await _principalDeltaAccountId();
+    final idleFlag = await _readImapConfigBool(
+      _imapIdleConfigKey,
+      accountId: accountId,
+    );
+    final idleTimeout = await _readImapConfigInt(
+      _imapIdleTimeoutConfigKey,
+      accountId: accountId,
+    );
     final maxConnections = await _readImapConfigInt(
       _imapMaxConnectionsConfigKey,
+      accountId: accountId,
     );
     final accountsActive =
         _transport.accountsActive || _transport.accountsSupported;
@@ -10484,8 +10686,11 @@ class EmailService {
     );
   }
 
-  Future<bool?> _readImapConfigBool(String key) async {
-    final raw = await _transport.getCoreConfig(key);
+  Future<bool?> _readImapConfigBool(
+    String key, {
+    required int accountId,
+  }) async {
+    final raw = await _transport.getCoreConfig(key, accountId: accountId);
     if (raw == null) {
       return null;
     }
@@ -10499,8 +10704,8 @@ class EmailService {
     return null;
   }
 
-  Future<int?> _readImapConfigInt(String key) async {
-    final raw = await _transport.getCoreConfig(key);
+  Future<int?> _readImapConfigInt(String key, {required int accountId}) async {
+    final raw = await _transport.getCoreConfig(key, accountId: accountId);
     if (raw == null) {
       return null;
     }
@@ -10986,30 +11191,24 @@ class EmailService {
   }
 
   Future<Chat?> _resolveFanOutIntent(EmailRecipientIntent target) async {
-    final sourceChatId = target.sourceChatId;
+    final sourceChatId = target.sourceChatId?.trim();
     final normalizedTarget = normalizedAddressValue(target.address);
-    if (normalizedTarget == null || normalizedTarget.isEmpty) {
-      return null;
-    }
-    if (sourceChatId != null) {
-      final db = await _databaseBuilder();
-      final stored = await db.getChat(sourceChatId);
-      if (stored != null &&
-          (normalizedTarget == null ||
-              stored.normalizedIdentityKeys.contains(normalizedTarget))) {
-        final binding = await _bindEmailChat(stored.chatId);
-        final db = await _databaseBuilder();
-        return await db.getChat(binding.chat.chatId) ?? binding.chat;
-      }
-      final requestedFromAddress = normalizedAddressValue(target.fromAddress);
-      if (deltaAccountId == null &&
-          target.fromAddress != null &&
-          (requestedFromAddress == null ||
-              normalizedAddressValue(stored.emailFromAddress) !=
-                  requestedFromAddress)) {
+    if (sourceChatId != null && sourceChatId.isNotEmpty) {
+      if (normalizedTarget == null) {
         return null;
       }
-      return stored;
+      final db = await _databaseBuilder();
+      final stored = await db.getChat(sourceChatId);
+      final storedPeerJid = normalizedAddressValue(stored?.peerJid);
+      if (stored == null ||
+          stored.type != ChatType.chat ||
+          !stored.defaultTransport.isEmail ||
+          storedPeerJid == null ||
+          !sameBareAddress(storedPeerJid, normalizedTarget)) {
+        return null;
+      }
+      final binding = await _bindEmailChat(stored.chatId);
+      return binding.chat;
     }
     final chat = await ensureChatForAddress(
       address: target.address,
@@ -11021,25 +11220,25 @@ class EmailService {
     return chat;
   }
 
-  Future<List<MessageParticipantData>> _shareParticipants({
+  List<MessageParticipantData> _shareParticipants({
     required String shareId,
     required Iterable<Chat> chats,
     Iterable<MessageParticipantData> existingParticipants = const [],
-    String? senderJid,
-  }) async {
+  }) {
     final participants = <String, MessageParticipantData>{};
     for (final participant in existingParticipants) {
       participants[participant.contactJid] = participant;
     }
-    final senderParticipantJid = _senderParticipantJid(senderJid: senderJid);
-    if (senderParticipantJid != null && senderParticipantJid.isNotEmpty) {
-      participants[senderParticipantJid] = MessageParticipantData(
+    for (final chat in chats) {
+      final accountJid = normalizedAddressValue(chat.accountJid);
+      if (accountJid == null || accountJid.isDeltaPlaceholderJid) {
+        throw StateError('Email share chat has no account identity.');
+      }
+      participants[accountJid] = MessageParticipantData(
         shareId: shareId,
-        contactJid: senderParticipantJid,
+        contactJid: accountJid,
         role: MessageParticipantRole.sender,
       );
-    }
-    for (final chat in chats) {
       participants.putIfAbsent(
         chat.chatId,
         () => MessageParticipantData(
@@ -11052,13 +11251,7 @@ class EmailService {
     return participants.values.toList();
   }
 
-  String? _senderParticipantJid({String? senderJid}) {
-    final normalized = normalizeAddress(senderJid);
-    if (normalized != null) return normalized;
-    return selfSenderJid ?? deltaSelfJid;
-  }
-
-  Future<Chat> _waitForChat(int chatId, {int? accountId}) async {
+  Future<Chat> _waitForChat(int chatId, {required int accountId}) async {
     final db = await _databaseBuilder();
 
     final existing = await db.getChatByDeltaChatId(
@@ -11507,6 +11700,12 @@ class EmailService {
       throw const EmailProvisioningMissingAddressException();
     }
     return _accountBindingForAddress(normalizedAddress);
+  }
+
+  Future<int> _principalDeltaAccountId() async {
+    final scope = _requireActiveScope();
+    final binding = await _accountBindingForScope(scope: scope);
+    return binding.deltaAccountId;
   }
 
   Future<_EmailAccountBinding> _accountBindingForChat(Chat chat) async {
@@ -14729,11 +14928,8 @@ class EmailService {
         continue;
       }
       for (final message in entry.value) {
-        _reportSuccessfulEmailAddresses(
-          recipientAddress: message.chatId,
-          senderAddress:
-              _selfSenderJidForAccount(entry.key) ?? message.senderJid,
-        );
+        final chat = await _storedEmailChat(chatId: message.chatId);
+        _reportSuccessfulEmailSend(chat: chat, accountId: entry.key);
       }
     }
     return success;
@@ -14764,6 +14960,12 @@ class EmailService {
     final deltaChatId = binding.deltaChatId;
     if (quotedMsgId == null ||
         quotedMessage.deltaAccountId != binding.deltaAccountId) {
+      final replyToRfc724Mid = genuineEmailMessageId(quotedMessage.originID);
+      if (replyToRfc724Mid == null) {
+        throw StateError(
+          'Cross-account email reply is missing its RFC Message-ID',
+        );
+      }
       final syntheticReply = _syntheticReplyEnvelope(
         quotedMessage,
         body: body,
@@ -14775,6 +14977,7 @@ class EmailService {
         subject: syntheticReply.subject,
         htmlBody: syntheticReply.htmlBody,
         quotedStanzaId: quotedMessage.stanzaID,
+        replyToRfc724Mid: replyToRfc724Mid,
       );
     }
     await _ensureReady();
@@ -15143,10 +15346,14 @@ class EmailService {
         )) {
       return null;
     }
-    final senderAddress = deltaMessage.senderAddress?.trim();
-    return senderAddress == null || senderAddress.isEmpty
-        ? null
-        : senderAddress;
+    final senderAddress = normalizedAddressValue(deltaMessage.senderAddress);
+    final storedSenderAddress = normalizedAddressValue(message.senderJid);
+    if (senderAddress == null ||
+        storedSenderAddress == null ||
+        !sameBareAddress(senderAddress, storedSenderAddress)) {
+      return null;
+    }
+    return storedSenderAddress;
   }
 
   Future<({String? html, bool settled, bool timedOut})>
@@ -15740,13 +15947,19 @@ class EmailService {
   /// Use flags from [DeltaContactListFlags] to filter results.
   Future<List<int>> getContactIds({int flags = 0, String? query}) async {
     await _ensureReady();
-    return _transport.getContactIds(flags: flags, query: query);
+    final accountId = await _principalDeltaAccountId();
+    return _transport.getContactIds(
+      flags: flags,
+      query: query,
+      accountId: accountId,
+    );
   }
 
   /// Gets all blocked contact IDs from core.
   Future<List<int>> getBlockedContactIds() async {
     await _ensureReady();
-    return _transport.getBlockedContactIds();
+    final accountId = await _principalDeltaAccountId();
+    return _transport.getBlockedContactIds(accountId: accountId);
   }
 
   /// Deletes a contact from core.
@@ -15754,11 +15967,13 @@ class EmailService {
   /// Returns true if the contact was deleted.
   Future<bool> deleteContact(int contactId) async {
     await _ensureReady();
-    return _transport.deleteContact(contactId);
+    final accountId = await _principalDeltaAccountId();
+    return _transport.deleteContact(contactId, accountId: accountId);
   }
 
   Future<void> deleteContactsByNativeIds(Iterable<String> nativeIds) async {
     await _ensureReady();
+    final accountId = await _principalDeltaAccountId();
     for (final nativeId in nativeIds) {
       final contactId = _parseDeltaContactId(nativeId);
       if (contactId == null) {
@@ -15766,7 +15981,7 @@ class EmailService {
       }
       await _guardDeltaOperation(
         operation: 'delete email contact',
-        body: () => _transport.deleteContact(contactId),
+        body: () => _transport.deleteContact(contactId, accountId: accountId),
       );
     }
     await syncContactsFromCore();
@@ -15778,10 +15993,14 @@ class EmailService {
   /// Gets a contact by ID from core.
   Future<DeltaContact?> getContact(int contactId) async {
     await _ensureReady();
-    return _transport.getContact(contactId);
+    final accountId = await _principalDeltaAccountId();
+    return _transport.getContact(contactId, accountId: accountId);
   }
 
-  Future<List<DeltaContact>> _hydrateContactsByIds(List<int> ids) async {
+  Future<List<DeltaContact>> _hydrateContactsByIds(
+    List<int> ids, {
+    required int accountId,
+  }) async {
     if (ids.isEmpty) {
       return const <DeltaContact>[];
     }
@@ -15796,7 +16015,9 @@ class EmailService {
           .take(_contactHydrationConcurrentOps)
           .toList();
       final hydratedContacts = await Future.wait(
-        chunk.map(_transport.getContact),
+        chunk.map(
+          (contactId) => _transport.getContact(contactId, accountId: accountId),
+        ),
       );
       for (final contact in hydratedContacts) {
         if (contact != null) {
@@ -15812,15 +16033,21 @@ class EmailService {
   /// Use flags from [DeltaContactListFlags] to filter results.
   Future<List<DeltaContact>> getContacts({int flags = 0, String? query}) async {
     await _ensureReady();
-    final ids = await _transport.getContactIds(flags: flags, query: query);
-    return _hydrateContactsByIds(ids);
+    final accountId = await _principalDeltaAccountId();
+    final ids = await _transport.getContactIds(
+      flags: flags,
+      query: query,
+      accountId: accountId,
+    );
+    return _hydrateContactsByIds(ids, accountId: accountId);
   }
 
   /// Gets all blocked contacts from core as a list.
   Future<List<DeltaContact>> getBlockedContacts() async {
     await _ensureReady();
-    final ids = await _transport.getBlockedContactIds();
-    return _hydrateContactsByIds(ids);
+    final accountId = await _principalDeltaAccountId();
+    final ids = await _transport.getBlockedContactIds(accountId: accountId);
+    return _hydrateContactsByIds(ids, accountId: accountId);
   }
 }
 

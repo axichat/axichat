@@ -59,6 +59,7 @@ import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/chat/view/timeline/message/bubble_surface.dart';
 import 'package:axichat/src/chat/view/composer/cutout_composer.dart';
+import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/chat/view/timeline/message/text_parser.dart';
 import 'package:axichat/src/chat/view/composer/pending_attachment_list.dart';
 import 'package:axichat/src/calendar/view/availability/availability_card.dart';
@@ -108,7 +109,6 @@ import 'package:axichat/src/xmpp/muc/room_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
-import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
@@ -899,7 +899,7 @@ class _ChatState extends State<Chat> {
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
   CancelableCompleter<void>? _inlineAttachmentPreparationCancellation;
   Future<void>? _inlineAttachmentPreparationOperation;
-  StreamSubscription<ShareComposerSeed>? _composerSeedSubscription;
+  StreamSubscription<ComposerHandoff>? _composerHandoffSubscription;
   final StreamController<void> _composerSeedConsumptionRequests =
       StreamController<void>();
   late final StreamSubscription<void> _composerSeedConsumptionSubscription;
@@ -1346,11 +1346,11 @@ class _ChatState extends State<Chat> {
     _composerSeedConsumptionRequests.add(null);
   }
 
-  void _handleComposerSeed(ShareComposerSeed seed) {
+  void _handleComposerHandoff(ComposerHandoff handoff) {
     if (!mounted) {
       return;
     }
-    if (context.read<ChatBloc>().state.chat?.chatId != seed.jid) {
+    if (context.read<ChatBloc>().state.chat?.chatId != handoff.chatId) {
       return;
     }
     _queueComposerSeedConsumption();
@@ -1365,39 +1365,39 @@ class _ChatState extends State<Chat> {
     if (chat == null) {
       return;
     }
-    for (final seed in locate<ShareComposerSeedQueue>().pendingFor(
+    for (final handoff in locate<ComposerHandoffQueue>().pendingFor(
       chat.chatId,
     )) {
       if (!mounted ||
           _sendingAttachment ||
-          locate<ChatBloc>().state.chat?.chatId != seed.jid) {
+          locate<ChatBloc>().state.chat?.chatId != handoff.chatId) {
         return;
       }
-      final consumed = await _consumeComposerSeed(seed);
+      final consumed = await _consumeComposerHandoff(handoff);
       if (!consumed) {
         return;
       }
     }
   }
 
-  Future<bool> _consumeComposerSeed(ShareComposerSeed seed) async {
+  Future<bool> _consumeComposerHandoff(ComposerHandoff handoff) async {
     if (!mounted || _sendingAttachment) {
       return false;
     }
     final locate = context.read;
     final chat = locate<ChatBloc>().state.chat;
-    if (chat == null || chat.chatId != seed.jid) {
+    if (chat == null || chat.chatId != handoff.chatId) {
       return false;
     }
-    if (seed.attachments.isEmpty) {
-      if (!locate<ShareComposerSeedQueue>().take(seed)) {
+    if (handoff.attachments.isEmpty) {
+      if (!locate<ComposerHandoffQueue>().take(handoff)) {
         return true;
       }
-      _appendInlineComposerText(seed.body);
+      _applyComposerHandoff(handoff);
       return true;
     }
     final cancellation = CancelableCompleter<void>();
-    final sources = seed.attachments
+    final sources = handoff.attachments
         .map(
           (attachment) => LocalFileAttachmentImportSource(
             path: attachment.path,
@@ -1435,18 +1435,31 @@ class _ChatState extends State<Chat> {
     }
     if (cancellation.isCanceled ||
         !mounted ||
-        locate<ChatBloc>().state.chat?.chatId != seed.jid) {
+        locate<ChatBloc>().state.chat?.chatId != handoff.chatId) {
       return false;
     }
     if (!operationResult) {
       _showSnackbar(context.l10n.chatAttachmentFailed);
       return false;
     }
-    if (!locate<ShareComposerSeedQueue>().take(seed)) {
+    if (!locate<ComposerHandoffQueue>().take(handoff)) {
       return true;
     }
-    _appendInlineComposerText(seed.body);
+    _applyComposerHandoff(handoff);
     return true;
+  }
+
+  void _applyComposerHandoff(ComposerHandoff handoff) {
+    _appendInlineComposerText(handoff.body);
+    final quotedMessage = handoff.quotedMessage;
+    if (quotedMessage == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _quotedDraft = quotedMessage;
+      _clearInlineRetryTransportOverride();
+    });
+    _inlineComposerController.requestTextFocus();
   }
 
   List<InlineSpan> _calendarTaskShareMetadata(
@@ -4121,8 +4134,21 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  void _continueFromLinkedChat(chat_models.Chat chat) {
-    unawaited(context.read<ChatsCubit>().continueChatAsPrincipal(chat));
+  Future<void> _continueFromLinkedChat(String chatId) async {
+    final locate = context.read;
+    final quotedMessage = _quotedDraft;
+    final principalChatId = await locate<ChatsCubit>().continueChatAsPrincipal(
+      chatId,
+    );
+    if (!mounted || quotedMessage == null) {
+      return;
+    }
+    locate<ComposerHandoffQueue>().enqueue(
+      chatId: principalChatId,
+      body: _emptyText,
+      attachments: const <Attachment>[],
+      quotedMessage: quotedMessage,
+    );
   }
 
   Future<void> _resolveReplyRequested({
@@ -5401,7 +5427,7 @@ class _ChatState extends State<Chat> {
     }
     final attemptedSignature = _currentInlineDraftSignature(chatState);
     try {
-      final draft = await context.read<DraftCubit>().saveDraft(
+      final draft = await draftCubit.saveDraft(
         id: _inlineComposerDraftId,
         baseCausalToken: _inlineComposerDraftCausalToken,
         recipients: draftRecipients,
@@ -7803,10 +7829,10 @@ class _ChatState extends State<Chat> {
     if (chat != null) {
       unawaited(_loadDemoPendingAttachments(chat));
     }
-    _composerSeedSubscription = context
-        .read<ShareComposerSeedQueue>()
+    _composerHandoffSubscription = context
+        .read<ComposerHandoffQueue>()
         .stream
-        .listen(_handleComposerSeed);
+        .listen(_handleComposerHandoff);
     _composerSeedConsumptionSubscription = _composerSeedConsumptionRequests
         .stream
         .asyncMap((_) => _consumePendingComposerSeeds())
@@ -7859,7 +7885,7 @@ class _ChatState extends State<Chat> {
     unawaited(
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
     );
-    unawaited(_composerSeedSubscription?.cancel());
+    unawaited(_composerHandoffSubscription?.cancel());
     unawaited(_composerSeedConsumptionSubscription.cancel());
     unawaited(_composerSeedConsumptionRequests.close());
     _persistScrollOffset(key: _lastScrollStorageKey, skipPageStorage: true);
@@ -8594,7 +8620,8 @@ class _ChatState extends State<Chat> {
                         AppBarActionItem(
                           label: context.l10n.chatLinkedContinueAs(selfXmppJid),
                           iconData: LucideIcons.send,
-                          onPressed: () => _continueFromLinkedChat(chatEntity),
+                          onPressed: () =>
+                              _continueFromLinkedChat(chatEntity.chatId),
                         ),
                     ];
                 final int navigationActionCount = navigationActions.length;

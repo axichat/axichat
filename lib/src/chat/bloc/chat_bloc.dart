@@ -1171,9 +1171,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       principalXmppActionsAvailable = xmppService
           .isPrincipalXmppChatActionTarget(chat);
     }
-    final canManageTransportActions =
+    final principalAccountJid = normalizedBareAddressValue(_chatsService.myJid);
+    final emailAccountJid = normalizedBareAddressValue(chat.accountJid);
+    final principalEmailActionsAvailable =
         remoteActionsAvailable &&
-        (chat.defaultTransport.isEmail || principalXmppActionsAvailable);
+        chat.defaultTransport.isEmail &&
+        principalAccountJid != null &&
+        emailAccountJid != null &&
+        sameBareAddress(emailAccountJid, principalAccountJid);
+    final canManageTransportActions =
+        principalEmailActionsAvailable || principalXmppActionsAvailable;
     return _withRosterContactAvailability(
       source.copyWith(
         canReportSpam: canManageTransportActions,
@@ -1291,6 +1298,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<Message> resolveReplyTargetForMessageAsync(Message message) async {
     final group = await _loadRfcEmailActionGroupFor(message);
     return _replyTargetForRfcEmailGroup(message: message, group: group);
+  }
+
+  Future<DraftQuoteTarget?> draftQuoteTargetForMessage(Message message) async {
+    final owningChat = await _messageService.loadChat(message.chatId);
+    if (owningChat == null) {
+      return null;
+    }
+    return DraftQuoteTarget.fromMessage(
+      message: message,
+      owningChat: owningChat,
+    );
   }
 
   Message _replyTargetForRfcEmailGroup({
@@ -1417,26 +1435,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return null;
     }
     return value;
-  }
-
-  ({String? stanzaId, String? originId, String? mucStanzaId})
-  _replyIdsForDraft({required Message quotedMessage, required Chat? chat}) {
-    if (chat?.type == ChatType.groupChat) {
-      return (
-        stanzaId: null,
-        originId: null,
-        mucStanzaId: quotedMessage.trimmedMucStanzaId,
-      );
-    }
-    final originId = quotedMessage.trimmedOriginId;
-    if (originId != null) {
-      return (stanzaId: null, originId: originId, mucStanzaId: null);
-    }
-    return (
-      stanzaId: quotedMessage.trimmedStanzaId,
-      originId: null,
-      mucStanzaId: null,
-    );
   }
 
   void _emitScrollTargetRequest(Emitter<ChatState> emit, String messageId) {
@@ -11328,22 +11326,19 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final attachmentPayload = attachments
         .map((pending) => pending.attachment)
         .toList();
-    final quoteIds = quotedDraft == null
-        ? (
-            stanzaId: null as String?,
-            originId: null as String?,
-            mucStanzaId: null as String?,
-          )
-        : _replyIdsForDraft(quotedMessage: quotedDraft, chat: chat);
+    final quoteTarget = quotedDraft == null
+        ? null
+        : await draftQuoteTargetForMessage(quotedDraft);
+    if (quotedDraft != null && quoteTarget == null) {
+      throw StateError('Draft quote has no exact protocol identity.');
+    }
     try {
       await _messageService.saveDraft(
         id: null,
         recipients: draftRecipients,
         body: trimmedBody,
         subject: subject,
-        quotingStanzaId: quoteIds.stanzaId,
-        quotingOriginId: quoteIds.originId,
-        quotingMucStanzaId: quoteIds.mucStanzaId,
+        quoteTarget: quoteTarget,
         attachments: attachmentPayload,
       );
       emit(

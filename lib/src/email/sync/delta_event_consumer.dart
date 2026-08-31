@@ -31,7 +31,6 @@ import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
 import 'package:logging/logging.dart';
-import 'package:uuid/uuid.dart';
 
 const int _deltaChatLastSpecialId = DeltaChatId.lastSpecial;
 const int _deltaMessageIdUnset = DeltaMessageId.none;
@@ -336,16 +335,16 @@ abstract interface class DeltaEventCore {
 }
 
 final class DeltaContextEventCore implements DeltaEventCore {
-  const DeltaContextEventCore(this._context, {int? accountId})
+  const DeltaContextEventCore(this._context, {required int accountId})
     : _accountId = accountId;
 
   final DeltaContextHandle _context;
-  final int? _accountId;
+  final int _accountId;
 
   @override
   int get accountId {
-    final accountId = _accountId ?? _context.accountId;
-    if (accountId == null || accountId == DeltaAccountDefaults.legacyId) {
+    final accountId = _accountId;
+    if (accountId == DeltaAccountDefaults.legacyId) {
       throw StateError('Delta event core requires a real account id.');
     }
     return accountId;
@@ -2255,7 +2254,11 @@ class DeltaEventConsumer {
           changedLocalProjection: true,
         );
       }
-      final stanzaId = _emailRowKey();
+      final stanzaId = deviceLocalDeltaMessageKey(
+        accountId: deltaAccountId,
+        chatId: chatId,
+        messageId: msg.id,
+      );
       var existingByDeltaId = await _timedDeltaTraceStep(
         () => db.recoverStaleDeltaMessageLocator(
           deltaMsgId: msg.id,
@@ -2288,7 +2291,7 @@ class DeltaEventConsumer {
             chatId: resolvedChat.chatId,
             senderJid: msg.isOutgoing
                 ? _resolveOutgoingSenderJid(resolvedChat)
-                : msg.senderAddress ?? resolvedChat.chatId,
+                : _resolveIncomingSenderJid(msg, resolvedChat),
             selfJid: _xmppSelfJid,
             emailSelfJid: _selfJid,
           ),
@@ -2361,7 +2364,7 @@ class DeltaEventConsumer {
       final isOutgoing = msg.isOutgoing;
       final senderJid = isOutgoing
           ? _resolveOutgoingSenderJid(resolvedChat)
-          : msg.senderAddress ?? resolvedChat.chatId;
+          : _resolveIncomingSenderJid(msg, resolvedChat);
       final emailAddress = resolvedChat.emailAddress?.toLowerCase();
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
@@ -2856,9 +2859,7 @@ class DeltaEventConsumer {
             true) {
       return;
     }
-    final contactAddress = normalizedAddressValue(
-      chat.emailAddress ?? chat.contactJid ?? chat.chatId,
-    );
+    final contactAddress = normalizedAddressValue(chat.peerJid);
     if (contactAddress == null || contactAddress.isEmpty) {
       return;
     }
@@ -2950,6 +2951,18 @@ class DeltaEventConsumer {
       throw StateError('Email chat does not belong to this Delta account.');
     }
     return accountJid;
+  }
+
+  String _resolveIncomingSenderJid(DeltaMessage message, Chat chat) {
+    final peerJid = normalizedAddressValue(chat.peerJid);
+    if (peerJid == null || peerJid.isDeltaPlaceholderJid) {
+      throw StateError('Email chat has no direct peer identity.');
+    }
+    final senderJid = normalizedAddressValue(message.senderAddress);
+    if (senderJid != null && !sameBareAddress(senderJid, peerJid)) {
+      throw StateError('Email sender does not match its direct chat peer.');
+    }
+    return peerJid;
   }
 
   bool _isSelfEmailChat(Chat chat) {
@@ -4801,8 +4814,6 @@ String _requiredRemoteAddress(DeltaChat? remote) {
   }
   return normalized;
 }
-
-String _emailRowKey() => const Uuid().v4();
 
 String _stripSubjectHeader(String body, String subject) {
   final trimmedBody = body.trimLeft();

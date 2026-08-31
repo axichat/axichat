@@ -13,6 +13,7 @@ import 'package:axichat/src/calendar/bloc/guest/guest_calendar_bloc.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
+import 'package:axichat/src/chat/view/composer_handoff.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/endpoint_config.dart';
@@ -43,7 +44,6 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/service_advisory/bloc/service_advisory_cubit.dart';
 import 'package:axichat/src/service_advisory/service_advisory_service.dart';
 import 'package:axichat/src/share/bloc/share_intent_cubit.dart';
-import 'package:axichat/src/share/share_handoff.dart';
 import 'package:axichat/src/share/system_share_target_service.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -178,8 +178,8 @@ class _AxichatState extends State<Axichat> {
         RepositoryProvider<SystemShareTargetService>(
           create: (context) => SystemShareTargetService(),
         ),
-        RepositoryProvider<ShareComposerSeedQueue>(
-          create: (context) => ShareComposerSeedQueue(),
+        RepositoryProvider<ComposerHandoffQueue>(
+          create: (context) => ComposerHandoffQueue(),
           dispose: (queue) => queue.dispose(),
         ),
         RepositoryProvider<CredentialStore>(
@@ -1398,7 +1398,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   Future<void> _discardAuthenticationIntents() async {
     _discardPendingNotificationIntent();
     _shareIntentAwaitingRoute = false;
-    context.read<ShareComposerSeedQueue>().clear();
+    context.read<ComposerHandoffQueue>().clear();
     await context.read<ShareIntentCubit>().consume();
   }
 

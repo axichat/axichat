@@ -995,7 +995,7 @@ class ForegroundSocket extends TaskHandler {
     final databaseFile = databaseFileBuilder == null
         ? await dbFileFor('${credentials.databasePrefix}_email')
         : await databaseFileBuilder(credentials.databasePrefix);
-    final accountsDirectory = Directory('${databaseFile.path}.accounts-v2');
+    final accountsDirectory = Directory('${databaseFile.path}.accounts');
     if (!await accountsDirectory.exists() ||
         _emailFetchState != _ForegroundEmailFetchState.available) {
       return;

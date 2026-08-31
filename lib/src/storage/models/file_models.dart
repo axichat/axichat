@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models/chat_models.dart';
 import 'package:axichat/src/storage/models/database_converters.dart';
@@ -761,27 +762,24 @@ final class DraftSyncMetadata implements Comparable<DraftSyncMetadata> {
 }
 
 final class DraftQuoteTarget {
-  const DraftQuoteTarget({this.stanzaId, this.originId, this.mucStanzaId});
+  const DraftQuoteTarget._({
+    this.stanzaId,
+    this.originId,
+    this.mucStanzaId,
+    this.emailMessageId,
+    this.emailAccountJid,
+  });
 
   final String? stanzaId;
   final String? originId;
   final String? mucStanzaId;
+  final String? emailMessageId;
+  final String? emailAccountJid;
 
-  String? get referenceId {
-    final muc = mucStanzaId?.trim();
-    if (muc != null && muc.isNotEmpty) {
-      return muc;
-    }
-    final origin = originId?.trim();
-    if (origin != null && origin.isNotEmpty) {
-      return origin;
-    }
-    final stanza = stanzaId?.trim();
-    if (stanza != null && stanza.isNotEmpty) {
-      return stanza;
-    }
-    return null;
-  }
+  String? get xmppReferenceId =>
+      emailMessageId == null && emailAccountJid == null
+      ? <String?>[stanzaId, originId, mucStanzaId].whereType<String>().single
+      : null;
 
   @override
   bool operator ==(Object other) =>
@@ -789,19 +787,64 @@ final class DraftQuoteTarget {
       other is DraftQuoteTarget &&
           other.stanzaId == stanzaId &&
           other.originId == originId &&
-          other.mucStanzaId == mucStanzaId;
+          other.mucStanzaId == mucStanzaId &&
+          other.emailMessageId == emailMessageId &&
+          other.emailAccountJid == emailAccountJid;
 
   @override
-  int get hashCode => Object.hash(stanzaId, originId, mucStanzaId);
+  int get hashCode => Object.hash(
+    stanzaId,
+    originId,
+    mucStanzaId,
+    emailMessageId,
+    emailAccountJid,
+  );
+
+  static DraftQuoteTarget? fromMessage({
+    required Message message,
+    required Chat owningChat,
+  }) {
+    if (message.chatId != owningChat.chatId) {
+      return null;
+    }
+    if (message.isEmailBacked) {
+      return fromDraft(
+        stanzaId: null,
+        originId: null,
+        mucStanzaId: null,
+        emailMessageId: message.originID,
+        emailAccountJid: owningChat.accountJid,
+      );
+    }
+    if (owningChat.type == ChatType.groupChat) {
+      return fromDraft(
+        stanzaId: null,
+        originId: null,
+        mucStanzaId: message.trimmedMucStanzaId,
+      );
+    }
+    final originId = message.trimmedOriginId;
+    return fromDraft(
+      stanzaId: originId == null ? message.trimmedStanzaId : null,
+      originId: originId,
+      mucStanzaId: null,
+    );
+  }
 
   static DraftQuoteTarget? fromDraft({
     required String? stanzaId,
     required String? originId,
     required String? mucStanzaId,
+    String? emailMessageId,
+    String? emailAccountJid,
   }) {
     final normalizedStanzaId = stanzaId?.trim();
     final normalizedOriginId = originId?.trim();
     final normalizedMucStanzaId = mucStanzaId?.trim();
+    final normalizedEmailMessageId = genuineEmailMessageId(emailMessageId);
+    final normalizedEmailAccountJid = normalizedBareAddressValue(
+      emailAccountJid,
+    );
     final resolvedStanzaId =
         normalizedStanzaId == null ||
             normalizedStanzaId.isEmpty ||
@@ -820,15 +863,28 @@ final class DraftQuoteTarget {
             isLegacyWireMessageReferenceValue(normalizedMucStanzaId)
         ? null
         : normalizedMucStanzaId;
-    if (resolvedStanzaId == null &&
-        resolvedOriginId == null &&
-        resolvedMucStanzaId == null) {
+    final xmppIdentifierCount = <String?>[
+      resolvedStanzaId,
+      resolvedOriginId,
+      resolvedMucStanzaId,
+    ].whereType<String>().length;
+    final suppliedEmailIdentity =
+        emailMessageId?.trim().isNotEmpty == true ||
+        emailAccountJid?.trim().isNotEmpty == true;
+    final completeEmailIdentity =
+        normalizedEmailMessageId != null && normalizedEmailAccountJid != null;
+    if (xmppIdentifierCount > 1 ||
+        (suppliedEmailIdentity &&
+            (!completeEmailIdentity || xmppIdentifierCount != 0)) ||
+        (xmppIdentifierCount == 0 && !completeEmailIdentity)) {
       return null;
     }
-    return DraftQuoteTarget(
+    return DraftQuoteTarget._(
       stanzaId: resolvedStanzaId,
       originId: resolvedOriginId,
       mucStanzaId: resolvedMucStanzaId,
+      emailMessageId: completeEmailIdentity ? normalizedEmailMessageId : null,
+      emailAccountJid: completeEmailIdentity ? normalizedEmailAccountJid : null,
     );
   }
 }
@@ -1683,6 +1739,8 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     String? quotingStanzaId,
     String? quotingOriginId,
     String? quotingMucStanzaId,
+    String? quotingEmailMessageId,
+    String? quotingEmailAccountJid,
     @Default(<String>[]) List<String> attachmentMetadataIds,
     CalendarTaskIcsMessage? calendarTaskIcsMessage,
     @Default(<DraftForwardedBlock>[]) List<DraftForwardedBlock> forwardedBlocks,
@@ -1723,6 +1781,8 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     stanzaId: quotingStanzaId,
     originId: quotingOriginId,
     mucStanzaId: quotingMucStanzaId,
+    emailMessageId: quotingEmailMessageId,
+    emailAccountJid: quotingEmailAccountJid,
   );
 
   bool get hasSyncIdentity => syncMetadata.normalizedId.isNotEmpty;
@@ -1769,6 +1829,8 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       quotingStanzaId: target?.stanzaId,
       quotingOriginId: target?.originId,
       quotingMucStanzaId: target?.mucStanzaId,
+      quotingEmailMessageId: target?.emailMessageId,
+      quotingEmailAccountJid: target?.emailAccountJid,
     );
   }
 
@@ -1797,6 +1859,8 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       quotingStanzaId: nullableValue(quotingStanzaId),
       quotingOriginId: nullableValue(quotingOriginId),
       quotingMucStanzaId: nullableValue(quotingMucStanzaId),
+      quotingEmailMessageId: nullableValue(quotingEmailMessageId),
+      quotingEmailAccountJid: nullableValue(quotingEmailAccountJid),
       attachmentMetadataIds: Value(attachmentMetadataIds),
       calendarTaskIcsMessage: nullableValue(calendarTaskIcsMessage),
       forwardedBlocks: Value(forwardedBlocks),
@@ -1845,6 +1909,10 @@ class Drafts extends Table {
   TextColumn get quotingOriginId => text().nullable()();
 
   TextColumn get quotingMucStanzaId => text().nullable()();
+
+  TextColumn get quotingEmailMessageId => text().nullable()();
+
+  TextColumn get quotingEmailAccountJid => text().nullable()();
 
   TextColumn get attachmentMetadataIds =>
       text().map(ListConverter<String>()).withDefault(const Constant('[]'))();

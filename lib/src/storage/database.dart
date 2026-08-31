@@ -428,6 +428,11 @@ abstract interface class XmppDatabase implements Database {
     String? senderJid,
   });
 
+  Future<Message?> getEmailMessageByWireIdentity({
+    required String accountJid,
+    required String emailMessageId,
+  });
+
   Future<Message?> getMessageByProtocolReferenceId(
     String messageId, {
     required String chatId,
@@ -1163,9 +1168,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Chat?> getOpenChat();
 
-  Future<Chat?> getChatByDeltaChatId(int deltaChatId, {int? accountId});
+  Future<Chat?> getChatByDeltaChatId(int deltaChatId, {required int accountId});
 
-  Stream<Chat?> watchChatByDeltaChatId(int deltaChatId, {int? accountId});
+  Stream<Chat?> watchChatByDeltaChatId(
+    int deltaChatId, {
+    required int accountId,
+  });
 
   Future<void> upsertEmailChatAccount({
     required String chatId,
@@ -2771,10 +2779,10 @@ ORDER BY
 ''',
       variables: <Variable<Object>>[
         Variable<String>(principalChatId),
-        Variable<String>(ChatType.chat.name),
+        Variable<int>(ChatType.chat.index),
         Variable<String>(principalAccountJid),
         Variable<String>(principalChatId),
-        Variable<String>(ChatType.chat.name),
+        Variable<int>(ChatType.chat.index),
         Variable<String>(principalAccountJid),
       ],
       readsFrom: {chats, messages},
@@ -3575,6 +3583,37 @@ ORDER BY
       query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
     }
     return query.get();
+  }
+
+  @override
+  Future<Message?> getEmailMessageByWireIdentity({
+    required String accountJid,
+    required String emailMessageId,
+  }) async {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final normalizedEmailMessageId = genuineEmailMessageId(emailMessageId);
+    if (normalizedAccountJid == null || normalizedEmailMessageId == null) {
+      return null;
+    }
+    final matchingGroups = <String, List<Message>>{};
+    final candidates = await getMessagesByOriginID(normalizedEmailMessageId);
+    for (final message in candidates) {
+      if (genuineEmailMessageId(message.originID) != normalizedEmailMessageId) {
+        continue;
+      }
+      final rfcGroupKey = message.emailRfcGroupKey;
+      if (rfcGroupKey == null) {
+        continue;
+      }
+      final chat = await getChat(message.chatId);
+      if (!sameBareAddress(chat?.accountJid, normalizedAccountJid)) {
+        continue;
+      }
+      matchingGroups.putIfAbsent(rfcGroupKey, () => <Message>[]).add(message);
+    }
+    return matchingGroups.length == 1
+        ? matchingGroups.values.single.first
+        : null;
   }
 
   @override
@@ -9632,40 +9671,40 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
   @override
-  Future<Chat?> getChatByDeltaChatId(int deltaChatId, {int? accountId}) =>
-      _chatByDeltaIdQuery(deltaChatId, accountId: accountId).getSingleOrNull();
-
-  @override
-  Stream<Chat?> watchChatByDeltaChatId(int deltaChatId, {int? accountId}) {
-    return _chatByDeltaIdQuery(
-      deltaChatId,
-      accountId: accountId,
-    ).watchSingleOrNull();
+  Future<Chat?> getChatByDeltaChatId(
+    int deltaChatId, {
+    required int accountId,
+  }) async {
+    final query =
+        select(chats).join([
+          innerJoin(
+            emailChatAccounts,
+            emailChatAccounts.chatId.equalsExp(chats.chatId),
+          ),
+        ])..where(
+          emailChatAccounts.deltaChatId.equals(deltaChatId) &
+              emailChatAccounts.deltaAccountId.equals(accountId),
+        );
+    final row = await query.getSingleOrNull();
+    return row?.readTable(chats);
   }
 
-  Selectable<Chat> _chatByDeltaIdQuery(
+  @override
+  Stream<Chat?> watchChatByDeltaChatId(
     int deltaChatId, {
-    required int? accountId,
+    required int accountId,
   }) {
-    final resolvedAccountId = switch (accountId) {
-      final accountId? => accountId,
-      null => DeltaAccountDefaults.legacyId,
-    };
-    final query = select(chats).join([
-      leftOuterJoin(
-        emailChatAccounts,
-        emailChatAccounts.chatId.equalsExp(chats.chatId) &
-            emailChatAccounts.deltaChatId.equals(deltaChatId) &
-            emailChatAccounts.deltaAccountId.equals(resolvedAccountId),
-      ),
-    ]);
-    final mappedIdentity = emailChatAccounts.chatId.isNotNull();
-    query.where(
-      accountId == null
-          ? mappedIdentity | chats.deltaChatId.equals(deltaChatId)
-          : mappedIdentity,
-    );
-    return query.map((row) => row.readTable(chats));
+    final query =
+        select(chats).join([
+          innerJoin(
+            emailChatAccounts,
+            emailChatAccounts.chatId.equalsExp(chats.chatId),
+          ),
+        ])..where(
+          emailChatAccounts.deltaChatId.equals(deltaChatId) &
+              emailChatAccounts.deltaAccountId.equals(accountId),
+        );
+    return query.watchSingleOrNull().map((row) => row?.readTable(chats));
   }
 
   @override
@@ -10013,6 +10052,26 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       accountJid: _normalizeXmppAccountJid(accountJid),
       peerJid: _normalizeXmppAccountJid(peerJid),
     );
+  }
+
+  Future<MessageTransport> _resolveCreatedChatTransport(Chat chat) async {
+    if (chat.transport != MessageTransport.email ||
+        chat.type != ChatType.chat) {
+      return chat.transport;
+    }
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    if (accountJid == null || peerJid == null) {
+      throw StateError('Direct email chat has no canonical identity.');
+    }
+    if (!sameBareAddress(accountJid, principalAccountJid)) {
+      return chat.transport;
+    }
+    final rosterItem = await rosterAccessor.selectOne(peerJid);
+    if (rosterItem == null) {
+      return chat.transport;
+    }
+    return MessageTransport.xmpp;
   }
 
   @override
