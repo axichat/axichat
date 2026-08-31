@@ -2944,7 +2944,16 @@ class _EmailHistoryImportOperationOverlay extends StatelessWidget {
     final importing = context.select<ConnectivityCubit, bool>(
       (cubit) => cubit.state.emailState.historyImportPromptStatus.isImporting,
     );
-    if (!importing) {
+    final accountAddresses = context.select<AuthenticationCubit, List<String>>((
+      cubit,
+    ) {
+      return switch (cubit.state) {
+        AuthenticationComplete(:final externalEmailAccounts) =>
+          externalEmailAccounts.backfillingAddresses,
+        _ => const <String>[],
+      };
+    });
+    if (!importing && accountAddresses.isEmpty) {
       return const SizedBox.shrink();
     }
     final mediaQuery = MediaQuery.of(context);
@@ -2985,9 +2994,17 @@ class _EmailHistoryImportOperationOverlay extends StatelessWidget {
                       AxiProgressIndicator(color: context.colorScheme.primary),
                       SizedBox(width: context.spacing.s),
                       Flexible(
-                        child: Text(
-                          context.l10n.emailSyncMessageHistorySyncing,
-                          style: context.textTheme.p,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.l10n.emailSyncMessageHistorySyncing,
+                              style: context.textTheme.p,
+                            ),
+                            for (final address in accountAddresses)
+                              Text(address, style: context.textTheme.small),
+                          ],
                         ),
                       ),
                     ],

@@ -227,8 +227,8 @@ abstract class ChatState with _$ChatState {
     @Default(<String, String>{})
     Map<String, String> attachmentGroupLeaderByMessageId,
     @Default(<PinnedMessageItem>[]) List<PinnedMessageItem> pinnedMessages,
-    @Default(<LinkedXmppHistoryPreview>[])
-    List<LinkedXmppHistoryPreview> linkedXmppHistory,
+    @Default(<RelatedChatHistoryPreview>[])
+    List<RelatedChatHistoryPreview> relatedChatHistory,
     @Default(ChatPinnedMessagesStatus.idle)
     ChatPinnedMessagesStatus pinnedMessagesStatus,
     ChatPinnedMessageNotice? latestPinnedMessageNotice,
@@ -284,9 +284,8 @@ abstract class ChatState with _$ChatState {
     XmppPeerCapabilities? xmppCapabilities,
     @Default(false) bool xmppOmemoReady,
     @Default(false) bool emailServiceAvailable,
+    @Default(false) bool emailChatSendingAvailable,
     String? emailSelfJid,
-    @Default(<String>[]) List<String> emailSenderAddresses,
-    @Default(false) bool emailMailboxLinked,
     MessageTransport? savedTransportOverride,
     @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
@@ -446,19 +445,8 @@ extension ChatStateSettingsSync on ChatState {
 }
 
 extension ChatStateResendLoading on ChatState {
-  bool canSendFromEmailAddress(String? senderAddress) {
-    final normalizedSender = normalizedAddressValue(senderAddress);
-    return normalizedSender != null &&
-        emailSenderAddresses.any(
-          (address) => sameBareAddress(address, normalizedSender),
-        );
-  }
-
   bool canResendEmailMessage(Message message) {
-    final mailboxAddress = normalizedAddressValue(chat?.emailMailboxAddress);
-    return message.isEmailBacked &&
-        mailboxAddress != null &&
-        canSendFromEmailAddress(mailboxAddress);
+    return message.isEmailBacked && emailChatSendingAvailable;
   }
 
   bool isMessageResendLoading(String stanzaId) {

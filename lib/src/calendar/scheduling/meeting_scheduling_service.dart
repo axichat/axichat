@@ -1319,20 +1319,8 @@ final class MeetingSchedulingService {
     int deltaAccountId,
     List<EmailRecipientIntent> visibleRecipients,
   ) {
-    final fromAddress = _requiredLocalAddress(deltaAccountId);
-    return visibleRecipients
-        .map(
-          (recipient) => EmailRecipientIntent(
-            address: recipient.address,
-            displayName: recipient.displayName,
-            shareSignatureEnabled: recipient.shareSignatureEnabled,
-            recipientKey: recipient.recipientKey,
-            sourceChatId: recipient.sourceChatId,
-            fromAddress: fromAddress,
-            nativeID: recipient.nativeID,
-          ),
-        )
-        .toList(growable: false);
+    _requiredLocalAddress(deltaAccountId);
+    return visibleRecipients;
   }
 
   void _validatedMeetingGuests(List<MeetingGuestIntent> visibleGuests) {

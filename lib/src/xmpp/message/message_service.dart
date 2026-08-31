@@ -4245,13 +4245,25 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  Stream<List<LinkedXmppHistoryPreview>> linkedXmppHistoryPreviewsStream(
-    String peerJid,
-  ) {
-    return createSingleItemStream<List<LinkedXmppHistoryPreview>, XmppDatabase>(
+  Stream<List<RelatedChatHistoryPreview>> relatedChatHistoryPreviewsStream({
+    required String principalChatId,
+    required String principalAccountJid,
+  }) {
+    return createSingleItemStream<
+      List<RelatedChatHistoryPreview>,
+      XmppDatabase
+    >(
       watchFunction: (db) async {
-        final initial = await db.getLinkedXmppHistoryPreviews(peerJid);
-        return db.watchLinkedXmppHistoryPreviews(peerJid).startWith(initial);
+        final initial = await db.getRelatedChatHistoryPreviews(
+          principalChatId: principalChatId,
+          principalAccountJid: principalAccountJid,
+        );
+        return db
+            .watchRelatedChatHistoryPreviews(
+              principalChatId: principalChatId,
+              principalAccountJid: principalAccountJid,
+            )
+            .startWith(initial);
       },
     );
   }
@@ -10324,14 +10336,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<List<Message>> loadEmailMessagesByRfcGroup(Message message) async {
     final originId = message.originID?.trim();
-    if (originId == null || originId.isEmpty || !message.isEmailBacked) {
+    final deltaAccountId = message.deltaAccountId;
+    if (originId == null ||
+        originId.isEmpty ||
+        deltaAccountId == null ||
+        !message.isEmailBacked) {
       return [message];
     }
     final messages = await _dbOpReturning<XmppDatabase, List<Message>>(
       (db) => db.getEmailMessagesByRfcGroup(
         chatId: message.chatId,
         originID: originId,
-        deltaAccountId: message.deltaAccountId,
+        deltaAccountId: deltaAccountId,
       ),
     );
     final groupedMessages = messages

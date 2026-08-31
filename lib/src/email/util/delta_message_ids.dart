@@ -43,3 +43,30 @@ bool isDeviceLocalDeltaMessageKey(String localMessageKey) {
       localMessageKey.startsWith('dc-local-msg-') ||
       localMessageKey.startsWith('dc-pending-');
 }
+
+int? deltaMsgIdFromDeviceLocalStanzaId(String localMessageKey) {
+  final normalized = localMessageKey.trim().toLowerCase();
+  const legacyPrefix = 'dc-msg-';
+  if (normalized.startsWith(legacyPrefix)) {
+    return _positiveIntOrNull(normalized.substring(legacyPrefix.length));
+  }
+  const scopedPrefix = 'dc-local-msg-';
+  if (!normalized.startsWith(scopedPrefix)) {
+    return null;
+  }
+  final parts = normalized.substring(scopedPrefix.length).split('-');
+  if (parts.length != 3 ||
+      _positiveIntOrNull(parts[0]) == null ||
+      _positiveIntOrNull(parts[1]) == null) {
+    return null;
+  }
+  return _positiveIntOrNull(parts[2]);
+}
+
+int? _positiveIntOrNull(String value) {
+  final parsed = int.tryParse(value);
+  if (parsed == null || parsed <= 0) {
+    return null;
+  }
+  return parsed;
+}

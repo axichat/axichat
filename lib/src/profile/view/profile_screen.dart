@@ -18,6 +18,7 @@ import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
 import 'package:axichat/src/email/bloc/email_encryption_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
+import 'package:axichat/src/email/view/external_email_accounts.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/profile/bloc/profile_export_cubit.dart';
 import 'package:axichat/src/profile/bloc/linked_xmpp_accounts_cubit.dart';
@@ -50,6 +51,7 @@ enum _ProfileRoute {
   attachments,
   changePassword,
   delete,
+  externalEmailAccounts,
   linkedXmppAccounts,
 }
 
@@ -341,6 +343,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
               ),
               _ProfileRoute.delete => const _ProfileFormPage(
                 child: UnregisterForm(),
+              ),
+              _ProfileRoute.externalEmailAccounts => const _ProfileFormPage(
+                child: ExternalEmailAccountsPage(),
               ),
               _ProfileRoute.linkedXmppAccounts => const _ProfileFormPage(
                 child: LinkedXmppAccountsPage(),
@@ -978,6 +983,8 @@ class _SettingsPanel extends StatelessWidget {
           anchors: anchors,
           locate: locate,
           onAccountRecovery: () => onNavigate(_ProfileRoute.accountRecovery),
+          onExternalEmailAccounts: () =>
+              onNavigate(_ProfileRoute.externalEmailAccounts),
           onLinkedXmppAccounts: linkedXmppAccountsAvailable
               ? () => onNavigate(_ProfileRoute.linkedXmppAccounts)
               : null,

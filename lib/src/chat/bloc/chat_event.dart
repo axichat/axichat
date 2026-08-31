@@ -38,13 +38,20 @@ final class _ChatMessagesUpdated extends ChatEvent {
   List<Object?> get props => [items, generation, awaitPageEnrichment];
 }
 
-final class _LinkedXmppHistoryUpdated extends ChatEvent {
-  const _LinkedXmppHistoryUpdated(this.items);
+final class _RelatedChatHistoryUpdated extends ChatEvent {
+  const _RelatedChatHistoryUpdated(this.items);
 
-  final List<LinkedXmppHistoryPreview> items;
+  final List<RelatedChatHistoryPreview> items;
 
   @override
   List<Object?> get props => [items];
+}
+
+final class _ExternalEmailAccountsUpdated extends ChatEvent {
+  const _ExternalEmailAccountsUpdated();
+
+  @override
+  List<Object?> get props => const <Object?>[];
 }
 
 final class _LinkedXmppAccountStatusUpdated extends ChatEvent {

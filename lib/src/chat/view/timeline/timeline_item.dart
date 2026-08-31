@@ -58,16 +58,16 @@ final class _ChatTimelineSpecialItemView extends StatelessWidget {
       ),
       child: Center(child: Text(label, style: context.textTheme.muted)),
     ),
-    ChatTimelineLinkedHistoryItem(:final sources) => _LinkedXmppHistoryShelf(
+    ChatTimelineRelatedHistoryItem(:final sources) => _RelatedChatHistoryShelf(
       sources: sources,
     ),
   };
 }
 
-class _LinkedXmppHistoryShelf extends StatelessWidget {
-  const _LinkedXmppHistoryShelf({required this.sources});
+class _RelatedChatHistoryShelf extends StatelessWidget {
+  const _RelatedChatHistoryShelf({required this.sources});
 
-  final List<LinkedXmppHistoryPreview> sources;
+  final List<RelatedChatHistoryPreview> sources;
 
   @override
   Widget build(BuildContext context) {

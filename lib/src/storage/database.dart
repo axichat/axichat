@@ -133,8 +133,8 @@ class MessageDeltaSnapshot {
   final bool displayed;
 }
 
-final class LinkedXmppHistoryMessagePreview {
-  const LinkedXmppHistoryMessagePreview({
+final class RelatedChatHistoryMessagePreview {
+  const RelatedChatHistoryMessagePreview({
     required this.stanzaId,
     required this.body,
     required this.timestamp,
@@ -149,8 +149,8 @@ final class LinkedXmppHistoryMessagePreview {
   final MessageError error;
 }
 
-final class LinkedXmppHistoryPreview {
-  const LinkedXmppHistoryPreview({
+final class RelatedChatHistoryPreview {
+  const RelatedChatHistoryPreview({
     required this.chatId,
     required this.accountJid,
     required this.unreadCount,
@@ -162,7 +162,7 @@ final class LinkedXmppHistoryPreview {
   final String accountJid;
   final int unreadCount;
   final DateTime lastChangeTimestamp;
-  final List<LinkedXmppHistoryMessagePreview> messages;
+  final List<RelatedChatHistoryMessagePreview> messages;
 }
 
 final class _LegacyReplyReferenceMessage {
@@ -318,13 +318,15 @@ abstract interface class XmppDatabase implements Database {
     LinkedXmppPendingMutation mutation,
   );
 
-  Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
-    String peerJid,
-  );
+  Stream<List<RelatedChatHistoryPreview>> watchRelatedChatHistoryPreviews({
+    required String principalChatId,
+    required String principalAccountJid,
+  });
 
-  Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
-    String peerJid,
-  );
+  Future<List<RelatedChatHistoryPreview>> getRelatedChatHistoryPreviews({
+    required String principalChatId,
+    required String principalAccountJid,
+  });
 
   Stream<List<Message>> watchChatMessages(
     String jid, {
@@ -1149,6 +1151,11 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Chat?> getChat(String chatId);
 
+  Future<Chat?> getDirectChat({
+    required String accountJid,
+    required String peerJid,
+  });
+
   Future<Chat?> getXmppChat({
     required String accountJid,
     required String peerJid,
@@ -1213,6 +1220,13 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> createChat(Chat chat);
+
+  Future<Chat> ensureDirectChat({
+    required String accountJid,
+    required String peerJid,
+    required MessageTransport transport,
+    DateTime? lastChangeTimestamp,
+  });
 
   Future<Chat> ensureXmppChat({
     required String accountJid,
@@ -2704,10 +2718,20 @@ WHERE stanza_i_d = ?
     ).get().then(_filterMessagesForDisplay);
   }
 
-  Selectable<QueryRow> _linkedXmppHistoryPreviewRows(String peerJid) {
+  Selectable<QueryRow> _relatedChatHistoryPreviewRows({
+    required String principalChatId,
+    required String principalAccountJid,
+  }) {
     return customSelect(
       '''
-WITH ranked_messages AS (
+WITH principal_chat AS (
+  SELECT peer_jid
+  FROM chats
+  WHERE jid = ?
+    AND type = ?
+    AND lower(account_jid) = lower(?)
+    AND peer_jid IS NOT NULL
+), ranked_messages AS (
   SELECT
     chats.jid AS source_chat_id,
     chats.account_jid,
@@ -2724,7 +2748,11 @@ WITH ranked_messages AS (
     ) AS message_rank
   FROM chats
   INNER JOIN messages ON messages.chat_jid = chats.jid
-  WHERE lower(chats.peer_jid) = lower(?)
+  INNER JOIN principal_chat
+    ON lower(chats.peer_jid) = lower(principal_chat.peer_jid)
+  WHERE chats.jid <> ?
+    AND chats.type = ?
+    AND chats.account_jid IS NOT NULL
     AND lower(chats.account_jid) <> lower(?)
     AND (
       trim(coalesce(messages.body, '')) <> ''
@@ -2741,22 +2769,26 @@ ORDER BY
   source_chat_id ASC,
   message_rank DESC
 ''',
-      variables: [
-        Variable<String>(peerJid),
+      variables: <Variable<Object>>[
+        Variable<String>(principalChatId),
+        Variable<String>(ChatType.chat.name),
+        Variable<String>(principalAccountJid),
+        Variable<String>(principalChatId),
+        Variable<String>(ChatType.chat.name),
         Variable<String>(principalAccountJid),
       ],
       readsFrom: {chats, messages},
     );
   }
 
-  List<LinkedXmppHistoryPreview> _linkedXmppHistoryPreviewsFromRows(
+  List<RelatedChatHistoryPreview> _relatedChatHistoryPreviewsFromRows(
     List<QueryRow> rows,
   ) {
-    final previews = <String, LinkedXmppHistoryPreview>{};
+    final previews = <String, RelatedChatHistoryPreview>{};
     for (final row in rows) {
       final chatId = row.read<String>('source_chat_id');
       final messageErrorIndex = row.read<int>('message_error');
-      final message = LinkedXmppHistoryMessagePreview(
+      final message = RelatedChatHistoryMessagePreview(
         stanzaId: row.read<String>('message_stanza_id'),
         body: row.read<String?>('message_body'),
         timestamp: row.read<DateTime>('message_timestamp').toUtc(),
@@ -2769,14 +2801,14 @@ ORDER BY
       );
       final existing = previews[chatId];
       if (existing == null) {
-        previews[chatId] = LinkedXmppHistoryPreview(
+        previews[chatId] = RelatedChatHistoryPreview(
           chatId: chatId,
           accountJid: row.read<String>('account_jid'),
           unreadCount: row.read<int>('unread_count'),
           lastChangeTimestamp: row
               .read<DateTime>('last_change_timestamp')
               .toUtc(),
-          messages: <LinkedXmppHistoryMessagePreview>[message],
+          messages: <RelatedChatHistoryMessagePreview>[message],
         );
         continue;
       }
@@ -2784,12 +2816,12 @@ ORDER BY
     }
     return previews.values
         .map(
-          (preview) => LinkedXmppHistoryPreview(
+          (preview) => RelatedChatHistoryPreview(
             chatId: preview.chatId,
             accountJid: preview.accountJid,
             unreadCount: preview.unreadCount,
             lastChangeTimestamp: preview.lastChangeTimestamp,
-            messages: List<LinkedXmppHistoryMessagePreview>.unmodifiable(
+            messages: List<RelatedChatHistoryMessagePreview>.unmodifiable(
               preview.messages,
             ),
           ),
@@ -2798,20 +2830,26 @@ ORDER BY
   }
 
   @override
-  Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
-    String peerJid,
-  ) {
-    return _linkedXmppHistoryPreviewRows(
-      peerJid,
-    ).watch().map(_linkedXmppHistoryPreviewsFromRows);
+  Stream<List<RelatedChatHistoryPreview>> watchRelatedChatHistoryPreviews({
+    required String principalChatId,
+    required String principalAccountJid,
+  }) {
+    return _relatedChatHistoryPreviewRows(
+      principalChatId: principalChatId,
+      principalAccountJid: principalAccountJid,
+    ).watch().map(_relatedChatHistoryPreviewsFromRows);
   }
 
   @override
-  Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
-    String peerJid,
-  ) async {
-    final rows = await _linkedXmppHistoryPreviewRows(peerJid).get();
-    return _linkedXmppHistoryPreviewsFromRows(rows);
+  Future<List<RelatedChatHistoryPreview>> getRelatedChatHistoryPreviews({
+    required String principalChatId,
+    required String principalAccountJid,
+  }) async {
+    final rows = await _relatedChatHistoryPreviewRows(
+      principalChatId: principalChatId,
+      principalAccountJid: principalAccountJid,
+    ).get();
+    return _relatedChatHistoryPreviewsFromRows(rows);
   }
 
   @override
@@ -3957,6 +3995,9 @@ ORDER BY timestamp ASC, rowid ASC
       return boundary;
     }
     final deltaAccountId = boundary.deltaAccountId;
+    if (deltaAccountId == null) {
+      return boundary;
+    }
     final siblings =
         await (select(messages)
               ..where(
@@ -4474,15 +4515,16 @@ ORDER BY timestamp ASC, rowid ASC
   }) async {
     final references = message.referenceIds;
     final deltaMsgId = message.deltaMsgId;
+    final deltaAccountId = message.deltaAccountId;
     Expression<bool> referencePredicate(
       $MessageCollectionMembershipsTable tbl,
     ) {
       var predicate = tbl.messageReferenceId.isIn(references);
-      if (deltaMsgId != null) {
+      if (deltaMsgId != null && deltaAccountId != null) {
         predicate =
             predicate |
             (tbl.deltaMsgId.equals(deltaMsgId) &
-                tbl.deltaAccountId.equals(message.deltaAccountId));
+                tbl.deltaAccountId.equals(deltaAccountId));
       }
       return tbl.chatId.equals(fromChatJid) & predicate;
     }
@@ -4524,6 +4566,7 @@ ORDER BY timestamp ASC, rowid ASC
   }) async {
     final references = extra.referenceIds;
     final deltaMsgId = extra.deltaMsgId;
+    final deltaAccountId = extra.deltaAccountId;
     if (references.isEmpty && deltaMsgId == null) {
       return;
     }
@@ -4534,11 +4577,11 @@ ORDER BY timestamp ASC, rowid ASC
       var predicate = references.isEmpty
           ? const Constant(false)
           : tbl.messageReferenceId.isIn(references);
-      if (deltaMsgId != null) {
+      if (deltaMsgId != null && deltaAccountId != null) {
         predicate =
             predicate |
             (tbl.deltaMsgId.equals(deltaMsgId) &
-                tbl.deltaAccountId.equals(extra.deltaAccountId));
+                tbl.deltaAccountId.equals(deltaAccountId));
       }
       return tbl.chatId.equals(extra.chatId) & predicate;
     }
@@ -5314,10 +5357,14 @@ ORDER BY timestamp ASC, rowid ASC
         originId.isEmpty) {
       return 1;
     }
+    final deltaAccountId = message.deltaAccountId;
+    if (deltaAccountId == null) {
+      return 1;
+    }
     final siblings = await getEmailMessagesByRfcGroup(
       chatId: message.chatId,
       originID: originId,
-      deltaAccountId: message.deltaAccountId,
+      deltaAccountId: deltaAccountId,
     );
     for (final sibling in siblings) {
       if (sibling.stanzaID == message.stanzaID) {
@@ -6733,7 +6780,7 @@ WHERE stanza_i_d = ?
         shareId: shareId,
         dcMsgId: dcMsgId,
         dcChatId: dcChatId,
-        dcAccountId: Value(dcAccountId),
+        dcAccountId: dcAccountId,
       ),
     );
   }
@@ -9566,14 +9613,20 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getChat(String chatId) => chatsAccessor.selectOne(chatId);
 
   @override
-  Future<Chat?> getXmppChat({
+  Future<Chat?> getDirectChat({
     required String accountJid,
     required String peerJid,
   }) {
     final account = _normalizeXmppAccountJid(accountJid);
     final peer = _normalizeXmppAccountJid(peerJid);
-    return chatsAccessor.selectXmppChat(accountJid: account, peerJid: peer);
+    return chatsAccessor.selectDirectChat(accountJid: account, peerJid: peer);
   }
+
+  @override
+  Future<Chat?> getXmppChat({
+    required String accountJid,
+    required String peerJid,
+  }) => getDirectChat(accountJid: accountJid, peerJid: peerJid);
 
   @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
@@ -9842,33 +9895,34 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
-  Future<Chat> ensureXmppChat({
+  Future<Chat> ensureDirectChat({
     required String accountJid,
     required String peerJid,
+    required MessageTransport transport,
     DateTime? lastChangeTimestamp,
   }) async {
     final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
     final normalizedPeerJid = _normalizeXmppAccountJid(peerJid);
     return transaction(() async {
-      final existing = await getXmppChat(
+      if (transport.isXmpp && normalizedAccountJid == principalAccountJid) {
+        await _markDirectChatsXmppCapable([normalizedPeerJid]);
+      }
+      final existing = await getDirectChat(
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
       if (existing != null) {
         return existing;
       }
-
-      if (normalizedAccountJid == principalAccountJid) {
-        await _markDirectChatsXmppCapable([normalizedPeerJid]);
-        final promoted = await getXmppChat(
-          accountJid: normalizedAccountJid,
-          peerJid: normalizedPeerJid,
-        );
-        if (promoted != null) {
-          return promoted;
-        }
+      final adopted = await _adoptLegacyPrincipalDirectChat(
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+        transport: transport,
+      );
+      if (adopted != null) {
+        return adopted;
       }
-
+  
       final chat = Chat(
         chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
             ? normalizedPeerJid
@@ -9878,35 +9932,81 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             mox.JID.fromString(normalizedPeerJid).local,
         type: ChatType.chat,
         lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
-        transport: MessageTransport.xmpp,
+        transport: transport,
         contactJid: normalizedPeerJid,
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
+        emailAddress: transport.isEmail ? normalizedPeerJid : null,
+        emailFromAddress: transport.isEmail ? normalizedAccountJid : null,
       );
       await createChat(chat);
-      final persisted = await getXmppChat(
+      final persisted = await getDirectChat(
         accountJid: normalizedAccountJid,
         peerJid: normalizedPeerJid,
       );
       if (persisted == null) {
-        throw StateError('Failed to persist the canonical XMPP chat identity.');
+        throw StateError('Failed to persist the canonical direct chat identity.');
       }
       return persisted;
     });
   }
 
+  Future<Chat?> _adoptLegacyPrincipalDirectChat({
+    required String accountJid,
+    required String peerJid,
+    required MessageTransport transport,
+  }) async {
+    if (!sameBareAddress(accountJid, principalAccountJid)) {
+      return null;
+    }
+    final candidate = await getChat(peerJid);
+    if (candidate == null || candidate.type != ChatType.chat) {
+      return null;
+    }
+    if (candidate.accountJid != null || candidate.peerJid != null) {
+      return null;
+    }
+    final explicitPeer = transport.isEmail
+        ? normalizedBareAddressValue(candidate.emailAddress)
+        : normalizedBareAddressValue(candidate.contactJid);
+    if (explicitPeer == null || !sameBareAddress(explicitPeer, peerJid)) {
+      return null;
+    }
+    await (update(
+      chats,
+    )..where((row) => row.chatId.equals(candidate.chatId))).write(
+      ChatsCompanion(accountJid: Value(accountJid), peerJid: Value(peerJid)),
+    );
+    return getDirectChat(accountJid: accountJid, peerJid: peerJid);
+  }
+
+  @override
+  Future<Chat> ensureXmppChat({
+    required String accountJid,
+    required String peerJid,
+    DateTime? lastChangeTimestamp,
+  }) => ensureDirectChat(
+    accountJid: accountJid,
+    peerJid: peerJid,
+    transport: MessageTransport.xmpp,
+    lastChangeTimestamp: lastChangeTimestamp,
+  );
+
   Chat _canonicalChatIdentity(Chat chat) {
     final accountJid = chat.accountJid;
     final peerJid = chat.peerJid;
     if (accountJid == null && peerJid == null) {
-      if (chat.transport.isXmpp && chat.type != ChatType.note) {
-        throw StateError('XMPP chat ${chat.chatId} has no canonical identity.');
+      if (chat.type == ChatType.chat &&
+          (chat.transport.isXmpp || chat.transport.isEmail)) {
+        throw StateError(
+          'Direct chat ${chat.chatId} has no canonical identity.',
+        );
       }
       return chat;
     }
     if (accountJid == null || peerJid == null) {
       throw const FormatException(
-        'An XMPP chat requires both accountJid and peerJid.',
+        'A direct chat requires both accountJid and peerJid.',
       );
     }
     return chat.copyWith(
@@ -9922,13 +10022,11 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       if (persisted == null) {
         return;
       }
-      final normalizedPersisted = await _normalizeXmppChatStorageIdentity(
-        persisted,
-      );
+      final normalizedPersisted = _canonicalChatIdentity(persisted);
       final normalizedUpdate = _canonicalChatIdentity(chat);
       if (normalizedUpdate.accountJid != normalizedPersisted.accountJid ||
           normalizedUpdate.peerJid != normalizedPersisted.peerJid) {
-        throw StateError('XMPP chat ownership and peer are immutable.');
+        throw StateError('Chat ownership and peer are immutable.');
       }
       final updated = normalizedUpdate.copyWith(
         chatId: normalizedPersisted.chatId,
@@ -10550,17 +10648,18 @@ WHERE jid = ?
       }
     }
     final deltaMsgId = row.deltaMsgId;
+    final deltaAccountId = row.deltaAccountId;
     Expression<bool> membershipPredicate(
       $MessageCollectionMembershipsTable tbl,
     ) {
       var predicate = references.isEmpty
           ? const Constant(false)
           : tbl.messageReferenceId.isIn(references);
-      if (deltaMsgId != null) {
+      if (deltaMsgId != null && deltaAccountId != null) {
         predicate =
             predicate |
             (tbl.deltaMsgId.equals(deltaMsgId) &
-                tbl.deltaAccountId.equals(row.deltaAccountId));
+                tbl.deltaAccountId.equals(deltaAccountId));
       }
       return tbl.chatId.equals(row.chatId) & predicate;
     }
@@ -10617,11 +10716,12 @@ WHERE jid = ?
 
   Future<bool> _deltaMessageMatchesStoredChatAccount(Message row) async {
     final deltaChatId = row.deltaChatId;
-    if (deltaChatId == null) {
+    final deltaAccountId = row.deltaAccountId;
+    if (deltaChatId == null || deltaAccountId == null) {
       return false;
     }
     final mapped = await _emailChatAccountJid(
-      deltaAccountId: row.deltaAccountId,
+      deltaAccountId: deltaAccountId,
       deltaChatId: deltaChatId,
     );
     return mapped == row.chatId;
@@ -10655,6 +10755,7 @@ WHERE jid = ?
     if (deltaMsgId == null) {
       return;
     }
+    final deltaAccountId = row.deltaAccountId;
     final references = row.referenceIds;
     Expression<bool> referencePredicate(
       $MessageCollectionMembershipsTable tbl,
@@ -10662,10 +10763,12 @@ WHERE jid = ?
       var predicate = references.isEmpty
           ? const Constant(false)
           : tbl.messageReferenceId.isIn(references);
-      predicate =
-          predicate |
-          (tbl.deltaMsgId.equals(deltaMsgId) &
-              tbl.deltaAccountId.equals(row.deltaAccountId));
+      if (deltaAccountId != null) {
+        predicate =
+            predicate |
+            (tbl.deltaMsgId.equals(deltaMsgId) &
+                tbl.deltaAccountId.equals(deltaAccountId));
+      }
       return tbl.chatId.equals(row.chatId) & predicate;
     }
 
@@ -11384,7 +11487,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     final origin = genuineEmailMessageId(message.originID);
     final reference = entry.messageReferenceId.trim();
     final referenceIsNonPortable =
-        isDeviceLocalDeltaStanzaId(reference) ||
+        isDeviceLocalDeltaMessageKey(reference) ||
         isDeltaGeneratedMessageId(reference) ||
         isDerivedEmailMessageKey(reference);
     if (origin == null ||

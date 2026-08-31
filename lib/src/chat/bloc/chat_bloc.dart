@@ -35,6 +35,7 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/demo/demo_chats.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/service/attachment_bundle.dart';
+import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/delta_chat_exception.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
@@ -423,7 +424,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _onChatMessagesUpdated,
       transformer: restartable(),
     );
-    on<_LinkedXmppHistoryUpdated>(_onLinkedXmppHistoryUpdated);
+    on<_RelatedChatHistoryUpdated>(_onRelatedChatHistoryUpdated);
+    on<_ExternalEmailAccountsUpdated>(_onExternalEmailAccountsUpdated);
     on<_LinkedXmppAccountStatusUpdated>(_onLinkedXmppAccountStatusUpdated);
     on<_ChatMessagePageEnrichmentRequested>(
       _onChatMessagePageEnrichmentRequested,
@@ -594,6 +596,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _emailSyncSubscription = _emailService?.syncStateStream.listen(
       (syncState) => add(_EmailSyncStateChanged(syncState)),
     );
+    _externalEmailAccountsSubscription = _emailService?.externalAccountsStream
+        .listen((_) => add(const _ExternalEmailAccountsUpdated()));
     final initialSyncState = _emailService?.syncState;
     if (initialSyncState != null) {
       add(_EmailSyncStateChanged(initialSyncState));
@@ -689,9 +693,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   late final StreamSubscription<Chat?> _chatSubscription;
   StreamSubscription<List<Message>>? _messageSubscription;
-  StreamSubscription<List<LinkedXmppHistoryPreview>>?
-  _linkedXmppHistorySubscription;
-  String? _linkedXmppHistoryPeerJid;
+  StreamSubscription<List<RelatedChatHistoryPreview>>?
+  _relatedChatHistorySubscription;
+  String? _relatedChatHistoryPrincipalChatId;
   StreamSubscription<LinkedXmppAccountStatus?>?
   _linkedXmppAccountStatusSubscription;
   String? _linkedXmppAccountStatusJid;
@@ -705,6 +709,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   StreamSubscription<Avatar?>? _roomSelfAvatarSubscription;
   StreamSubscription<List<String>>? _typingParticipantsSubscription;
   StreamSubscription<EmailSyncState>? _emailSyncSubscription;
+  StreamSubscription<ExternalEmailAccountsSnapshot>?
+  _externalEmailAccountsSubscription;
   StreamSubscription<EmailContentPreparationSnapshot>?
   _emailContentPreparationSubscription;
   StreamSubscription<EmailOriginalContentSnapshot>?
@@ -2143,9 +2149,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final messageSubscription = _messageSubscription;
     _messageSubscription = null;
     await _detachAndCancelSubscription(messageSubscription);
-    final linkedXmppHistorySubscription = _linkedXmppHistorySubscription;
-    _linkedXmppHistorySubscription = null;
-    await _detachAndCancelSubscription(linkedXmppHistorySubscription);
+    final relatedChatHistorySubscription = _relatedChatHistorySubscription;
+    _relatedChatHistorySubscription = null;
+    await _detachAndCancelSubscription(relatedChatHistorySubscription);
     final linkedXmppAccountStatusSubscription =
         _linkedXmppAccountStatusSubscription;
     _linkedXmppAccountStatusSubscription = null;
@@ -2171,6 +2177,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final emailSyncSubscription = _emailSyncSubscription;
     _emailSyncSubscription = null;
     await _detachAndCancelSubscription(emailSyncSubscription);
+    final externalEmailAccountsSubscription =
+        _externalEmailAccountsSubscription;
+    _externalEmailAccountsSubscription = null;
+    await _detachAndCancelSubscription(externalEmailAccountsSubscription);
     final emailContentPreparationSubscription =
         _emailContentPreparationSubscription;
     _emailContentPreparationSubscription = null;
@@ -2353,7 +2363,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
     nextState = _withChatActionAvailability(nextState, event.chat);
     emit(_withEmailContentPreparationProjection(nextState));
-    await _syncLinkedXmppHistorySubscription(event.chat, emit);
+    await _syncRelatedChatHistorySubscription(event.chat, emit);
+    if (_isClosing || emit.isDone) return;
+    await _syncEmailChatSendingAvailability(event.chat, emit);
     if (_isClosing || emit.isDone) return;
     await _syncLinkedXmppAccountStatusSubscription(event.chat, emit);
     if (_isClosing || emit.isDone) return;
@@ -2384,42 +2396,80 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     );
   }
 
-  Future<void> _syncLinkedXmppHistorySubscription(
+  Future<void> _syncRelatedChatHistorySubscription(
     Chat chat,
     Emitter<ChatState> emit,
   ) async {
-    final peerJid =
+    final principalAccountJid = normalizedBareAddressValue(_chatsService.myJid);
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    final principalChatId =
         chat.type == ChatType.chat &&
-            chat.defaultTransport.isXmpp &&
-            !_isLinkedXmppChat(chat)
-        ? chat.peerJid
+            principalAccountJid != null &&
+            accountJid != null &&
+            peerJid != null &&
+            sameBareAddress(accountJid, principalAccountJid)
+        ? chat.chatId
         : null;
-    if (peerJid == _linkedXmppHistoryPeerJid &&
-        _linkedXmppHistorySubscription != null) {
+    if (principalChatId == _relatedChatHistoryPrincipalChatId &&
+        _relatedChatHistorySubscription != null) {
       return;
     }
-    final previous = _linkedXmppHistorySubscription;
-    _linkedXmppHistorySubscription = null;
-    _linkedXmppHistoryPeerJid = peerJid;
+    final previous = _relatedChatHistorySubscription;
+    _relatedChatHistorySubscription = null;
+    _relatedChatHistoryPrincipalChatId = principalChatId;
     await _detachAndCancelSubscription(previous);
     if (_isClosing || emit.isDone) return;
-    if (peerJid == null) {
-      if (state.linkedXmppHistory.isNotEmpty) {
-        emit(state.copyWith(linkedXmppHistory: const []));
+    if (principalChatId == null || principalAccountJid == null) {
+      if (state.relatedChatHistory.isNotEmpty) {
+        emit(state.copyWith(relatedChatHistory: const []));
       }
       return;
     }
-    _linkedXmppHistorySubscription = _messageService
-        .linkedXmppHistoryPreviewsStream(peerJid)
-        .listen((items) => add(_LinkedXmppHistoryUpdated(items)));
+    _relatedChatHistorySubscription = _messageService
+        .relatedChatHistoryPreviewsStream(
+          principalChatId: principalChatId,
+          principalAccountJid: principalAccountJid,
+        )
+        .listen((items) => add(_RelatedChatHistoryUpdated(items)));
   }
 
-  void _onLinkedXmppHistoryUpdated(
-    _LinkedXmppHistoryUpdated event,
+  void _onRelatedChatHistoryUpdated(
+    _RelatedChatHistoryUpdated event,
     Emitter<ChatState> emit,
   ) {
     if (_isClosing || emit.isDone) return;
-    emit(state.copyWith(linkedXmppHistory: event.items));
+    emit(state.copyWith(relatedChatHistory: event.items));
+  }
+
+  Future<void> _onExternalEmailAccountsUpdated(
+    _ExternalEmailAccountsUpdated event,
+    Emitter<ChatState> emit,
+  ) async {
+    final chat = state.chat;
+    if (chat == null) return;
+    await _syncEmailChatSendingAvailability(chat, emit);
+  }
+
+  Future<void> _syncEmailChatSendingAvailability(
+    Chat chat,
+    Emitter<ChatState> emit,
+  ) async {
+    if (!chat.defaultTransport.isEmail) {
+      if (!state.emailChatSendingAvailable) {
+        emit(state.copyWith(emailChatSendingAvailable: true));
+      }
+      return;
+    }
+    final emailService = _emailService;
+    final available =
+        emailService != null && await emailService.canSendInChat(chat.chatId);
+    if (_isClosing || emit.isDone || state.chat?.chatId != chat.chatId) {
+      return;
+    }
+    if (state.emailChatSendingAvailable != available) {
+      emit(state.copyWith(emailChatSendingAvailable: available));
+    }
   }
 
   Future<void> _syncLinkedXmppAccountStatusSubscription(
@@ -3749,14 +3799,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   EmailContentJobKey? _emailContentJobKey(Message message) {
     final deltaMessageId = message.deltaMsgId;
+    final deltaAccountId = message.deltaAccountId;
+    final deltaChatId = message.deltaChatId;
     if (!message.isEmailBacked ||
         deltaMessageId == null ||
+        deltaAccountId == null ||
+        deltaChatId == null ||
         deltaMessageId <= _deltaMessageIdUnset) {
       return null;
     }
     return EmailContentJobKey(
-      deltaAccountId: message.deltaAccountId,
-      deltaChatId: message.deltaChatId ?? 0,
+      deltaAccountId: deltaAccountId,
+      deltaChatId: deltaChatId,
       deltaMsgId: deltaMessageId,
     );
   }
@@ -7228,14 +7282,14 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           } else {
             if (quotedDraft != null) {
               await emailService.sendReply(
-                chat: chat,
+                chatId: chat.chatId,
                 body: trimmedText,
                 quotedMessage: quotedDraft,
                 subject: subject,
               );
             } else {
               await emailService.sendMessage(
-                chat: chat,
+                chatId: chat.chatId,
                 body: emailBody,
                 subject: subject,
               );
@@ -7602,6 +7656,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final emailSub = _emailSyncSubscription;
     _emailSyncSubscription = null;
     await _detachAndCancelSubscription(emailSub);
+    final externalAccountsSub = _externalEmailAccountsSubscription;
+    _externalEmailAccountsSubscription = null;
+    await _detachAndCancelSubscription(externalAccountsSub);
     final contentPreparationSub = _emailContentPreparationSubscription;
     _emailContentPreparationSubscription = null;
     await _detachAndCancelSubscription(contentPreparationSub);
@@ -7640,6 +7697,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       _emailSyncSubscription = emailService.syncStateStream.listen(
         (syncState) => add(_EmailSyncStateChanged(syncState)),
       );
+      _externalEmailAccountsSubscription = emailService.externalAccountsStream
+          .listen((_) => add(const _ExternalEmailAccountsUpdated()));
       _emailContentPreparationSubscription = emailService
           .contentPreparationStream
           .listen(
@@ -7664,6 +7723,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null) {
       return;
     }
+    await _syncEmailChatSendingAvailability(chat, emit);
+    if (emit.isDone) return;
     await _subscribeToMessages(
       limit: _currentMessageLimit,
       filter: state.viewFilter,
@@ -8149,7 +8210,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     try {
       final ensured = await emailService.ensureChatForEmailChat(
-        event.recipient,
+        event.recipient.chatId,
       );
       emit(
         state.copyWith(
@@ -9528,7 +9589,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     try {
       await service.sendAttachment(
-        chat: chat,
+        chatId: chat.chatId,
         attachment: current.attachment,
         subject: subject,
         htmlCaption: htmlCaption,
@@ -9777,7 +9838,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       try {
         await service.sendAttachment(
-          chat: chat,
+          chatId: chat.chatId,
           attachment: captionForBundle == null
               ? bundledAttachment
               : bundledAttachment.copyWith(caption: captionForBundle),
@@ -11507,7 +11568,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
                 ? attachment.copyWith(caption: caption)
                 : attachment;
             await service.sendAttachment(
-              chat: chat,
+              chatId: chat.chatId,
               attachment: captionedAttachment,
               subject: message.subject ?? shareContext?.subject,
               htmlCaption: index == 0 ? normalizedHtml : null,
@@ -11527,7 +11588,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       if (hasBody) {
         await service.sendMessage(
-          chat: chat,
+          chatId: chat.chatId,
           body: resolvedBody,
           subject: message.subject ?? shareContext?.subject,
           htmlBody: normalizedHtml,

@@ -687,10 +687,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     await _chatsService.openChat(jid);
   }
 
-  Future<void> continueChatAsPrincipal(Chat selectedChat) async {
-    final principalChat = await _chatsService.ensurePrincipalXmppChatFor(
-      selectedChat.chatId,
-    );
+  Future<void> continueChatAsPrincipal(String chatId) async {
+    final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
     await openChat(jid: principalChat.chatId, route: ChatRouteIndex.main);
   }
 

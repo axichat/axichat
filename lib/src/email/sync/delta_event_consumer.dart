@@ -10,16 +10,15 @@ import 'dart:ui';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
-import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/synthetic_forward.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/service/delta_error_mapper.dart';
 import 'package:axichat/src/common/async_queue.dart';
-import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart'
     as email_headers;
 import 'package:axichat/src/email/util/email_link_media_metadata.dart';
@@ -37,7 +36,6 @@ import 'package:uuid/uuid.dart';
 const int _deltaChatLastSpecialId = DeltaChatId.lastSpecial;
 const int _deltaMessageIdUnset = DeltaMessageId.none;
 const int _deltaChatlistArchivedOnlyFlag = DeltaChatlistFlags.archivedOnly;
-const String _emptyJid = '';
 const int _attachmentSizeUnitBase = 1024;
 
 final class DeltaHydrationResult {
@@ -874,8 +872,14 @@ class DeltaEventConsumer {
       _localizationsProvider?.call() ??
       lookupAppLocalizations(const Locale('en'));
 
-  String get _selfJid =>
-      _selfJidProvider?.call().resolveDeltaPlaceholderJid() ?? _emptyJid;
+  String get _selfJid {
+    final provided = _selfJidProvider?.call();
+    final normalized = normalizedAddressValue(provided);
+    if (normalized == null || normalized.isDeltaPlaceholderJid) {
+      throw StateError('Delta account has no validated sender address.');
+    }
+    return normalized;
+  }
 
   String? get _xmppSelfJid => _xmppSelfJidProvider?.call();
 
@@ -2941,25 +2945,16 @@ class DeltaEventConsumer {
   }
 
   String _resolveOutgoingSenderJid(Chat chat) {
-    final String resolvedSelf = _selfJid;
-    if (resolvedSelf.isNotEmpty) {
-      return resolvedSelf;
+    final accountJid = normalizedAddressValue(chat.accountJid);
+    if (accountJid == null || !sameBareAddress(accountJid, _selfJid)) {
+      throw StateError('Email chat does not belong to this Delta account.');
     }
-    final String? fallback = chat.emailFromAddress.resolveDeltaPlaceholderJid();
-    return fallback ?? _emptyJid;
+    return accountJid;
   }
 
   bool _isSelfEmailChat(Chat chat) {
-    final normalizedChatJid = normalizedAddressValueOrEmpty(chat.chatId);
-    final normalizedSelf = normalizedAddressValueOrEmpty(_selfJid);
-    if (normalizedChatJid.isNotEmpty && normalizedChatJid == normalizedSelf) {
-      return true;
-    }
-    final normalizedEmailAddress = normalizedAddressValueOrEmpty(
-      chat.emailAddress,
-    );
-    return normalizedEmailAddress.isNotEmpty &&
-        normalizedEmailAddress == normalizedSelf;
+    final peerJid = normalizedAddressValue(chat.peerJid);
+    return peerJid != null && sameBareAddress(peerJid, _selfJid);
   }
 
   bool _isHiddenMultiDeviceSyncMessage(DeltaMessage msg, {required Chat chat}) {
@@ -3656,7 +3651,10 @@ class DeltaEventConsumer {
       return mediaUrl != null &&
           storedMetadata.sourceUrls?.firstOrNull == mediaUrl;
     }
-    final expectedMetadataId = deltaFileMetadataId(msg.id);
+    final expectedMetadataId = deviceLocalDeltaFileMetadataId(
+      accountId: _deltaAccountId,
+      messageId: msg.id,
+    );
     if (existingMetadataId != expectedMetadataId) {
       return false;
     }
@@ -3673,8 +3671,16 @@ class DeltaEventConsumer {
   }
 
   bool _isExpectedDeltaProjectionMetadataId(String metadataId, int deltaMsgId) {
-    return metadataId == deltaFileMetadataId(deltaMsgId) ||
-        metadataId == emailLinkMediaFileMetadataId(deltaMsgId);
+    return metadataId ==
+            deviceLocalDeltaFileMetadataId(
+              accountId: _deltaAccountId,
+              messageId: deltaMsgId,
+            ) ||
+        metadataId ==
+            deviceLocalDeltaLinkMediaMetadataId(
+              accountId: _deltaAccountId,
+              messageId: deltaMsgId,
+            );
   }
 
   String? _linkMediaUrlForDeltaComparison({
@@ -4004,7 +4010,10 @@ class DeltaEventConsumer {
       return previewText;
     }
     if (message.hasAttachmentMetadata) {
-      final metadataId = deltaFileMetadataId(message.id);
+      final metadataId = deviceLocalDeltaFileMetadataId(
+        accountId: _deltaAccountId,
+        messageId: message.id,
+      );
       final metadata = _metadataFromDelta(
         delta: message,
         metadataId: metadataId,
@@ -4024,74 +4033,51 @@ class DeltaEventConsumer {
   ) async {
     final db = await _db();
     final int deltaAccountId = _deltaAccountId;
-    final existing = await db.getChatByDeltaChatId(
+    final existingMapping = await db.getChatByDeltaChatId(
       chatId,
       accountId: deltaAccountId,
     );
-    if (existing != null) {
-      return (chat: existing, changedMapping: false);
-    }
     final remote = await _core.getChat(chatId);
-    if (remote != null) {
-      _deltaSystemChatCoreCache[chatId] = _isDeltaCoreSystemChat(
-        chatId: chatId,
-        remote: remote,
-      );
+    if (_isDeltaCoreSystemChat(chatId: chatId, remote: remote)) {
+      throw StateError('Delta chat $chatId has no supported direct peer.');
     }
-    final chat = _chatFromRemote(
-      chatId: chatId,
-      remote: remote,
-      emailFromAddress: _selfJid,
+    _deltaSystemChatCoreCache[chatId] = false;
+    final peerJid = _requiredRemoteAddress(remote);
+    final chat = await db.ensureDirectChat(
+      accountJid: _selfJid,
+      peerJid: peerJid,
+      transport: MessageTransport.email,
+      lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
     );
-    final existingByAddress = await db.getChat(chat.chatId);
-    if (existingByAddress != null) {
-      final merged = existingByAddress.copyWith(
-        deltaChatId: existingByAddress.deltaChatId ?? chatId,
-        title: chat.title,
-        emailAddress: chat.emailAddress,
-        emailFromAddress:
-            existingByAddress.emailFromAddress ?? chat.emailFromAddress,
-        contactID: chat.contactID,
+    if (existingMapping != null && existingMapping.chatId != chat.chatId) {
+      throw StateError(
+        'Delta chat $chatId is mapped to a different account conversation.',
       );
-      await db.updateChat(merged);
-      await db.upsertEmailChatAccount(
-        chatId: merged.chatId,
-        deltaAccountId: deltaAccountId,
-        deltaChatId: chatId,
-      );
-      return (chat: merged, changedMapping: true);
     }
-    await db.createChat(chat);
+    final title = remote?.contactName?.trim().isNotEmpty == true
+        ? remote!.contactName!.trim()
+        : remote?.name?.trim().isNotEmpty == true
+        ? remote!.name!.trim()
+        : peerJid;
+    final updated = chat.copyWith(
+      title: title,
+      contactID: peerJid,
+      contactJid: peerJid,
+      emailAddress: peerJid,
+      emailFromAddress: _selfJid,
+      deltaChatId: chatId,
+    );
+    if (updated != chat) {
+      await db.updateChat(updated);
+    }
     await db.upsertEmailChatAccount(
-      chatId: chat.chatId,
+      chatId: updated.chatId,
       deltaAccountId: deltaAccountId,
       deltaChatId: chatId,
     );
-    return (chat: chat, changedMapping: true);
-  }
-
-  Chat _chatFromRemote({
-    required int chatId,
-    required DeltaChat? remote,
-    String? emailFromAddress,
-  }) {
-    final emailAddress = _normalizedAddress(remote?.contactAddress, chatId);
-    final type = _mapChatType(remote?.type);
-    final title = type == ChatType.chat
-        ? remote?.contactName ?? remote?.name ?? emailAddress
-        : remote?.name ?? remote?.contactName ?? emailAddress;
-    return Chat(
-      chatId: emailAddress,
-      title: title,
-      type: type,
-      lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
-      transport: MessageTransport.email,
-      encryptionProtocol: EncryptionProtocol.none,
-      contactID: emailAddress,
-      contactJid: emailAddress,
-      emailAddress: emailAddress,
-      emailFromAddress: emailFromAddress,
-      deltaChatId: chatId,
+    return (
+      chat: updated,
+      changedMapping: existingMapping == null,
     );
   }
 
@@ -4099,64 +4085,9 @@ class DeltaEventConsumer {
     if (await _isDeltaSystemChat(chatId)) {
       return;
     }
-    final db = await _db();
-    final int deltaAccountId = _deltaAccountId;
     final remote = await _core.getChat(chatId);
     if (remote == null) return;
-    final existing = await db.getChatByDeltaChatId(
-      chatId,
-      accountId: deltaAccountId,
-    );
-    if (existing == null) {
-      final chat = _chatFromRemote(
-        chatId: chatId,
-        remote: remote,
-        emailFromAddress: _selfJid,
-      );
-      final existingByAddress = await db.getChat(chat.chatId);
-      if (existingByAddress != null) {
-        final merged = existingByAddress.copyWith(
-          deltaChatId: existingByAddress.deltaChatId ?? chatId,
-          title: chat.title,
-          emailAddress: chat.emailAddress,
-          emailFromAddress:
-              existingByAddress.emailFromAddress ?? chat.emailFromAddress,
-          contactID: chat.contactID,
-        );
-        await db.updateChat(merged);
-        await db.upsertEmailChatAccount(
-          chatId: merged.chatId,
-          deltaAccountId: deltaAccountId,
-          deltaChatId: chatId,
-        );
-        return;
-      }
-      await db.createChat(chat);
-      await db.upsertEmailChatAccount(
-        chatId: chat.chatId,
-        deltaAccountId: deltaAccountId,
-        deltaChatId: chatId,
-      );
-      return;
-    }
-    final type = _mapChatType(remote.type);
-    final title = type == ChatType.chat
-        ? remote.contactName ?? remote.name ?? existing.title
-        : remote.name ?? remote.contactName ?? existing.title;
-    final updated = existing.copyWith(
-      title: title,
-      contactID: remote.contactAddress ?? existing.contactID,
-      emailAddress: remote.contactAddress ?? existing.emailAddress,
-      type: type,
-    );
-    if (updated != existing) {
-      await db.updateChat(updated);
-    }
-    await db.upsertEmailChatAccount(
-      chatId: existing.chatId,
-      deltaAccountId: deltaAccountId,
-      deltaChatId: chatId,
-    );
+    await _ensureChatWithResult(chatId);
   }
 
   Future<void> _refreshArchivedState(int chatId) async {
@@ -4293,7 +4224,7 @@ class DeltaEventConsumer {
         rawHtml: metadataRawHtml,
         chatId: chatId,
         msgId: msg.id,
-        deltaAccountId: message.deltaAccountId,
+        deltaAccountId: _deltaAccountId,
       ),
       (elapsedMs) {
         if (timing != null) {
@@ -4319,7 +4250,8 @@ class DeltaEventConsumer {
         return syncEmailLinkMediaMetadataFromText(
           db: db,
           message: next,
-          deltaId: msg.id,
+          deltaAccountId: _deltaAccountId,
+          deltaMsgId: msg.id,
           text: text,
         );
       },
@@ -4590,7 +4522,12 @@ class DeltaEventConsumer {
     }
     if (!delta.hasAttachmentMetadata) {
       final metadataId = next.fileMetadataID?.trim();
-      if (metadataId == null || metadataId != deltaFileMetadataId(delta.id)) {
+      if (metadataId == null ||
+          metadataId !=
+              deviceLocalDeltaFileMetadataId(
+                accountId: _deltaAccountId,
+                messageId: delta.id,
+              )) {
         return next;
       }
       final messageId = next.stanzaID.trim();
@@ -4603,7 +4540,10 @@ class DeltaEventConsumer {
       }
       return next.copyWith(fileMetadataID: null);
     }
-    final metadataId = deltaFileMetadataId(delta.id);
+    final metadataId = deviceLocalDeltaFileMetadataId(
+      accountId: _deltaAccountId,
+      messageId: delta.id,
+    );
     final existing = await db.getFileMetadata(metadataId);
     final resolvedPreviousMetadataId = next.fileMetadataID?.trim();
     FileMetadataData? previousMetadata;
@@ -4824,8 +4764,10 @@ class DeltaEventConsumer {
         contactId == DeltaContactId.info) {
       return true;
     }
-    final normalized = _normalizedAddress(remote?.contactAddress, chatId);
-    return normalized == fallbackEmailAddressForChat(chatId);
+    if (remote == null || _mapChatType(remote.type) != ChatType.chat) {
+      return true;
+    }
+    return normalizedAddressValue(remote.contactAddress) == null;
   }
 }
 
@@ -4852,11 +4794,12 @@ ContentType? declaredCalendarContentType(DeltaMessage delta) {
   return contentType;
 }
 
-String _normalizedAddress(String? address, int chatId) {
-  if (address == null || address.trim().isEmpty) {
-    return fallbackEmailAddressForChat(chatId);
+String _requiredRemoteAddress(DeltaChat? remote) {
+  final normalized = normalizedAddressValue(remote?.contactAddress);
+  if (normalized == null || normalized.isDeltaPlaceholderJid) {
+    throw StateError('Delta direct chat has no validated remote address.');
   }
-  return normalizeEmailAddress(address);
+  return normalized;
 }
 
 String _emailRowKey() => const Uuid().v4();

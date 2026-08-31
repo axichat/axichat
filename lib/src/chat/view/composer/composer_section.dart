@@ -1344,8 +1344,11 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
   }
 }
 
-class _LinkedXmppUnreadNotice extends StatelessWidget {
-  const _LinkedXmppUnreadNotice({required this.count, required this.onPressed});
+class _RelatedChatUnreadNotice extends StatelessWidget {
+  const _RelatedChatUnreadNotice({
+    required this.count,
+    required this.onPressed,
+  });
 
   final int count;
   final VoidCallback onPressed;
@@ -1361,6 +1364,59 @@ class _LinkedXmppUnreadNotice extends StatelessWidget {
         ),
         onPressed: onPressed,
         child: Text(context.l10n.chatLinkedUnread(count)),
+      ),
+    );
+  }
+}
+
+class _LinkedEmailComposerBanner extends StatelessWidget {
+  const _LinkedEmailComposerBanner({
+    required this.linkedAccountJid,
+    required this.principalAccountJid,
+    required this.onContinueAsPrincipal,
+    required this.onUpgrade,
+  });
+
+  final String linkedAccountJid;
+  final String principalAccountJid;
+  final VoidCallback onContinueAsPrincipal;
+  final VoidCallback? onUpgrade;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return _ComposerAttachedBannerSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.l10n.chatExternalMailboxReadOnlyTitle(linkedAccountJid),
+            style: context.textTheme.h4,
+          ),
+          SizedBox(height: spacing.xxs),
+          Text(
+            context.l10n.chatExternalMailboxReadOnlyDescription,
+            style: context.textTheme.muted,
+          ),
+          SizedBox(height: spacing.s),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: spacing.s,
+            runSpacing: spacing.s,
+            children: [
+              AxiButton.outline(
+                onPressed: onUpgrade,
+                child: Text(context.l10n.chatExternalMailboxUpgrade),
+              ),
+              AxiButton.primary(
+                onPressed: onContinueAsPrincipal,
+                child: Text(
+                  context.l10n.chatLinkedContinueAs(principalAccountJid),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -567,30 +567,6 @@ class _AxichatState extends State<Axichat> {
                           }
                         },
                       ),
-                      BlocListener<AuthenticationCubit, AuthenticationState>(
-                        listenWhen: (previous, current) {
-                          return switch ((previous, current)) {
-                            (
-                              AuthenticationComplete(
-                                externalEmailAccounts: final previousAccounts,
-                              ),
-                              AuthenticationComplete(
-                                externalEmailAccounts: final currentAccounts,
-                              ),
-                            ) =>
-                              previousAccounts.accounts !=
-                                      currentAccounts.accounts ||
-                                  previousAccounts.externalSendingAvailable !=
-                                      currentAccounts.externalSendingAvailable,
-                            (AuthenticationComplete(), _) ||
-                            (_, AuthenticationComplete()) => true,
-                            _ => false,
-                          };
-                        },
-                        listener: (context, state) => context
-                            .read<DraftCubit>()
-                            .refreshEmailAccountSnapshot(),
-                      ),
                       BlocListener<SettingsCubit, SettingsState>(
                         listenWhen: (previous, current) =>
                             previous.emailEncryptionBetaEnabledByAddress !=

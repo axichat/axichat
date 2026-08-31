@@ -1489,7 +1489,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int> createAccount({bool closed = false}) async {
+  Future<int> createAccount({bool closed = true}) async {
     final result = await _invoke<Map<String, Object?>>('createAccount', {
       'closed': closed,
     });
@@ -2022,6 +2022,7 @@ final class _EmailDeltaWorkerServer {
       localizationsProvider: () => _l10n,
       xmppSelfJidProvider: () => _xmppSelfJid,
       persistEvents: false,
+      useAccounts: true,
     );
     _transport.updateEmailEncryptionBetaSettings(
       _emailEncryptionBetaEnabledByAddress,

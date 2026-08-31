@@ -36,14 +36,14 @@ final class ChatTimelineSystemStatusItem extends ChatTimelineSpecialItem {
   final String label;
 }
 
-final class ChatTimelineLinkedHistoryItem extends ChatTimelineSpecialItem {
-  const ChatTimelineLinkedHistoryItem({
+final class ChatTimelineRelatedHistoryItem extends ChatTimelineSpecialItem {
+  const ChatTimelineRelatedHistoryItem({
     required super.id,
     required super.createdAt,
     required this.sources,
   });
 
-  final List<LinkedXmppHistoryPreview> sources;
+  final List<RelatedChatHistoryPreview> sources;
 }
 
 enum ChatTimelineMessageDelivery { none, pending, sent, received, read, failed }

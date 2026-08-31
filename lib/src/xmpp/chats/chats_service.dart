@@ -1299,7 +1299,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
-  Future<Chat> ensurePrincipalXmppChatFor(String chatId) async {
+  Future<Chat> ensurePrincipalChatFor(String chatId) async {
     final normalizedChatId = chatId.trim();
     final principalJid = normalizedBareAddressValue(myJid);
     if (normalizedChatId.isEmpty || principalJid == null) {
@@ -1312,15 +1312,16 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       );
       final peerJid = normalizedBareAddressValue(sourceChat?.peerJid);
       if (sourceChat == null ||
-          !sourceChat.defaultTransport.isXmpp ||
           sourceChat.type != ChatType.chat ||
           owningAccountJid == null ||
-          peerJid == null) {
+          peerJid == null ||
+          sameBareAddress(owningAccountJid, principalJid)) {
         throw XmppMessageException();
       }
-      return db.ensureXmppChat(
+      return db.ensureDirectChat(
         accountJid: principalJid,
         peerJid: peerJid,
+        transport: sourceChat.defaultTransport,
         lastChangeTimestamp: DateTime.timestamp(),
       );
     });

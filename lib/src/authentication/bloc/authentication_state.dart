@@ -10,6 +10,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
     this.accounts = ExternalEmailAccountsSnapshot.empty,
     this.action = ExternalEmailAccountAction.idle,
     this.externalSendingAvailable = false,
+    this.backfillingAddresses = const <String>[],
     this.actionAddress,
     this.failure,
   });
@@ -17,6 +18,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
   final ExternalEmailAccountsSnapshot accounts;
   final ExternalEmailAccountAction action;
   final bool externalSendingAvailable;
+  final List<String> backfillingAddresses;
   final String? actionAddress;
   final ExternalEmailAccountFailure? failure;
 
@@ -24,6 +26,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
     ExternalEmailAccountsSnapshot? accounts,
     ExternalEmailAccountAction? action,
     bool? externalSendingAvailable,
+    List<String>? backfillingAddresses,
     String? actionAddress,
     bool clearActionAddress = false,
     ExternalEmailAccountFailure? failure,
@@ -33,6 +36,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
     action: action ?? this.action,
     externalSendingAvailable:
         externalSendingAvailable ?? this.externalSendingAvailable,
+    backfillingAddresses: backfillingAddresses ?? this.backfillingAddresses,
     actionAddress: clearActionAddress
         ? null
         : actionAddress ?? this.actionAddress,
@@ -44,6 +48,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
     accounts,
     action,
     externalSendingAvailable,
+    backfillingAddresses,
     actionAddress,
     failure,
   ];
@@ -152,6 +157,53 @@ final class AuthenticationComplete extends AuthenticationState {
 
   final AuthMessage? notice;
   final ExternalEmailAccountManagementState externalEmailAccounts;
+
+  AuthenticationComplete copyWithExternalEmailAccounts(
+    ExternalEmailAccountManagementState externalEmailAccounts,
+  ) => switch (this) {
+    AuthenticationExplicitLogoutInProgress() =>
+      AuthenticationExplicitLogoutInProgress(
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      ),
+    AuthenticationCompleteFromSignup() => AuthenticationCompleteFromSignup(
+      config: config,
+      notice: notice,
+      externalEmailAccounts: externalEmailAccounts,
+    ),
+    AuthenticationPasswordChangeSuccess(:final message) =>
+      AuthenticationPasswordChangeSuccess(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      ),
+    AuthenticationPasswordChangeInProgress() =>
+      AuthenticationPasswordChangeInProgress(
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      ),
+    AuthenticationPasswordChangeFailure(:final message) =>
+      AuthenticationPasswordChangeFailure(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      ),
+    AuthenticationUnregisterInProgress() => AuthenticationUnregisterInProgress(
+      config: config,
+      externalEmailAccounts: externalEmailAccounts,
+    ),
+    AuthenticationUnregisterFailure(:final message) =>
+      AuthenticationUnregisterFailure(
+        message,
+        config: config,
+        externalEmailAccounts: externalEmailAccounts,
+      ),
+    AuthenticationComplete() => AuthenticationComplete(
+      config: config,
+      notice: notice,
+      externalEmailAccounts: externalEmailAccounts,
+    ),
+  };
 
   @override
   AuthenticationComplete copyWithConfig(EndpointConfig config) =>

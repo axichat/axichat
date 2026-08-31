@@ -1253,6 +1253,24 @@ abstract class AppLocalizations {
   /// **'Sending from {address}'**
   String chatComposerFromHint(Object address);
 
+  /// No description provided for @chatCrossAccountReplyUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new message?'**
+  String get chatCrossAccountReplyUnavailableTitle;
+
+  /// No description provided for @chatCrossAccountReplyUnavailableMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This reply cannot keep reliable email threading when sent from the selected account. You can remove the quote and send it as a new message instead.'**
+  String get chatCrossAccountReplyUnavailableMessage;
+
+  /// No description provided for @chatCrossAccountReplyStartNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Start new message'**
+  String get chatCrossAccountReplyStartNew;
+
   /// No description provided for @chatComposerEmptyMessage.
   ///
   /// In en, this message translates to:
@@ -4134,6 +4152,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Email accounts'**
   String get profileLinkedEmailAccounts;
+
+  /// No description provided for @externalEmailAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected email accounts'**
+  String get externalEmailAccountsTitle;
+
+  /// No description provided for @externalEmailAccountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.'**
+  String get externalEmailAccountsDescription;
+
+  /// No description provided for @externalEmailAccountsDeviceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.'**
+  String get externalEmailAccountsDeviceNotice;
+
+  /// No description provided for @externalEmailAccountsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No external email accounts are connected on this device.'**
+  String get externalEmailAccountsEmpty;
+
+  /// No description provided for @externalEmailAccountAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect email account'**
+  String get externalEmailAccountAdd;
+
+  /// No description provided for @externalEmailAccountUpdatePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Update app password'**
+  String get externalEmailAccountUpdatePassword;
+
+  /// No description provided for @externalEmailAccountAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get externalEmailAccountAddressLabel;
+
+  /// No description provided for @externalEmailAccountAppPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App password'**
+  String get externalEmailAccountAppPasswordLabel;
+
+  /// No description provided for @externalEmailAccountAppPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an app password in your email provider\'s security settings. Your normal account password may not work.'**
+  String get externalEmailAccountAppPasswordDescription;
+
+  /// No description provided for @externalEmailAccountGmailAppPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.'**
+  String get externalEmailAccountGmailAppPasswordDescription;
+
+  /// No description provided for @externalEmailAccountStatusConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get externalEmailAccountStatusConnected;
+
+  /// No description provided for @externalEmailAccountStatusAuthenticationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'App password required'**
+  String get externalEmailAccountStatusAuthenticationRequired;
+
+  /// No description provided for @externalEmailAccountRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove email account from this device?'**
+  String get externalEmailAccountRemoveTitle;
+
+  /// No description provided for @externalEmailAccountRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat will stop connecting to {account} on this device. Mail already imported into Axichat stays in your local history. The provider mailbox and connections on your other devices are unchanged.'**
+  String externalEmailAccountRemoveMessage(String account);
+
+  /// No description provided for @externalEmailAccountInvalidAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get externalEmailAccountInvalidAddress;
+
+  /// No description provided for @externalEmailAccountMissingPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an app password.'**
+  String get externalEmailAccountMissingPassword;
+
+  /// No description provided for @externalEmailAccountDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'That email account is already connected on this device.'**
+  String get externalEmailAccountDuplicate;
+
+  /// No description provided for @externalEmailAccountPrincipalAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an account other than your principal Axichat account.'**
+  String get externalEmailAccountPrincipalAddress;
+
+  /// No description provided for @externalEmailAccountAuthenticationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider rejected that app password. Create or enter a valid app password and try again.'**
+  String get externalEmailAccountAuthenticationFailed;
+
+  /// No description provided for @externalEmailAccountConfigurationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not configure that email account. Check the provider settings and try again.'**
+  String get externalEmailAccountConfigurationFailed;
+
+  /// No description provided for @externalEmailAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting external email accounts is currently unavailable.'**
+  String get externalEmailAccountUnavailable;
+
+  /// No description provided for @chatExternalMailboxReceivedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {mailbox}'**
+  String chatExternalMailboxReceivedAt(String mailbox);
+
+  /// No description provided for @chatExternalMailboxSender.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {mailbox} · Replying from {sender}'**
+  String chatExternalMailboxSender(String mailbox, String sender);
+
+  /// No description provided for @chatExternalMailboxReadOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received through {mailbox}'**
+  String chatExternalMailboxReadOnlyTitle(String mailbox);
+
+  /// No description provided for @chatExternalMailboxReadOnlyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.'**
+  String get chatExternalMailboxReadOnlyDescription;
+
+  /// No description provided for @chatExternalMailboxUpgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade'**
+  String get chatExternalMailboxUpgrade;
+
+  /// No description provided for @chatExternalMailboxNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent messages only · Connect {mailbox} on this device for incoming mail and history.'**
+  String chatExternalMailboxNotLinked(String mailbox);
+
+  /// No description provided for @chatExternalMailboxReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Mail received at {mailbox} is read-only on this plan.'**
+  String chatExternalMailboxReadOnly(String mailbox);
+
+  /// No description provided for @chatExternalMailboxReplyFromPrincipal.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply from {principal}'**
+  String chatExternalMailboxReplyFromPrincipal(String principal);
+
+  /// No description provided for @draftExternalSenderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect {sender} to send this draft, or switch to {principal}.'**
+  String draftExternalSenderUnavailable(String sender, String principal);
 
   /// No description provided for @profileBlocklistTitle.
   ///
@@ -13137,6 +13335,12 @@ abstract class AppLocalizations {
   String get meetingEditAction;
 
   String get meetingRelayWarning;
+
+  /// No description provided for @meetingExternalMailboxUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting actions for {mailbox} are unavailable on this device.'**
+  String meetingExternalMailboxUnavailable(String mailbox);
 
   /// No description provided for @meetingReplyAccepted.
   ///

@@ -295,10 +295,12 @@ class _ChatScaffoldBody extends StatelessWidget {
     return Builder(
       builder: (context) {
         final principalJid = normalizedBareAddressValue(profileJid);
-        final isLinkedXmppChat =
+        final isLinkedChat =
             chatEntity != null &&
             principalJid != null &&
-            chatEntity!.isLinkedXmppChat(principalJid);
+            chatEntity!.isLinkedChat(principalJid);
+        final isLinkedEmailChat =
+            isLinkedChat && chatEntity!.defaultTransport.isEmail;
         final initialTimelineReadinessPending = owner
             ._initialTimelineReadinessPending(state);
         final effectiveTimelineLoading = _effectiveChatTimelineLoadingState(
@@ -601,21 +603,14 @@ class _ChatScaffoldBody extends StatelessWidget {
                             ),
                             ...timelineItems,
                             if (chatEntity?.type == ChatType.chat &&
-                                chatEntity?.defaultTransport.isXmpp == true &&
-                                !isLinkedXmppChat &&
+                                !isLinkedChat &&
                                 !searchFiltering &&
                                 !state.hasMoreLocalMessages &&
-                                (state.xmppHistoryPaginationState ==
-                                        ChatHistoryPaginationSourceState
-                                            .exhausted ||
-                                    state.xmppHistoryPaginationState ==
-                                        ChatHistoryPaginationSourceState
-                                            .unavailable) &&
-                                state.linkedXmppHistory.isNotEmpty)
-                              ChatTimelineLinkedHistoryItem(
-                                id: '__linked_xmpp_history__',
+                                state.relatedChatHistory.isNotEmpty)
+                              ChatTimelineRelatedHistoryItem(
+                                id: '__related_chat_history__',
                                 createdAt: _selectionSpacerTimestamp,
-                                sources: state.linkedXmppHistory,
+                                sources: state.relatedChatHistory,
                               ),
                           ];
                     owner._syncTimelineItems(mainTimelineItems);
@@ -728,23 +723,20 @@ class _ChatScaffoldBody extends StatelessWidget {
                         : (_ChatState._debugShowAllComposerBanners
                               ? const _DebugComposerNotices()
                               : null);
-                    final linkedXmppUnreadCount = state.linkedXmppHistory.fold(
-                      0,
-                      (count, source) => count + source.unreadCount,
-                    );
+                    final relatedChatUnreadCount = state.relatedChatHistory
+                        .fold(0, (count, source) => count + source.unreadCount);
                     if (chatEntity?.type == ChatType.chat &&
-                        chatEntity?.defaultTransport.isXmpp == true &&
-                        !isLinkedXmppChat &&
-                        linkedXmppUnreadCount > 0) {
+                        !isLinkedChat &&
+                        relatedChatUnreadCount > 0) {
                       final currentNotices = overlayNotices;
                       overlayNotices = Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _LinkedXmppUnreadNotice(
-                            count: linkedXmppUnreadCount,
+                          _RelatedChatUnreadNotice(
+                            count: relatedChatUnreadCount,
                             onPressed: () => unawaited(
                               locate<ChatsCubit>().openChat(
-                                jid: state.linkedXmppHistory.first.chatId,
+                                jid: state.relatedChatHistory.first.chatId,
                               ),
                             ),
                           ),
@@ -833,6 +825,17 @@ class _ChatScaffoldBody extends StatelessWidget {
                     } else if (chatEntity?.isAxiImServerAnnouncementThread ==
                         true) {
                       owner._ensureRecipientBarHeightCleared();
+                      bottomContent = const _ChatBottomSafeAreaSpacer();
+                    } else if (isLinkedEmailChat &&
+                        !state.emailChatSendingAvailable) {
+                      owner._ensureRecipientBarHeightCleared();
+                      composerOverlayBanner = _LinkedEmailComposerBanner(
+                        linkedAccountJid: chatEntity!.accountJid!,
+                        principalAccountJid: principalJid,
+                        onContinueAsPrincipal: () =>
+                            owner._continueFromLinkedChat(chatEntity!.chatId),
+                        onUpgrade: owner.widget.onExternalEmailUpgradeRequested,
+                      );
                       bottomContent = const _ChatBottomSafeAreaSpacer();
                     } else if (readOnly) {
                       owner._ensureRecipientBarHeightCleared();
@@ -953,9 +956,9 @@ class _ChatScaffoldBody extends StatelessWidget {
                               owner._inlineSendDispatching ||
                               state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
-                          sendingFromAddress: isLinkedXmppChat
+                          sendingFromAddress: isLinkedChat
                               ? chatEntity!.accountJid
-                              : state.linkedXmppHistory.isNotEmpty
+                              : state.relatedChatHistory.isNotEmpty
                               ? selfXmppJid
                               : null,
                           selfIdentity: selfIdentity,

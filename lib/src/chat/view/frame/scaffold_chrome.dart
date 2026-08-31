@@ -338,11 +338,11 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final canToggleEncryption =
             !readOnly && state.encryptionControlAvailability.canConfigure;
         final principalAccountJid = normalizedBareAddressValue(profileJid);
-        final isLinkedXmppChat =
+        final isLinkedChat =
             chatEntity != null &&
             principalAccountJid != null &&
-            chatEntity!.isLinkedXmppChat(principalAccountJid);
-        final rosterLookupJid = isLinkedXmppChat ? null : chatEntity?.peerJid;
+            chatEntity!.isLinkedChat(principalAccountJid);
+        final rosterLookupJid = isLinkedChat ? null : chatEntity?.peerJid;
         final rosterItems = rosterLookupJid == null
             ? const <RosterItem>[]
             : context.select<RosterCubit, List<RosterItem>>(
@@ -364,8 +364,12 @@ class _ChatScaffoldLayout extends StatelessWidget {
         final addressLabel = isWelcomeChat || jid == null || chatPeerJid == null
             ? _emptyText
             : chatPeerJid;
-        final linkedAccountLabel = !isLinkedXmppChat
+        final linkedAccountLabel = !isLinkedChat
             ? _emptyText
+            : chatEntity!.defaultTransport.isEmail
+            ? context.l10n.chatExternalMailboxReceivedAt(
+                chatEntity!.accountJid!,
+              )
             : context.l10n.chatSendingFromLabel(chatEntity!.accountJid!);
         const addressStatusSeparator = ' · ';
         final secondaryLabel = switch ((

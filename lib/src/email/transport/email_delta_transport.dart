@@ -11,7 +11,6 @@ import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
-import 'package:axichat/src/email/util/email_address.dart';
 import 'package:axichat/src/email/util/email_header_safety.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -242,7 +241,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
   });
   Future<List<int>> accountIds();
-  Future<int> createAccount({bool closed = false});
+  Future<int> createAccount({bool closed = true});
   Future<void> ensureAccountSession(int? accountId);
   Future<bool> removeAccount(int accountId);
   Future<String?> getCoreConfig(String key, {int? accountId});
@@ -569,7 +568,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final resolvedAccountId = _resolveAccountIdForRequest(accountId);
     if (resolvedAccountId == null) return;
     _accountAddresses[resolvedAccountId] = address;
-    _primaryAccountId ??= resolvedAccountId;
   }
 
   Future<void> _scheduleAccountAddressHydration({
@@ -693,7 +691,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final resolvedAccountId = session.accountId;
     _accountAddresses[resolvedAccountId] = address;
-    _primaryAccountId ??= resolvedAccountId;
     final context = session.context;
     final overrideKeys = additional.keys.toSet();
     final configureLogConfig = _sanitizeDeltaConfigForLog(<String, String>{
@@ -1273,7 +1270,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   @override
-  Future<int> createAccount({bool closed = false}) async {
+  Future<int> createAccount({bool closed = true}) async {
     await _ensureContextReady();
     if (!_useAccounts) {
       throw const DeltaOperationException('Delta accounts unavailable');
@@ -1282,7 +1279,12 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (accounts == null) {
       throw const DeltaOperationException('Delta accounts unavailable');
     }
-    final accountId = await accounts.addAccount(closed: closed);
+    if (!closed) {
+      throw const DeltaOperationException(
+        'Delta accounts must be created closed before configuration',
+      );
+    }
+    final accountId = await accounts.addClosedAccount();
     if (accountId == DeltaAccountDefaults.legacyId) {
       throw const DeltaAllocationException('Failed to allocate Delta account');
     }
@@ -1481,52 +1483,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return DeltaAccountDefaults.singleContextId;
     }
     final primary = _primaryAccountId;
-    if (primary != null) {
-      if (primary != DeltaAccountDefaults.legacyId) {
-        return primary;
-      }
-      return _canonicalSessionAccountId;
-    }
-    if (_accounts != null) {
-      final sessionAccountId = _canonicalSessionAccountId;
-      if (sessionAccountId != null) {
-        return sessionAccountId;
-      }
-      final contextAccountId = _context?.accountId;
-      if (contextAccountId != null &&
-          contextAccountId != DeltaAccountDefaults.legacyId) {
-        return contextAccountId;
-      }
-      return null;
-    }
-    final sessionAccountId = _canonicalSessionAccountId;
-    if (sessionAccountId != null) {
-      return sessionAccountId;
-    }
-    final context = _context;
-    if (context == null) return null;
-    final contextAccountId = context.accountId;
-    if (contextAccountId != null &&
-        contextAccountId != DeltaAccountDefaults.legacyId) {
-      return contextAccountId;
-    }
-    return null;
-  }
-
-  int? get _canonicalSessionAccountId {
-    final ids = _accountSessions.keys
-        .where((id) => id != DeltaAccountDefaults.legacyId)
-        .toList(growable: false);
-    if (ids.isEmpty) {
-      return null;
-    }
-    final primary = _primaryAccountId;
-    if (primary != null &&
-        primary != DeltaAccountDefaults.legacyId &&
-        ids.contains(primary)) {
+    if (primary != null && primary != DeltaAccountDefaults.legacyId) {
       return primary;
     }
-    return ids.first;
+    return null;
   }
 
   List<int> _singleSupportedAccountIds(Iterable<int> accountIds) {
@@ -1540,22 +1500,26 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         ids.add(accountId);
       }
     }
-    if (ids.isEmpty) {
-      return const <int>[];
-    }
+    if (ids.isEmpty) return const <int>[];
     final primary = _primaryAccountId;
     if (primary != null &&
         primary != DeltaAccountDefaults.legacyId &&
         ids.contains(primary)) {
-      return List<int>.unmodifiable(<int>[primary]);
+      return List<int>.unmodifiable(<int>[
+        primary,
+        ...ids.where((id) => id != primary),
+      ]);
     }
     final contextAccountId = _context?.accountId;
     if (contextAccountId != null &&
         contextAccountId != DeltaAccountDefaults.legacyId &&
         ids.contains(contextAccountId)) {
-      return List<int>.unmodifiable(<int>[contextAccountId]);
+      return List<int>.unmodifiable(<int>[
+        contextAccountId,
+        ...ids.where((id) => id != contextAccountId),
+      ]);
     }
-    return List<int>.unmodifiable(<int>[ids.first]);
+    return List<int>.unmodifiable(ids);
   }
 
   int? _resolveAccountIdForRequest(int? accountId) {
@@ -1710,7 +1674,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       accountId: accountId,
       context: context,
     );
-    _context ??= context;
     return session;
   }
 
@@ -1866,13 +1829,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       _contextOpened &&
       _accountSessions.containsKey(DeltaAccountDefaults.singleContextId);
 
+  bool get _accountsReady => _useAccounts && _accounts != null;
+
   Future<void> _ensureContextReady() async {
     final opening = _contextOpening;
     if (opening != null) {
       await opening;
       return;
     }
-    if (_singleContextReady) {
+    if (_singleContextReady || _accountsReady) {
       return;
     }
     final task = _openContextReady();
@@ -1893,7 +1858,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Transport not initialized');
     }
     if (_useAccounts) {
-      await _openAccountsContext(prefix, passphrase);
+      await _openAccountsContext(prefix);
       return;
     }
     await _openSingleContext(prefix, passphrase);
@@ -2236,105 +2201,28 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
   }
 
-  Future<void> _openAccountsContext(String prefix, String passphrase) async {
-    var firstFailure = true;
-    bool shouldRetry() {
-      if (firstFailure) {
-        firstFailure = false;
-        return true;
-      }
-      return false;
-    }
-
-    while (true) {
-      try {
-        _accounts ??= await _createAccounts(prefix);
-      } on DeltaSafeException catch (error, stackTrace) {
-        _log.warning('Delta accounts unavailable', error, stackTrace);
-        await _accounts?.dispose();
-        _accounts = null;
-        _context = null;
-        _contextOpened = false;
-        await _clearSessions();
-        rethrow;
-      }
-      final databaseFile = await _deltaDatabaseFile(prefix);
-      final databasePath = await databaseFile.exists()
-          ? databaseFile.path
-          : null;
-      int accountId;
-      try {
-        accountId = await _accounts!.ensureAccount(
-          legacyDatabasePath: databasePath,
-        );
-        if (accountId == DeltaAccountDefaults.legacyId) {
-          throw const DeltaAllocationException(
-            'Failed to allocate Delta account',
-          );
-        }
-      } on DeltaSafeException catch (error, stackTrace) {
-        if (!shouldRetry()) {
-          _log.warning(
-            'Delta accounts ensureAccount failed',
-            error,
-            stackTrace,
-          );
-          await _accounts?.dispose();
-          _accounts = null;
-          _context = null;
-          _contextOpened = false;
-          await _clearSessions();
-          rethrow;
-        }
-        _log.warning(
-          'Delta accounts ensureAccount failed; retrying',
-          error,
-          stackTrace,
-        );
-        await _accounts?.dispose();
-        _accounts = null;
-        _context = null;
-        _contextOpened = false;
-        await _clearSessions();
-        continue;
-      }
-      _context ??= _accounts!.contextFor(accountId);
-      if (!_contextOpened) {
-        try {
-          await _context!.open(passphrase: passphrase);
-          _contextOpened = true;
-        } on DeltaSafeException catch (error, stackTrace) {
-          if (!shouldRetry()) {
-            _log.warning(
-              'Failed to open Delta account at ${databaseFile.path}',
-              error,
-              stackTrace,
+  Future<void> _openAccountsContext(String prefix) async {
+    try {
+      final accounts = await _createAccounts(prefix);
+      final existingAccountIds = await accounts.accountIds();
+      if (existingAccountIds.isEmpty) {
+        final databaseFile = await _deltaDatabaseFile(prefix);
+        if (await databaseFile.exists()) {
+          final accountId = await accounts.migrateAccount(databaseFile.path);
+          if (accountId == DeltaAccountDefaults.legacyId) {
+            throw const DeltaAllocationException(
+              'Failed to migrate the existing Delta account',
             );
-            await _accounts?.dispose();
-            _accounts = null;
-            _context = null;
-            _contextOpened = false;
-            await _clearSessions();
-            rethrow;
           }
-          _log.warning(
-            'Failed to open Delta account at ${databaseFile.path}; retrying',
-            error,
-            stackTrace,
-          );
-          await _accounts?.dispose();
-          _accounts = null;
-          _context = null;
-          _contextOpened = false;
-          await _clearSessions();
-          continue;
         }
       }
-      _primaryAccountId ??= accountId;
-      if (_context != null) {
-        await _registerSession(accountId: accountId, context: _context!);
-      }
-      return;
+      _accounts = accounts;
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.warning('Delta accounts unavailable', error, stackTrace);
+      await _accounts?.dispose();
+      _accounts = null;
+      await _clearSessions();
+      rethrow;
     }
   }
 
@@ -2668,17 +2556,16 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required Chat chat,
     required int accountId,
   }) {
-    final String? accountSender = normalizedAddressValue(
-      _selfJidForAccount(accountId),
-    );
-    if (accountSender == null || accountSender.isDeltaPlaceholderJid) {
-      return null;
+    final accountSender = _selfJidForAccount(accountId);
+    final normalizedAccountSender = normalizedAddressValue(accountSender);
+    final chatAccountJid = normalizedAddressValue(chat.accountJid);
+    if (normalizedAccountSender == null ||
+        normalizedAccountSender.isDeltaPlaceholderJid ||
+        chatAccountJid == null ||
+        !sameBareAddress(chatAccountJid, normalizedAccountSender)) {
+      throw StateError('Email chat account identity is unavailable.');
     }
-    final String? chatSender = normalizedAddressValue(chat.emailFromAddress);
-    if (chatSender != null && chatSender != accountSender) {
-      throw StateError('Email chat sender does not match its account');
-    }
-    return accountSender;
+    return normalizedAccountSender;
   }
 
   Future<Chat> _ensureChat(
@@ -2691,18 +2578,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (resolvedAccountId == null) {
       throw StateError('Delta account is unavailable');
     }
-    final existing = await db.getChatByDeltaChatId(
+    final existingMapping = await db.getChatByDeltaChatId(
       chatId,
       accountId: resolvedAccountId,
     );
-    if (existing != null) {
-      await db.upsertEmailChatAccount(
-        chatId: existing.chatId,
-        deltaAccountId: resolvedAccountId,
-        deltaChatId: chatId,
-      );
-      return existing;
-    }
     final session = context == null
         ? await _ensureSession(accountId: resolvedAccountId)
         : null;
@@ -2711,63 +2590,52 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Transport not initialized');
     }
     final remote = await resolvedContext.getChat(chatId);
-    final chat = _chatFromRemote(
-      chatId: chatId,
-      remote: remote,
-      emailFromAddress: _selfJidForAccount(resolvedAccountId),
+    final accountJid = normalizedAddressValue(
+      _selfJidForAccount(resolvedAccountId),
     );
-    final existingByAddress = await db.getChat(chat.chatId);
-    if (existingByAddress != null) {
-      final merged = existingByAddress.copyWith(
-        deltaChatId: existingByAddress.deltaChatId ?? chatId,
-        title: chat.title,
-        emailAddress: chat.emailAddress,
-        emailFromAddress:
-            existingByAddress.emailFromAddress ?? chat.emailFromAddress,
-        contactID: chat.contactID,
-        contactJid: existingByAddress.contactJid ?? chat.contactJid,
-      );
-      await db.updateChat(merged);
-      await db.upsertEmailChatAccount(
-        chatId: merged.chatId,
-        deltaAccountId: resolvedAccountId,
-        deltaChatId: chatId,
-      );
-      return merged;
+    final peerJid = normalizedAddressValue(remote?.contactAddress);
+    if (accountJid == null || accountJid.isDeltaPlaceholderJid) {
+      throw StateError('Delta account has no validated sender address.');
     }
-    await db.createChat(chat);
+    if (peerJid == null || peerJid.isDeltaPlaceholderJid) {
+      throw StateError('Delta direct chat has no validated remote address.');
+    }
+    if (_mapChatType(remote?.type) != ChatType.chat) {
+      throw StateError('Delta group chats are not supported.');
+    }
+    final chat = await db.ensureDirectChat(
+      accountJid: accountJid,
+      peerJid: peerJid,
+      transport: MessageTransport.email,
+      lastChangeTimestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    if (existingMapping != null && existingMapping.chatId != chat.chatId) {
+      throw StateError(
+        'Delta chat $chatId is mapped to a different account conversation.',
+      );
+    }
+    final title = remote?.contactName?.trim().isNotEmpty == true
+        ? remote!.contactName!.trim()
+        : remote?.name?.trim().isNotEmpty == true
+        ? remote!.name!.trim()
+        : peerJid;
+    final updated = chat.copyWith(
+      title: title,
+      contactID: peerJid,
+      contactJid: peerJid,
+      emailAddress: peerJid,
+      emailFromAddress: accountJid,
+      deltaChatId: chatId,
+    );
+    if (updated != chat) {
+      await db.updateChat(updated);
+    }
     await db.upsertEmailChatAccount(
-      chatId: chat.chatId,
+      chatId: updated.chatId,
       deltaAccountId: resolvedAccountId,
       deltaChatId: chatId,
     );
-    return chat;
-  }
-
-  Chat _chatFromRemote({
-    required int chatId,
-    required DeltaChat? remote,
-    String? emailFromAddress,
-  }) {
-    final emptyTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
-    final emailAddress = _normalizedAddress(remote?.contactAddress, chatId);
-    final type = _mapChatType(remote?.type);
-    final title = type == ChatType.chat
-        ? remote?.contactName ?? remote?.name ?? emailAddress
-        : remote?.name ?? remote?.contactName ?? emailAddress;
-    return Chat(
-      chatId: emailAddress,
-      title: title,
-      type: type,
-      lastChangeTimestamp: emptyTimestamp,
-      encryptionProtocol: EncryptionProtocol.none,
-      contactID: emailAddress,
-      contactJid: emailAddress,
-      emailAddress: emailAddress,
-      emailFromAddress: emailFromAddress,
-      deltaChatId: chatId,
-      transport: MessageTransport.email,
-    );
+    return updated;
   }
 
   Future<File> _deltaDatabaseFile(String prefix) async {
@@ -2932,7 +2800,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   /// Returns true when the contact is found or created and blocked.
   @override
   Future<bool> blockContact(String address, {int? accountId}) async {
-    final normalized = normalizeEmailAddress(address);
+    final normalized = normalizedAddressValueOrEmpty(address);
     if (normalized.isEmpty || !normalized.isValidEmailAddress) {
       return false;
     }
@@ -2967,7 +2835,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   /// Returns true when the contact is unblocked or no Core contact exists.
   @override
   Future<bool> unblockContact(String address, {int? accountId}) async {
-    final normalized = normalizeEmailAddress(address);
+    final normalized = normalizedAddressValueOrEmpty(address);
     if (normalized.isEmpty || !normalized.isValidEmailAddress) {
       return false;
     }
@@ -3034,7 +2902,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (address == null || address.trim().isEmpty) {
       return false;
     }
-    return normalizeEmailAddress(address) == normalizedAddress;
+    return normalizedAddressValueOrEmpty(address) == normalizedAddress;
   }
 
   /// Marks a chat as noticed in core, clearing unread badges.
@@ -3571,11 +3439,4 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     return context.getContact(contactId);
   }
-}
-
-String _normalizedAddress(String? raw, int chatId) {
-  if (raw == null || raw.trim().isEmpty) {
-    return fallbackEmailAddressForChat(chatId);
-  }
-  return normalizeEmailAddress(raw);
 }

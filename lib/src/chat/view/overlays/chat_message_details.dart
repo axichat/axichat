@@ -64,7 +64,7 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             final displayedAccountJid =
                 chat != null &&
                     profileJid != null &&
-                    chat.isLinkedXmppChat(profileJid)
+                    chat.isLinkedChat(profileJid)
                 ? chat.accountJid
                 : null;
             final shareContext = state.shareContexts[message.stanzaID];

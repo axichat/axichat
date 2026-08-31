@@ -1113,8 +1113,11 @@ extension ChatThreadExtension on Chat {
   bool ownsXmppAccount(String principalAccountJid) =>
       accountJid != null && sameBareAddress(accountJid, principalAccountJid);
 
-  bool isLinkedXmppChat(String principalAccountJid) =>
+  bool isLinkedChat(String principalAccountJid) =>
       accountJid != null && !sameBareAddress(accountJid, principalAccountJid);
+
+  bool isLinkedXmppChat(String principalAccountJid) =>
+      defaultTransport.isXmpp && isLinkedChat(principalAccountJid);
 }
 
 bool isInternalArchiveStorageJid(String? value) {

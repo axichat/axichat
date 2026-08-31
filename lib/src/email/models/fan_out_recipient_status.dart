@@ -13,7 +13,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
     required this.displayName,
     required this.shareSignatureEnabled,
     this.sourceChatId,
-    this.fromAddress,
     this.nativeID,
   });
 
@@ -25,7 +24,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
       displayName: intent.displayName,
       shareSignatureEnabled: intent.shareSignatureEnabled,
       sourceChatId: intent.sourceChatId,
-      fromAddress: intent.fromAddress,
       nativeID: intent.nativeID,
     );
   }
@@ -34,7 +32,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   final String displayName;
   final bool shareSignatureEnabled;
   final String? sourceChatId;
-  final String? fromAddress;
   final String? nativeID;
 
   Chat get syntheticChat => Chat.email(chatId: address, emailAddress: address);
@@ -47,11 +44,9 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
           Chat.email(
             chatId: sourceChatId,
             emailAddress: address,
-            contactJid: address,
           ).copyWith(
             title: label.isNotEmpty ? label : address,
             contactDisplayName: label.isNotEmpty ? label : null,
-            emailFromAddress: fromAddress,
           );
       return Contact.chat(
         chat: chat,
@@ -73,7 +68,6 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
     displayName,
     shareSignatureEnabled,
     sourceChatId,
-    fromAddress,
     nativeID,
   ];
 }

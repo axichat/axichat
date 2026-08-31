@@ -3,97 +3,15 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_account.dart';
-import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 enum _ExternalEmailAccountsPageMode { list, form }
-
-class EmailHistoryImportOperationOverlay extends StatelessWidget {
-  const EmailHistoryImportOperationOverlay({
-    super.key,
-    this.offsetForOpenChat = true,
-  });
-
-  final bool offsetForOpenChat;
-
-  @override
-  Widget build(BuildContext context) {
-    final emailState = context.select<ConnectivityCubit, EmailSyncState>(
-      (cubit) => cubit.state.emailState,
-    );
-    if (!emailState.historyImportPromptStatus.isImporting &&
-        emailState.historyImportAccountAddresses.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final mediaQuery = MediaQuery.of(context);
-    final openJid = offsetForOpenChat
-        ? context.select<ChatsCubit, String?>((cubit) => cubit.state.openJid)
-        : null;
-    return IgnorePointer(
-      ignoring: true,
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: context.spacing.m,
-            right: context.spacing.m,
-            bottom:
-                openJid == null ||
-                    (mediaQuery.size.shortestSide >= compactDeviceBreakpoint &&
-                        mediaQuery.size.width >= smallScreen)
-                ? context.spacing.l + mediaQuery.viewInsets.bottom
-                : context.spacing.l +
-                      mediaQuery.viewInsets.bottom +
-                      context.spacing.xl,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: context.sizing.menuMaxWidth),
-            child: InBoundsFadeScale(
-              child: AxiModalSurface(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.m,
-                    vertical: context.spacing.s,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AxiProgressIndicator(color: context.colorScheme.primary),
-                      SizedBox(width: context.spacing.s),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.l10n.emailSyncMessageHistorySyncing,
-                              style: context.textTheme.p,
-                            ),
-                            for (final address
-                                in emailState.historyImportAccountAddresses)
-                              Text(address, style: context.textTheme.small),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class ExternalEmailAccountsPage extends StatefulWidget {
   const ExternalEmailAccountsPage({super.key});

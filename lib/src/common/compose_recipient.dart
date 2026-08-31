@@ -221,7 +221,6 @@ final class EmailRecipientIntent extends RecipientIntent {
     required this.shareSignatureEnabled,
     required this.recipientKey,
     this.sourceChatId,
-    this.fromAddress,
     this.nativeID,
   });
 
@@ -230,7 +229,6 @@ final class EmailRecipientIntent extends RecipientIntent {
   final bool shareSignatureEnabled;
   final ComposerRecipientKey recipientKey;
   final String? sourceChatId;
-  final String? fromAddress;
   final String? nativeID;
 
   @override
@@ -240,7 +238,6 @@ final class EmailRecipientIntent extends RecipientIntent {
     shareSignatureEnabled,
     recipientKey,
     sourceChatId,
-    fromAddress,
     nativeID,
   ];
 }
@@ -340,7 +337,6 @@ class ComposerRecipient extends Equatable {
       shareSignatureEnabled: target.shareSignatureEnabled,
       recipientKey: recipientKey,
       sourceChatId: target.chat?.chatId,
-      fromAddress: target.chat?.emailFromAddress,
       nativeID: target.nativeID,
     );
   }

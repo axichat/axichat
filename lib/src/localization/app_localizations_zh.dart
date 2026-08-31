@@ -666,6 +666,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get chatCrossAccountReplyUnavailableTitle => 'Start a new message?';
+
+  @override
+  String get chatCrossAccountReplyUnavailableMessage =>
+      'This reply cannot keep reliable email threading when sent from the selected account. You can remove the quote and send it as a new message instead.';
+
+  @override
+  String get chatCrossAccountReplyStartNew => 'Start new message';
+
+  @override
   String get chatComposerEmptyMessage => '消息不能为空。';
 
   @override
@@ -2288,6 +2298,126 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileLinkedEmailAccounts => '邮箱账户';
+
+  @override
+  String get externalEmailAccountsTitle => 'Connected email accounts';
+
+  @override
+  String get externalEmailAccountsDescription =>
+      'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.';
+
+  @override
+  String get externalEmailAccountsDeviceNotice =>
+      'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.';
+
+  @override
+  String get externalEmailAccountsEmpty =>
+      'No external email accounts are connected on this device.';
+
+  @override
+  String get externalEmailAccountAdd => 'Connect email account';
+
+  @override
+  String get externalEmailAccountUpdatePassword => 'Update app password';
+
+  @override
+  String get externalEmailAccountAddressLabel => 'Email address';
+
+  @override
+  String get externalEmailAccountAppPasswordLabel => 'App password';
+
+  @override
+  String get externalEmailAccountAppPasswordDescription =>
+      'Create an app password in your email provider\'s security settings. Your normal account password may not work.';
+
+  @override
+  String get externalEmailAccountGmailAppPasswordDescription =>
+      'For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.';
+
+  @override
+  String get externalEmailAccountStatusConnected => 'Connected';
+
+  @override
+  String get externalEmailAccountStatusAuthenticationRequired =>
+      'App password required';
+
+  @override
+  String get externalEmailAccountRemoveTitle =>
+      'Remove email account from this device?';
+
+  @override
+  String externalEmailAccountRemoveMessage(String account) {
+    return 'Axichat will stop connecting to $account on this device. Mail already imported into Axichat stays in your local history. The provider mailbox and connections on your other devices are unchanged.';
+  }
+
+  @override
+  String get externalEmailAccountInvalidAddress =>
+      'Enter a valid email address.';
+
+  @override
+  String get externalEmailAccountMissingPassword => 'Enter an app password.';
+
+  @override
+  String get externalEmailAccountDuplicate =>
+      'That email account is already connected on this device.';
+
+  @override
+  String get externalEmailAccountPrincipalAddress =>
+      'Connect an account other than your principal Axichat account.';
+
+  @override
+  String get externalEmailAccountAuthenticationFailed =>
+      'The provider rejected that app password. Create or enter a valid app password and try again.';
+
+  @override
+  String get externalEmailAccountConfigurationFailed =>
+      'Axichat could not configure that email account. Check the provider settings and try again.';
+
+  @override
+  String get externalEmailAccountUnavailable =>
+      'Connecting external email accounts is currently unavailable.';
+
+  @override
+  String chatExternalMailboxReceivedAt(String mailbox) {
+    return 'Received at $mailbox';
+  }
+
+  @override
+  String chatExternalMailboxSender(String mailbox, String sender) {
+    return 'Received at $mailbox · Replying from $sender';
+  }
+
+  @override
+  String chatExternalMailboxReadOnlyTitle(String mailbox) {
+    return 'Received through $mailbox';
+  }
+
+  @override
+  String get chatExternalMailboxReadOnlyDescription =>
+      'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.';
+
+  @override
+  String get chatExternalMailboxUpgrade => 'Upgrade';
+
+  @override
+  String chatExternalMailboxNotLinked(String mailbox) {
+    return 'Sent messages only · Connect $mailbox on this device for incoming mail and history.';
+  }
+
+  @override
+  String chatExternalMailboxReadOnly(String mailbox) {
+    return 'Mail received at $mailbox is read-only on this plan.';
+  }
+
+  @override
+  String chatExternalMailboxReplyFromPrincipal(String principal) {
+    return 'Reply from $principal';
+  }
+
+  @override
+  String draftExternalSenderUnavailable(String sender, String principal) {
+    return 'Reconnect $sender to send this draft, or switch to $principal.';
+  }
 
   @override
   String get profileBlocklistTitle => '屏蔽列表';
@@ -7498,6 +7628,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingRelayWarning => '此电子邮件由其他发件人转发。回复身份来自日历回复内容。';
 
   @override
+  String meetingExternalMailboxUnavailable(String mailbox) {
+    return 'Meeting actions for $mailbox are unavailable on this device.';
+  }
+
+  @override
   String meetingReplyAccepted(String address) {
     return '$address 已接受';
   }
@@ -8098,6 +8233,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String chatLinkedContinueAs(String address) {
     return '以 $address 继续';
   }
+
+  @override
+  String get chatLinkedContinueDescription =>
+      'Open the separate principal-account chat for this contact. This linked chat keeps its original account and history.';
 
   @override
   String get chatLinkedRelatedHistory => '相关的已关联历史记录';

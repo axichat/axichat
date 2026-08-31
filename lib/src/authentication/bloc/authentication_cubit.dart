@@ -337,6 +337,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     final emailService = _emailService;
     if (emailService != null) {
       _emailAuthFailureSubscription = _listenToEmailAuthFailures(emailService);
+      _attachExternalEmailAccountSubscriptions(emailService);
       _attachXmppAntiAbuseSubscriptions(emailService);
     }
     if (_credentialStorageAvailable) {
@@ -416,6 +417,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   StreamSubscription<ConnectionState>? _connectivitySubscription;
   StreamSubscription<void>? _xmppAuthenticationFailureSubscription;
   StreamSubscription<void>? _emailAuthFailureSubscription;
+  StreamSubscription<ExternalEmailAccountsSnapshot>?
+  _externalEmailAccountsSubscription;
+  StreamSubscription<List<String>>? _emailHistoryImportAccountsSubscription;
   StreamSubscription<SpamSyncUpdate>? _spamSyncSubscription;
   StreamSubscription<EmailBlocklistSyncUpdate>? _addressBlockSyncSubscription;
   VoidCallback? _foregroundListener;
@@ -493,11 +497,162 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (identical(_emailService, emailService)) return;
     await _emailAuthFailureSubscription?.cancel();
     _emailAuthFailureSubscription = null;
+    await _externalEmailAccountsSubscription?.cancel();
+    _externalEmailAccountsSubscription = null;
+    await _emailHistoryImportAccountsSubscription?.cancel();
+    _emailHistoryImportAccountsSubscription = null;
     await _cancelXmppAntiAbuseSubscriptions();
     _emailService = emailService;
     if (emailService != null) {
       _emailAuthFailureSubscription = _listenToEmailAuthFailures(emailService);
+      _attachExternalEmailAccountSubscriptions(emailService);
       _attachXmppAntiAbuseSubscriptions(emailService);
+    } else {
+      _replaceExternalEmailAccountManagement(
+        const ExternalEmailAccountManagementState(),
+      );
+    }
+  }
+
+  void _attachExternalEmailAccountSubscriptions(EmailService emailService) {
+    _replaceExternalEmailAccountManagement(
+      ExternalEmailAccountManagementState(
+        accounts: emailService.externalAccounts,
+        externalSendingAvailable: emailService.externalEmailSendingAvailable,
+        backfillingAddresses: emailService.existingHistoryImportAccounts,
+      ),
+    );
+    _externalEmailAccountsSubscription = emailService.externalAccountsStream
+        .listen((accounts) {
+          final current = _externalEmailAccountManagement;
+          if (current == null) return;
+          _replaceExternalEmailAccountManagement(
+            current.copyWith(
+              accounts: accounts,
+              externalSendingAvailable:
+                  emailService.externalEmailSendingAvailable,
+            ),
+          );
+        });
+    _emailHistoryImportAccountsSubscription = emailService
+        .existingHistoryImportAccountsStream
+        .listen((addresses) {
+          final current = _externalEmailAccountManagement;
+          if (current == null) return;
+          _replaceExternalEmailAccountManagement(
+            current.copyWith(backfillingAddresses: addresses),
+          );
+        });
+  }
+
+  ExternalEmailAccountManagementState? get _externalEmailAccountManagement =>
+      switch (state) {
+        AuthenticationComplete(:final externalEmailAccounts) =>
+          externalEmailAccounts,
+        _ => null,
+      };
+
+  void _replaceExternalEmailAccountManagement(
+    ExternalEmailAccountManagementState management,
+  ) {
+    final current = state;
+    if (current is! AuthenticationComplete) return;
+    emit(current.copyWithExternalEmailAccounts(management));
+  }
+
+  Future<bool> connectExternalEmailAccount({
+    required String address,
+    required String appPassword,
+  }) => _runExternalEmailAccountAction(
+    action: ExternalEmailAccountAction.connecting,
+    address: address,
+    operation: (emailService, normalizedAddress) =>
+        emailService.connectExternalAccount(
+          address: normalizedAddress,
+          appPassword: appPassword,
+        ),
+  );
+
+  Future<bool> updateExternalEmailAccountPassword({
+    required String address,
+    required String appPassword,
+  }) => _runExternalEmailAccountAction(
+    action: ExternalEmailAccountAction.updatingPassword,
+    address: address,
+    operation: (emailService, normalizedAddress) =>
+        emailService.updateExternalAccountPassword(
+          address: normalizedAddress,
+          appPassword: appPassword,
+        ),
+  );
+
+  Future<bool> removeExternalEmailAccount(String address) =>
+      _runExternalEmailAccountAction(
+        action: ExternalEmailAccountAction.removing,
+        address: address,
+        operation: (emailService, normalizedAddress) =>
+            emailService.removeExternalAccount(normalizedAddress),
+      );
+
+  Future<bool> _runExternalEmailAccountAction({
+    required ExternalEmailAccountAction action,
+    required String address,
+    required Future<void> Function(EmailService, String) operation,
+  }) async {
+    final emailService = _emailService;
+    final management = _externalEmailAccountManagement;
+    final normalizedAddress = normalizedAddressValue(address);
+    if (emailService == null || management == null) {
+      return false;
+    }
+    if (normalizedAddress == null) {
+      _replaceExternalEmailAccountManagement(
+        management.copyWith(
+          action: ExternalEmailAccountAction.idle,
+          clearActionAddress: true,
+          failure: ExternalEmailAccountFailure.invalidAddress,
+        ),
+      );
+      return false;
+    }
+    _replaceExternalEmailAccountManagement(
+      management.copyWith(
+        action: action,
+        actionAddress: normalizedAddress,
+        clearFailure: true,
+      ),
+    );
+    try {
+      await operation(emailService, normalizedAddress);
+      final current = _externalEmailAccountManagement;
+      if (current != null) {
+        _replaceExternalEmailAccountManagement(
+          current.copyWith(
+            accounts: emailService.externalAccounts,
+            externalSendingAvailable:
+                emailService.externalEmailSendingAvailable,
+            action: ExternalEmailAccountAction.idle,
+            clearActionAddress: true,
+            clearFailure: true,
+          ),
+        );
+      }
+      return true;
+    } on ExternalEmailAccountFailure catch (failure) {
+      final current = _externalEmailAccountManagement;
+      if (current != null) {
+        _replaceExternalEmailAccountManagement(
+          current.copyWith(
+            accounts: emailService.externalAccounts,
+            externalSendingAvailable:
+                emailService.externalEmailSendingAvailable,
+            action: ExternalEmailAccountAction.idle,
+            clearActionAddress: true,
+            failure: failure,
+          ),
+        );
+      }
+      return false;
     }
   }
 
@@ -887,7 +1042,17 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   void _emit(AuthenticationState state, {EndpointConfig? config}) {
     // Always allow transitions away from an authenticated session (e.g. logout).
     _updateLoginBackoff(state);
-    final nextState = state.copyWithConfig(config ?? endpointConfig);
+    var nextState = state.copyWithConfig(config ?? endpointConfig);
+    final emailService = _emailService;
+    if (nextState is AuthenticationComplete && emailService != null) {
+      nextState = nextState.copyWithExternalEmailAccounts(
+        ExternalEmailAccountManagementState(
+          accounts: emailService.externalAccounts,
+          externalSendingAvailable: emailService.externalEmailSendingAvailable,
+          backfillingAddresses: emailService.existingHistoryImportAccounts,
+        ),
+      );
+    }
     emit(nextState);
     if (nextState is! AuthenticationLogInInProgress) {
       _completeActiveLogin();
@@ -2277,6 +2442,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _connectivitySubscription?.cancel();
     await _xmppAuthenticationFailureSubscription?.cancel();
     await _emailAuthFailureSubscription?.cancel();
+    await _externalEmailAccountsSubscription?.cancel();
+    await _emailHistoryImportAccountsSubscription?.cancel();
     await _cancelXmppAntiAbuseSubscriptions();
     if (activeLoginCompletion != null) {
       await activeLoginCompletion.future;

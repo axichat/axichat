@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
 import 'package:axichat/src/chat/bloc/chat_search_cubit.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -81,35 +80,7 @@ class ChatSessionProviders extends StatelessWidget {
           ),
         ),
       ],
-      child: Builder(
-        builder: (context) =>
-            BlocListener<AuthenticationCubit, AuthenticationState>(
-              listenWhen: (previous, current) {
-                return switch ((previous, current)) {
-                  (
-                    AuthenticationComplete(
-                      externalEmailAccounts: final previousAccounts,
-                    ),
-                    AuthenticationComplete(
-                      externalEmailAccounts: final currentAccounts,
-                    ),
-                  ) =>
-                    previousAccounts.accounts != currentAccounts.accounts ||
-                        previousAccounts.externalSendingAvailable !=
-                            currentAccounts.externalSendingAvailable,
-                  (AuthenticationComplete(), _) ||
-                  (_, AuthenticationComplete()) => true,
-                  _ => false,
-                };
-              },
-              listener: (context, _) {
-                context.read<ChatBloc>().add(
-                  const ChatEmailAccountSnapshotUpdated(),
-                );
-              },
-              child: child,
-            ),
-      ),
+      child: child,
     );
   }
 }
