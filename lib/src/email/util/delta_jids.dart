@@ -27,19 +27,22 @@ extension DeltaJidExtensions on String {
       deltaPlaceholderJids.contains(normalizedDeltaJid);
 }
 
-extension DeltaJidNullableExtensions on String? {
-  String? resolveDeltaPlaceholderJid([String? fallback]) {
+extension DeltaJidIdentityExtensions on String {
+  String resolveDeltaPlaceholderForAccount({required String accountJid}) {
     final normalized = normalizeAddress(this);
     if (normalized == null) {
-      return null;
+      throw const FormatException('The Delta identity is empty.');
     }
     if (!normalized.isDeltaPlaceholderJid) {
       return normalized;
     }
-    final fallbackNormalized = normalizeAddress(fallback);
-    if (fallbackNormalized == null) {
-      return null;
+    final normalizedAccountJid = bareAddressOrNull(accountJid)?.toLowerCase();
+    if (normalizedAccountJid == null ||
+        normalizedAccountJid.isDeltaPlaceholderJid) {
+      throw const FormatException(
+        'A Delta self placeholder requires a valid owning account JID.',
+      );
     }
-    return fallbackNormalized.isDeltaPlaceholderJid ? null : fallbackNormalized;
+    return normalizedAccountJid;
   }
 }

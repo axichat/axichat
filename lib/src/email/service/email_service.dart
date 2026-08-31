@@ -1291,6 +1291,7 @@ class EmailService {
   ExternalEmailAccountsSnapshot _externalAccounts =
       ExternalEmailAccountsSnapshot.empty;
   final Set<String> _externalAccountsRequiringAuthentication = <String>{};
+  final Set<int> _removingExternalAccountIds = <int>{};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
   bool _externalEmailSendingEntitled = false;
   bool _foregroundKeepaliveEnabled = false;
@@ -1330,6 +1331,8 @@ class EmailService {
   Future<bool>? _backgroundFetchInFlight;
   Future<void>? _existingHistoryImportTask;
   Future<void>? _pendingExistingHistoryImportTask;
+  int _existingHistoryImportSessionOperationId = 0;
+  final Map<int, int> _existingHistoryImportAccountOperationIds = <int, int>{};
   final Set<int> _pendingExistingHistoryImportAccountIds = <int>{};
   final Set<int> _importingExistingHistoryAccountIds = <int>{};
   final _existingHistoryImportAccountsController =
@@ -2924,10 +2927,21 @@ class EmailService {
           throw ExternalEmailAccountFailure.invalidAddress;
         }
         final binding = await _externalAccountBinding(normalizedAddress);
+        _cancelExistingHistoryImportForAccount(
+          accountId: binding.deltaAccountId,
+          address: binding.address,
+        );
+        _removingExternalAccountIds.add(binding.deltaAccountId);
+        var removed = false;
         try {
+          await _deltaOperationQueue;
+          await _preserveExternalAccountAttachments(
+            deltaAccountId: binding.deltaAccountId,
+          );
           if (!await _transport.removeAccount(binding.deltaAccountId)) {
             throw ExternalEmailAccountFailure.unavailable;
           }
+          removed = true;
           final scope = _requireActiveScope();
           await _deleteExistingHistoryImportJournal(
             scope: scope,
@@ -2941,12 +2955,61 @@ class EmailService {
           _importingExistingHistoryAccountIds.remove(binding.deltaAccountId);
           await _publishExistingHistoryImportAccounts();
           _externalAccountsRequiringAuthentication.remove(binding.address);
+        } on FileSystemException {
+          throw ExternalEmailAccountFailure.unavailable;
+        } on MissingPluginException {
+          throw ExternalEmailAccountFailure.unavailable;
+        } on PlatformException {
+          throw ExternalEmailAccountFailure.unavailable;
         } on DeltaSafeException {
           throw ExternalEmailAccountFailure.unavailable;
         } finally {
+          _removingExternalAccountIds.remove(binding.deltaAccountId);
+          if (!removed) {
+            _scheduleExistingHistoryImportForAccount(binding.deltaAccountId);
+          }
           await _refreshExternalAccountsSnapshot();
         }
       });
+
+  Future<void> _preserveExternalAccountAttachments({
+    required int deltaAccountId,
+  }) async {
+    final db = await _databaseBuilder();
+    final metadataItems = await db.getFileMetadataReferencedByDeltaAccount(
+      deltaAccountId,
+    );
+    if (metadataItems.isEmpty) {
+      return;
+    }
+    final attachmentRoot = await appOwnedAttachmentRootDirectory();
+    final destinationDirectory = await appOwnedAttachmentStorageDirectory(
+      normalizeAttachmentStoragePrefix(_requireActiveScope()),
+      childDirectoryName: retainedEmailAttachmentDirectoryName,
+    );
+    for (final metadata in metadataItems) {
+      final sourcePath = metadata.path?.trim();
+      if (sourcePath == null || sourcePath.isEmpty) {
+        continue;
+      }
+      final source = File(sourcePath);
+      if (!await source.exists() ||
+          appOwnedPathIsChildOf(
+            rootPath: attachmentRoot.path,
+            candidatePath: source.path,
+          )) {
+        continue;
+      }
+      final destination = File(
+        p.join(
+          destinationDirectory.path,
+          crypto.sha256.convert(utf8.encode(metadata.id)).toString(),
+        ),
+      );
+      await source.copy(destination.path);
+      await db.saveFileMetadata(metadata.copyWith(path: destination.path));
+    }
+  }
 
   Future<int> _createExternalDeltaAccount() async {
     try {
@@ -4062,6 +4125,7 @@ class EmailService {
   }
 
   Future<void> stop() async {
+    _cancelExistingHistoryImports();
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
       await pendingCleanup;
@@ -4292,6 +4356,7 @@ class EmailService {
     required bool clearCredentials,
   }) async {
     _runtimePhase = _EmailRuntimePhase.disposing;
+    _cancelExistingHistoryImports();
     final transport = _transport;
     final matchingStopFuture = identical(_stopFutureTransport, transport)
         ? _stopFuture
@@ -6628,19 +6693,35 @@ class EmailService {
 
   Future<void> _repairLocalEmailChatSummariesBestEffort({
     int? accountId,
+    bool Function()? isStillRelevant,
   }) async {
+    if (isStillRelevant?.call() == false) {
+      return;
+    }
     try {
-      await _repairLocalEmailChatSummaries(accountId: accountId);
+      await _repairLocalEmailChatSummaries(
+        accountId: accountId,
+        isStillRelevant: isStillRelevant,
+      );
     } on Exception catch (error, stackTrace) {
       _log.fine('Email chat summary repair failed.', error, stackTrace);
     }
   }
 
-  Future<void> _repairLocalEmailChatSummaries({int? accountId}) async {
+  Future<void> _repairLocalEmailChatSummaries({
+    int? accountId,
+    bool Function()? isStillRelevant,
+  }) async {
     await _trackAppDatabaseOperation(() async {
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       final db = await _databaseBuilder();
       final chats = await db.getDeltaChats(accountId: accountId);
       for (final chat in chats) {
+        if (isStillRelevant?.call() == false) {
+          return;
+        }
         try {
           await db.repairChatSummaryFromMessages(
             chat.chatId,
@@ -7013,6 +7094,7 @@ class EmailService {
       force: force,
       requestedAccountIds: null,
       updatePrompt: true,
+      sessionOperationId: _existingHistoryImportSessionOperationId,
     );
     _existingHistoryImportTask = task;
     return task.whenComplete(() {
@@ -7061,6 +7143,7 @@ class EmailService {
         force: false,
         requestedAccountIds: accountIds,
         updatePrompt: false,
+        sessionOperationId: _existingHistoryImportSessionOperationId,
       );
       _existingHistoryImportTask = task;
       try {
@@ -7093,6 +7176,10 @@ class EmailService {
     }
     addresses.sort();
     final next = List<String>.unmodifiable(addresses);
+    _setExistingHistoryImportAccounts(next);
+  }
+
+  void _setExistingHistoryImportAccounts(List<String> next) {
     if (listEquals(_existingHistoryImportAccounts, next)) {
       return;
     }
@@ -7105,6 +7192,59 @@ class EmailService {
     if (!_existingHistoryImportAccountsController.isClosed) {
       _existingHistoryImportAccountsController.add(next);
     }
+  }
+
+  int _existingHistoryImportAccountOperationId(int accountId) {
+    final operationId = _existingHistoryImportAccountOperationIds[accountId];
+    if (operationId != null) {
+      return operationId;
+    }
+    _existingHistoryImportAccountOperationIds[accountId] = 0;
+    return 0;
+  }
+
+  bool _isExistingHistoryImportSessionCurrent({
+    required String scope,
+    required int sessionOperationId,
+  }) {
+    return sessionOperationId == _existingHistoryImportSessionOperationId &&
+        _activeCredentialScope == scope;
+  }
+
+  bool _isExistingHistoryImportAccountCurrent({
+    required String scope,
+    required int sessionOperationId,
+    required int accountId,
+    required int accountOperationId,
+  }) {
+    return _isExistingHistoryImportSessionCurrent(
+          scope: scope,
+          sessionOperationId: sessionOperationId,
+        ) &&
+        _existingHistoryImportAccountOperationIds[accountId] ==
+            accountOperationId;
+  }
+
+  void _cancelExistingHistoryImportForAccount({
+    required int accountId,
+    required String address,
+  }) {
+    final operationId = _existingHistoryImportAccountOperationId(accountId);
+    _existingHistoryImportAccountOperationIds[accountId] = operationId + 1;
+    _pendingExistingHistoryImportAccountIds.remove(accountId);
+    _importingExistingHistoryAccountIds.remove(accountId);
+    _setExistingHistoryImportAccounts(
+      _existingHistoryImportAccounts
+          .where((candidate) => !sameBareAddress(candidate, address))
+          .toList(growable: false),
+    );
+  }
+
+  void _cancelExistingHistoryImports() {
+    _existingHistoryImportSessionOperationId += 1;
+    _pendingExistingHistoryImportAccountIds.clear();
+    _importingExistingHistoryAccountIds.clear();
+    _setExistingHistoryImportAccounts(const <String>[]);
   }
 
   Future<void> dismissExistingEmailHistoryImportPrompt() async {
@@ -7122,6 +7262,7 @@ class EmailService {
     required bool force,
     required List<int>? requestedAccountIds,
     required bool updatePrompt,
+    required int sessionOperationId,
   }) async {
     await _ensureReady();
     final scope = _activeCredentialScope;
@@ -7130,6 +7271,13 @@ class EmailService {
         'skip',
         fields: <String, Object?>{'reason': 'missingScope', 'force': force},
       );
+      return;
+    }
+    bool sessionIsCurrent() => _isExistingHistoryImportSessionCurrent(
+      scope: scope,
+      sessionOperationId: sessionOperationId,
+    );
+    if (!sessionIsCurrent()) {
       return;
     }
     if (updatePrompt &&
@@ -7142,6 +7290,9 @@ class EmailService {
       return;
     }
     final availableAccountIds = await _deltaAccountIdsForScope(null);
+    if (!sessionIsCurrent()) {
+      return;
+    }
     final accountIds = requestedAccountIds == null
         ? availableAccountIds
         : requestedAccountIds
@@ -7155,6 +7306,23 @@ class EmailService {
       return;
     }
     final enabledAccountIds = <int>{};
+    final accountOperationIds = <int, int>{
+      for (final accountId in accountIds)
+        accountId: _existingHistoryImportAccountOperationId(accountId),
+    };
+    bool accountIsCurrent(int accountId) {
+      final accountOperationId = accountOperationIds[accountId];
+      return accountOperationId != null &&
+          _isExistingHistoryImportAccountCurrent(
+            scope: scope,
+            sessionOperationId: sessionOperationId,
+            accountId: accountId,
+            accountOperationId: accountOperationId,
+          );
+    }
+
+    final completedAccountIds = <int>[];
+    final fetchFailedAccountIds = <int>{};
     final importStopwatch = Stopwatch()..start();
     _traceExistingHistoryImport(
       'start',
@@ -7165,8 +7333,17 @@ class EmailService {
     );
     try {
       for (final accountId in accountIds) {
+        if (!accountIsCurrent(accountId)) {
+          continue;
+        }
         await _transport.ensureAccountSession(accountId);
+        if (!accountIsCurrent(accountId)) {
+          continue;
+        }
         await _requireDeltaDownloadLimit(accountIds: [accountId]);
+      }
+      if (!sessionIsCurrent()) {
+        return;
       }
       _existingHistoryImportDeferredProjection = false;
       _existingHistoryImportDeferredContactsSync = false;
@@ -7186,14 +7363,27 @@ class EmailService {
         preserveHistoryImportPromptStatus: !updatePrompt,
       );
       await start();
+      if (!sessionIsCurrent()) {
+        return;
+      }
       await _notifyTransportNetworkAvailable();
-      var fetchedExistingHistory = true;
       for (final accountId in accountIds) {
+        final accountOperationId = accountOperationIds[accountId];
+        if (accountOperationId == null || !accountIsCurrent(accountId)) {
+          continue;
+        }
         var journal = await _ensureExistingHistoryImportJournal(
           scope: scope,
           accountId: accountId,
           resetProjection: force,
+          isStillRelevant: () => accountIsCurrent(accountId),
         );
+        if (journal == null) {
+          continue;
+        }
+        if (!accountIsCurrent(accountId)) {
+          continue;
+        }
         if (!journal.fetchCompleted) {
           final fetchStopwatch = Stopwatch()..start();
           var fetchSucceeded = false;
@@ -7207,10 +7397,11 @@ class EmailService {
             fetchSucceeded = await _runExistingHistoryImportFetch(accountId);
           } finally {
             try {
-              if (enabledAccountIds.contains(accountId)) {
+              if (enabledAccountIds.contains(accountId) &&
+                  accountIsCurrent(accountId)) {
                 await _disableExistingHistoryImport(accountId);
-                enabledAccountIds.remove(accountId);
               }
+              enabledAccountIds.remove(accountId);
             } finally {
               _traceExistingHistoryImport(
                 'account_fetch_end',
@@ -7222,12 +7413,18 @@ class EmailService {
               );
             }
           }
+          if (!accountIsCurrent(accountId)) {
+            continue;
+          }
           if (!fetchSucceeded) {
-            fetchedExistingHistory = false;
+            fetchFailedAccountIds.add(accountId);
           }
           final targetDeltaMsgId = await _transport.maxMessageId(
             accountId: accountId,
           );
+          if (!accountIsCurrent(accountId)) {
+            continue;
+          }
           journal = await _saveExistingHistoryImportJournal(
             scope: scope,
             accountId: accountId,
@@ -7236,6 +7433,7 @@ class EmailService {
             targetDeltaMsgId: targetDeltaMsgId,
             lastProjectedDeltaMsgId: journal.lastProjectedDeltaMsgId,
             fetchCompleted: fetchSucceeded,
+            isStillRelevant: () => accountIsCurrent(accountId),
           );
         }
         final projectionStopwatch = Stopwatch()..start();
@@ -7251,6 +7449,8 @@ class EmailService {
         try {
           projectedDeltaMsgId = await _projectExistingHistoryImportJournal(
             journal,
+            sessionOperationId: sessionOperationId,
+            accountOperationId: accountOperationId,
           );
         } finally {
           _traceExistingHistoryImport(
@@ -7263,11 +7463,24 @@ class EmailService {
             },
           );
         }
+        if (!accountIsCurrent(accountId)) {
+          continue;
+        }
         await _saveDeltaProjectionCursor(
           scope: scope,
           accountId: accountId,
           deltaMsgId: projectedDeltaMsgId,
         );
+        completedAccountIds.add(accountId);
+      }
+      if (!sessionIsCurrent()) {
+        return;
+      }
+      final currentCompletedAccountIds = completedAccountIds
+          .where(accountIsCurrent)
+          .toList(growable: false);
+      if (currentCompletedAccountIds.isEmpty) {
+        return;
       }
       final deferredStopwatch = Stopwatch()..start();
       _traceExistingHistoryImport(
@@ -7278,11 +7491,21 @@ class EmailService {
         },
       );
       try {
-        await _finishExistingHistoryImportDeferredWork();
+        await _finishExistingHistoryImportDeferredWork(
+          isStillRelevant: sessionIsCurrent,
+        );
+        if (!sessionIsCurrent()) {
+          return;
+        }
         // Warning events are captured through the service Delta queue; wait for
         // currently delivered events before deciding whether the import completed.
         await _deltaOperationQueue;
-        await _repairLocalEmailChatSummariesBestEffort();
+        if (!sessionIsCurrent()) {
+          return;
+        }
+        await _repairLocalEmailChatSummariesBestEffort(
+          isStillRelevant: sessionIsCurrent,
+        );
       } finally {
         _traceExistingHistoryImport(
           'deferred_work_end',
@@ -7291,17 +7514,27 @@ class EmailService {
           },
         );
       }
-      if (!fetchedExistingHistory ||
+      if (!sessionIsCurrent()) {
+        return;
+      }
+      final finishableAccountIds = currentCompletedAccountIds
+          .where(accountIsCurrent)
+          .toList(growable: false);
+      if (finishableAccountIds.isEmpty) {
+        return;
+      }
+      if (finishableAccountIds.any(fetchFailedAccountIds.contains) ||
           _hasExistingHistoryImportFailureWarning()) {
         await _markExistingHistoryImportFetchIncomplete(
           scope: scope,
-          accountIds: accountIds,
+          accountIds: finishableAccountIds,
+          isStillRelevant: accountIsCurrent,
         );
         throw const EmailServiceExistingHistoryImportFetchFailedException();
       }
       await _completeExistingHistoryImport(
         scope: scope,
-        accountIds: accountIds,
+        accountIds: finishableAccountIds,
         source: _EmailSyncSource.bootstrapComplete,
         updatePrompt: updatePrompt,
       );
@@ -7312,6 +7545,9 @@ class EmailService {
         },
       );
     } on Exception {
+      if (!sessionIsCurrent() || !accountIds.any(accountIsCurrent)) {
+        return;
+      }
       _traceExistingHistoryImport(
         'failed',
         fields: <String, Object?>{
@@ -7329,7 +7565,9 @@ class EmailService {
     } finally {
       try {
         for (final accountId in enabledAccountIds.toList(growable: false)) {
-          await _disableExistingHistoryImport(accountId);
+          if (accountIsCurrent(accountId)) {
+            await _disableExistingHistoryImport(accountId);
+          }
         }
       } finally {
         _existingHistoryImportProjectionState =
@@ -7388,10 +7626,12 @@ class EmailService {
     }
   }
 
-  Future<void> _finishExistingHistoryImportDeferredWork() async {
+  Future<void> _finishExistingHistoryImportDeferredWork({
+    required bool Function() isStillRelevant,
+  }) async {
     _existingHistoryImportProjectionState =
         _ExistingHistoryImportProjectionState.finalizingProjection;
-    while (true) {
+    while (isStillRelevant()) {
       final hadDeferredProjection = _existingHistoryImportDeferredProjection;
       final hadDeferredContactsSync =
           _existingHistoryImportDeferredContactsSync;
@@ -7405,9 +7645,10 @@ class EmailService {
       if (hadDeferredProjection) {
         await _syncIncrementalFromCore(
           allowExistingHistoryImportProjection: true,
+          isStillRelevant: isStillRelevant,
         );
       }
-      if (hadDeferredContactsSync) {
+      if (hadDeferredContactsSync && isStillRelevant()) {
         await syncContactsFromCore();
       }
     }
@@ -7430,13 +7671,19 @@ class EmailService {
   Future<void> _markExistingHistoryImportFetchIncomplete({
     required String scope,
     required Iterable<int> accountIds,
+    required bool Function(int accountId) isStillRelevant,
   }) async {
     for (final accountId in accountIds) {
+      if (!isStillRelevant(accountId)) {
+        continue;
+      }
       final journal = await _readExistingHistoryImportJournal(
         scope: scope,
         accountId: accountId,
       );
-      if (journal == null || !journal.fetchCompleted) {
+      if (!isStillRelevant(accountId) ||
+          journal == null ||
+          !journal.fetchCompleted) {
         continue;
       }
       await _saveExistingHistoryImportJournal(
@@ -7447,6 +7694,7 @@ class EmailService {
         targetDeltaMsgId: journal.targetDeltaMsgId,
         lastProjectedDeltaMsgId: journal.lastProjectedDeltaMsgId,
         fetchCompleted: false,
+        isStillRelevant: () => isStillRelevant(accountId),
       );
     }
   }
@@ -7479,15 +7727,19 @@ class EmailService {
         accountId: accountId,
       );
 
-  Future<EmailHistoryImportJournal> _ensureExistingHistoryImportJournal({
+  Future<EmailHistoryImportJournal?> _ensureExistingHistoryImportJournal({
     required String scope,
     required int accountId,
     required bool resetProjection,
+    bool Function()? isStillRelevant,
   }) async {
     final existing = await _readExistingHistoryImportJournal(
       scope: scope,
       accountId: accountId,
     );
+    if (isStillRelevant?.call() == false) {
+      return null;
+    }
     if (existing != null) {
       if (resetProjection ||
           _shouldResetExistingHistoryImportJournalProjection(existing)) {
@@ -7500,6 +7752,7 @@ class EmailService {
           lastProjectedDeltaMsgId:
               _existingHistoryImportProjectionStartDeltaMsgId,
           fetchCompleted: resetProjection ? false : existing.fetchCompleted,
+          isStillRelevant: isStillRelevant,
         );
       }
       return existing;
@@ -7515,6 +7768,7 @@ class EmailService {
       targetDeltaMsgId: watermarkDeltaMsgId,
       lastProjectedDeltaMsgId: _existingHistoryImportProjectionStartDeltaMsgId,
       fetchCompleted: false,
+      isStillRelevant: isStillRelevant,
     );
   }
 
@@ -7554,9 +7808,16 @@ class EmailService {
     required int targetDeltaMsgId,
     required int lastProjectedDeltaMsgId,
     required bool fetchCompleted,
+    bool Function()? isStillRelevant,
   }) async {
     await _trackAppDatabaseOperation(() async {
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       final db = await _databaseBuilder();
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       final EmailHistoryImportJournalStore? journalStore =
           db is EmailHistoryImportJournalStore
           ? db as EmailHistoryImportJournalStore
@@ -7607,8 +7868,19 @@ class EmailService {
   }
 
   Future<int> _projectExistingHistoryImportJournal(
-    EmailHistoryImportJournal journal,
-  ) async {
+    EmailHistoryImportJournal journal, {
+    required int sessionOperationId,
+    required int accountOperationId,
+  }) async {
+    bool isCurrent() => _isExistingHistoryImportAccountCurrent(
+      scope: journal.accountJid,
+      sessionOperationId: sessionOperationId,
+      accountId: journal.deltaAccountId,
+      accountOperationId: accountOperationId,
+    );
+    if (!isCurrent()) {
+      return journal.lastProjectedDeltaMsgId;
+    }
     if (journal.targetDeltaMsgId <= journal.lastProjectedDeltaMsgId) {
       return journal.lastProjectedDeltaMsgId;
     }
@@ -7616,6 +7888,9 @@ class EmailService {
         _ExistingHistoryImportProjectionState.finalizingProjection;
     var cursor = journal.lastProjectedDeltaMsgId;
     Future<int> finishProjection() async {
+      if (!isCurrent()) {
+        return cursor;
+      }
       await _saveExistingHistoryImportJournal(
         scope: journal.accountJid,
         accountId: journal.deltaAccountId,
@@ -7624,11 +7899,15 @@ class EmailService {
         targetDeltaMsgId: journal.targetDeltaMsgId,
         lastProjectedDeltaMsgId: journal.targetDeltaMsgId,
         fetchCompleted: journal.fetchCompleted,
+        isStillRelevant: isCurrent,
       );
       return journal.targetDeltaMsgId;
     }
 
     while (cursor < journal.targetDeltaMsgId) {
+      if (!isCurrent()) {
+        return cursor;
+      }
       final pageStopwatch = Stopwatch()..start();
       _traceExistingHistoryImport(
         'projection_page_start',
@@ -7644,6 +7923,9 @@ class EmailService {
         limit: _existingHistoryImportDeltaIdPageSize,
         accountId: journal.deltaAccountId,
       );
+      if (!isCurrent()) {
+        return cursor;
+      }
       _traceExistingHistoryImport(
         'projection_page_end',
         fields: <String, Object?>{
@@ -7673,6 +7955,9 @@ class EmailService {
             ? boundedPage.length
             : index + _existingHistoryImportProjectionBatchSize;
         final batch = boundedPage.sublist(index, end);
+        if (!isCurrent()) {
+          return cursor;
+        }
         final batchStopwatch = Stopwatch()..start();
         _traceExistingHistoryImport(
           'projection_batch_start',
@@ -7701,6 +7986,9 @@ class EmailService {
             },
           );
         }
+        if (!isCurrent()) {
+          return cursor;
+        }
         cursor = batch.last;
         await _saveExistingHistoryImportJournal(
           scope: journal.accountJid,
@@ -7710,8 +7998,12 @@ class EmailService {
           targetDeltaMsgId: journal.targetDeltaMsgId,
           lastProjectedDeltaMsgId: cursor,
           fetchCompleted: journal.fetchCompleted,
+          isStillRelevant: isCurrent,
         );
         await _yieldAfterExistingHistoryImportProjectionBatch();
+        if (!isCurrent()) {
+          return cursor;
+        }
       }
       if (page.length < _existingHistoryImportDeltaIdPageSize ||
           boundedPage.length < page.length) {
@@ -8063,15 +8355,11 @@ class EmailService {
 
   Future<Message?> loadOldestUnreadEmailBackedMessageForChat(
     Chat chat, {
-    String? selfJid,
-    String? emailSelfJid,
     int? unreadCount,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final resolution = await loadOldestUnreadEmailBackedBoundaryForChat(
       chat,
-      selfJid: selfJid,
-      emailSelfJid: emailSelfJid,
       unreadCount: unreadCount,
       filter: filter,
     );
@@ -8081,8 +8369,6 @@ class EmailService {
   Future<EmailUnreadBoundaryResolution?>
   loadOldestUnreadEmailBackedBoundaryForChat(
     Chat chat, {
-    String? selfJid,
-    String? emailSelfJid,
     int? unreadCount,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
@@ -8092,8 +8378,6 @@ class EmailService {
     final db = await _databaseBuilder();
     return db.getOldestUnreadEmailBackedBoundaryForChat(
       chat.chatId,
-      selfJid: selfJid,
-      emailSelfJid: emailSelfJid,
       filter: filter,
     );
   }
@@ -8119,6 +8403,10 @@ class EmailService {
     DeltaCoreEvent event, {
     required bool sourcePersistsAppStateInternally,
   }) async {
+    final accountId = _deltaAccountIdForEvent(event);
+    if (accountId != null && _removingExternalAccountIds.contains(accountId)) {
+      return;
+    }
     final eventType = DeltaEventType.fromCode(event.type);
     if (eventType == DeltaEventType.warning &&
         _existingHistoryImportTask != null) {
@@ -12875,19 +13163,22 @@ class EmailService {
     required int accountId,
     required Chat? chat,
   }) {
-    final chatFromAddress = chat?.emailFromAddress?.trim();
-    if (chatFromAddress != null && chatFromAddress.isNotEmpty) {
-      return chatFromAddress;
+    final transportAccountJid = normalizedBareAddressValue(
+      _transport.selfJidForAccount(accountId),
+    );
+    if (transportAccountJid == null) {
+      return null;
     }
-    final transportSelf = _transport.selfJidForAccount(accountId)?.trim();
-    if (transportSelf != null && transportSelf.isNotEmpty) {
-      return transportSelf;
+    final owningChat = chat;
+    if (owningChat == null) {
+      return transportAccountJid;
     }
-    final activeAddress = _activeAccount?.address.trim();
-    if (activeAddress != null && activeAddress.isNotEmpty) {
-      return activeAddress;
+    final chatAccountJid = normalizedBareAddressValue(owningChat.accountJid);
+    if (chatAccountJid == null ||
+        !sameBareAddress(chatAccountJid, transportAccountJid)) {
+      return null;
     }
-    return null;
+    return transportAccountJid;
   }
 
   Future<List<Message>> _seenMessageCandidatesForMessages({
@@ -12971,8 +13262,7 @@ class EmailService {
         accountId: accountId,
         chat: null,
       );
-      if (message.isFromAccount(emailSelfJid) ||
-          message.isFromAccount(_xmppSelfJidProvider?.call())) {
+      if (message.isFromAccount(emailSelfJid)) {
         continue;
       }
       idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);
@@ -15792,7 +16082,7 @@ class EmailService {
 
   /// Saves a draft to core.
   Future<void> mirrorDraftForFallback({
-    required List<String> jids,
+    required List<DraftRecipientData> recipients,
     required String text,
     String? subject,
     List<EmailAttachment> attachments = _emptyEmailAttachments,
@@ -15800,7 +16090,7 @@ class EmailService {
     if (!isSmtpOnly) {
       return;
     }
-    final chat = await _draftMirrorChatForRecipients(jids);
+    final chat = await _draftMirrorChatForRecipients(recipients);
     if (chat == null) {
       return;
     }
@@ -15850,11 +16140,13 @@ class EmailService {
   }
 
   /// Clears a draft from core.
-  Future<void> clearMirroredDraftForFallback(List<String> jids) async {
+  Future<void> clearMirroredDraftForFallback(
+    List<DraftRecipientData> recipients,
+  ) async {
     if (!isSmtpOnly) {
       return;
     }
-    final chat = await _draftMirrorExistingChatForRecipients(jids);
+    final chat = await _draftMirrorChatForRecipients(recipients);
     if (chat == null) {
       return;
     }
@@ -15894,52 +16186,27 @@ class EmailService {
     return _transport.getDraft(deltaChatId, accountId: account.deltaAccountId);
   }
 
-  Future<Chat?> _draftMirrorChatForRecipients(List<String> jids) async {
-    final recipient = await _singleDraftMirrorRecipient(jids);
-    if (recipient == null) {
-      return null;
-    }
-    final db = await _databaseBuilder();
-    final existing = await db.getChat(recipient);
-    if (existing != null) {
-      return ensureChatForEmailChat(existing.chatId);
-    }
-    return ensureChatForAddress(address: recipient);
-  }
-
-  Future<Chat?> _draftMirrorExistingChatForRecipients(List<String> jids) async {
-    final recipient = await _singleDraftMirrorRecipient(jids);
-    if (recipient == null) {
-      return null;
-    }
-    final db = await _databaseBuilder();
-    final existing = await db.getChat(recipient);
-    if (existing == null) {
-      return null;
-    }
-    return ensureChatForEmailChat(existing.chatId);
-  }
-
-  Future<String?> _singleDraftMirrorRecipient(List<String> jids) async {
+  Future<Chat?> _draftMirrorChatForRecipients(
+    List<DraftRecipientData> recipients,
+  ) async {
     const int coreDraftRecipientLimit = 1;
-    final normalizedRecipients = <String>{};
-    for (final jid in jids) {
-      final normalized = normalizedAddressValueOrEmpty(jid);
-      if (normalized.isEmpty) {
-        continue;
-      }
-      normalizedRecipients.add(normalized);
-    }
-    if (normalizedRecipients.length != coreDraftRecipientLimit) {
+    if (recipients.length != coreDraftRecipientLimit) {
       return null;
     }
-    final recipient = normalizedRecipients.first;
+    final recipient = recipients.single;
+    final accountJid = recipient.accountJid;
+    if (accountJid == null) {
+      return null;
+    }
     final db = await _databaseBuilder();
-    final existing = await db.getChat(recipient);
+    final existing = await db.getDirectChat(
+      accountJid: accountJid,
+      peerJid: recipient.jid,
+    );
     if (existing == null || !existing.defaultTransport.isEmail) {
       return null;
     }
-    return recipient;
+    return ensureChatForEmailChat(existing.chatId);
   }
 
   /// Gets all contact IDs from core.

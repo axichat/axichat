@@ -10495,11 +10495,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
       }
       repairRequested = true;
-      await db.repairUnreadCountForChat(
-        normalizedChatId,
-        selfJid: selfJid,
-        emailSelfJid: emailSelfJid,
-      );
+      await db.repairUnreadCountForChat(normalizedChatId);
     });
     SafeLogging.profileTrace(
       'chat.displayedMark',
@@ -12866,11 +12862,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (chat == null) {
         return;
       }
-      await db.repairUnreadCountForChat(
-        normalizedChatId,
-        selfJid: myJid,
-        emailSelfJid: chat.emailFromAddress,
-      );
+      await db.repairUnreadCountForChat(normalizedChatId);
     });
   }
 

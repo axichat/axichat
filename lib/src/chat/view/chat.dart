@@ -5273,7 +5273,7 @@ class _ChatState extends State<Chat> {
     final completer = Completer<ChatSendOutcome>();
     locate<ChatBloc>().add(
       ChatMessageSent(
-        chat: chat,
+        chatId: chat.chatId,
         text: resolvedText,
         recipients: sendRecipients,
         pendingAttachments: pendingAttachments,
@@ -8322,51 +8322,52 @@ class _ChatState extends State<Chat> {
                 ChatsState? chatsState() => context.watch<ChatsCubit>().state;
                 final chatsCubitState = chatsState();
                 final readOnly = widget.readOnly;
-                final emailSelfJid = state.emailSelfJid;
-                final String? resolvedEmailSelfJid = emailSelfJid
-                    .resolveDeltaPlaceholderJid();
                 final chatEntity = state.chat;
+                if (chatEntity == null) {
+                  return const Center(child: AxiProgressIndicator());
+                }
+                final currentUserId = normalizedBareAddressValue(
+                  chatEntity.accountJid,
+                );
+                if (currentUserId == null) {
+                  throw StateError(
+                    'Chat ${chatEntity.chatId} has no owning account.',
+                  );
+                }
+                final String? resolvedEmailSelfJid =
+                    currentUserId.isDeltaPlaceholderJid ? null : currentUserId;
                 final resolvedDirectChatDisplayName =
                     _resolvedDirectChatDisplayName(
                       chat: chatEntity,
                       chatsState: chatsCubitState,
                     );
-                final isWelcomeChat =
-                    chatEntity?.isAxichatWelcomeThread == true;
+                final isWelcomeChat = chatEntity.isAxichatWelcomeThread;
                 final List<BlocklistEntry> blocklistEntries =
                     _resolveBlocklistEntries(context);
-                final BlocklistEntry? chatBlocklistEntry = chatEntity == null
-                    ? null
-                    : _resolveChatBlocklistEntry(
-                        chat: chatEntity,
-                        entries: blocklistEntries,
-                        canManageXmppBlock: state.canManageBlock,
-                      );
+                final BlocklistEntry? chatBlocklistEntry =
+                    _resolveChatBlocklistEntry(
+                      chat: chatEntity,
+                      entries: blocklistEntries,
+                      canManageXmppBlock: state.canManageBlock,
+                    );
                 final bool isChatBlocked = chatBlocklistEntry != null;
-                final String? blockAddress = chatEntity == null
-                    ? null
-                    : _resolveChatBlockAddress(chat: chatEntity);
+                final String? blockAddress = _resolveChatBlockAddress(
+                  chat: chatEntity,
+                );
                 final bool attachmentsBlockedForChat =
-                    isChatBlocked || (chatEntity?.spam ?? false);
-                final jid = chatEntity?.chatId;
-                final isDefaultEmail =
-                    chatEntity?.defaultTransport.isEmail ?? false;
-                final isGroupChat = chatEntity?.type == ChatType.groupChat;
-                final currentUserId = isDefaultEmail
-                    ? (resolvedEmailSelfJid ?? _emptyText)
-                    : (chatEntity?.accountJid ?? _emptyText);
+                    isChatBlocked || chatEntity.spam;
+                final jid = chatEntity.chatId;
+                final isDefaultEmail = chatEntity.defaultTransport.isEmail;
+                final isGroupChat = chatEntity.type == ChatType.groupChat;
                 final String? trimmedProfileJid = profileState()?.jid.trim();
                 final String? selfXmppJid =
                     trimmedProfileJid?.isNotEmpty == true
                     ? trimmedProfileJid
                     : null;
                 final isLinkedXmppChat =
-                    chatEntity != null &&
                     selfXmppJid != null &&
                     chatEntity.isLinkedXmppChat(selfXmppJid);
-                final String? accountJidForPins = isDefaultEmail
-                    ? resolvedEmailSelfJid
-                    : chatEntity?.accountJid;
+                final String accountJidForPins = currentUserId;
                 final String? normalizedXmppSelfJid = normalizedAddressKey(
                   selfXmppJid,
                 );
@@ -8374,10 +8375,10 @@ class _ChatState extends State<Chat> {
                   resolvedEmailSelfJid,
                 );
                 final String? normalizedPeerJid = normalizedAddressKey(
-                  chatEntity?.peerJid,
+                  chatEntity.peerJid,
                 );
                 final String? normalizedChatAccountJid = normalizedAddressKey(
-                  chatEntity?.accountJid,
+                  currentUserId,
                 );
                 final bool isSelfChat =
                     normalizedPeerJid != null &&
@@ -8390,16 +8391,13 @@ class _ChatState extends State<Chat> {
                     ?.trim();
                 final myOccupantJid = state.roomState?.myOccupantJid;
                 final myOccupant = state.roomState?.selfOccupant;
-                final selfNick = (myOccupant?.nick ?? chatEntity?.myNickname)
+                final selfNick = (myOccupant?.nick ?? chatEntity.myNickname)
                     ?.trim();
-                final trimmedCurrentUserId = currentUserId.trim();
                 final String? availabilityActorId = isGroupChat
                     ? state.roomState?.resolvedSelfJid(
                         fallbackJid: currentUserId,
                       )
-                    : trimmedCurrentUserId.isEmpty
-                    ? null
-                    : trimmedCurrentUserId;
+                    : currentUserId;
                 final roomBootstrapInProgress =
                     isGroupChat && _isRoomBootstrapInProgress(state);
                 final roomJoinFailureState = isGroupChat
@@ -8430,7 +8428,6 @@ class _ChatState extends State<Chat> {
                 );
                 final canSendEmailAttachments =
                     state.emailServiceAvailable &&
-                    chatEntity != null &&
                     _hasEmailAttachmentTarget(
                       chatState: state,
                       chat: chatEntity,
@@ -8438,7 +8435,7 @@ class _ChatState extends State<Chat> {
                     );
                 final attachmentsEnabled =
                     isWelcomeChat ||
-                    chatEntity?.defaultTransport.isXmpp == true ||
+                    chatEntity.defaultTransport.isXmpp ||
                     canSendEmailAttachments;
                 final latestStatuses = _latestRecipientStatuses(state);
                 final fanOutReports = state.fanOutReports;
@@ -8478,7 +8475,7 @@ class _ChatState extends State<Chat> {
                   if (bareParticipant == trimmed) {
                     return avatarPathForBareJid(trimmed);
                   }
-                  final roomJid = normalizedAddressValue(chatEntity?.peerJid);
+                  final roomJid = normalizedAddressValue(chatEntity.peerJid);
                   final isRoomParticipant =
                       normalizedAddressValue(bareParticipant) == roomJid;
                   if (!isRoomParticipant) {
@@ -8498,7 +8495,6 @@ class _ChatState extends State<Chat> {
                 final bool chatCalendarAvailable =
                     storageManager.isAuthStorageReady &&
                     storage != null &&
-                    chatEntity != null &&
                     chatEntity.type != ChatType.note &&
                     chatEntity.type != ChatType.groupChat;
                 final retryEntry = _lastReportEntryWhere(
@@ -8508,9 +8504,7 @@ class _ChatState extends State<Chat> {
                 final retryReport = retryEntry?.value;
                 final retryShareId = retryEntry?.key;
                 VoidCallback? onFanOutRetry;
-                if (retryReport != null &&
-                    retryShareId != null &&
-                    chatEntity != null) {
+                if (retryReport != null && retryShareId != null) {
                   final draft = state.fanOutDrafts[retryShareId];
                   if (draft != null) {
                     final failedStatuses = retryReport.statuses
@@ -8545,7 +8539,7 @@ class _ChatState extends State<Chat> {
                 }
                 final availableChats =
                     (chatsState()?.items ?? const <chat_models.Chat>[])
-                        .where((chat) => chat.chatId != chatEntity?.chatId)
+                        .where((chat) => chat.chatId != chatEntity.chatId)
                         .toList();
                 final openStack = chatsState()?.openStack ?? const <String>[];
                 final forwardStack =
@@ -8563,17 +8557,16 @@ class _ChatState extends State<Chat> {
                       profileState()?.username ??
                       '',
                 );
-                final bool canShowSettings = !readOnly && jid != null;
+                final bool canShowSettings = !readOnly;
                 final bool isSettingsRoute =
                     canShowSettings && _chatRoute.isSettings;
-                final isEmailBacked =
-                    chatEntity?.defaultTransport.isEmail ?? false;
+                final isEmailBacked = chatEntity.defaultTransport.isEmail;
                 final canManagePins =
                     !isEmailBacked &&
                     !isLinkedXmppChat &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
-                        : chatEntity?.encryptionProtocol !=
+                        : chatEntity.encryptionProtocol !=
                                   EncryptionProtocol.omemo &&
                               (isWelcomeChat ||
                                   state.xmppCapabilities?.supportsAxichatPins ==

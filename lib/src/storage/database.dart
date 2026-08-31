@@ -80,18 +80,16 @@ List<String> _emailOriginIdCandidates(String originID) {
 String _accountJidForUnreadMessage({
   required Message message,
   required Chat? chat,
-  required String? principalJid,
-  required String? emailJid,
 }) {
-  if (message.isEmailBacked) {
-    final accountJid = emailJid?.trim();
-    if (accountJid == null || accountJid.isEmpty) {
-      throw StateError('Email message ${message.stanzaID} has no account.');
-    }
-    return accountJid;
-  }
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
+  }
+  if (message.isEmailBacked) {
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    if (accountJid == null) {
+      throw StateError('Email chat ${chat.chatId} has no owning account.');
+    }
+    return accountJid;
   }
   final accountJid = chat.accountJid;
   if (accountJid != null) {
@@ -508,16 +506,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Message?> getOldestUnreadEmailBackedMessageForChat(
     String jid, {
-    String? selfJid,
-    String? emailSelfJid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   });
 
   Future<EmailUnreadBoundaryResolution?>
   getOldestUnreadEmailBackedBoundaryForChat(
     String jid, {
-    String? selfJid,
-    String? emailSelfJid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   });
 
@@ -645,17 +639,9 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> ensureEmailEncryptionStatusMarkerForChat(String chatId);
 
-  Future<int> countUnreadMessagesForChat(
-    String jid, {
-    String? selfJid,
-    String? emailSelfJid,
-  });
+  Future<int> countUnreadMessagesForChat(String jid);
 
-  Future<int> repairUnreadCountForChat(
-    String jid, {
-    String? selfJid,
-    String? emailSelfJid,
-  });
+  Future<int> repairUnreadCountForChat(String jid);
 
   Future<void> hydrateMessageMucIdentity({
     required String messageId,
@@ -1123,6 +1109,10 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<List<FileMetadataData>> getFileMetadataForIds(Iterable<String> ids);
+
+  Future<List<FileMetadataData>> getFileMetadataReferencedByDeltaAccount(
+    int deltaAccountId,
+  );
 
   Stream<FileMetadataData?> watchFileMetadata(String id);
 
@@ -3949,14 +3939,10 @@ ORDER BY timestamp ASC, rowid ASC
   @override
   Future<Message?> getOldestUnreadEmailBackedMessageForChat(
     String jid, {
-    String? selfJid,
-    String? emailSelfJid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final resolution = await getOldestUnreadEmailBackedBoundaryForChat(
       jid,
-      selfJid: selfJid,
-      emailSelfJid: emailSelfJid,
       filter: filter,
     );
     return resolution?.boundaryMessage;
@@ -3966,8 +3952,6 @@ ORDER BY timestamp ASC, rowid ASC
   Future<EmailUnreadBoundaryResolution?>
   getOldestUnreadEmailBackedBoundaryForChat(
     String jid, {
-    String? selfJid,
-    String? emailSelfJid,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final normalizedJid = jid.trim();
@@ -4292,16 +4276,8 @@ ORDER BY timestamp ASC, rowid ASC
         fromChatJid: fromChatJid,
         toChatJid: chatId,
       );
-      await repairUnreadCountForChat(
-        fromChatJid,
-        selfJid: selfJid,
-        emailSelfJid: emailSelfJid,
-      );
-      await repairUnreadCountForChat(
-        chatId,
-        selfJid: selfJid,
-        emailSelfJid: emailSelfJid,
-      );
+      await repairUnreadCountForChat(fromChatJid);
+      await repairUnreadCountForChat(chatId);
       await repairChatSummaryFromMessages(fromChatJid);
       await repairChatSummaryFromMessages(chatId);
       return updated;
@@ -6390,8 +6366,6 @@ WHERE delta_account_id = ?
 
   Future<void> _refreshChatSummaryAfterMessageRemoval({
     required String jid,
-    String? selfJid,
-    String? emailSelfJid,
   }) async {
     const int summaryStartOffset = 0;
     const int summaryPageSize = 1;
@@ -6569,17 +6543,11 @@ WHERE delta_account_id = ?
   }
 
   @override
-  Future<int> countUnreadMessagesForChat(
-    String jid, {
-    String? selfJid,
-    String? emailSelfJid,
-  }) async {
+  Future<int> countUnreadMessagesForChat(String jid) async {
     final normalizedJid = jid.trim();
     if (normalizedJid.isEmpty) {
       return 0;
     }
-    final normalizedSelfJid = selfJid?.trim();
-    final normalizedEmailSelfJid = emailSelfJid?.trim();
     final chat = await getChat(normalizedJid);
     final candidates =
         await (select(messages)..where(
@@ -6597,8 +6565,6 @@ WHERE delta_account_id = ?
       final messageAccountJid = _accountJidForUnreadMessage(
         message: message,
         chat: chat,
-        principalJid: normalizedSelfJid,
-        emailJid: normalizedEmailSelfJid,
       );
       if (!message.countsTowardUnread(
         accountJid: messageAccountJid,
@@ -6619,21 +6585,13 @@ WHERE delta_account_id = ?
   }
 
   @override
-  Future<int> repairUnreadCountForChat(
-    String jid, {
-    String? selfJid,
-    String? emailSelfJid,
-  }) async {
+  Future<int> repairUnreadCountForChat(String jid) async {
     final normalizedJid = jid.trim();
     if (normalizedJid.isEmpty) {
       return 0;
     }
     final stopwatch = Stopwatch()..start();
-    final unreadCount = await countUnreadMessagesForChat(
-      normalizedJid,
-      selfJid: selfJid,
-      emailSelfJid: emailSelfJid,
-    );
+    final unreadCount = await countUnreadMessagesForChat(normalizedJid);
     final chat = await getChat(normalizedJid);
     final previousUnreadCount = chat?.unreadCount;
     final changed = chat != null && previousUnreadCount != unreadCount;
@@ -7882,6 +7840,44 @@ WHERE stanza_i_d = ?
     final normalizedIds = _normalizedFileMetadataIds(ids);
     if (normalizedIds.isEmpty) return Future.value(const <FileMetadataData>[]);
     return fileMetadataAccessor.selectForIds(normalizedIds);
+  }
+
+  @override
+  Future<List<FileMetadataData>> getFileMetadataReferencedByDeltaAccount(
+    int deltaAccountId,
+  ) async {
+    final metadataIds = <String>{};
+    final directRows =
+        await (selectOnly(messages)
+              ..addColumns([messages.fileMetadataID])
+              ..where(
+                messages.deltaAccountId.equals(deltaAccountId) &
+                    messages.fileMetadataID.isNotNull(),
+              ))
+            .get();
+    for (final row in directRows) {
+      final metadataId = row.read(messages.fileMetadataID)?.trim();
+      if (metadataId != null && metadataId.isNotEmpty) {
+        metadataIds.add(metadataId);
+      }
+    }
+    final attachmentRows =
+        await (selectOnly(messageAttachments).join([
+                innerJoin(
+                  messages,
+                  messages.id.equalsExp(messageAttachments.messageId),
+                ),
+              ])
+              ..addColumns([messageAttachments.fileMetadataId])
+              ..where(messages.deltaAccountId.equals(deltaAccountId)))
+            .get();
+    for (final row in attachmentRows) {
+      final metadataId = row.read(messageAttachments.fileMetadataId)?.trim();
+      if (metadataId != null && metadataId.isNotEmpty) {
+        metadataIds.add(metadataId);
+      }
+    }
+    return getFileMetadataForIds(metadataIds);
   }
 
   @override

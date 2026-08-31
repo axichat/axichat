@@ -11,16 +11,12 @@ sealed class AccessibilityChatEvent extends Equatable {
 }
 
 class AccessibilityChatContactsUpdated extends AccessibilityChatEvent {
-  const AccessibilityChatContactsUpdated({
-    required this.contacts,
-    required this.myJid,
-  });
+  const AccessibilityChatContactsUpdated({required this.contacts});
 
   final List<AccessibilityContact> contacts;
-  final String? myJid;
 
   @override
-  List<Object?> get props => [contacts, myJid];
+  List<Object?> get props => [contacts];
 }
 
 class AccessibilityChatUnreadUpdated extends AccessibilityChatEvent {

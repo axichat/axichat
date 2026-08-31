@@ -141,6 +141,23 @@ String? normalizedBareAddressValue(String? raw) {
   return parsed.toBare().toString().toLowerCase();
 }
 
+String linkedDirectChatStorageId({
+  required String accountJid,
+  required String peerJid,
+}) {
+  final normalizedAccountJid = bareAddressOrNull(accountJid)?.toLowerCase();
+  final normalizedPeerJid = bareAddressOrNull(peerJid)?.toLowerCase();
+  if (normalizedAccountJid == null || normalizedPeerJid == null) {
+    throw const FormatException(
+      'A linked direct chat requires valid account and peer JIDs.',
+    );
+  }
+  final encoded = base64Url
+      .encode(utf8.encode('$normalizedAccountJid\u0000$normalizedPeerJid'))
+      .replaceAll('=', '');
+  return 'linked:$encoded';
+}
+
 bool isAxiImServerAnnouncementJid(String? jid) {
   return normalizedAddressValue(jid) == EndpointConfig.axiImDomain;
 }

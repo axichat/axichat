@@ -2,8 +2,8 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:convert';
 
+import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/xmpp/pubsub/pep_item_pubsub_node_manager.dart';
@@ -159,17 +159,7 @@ final class ConvItem {
   static String linkedItemId({
     required String accountJid,
     required String peer,
-  }) {
-    final normalizedAccount = _normalizePeerForKind(
-      ConvItemKind.linked,
-      accountJid,
-    );
-    final normalizedPeer = _normalizePeerForKind(ConvItemKind.linked, peer);
-    final encoded = base64Url
-        .encode(utf8.encode('$normalizedAccount\u0000$normalizedPeer'))
-        .replaceAll('=', '');
-    return '${ConvItemKind.linked.itemIdPrefix}:$encoded';
-  }
+  }) => linkedDirectChatStorageId(accountJid: accountJid, peerJid: peer);
 
   ConvItem normalized() {
     return copyWith(peer: _normalizePeerForKind(kind, peer));

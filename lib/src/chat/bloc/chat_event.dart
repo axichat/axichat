@@ -510,7 +510,7 @@ final class ChatSendOutcome {
 
 final class ChatMessageSent extends ChatEvent {
   const ChatMessageSent({
-    required this.chat,
+    required this.chatId,
     required this.text,
     required this.recipients,
     required this.pendingAttachments,
@@ -525,7 +525,7 @@ final class ChatMessageSent extends ChatEvent {
     this.completer,
   });
 
-  final Chat chat;
+  final String chatId;
   final String text;
   final List<ComposerRecipient> recipients;
   final List<PendingAttachment> pendingAttachments;
@@ -541,7 +541,7 @@ final class ChatMessageSent extends ChatEvent {
 
   @override
   List<Object?> get props => [
-    chat,
+    chatId,
     text,
     recipients,
     pendingAttachments,

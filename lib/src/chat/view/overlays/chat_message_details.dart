@@ -51,20 +51,16 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
           selector: (profileState) => profileState.jid,
           builder: (context, profileJid) {
             final chat = state.chat;
-            final resolvedEmailSelfJid = state.emailSelfJid
-                ?.resolveDeltaPlaceholderJid();
+            if (chat == null) {
+              return const Center(child: AxiProgressIndicator());
+            }
             final bareSender = bareAddress(message.senderJid);
             final bool isPlaceholderSender =
                 bareSender?.isDeltaPlaceholderJid ?? false;
             final isFromSelf =
-                isPlaceholderSender ||
-                message.isFromAccount(chat?.accountJid) ||
-                (resolvedEmailSelfJid != null &&
-                    bareSender == bareAddress(resolvedEmailSelfJid));
+                isPlaceholderSender || message.isFromAccount(chat.accountJid);
             final displayedAccountJid =
-                chat != null &&
-                    profileJid != null &&
-                    chat.isLinkedChat(profileJid)
+                profileJid != null && chat.isLinkedChat(profileJid)
                 ? chat.accountJid
                 : null;
             final shareContext = state.shareContexts[message.stanzaID];
@@ -106,9 +102,24 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 (transport == null || transport.isXmpp) &&
                 message.reactionsPreview.isNotEmpty;
             final copyLabel = l10n.chatActionCopy;
-            final String? resolvedSenderAddress = message.senderJid
-                .resolveDeltaPlaceholderJid(resolvedEmailSelfJid);
-            final senderAddress = resolvedSenderAddress?.trim() ?? '';
+            final accountJid = chat.accountJid;
+            if (isPlaceholderSender && accountJid == null) {
+              throw StateError(
+                'Chat ${chat.chatId} has no owning account for its Delta self identity.',
+              );
+            }
+            final resolvedSenderAddress = isPlaceholderSender
+                ? message.senderJid.resolveDeltaPlaceholderForAccount(
+                    accountJid: accountJid!,
+                  )
+                : normalizeAddress(message.senderJid);
+            if (resolvedSenderAddress == null ||
+                resolvedSenderAddress.isEmpty) {
+              throw StateError(
+                'Message ${message.stanzaID} has no sender identity.',
+              );
+            }
+            final senderAddress = resolvedSenderAddress.trim();
             final hideSenderAddress =
                 state.chat?.isAxichatWelcomeThread == true;
             final String? rawHeaders = deltaMessageId == null

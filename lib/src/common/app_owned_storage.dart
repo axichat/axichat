@@ -15,6 +15,7 @@ const String contactExportTempDirectoryName = 'contact_exports';
 const String attachmentStorageDirectoryName = 'attachments';
 const String composerAttachmentStagingDirectoryName = 'composer_staging';
 const String composerAttachmentCommittedDirectoryName = 'composer_committed';
+const String retainedEmailAttachmentDirectoryName = 'retained_email';
 const String xmppEncryptedUploadTempDirectoryName = 'xmpp_encrypted_uploads';
 
 Future<Directory> appOwnedAttachmentRootDirectory() async {

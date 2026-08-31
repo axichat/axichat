@@ -1221,8 +1221,6 @@ class DeltaEventConsumer {
         }
         var storedUnreadCount = await db.countUnreadMessagesForChat(
           updated.chatId,
-          selfJid: _xmppSelfJid,
-          emailSelfJid: _selfJid,
         );
         final freshIds = freshIdsByChatId[chatId] ?? const <int>[];
         if (freshIds.isNotEmpty) {
@@ -1235,8 +1233,6 @@ class DeltaEventConsumer {
             await _refreshStoredChatSummary(chatId: updated.chatId, db: db);
             storedUnreadCount = await db.countUnreadMessagesForChat(
               updated.chatId,
-              selfJid: _xmppSelfJid,
-              emailSelfJid: _selfJid,
             );
           }
         }
@@ -1878,11 +1874,7 @@ class DeltaEventConsumer {
       );
       return;
     }
-    await db.repairUnreadCountForChat(
-      chat.chatId,
-      selfJid: _xmppSelfJid,
-      emailSelfJid: _selfJid,
-    );
+    await db.repairUnreadCountForChat(chat.chatId);
     SafeLogging.profileTrace(
       'email.deltaUnreadRepair',
       'end',
@@ -3179,11 +3171,7 @@ class DeltaEventConsumer {
     var repairedUnread = false;
     if (updatedFields.contains(MessageDiffField.displayed) &&
         !status.isOutgoing) {
-      await db.repairUnreadCountForChat(
-        next.chatId,
-        selfJid: _xmppSelfJid,
-        emailSelfJid: _selfJid,
-      );
+      await db.repairUnreadCountForChat(next.chatId);
       repairedUnread = true;
     }
     if (updatedFields.contains(MessageDiffField.encryptionProtocol)) {
@@ -3206,11 +3194,7 @@ class DeltaEventConsumer {
     await db.updateMessage(next);
     var repairedUnread = false;
     if (updatedFields.contains(MessageDiffField.displayed) && !msg.isOutgoing) {
-      await db.repairUnreadCountForChat(
-        next.chatId,
-        selfJid: _xmppSelfJid,
-        emailSelfJid: _selfJid,
-      );
+      await db.repairUnreadCountForChat(next.chatId);
       repairedUnread = true;
     }
     if (updatedFields.contains(MessageDiffField.encryptionProtocol)) {
@@ -3348,11 +3332,7 @@ class DeltaEventConsumer {
       await db.updateMessage(next);
       if (updatedFields.contains(MessageDiffField.displayed) ||
           updatedFields.contains(MessageDiffField.originId)) {
-        await db.repairUnreadCountForChat(
-          next.chatId,
-          selfJid: _xmppSelfJid,
-          emailSelfJid: _selfJid,
-        );
+        await db.repairUnreadCountForChat(next.chatId);
         repairedUnread = true;
       }
       if (_messageUpdateAffectsChatSummary(updatedFields)) {
@@ -3497,11 +3477,7 @@ class DeltaEventConsumer {
         sameNormalizedAddressValue(xmppSelfJid, emailSelfJid)) {
       return false;
     }
-    await db.repairUnreadCountForChat(
-      message.chatId,
-      selfJid: xmppSelfJid,
-      emailSelfJid: emailSelfJid,
-    );
+    await db.repairUnreadCountForChat(message.chatId);
     return true;
   }
 
@@ -3852,11 +3828,7 @@ class DeltaEventConsumer {
       messageId: existing.stanzaID,
       originID: nativeOriginId,
     );
-    await db.repairUnreadCountForChat(
-      existing.chatId,
-      selfJid: _xmppSelfJid,
-      emailSelfJid: _selfJid,
-    );
+    await db.repairUnreadCountForChat(existing.chatId);
     await _refreshStoredChatSummary(chatId: existing.chatId, db: db);
   }
 

@@ -4433,8 +4433,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final boundaryResolution = await _emailService
           ?.loadOldestUnreadEmailBackedBoundaryForChat(
             chat,
-            selfJid: selfJid,
-            emailSelfJid: state.emailSelfJid,
             unreadCount: targetUnreadCount,
             filter: state.viewFilter,
           );
@@ -4502,8 +4500,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final boundaryResolution = await _emailService
           ?.loadOldestUnreadEmailBackedBoundaryForChat(
             chat,
-            selfJid: selfJid,
-            emailSelfJid: state.emailSelfJid,
             unreadCount: unreadTargetCount,
             filter: state.viewFilter,
           );
@@ -6874,7 +6870,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     final selectedChat = state.chat;
-    if (selectedChat == null || selectedChat.chatId != event.chat.chatId) {
+    if (selectedChat == null || selectedChat.chatId != event.chatId.trim()) {
       _completeChatMessageSent(
         event,
         outcome: ChatSendOutcome.blocked(

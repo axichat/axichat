@@ -224,10 +224,6 @@ class AttachmentGalleryBloc
   }
 
   bool _isSelfMessage({required Message message, required Chat? chat}) {
-    if (message.isEmailBacked) {
-      return message.isFromAccount(_emailService?.selfSenderJid) ||
-          message.isFromAccount(_xmppService.myJid);
-    }
     final accountJid = chat?.accountJid;
     return accountJid != null && message.isFromAccount(accountJid);
   }

@@ -379,6 +379,7 @@ extension ChatStateSettingsSync on ChatState {
         trimmedSelfJid != null &&
         trimmedSelfJid.isNotEmpty &&
         currentChat != null &&
+        sameBareAddress(currentChat.accountJid, trimmedSelfJid) &&
         currentChat.supportsEmailOutboundOverrideForDomain(
           addressDomainPart(trimmedSelfJid),
         );
