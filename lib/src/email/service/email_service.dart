@@ -5209,7 +5209,7 @@ class EmailService {
   Chat _demoChatForTarget(EmailRecipientIntent target) {
     final address = target.address.trim();
     final String selectedAddress =
-        target.sourceChatJid ?? (address.isNotEmpty ? address : kDemoSelfJid);
+        target.sourceChatId ?? (address.isNotEmpty ? address : kDemoSelfJid);
     final displayName = target.displayName.trim();
     final String resolvedTitle = displayName.isNotEmpty
         ? displayName
@@ -10473,11 +10473,11 @@ class EmailService {
     EmailRecipientIntent target, {
     int? deltaAccountId,
   }) async {
-    final sourceChatJid = target.sourceChatJid;
+    final sourceChatId = target.sourceChatId;
     final normalizedTarget = normalizedAddressValue(target.address);
-    if (sourceChatJid != null && sourceChatJid.isNotEmpty) {
+    if (sourceChatId != null && sourceChatId.isNotEmpty) {
       final db = await _databaseBuilder();
-      final stored = await db.getChat(sourceChatJid);
+      final stored = await db.getChat(sourceChatId);
       if (stored != null &&
           (normalizedTarget == null ||
               stored.normalizedIdentityKeys.contains(normalizedTarget))) {

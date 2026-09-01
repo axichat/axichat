@@ -43,7 +43,7 @@ class Meetings extends Table {
 
   IntColumn get sourceDeltaMsgId => integer().nullable()();
 
-  TextColumn get sourceChatJid => text().nullable()();
+  TextColumn get sourceChatId => text().nullable()();
 
   TextColumn get operationId => text().nullable()();
 

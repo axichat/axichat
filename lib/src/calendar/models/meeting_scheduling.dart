@@ -129,7 +129,7 @@ class MeetingRecord {
     this.responseStatus,
     this.sourceStanzaId,
     this.sourceDeltaMsgId,
-    this.sourceChatJid,
+    this.sourceChatId,
     this.operationId,
     this.operationIcs,
     this.pendingRecipientAddresses = const <String>{},
@@ -150,7 +150,7 @@ class MeetingRecord {
   final Set<CalendarSchedulingWarning> warnings;
   final String? sourceStanzaId;
   final int? sourceDeltaMsgId;
-  final String? sourceChatJid;
+  final String? sourceChatId;
   final String? operationId;
   final String? operationIcs;
   final Set<String> pendingRecipientAddresses;
@@ -171,7 +171,7 @@ class MeetingRecord {
     Set<CalendarSchedulingWarning>? warnings,
     String? sourceStanzaId,
     int? sourceDeltaMsgId,
-    String? sourceChatJid,
+    String? sourceChatId,
     String? operationId,
     String? operationIcs,
     bool clearOperation = false,
@@ -194,7 +194,7 @@ class MeetingRecord {
       warnings: warnings ?? this.warnings,
       sourceStanzaId: sourceStanzaId ?? this.sourceStanzaId,
       sourceDeltaMsgId: sourceDeltaMsgId ?? this.sourceDeltaMsgId,
-      sourceChatJid: sourceChatJid ?? this.sourceChatJid,
+      sourceChatId: sourceChatId ?? this.sourceChatId,
       operationId: clearOperation ? null : operationId ?? this.operationId,
       operationIcs: clearOperation ? null : operationIcs ?? this.operationIcs,
       pendingRecipientAddresses: clearOperation

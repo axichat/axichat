@@ -3754,7 +3754,7 @@ WHERE transport IS NULL
         ),
         sourceStanzaId: Value(meeting.sourceStanzaId),
         sourceDeltaMsgId: Value(meeting.sourceDeltaMsgId),
-        sourceChatJid: Value(meeting.sourceChatJid),
+        sourceChatId: Value(meeting.sourceChatId),
         operationId: Value(meeting.operationId),
         operationIcs: Value(meeting.operationIcs),
         warningMask: meeting.warnings.fold<int>(
@@ -3798,7 +3798,7 @@ WHERE transport IS NULL
               .toSet(),
       sourceStanzaId: entry.sourceStanzaId,
       sourceDeltaMsgId: entry.sourceDeltaMsgId,
-      sourceChatJid: entry.sourceChatJid,
+      sourceChatId: entry.sourceChatId,
       operationId: entry.operationId,
       operationIcs: entry.operationIcs,
       warnings: <CalendarSchedulingWarning>{
@@ -4624,7 +4624,7 @@ WHERE stanza_i_d = ?
       '''
 WITH ranked_messages AS (
   SELECT
-    chats.jid AS source_chat_jid,
+    chats.jid AS source_chat_id,
     chats.account_jid,
     chats.unread_count,
     chats.last_change_timestamp,
@@ -4653,7 +4653,7 @@ WHERE message_rank <= 3
 ORDER BY
   CASE WHEN unread_count > 0 THEN 0 ELSE 1 END,
   last_change_timestamp DESC,
-  source_chat_jid ASC,
+  source_chat_id ASC,
   message_rank DESC
 ''',
       variables: [Variable<String>(recipientJid)],
@@ -4666,7 +4666,7 @@ ORDER BY
   ) {
     final previews = <String, LinkedXmppHistoryPreview>{};
     for (final row in rows) {
-      final chatId = row.read<String>('source_chat_jid');
+      final chatId = row.read<String>('source_chat_id');
       final messageErrorIndex = row.read<int>('message_error');
       final message = LinkedXmppHistoryMessagePreview(
         stanzaId: row.read<String>('message_stanza_id'),
