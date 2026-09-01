@@ -901,6 +901,9 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
+  MessageTransport? get replyTransportOverride =>
+      isEmailBacked ? MessageTransport.email : null;
+
   int get requiredDeltaAccountId {
     final accountId = deltaAccountId;
     if (accountId == null || accountId <= DeltaAccountDefaults.legacyId) {

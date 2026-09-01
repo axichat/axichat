@@ -1118,6 +1118,33 @@ extension ChatThreadExtension on Chat {
 
   bool isLinkedXmppChat(String principalAccountJid) =>
       defaultTransport.isXmpp && isLinkedChat(principalAccountJid);
+
+  bool canReceiveReplyFrom({
+    required Chat sourceChat,
+    required String principalAccountJid,
+  }) {
+    if (type != ChatType.chat || sourceChat.type != ChatType.chat) {
+      return false;
+    }
+    final targetAccountJid = normalizedBareAddressValue(accountJid);
+    final targetPeerJid = normalizedBareAddressValue(peerJid);
+    final sourceAccountJid = normalizedBareAddressValue(sourceChat.accountJid);
+    final sourcePeerJid = normalizedBareAddressValue(sourceChat.peerJid);
+    final principalJid = normalizedBareAddressValue(principalAccountJid);
+    if (targetAccountJid == null ||
+        targetPeerJid == null ||
+        sourceAccountJid == null ||
+        sourcePeerJid == null ||
+        principalJid == null ||
+        !sameBareAddress(targetPeerJid, sourcePeerJid)) {
+      return false;
+    }
+    if (sameBareAddress(targetAccountJid, sourceAccountJid)) {
+      return true;
+    }
+    return sameBareAddress(targetAccountJid, principalJid) &&
+        !sameBareAddress(sourceAccountJid, principalJid);
+  }
 }
 
 bool isInternalArchiveStorageJid(String? value) {

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -497,7 +498,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   final Map<int, StreamSubscription<DeltaCoreEvent>> _eventSubscriptions = {};
-  final Map<int, Future<_DeltaAccountSession>> _accountOpening = {};
+  final AsyncQueue _accountSessionQueue = AsyncQueue();
   final List<void Function(DeltaCoreEvent)> _eventListeners = [];
   final Set<int> _activeImexAccountIds = <int>{};
   StreamSubscription<DeltaCoreEvent>? _accountsEventSubscription;
@@ -1303,19 +1304,21 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   @override
   Future<bool> removeAccount(int accountId) async {
     await _ensureContextReady();
-    final accounts = _accounts;
-    if (accounts == null) {
-      return false;
-    }
-    await _removeSession(accountId);
-    final removed = await accounts.removeAccount(accountId);
-    if (removed) {
-      _accountAddresses.remove(accountId);
-      if (_primaryAccountId == accountId) {
-        _primaryAccountId = null;
+    return _accountSessionQueue.run(() async {
+      final accounts = _accounts;
+      if (accounts == null) {
+        return false;
       }
-    }
-    return removed;
+      await _removeSession(accountId);
+      final removed = await accounts.removeAccount(accountId);
+      if (removed) {
+        _accountAddresses.remove(accountId);
+        if (_primaryAccountId == accountId) {
+          _primaryAccountId = null;
+        }
+      }
+      return removed;
+    });
   }
 
   @override
@@ -1621,36 +1624,27 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       context: context,
       consumer: consumer,
     );
-    _accountSessions[accountId] = session;
     if (scheduleHydration) {
       await _scheduleAccountAddressHydration(
         context: context,
         accountId: accountId,
       );
     }
+    _accountSessions[accountId] = session;
     if (_ioRunning) {
       _attachEventSubscription(session);
     }
     return session;
   }
 
-  Future<_DeltaAccountSession> _ensureAccountSession(int accountId) async {
-    final existing = _accountSessions[accountId];
-    if (existing != null) {
-      return existing;
-    }
-    final opening = _accountOpening[accountId];
-    if (opening != null) {
-      return opening;
-    }
-    final task = _openAccountSession(accountId);
-    _accountOpening[accountId] = task;
-    try {
-      return await task;
-    } finally {
-      _accountOpening.remove(accountId);
-    }
-  }
+  Future<_DeltaAccountSession> _ensureAccountSession(int accountId) =>
+      _accountSessionQueue.run(() async {
+        final existing = _accountSessions[accountId];
+        if (existing != null) {
+          return existing;
+        }
+        return _openAccountSession(accountId);
+      });
 
   Future<_DeltaAccountSession> _openAccountSession(int accountId) async {
     if (!_useAccounts) {
@@ -1674,12 +1668,20 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Transport not initialized');
     }
     final context = accounts.contextFor(accountId);
-    await context.open(passphrase: passphrase);
-    final session = await _registerSession(
-      accountId: accountId,
-      context: context,
-    );
-    return session;
+    var retained = false;
+    try {
+      await context.open(passphrase: passphrase);
+      final session = await _registerSession(
+        accountId: accountId,
+        context: context,
+      );
+      retained = true;
+      return session;
+    } finally {
+      if (!retained) {
+        await context.close();
+      }
+    }
   }
 
   void _attachEventSubscription(
@@ -1821,7 +1823,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return session == null ? const [] : <_DeltaAccountSession>[session];
   }
 
-  Future<void> _clearSessions() async {
+  Future<void> _clearSessions({DeltaContextHandle? additionalContext}) async {
     await _cancelAccountsEventSubscription();
     for (final subscription in _eventSubscriptions.values.toList(
       growable: false,
@@ -1829,7 +1831,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       await subscription.cancel();
     }
     _eventSubscriptions.clear();
+    final contexts = <DeltaContextHandle>[];
+    for (final session in _accountSessions.values) {
+      if (!contexts.any((context) => identical(context, session.context))) {
+        contexts.add(session.context);
+      }
+    }
+    if (additionalContext != null &&
+        !contexts.any((context) => identical(context, additionalContext))) {
+      contexts.add(additionalContext);
+    }
     _accountSessions.clear();
+    await Future.wait(contexts.map((context) => context.close()));
   }
 
   Future<void> _removeSession(int accountId) async {
@@ -1837,7 +1850,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (subscription != null) {
       await subscription.cancel();
     }
-    _accountSessions.remove(accountId);
+    final session = _accountSessions.remove(accountId);
+    await session?.context.close();
   }
 
   bool get _singleContextReady =>
@@ -1910,10 +1924,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         error,
         stackTrace,
       );
-      await _context?.close();
+      final context = _context;
       _context = null;
       _contextOpened = false;
-      await _clearSessions();
+      await _clearSessions(additionalContext: context);
       rethrow;
     }
   }
@@ -2248,18 +2262,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (opening != null) {
       await opening;
     }
-    await _clearSessions();
-    _ioRunning = false;
-    _contextOpened = false;
-    await _context?.close();
-    _context = null;
-    _accountAddresses.clear();
-    _primaryAccountId = null;
-    _accountOpening.clear();
-    if (_accounts != null) {
-      await _accounts!.dispose();
-      _accounts = null;
-    }
+    await _accountSessionQueue.run(() async {
+      await _clearSessions(additionalContext: _context);
+      _ioRunning = false;
+      _contextOpened = false;
+      _context = null;
+      _accountAddresses.clear();
+      _primaryAccountId = null;
+      if (_accounts != null) {
+        await _accounts!.dispose();
+        _accounts = null;
+      }
+    });
   }
 
   @override

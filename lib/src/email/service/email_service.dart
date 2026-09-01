@@ -2814,7 +2814,7 @@ class EmailService {
   }
 
   Future<bool> canSendInChat(String chatId) async {
-    final chat = await _storedEmailChat(chatId: chatId);
+    final chat = await _storedEmailOutboundChat(chatId: chatId);
     final accountJid = normalizedAddressValue(chat.accountJid);
     if (accountJid == null) {
       return false;
@@ -5165,19 +5165,29 @@ class EmailService {
         quotedStanzaId: effectiveQuotedStanzaId,
       );
     }
-    final binding = await _bindEmailChat(chatId);
+    final ({Chat chat, Message message})? source =
+        quotedDraft != null && quotedDraft.isEmailBacked
+        ? await _storedEmailReplySource(quotedDraft)
+        : null;
+    final targetChat = await _storedEmailOutboundChat(chatId: chatId);
+    final usesPrincipalContinuation = source == null
+        ? false
+        : _emailReplyUsesPrincipalContinuation(
+            targetChat: targetChat,
+            sourceChat: source.chat,
+          );
+    final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final String? replyToRfc724Mid;
-    if (quotedDraft?.deltaAccountId case final quotedAccountId?) {
-      replyToRfc724Mid = quotedAccountId == binding.deltaAccountId
-          ? null
-          : genuineEmailMessageId(quotedDraft?.originID);
-      if (quotedAccountId != binding.deltaAccountId &&
-          replyToRfc724Mid == null) {
-        throw StateError(
-          'Cross-account email reply is missing its RFC Message-ID',
-        );
-      }
+    if (source != null) {
+      _requireSameAccountEmailReplyBinding(
+        usesPrincipalContinuation: usesPrincipalContinuation,
+        targetDeltaAccountId: binding.deltaAccountId,
+        sourceMessage: source.message,
+      );
+      replyToRfc724Mid = usesPrincipalContinuation
+          ? _requiredEmailReplyWireId(source.message)
+          : null;
     } else {
       replyToRfc724Mid = null;
     }
@@ -5337,32 +5347,17 @@ class EmailService {
     await _ensureReady();
     final db = await _databaseBuilder();
     final Chat? quotedChat;
+    final Message? storedQuotedMessage;
     final String? replyToRfc724Mid;
     if (quotedMessage == null) {
       quotedChat = null;
+      storedQuotedMessage = null;
       replyToRfc724Mid = null;
     } else {
-      final quotedAccountId = quotedMessage.deltaAccountId;
-      final quotedMessageId = genuineEmailMessageId(quotedMessage.originID);
-      final storedQuotedMessage = await db.getMessageByStanzaID(
-        quotedMessage.stanzaID,
-      );
-      final storedQuotedChat = await db.getChat(quotedMessage.chatId);
-      if (quotedAccountId == null ||
-          quotedMessageId == null ||
-          storedQuotedMessage == null ||
-          storedQuotedMessage.chatId != quotedMessage.chatId ||
-          storedQuotedMessage.deltaAccountId != quotedAccountId ||
-          genuineEmailMessageId(storedQuotedMessage.originID) !=
-              quotedMessageId ||
-          storedQuotedChat == null ||
-          storedQuotedChat.type != ChatType.chat ||
-          !storedQuotedChat.defaultTransport.isEmail ||
-          storedQuotedChat.peerJid == null) {
-        throw const EmailServiceCrossAccountReplyUnavailableException();
-      }
-      quotedChat = storedQuotedChat;
-      replyToRfc724Mid = quotedMessageId;
+      final source = await _storedEmailReplySource(quotedMessage);
+      quotedChat = source.chat;
+      storedQuotedMessage = source.message;
+      replyToRfc724Mid = _requiredEmailReplyWireId(source.message);
     }
     final resolution = await _resolveFanOutTargets(targets);
     final targetChatsByJid = resolution.chatByJid;
@@ -5461,12 +5456,21 @@ class EmailService {
         caption: captionPayload.transmitText,
       );
       try {
-        if (quotedChat != null &&
-            !sameBareAddress(entry.peerJid, quotedChat.peerJid)) {
-          throw const EmailServiceCrossAccountReplyUnavailableException();
-        }
+        final usesPrincipalContinuation = quotedChat == null
+            ? false
+            : _emailReplyUsesPrincipalContinuation(
+                targetChat: entry,
+                sourceChat: quotedChat,
+              );
         final resolvedBinding = await _bindEmailChat(entry.chatId);
         binding = resolvedBinding;
+        if (quotedChat != null && storedQuotedMessage != null) {
+          _requireSameAccountEmailReplyBinding(
+            usesPrincipalContinuation: usesPrincipalContinuation,
+            targetDeltaAccountId: resolvedBinding.deltaAccountId,
+            sourceMessage: storedQuotedMessage,
+          );
+        }
         final chatId = resolvedBinding.deltaChatId;
         for (final MessageCopyData copy in existingCopies) {
           if (copy.dcChatId == chatId &&
@@ -11490,13 +11494,11 @@ class EmailService {
       final storedPeerJid = normalizedAddressValue(stored?.peerJid);
       if (stored == null ||
           stored.type != ChatType.chat ||
-          !stored.defaultTransport.isEmail ||
           storedPeerJid == null ||
           !sameBareAddress(storedPeerJid, normalizedTarget)) {
         return null;
       }
-      final binding = await _bindEmailChat(stored.chatId);
-      return binding.chat;
+      return _storedEmailOutboundChat(chatId: stored.chatId);
     }
     final chat = await ensureChatForAddress(
       address: target.address,
@@ -11837,13 +11839,36 @@ class EmailService {
   }
 
   Future<Chat> _storedEmailChat({required String chatId}) async {
+    final chat = await _storedDirectChat(chatId: chatId);
+    if (!chat.defaultTransport.isEmail) {
+      throw StateError('Chat is not a direct email conversation.');
+    }
+    return chat;
+  }
+
+  Future<Chat> _storedEmailOutboundChat({required String chatId}) async {
+    final chat = await _storedDirectChat(chatId: chatId);
+    if (chat.defaultTransport.isEmail) {
+      return chat;
+    }
+    final principalAddress = _requiredPrincipalAddress();
+    if (!sameBareAddress(chat.accountJid, principalAddress) ||
+        !chat.supportsEmailOutboundOverrideForDomain(
+          addressDomainPart(principalAddress),
+        )) {
+      throw StateError('Chat does not support principal email sending.');
+    }
+    return chat;
+  }
+
+  Future<Chat> _storedDirectChat({required String chatId}) async {
     final db = await _databaseBuilder();
     final chat = await db.getChat(chatId);
     if (chat == null) {
-      throw StateError('Email chat does not exist.');
+      throw StateError('Chat does not exist.');
     }
-    if (chat.type != ChatType.chat || !chat.defaultTransport.isEmail) {
-      throw StateError('Chat is not a direct email conversation.');
+    if (chat.type != ChatType.chat) {
+      throw StateError('Chat is not a direct conversation.');
     }
     final accountJid = normalizedAddressValue(chat.accountJid);
     final peerJid = normalizedAddressValue(chat.peerJid);
@@ -11851,9 +11876,58 @@ class EmailService {
         accountJid.isDeltaPlaceholderJid ||
         peerJid == null ||
         peerJid.isDeltaPlaceholderJid) {
-      throw StateError('Email chat identity is unavailable.');
+      throw StateError('Direct chat identity is unavailable.');
     }
     return chat;
+  }
+
+  Future<({Chat chat, Message message})> _storedEmailReplySource(
+    Message candidate,
+  ) async {
+    final db = await _databaseBuilder();
+    final storedMessage = await db.getMessageByStanzaID(candidate.stanzaID);
+    final sourceDeltaAccountId = storedMessage?.deltaAccountId;
+    if (storedMessage == null ||
+        storedMessage.chatId != candidate.chatId ||
+        !storedMessage.isEmailBacked ||
+        sourceDeltaAccountId == null ||
+        sourceDeltaAccountId <= DeltaAccountDefaults.legacyId) {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
+    final chat = await _storedEmailOutboundChat(chatId: storedMessage.chatId);
+    return (chat: chat, message: storedMessage);
+  }
+
+  bool _emailReplyUsesPrincipalContinuation({
+    required Chat targetChat,
+    required Chat sourceChat,
+  }) {
+    if (!targetChat.canReceiveReplyFrom(
+      sourceChat: sourceChat,
+      principalAccountJid: _requiredPrincipalAddress(),
+    )) {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
+    return !sameBareAddress(targetChat.accountJid, sourceChat.accountJid);
+  }
+
+  void _requireSameAccountEmailReplyBinding({
+    required bool usesPrincipalContinuation,
+    required int targetDeltaAccountId,
+    required Message sourceMessage,
+  }) {
+    if (!usesPrincipalContinuation &&
+        sourceMessage.deltaAccountId != targetDeltaAccountId) {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
+  }
+
+  String _requiredEmailReplyWireId(Message message) {
+    final messageId = genuineEmailMessageId(message.originID);
+    if (messageId == null) {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
+    return messageId;
   }
 
   String? _normalizeDisplayName(String? displayName) {
@@ -12632,7 +12706,7 @@ class EmailService {
       return null;
     }
     final Chat resolvedChat = await _trackAppDatabaseOperation(
-      () => _storedEmailChat(chatId: chat.chatId),
+      () => _storedEmailOutboundChat(chatId: chat.chatId),
     );
     if (_blocksRuntimeReentry) {
       if (createIfMissing) {
@@ -12802,7 +12876,7 @@ class EmailService {
     await _ensureReady();
     final String scope = _requireActiveScope();
     final Chat resolvedChat = await _trackAppDatabaseOperation(
-      () => _storedEmailChat(chatId: chatId),
+      () => _storedEmailOutboundChat(chatId: chatId),
     );
     final _EmailAccountBinding account = await _accountBindingForChat(
       resolvedChat,
@@ -15245,19 +15319,25 @@ class EmailService {
         quotedStanzaId: quotedMessage.stanzaID,
       );
     }
-    final quotedMsgId = quotedMessage.deltaMsgId;
-    final binding = await _bindEmailChat(chatId);
+    final source = await _storedEmailReplySource(quotedMessage);
+    final targetChat = await _storedEmailOutboundChat(chatId: chatId);
+    final usesPrincipalContinuation = _emailReplyUsesPrincipalContinuation(
+      targetChat: targetChat,
+      sourceChat: source.chat,
+    );
+    final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
-    if (quotedMsgId == null ||
-        quotedMessage.deltaAccountId != binding.deltaAccountId) {
-      final replyToRfc724Mid = genuineEmailMessageId(quotedMessage.originID);
-      if (replyToRfc724Mid == null) {
-        throw StateError(
-          'Cross-account email reply is missing its RFC Message-ID',
-        );
-      }
+    final storedQuotedMessage = source.message;
+    _requireSameAccountEmailReplyBinding(
+      usesPrincipalContinuation: usesPrincipalContinuation,
+      targetDeltaAccountId: binding.deltaAccountId,
+      sourceMessage: storedQuotedMessage,
+    );
+    final quotedMsgId = storedQuotedMessage.deltaMsgId;
+    if (usesPrincipalContinuation || quotedMsgId == null) {
+      final replyToRfc724Mid = _requiredEmailReplyWireId(storedQuotedMessage);
       final syntheticReply = _syntheticReplyEnvelope(
-        quotedMessage,
+        storedQuotedMessage,
         body: body,
         subject: subject,
       );
@@ -15266,7 +15346,7 @@ class EmailService {
         body: syntheticReply.body,
         subject: syntheticReply.subject,
         htmlBody: syntheticReply.htmlBody,
-        quotedStanzaId: quotedMessage.stanzaID,
+        quotedStanzaId: storedQuotedMessage.stanzaID,
         replyToRfc724Mid: replyToRfc724Mid,
       );
     }
@@ -15274,10 +15354,10 @@ class EmailService {
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     final normalizedSubject = _normalizeReplySubject(
       subject: subject,
-      quotedSubject: quotedMessage.subject,
+      quotedSubject: storedQuotedMessage.subject,
       quotedSenderLabel:
-          displaySafeAddress(quotedMessage.senderJid) ??
-          quotedMessage.senderJid.trim(),
+          displaySafeAddress(storedQuotedMessage.senderJid) ??
+          storedQuotedMessage.senderJid.trim(),
     );
     final payload = _outgoingTextPayload(
       body: body,
@@ -15293,7 +15373,7 @@ class EmailService {
         chatId: deltaChatId,
         body: payload.displayText,
         quotedMessageId: quotedMsgId,
-        quotedStanzaId: quotedMessage.stanzaID,
+        quotedStanzaId: storedQuotedMessage.stanzaID,
         subject: normalizedSubject,
         htmlBody: payload.htmlBody,
         accountId: binding.deltaAccountId,
@@ -15302,7 +15382,7 @@ class EmailService {
       ),
       body: payload.displayText,
       subject: normalizedSubject,
-      quotingStanzaId: quotedMessage.stanzaID,
+      quotingStanzaId: storedQuotedMessage.stanzaID,
       htmlBody: payload.htmlBody,
     );
   }

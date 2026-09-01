@@ -159,14 +159,14 @@ class FanOutDraft extends Equatable {
     this.attachment,
     required this.shareId,
     this.subject,
-    this.quotedStanzaId,
+    this.quotedMessage,
   });
 
   final String? body;
   final Attachment? attachment;
   final String shareId;
   final String? subject;
-  final String? quotedStanzaId;
+  final Message? quotedMessage;
 
   @override
   List<Object?> get props => [
@@ -174,7 +174,7 @@ class FanOutDraft extends Equatable {
     attachment,
     shareId,
     subject,
-    quotedStanzaId,
+    quotedMessage,
   ];
 }
 
@@ -6968,14 +6968,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
+    final sendTransportOverride =
+        quotedDraft?.replyTransportOverride ?? event.oneShotTransportOverride;
     final forceEmail = state.forceEmailForSend(
       chat,
-      oneShotOverride: event.oneShotTransportOverride,
+      oneShotOverride: sendTransportOverride,
     );
     final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
-      oneShotOverride: event.oneShotTransportOverride,
+      oneShotOverride: sendTransportOverride,
     );
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
@@ -7260,7 +7262,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               text: effectiveEmailBody,
               htmlBody: effectiveEmailHtmlBody,
               subject: effectiveEmailSubject,
-              quotedStanzaId: syntheticEmailReply?.quotedStanzaId,
+              quotedMessage: quotedDraft,
               chat: chat,
               settings: settings,
               emit: emit,
@@ -9434,7 +9436,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       attachment: draft.attachment,
       shareId: draft.shareId,
       subject: draft.subject,
-      quotedStanzaId: draft.quotedStanzaId,
+      quotedMessage: draft.quotedMessage,
       chat: chat,
       settings: event.settings,
       emit: emit,
@@ -9559,7 +9561,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         attachment: effectiveAttachment,
         htmlCaption: effectiveHtmlCaption,
         subject: effectiveSubject,
-        quotedStanzaId: syntheticAttachmentReply?.quotedStanzaId,
+        quotedMessage: quotedDraft,
         chat: chat,
         settings: settings,
         emit: emit,
@@ -9794,7 +9796,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           attachment: resolvedAttachment,
           htmlCaption: effectiveHtmlCaption,
           subject: effectiveSubject,
-          quotedStanzaId: syntheticAttachmentReply?.quotedStanzaId,
+          quotedMessage: quotedDraft,
           chat: chat,
           settings: settings,
           emit: emit,
@@ -10981,7 +10983,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     String? htmlCaption,
     String? shareId,
     String? subject,
-    String? quotedStanzaId,
+    Message? quotedMessage,
     required Chat chat,
     required ChatSettingsSnapshot settings,
     required Emitter<ChatState> emit,
@@ -11020,7 +11022,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         htmlCaption: htmlCaption,
         shareId: effectiveShareId,
         subject: subject,
-        quotedStanzaId: quotedStanzaId,
+        quotedMessage: quotedMessage,
         useSubjectToken: useSignatureToken,
         tokenAsSignature: useSignatureToken,
       );
@@ -11035,7 +11037,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           attachment: attachment,
           shareId: report.shareId,
           subject: subject,
-          quotedStanzaId: quotedStanzaId,
+          quotedMessage: quotedMessage,
         );
       emit(
         state.copyWith(
