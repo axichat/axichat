@@ -617,7 +617,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
   }
 
   String? _normalizedContactAddress() {
-    final bare = bareAddressOrNull(_addressController.text);
+    final bare = validatedBareAddress(_addressController.text);
     if (bare == null || bare.trim().isEmpty) {
       return null;
     }

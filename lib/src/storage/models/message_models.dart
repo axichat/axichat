@@ -376,10 +376,8 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String stanzaID,
     required String senderJid,
     String? senderRealJid,
-    String? wireStanzaId,
     required String chatId,
     DateTime? timestamp,
-    String? id,
     String? originID,
     String? mucStanzaId,
     String? serverStanzaId,
@@ -422,7 +420,6 @@ abstract class Message with _$Message implements Insertable<Message> {
   }) = _Message;
 
   const factory Message.fromDb({
-    required String id,
     required String stanzaID,
     required String? originID,
     required String? mucStanzaId,
@@ -431,7 +428,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String? occupantID,
     required String senderJid,
     required String? senderRealJid,
-    required String? wireStanzaId,
     required String chatId,
     required String? body,
     required String? htmlBody,
@@ -478,12 +474,19 @@ abstract class Message with _$Message implements Insertable<Message> {
     final get = event.extensions.get;
     final to = event.to.toBare().toString();
     final from = event.from.toBare().toString();
+    final accountBareJid = validatedBareAddress(accountJid);
+    if (accountBareJid == null) {
+      throw const FormatException('Inbound XMPP account JID is invalid.');
+    }
     final isGroupChat = event.type == 'groupchat';
     final invite = _ParsedInvite.fromEvent(event, to: to);
-    final peerJid = isGroupChat
-        ? from
-        : invite?.peerJidOverride ??
-              (sameBareAddress(from, accountJid) ? to : from);
+    final peerJid = _inboundMessagePeerJid(
+      from: from,
+      to: to,
+      accountJid: accountBareJid,
+      isGroupChat: isGroupChat,
+      invitePeerJid: invite?.peerJidOverride,
+    );
     final senderJid = isGroupChat ? event.from.toString() : from;
     final legacyFragment = get<LegacyInboundCalendarFragmentData>();
     final legacyTaskIcs = get<LegacyInboundCalendarTaskIcsData>();
@@ -524,7 +527,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     final resolvedText = boundedText.isNotEmpty ? boundedText : fallbackText;
     final subjectText = get<MessageSubjectData>()?.subject.trim();
     final stableIdData = get<mox.StableIdData>();
-    final accountBareJid = bareAddressOrNull(accountJid)?.trim();
     final stableStanzaIds = stableIdData?.stanzaIds;
     final String? mucStanzaId = isGroupChat
         ? stableIdData?.stanzaIds
@@ -532,7 +534,7 @@ abstract class Message with _$Message implements Insertable<Message> {
               .map((stanzaId) => stanzaId.id.trim())
               .firstWhere((id) => id.isNotEmpty, orElse: () => '')
         : '';
-    final accountServerStanzaId = !isGroupChat && accountBareJid != null
+    final accountServerStanzaId = !isGroupChat
         ? stableStanzaIds
               ?.where(
                 (stanzaId) => sameNormalizedAddressValue(
@@ -542,24 +544,28 @@ abstract class Message with _$Message implements Insertable<Message> {
               )
               .firstOrNull
         : null;
-    final accountServerStanzaBy = accountServerStanzaId == null
-        ? null
-        : normalizedBareAddressValue(
-                accountServerStanzaId.by.toBare().toString(),
-              ) ??
-              accountServerStanzaId.by.toBare().toString().trim();
+    final String? accountServerStanzaBy;
+    if (accountServerStanzaId == null) {
+      accountServerStanzaBy = null;
+    } else {
+      accountServerStanzaBy = validatedBareAddress(
+        accountServerStanzaId.by.toBare().toString(),
+      );
+      if (accountServerStanzaBy == null) {
+        throw const FormatException('Inbound stanza-id by JID is invalid.');
+      }
+    }
 
     final rawOccupantId = get<mox.OccupantIdData>()?.id.trim();
     final occupantId = rawOccupantId == null || rawOccupantId.isEmpty
         ? null
         : rawOccupantId;
-    final normalizedSenderRealJid = bareAddress(senderRealJid)?.trim();
+    final normalizedSenderRealJid = validatedBareAddress(senderRealJid);
     final legacyOmemoData = get<LegacyOmemoData>();
     final legacyOmemoFingerprint = legacyOmemoData?.fingerprint.trim();
-
     final replyId = get<mox.ReplyData>()?.id;
     return Message(
-      stanzaID: event.id ?? uuid.v4(),
+      stanzaID: inboundStanzaId(event.id),
       senderJid: senderJid,
       senderRealJid:
           normalizedSenderRealJid == null || normalizedSenderRealJid.isEmpty
@@ -729,7 +735,6 @@ abstract class Message with _$Message implements Insertable<Message> {
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
     required mox.JID toJid,
     String? type,
-    bool includeOriginId = false,
   }) {
     final isGroupChat = type == 'groupchat';
     final extensions = <mox.StanzaHandlerExtension>[
@@ -817,18 +822,12 @@ abstract class Message with _$Message implements Insertable<Message> {
       'file_metadata_i_d': Variable<String>(fileMetadataID),
       'delta_account_id': Variable<int>(deltaAccountId),
     };
-    if (id != null) {
-      map['id'] = Variable<String>(id!);
-    }
     if (originID != null) {
       map['origin_i_d'] = Variable<String>(originID);
     }
     final storedSenderRealJid = effectiveSenderRealJid;
     if (storedSenderRealJid != null) {
       map['sender_real_jid'] = Variable<String>(storedSenderRealJid);
-    }
-    if (wireStanzaId != null) {
-      map['wire_stanza_id'] = Variable<String>(wireStanzaId);
     }
     if (mucStanzaId != null) {
       map['muc_stanza_id'] = Variable<String>(mucStanzaId);
@@ -1018,6 +1017,13 @@ String? normalizeWireMessageReferenceValue(String? raw) {
   return trimmed;
 }
 
+String inboundStanzaId(String? stanzaId) {
+  if (stanzaId == null || stanzaId.isEmpty) {
+    return uuid.v4();
+  }
+  return stanzaId;
+}
+
 bool isLegacyWireMessageReferenceValue(String? raw) {
   final trimmed = raw?.trim();
   if (trimmed == null || trimmed.isEmpty) {
@@ -1088,14 +1094,6 @@ extension MessageReferenceIds on Message {
       return null;
     }
     return originId;
-  }
-
-  String? get wireReferenceId {
-    final wireId = wireStanzaId?.trim();
-    if (wireId == null || wireId.isEmpty) {
-      return null;
-    }
-    return wireId;
   }
 
   String? get trimmedMucStanzaId {
@@ -1204,7 +1202,6 @@ extension MessageReferenceIds on Message {
   Set<String> get referenceIds {
     return <String>{
       ?trimmedStanzaId,
-      ?wireReferenceId,
       ?trimmedOriginId,
       ?trimmedMucStanzaId,
       ?normalizeWireMessageReferenceValue(serverStanzaId),
@@ -1371,7 +1368,7 @@ extension MessageForwardingX on Message {
     final subjectSender = syntheticForwardSenderLabel(subject);
     if (subjectSender != null &&
         subjectSender.isNotEmpty &&
-        bareAddressOrNull(subjectSender) != null) {
+        validatedBareAddress(subjectSender) != null) {
       return subjectSender;
     }
     final bodySender = forwardedBodySenderLabel(body);
@@ -1555,6 +1552,29 @@ CalendarTask? _decodeLegacyCalendarTaskIcsData(
   }
 }
 
+String _inboundMessagePeerJid({
+  required String from,
+  required String to,
+  required String accountJid,
+  required bool isGroupChat,
+  required String? invitePeerJid,
+}) {
+  if (isGroupChat) {
+    return from;
+  }
+  if (invitePeerJid != null) {
+    final normalizedInvitePeerJid = validatedBareAddress(invitePeerJid);
+    if (normalizedInvitePeerJid == null) {
+      throw const FormatException('Inbound invite peer JID is invalid.');
+    }
+    return normalizedInvitePeerJid;
+  }
+  if (sameBareAddress(from, accountJid)) {
+    return to;
+  }
+  return from;
+}
+
 PseudoMessageType? _availabilityPseudoMessageType(
   LegacyInboundCalendarAvailabilityData? data,
 ) {
@@ -1598,7 +1618,7 @@ class _ParsedInvite {
   }
 
   static String? _normalizeBareJid(String? raw) {
-    return bareAddress(raw);
+    return validatedBareAddress(raw);
   }
 
   static bool _matchesBareJid(String candidate, String expectedBare) {
@@ -1623,7 +1643,11 @@ class _ParsedInvite {
       return fromBody(event.text, to: recipientBare, sender: senderBare);
     }
 
-    final roomJid = _firstNonEmpty([axiInvite?.roomJid, directInvite?.roomJid]);
+    final roomJidCandidate = _firstNonEmpty([
+      axiInvite?.roomJid,
+      directInvite?.roomJid,
+    ]);
+    final roomJid = _normalizeBareJid(roomJidCandidate);
     if (roomJid == null) {
       return fromBody(event.text, to: recipientBare, sender: senderBare);
     }
@@ -1658,8 +1682,11 @@ class _ParsedInvite {
     final inviteeCandidate = kind.isAcceptance
         ? _firstNonEmpty([payloadInvitee, senderBare])
         : _firstNonEmpty([payloadInvitee, recipientBare]);
-    final inviter = _normalizeBareJid(inviterCandidate) ?? inviterCandidate;
-    final invitee = _normalizeBareJid(inviteeCandidate) ?? inviteeCandidate;
+    final inviter = _normalizeBareJid(inviterCandidate);
+    final invitee = _normalizeBareJid(inviteeCandidate);
+    if (inviter == null || invitee == null) {
+      return null;
+    }
     final peerJidOverride =
         kind.isAcceptance && _matchesBareJid(senderBare, recipientBare)
         ? inviter
@@ -1678,8 +1705,8 @@ class _ParsedInvite {
 
     final payload = <String, dynamic>{
       'roomJid': roomJid,
-      'inviter': ?inviter,
-      'invitee': ?invitee,
+      'inviter': inviter,
+      'invitee': invitee,
       'roomName': ?roomName,
       'reason': ?reason,
       'password': ?password,
@@ -1761,10 +1788,7 @@ class _ParsedInvite {
   columns: {#deltaAccountId, #deltaMsgId},
   unique: true,
 )
-@TableIndex(name: 'messages_wire_locator', columns: {#chatId, #wireStanzaId})
 class Messages extends Table {
-  TextColumn get id => text().clientDefault(() => uuid.v4())();
-
   TextColumn get stanzaID => text()();
 
   TextColumn get originID => text().nullable()();
@@ -1780,8 +1804,6 @@ class Messages extends Table {
   TextColumn get senderJid => text()();
 
   TextColumn get senderRealJid => text().nullable()();
-
-  TextColumn get wireStanzaId => text().nullable()();
 
   TextColumn get chatId => text().named('chat_jid')();
 

@@ -138,11 +138,9 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
             final shouldLoadSafeRemoteImages =
                 (state.chat?.emailRemoteImagesEnabled ??
                     settings.autoLoadEmailImages) ||
-                (message.id != null &&
-                    widget.loadedEmailImageMessageIds.contains(message.id));
-            final onRemoteImagesApproved = message.id == null
-                ? null
-                : () => widget.onEmailImagesApproved(message.id!);
+                widget.loadedEmailImageMessageIds.contains(message.stanzaID);
+            void onRemoteImagesApproved() =>
+                widget.onEmailImagesApproved(message.stanzaID);
             final String? fallbackBodyText = switch (message.body?.trim()) {
               final String text when text.isNotEmpty => text,
               _ => null,
@@ -241,12 +239,12 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 ),
               );
             }
-            final localId = message.id?.trim();
-            if (localId?.isNotEmpty == true) {
+            final localId = message.stanzaID.trim();
+            if (localId.isNotEmpty) {
               metadataItems.add(
                 _MessageDetailsInfo(
                   label: l10n.chatMessageDetailsLocalIdLabel,
-                  value: localId!,
+                  value: localId,
                   copyValue: localId,
                   copyLabel: copyLabel,
                 ),

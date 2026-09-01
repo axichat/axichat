@@ -3759,7 +3759,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ? _senderRealJidForInboundMessageEvent(event, chatType: chatType)
           : null,
     );
-    final wireStanzaId = normalizeWireMessageReferenceValue(event.id);
     final serverStanzaId = normalizeWireMessageReferenceValue(
       message.serverStanzaId,
     );
@@ -3774,25 +3773,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (isPrincipalAccount) {
       message = _normalizeDefaultDomainSystemMessage(message);
     } else {
-      final senderJid =
-          normalizedBareAddressValue(message.senderJid) ??
-          message.senderJid.trim();
+      final senderJid = normalizedBareAddressValue(message.senderJid);
+      if (senderJid == null) {
+        return LinkedXmppIngestionOutcome.protocolOnly;
+      }
       message = message.copyWith(
-        stanzaID: _inboundMessageLocalId(
-          accountJid: accountJid,
-          chatId: chat.chatId,
-          identityMaterial: _inboundMessageIdentityMaterial(
-            message: message,
-            event: event,
-            wireStanzaId: wireStanzaId,
-            stableKey: stableKey,
-          ),
-        ),
         senderJid: senderJid,
         originID: normalizeWireMessageReferenceValue(message.trimmedOriginId),
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaId == null ? null : message.serverStanzaBy,
-        wireStanzaId: wireStanzaId,
       );
     }
 
@@ -4000,58 +3989,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return message.noStore
         ? LinkedXmppIngestionOutcome.protocolOnly
         : LinkedXmppIngestionOutcome.durableMessage;
-  }
-
-  String _inboundMessageLocalId({
-    required String accountJid,
-    required String chatId,
-    required String identityMaterial,
-  }) {
-    String hash(String value) =>
-        crypto.sha256.convert(utf8.encode(value)).toString();
-    return 'xmpp:${hash(accountJid).substring(0, 16)}:'
-        '${hash(chatId.trim()).substring(0, 16)}:'
-        '${hash(identityMaterial)}';
-  }
-
-  String _inboundMessageIdentityMaterial({
-    required Message message,
-    required mox.MessageEvent event,
-    required String? wireStanzaId,
-    required String? stableKey,
-  }) {
-    final serverStanzaId = message.serverStanzaId?.trim();
-    final serverStanzaBy = normalizedBareAddressValue(message.serverStanzaBy);
-    if (serverStanzaId != null &&
-        serverStanzaId.isNotEmpty &&
-        serverStanzaBy != null) {
-      return 'stanza-id\u0000$serverStanzaBy\u0000$serverStanzaId';
-    }
-    final senderJid =
-        normalizedBareAddressValue(message.senderJid) ??
-        message.senderJid.trim();
-    final originId = message.originID?.trim();
-    if (originId != null && originId.isNotEmpty) {
-      return 'origin-id\u0000$senderJid\u0000$originId';
-    }
-    final normalizedWireStanzaId = wireStanzaId?.trim();
-    if (normalizedWireStanzaId != null && normalizedWireStanzaId.isNotEmpty) {
-      final senderResource = event.from.resource;
-      final wireSenderJid = senderResource.isEmpty
-          ? senderJid
-          : '$senderJid/$senderResource';
-      return 'message-id\u0000$wireSenderJid\u0000$normalizedWireStanzaId';
-    }
-    final mamId = event.extensions.get<mox.MAMContextData>()?.mamId?.trim();
-    if (mamId != null && mamId.isNotEmpty) {
-      return 'mam-id\u0000$mamId';
-    }
-    if (stableKey != null && stableKey.isNotEmpty) {
-      return stableKey;
-    }
-    return 'content\u0000$senderJid\u0000${event.to.toBare()}\u0000'
-        '${message.timestamp!.toUtc().toIso8601String()}\u0000'
-        '${message.body ?? ''}\u0000${message.htmlBody ?? ''}';
   }
 
   Future<void> _storeMessage(Message message) async {
@@ -4804,17 +4741,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: message.chatId,
         serverStanzaId: serverStanzaId,
         serverStanzaBy: serverStanzaBy,
-      );
-      if (existing != null) {
-        return existing;
-      }
-    }
-    final wireStanzaId = message.wireReferenceId;
-    if (wireStanzaId != null) {
-      final existing = await db.getMessageByWireStanzaId(
-        chatId: message.chatId,
-        wireStanzaId: wireStanzaId,
-        senderJid: message.senderJid,
       );
       if (existing != null) {
         return existing;
@@ -7619,7 +7545,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (originId != null) {
       return (stanzaId: null, originId: originId, mucStanzaId: null);
     }
-    final stanzaId = message.wireReferenceId ?? message.trimmedStanzaId;
+    final stanzaId = message.trimmedStanzaId;
     if (stanzaId == null) {
       throw XmppMessageException();
     }
@@ -8326,7 +8252,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
-      wireStanzaId: stanzaId,
       chatId: chatId,
       occupantID: senderIdentity.occupantId,
       body: messageText,
@@ -8674,7 +8599,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
-      wireStanzaId: stanzaId,
       chatId: chatId,
       occupantID: senderIdentity.occupantId,
       body: body,
@@ -8728,12 +8652,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (transportGroupId != null || attachmentOrder != null) {
       await _dbOp<XmppDatabase>((db) async {
         final persisted = await db.getMessageByStanzaID(message.stanzaID);
-        final messageId = persisted?.id;
-        if (messageId == null || messageId.isEmpty) {
+        if (persisted == null) {
           return;
         }
         await db.addMessageAttachment(
-          messageId: messageId,
+          messageId: persisted.stanzaID,
           fileMetadataId: metadata.id,
           transportGroupId: transportGroupId,
           sortOrder: attachmentOrder,
@@ -13704,7 +13627,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     addId(message.stanzaID);
-    addId(message.wireStanzaId);
     addId(message.originID);
     addId(message.mucStanzaId);
     return ids;

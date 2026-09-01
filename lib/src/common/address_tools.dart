@@ -145,7 +145,7 @@ bool isAxiImServerAnnouncementJid(String? jid) {
   return normalizedAddressValue(jid) == EndpointConfig.axiImDomain;
 }
 
-String? bareAddressOrNull(String? raw, {int? maxBytes}) {
+String? validatedBareAddress(String? raw, {int? maxBytes}) {
   final normalized = normalizeAddress(raw);
   if (normalized == null) return null;
   if (maxBytes != null &&
@@ -206,7 +206,7 @@ bool sameFullAddress(String? a, String? b) {
 }
 
 bool isValidAddress(String? raw, {int? maxBytes}) {
-  return bareAddressOrNull(raw, maxBytes: maxBytes) != null;
+  return validatedBareAddress(raw, maxBytes: maxBytes) != null;
 }
 
 String? displaySafeAddress(String? raw, {bool includeResource = false}) {
@@ -334,10 +334,8 @@ extension AddressStringExtensions on String {
 
   String? get bareJid => bareAddress(this);
 
-  String? get bareJidOrNull => bareAddressOrNull(this);
-
-  String? toBareJidOrNull({required int maxBytes}) =>
-      bareAddressOrNull(this, maxBytes: maxBytes);
+  String? validatedBareJid({required int maxBytes}) =>
+      validatedBareAddress(this, maxBytes: maxBytes);
 
   String? get normalizedJidKey => normalizedAddressKey(this);
 
@@ -352,8 +350,6 @@ extension AddressStringExtensions on String {
   String? get displaySafeJid => displaySafeAddress(this);
 
   mox.JID toJid() => parseJidOrThrow(this);
-
-  mox.JID? toJidOrNull() => parseJid(this);
 }
 
 extension NullableAddressExtensions on String? {

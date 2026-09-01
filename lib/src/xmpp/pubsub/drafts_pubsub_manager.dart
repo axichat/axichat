@@ -92,7 +92,7 @@ final class DraftRecipient {
       return null;
     }
     final rawJid = node.attributes[_recipientJidAttr]?.toString();
-    final normalizedJid = rawJid?.toBareJidOrNull(
+    final normalizedJid = rawJid?.validatedBareJid(
       maxBytes: draftSyncMaxRecipientBytes,
     );
     if (normalizedJid == null) {
@@ -646,7 +646,7 @@ final class DraftSyncPayload {
     );
     final senderJid = node.attributes[_forwardedSenderJidAttr]
         ?.toString()
-        .toBareJidOrNull(maxBytes: draftSyncMaxRecipientBytes);
+        .validatedBareJid(maxBytes: draftSyncMaxRecipientBytes);
     final senderLabel = _normalizeText(
       node.attributes[_forwardedSenderLabelAttr]?.toString(),
       maxBytes: draftSyncMaxSubjectBytes,
@@ -709,7 +709,7 @@ final class DraftSyncPayload {
       block.sourceMessageId,
       maxBytes: draftSyncMaxIdBytes,
     );
-    final senderJid = block.senderJid.toBareJidOrNull(
+    final senderJid = block.senderJid.validatedBareJid(
       maxBytes: draftSyncMaxRecipientBytes,
     );
     final senderLabel = _normalizeText(

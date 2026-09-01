@@ -789,7 +789,7 @@ String? _attachmentLabelFor(
   return null;
 }
 
-String _messageId(Message message) => message.id ?? message.stanzaID;
+String _messageId(Message message) => message.stanzaID;
 
 class AccessibilityActionMenu extends StatefulWidget {
   const AccessibilityActionMenu({super.key});

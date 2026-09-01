@@ -941,11 +941,11 @@ class Contact extends Equatable implements Insertable<Contact> {
   }
 
   String? get bareRemoteAddress {
-    final bareThreadedAddress = bareAddressOrNull(chat?.peerJid);
+    final bareThreadedAddress = validatedBareAddress(chat?.peerJid);
     if (bareThreadedAddress != null && bareThreadedAddress.isNotEmpty) {
       return bareThreadedAddress;
     }
-    return bareAddressOrNull(resolvedAddress);
+    return validatedBareAddress(resolvedAddress);
   }
 
   String? get effectiveAvatarPath {
@@ -1257,7 +1257,14 @@ extension ChatTransportExtension on Chat {
 
   String get antiAbuseTargetAddress {
     if (!isEmailBacked) {
-      return peerJid?.trim() ?? contactJid?.trim() ?? chatId.trim();
+      final peerAddress = validatedBareAddress(peerJid);
+      final normalizedPeerAddress = normalizedAddressValue(peerAddress);
+      if (normalizedPeerAddress == null || normalizedPeerAddress.isEmpty) {
+        throw StateError(
+          'XMPP chat $chatId has no valid protocol peer address.',
+        );
+      }
+      return normalizedPeerAddress;
     }
     final candidates = <String?>[
       emailAddress,
@@ -1267,7 +1274,7 @@ extension ChatTransportExtension on Chat {
       peerJid,
     ];
     for (final candidate in candidates) {
-      final bareAddress = bareAddressOrNull(candidate);
+      final bareAddress = validatedBareAddress(candidate);
       if (bareAddress == null) {
         continue;
       }

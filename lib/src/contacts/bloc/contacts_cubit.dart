@@ -1149,7 +1149,7 @@ String? _trimmedOrNull(String? value) {
 }
 
 String? _normalizedContactAddress(String address) {
-  final bare = bareAddressOrNull(address);
+  final bare = validatedBareAddress(address);
   if (bare == null || bare.trim().isEmpty) {
     return null;
   }

@@ -69,7 +69,7 @@ final class AddressBlockSyncPayload {
     if (resolvedAddress == null || resolvedAddress.isEmpty) {
       return null;
     }
-    final normalizedAddress = resolvedAddress.toBareJidOrNull(
+    final normalizedAddress = resolvedAddress.validatedBareJid(
       maxBytes: syncAddressMaxBytes,
     );
     if (normalizedAddress == null) {

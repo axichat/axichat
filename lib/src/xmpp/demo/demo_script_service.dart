@@ -286,7 +286,7 @@ mixin DemoScriptService on XmppBase, MessageService {
       }
       if (attachments.length <= 1) return;
       final persisted = await db.getMessageByStanzaID(message.stanzaID);
-      final messageId = persisted?.id;
+      final messageId = persisted?.stanzaID;
       if (messageId == null || messageId.isEmpty) return;
       for (var index = 1; index < attachments.length; index += 1) {
         await db.addMessageAttachment(

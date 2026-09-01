@@ -327,7 +327,7 @@ class _ChatScaffoldBody extends StatelessWidget {
             : owner._cachedMessageById;
         const emptyAttachments = <String>[];
 
-        String messageKey(Message message) => message.id ?? message.stanzaID;
+        String messageKey(Message message) => message.stanzaID;
 
         List<String> attachmentsForMessage(Message message) {
           final key = messageKey(message);

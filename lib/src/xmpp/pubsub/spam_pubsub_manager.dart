@@ -69,7 +69,7 @@ final class SpamSyncPayload {
     if (candidateJid == null || candidateJid.isEmpty) {
       return null;
     }
-    final normalizedJid = candidateJid.toBareJidOrNull(
+    final normalizedJid = candidateJid.validatedBareJid(
       maxBytes: syncAddressMaxBytes,
     );
     if (normalizedJid == null) {

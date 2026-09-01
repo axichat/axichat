@@ -397,8 +397,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   }
 
   final messageIds = exportMessages
-      .map((message) => message.id)
-      .whereType<String>()
+      .map((message) => message.stanzaID)
       .where((id) => id.trim().isNotEmpty)
       .toList(growable: false);
   final attachmentsByMessage = <String, List<MessageAttachmentData>>{};
@@ -418,7 +417,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   final metadataIds = <String>{};
   final attachmentsByGroup = <String, List<MessageAttachmentData>>{};
   for (final message in exportMessages) {
-    var messageAttachments = attachmentsByMessage[message.id] ?? const [];
+    var messageAttachments = attachmentsByMessage[message.stanzaID] ?? const [];
     final transportGroupId = messageAttachments.isEmpty
         ? null
         : messageAttachments.first.transportGroupId?.trim();
@@ -1276,15 +1275,17 @@ String _messageIdHeader(Message message, String? rawHeaders) {
   if (rawMessageId != null && rawMessageId.trim().isNotEmpty) {
     return rawMessageId;
   }
-  final candidate = <String?>[message.originID, message.stanzaID, message.id]
-      .firstWhere(
-        (value) => value?.trim().isNotEmpty == true,
-        orElse: () => DateTime.now().microsecondsSinceEpoch.toString(),
-      )!;
-  final normalized = candidate.trim().replaceAll(
-    RegExp(r'[^a-zA-Z0-9._%+-]'),
-    '.',
-  );
+  final originId = message.originID?.trim();
+  final stanzaId = message.stanzaID.trim();
+  final String candidate;
+  if (originId != null && originId.isNotEmpty) {
+    candidate = originId;
+  } else if (stanzaId.isNotEmpty) {
+    candidate = stanzaId;
+  } else {
+    throw StateError('Cannot export a message without an identifier.');
+  }
+  final normalized = candidate.replaceAll(RegExp(r'[^a-zA-Z0-9._%+-]'), '.');
   return '<$normalized@axichat.local>';
 }
 

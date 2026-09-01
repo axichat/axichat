@@ -1189,7 +1189,7 @@ String? _mucInviteAccountDomain(String? selfJid) {
 }
 
 bool _isMucInviteEligibleAddress(String? address, {required String? domain}) {
-  final bare = bareAddressOrNull(address);
+  final bare = validatedBareAddress(address);
   if (bare == null || isAxichatWelcomeThreadJid(bare)) {
     return false;
   }
@@ -1232,7 +1232,7 @@ String? _mucInviteAddressForTarget(Contact target) {
 }
 
 String? _mucInviteChatAddress(chat_models.Chat chat) {
-  return bareAddressOrNull(chat.peerJid) ?? bareAddressOrNull(chat.chatId);
+  return validatedBareAddress(chat.peerJid);
 }
 
 class _InviteChipsSheet extends StatelessWidget {

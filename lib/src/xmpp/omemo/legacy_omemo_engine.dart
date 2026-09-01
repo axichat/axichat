@@ -922,7 +922,7 @@ final class _LegacyOmemoSignalStore implements signal.SignalProtocolStore {
 }
 
 String _normalizedLegacyOmemoBareJid(String jid) {
-  final bareJid = bareAddressOrNull(jid);
+  final bareJid = validatedBareAddress(jid);
   final normalizedJid = normalizedAddressKey(bareJid);
   if (normalizedJid == null) {
     throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);

@@ -272,7 +272,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   }
 
   static String? _normalizeChatJid(String? value) =>
-      value?.toBareJidOrNull(maxBytes: syncAddressMaxBytes);
+      value?.validatedBareJid(maxBytes: syncAddressMaxBytes);
 
   static bool? _parseBoolAttr(Object? value) {
     final normalized = value?.toString().trim().toLowerCase();

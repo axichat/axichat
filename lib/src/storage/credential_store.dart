@@ -58,7 +58,7 @@ RegisteredCredentialKey linkedXmppPasswordCredentialKey({
   required String accountJid,
 }) {
   String normalizedBareJid(String value, String description) {
-    final bareJid = bareAddressOrNull(value);
+    final bareJid = validatedBareAddress(value);
     if (bareJid == null) {
       throw FormatException('Invalid $description JID');
     }

@@ -408,16 +408,9 @@ class AccessibilityChatBloc
       return const <String, List<FileMetadataData>>{};
     }
     try {
-      final messageIds = <String>[];
-      final messageKeys = <String, String>{};
-      for (final message in messages) {
-        final messageId = message.id;
-        if (messageId == null || messageId.isEmpty) {
-          continue;
-        }
-        messageIds.add(messageId);
-        messageKeys[messageId] = _messageId(message);
-      }
+      final messageIds = messages
+          .map(_messageId)
+          .toList(growable: false);
       final metadataCache = <String, FileMetadataData?>{};
       Future<FileMetadataData?> resolveMetadata(String metadataId) async {
         if (metadataCache.containsKey(metadataId)) {
@@ -443,11 +436,9 @@ class AccessibilityChatBloc
               resolved.add(metadata);
             }
           }
-          if (resolved.isEmpty) {
-            continue;
+          if (resolved.isNotEmpty) {
+            attachmentsByMessage[entry.key] = resolved;
           }
-          final key = messageKeys[entry.key] ?? entry.key;
-          attachmentsByMessage[key] = resolved;
         }
       }
 
@@ -503,5 +494,5 @@ class AccessibilityChatBloc
     return matching.displayName;
   }
 
-  String _messageId(Message message) => message.id ?? message.stanzaID;
+  String _messageId(Message message) => message.stanzaID;
 }

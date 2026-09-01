@@ -5435,11 +5435,11 @@ class EmailService {
   }
 
   Future<List<EmailAttachment>> attachmentsForMessage(Message message) async {
-    final messageId = message.id;
+    final messageId = message.stanzaID;
     await _ensureReady();
     final db = await _databaseBuilder();
     final metadataIds = <String>[];
-    if (messageId != null && messageId.isNotEmpty) {
+    if (messageId.isNotEmpty) {
       var attachments = await db.getMessageAttachments(messageId);
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
@@ -10375,8 +10375,8 @@ class EmailService {
     if (text != null) {
       return text;
     }
-    final messageId = message.id;
-    if (messageId != null && messageId.isNotEmpty) {
+    final messageId = message.stanzaID;
+    if (messageId.isNotEmpty) {
       var attachments = await db.getMessageAttachments(messageId);
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
@@ -10869,7 +10869,7 @@ class EmailService {
       chat.chatId,
     ];
     for (final candidate in candidates) {
-      final String? bareAddress = bareAddressOrNull(candidate);
+      final String? bareAddress = validatedBareAddress(candidate);
       if (bareAddress == null) {
         continue;
       }
@@ -10883,7 +10883,7 @@ class EmailService {
   }
 
   String? _storedRealEmailAddress(Chat chat) {
-    final String? bareAddress = bareAddressOrNull(chat.emailAddress);
+    final String? bareAddress = validatedBareAddress(chat.emailAddress);
     if (bareAddress == null) {
       return null;
     }
@@ -14174,8 +14174,8 @@ class EmailService {
     }
 
     addMetadataId(message.fileMetadataID);
-    final messageId = message.id;
-    if (messageId != null && messageId.isNotEmpty) {
+    final messageId = message.stanzaID;
+    if (messageId.isNotEmpty) {
       final attachments = await db.getMessageAttachments(messageId);
       for (final attachment in attachments) {
         addMetadataId(attachment.fileMetadataId);

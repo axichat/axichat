@@ -52,7 +52,7 @@ final class LegacyOmemoDeviceAddress {
     required String jid,
     required int deviceId,
   }) {
-    final bareJid = bareAddressOrNull(jid);
+    final bareJid = validatedBareAddress(jid);
     final normalizedJid = normalizedAddressKey(bareJid);
     if (normalizedJid == null) {
       throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);

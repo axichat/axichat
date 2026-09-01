@@ -164,7 +164,7 @@ final class ContactSyncPayload {
     }
     final addressKey = node.attributes[_addressKeyAttr]
         ?.toString()
-        .toBareJidOrNull(maxBytes: syncAddressMaxBytes);
+        .validatedBareJid(maxBytes: syncAddressMaxBytes);
     final updatedAt = _parseDateTimeAttr(node.attributes[_updatedAtAttr]);
     if (addressKey == null || updatedAt == null) {
       return null;

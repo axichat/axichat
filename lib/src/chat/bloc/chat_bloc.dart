@@ -8908,8 +8908,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return _transferableAttachmentMetadataIds(stateIds);
     }
     final metadataIds = <String>[];
-    final messageId = message.id;
-    if (messageId != null && messageId.isNotEmpty) {
+    final messageId = message.stanzaID;
+    if (messageId.isNotEmpty) {
       var attachments = await _messageService.loadMessageAttachments(messageId);
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
@@ -10474,7 +10474,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         .toString();
   }
 
-  String _messageKey(Message message) => message.id ?? message.stanzaID;
+  String _messageKey(Message message) => message.stanzaID;
 
   Future<bool> _isChatBlockedForAutoDownload(Chat chat) async {
     if (chat.spam) return true;
@@ -10735,8 +10735,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final messageIndex = <String, int>{};
     for (var index = 0; index < messages.length; index += 1) {
       final message = messages[index];
-      final id = message.id;
-      if (id == null || id.isEmpty) continue;
+      final id = message.stanzaID;
+      if (id.isEmpty) continue;
       messageIds.add(id);
       messageById[id] = message;
       messageIndex[id] = index;
@@ -11021,8 +11021,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           if (message.storedReplyId?.trim().isNotEmpty == true) {
             return message;
           }
-          final messageId = message.id;
-          if (messageId == null || messageId.isEmpty) {
+          final messageId = message.stanzaID;
+          if (messageId.isEmpty) {
             return message;
           }
           final reference = groupQuotedReferenceByMessageId[messageId];
@@ -11713,9 +11713,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     bool includeTransportGroup = true,
     bool requireAll = false,
   }) async {
-    final messageId = message.id;
+    final messageId = message.stanzaID;
     final metadataIds = <String>[];
-    if (messageId != null && messageId.isNotEmpty) {
+    if (messageId.isNotEmpty) {
       var attachments = await _messageService.loadMessageAttachments(messageId);
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();

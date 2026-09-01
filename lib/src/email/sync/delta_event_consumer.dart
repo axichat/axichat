@@ -189,7 +189,6 @@ enum MessageDiffField {
   senderJid,
   chatId,
   timestamp,
-  id,
   originId,
   occupantId,
   body,
@@ -606,7 +605,6 @@ extension MessageDiffX on Message {
     addIf(senderJid != other.senderJid, MessageDiffField.senderJid);
     addIf(chatId != other.chatId, MessageDiffField.chatId);
     addIf(timestamp != other.timestamp, MessageDiffField.timestamp);
-    addIf(id != other.id, MessageDiffField.id);
     addIf(originID != other.originID, MessageDiffField.originId);
     addIf(occupantID != other.occupantID, MessageDiffField.occupantId);
     addIf(body != other.body, MessageDiffField.body);
@@ -4646,8 +4644,8 @@ class DeltaEventConsumer {
       if (metadataId == null || metadataId != deltaFileMetadataId(delta.id)) {
         return next;
       }
-      final messageId = next.id?.trim();
-      if (messageId != null && messageId.isNotEmpty) {
+      final messageId = next.stanzaID.trim();
+      if (messageId.isNotEmpty) {
         await db.replaceMessageAttachments(
           messageId: messageId,
           fileMetadataIds: const <String>[],
@@ -4682,11 +4680,10 @@ class DeltaEventConsumer {
     final resolvedMetadataId =
         merged?.id ?? existing?.id ?? resolvedMetadata.id;
     final resolvedMetadataForMessage = merged ?? existing ?? resolvedMetadata;
-    final messageId = next.id?.trim();
+    final messageId = next.stanzaID.trim();
     if (resolvedPreviousMetadataId != null &&
         resolvedPreviousMetadataId.isNotEmpty &&
         resolvedPreviousMetadataId != resolvedMetadataId &&
-        messageId != null &&
         messageId.isNotEmpty) {
       await db.updateMessageAttachment(
         stanzaID: next.stanzaID,

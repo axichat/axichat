@@ -120,7 +120,7 @@ class _LoginFormState extends State<LoginForm> {
     if (normalized == null) {
       return null;
     }
-    final bare = bareAddressOrNull(normalized);
+    final bare = validatedBareAddress(normalized);
     if (bare == null) {
       return normalized.contains('@') ||
               !_loginLocalPartPattern.hasMatch(normalized)

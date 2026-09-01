@@ -2659,17 +2659,16 @@ class XmppService extends XmppBase
 
   Future<({bool hasAttachment, FileMetadataData? metadata})>
   _notificationAttachmentForMessage(Message message) async {
-    final messageId = message.id?.trim();
+    final messageId = message.stanzaID.trim();
     final metadataId = message.fileMetadataID?.trim();
-    if ((messageId == null || messageId.isEmpty) &&
-        (metadataId == null || metadataId.isEmpty)) {
+    if (messageId.isEmpty && (metadataId == null || metadataId.isEmpty)) {
       return (hasAttachment: false, metadata: null);
     }
     return _dbOpReturning<
       XmppDatabase,
       ({bool hasAttachment, FileMetadataData? metadata})
     >((db) async {
-      if (messageId != null && messageId.isNotEmpty) {
+      if (messageId.isNotEmpty) {
         var attachments = await db.getMessageAttachments(messageId);
         if (attachments.isNotEmpty) {
           final transportGroupId = attachments.first.transportGroupId?.trim();
@@ -3005,12 +3004,8 @@ class XmppService extends XmppBase
       if (existing == null) {
         await db.saveMessage(message, chatType: script.chat.type);
       } else {
-        final existingId = existing.id;
-        if (existingId != null) {
-          final seeded = message.copyWith(id: existingId);
-          if (existing != seeded) {
-            await db.updateMessage(seeded);
-          }
+        if (existing != message) {
+          await db.updateMessage(message);
         }
       }
       final latestTimestamp = latest.timestamp;

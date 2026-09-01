@@ -432,12 +432,6 @@ abstract interface class XmppDatabase implements Database {
     String? senderJid,
   });
 
-  Future<Message?> getMessageByWireStanzaId({
-    required String chatId,
-    required String wireStanzaId,
-    required String senderJid,
-  });
-
   Future<Message?> getMessageByServerStanzaId({
     required String chatId,
     required String serverStanzaId,
@@ -2621,7 +2615,7 @@ class XmppDrift extends _$XmppDrift
   String _normalizeEmail(String address) =>
       normalizedAddressValueOrEmpty(address);
   String _normalizeXmppAccountJid(String jid) {
-    final bareJid = bareAddressOrNull(jid);
+    final bareJid = validatedBareAddress(jid);
     if (bareJid == null) {
       throw const FormatException('Invalid XMPP account JID');
     }
@@ -3631,7 +3625,7 @@ WHERE transport IS NULL
           )
           ..orderBy([
             (table) => OrderingTerm.asc(table.deltaMsgId),
-            (table) => OrderingTerm.asc(table.id),
+            (table) => OrderingTerm.asc(table.stanzaID),
           ])
           ..limit(limit))
         .get();
@@ -5442,7 +5436,6 @@ ORDER BY
             ..where((tbl) {
               final rawReference =
                   tbl.stanzaID.equals(referenceId) |
-                  tbl.wireStanzaId.equals(referenceId) |
                   tbl.originID.equals(referenceId) |
                   tbl.mucStanzaId.equals(referenceId) |
                   tbl.serverStanzaId.equals(referenceId);
@@ -5462,7 +5455,6 @@ ORDER BY
             ..where((tbl) {
               final rawReference =
                   tbl.stanzaID.equals(referenceId) |
-                  tbl.wireStanzaId.equals(referenceId) |
                   tbl.originID.equals(referenceId) |
                   tbl.mucStanzaId.equals(referenceId) |
                   tbl.serverStanzaId.equals(referenceId);
@@ -5508,31 +5500,6 @@ ORDER BY
             tbl.chatId.equals(normalizedChatJid) &
             tbl.serverStanzaId.equals(normalizedServerStanzaId) &
             tbl.serverStanzaBy.equals(normalizedServerStanzaBy) &
-            tbl.deltaChatId.isNull() &
-            tbl.deltaMsgId.isNull(),
-      )
-      ..orderBy(_timelineMessageOrdering(newestFirst: false))
-      ..limit(1);
-    return query.getSingleOrNull();
-  }
-
-  @override
-  Future<Message?> getMessageByWireStanzaId({
-    required String chatId,
-    required String wireStanzaId,
-    required String senderJid,
-  }) {
-    final normalizedChatJid = chatId.trim();
-    final normalizedWireStanzaId = wireStanzaId.trim();
-    if (normalizedChatJid.isEmpty || normalizedWireStanzaId.isEmpty) {
-      return Future<Message?>.value();
-    }
-    final query = select(messages)
-      ..where(
-        (tbl) =>
-            tbl.chatId.equals(normalizedChatJid) &
-            tbl.wireStanzaId.equals(normalizedWireStanzaId) &
-            _messageSenderPredicate(tbl, senderJid) &
             tbl.deltaChatId.isNull() &
             tbl.deltaMsgId.isNull(),
       )
@@ -5688,7 +5655,6 @@ ORDER BY timestamp ASC, rowid ASC
         (tbl) =>
             tbl.chatId.equals(normalizedChatJid) &
             (tbl.stanzaID.isIn(ids) |
-                tbl.wireStanzaId.isIn(ids) |
                 tbl.originID.isIn(ids) |
                 tbl.mucStanzaId.isIn(ids)),
       );
@@ -6330,10 +6296,7 @@ ORDER BY timestamp ASC, rowid ASC
     required Message extra,
     required Message keeper,
   }) async {
-    final keeperId = keeper.id?.trim();
-    if (keeperId == null || keeperId.isEmpty) {
-      return;
-    }
+    final keeperId = keeper.stanzaID;
     final attachmentOwnerIds = <String>{};
     void addAttachmentOwnerId(String? value) {
       final trimmed = value?.trim();
@@ -6342,7 +6305,6 @@ ORDER BY timestamp ASC, rowid ASC
       }
     }
 
-    addAttachmentOwnerId(extra.id);
     addAttachmentOwnerId(extra.stanzaID);
     final attachments = await messageAttachmentsAccessor.selectForMessages(
       attachmentOwnerIds,
@@ -6671,13 +6633,12 @@ ORDER BY timestamp ASC, rowid ASC
     final query = select(messages)
       ..where((tbl) {
         final localReferences = tbl.stanzaID.isIn(normalized);
-        final wireReferences =
-            tbl.wireStanzaId.isIn(normalized) |
+        final protocolReferences =
             tbl.originID.isIn(normalized) |
             tbl.mucStanzaId.isIn(normalized) |
             tbl.serverStanzaId.isIn(normalized);
         return _messageSenderPredicate(tbl, senderJid) &
-            (localReferences | wireReferences);
+            (localReferences | protocolReferences);
       });
     final normalizedChatJid = chatId?.trim();
     if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
@@ -6873,7 +6834,10 @@ ORDER BY timestamp ASC, rowid ASC
       throw StateError('Delta-backed messages require a real account id.');
     }
     _log.fine('Persisting message');
-    final resolvedMessageId = message.id ?? uuid.v4();
+    final resolvedMessageId = message.stanzaID.trim();
+    if (resolvedMessageId.isEmpty) {
+      throw StateError('Cannot persist a message without a stanza ID.');
+    }
     final trimmedBody = message.body?.trim();
     final normalizedMetadataId = _normalizedFileMetadataIdOrNull(
       message.fileMetadataID,
@@ -7046,7 +7010,6 @@ ORDER BY timestamp ASC, rowid ASC
         trusted = trustData?.trusted;
       }
       final messageToSave = message.copyWith(
-        id: resolvedMessageId,
         fileMetadataID: normalizedMetadataId,
         trust: trust,
         trusted: trusted,
@@ -7094,7 +7057,7 @@ ORDER BY timestamp ASC, rowid ASC
         return result(MessageSaveChange.unchanged);
       }
 
-      final persistedMessageId = persisted.id ?? resolvedMessageId;
+      final persistedMessageId = persisted.stanzaID;
       final incomingMetadataId = messageToSave.fileMetadataID;
       final hasIncomingMetadataId = incomingMetadataId != null;
       if (incomingMetadataId != null) {
@@ -7482,9 +7445,9 @@ ORDER BY timestamp ASC, rowid ASC
         await saveFileMetadata(normalizedMetadata);
       }
       final existing = await messagesAccessor.selectOne(stanzaID);
-      if (normalizedMetadata != null && existing?.id != null) {
+      if (normalizedMetadata != null && existing != null) {
         await addMessageAttachment(
-          messageId: existing!.id!,
+          messageId: existing.stanzaID,
           fileMetadataId: normalizedMetadata.id,
         );
       }
@@ -7514,9 +7477,7 @@ ORDER BY timestamp ASC, rowid ASC
       await (update(messages)
             ..where((messages) => messages.stanzaID.equals(stanzaID)))
           .write(const MessagesCompanion(fileMetadataID: Value(null)));
-      if (existing.id != null) {
-        metadataIds.addAll(await deleteMessageAttachments(existing.id!));
-      }
+      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
     });
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
@@ -7545,9 +7506,7 @@ ORDER BY timestamp ASC, rowid ASC
           warning: Value(MessageWarning.none),
         ),
       );
-      if (existing.id != null) {
-        metadataIds.addAll(await deleteMessageAttachments(existing.id!));
-      }
+      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
     });
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
@@ -7886,9 +7845,7 @@ WHERE chat_jid = ?
       await (delete(
         mdsDisplayedCursors,
       )..where((tbl) => tbl.messageStanzaId.equals(stanzaID))).go();
-      if (existing.id != null) {
-        metadataIds.addAll(await deleteMessageAttachments(existing.id!));
-      }
+      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
       final referenceIds = existing.referenceIds;
       if (referenceIds.isNotEmpty) {
         await (delete(messagePins)
@@ -8077,7 +8034,7 @@ WHERE email_from_address IN ($placeholderClause)
 
     final pruned = await customSelect(
       '''
-      SELECT id AS message_id, stanza_i_d AS stanza_id, origin_i_d,
+      SELECT stanza_i_d AS message_id, origin_i_d,
              muc_stanza_id, delta_msg_id, delta_account_id
       FROM messages
       WHERE chat_jid = ?
@@ -8091,16 +8048,13 @@ WHERE email_from_address IN ($placeholderClause)
       return;
     }
 
-    final stanzaIds = <String>[];
     final referenceIds = <String>{};
     final Map<int, List<int>> deltaMsgIdsByAccount = {};
     final messageIds = <String>[];
     for (final row in pruned) {
       final messageId = row.read<String>('message_id');
       messageIds.add(messageId);
-      final stanzaId = row.read<String>('stanza_id');
-      stanzaIds.add(stanzaId);
-      referenceIds.add(stanzaId);
+      referenceIds.add(messageId);
       final originId = row.read<String?>('origin_i_d')?.trim();
       if (originId != null && originId.isNotEmpty) {
         referenceIds.add(originId);
@@ -8134,8 +8088,8 @@ WHERE email_from_address IN ($placeholderClause)
         }
       }
     }
-    if (stanzaIds.isNotEmpty) {
-      for (final batch in chunked(stanzaIds)) {
+    if (messageIds.isNotEmpty) {
+      for (final batch in chunked(messageIds)) {
         final rows =
             await (selectOnly(messages)
                   ..addColumns([messages.fileMetadataID])
@@ -8176,8 +8130,8 @@ WHERE email_from_address IN ($placeholderClause)
         }
       }
 
-      if (stanzaIds.isNotEmpty) {
-        for (final batch in chunked(stanzaIds)) {
+      if (messageIds.isNotEmpty) {
+        for (final batch in chunked(messageIds)) {
           await (delete(
             reactions,
           )..where((tbl) => tbl.messageID.isIn(batch))).go();
@@ -8199,12 +8153,12 @@ WHERE email_from_address IN ($placeholderClause)
                 ..where((tbl) => tbl.chatId.equals(jid)))
               .go();
         }
-        for (final batch in chunked(stanzaIds)) {
+        for (final batch in chunked(messageIds)) {
           await (delete(
             mdsDisplayedCursors,
           )..where((tbl) => tbl.messageStanzaId.isIn(batch))).go();
         }
-        for (final batch in chunked(stanzaIds)) {
+        for (final batch in chunked(messageIds)) {
           await (delete(
             messages,
           )..where((tbl) => tbl.stanzaID.isIn(batch))).go();
@@ -12780,10 +12734,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       mdsDisplayedCursors,
     )..where((tbl) => tbl.messageStanzaId.equals(extra.stanzaID))).go();
     final attachmentOwnerIds = <String>{extra.stanzaID};
-    final rowId = extra.id?.trim();
-    if (rowId != null && rowId.isNotEmpty) {
-      attachmentOwnerIds.add(rowId);
-    }
     final metadataIds = <String>{};
     for (final ownerId in attachmentOwnerIds) {
       metadataIds.addAll(await deleteMessageAttachments(ownerId));
@@ -15458,9 +15408,6 @@ FROM email_chat_accounts
   }
 
   Future<void> _ensureLinkedXmppSchema(Migrator m) async {
-    if (!await _tableHasColumn(messages.actualTableName, 'wire_stanza_id')) {
-      await m.addColumn(messages, messages.wireStanzaId);
-    }
     if (!await _tableHasColumn(messages.actualTableName, 'omemo_fingerprint')) {
       await m.addColumn(messages, messages.omemoFingerprint);
     }

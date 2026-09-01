@@ -197,19 +197,7 @@ String _emailOriginalContentKeyForMessage(Message message) {
   if (deltaMessageId != null) {
     return 'delta:$deltaMessageId';
   }
-  final localId = message.id?.trim();
-  if (localId != null && localId.isNotEmpty) {
-    return 'id:$localId';
-  }
-  final stanzaId = message.stanzaID.trim();
-  if (stanzaId.isNotEmpty) {
-    return 'stanza:$stanzaId';
-  }
-  final originId = message.originID?.trim();
-  if (originId != null && originId.isNotEmpty) {
-    return 'origin:$originId';
-  }
-  return 'content:${Object.hash(message.senderJid, message.htmlBody, message.body)}';
+  return 'id:${message.stanzaID}';
 }
 
 String _emailOriginalContentKeyForBlock(ChatTimelineEmailBodyBlock block) {
@@ -1889,7 +1877,7 @@ class _ChatState extends State<Chat> {
     if (boundaryIndex == null) {
       return const <int>{};
     }
-    String messageKey(Message message) => message.id ?? message.stanzaID;
+    String messageKey(Message message) => message.stanzaID;
     final rfcEmailGroupsByStanzaId = buildRfcEmailGroupsByMessageStanzaId(
       messages: state.items,
       attachmentsForMessage: (message) =>
@@ -3572,7 +3560,7 @@ class _ChatState extends State<Chat> {
           emailDerivation: inlineEmailDerivation,
           preparedHtmlBody: inlineEmailDerivation.preparedFlutterHtml,
           messageStanzaId: messageModel.stanzaID,
-          messageDatabaseId: messageModel.id,
+          messageDatabaseId: messageModel.stanzaID,
           originalContentKey: originalEmailContentKey,
           bubbleContentKey: bubbleContentKey,
           baseTextStyle: baseTextStyle,
@@ -4249,13 +4237,11 @@ class _ChatState extends State<Chat> {
           emailFullHtmlByDeltaId: chatState.emailFullHtmlByDeltaId,
           deriveHtmlIfMissing: false,
         );
-    final messageDatabaseId = message.id;
+    final messageDatabaseId = message.stanzaID;
     addStages(
       prefix: 'message',
       html: resolvedHtmlBody,
-      shouldLoadImages:
-          messageDatabaseId != null &&
-          _loadedEmailImageMessageIds.contains(messageDatabaseId),
+      shouldLoadImages: _loadedEmailImageMessageIds.contains(messageDatabaseId),
     );
     for (final block in timelineItem?.emailBodyBlocks ?? const []) {
       final sourceMessageDatabaseId = block.sourceMessageDatabaseId;
@@ -4274,7 +4260,7 @@ class _ChatState extends State<Chat> {
       contentKey: (
         source: 'bubble-tap',
         stanzaId: message.stanzaID,
-        messageId: message.id,
+        messageId: message.stanzaID,
         deltaMsgId: message.deltaMsgId,
       ),
       stages: stages,
@@ -4617,7 +4603,7 @@ class _ChatState extends State<Chat> {
       ..clear()
       ..addAll(
         messages
-            .map((message) => (message.id ?? message.stanzaID).trim())
+            .map((message) => message.stanzaID.trim())
             .where((id) => id.isNotEmpty),
       );
     _hydratedAnimatedMessages = true;
@@ -4627,7 +4613,7 @@ class _ChatState extends State<Chat> {
     if (!_hydratedAnimatedMessages) {
       return false;
     }
-    final messageId = (message.id ?? message.stanzaID).trim();
+    final messageId = message.stanzaID.trim();
     if (messageId.isEmpty) {
       return false;
     }
@@ -6996,10 +6982,7 @@ class _ChatState extends State<Chat> {
     }
     final activeItems = searchFiltering ? searchResults : items;
     bool isGroupedNonLeader(Message message) {
-      final messageId = message.id;
-      if (messageId == null || messageId.isEmpty) {
-        return false;
-      }
+      final messageId = message.stanzaID;
       final leaderId = groupLeaderByMessageId[messageId];
       return leaderId != null && leaderId != messageId;
     }
@@ -7008,7 +6991,7 @@ class _ChatState extends State<Chat> {
         .where((message) => !isGroupedNonLeader(message))
         .toList(growable: false);
     const emptyAttachments = <String>[];
-    String messageKey(Message message) => message.id ?? message.stanzaID;
+    String messageKey(Message message) => message.stanzaID;
     List<String> attachmentsForMessage(Message message) {
       return attachmentsByMessageId[messageKey(message)] ?? emptyAttachments;
     }
@@ -7360,7 +7343,7 @@ class _ChatState extends State<Chat> {
       originalContentKey: _emailOriginalContentKeyForMessage(
         timelineItem.messageModel,
       ),
-      messageDatabaseId: timelineItem.messageModel.id,
+      messageDatabaseId: timelineItem.messageModel.stanzaID,
     );
     return contentKeys;
   }

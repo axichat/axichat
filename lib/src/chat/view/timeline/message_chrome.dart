@@ -215,10 +215,7 @@ List<String> _timelineAttachmentIdsForMessage({
   required ChatState state,
   required Message message,
 }) {
-  final databaseId = message.id?.trim();
-  final messageKey = databaseId == null || databaseId.isEmpty
-      ? message.stanzaID
-      : databaseId;
+  final messageKey = message.stanzaID.trim();
   final attachmentIds = state.attachmentMetadataIdsByMessageId[messageKey]
       ?.map((id) => id.trim())
       .where((id) => id.isNotEmpty)

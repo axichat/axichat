@@ -1205,11 +1205,10 @@ ChatTimelineMessageItem? buildPreviewChatTimelineMessageItem({
     return timelineItem;
   }
   final previewId = '$idPrefix${message.stanzaID}';
-  final previewDatabaseId = '$idPrefix${message.id ?? message.stanzaID}';
   return _copyChatTimelineMessageItem(
     timelineItem,
     id: previewId,
-    messageModel: message.copyWith(stanzaID: previewId, id: previewDatabaseId),
+    messageModel: message.copyWith(stanzaID: previewId),
   );
 }
 
@@ -1388,7 +1387,7 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
     blocks.add(
       ChatTimelineEmailBodyBlock(
         sourceStanzaId: source.stanzaID,
-        sourceMessageDatabaseId: source.id,
+        sourceMessageDatabaseId: source.stanzaID,
         sourceDeltaMsgId: source.deltaMsgId,
         plainText: plainText,
         resolvedHtmlBody: resolvedHtmlBody,
