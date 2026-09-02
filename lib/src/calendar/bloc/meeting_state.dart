@@ -16,7 +16,13 @@ enum MeetingActionStatus {
   bool get isTerminal => isSuccess || isFailure;
 }
 
-enum MeetingActionKind { invitation, update, response, cancellation, retry }
+enum MeetingActionKind {
+  invitation,
+  update,
+  reschedule,
+  response,
+  cancellation,
+}
 
 enum MeetingFailure {
   notFound,
@@ -27,23 +33,32 @@ enum MeetingFailure {
 }
 
 final class MeetingActionState extends Equatable {
-  const MeetingActionState({
-    required this.operationKey,
+  MeetingActionState({
     required this.kind,
     required this.status,
     this.meetingKey,
     this.responseStatus,
     this.failure,
-    this.recipientStates = const <String, FanOutRecipientState>{},
-  });
+    Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
+        const <ComposerRecipientKey, SendRecipientOutcome>{},
+  }) : recipientOutcomes =
+           Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable(
+             recipientOutcomes,
+           );
 
-  final String operationKey;
   final MeetingActionKind kind;
   final MeetingActionStatus status;
   final String? meetingKey;
   final CalendarParticipantStatus? responseStatus;
   final MeetingFailure? failure;
-  final Map<String, FanOutRecipientState> recipientStates;
+  final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+
+  Set<ComposerRecipientKey> get incompleteRecipientKeys =>
+      Set<ComposerRecipientKey>.unmodifiable(
+        recipientOutcomes.entries
+            .where((entry) => entry.value != SendRecipientOutcome.completed)
+            .map((entry) => entry.key),
+      );
 
   bool matches({
     required MeetingActionKind actionKind,
@@ -57,51 +72,61 @@ final class MeetingActionState extends Equatable {
 
   @override
   List<Object?> get props => [
-    operationKey,
     kind,
     status,
     meetingKey,
     responseStatus,
     failure,
-    recipientStates,
+    recipientOutcomes,
   ];
 }
 
 final class MeetingState extends Equatable {
   const MeetingState({
     this.schedulingEnabled = false,
+    this.accounts = const <MeetingAccount>[],
     this.startup = MeetingStartup.initial,
     this.requests = const <MeetingDetails>[],
     this.upcoming = const <MeetingDetails>[],
     this.history = const <MeetingDetails>[],
+    this.allMeetings = const <MeetingDetails>[],
     this.presentationStarts = const <String, DateTime>{},
-    this.sourceMeetings =
-        const <({int deltaAccountId, String stanzaId}), List<MeetingDetails>>{},
     this.actionsByKey = const <String, MeetingActionState>{},
   });
 
   final bool schedulingEnabled;
+  final List<MeetingAccount> accounts;
   final MeetingStartup startup;
   final List<MeetingDetails> requests;
   final List<MeetingDetails> upcoming;
   final List<MeetingDetails> history;
+  final List<MeetingDetails> allMeetings;
   final Map<String, DateTime> presentationStarts;
-  final Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>
-  sourceMeetings;
   final Map<String, MeetingActionState> actionsByKey;
+
+  bool get hasConfiguredAccount => accounts.isNotEmpty;
+
+  bool get canCreateMeeting => schedulingEnabled && hasConfiguredAccount;
+
+  bool canSendFromAccount(int deltaAccountId) =>
+      schedulingEnabled && accountFor(deltaAccountId) != null;
 
   int get pendingRequestCount => requests.length;
 
-  MeetingActionState? actionFor(String operationKey) =>
-      actionsByKey[operationKey];
+  MeetingAccount? accountFor(int deltaAccountId) {
+    for (final MeetingAccount account in accounts) {
+      if (account.deltaAccountId == deltaAccountId) {
+        return account;
+      }
+    }
+    return null;
+  }
+
+  MeetingActionState? actionFor(String actionKey) => actionsByKey[actionKey];
 
   MeetingDetails? meetingForKey(String meetingKey) {
-    for (final meeting in <MeetingDetails>[
-      ...requests,
-      ...upcoming,
-      ...history,
-    ]) {
-      if (meeting.record.key.value == meetingKey) {
+    for (final meeting in allMeetings) {
+      if (meeting.key.value == meetingKey) {
         return meeting;
       }
     }
@@ -109,38 +134,51 @@ final class MeetingState extends Equatable {
   }
 
   DateTime? presentationStartFor(MeetingDetails meeting) =>
-      presentationStarts[meeting.record.key.value] ?? meeting.start;
+      presentationStarts[meeting.key.value] ?? meeting.start;
 
-  List<MeetingDetails> meetingsForSource({
+  List<({MeetingDetails meeting, MeetingMessage message})> messagesForSource({
     required int deltaAccountId,
-    required String stanzaId,
+    required String messageId,
+    required String attachmentId,
   }) {
-    return sourceMeetings[(
-          deltaAccountId: deltaAccountId,
-          stanzaId: stanzaId,
-        )] ??
-        const <MeetingDetails>[];
+    final List<({MeetingDetails meeting, MeetingMessage message})> matches =
+        <({MeetingDetails meeting, MeetingMessage message})>[];
+    for (final MeetingDetails meeting in allMeetings) {
+      for (final MeetingMessage message in meeting.messages) {
+        if (message.source.deltaAccountId == deltaAccountId &&
+            message.sourceMessageId == messageId &&
+            message.attachment.id == attachmentId) {
+          matches.add((meeting: meeting, message: message));
+        }
+      }
+    }
+    matches.sort(
+      (first, second) =>
+          second.message.receivedAt.compareTo(first.message.receivedAt),
+    );
+    return List.unmodifiable(matches);
   }
 
   MeetingState copyWith({
     bool? schedulingEnabled,
+    List<MeetingAccount>? accounts,
     MeetingStartup? startup,
     List<MeetingDetails>? requests,
     List<MeetingDetails>? upcoming,
     List<MeetingDetails>? history,
+    List<MeetingDetails>? allMeetings,
     Map<String, DateTime>? presentationStarts,
-    Map<({int deltaAccountId, String stanzaId}), List<MeetingDetails>>?
-    sourceMeetings,
     Map<String, MeetingActionState>? actionsByKey,
   }) {
     return MeetingState(
       schedulingEnabled: schedulingEnabled ?? this.schedulingEnabled,
+      accounts: accounts ?? this.accounts,
       startup: startup ?? this.startup,
       requests: requests ?? this.requests,
       upcoming: upcoming ?? this.upcoming,
       history: history ?? this.history,
+      allMeetings: allMeetings ?? this.allMeetings,
       presentationStarts: presentationStarts ?? this.presentationStarts,
-      sourceMeetings: sourceMeetings ?? this.sourceMeetings,
       actionsByKey: actionsByKey ?? this.actionsByKey,
     );
   }
@@ -148,12 +186,13 @@ final class MeetingState extends Equatable {
   @override
   List<Object?> get props => [
     schedulingEnabled,
+    accounts,
     startup,
     requests,
     upcoming,
     history,
+    allMeetings,
     presentationStarts,
-    sourceMeetings,
     actionsByKey,
   ];
 }

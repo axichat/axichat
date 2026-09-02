@@ -16,11 +16,13 @@ class CalendarMonthHost extends StatelessWidget {
     required this.state,
     required this.compactGrid,
     required this.onEvent,
+    required this.meetingSchedulingEnabled,
   });
 
   final CalendarState state;
   final bool compactGrid;
   final ValueChanged<CalendarEvent> onEvent;
+  final bool meetingSchedulingEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +63,7 @@ class CalendarMonthHost extends StatelessWidget {
       initialDate: initialDate,
       existing: persistedEvent,
       calendarState: state,
+      meetingSchedulingEnabled: meetingSchedulingEnabled,
     );
     if (result == null) {
       return;

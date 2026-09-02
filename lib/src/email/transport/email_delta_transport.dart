@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/email_validation.dart';
-import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
@@ -2376,7 +2375,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final context = session.context;
     final resolvedAccountId = session.accountId;
-    final sanitizedSubject = sanitizeEmailSubjectValue(subject);
     if (!_persistEvents) {
       return context.sendText(
         chatId: chatId,
@@ -2387,7 +2385,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         skipAutocrypt: skipAutocrypt,
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
@@ -2397,7 +2395,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendText(
         chatId: chatId,
         message: body,
@@ -2406,12 +2403,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: body,
-      subject: sanitizedSubject,
       quotingStanzaId: quotingStanzaId,
       shareId: shareId,
-      localBodyOverride: localBodyOverride,
-      htmlBody: htmlBody,
     );
   }
 
@@ -2495,7 +2488,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final context = session.context;
     final resolvedAccountId = session.accountId;
-    final sanitizedSubject = sanitizeEmailSubjectValue(subject);
     final coreSubject = subjectForDeltaCore(subject);
     final sanitizedFileName = sanitizeEmailAttachmentFilename(
       attachment.fileName,
@@ -2518,7 +2510,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         skipAutocrypt: skipAutocrypt,
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
@@ -2527,7 +2519,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendFileMessage(
         chatId: chatId,
         viewType: _viewTypeFor(attachment),
@@ -2541,12 +2532,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: attachment.caption,
-      subject: sanitizedSubject,
       quotingStanzaId: quotingStanzaId,
       shareId: shareId,
-      localBodyOverride: captionOverride,
-      htmlBody: htmlCaption,
     );
     return msgId;
   }
@@ -2635,31 +2622,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required _DeltaAccountSession session,
     required int chatId,
     required int accountId,
-    required Chat chat,
     required Future<int> Function() send,
-    String? body,
-    String? subject,
     String? quotingStanzaId,
     String? shareId,
-    String? localBodyOverride,
-    String? htmlBody,
   }) async {
-    final int msgId;
-    try {
-      msgId = await send();
-    } on Exception {
-      await _recordFailedOutgoing(
-        chatId: chatId,
-        accountId: accountId,
-        chat: chat,
-        body: body,
-        subject: subject,
-        quotingStanzaId: quotingStanzaId,
-        localBodyOverride: localBodyOverride,
-        htmlBody: htmlBody,
-      );
-      rethrow;
-    }
+    final int msgId = await send();
     await session.consumer?.hydrateMessage(msgId);
     final db = await _databaseBuilder();
     if (shareId != null) {
@@ -2694,41 +2661,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return;
     }
     await db.updateMessage(row.copyWith(replyStanzaId: quotingStanzaId));
-  }
-
-  Future<void> _recordFailedOutgoing({
-    required int chatId,
-    required int accountId,
-    required Chat chat,
-    String? body,
-    String? subject,
-    String? quotingStanzaId,
-    String? localBodyOverride,
-    String? htmlBody,
-  }) async {
-    final XmppDatabase db = await _databaseBuilder();
-    final displayBody = localBodyOverride ?? body;
-    final trimmedBody = displayBody?.trim();
-    final senderJid = _resolveOutgoingSenderJid(
-      chat: chat,
-      accountId: accountId,
-    );
-    await db.saveMessage(
-      Message(
-        stanzaID: uuid.v4(),
-        senderJid: senderJid,
-        chatId: chat.chatId,
-        timestamp: DateTime.timestamp(),
-        body: trimmedBody?.isNotEmpty == true ? trimmedBody : null,
-        htmlBody: HtmlContentCodec.normalizeHtml(htmlBody),
-        subject: subject,
-        replyStanzaId: quotingStanzaId,
-        error: MessageError.emailSendFailure,
-        deltaChatId: chatId,
-        deltaAccountId: accountId,
-      ),
-      selfJid: senderJid,
-    );
   }
 
   String _resolveOutgoingSenderJid({
@@ -3354,7 +3286,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final context = session.context;
     final resolvedAccountId = session.accountId;
-    final sanitizedSubject = sanitizeEmailSubjectValue(subject);
     if (!_persistEvents) {
       return context.sendTextWithQuote(
         chatId: chatId,
@@ -3366,7 +3297,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         skipAutocrypt: skipAutocrypt,
       );
     }
-    final Chat chat = await _requireReadyOutgoingChat(
+    await _requireReadyOutgoingChat(
       chatId: chatId,
       accountId: resolvedAccountId,
       context: context,
@@ -3376,7 +3307,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       session: session,
       chatId: chatId,
       accountId: resolvedAccountId,
-      chat: chat,
       send: () => context.sendTextWithQuote(
         chatId: chatId,
         message: body,
@@ -3386,10 +3316,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         forcePlaintext: forcePlaintext,
         skipAutocrypt: skipAutocrypt,
       ),
-      body: body,
-      subject: sanitizedSubject,
       quotingStanzaId: quotedStanzaId,
-      htmlBody: htmlBody,
     );
   }
 

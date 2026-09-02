@@ -7685,6 +7685,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingsTitle => 'Meetings';
 
   @override
+  String get meetingsEmpty => 'No meetings yet';
+
+  @override
   String get meetingsNewAction => 'New meeting';
 
   @override
@@ -7703,10 +7706,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingsHistoryEmpty => 'No meeting history';
 
   @override
+  String get meetingBasicsLabel => 'Basics';
+
+  @override
   String get meetingGuestsLabel => 'Guests';
 
   @override
+  String get meetingAccountRequired => 'Choose an email account.';
+
+  @override
+  String get meetingGuestsRequired => 'Add at least one guest.';
+
+  @override
+  String get meetingTimeZoneInvalid => 'Enter a valid time zone.';
+
+  @override
+  String get meetingDateRangeInvalid => 'End must be after start.';
+
+  @override
+  String get meetingRemovedRecipientsHelp =>
+      'These guests will receive a cancellation when you send this update.';
+
+  @override
+  String get meetingPeopleLabel => 'People';
+
+  @override
+  String get meetingGuestRolesLabel => 'Guest roles';
+
+  @override
   String get meetingGuestAddressHint => 'Add any email address';
+
+  @override
+  String get meetingRequestResponsesLabel => 'Request responses';
+
+  @override
+  String get meetingTitleHint => 'Meeting title';
+
+  @override
+  String get meetingUntitledTitle => 'Untitled meeting';
+
+  @override
+  String get meetingAccountUnavailable =>
+      'This meeting’s email account is unavailable.';
 
   @override
   String get meetingAllDayLabel => 'All day';
@@ -7822,11 +7863,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meetingSendFailed =>
-      'The meeting message could not be sent. Your calendar was not changed.';
+      'Some meeting emails could not be sent. Check the recipients and try again.';
 
   @override
   String get meetingInvitationUnsupported =>
       'This invitation cannot be processed safely.';
+
+  @override
+  String get meetingUnavailable => 'This meeting is no longer available.';
 
   @override
   String get meetingSendInvitationAction => 'Send invitation';
@@ -7841,10 +7885,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Send a meeting request by email.';
 
   @override
+  String get meetingEmailActionSubtitle =>
+      'This sends an email with a calendar attachment to everyone shown below.';
+
+  @override
+  String get meetingEmailMessageLabel => 'Email message';
+
+  @override
   String get meetingRemovedRecipientsLabel => 'Removed guests';
 
   @override
-  String get meetingRequestSent => 'Meeting request sent.';
+  String get meetingRequestSent => 'Meeting email sent.';
 
   @override
   String get meetingDetailsTitle => 'Meeting details';

@@ -67,6 +67,7 @@ Future<DayEventEditorResult?> showDayEventEditor({
   required DateTime initialDate,
   DayEvent? existing,
   CalendarState? calendarState,
+  bool meetingSchedulingEnabled = false,
 }) {
   final DateTime normalized = DateTime(
     initialDate.year,
@@ -86,8 +87,7 @@ Future<DayEventEditorResult?> showDayEventEditor({
       return _DayEventEditorForm(
         initialDate: normalized,
         existing: existing,
-        meetingSchedulingEnabled:
-            calendarState?.meetingSchedulingEnabled ?? false,
+        meetingSchedulingEnabled: meetingSchedulingEnabled,
         calendarCollection: calendarState?.model.collection,
         locate: locate,
       );

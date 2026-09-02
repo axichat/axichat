@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_meeting.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
@@ -17,37 +18,34 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
+import 'package:axichat/src/storage/models/file_models.dart';
+import 'package:axichat/src/storage/models/message_models.dart';
 
 export 'package:axichat/src/calendar/models/calendar_meeting.dart';
 
-enum MeetingMessageDisposition {
-  applied,
-  duplicate,
-  stale,
-  invalid;
+@immutable
+class MeetingAccount {
+  const MeetingAccount({required this.deltaAccountId, required this.address});
 
-  bool get appearsInChat =>
-      this == MeetingMessageDisposition.applied ||
-      this == MeetingMessageDisposition.duplicate;
+  final int deltaAccountId;
+  final String address;
+}
 
-  int get storageValue => switch (this) {
-    MeetingMessageDisposition.applied => 0,
-    MeetingMessageDisposition.duplicate => 1,
-    MeetingMessageDisposition.stale => 2,
-    MeetingMessageDisposition.invalid => 3,
-  };
+@immutable
+class MeetingGuestIntent {
+  const MeetingGuestIntent({
+    required this.recipient,
+    required this.role,
+    this.included = true,
+  });
 
-  static MeetingMessageDisposition fromStorage(int value) => switch (value) {
-    0 => MeetingMessageDisposition.applied,
-    1 => MeetingMessageDisposition.duplicate,
-    2 => MeetingMessageDisposition.stale,
-    3 => MeetingMessageDisposition.invalid,
-    _ => throw ArgumentError.value(
-      value,
-      'value',
-      'Unknown meeting message disposition',
-    ),
-  };
+  final EmailRecipientIntent recipient;
+  final CalendarParticipantRole role;
+  final bool included;
+
+  bool get hasEditableRole => role.isRequired || role.isOptional;
 }
 
 @immutable
@@ -62,6 +60,13 @@ class MeetingKey {
     required int deltaAccountId,
     required String uid,
   }) {
+    if (deltaAccountId <= 0) {
+      throw ArgumentError.value(
+        deltaAccountId,
+        'deltaAccountId',
+        'Delta account ID must be positive',
+      );
+    }
     final String normalizedUid = uid.trim();
     if (normalizedUid.isEmpty) {
       throw ArgumentError.value(uid, 'uid', 'UID must not be empty');
@@ -85,18 +90,25 @@ class MeetingKey {
 @immutable
 class MeetingDraft {
   const MeetingDraft({
+    required this.deltaAccountId,
     required this.componentId,
     required this.collectionId,
     required this.title,
     required this.start,
     required this.end,
     required this.reminders,
+    this.recurrence,
+    this.requestResponses = true,
     this.description,
     this.location,
     this.url,
     this.collection,
+    this.createdAt,
+    this.icsMeta,
+    this.occurrenceOverrides = const <String, TaskOccurrenceOverride>{},
   });
 
+  final int deltaAccountId;
   final String componentId;
   final String collectionId;
   final String title;
@@ -106,7 +118,12 @@ class MeetingDraft {
   final CalendarDateTime start;
   final CalendarDateTime end;
   final ReminderPreferences reminders;
+  final RecurrenceRule? recurrence;
+  final bool requestResponses;
   final CalendarCollection? collection;
+  final DateTime? createdAt;
+  final CalendarIcsMeta? icsMeta;
+  final Map<String, TaskOccurrenceOverride> occurrenceOverrides;
 
   bool get allDay => start.isAllDay;
 
@@ -114,8 +131,111 @@ class MeetingDraft {
 }
 
 @immutable
-class MeetingRecord {
-  const MeetingRecord({
+class MeetingMessage {
+  MeetingMessage({
+    required this.source,
+    required this.attachment,
+    required this.attachmentSortOrder,
+    required CalendarSchedulingMimePart calendarPart,
+    required this.scheduling,
+    required this.localAccountAddress,
+    CalendarIcsCodec codec = const CalendarIcsCodec(),
+  }) : key = MeetingKey.create(
+         deltaAccountId: source.deltaAccountId,
+         uid: scheduling.uid,
+       ),
+       warnings = _meetingMessageWarnings(
+         source: source,
+         calendarPart: calendarPart,
+         scheduling: scheduling,
+         localAccountAddress: localAccountAddress,
+         codec: codec,
+       ) {
+    if (source.deltaAccountId <= 0 ||
+        source.chatId.trim().isEmpty ||
+        !isValidAddress(localAccountAddress)) {
+      throw ArgumentError('Meeting message identity is invalid.');
+    }
+  }
+
+  final Message source;
+  final FileMetadataData attachment;
+  final int attachmentSortOrder;
+  final CalendarSchedulingMessage scheduling;
+  final String localAccountAddress;
+  final MeetingKey key;
+  final Set<CalendarSchedulingWarning> warnings;
+
+  String get sourceMessageId => _requiredStoredMessageId(source);
+
+  DateTime get receivedAt => _requiredMessageTimestamp(source);
+
+  bool get authoredLocally =>
+      sameBareAddress(source.senderJid, localAccountAddress);
+
+  MeetingRole get localRole {
+    if (sameBareAddress(scheduling.organizer.address, localAccountAddress)) {
+      return MeetingRole.organizer;
+    }
+    if (scheduling.attendees.any(
+      (attendee) => sameBareAddress(attendee.address, localAccountAddress),
+    )) {
+      return MeetingRole.attendee;
+    }
+    return MeetingRole.informational;
+  }
+
+  CalendarAttendee? get replyingAttendee =>
+      scheduling.method.isReply ? scheduling.attendees.singleOrNull : null;
+
+  CalendarMethod get method => scheduling.method;
+
+  int get sequence => scheduling.sequence;
+
+  DateTime get dtStamp => scheduling.dtStamp;
+
+  bool get hasBlockingWarning =>
+      warnings.contains(CalendarSchedulingWarning.mimeMethodMismatch) ||
+      warnings.contains(CalendarSchedulingWarning.senderOrganizerMismatch) ||
+      warnings.contains(CalendarSchedulingWarning.unsupportedCharset) ||
+      warnings.contains(CalendarSchedulingWarning.unsupportedTimeZone);
+
+  CalendarModel? get _localModel {
+    final CalendarModel? model = scheduling.model;
+    return model == null
+        ? null
+        : const CalendarIcsCodec().toLocalSchedulingModel(model);
+  }
+
+  CalendarTask? get _presentedTask => _localModel?.tasks.values.firstOrNull;
+
+  DayEvent? get _presentedDayEvent => _localModel?.dayEvents.values.firstOrNull;
+
+  String? get title => _presentedTask?.title ?? _presentedDayEvent?.title;
+
+  DateTime? get start =>
+      _presentedTask?.scheduledTime ?? _presentedDayEvent?.startDate;
+
+  DateTime? get end =>
+      _presentedTask?.effectiveEndDate ?? _presentedDayEvent?.endDate;
+
+  bool get isAllDay {
+    final CalendarModel? model = scheduling.model;
+    return model != null && model.tasks.isEmpty && model.dayEvents.isNotEmpty;
+  }
+
+  MeetingLifecycle get presentationLifecycle => switch (method) {
+    CalendarMethod.cancel => MeetingLifecycle.cancelled,
+    CalendarMethod.request when localRole.canManage =>
+      MeetingLifecycle.scheduled,
+    CalendarMethod.request => MeetingLifecycle.needsAction,
+    _ => MeetingLifecycle.invalid,
+  };
+}
+
+@immutable
+class MeetingDetails {
+  const MeetingDetails({
     required this.key,
     required this.organizerAddress,
     required this.role,
@@ -123,19 +243,261 @@ class MeetingRecord {
     required this.method,
     required this.sequence,
     required this.dtStamp,
-    required this.canonicalIcs,
     required this.updatedAt,
-    this.warnings = const <CalendarSchedulingWarning>{},
+    required this.localAccountAddress,
+    required this.messages,
+    required this.participants,
+    required this.warnings,
     this.responseStatus,
-    this.sourceStanzaId,
-    this.sourceDeltaMsgId,
-    this.sourceChatId,
-    this.operationId,
-    this.operationIcs,
-    this.pendingRecipientAddresses = const <String>{},
-    this.localReminderOverride,
-    this.sourceCalendarItemId,
+    this.scheduling,
+    this.requestSource,
+    this.localReminderPreferences,
   });
+
+  factory MeetingDetails.fromMessages({
+    required List<MeetingMessage> messages,
+    ReminderPreferences? localReminderPreferences,
+  }) {
+    if (messages.isEmpty) {
+      throw ArgumentError.value(messages, 'messages', 'History is empty.');
+    }
+    final List<MeetingMessage> history = List<MeetingMessage>.of(messages)
+      ..sort(_compareMeetingMessageSources);
+    final MeetingMessage first = history.first;
+    for (final MeetingMessage message in history.skip(1)) {
+      if (message.key.value != first.key.value ||
+          !sameBareAddress(
+            message.localAccountAddress,
+            first.localAccountAddress,
+          )) {
+        throw ArgumentError('Meeting history contains multiple identities.');
+      }
+    }
+
+    final Set<CalendarSchedulingWarning> warnings = <CalendarSchedulingWarning>{
+      for (final MeetingMessage message in history) ...message.warnings,
+    };
+    final List<MeetingMessage> eligible = history
+        .where(
+          (message) =>
+              !message.hasBlockingWarning &&
+              message.scheduling.recurrenceId == null,
+        )
+        .toList(growable: false);
+    final MeetingMessage? firstRequest = eligible
+        .where((message) => message.method.isRequest)
+        .firstOrNull;
+    final String? organizerAddress = firstRequest == null
+        ? null
+        : normalizedAddressKey(firstRequest.scheduling.organizer.address);
+    final List<MeetingMessage> organizerHistory = <MeetingMessage>[];
+    for (final MeetingMessage message in eligible) {
+      if (organizerAddress != null &&
+          !sameBareAddress(
+            message.scheduling.organizer.address,
+            organizerAddress,
+          )) {
+        warnings.add(CalendarSchedulingWarning.organizerChanged);
+        continue;
+      }
+      organizerHistory.add(message);
+    }
+    final List<MeetingMessage> requests =
+        organizerHistory
+            .where(
+              (message) =>
+                  message.method.isRequest &&
+                  message.localRole != MeetingRole.informational,
+            )
+            .toList(growable: false)
+          ..sort(_compareMeetingProtocolOrder);
+    MeetingMessage? currentRequest;
+    for (final MeetingMessage request in requests) {
+      final MeetingMessage? applied = currentRequest;
+      if (applied == null ||
+          request.sequence > applied.sequence ||
+          request.sequence == applied.sequence &&
+              request.dtStamp.isAfter(applied.dtStamp)) {
+        currentRequest = request;
+      }
+    }
+    if (currentRequest == null) {
+      final MeetingMessage fallback = history.last;
+      final CalendarSchedulingMessage scheduling = fallback.scheduling;
+      return MeetingDetails(
+        key: fallback.key,
+        organizerAddress: normalizedAddressKeyOrEmpty(
+          scheduling.organizer.address,
+        ),
+        role: fallback.localRole,
+        lifecycle: MeetingLifecycle.invalid,
+        method: scheduling.method,
+        sequence: scheduling.sequence,
+        dtStamp: scheduling.dtStamp.toUtc(),
+        updatedAt: fallback.receivedAt,
+        localAccountAddress: fallback.localAccountAddress,
+        messages: List<MeetingMessage>.unmodifiable(history),
+        participants: List<CalendarAttendee>.unmodifiable(scheduling.attendees),
+        warnings: Set<CalendarSchedulingWarning>.unmodifiable(warnings),
+        scheduling: scheduling.isRequest ? scheduling : null,
+        localReminderPreferences: localReminderPreferences?.normalized(),
+      );
+    }
+    final MeetingMessage appliedRequest = currentRequest;
+
+    final CalendarSchedulingMessage request = appliedRequest.scheduling;
+    final MeetingRole role = appliedRequest.localRole;
+    List<CalendarAttendee> participants = List<CalendarAttendee>.of(
+      request.attendees,
+    );
+    DateTime updatedAt = appliedRequest.receivedAt;
+
+    if (role.canManage) {
+      final List<MeetingMessage> removals =
+          organizerHistory
+              .where(
+                (message) =>
+                    message.method.isCancel &&
+                    message.authoredLocally &&
+                    message.scheduling.cancellationScope ==
+                        CalendarCancellationScope.attendeeRemoval &&
+                    _meetingProtocolOrderAtLeast(message, appliedRequest),
+              )
+              .toList(growable: false)
+            ..sort(_compareMeetingProtocolOrder);
+      for (final MeetingMessage removal in removals) {
+        final Set<String> removedAddresses = removal.scheduling.attendees
+            .map((attendee) => normalizedAddressKeyOrEmpty(attendee.address))
+            .toSet();
+        participants = participants
+            .where(
+              (attendee) => !removedAddresses.contains(
+                normalizedAddressKeyOrEmpty(attendee.address),
+              ),
+            )
+            .toList(growable: false);
+        if (removal.receivedAt.isAfter(updatedAt)) {
+          updatedAt = removal.receivedAt;
+        }
+      }
+    }
+
+    final List<MeetingMessage> fullCancellations =
+        organizerHistory
+            .where(
+              (message) =>
+                  message.method.isCancel &&
+                  (message.scheduling.cancellationScope !=
+                          CalendarCancellationScope.attendeeRemoval ||
+                      role.canRespond) &&
+                  message.authoredLocally == role.canManage &&
+                  _meetingProtocolOrderAtLeast(message, appliedRequest),
+            )
+            .toList(growable: false)
+          ..sort(_compareMeetingProtocolOrder);
+    final MeetingMessage? cancellation = fullCancellations.lastOrNull;
+
+    final Map<String, MeetingMessage> repliesByAddress =
+        <String, MeetingMessage>{};
+    for (final MeetingMessage message in organizerHistory) {
+      final CalendarAttendee? attendee = message.replyingAttendee;
+      final CalendarParticipantStatus? status = attendee?.status;
+      if (!message.method.isReply ||
+          attendee == null ||
+          status == null ||
+          message.sequence != appliedRequest.sequence ||
+          message.authoredLocally != role.canRespond ||
+          (!status.isAccepted && !status.isTentative && !status.isDeclined) ||
+          !participants.any(
+            (participant) =>
+                sameBareAddress(participant.address, attendee.address),
+          )) {
+        continue;
+      }
+      final String address = normalizedAddressKeyOrEmpty(attendee.address);
+      final MeetingMessage? previous = repliesByAddress[address];
+      if (previous == null ||
+          _compareMeetingProtocolOrder(previous, message) < 0) {
+        repliesByAddress[address] = message;
+      }
+    }
+    CalendarParticipantStatus? responseStatus = role.canManage
+        ? CalendarParticipantStatus.accepted
+        : CalendarParticipantStatus.needsAction;
+    for (final MapEntry<String, MeetingMessage> entry
+        in repliesByAddress.entries) {
+      final CalendarAttendee reply = entry.value.replyingAttendee!;
+      final int participantIndex = participants.indexWhere(
+        (participant) => sameBareAddress(participant.address, entry.key),
+      );
+      if (participantIndex < 0) {
+        continue;
+      }
+      participants = List<CalendarAttendee>.of(participants)
+        ..[participantIndex] = participants[participantIndex].copyWith(
+          status: reply.status,
+          rsvp: false,
+        );
+      if (role.canRespond &&
+          sameBareAddress(entry.key, appliedRequest.localAccountAddress)) {
+        responseStatus = reply.status;
+      }
+      if (entry.value.receivedAt.isAfter(updatedAt)) {
+        updatedAt = entry.value.receivedAt;
+      }
+    }
+
+    final MeetingLifecycle lifecycle;
+    final CalendarMethod method;
+    final int sequence;
+    final DateTime dtStamp;
+    if (cancellation != null) {
+      lifecycle = MeetingLifecycle.cancelled;
+      method = CalendarMethod.cancel;
+      sequence = cancellation.sequence;
+      dtStamp = cancellation.dtStamp.toUtc();
+      if (cancellation.receivedAt.isAfter(updatedAt)) {
+        updatedAt = cancellation.receivedAt;
+      }
+    } else {
+      lifecycle = role.canManage
+          ? MeetingLifecycle.scheduled
+          : switch (responseStatus) {
+              CalendarParticipantStatus.accepted => MeetingLifecycle.accepted,
+              CalendarParticipantStatus.tentative => MeetingLifecycle.tentative,
+              CalendarParticipantStatus.declined => MeetingLifecycle.declined,
+              _ => MeetingLifecycle.needsAction,
+            };
+      method = CalendarMethod.request;
+      sequence = request.sequence;
+      dtStamp = request.dtStamp.toUtc();
+    }
+    final CalendarSchedulingMessage resolvedScheduling =
+        _schedulingWithMeetingState(
+          scheduling: request,
+          participants: participants,
+          role: role,
+          lifecycle: lifecycle,
+        );
+    return MeetingDetails(
+      key: appliedRequest.key,
+      organizerAddress: normalizedAddressKeyOrEmpty(request.organizer.address),
+      role: role,
+      lifecycle: lifecycle,
+      responseStatus: responseStatus,
+      method: method,
+      sequence: sequence,
+      dtStamp: dtStamp,
+      updatedAt: updatedAt,
+      warnings: Set<CalendarSchedulingWarning>.unmodifiable(warnings),
+      participants: List<CalendarAttendee>.unmodifiable(participants),
+      scheduling: resolvedScheduling,
+      localAccountAddress: appliedRequest.localAccountAddress,
+      messages: List<MeetingMessage>.unmodifiable(history),
+      requestSource: appliedRequest,
+      localReminderPreferences: localReminderPreferences?.normalized(),
+    );
+  }
 
   final MeetingKey key;
   final String organizerAddress;
@@ -145,84 +507,14 @@ class MeetingRecord {
   final CalendarMethod method;
   final int sequence;
   final DateTime dtStamp;
-  final String canonicalIcs;
   final DateTime updatedAt;
   final Set<CalendarSchedulingWarning> warnings;
-  final String? sourceStanzaId;
-  final int? sourceDeltaMsgId;
-  final String? sourceChatId;
-  final String? operationId;
-  final String? operationIcs;
-  final Set<String> pendingRecipientAddresses;
-  final ReminderPreferences? localReminderOverride;
-  final String? sourceCalendarItemId;
-
-  MeetingRecord copyWith({
-    MeetingKey? key,
-    String? organizerAddress,
-    MeetingRole? role,
-    MeetingLifecycle? lifecycle,
-    CalendarParticipantStatus? responseStatus,
-    CalendarMethod? method,
-    int? sequence,
-    DateTime? dtStamp,
-    String? canonicalIcs,
-    DateTime? updatedAt,
-    Set<CalendarSchedulingWarning>? warnings,
-    String? sourceStanzaId,
-    int? sourceDeltaMsgId,
-    String? sourceChatId,
-    String? operationId,
-    String? operationIcs,
-    bool clearOperation = false,
-    Set<String>? pendingRecipientAddresses,
-    ReminderPreferences? localReminderOverride,
-    bool clearLocalReminderOverride = false,
-    String? sourceCalendarItemId,
-  }) {
-    return MeetingRecord(
-      key: key ?? this.key,
-      organizerAddress: organizerAddress ?? this.organizerAddress,
-      role: role ?? this.role,
-      lifecycle: lifecycle ?? this.lifecycle,
-      responseStatus: responseStatus ?? this.responseStatus,
-      method: method ?? this.method,
-      sequence: sequence ?? this.sequence,
-      dtStamp: dtStamp ?? this.dtStamp,
-      canonicalIcs: canonicalIcs ?? this.canonicalIcs,
-      updatedAt: updatedAt ?? this.updatedAt,
-      warnings: warnings ?? this.warnings,
-      sourceStanzaId: sourceStanzaId ?? this.sourceStanzaId,
-      sourceDeltaMsgId: sourceDeltaMsgId ?? this.sourceDeltaMsgId,
-      sourceChatId: sourceChatId ?? this.sourceChatId,
-      operationId: clearOperation ? null : operationId ?? this.operationId,
-      operationIcs: clearOperation ? null : operationIcs ?? this.operationIcs,
-      pendingRecipientAddresses: clearOperation
-          ? const <String>{}
-          : pendingRecipientAddresses ?? this.pendingRecipientAddresses,
-      localReminderOverride: clearLocalReminderOverride
-          ? null
-          : localReminderOverride ?? this.localReminderOverride,
-      sourceCalendarItemId: sourceCalendarItemId ?? this.sourceCalendarItemId,
-    );
-  }
-}
-
-@immutable
-class MeetingDetails {
-  const MeetingDetails({
-    required this.record,
-    this.participants = const <MeetingParticipantRecord>[],
-    this.scheduling,
-    this.localAccountAddress,
-    this.sourceMessage,
-  });
-
-  final MeetingRecord record;
-  final List<MeetingParticipantRecord> participants;
+  final List<CalendarAttendee> participants;
   final CalendarSchedulingMessage? scheduling;
-  final String? localAccountAddress;
-  final MeetingMessageRecord? sourceMessage;
+  final String localAccountAddress;
+  final List<MeetingMessage> messages;
+  final MeetingMessage? requestSource;
+  final ReminderPreferences? localReminderPreferences;
 
   CalendarIcsCodec get _codec => const CalendarIcsCodec();
 
@@ -269,9 +561,11 @@ class MeetingDetails {
         <String, TaskOccurrenceOverride>{};
     for (final MapEntry<String, TaskOccurrenceOverride> entry
         in task.resolvedOccurrenceOverrides.entries) {
-      final DateTime? originalStart =
-          entry.value.recurrenceId?.value ??
-          task.originalStartForOccurrenceKey(entry.key);
+      final DateTime? originalStart = _overrideOriginalStart(
+        task: task,
+        overrideKey: entry.key,
+        override: entry.value,
+      );
       final String key = originalStart == null
           ? entry.key
           : _utcWallClock(originalStart).microsecondsSinceEpoch.toString();
@@ -305,45 +599,56 @@ class MeetingDetails {
     );
   }
 
+  DateTime? _overrideOriginalStart({
+    required CalendarTask task,
+    required String overrideKey,
+    required TaskOccurrenceOverride override,
+  }) {
+    final CalendarDateTime? recurrenceId = override.recurrenceId;
+    if (recurrenceId != null) {
+      return recurrenceId.value;
+    }
+    return task.originalStartForOccurrenceKey(overrideKey);
+  }
+
   CalendarModel? get _localModel {
     final CalendarModel? canonical = scheduling?.model;
     if (canonical == null) {
       return null;
     }
-    return _codec.localSchedulingProjection(canonical);
+    return _codec.toLocalSchedulingModel(canonical);
   }
 
   bool get hasSenderIdentityWarning =>
-      record.warnings.contains(
-        CalendarSchedulingWarning.senderOrganizerMismatch,
-      ) ||
-      sourceMessage?.warnings.contains(
-            CalendarSchedulingWarning.senderOrganizerMismatch,
-          ) ==
-          true;
+      warnings.contains(CalendarSchedulingWarning.senderOrganizerMismatch);
 
   bool get canEdit =>
-      record.role.canManage &&
-      record.operationId == null &&
-      record.lifecycle != MeetingLifecycle.cancelled &&
-      record.lifecycle != MeetingLifecycle.invalid;
+      role.canManage &&
+      lifecycle != MeetingLifecycle.cancelled &&
+      lifecycle != MeetingLifecycle.invalid;
 
   bool get canSendResponse =>
-      record.role.canRespond &&
-      record.operationId == null &&
-      record.lifecycle != MeetingLifecycle.cancelled &&
-      record.lifecycle != MeetingLifecycle.invalid &&
+      role.canRespond &&
+      lifecycle != MeetingLifecycle.cancelled &&
+      lifecycle != MeetingLifecycle.invalid &&
       scheduling != null;
 
   bool get canCancel =>
-      record.role.canManage &&
-      record.operationId == null &&
-      record.lifecycle != MeetingLifecycle.draft &&
-      record.lifecycle != MeetingLifecycle.cancelled &&
-      record.lifecycle != MeetingLifecycle.invalid &&
+      role.canManage &&
+      lifecycle != MeetingLifecycle.draft &&
+      lifecycle != MeetingLifecycle.cancelled &&
+      lifecycle != MeetingLifecycle.invalid &&
       scheduling?.attendees.isNotEmpty == true;
 
-  bool get canRetry => record.operationId != null;
+  bool isCurrentIncomingRequest(MeetingMessage message) {
+    final MeetingMessage? currentRequest = requestSource;
+    return currentRequest != null &&
+        message.method.isRequest &&
+        !message.authoredLocally &&
+        message.source.deltaAccountId == currentRequest.source.deltaAccountId &&
+        message.sourceMessageId == currentRequest.sourceMessageId &&
+        message.attachment.id == currentRequest.attachment.id;
+  }
 
   CalendarTask? get _presentedTask {
     return _localModel?.tasks.values.firstOrNull;
@@ -389,7 +694,7 @@ class MeetingDetails {
   }
 
   ReminderPreferences get effectiveReminders =>
-      record.localReminderOverride ??
+      localReminderPreferences ??
       _presentedTask?.effectiveReminders ??
       _presentedDayEvent?.effectiveReminders ??
       ReminderPreferences.defaults();
@@ -423,7 +728,7 @@ class MeetingDetails {
     DateTime instant, {
     required bool includeOngoing,
   }) {
-    if (!record.lifecycle.appearsOnCalendar) {
+    if (!lifecycle.appearsOnCalendar) {
       return null;
     }
     final CalendarModel? canonicalModel = scheduling?.model;
@@ -475,7 +780,7 @@ class MeetingDetails {
       }
       return MeetingOccurrence(
         details: this,
-        id: '${record.key.value}:${occurrence.id}',
+        id: '${key.value}:${occurrence.id}',
         recurrenceKey: occurrence.occurrenceKey,
         title: occurrence.title,
         start: resolvedStart.toLocal(),
@@ -507,7 +812,7 @@ class MeetingDetails {
     }
     return MeetingOccurrence(
       details: this,
-      id: '${record.key.value}:${occurrence.id}',
+      id: '${key.value}:${occurrence.id}',
       recurrenceKey: occurrenceKeyFrom(occurrence.id),
       title: occurrence.title,
       start: occurrence.normalizedStart,
@@ -524,7 +829,7 @@ class MeetingDetails {
     DateTime rangeStart,
     DateTime rangeEnd,
   ) sync* {
-    if (!record.lifecycle.appearsOnCalendar) {
+    if (!lifecycle.appearsOnCalendar) {
       return;
     }
     final CalendarModel? canonicalModel = scheduling?.model;
@@ -605,7 +910,7 @@ class MeetingDetails {
         }
         yield MeetingOccurrence(
           details: this,
-          id: '${record.key.value}:${occurrence.id}',
+          id: '${key.value}:${occurrence.id}',
           recurrenceKey: occurrence.occurrenceKey,
           title: occurrence.title,
           start: occurrenceStart,
@@ -630,7 +935,7 @@ class MeetingDetails {
       final String? recurrenceKey = occurrenceKeyFrom(occurrence.id);
       yield MeetingOccurrence(
         details: this,
-        id: '${record.key.value}:${occurrence.id}',
+        id: '${key.value}:${occurrence.id}',
         title: occurrence.title,
         start: occurrence.normalizedStart,
         end: occurrence.normalizedEnd,
@@ -644,6 +949,192 @@ class MeetingDetails {
     }
   }
 }
+
+DateTime _requiredMessageTimestamp(Message message) {
+  final DateTime? timestamp = message.timestamp;
+  if (timestamp == null) {
+    throw ArgumentError.value(
+      message.stanzaID,
+      'source',
+      'Timestamp is required.',
+    );
+  }
+  return timestamp.toUtc();
+}
+
+String _requiredStoredMessageId(Message message) {
+  final String id = message.stanzaID.trim();
+  if (id.isEmpty) {
+    throw ArgumentError.value(
+      message.stanzaID,
+      'source',
+      'Stored stanza ID is required.',
+    );
+  }
+  return id;
+}
+
+Set<CalendarSchedulingWarning> _meetingMessageWarnings({
+  required Message source,
+  required CalendarSchedulingMimePart calendarPart,
+  required CalendarSchedulingMessage scheduling,
+  required String localAccountAddress,
+  required CalendarIcsCodec codec,
+}) {
+  final Set<CalendarSchedulingWarning> warnings = <CalendarSchedulingWarning>{};
+  final String? charset = calendarPart.charset?.trim().toLowerCase();
+  if (charset != null &&
+      charset.isNotEmpty &&
+      charset != 'utf-8' &&
+      charset != 'utf8' &&
+      charset != 'us-ascii') {
+    warnings.add(CalendarSchedulingWarning.unsupportedCharset);
+  }
+  final String? rawMimeMethod = calendarPart.rawMimeMethod?.trim();
+  if (rawMimeMethod == null || rawMimeMethod.isEmpty) {
+    warnings.add(CalendarSchedulingWarning.missingMimeMethod);
+  } else if (calendarPart.mimeMethod != scheduling.method) {
+    warnings.add(CalendarSchedulingWarning.mimeMethodMismatch);
+  }
+  final bool senderMatches;
+  if (scheduling.method.isReply) {
+    final CalendarAttendee? attendee = scheduling.attendees.singleOrNull;
+    senderMatches =
+        attendee != null &&
+        _meetingSenderMatches(
+          source.senderJid,
+          attendee.address,
+          attendee.sentBy,
+        );
+  } else {
+    senderMatches = _meetingSenderMatches(
+      source.senderJid,
+      scheduling.organizer.address,
+      scheduling.organizer.sentBy,
+    );
+  }
+  if (!senderMatches) {
+    warnings.add(CalendarSchedulingWarning.senderOrganizerMismatch);
+  }
+  if (scheduling.isRequest &&
+      !codec.schedulingTimeZoneIsResolvable(scheduling.model)) {
+    warnings.add(CalendarSchedulingWarning.unsupportedTimeZone);
+  }
+  final bool localIsOrganizer = sameBareAddress(
+    scheduling.organizer.address,
+    localAccountAddress,
+  );
+  final bool localIsAttendee = scheduling.attendees.any(
+    (attendee) => sameBareAddress(attendee.address, localAccountAddress),
+  );
+  if (scheduling.isRequest && !localIsOrganizer && !localIsAttendee) {
+    warnings.add(CalendarSchedulingWarning.localAccountNotAttendee);
+  }
+  return Set<CalendarSchedulingWarning>.unmodifiable(warnings);
+}
+
+bool _meetingSenderMatches(
+  String senderAddress,
+  String participantAddress,
+  String? sentBy,
+) =>
+    sameBareAddress(senderAddress, participantAddress) ||
+    sentBy != null && sameBareAddress(senderAddress, sentBy);
+
+int _compareMeetingMessageSources(MeetingMessage first, MeetingMessage second) {
+  final int timestamp = first.receivedAt.compareTo(second.receivedAt);
+  if (timestamp != 0) {
+    return timestamp;
+  }
+  final int messageId = first.sourceMessageId.compareTo(second.sourceMessageId);
+  if (messageId != 0) {
+    return messageId;
+  }
+  final int attachmentOrder = first.attachmentSortOrder.compareTo(
+    second.attachmentSortOrder,
+  );
+  if (attachmentOrder != 0) {
+    return attachmentOrder;
+  }
+  return first.attachment.id.compareTo(second.attachment.id);
+}
+
+int _compareMeetingProtocolOrder(MeetingMessage first, MeetingMessage second) {
+  final int sequence = first.sequence.compareTo(second.sequence);
+  if (sequence != 0) {
+    return sequence;
+  }
+  final int stamp = first.dtStamp.compareTo(second.dtStamp);
+  return stamp != 0 ? stamp : _compareMeetingMessageSources(first, second);
+}
+
+bool _meetingProtocolOrderAtLeast(
+  MeetingMessage candidate,
+  MeetingMessage baseline,
+) =>
+    candidate.sequence > baseline.sequence ||
+    candidate.sequence == baseline.sequence &&
+        !candidate.dtStamp.isBefore(baseline.dtStamp);
+
+CalendarSchedulingMessage _schedulingWithMeetingState({
+  required CalendarSchedulingMessage scheduling,
+  required List<CalendarAttendee> participants,
+  required MeetingRole role,
+  required MeetingLifecycle lifecycle,
+}) {
+  final CalendarMeeting meeting = CalendarMeeting(
+    role: role,
+    lifecycle: lifecycle,
+  );
+  final CalendarModel? storedModel = scheduling.model;
+  CalendarModel? model = storedModel;
+  if (storedModel != null && storedModel.tasks.isNotEmpty) {
+    final Map<String, CalendarTask> tasks = <String, CalendarTask>{
+      for (final MapEntry<String, CalendarTask> entry
+          in storedModel.tasks.entries)
+        entry.key: entry.value.copyWith(
+          icsMeta: (entry.value.icsMeta ?? const CalendarIcsMeta()).copyWith(
+            attendees: participants,
+          ),
+          meeting: meeting,
+        ),
+    };
+    final CalendarModel updated = storedModel.copyWith(tasks: tasks);
+    model = updated.copyWith(checksum: updated.calculateChecksum());
+  } else if (storedModel != null && storedModel.dayEvents.isNotEmpty) {
+    final Map<String, DayEvent> events = <String, DayEvent>{
+      for (final MapEntry<String, DayEvent> entry
+          in storedModel.dayEvents.entries)
+        entry.key: entry.value.copyWith(
+          icsMeta: (entry.value.icsMeta ?? const CalendarIcsMeta()).copyWith(
+            attendees: participants,
+          ),
+          meeting: meeting,
+        ),
+    };
+    final CalendarModel updated = storedModel.copyWith(dayEvents: events);
+    model = updated.copyWith(checksum: updated.calculateChecksum());
+  }
+  return _copyScheduling(scheduling, attendees: participants, model: model);
+}
+
+CalendarSchedulingMessage _copyScheduling(
+  CalendarSchedulingMessage scheduling, {
+  List<CalendarAttendee>? attendees,
+  CalendarModel? model,
+}) => CalendarSchedulingMessage(
+  method: scheduling.method,
+  uid: scheduling.uid,
+  sequence: scheduling.sequence,
+  dtStamp: scheduling.dtStamp,
+  organizer: scheduling.organizer,
+  attendees: attendees ?? scheduling.attendees,
+  rawIcs: scheduling.rawIcs,
+  cancellationScope: scheduling.cancellationScope,
+  model: model ?? scheduling.model,
+  recurrenceId: scheduling.recurrenceId,
+  recurrenceRange: scheduling.recurrenceRange,
+);
 
 extension MeetingDetailsCollection on Iterable<MeetingDetails> {
   List<MeetingOccurrence> occurrencesIntersecting(
@@ -722,11 +1213,8 @@ class MeetingOccurrence {
   final ReminderPreferences? reminders;
 
   CalendarMeeting get calendarMeeting => CalendarMeeting(
-    key: details.record.key.value,
-    role: details.record.role,
-    lifecycle: details.record.lifecycle,
-    responseStatus: details.record.responseStatus,
-    hasPendingDelivery: details.record.operationId != null,
+    role: details.role,
+    lifecycle: details.lifecycle,
     occurrenceKey: recurrenceKey,
   );
 
@@ -737,27 +1225,14 @@ class MeetingOccurrence {
       description: description,
       scheduledTime: start,
       duration: end.difference(start),
-      createdAt: details.record.updatedAt,
-      modifiedAt: details.record.updatedAt,
+      createdAt: details.updatedAt,
+      modifiedAt: details.updatedAt,
       location: location,
       endDate: end,
       reminders: reminders,
       meeting: calendarMeeting,
     );
   }
-
-  DayEvent get calendarDayEvent => DayEvent(
-    id: 'meeting-grid-$id',
-    title: title,
-    startDate: start,
-    endDate: end,
-    description: description,
-    reminders: reminders,
-    createdAt: details.record.updatedAt,
-    modifiedAt: details.record.updatedAt,
-    location: location,
-    meeting: calendarMeeting,
-  );
 
   bool occursOn(DateTime date) {
     final DateTime dayStart = DateTime(date.year, date.month, date.day);
@@ -772,75 +1247,4 @@ class MeetingOccurrence {
     }
     return start.isBefore(dayEnd) && end.isAfter(dayStart);
   }
-}
-
-@immutable
-class MeetingReadRecord {
-  const MeetingReadRecord({
-    required this.meeting,
-    required this.participants,
-    this.sourceMessage,
-  });
-
-  final MeetingRecord meeting;
-  final List<MeetingParticipantRecord> participants;
-  final MeetingMessageRecord? sourceMessage;
-}
-
-@immutable
-class MeetingParticipantRecord {
-  const MeetingParticipantRecord({
-    required this.meetingKey,
-    required this.address,
-    required this.rsvp,
-    this.role,
-    this.status,
-    this.lastReplySequence,
-    this.lastReplyDtStamp,
-  });
-
-  final String meetingKey;
-  final String address;
-  final CalendarParticipantRole? role;
-  final CalendarParticipantStatus? status;
-  final bool rsvp;
-  final int? lastReplySequence;
-  final DateTime? lastReplyDtStamp;
-}
-
-@immutable
-class MeetingMessageRecord {
-  const MeetingMessageRecord({
-    required this.sourceKey,
-    required this.meetingKey,
-    required this.contentHash,
-    required this.method,
-    required this.sequence,
-    required this.dtStamp,
-    required this.disposition,
-    required this.receivedAt,
-    required this.deltaAccountId,
-    required this.deltaMsgId,
-    required this.partIndex,
-    this.sourceStanzaId,
-    this.replyingAttendeeAddress,
-    this.replyingAttendeeStatus,
-    this.warnings = const <CalendarSchedulingWarning>{},
-  });
-
-  final String sourceKey;
-  final String meetingKey;
-  final String contentHash;
-  final CalendarMethod method;
-  final int sequence;
-  final DateTime dtStamp;
-  final MeetingMessageDisposition disposition;
-  final DateTime receivedAt;
-  final int deltaAccountId;
-  final int deltaMsgId;
-  final int partIndex;
-  final String? sourceStanzaId;
-  final String? replyingAttendeeAddress;
-  final CalendarParticipantStatus? replyingAttendeeStatus;
-  final Set<CalendarSchedulingWarning> warnings;
 }

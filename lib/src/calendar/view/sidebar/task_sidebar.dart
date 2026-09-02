@@ -85,6 +85,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onDragPayloadConsumed,
     this.onNonGridDragRegionHoverChanged,
     this.taskClipboardController,
+    this.meetingSchedulingEnabled = false,
   });
 
   final VoidCallback? onDragSessionStarted;
@@ -93,6 +94,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
   final ValueChanged<CalendarDragPayload>? onDragPayloadConsumed;
   final ValueChanged<bool>? onNonGridDragRegionHoverChanged;
   final CalendarTaskClipboardController? taskClipboardController;
+  final bool meetingSchedulingEnabled;
 
   @override
   State<TaskSidebar<B>> createState() => TaskSidebarState<B>();
@@ -877,7 +879,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                         onUrlChanged: _onUrlChanged,
                         onGeoChanged: _onGeoChanged,
                         meetingSchedulingEnabled:
-                            state.meetingSchedulingEnabled,
+                            widget.meetingSchedulingEnabled,
                         onMeetingSelected: () =>
                             _openMeetingEditor(state.model.collection),
                         queuedCriticalPaths: queuedCriticalPaths,
@@ -2295,7 +2297,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         label: context.l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
-      if (state.meetingSchedulingEnabled)
+      if (widget.meetingSchedulingEnabled)
         TaskContextAction(
           icon: Icons.groups_outlined,
           label: context.l10n.meetingConvertAction,
@@ -2599,7 +2601,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         label: context.l10n.commonShare,
         onPressed: () => _shareTaskIcs(task),
       ),
-      if (state.meetingSchedulingEnabled)
+      if (widget.meetingSchedulingEnabled)
         AxiMenuAction(
           icon: Icons.groups_outlined,
           label: context.l10n.meetingConvertAction,

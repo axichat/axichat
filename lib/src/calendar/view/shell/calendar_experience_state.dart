@@ -101,6 +101,9 @@ abstract class CalendarExperienceState<
   @protected
   bool get usesCompactMonthGrid => false;
 
+  @protected
+  bool get meetingSchedulingEnabled => false;
+
   @override
   void initState() {
     super.initState();
@@ -214,12 +217,14 @@ abstract class CalendarExperienceState<
           onNonGridDragRegionHoverChanged:
               _handleCalendarNonGridDragRegionHoverChanged,
           taskClipboardController: _taskClipboardController,
+          meetingSchedulingEnabled: meetingSchedulingEnabled,
         );
         final bool isMonthView = state.viewMode == CalendarView.month;
         final Widget calendarSurface = isMonthView
             ? CalendarMonthHost(
                 state: state,
                 compactGrid: usesCompactMonthGrid,
+                meetingSchedulingEnabled: meetingSchedulingEnabled,
                 onEvent: (event) => context.read<B>().add(event),
               )
             : CalendarGridHost<B>(
@@ -240,6 +245,7 @@ abstract class CalendarExperienceState<
                     const AlwaysStoppedAnimation<bool>(false),
                 dragCompletionRevision: _gridDragCompletionRevision,
                 taskClipboardController: _taskClipboardController,
+                meetingSchedulingEnabled: meetingSchedulingEnabled,
               );
         final Widget dragTargets = isMonthView
             ? const SizedBox.shrink()
@@ -545,7 +551,7 @@ abstract class CalendarExperienceState<
       prefilledDateTime: prefilledTime,
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,
-      meetingSchedulingEnabled: calendarBloc.state.meetingSchedulingEnabled,
+      meetingSchedulingEnabled: meetingSchedulingEnabled,
       onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.add(
         CalendarEvent.taskAdded(
           title: task.title,

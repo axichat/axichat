@@ -16,7 +16,6 @@ import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
-import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
@@ -29,6 +28,7 @@ import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:uuid/uuid.dart';
 
 CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
@@ -49,15 +49,10 @@ class CalendarBloc extends BaseCalendarBloc {
     super.reminderController,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
     required XmppService xmppService,
-    required super.meetingSchedulingEnabled,
-    MeetingSchedulingService? meetingSchedulingService,
-  }) : assert(
-         !meetingSchedulingEnabled || meetingSchedulingService != null,
-         'Meeting scheduling requires MeetingSchedulingService.',
-       ),
-       _availabilityCoordinator = availabilityCoordinator,
+    Stream<List<MeetingDetails>>? meetingStream,
+  }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
-       _meetingSchedulingService = meetingSchedulingService,
+       _meetingStream = meetingStream,
        super(storagePrefix: authStoragePrefix) {
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
@@ -74,6 +69,10 @@ class CalendarBloc extends BaseCalendarBloc {
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
     on<CalendarSnapshotPublishStatusChanged>(_onSnapshotPublishStatusChanged);
+    on<_CalendarMeetingsSubscriptionRequested>(
+      _onMeetingsSubscriptionRequested,
+      transformer: restartable(),
+    );
     if (syncManager != null) {
       add(
         CalendarEvent.snapshotPublishStatusChanged(
@@ -81,26 +80,39 @@ class CalendarBloc extends BaseCalendarBloc {
         ),
       );
     }
-    _meetingSubscription = _meetingSchedulingService
-        ?.watchMeetingCalendarDetails()
-        .listen((meetings) => add(CalendarMeetingsUpdated(meetings)));
+    if (_meetingStream != null) {
+      add(const _CalendarMeetingsSubscriptionRequested());
+    }
   }
 
   CalendarSyncManager? _syncManager;
   CalendarAvailabilityShareCoordinator? _availabilityCoordinator;
   final XmppService _xmppService;
-  final MeetingSchedulingService? _meetingSchedulingService;
+  final Stream<List<MeetingDetails>>? _meetingStream;
   StreamSubscription<CalendarSyncDispatch>? _calendarSyncSubscription;
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
-  StreamSubscription<List<MeetingDetails>>? _meetingSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
   Future<void> Function()? _calendarSyncFlushCallback;
 
   CalendarAvailabilityShareCoordinator? get availabilityCoordinator =>
       _availabilityCoordinator;
+
+  Future<void> _onMeetingsSubscriptionRequested(
+    _CalendarMeetingsSubscriptionRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final Stream<List<MeetingDetails>>? meetingStream = _meetingStream;
+    if (meetingStream == null) {
+      return;
+    }
+    await emit.forEach<List<MeetingDetails>>(
+      meetingStream,
+      onData: stateWithMeetings,
+    );
+  }
 
   String? get accountJid => _xmppService.myJid;
 
@@ -517,7 +529,6 @@ class CalendarBloc extends BaseCalendarBloc {
       await _calendarSyncSubscription?.cancel();
       await _personalCalendarSnapshotSubscription?.cancel();
       await _calendarSyncWarningSubscription?.cancel();
-      await _meetingSubscription?.cancel();
       await _pendingCalendarDispatch;
       await _pendingPersonalCalendarSnapshotDispatch;
     }
@@ -719,4 +730,8 @@ class CalendarBloc extends BaseCalendarBloc {
   }
 
   CalendarModel get currentModel => state.model;
+}
+
+final class _CalendarMeetingsSubscriptionRequested implements CalendarEvent {
+  const _CalendarMeetingsSubscriptionRequested();
 }

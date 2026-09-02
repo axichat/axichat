@@ -88,6 +88,8 @@ enum CalendarMethod {
   bool get isCounter => this == CalendarMethod.counter;
   bool get isDeclineCounter => this == CalendarMethod.declineCounter;
 
+  bool get isMeetingSchedulingMethod => isRequest || isReply || isCancel;
+
   int get storageValue => switch (this) {
     CalendarMethod.publish => _calendarMethodPublishField,
     CalendarMethod.request => _calendarMethodRequestField,

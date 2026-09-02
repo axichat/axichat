@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -162,6 +163,7 @@ class RecurrenceFormValue {
     this.interval = 1,
     Set<int>? weekdays,
     this.until,
+    this.untilIsDate = false,
     this.count,
     this.limitMode = RecurrenceLimitMode.never,
     List<RecurrenceWeekday>? byDays,
@@ -175,6 +177,8 @@ class RecurrenceFormValue {
     List<int>? byHours,
     List<int>? byMinutes,
     List<int>? bySeconds,
+    this.weekStart,
+    List<CalendarRawProperty>? rawProperties,
   }) : weekdays = weekdays ?? const <int>{},
        byDays = byDays ?? const <RecurrenceWeekday>[],
        byMonthDays = byMonthDays ?? const <int>[],
@@ -186,10 +190,34 @@ class RecurrenceFormValue {
        exDates = exDates ?? const <CalendarDateTime>[],
        byHours = byHours ?? const <int>[],
        byMinutes = byMinutes ?? const <int>[],
-       bySeconds = bySeconds ?? const <int>[];
+       bySeconds = bySeconds ?? const <int>[],
+       rawProperties = rawProperties ?? const <CalendarRawProperty>[],
+       _sourceRule = null;
+
+  RecurrenceFormValue._fromSource(RecurrenceFormValue value, this._sourceRule)
+    : frequency = value.frequency,
+      interval = value.interval,
+      weekdays = value.weekdays,
+      until = value.until,
+      untilIsDate = value.untilIsDate,
+      count = value.count,
+      limitMode = value.limitMode,
+      byDays = value.byDays,
+      byMonthDays = value.byMonthDays,
+      byYearDays = value.byYearDays,
+      byWeekNumbers = value.byWeekNumbers,
+      byMonths = value.byMonths,
+      bySetPositions = value.bySetPositions,
+      rDates = value.rDates,
+      exDates = value.exDates,
+      byHours = value.byHours,
+      byMinutes = value.byMinutes,
+      bySeconds = value.bySeconds,
+      weekStart = value.weekStart,
+      rawProperties = value.rawProperties;
 
   factory RecurrenceFormValue.fromRule(RecurrenceRule? rule) {
-    if (rule == null || rule.frequency.isNone) {
+    if (rule == null) {
       return const RecurrenceFormValue();
     }
 
@@ -202,11 +230,12 @@ class RecurrenceFormValue {
       ruleByDays,
     );
 
-    return RecurrenceFormValue(
+    final RecurrenceFormValue value = RecurrenceFormValue(
       frequency: rule.frequency,
       interval: rule.interval,
       weekdays: derivedWeekdays,
       until: rule.count != null ? null : rule.until,
+      untilIsDate: rule.untilIsDate,
       count: rule.count,
       limitMode: rule.count != null
           ? RecurrenceLimitMode.count
@@ -224,13 +253,17 @@ class RecurrenceFormValue {
       byHours: List<int>.from(rule.byHours ?? const <int>[]),
       byMinutes: List<int>.from(rule.byMinutes ?? const <int>[]),
       bySeconds: List<int>.from(rule.bySeconds ?? const <int>[]),
+      weekStart: rule.weekStart,
+      rawProperties: List<CalendarRawProperty>.from(rule.rawProperties),
     );
+    return RecurrenceFormValue._fromSource(value, rule);
   }
 
   final RecurrenceFrequency frequency;
   final int interval;
   final Set<int> weekdays;
   final DateTime? until;
+  final bool untilIsDate;
   final int? count;
   final RecurrenceLimitMode limitMode;
   final List<RecurrenceWeekday> byDays;
@@ -244,6 +277,9 @@ class RecurrenceFormValue {
   final List<int> byHours;
   final List<int> byMinutes;
   final List<int> bySeconds;
+  final CalendarWeekday? weekStart;
+  final List<CalendarRawProperty> rawProperties;
+  final RecurrenceRule? _sourceRule;
 
   bool get isActive => !frequency.isNone;
 
@@ -274,7 +310,9 @@ class RecurrenceFormValue {
       exDates.isNotEmpty ||
       byHours.isNotEmpty ||
       byMinutes.isNotEmpty ||
-      bySeconds.isNotEmpty;
+      bySeconds.isNotEmpty ||
+      weekStart != null ||
+      rawProperties.isNotEmpty;
 
   RecurrenceFormValue normalizeLimitFields() {
     if (!isActive) {
@@ -305,6 +343,7 @@ class RecurrenceFormValue {
     Set<int>? weekdays,
     DateTime? until,
     bool clearUntil = false,
+    bool? untilIsDate,
     int? count,
     bool clearCount = false,
     RecurrenceLimitMode? limitMode,
@@ -319,12 +358,16 @@ class RecurrenceFormValue {
     List<int>? byHours,
     List<int>? byMinutes,
     List<int>? bySeconds,
+    CalendarWeekday? weekStart,
+    bool clearWeekStart = false,
+    List<CalendarRawProperty>? rawProperties,
   }) {
     return RecurrenceFormValue(
       frequency: frequency ?? this.frequency,
       interval: interval ?? this.interval,
       weekdays: weekdays ?? this.weekdays,
       until: clearUntil ? null : until ?? this.until,
+      untilIsDate: untilIsDate ?? this.untilIsDate,
       count: clearCount ? null : count ?? this.count,
       limitMode: limitMode ?? this.limitMode,
       byDays: byDays ?? this.byDays,
@@ -338,13 +381,16 @@ class RecurrenceFormValue {
       byHours: byHours ?? this.byHours,
       byMinutes: byMinutes ?? this.byMinutes,
       bySeconds: bySeconds ?? this.bySeconds,
+      weekStart: clearWeekStart ? null : weekStart ?? this.weekStart,
+      rawProperties: rawProperties ?? this.rawProperties,
     );
   }
 
   RecurrenceRule? toRule({required DateTime start}) {
     final RecurrenceFormValue normalized = normalizeLimitFields();
-    if (normalized.frequency.isNone) {
-      return null;
+    final RecurrenceRule? sourceRule = normalized._sourceRule;
+    if (sourceRule != null) {
+      return sourceRule;
     }
 
     final RecurrenceLimitMode limitMode = normalized.resolvedLimitMode;
@@ -396,18 +442,21 @@ class RecurrenceFormValue {
       min: 0,
       max: _recurrenceHourMax,
       allowNegative: false,
+      allowZero: true,
     );
     final List<int> normalizedByMinutes = _normalizeNumericList(
       normalized.byMinutes,
       min: 0,
       max: _recurrenceMinuteMax,
       allowNegative: false,
+      allowZero: true,
     );
     final List<int> normalizedBySeconds = _normalizeNumericList(
       normalized.bySeconds,
       min: 0,
       max: _recurrenceSecondMax,
       allowNegative: false,
+      allowZero: true,
     );
 
     List<RecurrenceWeekday>? resolvedByDays;
@@ -441,7 +490,7 @@ class RecurrenceFormValue {
         interval: normalized.interval,
         byWeekdays: byWeekdays,
         until: effectiveUntil,
-        untilIsDate: effectiveUntil != null && _isMidnight(effectiveUntil),
+        untilIsDate: effectiveUntil != null && normalized.untilIsDate,
         count: effectiveCount,
         bySeconds: normalizedBySeconds.isEmpty ? null : normalizedBySeconds,
         byMinutes: normalizedByMinutes.isEmpty ? null : normalizedByMinutes,
@@ -460,12 +509,16 @@ class RecurrenceFormValue {
             : normalizedBySetPositions,
         rDates: normalizedRDates,
         exDates: normalizedExDates,
+        weekStart: normalized.weekStart,
+        rawProperties: normalized.rawProperties,
       );
     }
 
     switch (normalized.frequency) {
       case RecurrenceFrequency.none:
-        return null;
+        return normalized.hasAdvancedData
+            ? buildRule(frequency: RecurrenceFrequency.none)
+            : null;
       case RecurrenceFrequency.daily:
         return buildRule(frequency: RecurrenceFrequency.daily);
       case RecurrenceFrequency.weekdays:
@@ -597,13 +650,14 @@ List<int> _normalizeNumericList(
   required int min,
   required int max,
   required bool allowNegative,
+  bool allowZero = false,
 }) {
   if (values.isEmpty) {
     return const <int>[];
   }
   final Set<int> unique = <int>{};
   for (final int value in values) {
-    if (value == 0) {
+    if (value == 0 && !allowZero) {
       continue;
     }
     if (!allowNegative && value < 0) {
@@ -816,6 +870,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                   widget.onChanged(
                     value.copyWith(
                       until: DateTime(initial.year, initial.month, initial.day),
+                      untilIsDate: true,
                       clearCount: true,
                       limitMode: RecurrenceLimitMode.until,
                     ),
@@ -846,6 +901,7 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
                   until: selected == null
                       ? null
                       : DateTime(selected.year, selected.month, selected.day),
+                  untilIsDate: selected != null,
                   clearCount: true,
                   limitMode: selected == null
                       ? RecurrenceLimitMode.never
@@ -956,6 +1012,8 @@ class _RecurrenceEditorState extends State<RecurrenceEditor> {
         byHours: const <int>[],
         byMinutes: const <int>[],
         bySeconds: const <int>[],
+        clearWeekStart: true,
+        rawProperties: const <CalendarRawProperty>[],
       );
     }
 

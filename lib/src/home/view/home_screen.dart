@@ -1108,6 +1108,7 @@ class HomeRouteHost extends StatelessWidget {
       create: (context) => MeetingSchedulingService(
         databaseBuilder: () => locate<XmppService>().database,
         emailService: locate<EmailService>(),
+        localStorage: storage,
       ),
       dispose: (service) => service.close(),
       child: Builder(
@@ -1134,9 +1135,9 @@ class HomeRouteHost extends StatelessWidget {
                           reminderController: reminderController,
                           syncManagerBuilder: buildPersonalCalendarSyncManager,
                           storage: storage,
-                          meetingSchedulingEnabled: meetingSchedulingEnabled,
-                          meetingSchedulingService: context
-                              .read<MeetingSchedulingService>(),
+                          meetingStream: context
+                              .read<MeetingSchedulingService>()
+                              .meetingDetailsStream,
                         )
                         ..add(const CalendarEvent.started())
                         ..add(
@@ -1150,25 +1151,13 @@ class HomeRouteHost extends StatelessWidget {
                       reminderController: reminderController,
                       syncManagerBuilder: buildPersonalCalendarSyncManager,
                       storage: storage,
-                      meetingSchedulingEnabled: meetingSchedulingEnabled,
-                      meetingSchedulingService: context
-                          .read<MeetingSchedulingService>(),
+                      meetingStream: context
+                          .read<MeetingSchedulingService>()
+                          .meetingDetailsStream,
                     )..add(const CalendarEvent.started());
                   },
                   child: MultiBlocListener(
                     listeners: [
-                      BlocListener<SettingsCubit, SettingsState>(
-                        listenWhen: (previous, current) =>
-                            previous.endpointConfig.smtpEnabled !=
-                            current.endpointConfig.smtpEnabled,
-                        listener: (context, state) =>
-                            context.read<CalendarBloc>().add(
-                              CalendarMeetingConfigurationChanged(
-                                schedulingEnabled:
-                                    state.endpointConfig.smtpEnabled,
-                              ),
-                            ),
-                      ),
                       BlocListener<
                         NotificationRequestCubit,
                         NotificationRequestState
@@ -2448,19 +2437,28 @@ class _HomeContentState extends State<_HomeContent> {
                             }
                             return false;
                           },
-                          child: CalendarWidget(
-                            active: homeBranchActive && surfacePopEnabled,
-                            mobileTabIndex: calendarTabIndex,
-                            animateMobileTabChanges: animateMobileTabChanges,
-                            mobileTabChangeDuration: baseAnimationDuration,
-                            surfacePopEnabled: surfacePopEnabled,
-                            onMobileTabIndexChanged: (tabIndex) {
-                              final safeTab = tabIndex.clamp(0, 1).toInt();
-                              _HomeShellScope.maybeOf(
-                                context,
-                              )?.setBottomNavIndex(safeTab == 0 ? 1 : 2);
-                            },
-                            bottomDragSession: calendarBottomDragSession,
+                          child: BlocSelector<MeetingBloc, MeetingState, bool>(
+                            selector: (state) => state.canCreateMeeting,
+                            builder: (context, canCreateMeeting) =>
+                                CalendarWidget(
+                                  active: homeBranchActive && surfacePopEnabled,
+                                  mobileTabIndex: calendarTabIndex,
+                                  animateMobileTabChanges:
+                                      animateMobileTabChanges,
+                                  mobileTabChangeDuration:
+                                      baseAnimationDuration,
+                                  surfacePopEnabled: surfacePopEnabled,
+                                  meetingSchedulingEnabled: canCreateMeeting,
+                                  onMobileTabIndexChanged: (tabIndex) {
+                                    final safeTab = tabIndex
+                                        .clamp(0, 1)
+                                        .toInt();
+                                    _HomeShellScope.maybeOf(
+                                      context,
+                                    )?.setBottomNavIndex(safeTab == 0 ? 1 : 2);
+                                  },
+                                  bottomDragSession: calendarBottomDragSession,
+                                ),
                           ),
                         ),
                       ),

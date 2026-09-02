@@ -3,8 +3,6 @@
 
 import 'package:flutter/foundation.dart';
 
-import 'package:axichat/src/calendar/models/calendar_participant.dart';
-
 enum MeetingRole {
   organizer,
   attendee,
@@ -72,24 +70,15 @@ enum MeetingLifecycle {
 @immutable
 class CalendarMeeting {
   const CalendarMeeting({
-    required this.key,
     required this.role,
     required this.lifecycle,
-    required this.hasPendingDelivery,
-    this.responseStatus,
     this.occurrenceKey,
   });
 
-  final String key;
   final MeetingRole role;
   final MeetingLifecycle lifecycle;
-  final CalendarParticipantStatus? responseStatus;
-  final bool hasPendingDelivery;
   final String? occurrenceKey;
 
   bool get canReschedule =>
-      role.canManage &&
-      lifecycle.appearsOnCalendar &&
-      !hasPendingDelivery &&
-      occurrenceKey == null;
+      role.canManage && lifecycle.appearsOnCalendar && occurrenceKey == null;
 }

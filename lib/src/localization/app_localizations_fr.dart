@@ -7861,6 +7861,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingsTitle => 'Réunions';
 
   @override
+  String get meetingsEmpty => 'Aucune réunion pour le moment';
+
+  @override
   String get meetingsNewAction => 'Nouvelle réunion';
 
   @override
@@ -7879,11 +7882,50 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingsHistoryEmpty => 'Aucun historique de réunion';
 
   @override
+  String get meetingBasicsLabel => 'Informations de base';
+
+  @override
   String get meetingGuestsLabel => 'Invités';
+
+  @override
+  String get meetingAccountRequired => 'Choisissez un compte e-mail.';
+
+  @override
+  String get meetingGuestsRequired => 'Ajoutez au moins un invité.';
+
+  @override
+  String get meetingTimeZoneInvalid => 'Saisissez un fuseau horaire valide.';
+
+  @override
+  String get meetingDateRangeInvalid =>
+      'La fin doit être postérieure au début.';
+
+  @override
+  String get meetingRemovedRecipientsHelp =>
+      'Ces invités recevront une annulation lorsque vous enverrez cette mise à jour.';
+
+  @override
+  String get meetingPeopleLabel => 'Personnes';
+
+  @override
+  String get meetingGuestRolesLabel => 'Rôles des invités';
 
   @override
   String get meetingGuestAddressHint =>
       'Ajouter n’importe quelle adresse e-mail';
+
+  @override
+  String get meetingRequestResponsesLabel => 'Demander des réponses';
+
+  @override
+  String get meetingTitleHint => 'Titre de la réunion';
+
+  @override
+  String get meetingUntitledTitle => 'Réunion sans titre';
+
+  @override
+  String get meetingAccountUnavailable =>
+      'Le compte e-mail de cette réunion n’est pas disponible.';
 
   @override
   String get meetingAllDayLabel => 'Toute la journée';
@@ -7999,11 +8041,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meetingSendFailed =>
-      'Le message de réunion n’a pas pu être envoyé. Votre calendrier n’a pas été modifié.';
+      'Certains e-mails de réunion n’ont pas pu être envoyés. Vérifiez les destinataires et réessayez.';
 
   @override
   String get meetingInvitationUnsupported =>
       'Cette invitation ne peut pas être traitée en toute sécurité.';
+
+  @override
+  String get meetingUnavailable => 'Cette réunion n’est plus disponible.';
 
   @override
   String get meetingSendInvitationAction => 'Envoyer l’invitation';
@@ -8018,10 +8063,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Envoyer une demande de réunion par e-mail.';
 
   @override
+  String get meetingEmailActionSubtitle =>
+      'Un e-mail avec une pièce jointe de calendrier sera envoyé à toutes les personnes affichées ci-dessous.';
+
+  @override
+  String get meetingEmailMessageLabel => 'Message de l’e-mail';
+
+  @override
   String get meetingRemovedRecipientsLabel => 'Participants supprimés';
 
   @override
-  String get meetingRequestSent => 'Demande de réunion envoyée.';
+  String get meetingRequestSent => 'E-mail de réunion envoyé.';
 
   @override
   String get meetingDetailsTitle => 'Détails de la réunion';

@@ -7841,6 +7841,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingsTitle => 'Besprechungen';
 
   @override
+  String get meetingsEmpty => 'Noch keine Besprechungen';
+
+  @override
   String get meetingsNewAction => 'Neue Besprechung';
 
   @override
@@ -7859,10 +7862,48 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingsHistoryEmpty => 'Kein Besprechungsverlauf';
 
   @override
+  String get meetingBasicsLabel => 'Grundlagen';
+
+  @override
   String get meetingGuestsLabel => 'Gäste';
 
   @override
+  String get meetingAccountRequired => 'Wähle ein E-Mail-Konto aus.';
+
+  @override
+  String get meetingGuestsRequired => 'Füge mindestens einen Gast hinzu.';
+
+  @override
+  String get meetingTimeZoneInvalid => 'Gib eine gültige Zeitzone ein.';
+
+  @override
+  String get meetingDateRangeInvalid => 'Das Ende muss nach dem Beginn liegen.';
+
+  @override
+  String get meetingRemovedRecipientsHelp =>
+      'Diese Gäste erhalten eine Absage, wenn du diese Aktualisierung sendest.';
+
+  @override
+  String get meetingPeopleLabel => 'Personen';
+
+  @override
+  String get meetingGuestRolesLabel => 'Gastrollen';
+
+  @override
   String get meetingGuestAddressHint => 'Beliebige E-Mail-Adresse hinzufügen';
+
+  @override
+  String get meetingRequestResponsesLabel => 'Antworten anfordern';
+
+  @override
+  String get meetingTitleHint => 'Besprechungstitel';
+
+  @override
+  String get meetingUntitledTitle => 'Unbenannte Besprechung';
+
+  @override
+  String get meetingAccountUnavailable =>
+      'Das E-Mail-Konto dieser Besprechung ist nicht verfügbar.';
 
   @override
   String get meetingAllDayLabel => 'Ganztägig';
@@ -7978,11 +8019,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get meetingSendFailed =>
-      'Die Besprechungsnachricht konnte nicht gesendet werden. Ihr Kalender wurde nicht geändert.';
+      'Einige Besprechungs-E-Mails konnten nicht gesendet werden. Prüfe die Empfänger und versuche es erneut.';
 
   @override
   String get meetingInvitationUnsupported =>
       'Diese Einladung kann nicht sicher verarbeitet werden.';
+
+  @override
+  String get meetingUnavailable =>
+      'Diese Besprechung ist nicht mehr verfügbar.';
 
   @override
   String get meetingSendInvitationAction => 'Einladung senden';
@@ -7997,10 +8042,17 @@ class AppLocalizationsDe extends AppLocalizations {
       'Eine Besprechungsanfrage per E-Mail senden.';
 
   @override
+  String get meetingEmailActionSubtitle =>
+      'Dadurch wird eine E-Mail mit Kalenderanhang an alle unten aufgeführten Personen gesendet.';
+
+  @override
+  String get meetingEmailMessageLabel => 'E-Mail-Nachricht';
+
+  @override
   String get meetingRemovedRecipientsLabel => 'Entfernte Teilnehmer';
 
   @override
-  String get meetingRequestSent => 'Besprechungsanfrage gesendet.';
+  String get meetingRequestSent => 'Besprechungs-E-Mail gesendet.';
 
   @override
   String get meetingDetailsTitle => 'Besprechungsdetails';

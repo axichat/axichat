@@ -126,17 +126,12 @@ abstract class CalendarState with _$CalendarState {
     String? lastCreatedCriticalPathId,
     String? lastCriticalPathTaskAddedPathId,
     String? lastCriticalPathTaskAddedTaskId,
-    @Default(false) bool meetingSchedulingEnabled,
     @Default(<MeetingDetails>[]) List<MeetingDetails> meetings,
     @Default(<MeetingOccurrence>[]) List<MeetingOccurrence> meetingOccurrences,
   }) = _CalendarState;
 
-  factory CalendarState.initial({bool meetingSchedulingEnabled = false}) =>
-      CalendarState(
-        model: CalendarModel.empty(),
-        selectedDate: demoNow(),
-        meetingSchedulingEnabled: meetingSchedulingEnabled,
-      );
+  factory CalendarState.initial() =>
+      CalendarState(model: CalendarModel.empty(), selectedDate: demoNow());
 }
 
 extension CalendarStateExtensions on CalendarState {

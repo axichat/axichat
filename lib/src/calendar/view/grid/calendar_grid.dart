@@ -27,6 +27,7 @@ import 'package:axichat/src/calendar/task/task_share_formatter.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_task_share_sheet.dart';
 import 'package:axichat/src/calendar/view/meeting/meeting_editor_page.dart';
+import 'package:axichat/src/calendar/view/meeting/meeting_invitations.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_surface;
@@ -159,6 +160,7 @@ class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
   final ValueListenable<bool>? composeWindowDragRegionHoverNotifier;
   final ValueListenable<int>? dragCompletionRevision;
   final CalendarTaskClipboardController? taskClipboardController;
+  final bool meetingSchedulingEnabled;
 
   const CalendarGrid({
     super.key,
@@ -176,6 +178,7 @@ class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
     this.composeWindowDragRegionHoverNotifier,
     this.dragCompletionRevision,
     this.taskClipboardController,
+    this.meetingSchedulingEnabled = false,
   });
 
   @override
@@ -3033,7 +3036,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
-      if (state.meetingSchedulingEnabled)
+      if (widget.meetingSchedulingEnabled)
         TaskContextAction(
           icon: Icons.groups_outlined,
           label: l10n.meetingConvertAction,
@@ -3494,6 +3497,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       initialDate: date,
       existing: persistedEvent,
       calendarState: widget.state,
+      meetingSchedulingEnabled: widget.meetingSchedulingEnabled,
     );
     if (!mounted) {
       return;
@@ -4186,7 +4190,7 @@ class _CalendarGridContent extends StatelessWidget {
                     !meeting.isAllDay && meeting.occursOn(date),
               )) {
             if (meeting.calendarMeeting.canReschedule &&
-                gridState.widget.state.meetingSchedulingEnabled &&
+                gridState.widget.meetingSchedulingEnabled &&
                 meeting.start.year == date.year &&
                 meeting.start.month == date.month &&
                 meeting.start.day == date.day) {
@@ -4394,7 +4398,7 @@ class _CalendarMeetingSurface extends StatelessWidget {
   }
 }
 
-class _MeetingRescheduleDialog extends StatelessWidget {
+class _MeetingRescheduleDialog extends StatefulWidget {
   const _MeetingRescheduleDialog({
     required this.meeting,
     required this.newStart,
@@ -4408,8 +4412,29 @@ class _MeetingRescheduleDialog extends StatelessWidget {
   final List<EmailRecipientIntent> visibleRecipients;
 
   @override
+  State<_MeetingRescheduleDialog> createState() =>
+      _MeetingRescheduleDialogState();
+}
+
+class _MeetingRescheduleDialogState extends State<_MeetingRescheduleDialog> {
+  late Set<ComposerRecipientKey> _selectedRecipientKeys;
+
+  MeetingOccurrence get meeting => widget.meeting;
+  DateTime get newStart => widget.newStart;
+  DateTime get newEnd => widget.newEnd;
+  List<EmailRecipientIntent> get visibleRecipients => widget.visibleRecipients;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRecipientKeys = visibleRecipients
+        .map((recipient) => recipient.recipientKey)
+        .toSet();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final String meetingKey = meeting.details.record.key.value;
+    final String meetingKey = meeting.details.key.value;
     final l10n = context.l10n;
     final materialLocalizations = MaterialLocalizations.of(context);
     final currentTime = l10n.commonRangeLabel(
@@ -4438,7 +4463,7 @@ class _MeetingRescheduleDialog extends StatelessWidget {
         final currentAction = current.actionFor(meetingKey);
         return previousAction != currentAction &&
             currentAction?.matches(
-                  actionKind: MeetingActionKind.update,
+                  actionKind: MeetingActionKind.reschedule,
                   meetingKey: meetingKey,
                 ) ==
                 true &&
@@ -4446,27 +4471,46 @@ class _MeetingRescheduleDialog extends StatelessWidget {
       },
       listener: (context, state) {
         final action = state.actionFor(meetingKey);
-        context.read<MeetingBloc>().add(MeetingActionAcknowledged(meetingKey));
         if (action?.status.isSuccess == true) {
+          context.read<MeetingBloc>().add(
+            MeetingActionAcknowledged(meetingKey),
+          );
           FeedbackSystem.showSuccess(context, l10n.meetingRequestSent);
           Navigator.of(context).pop();
           return;
         }
-        FeedbackSystem.showError(context, l10n.meetingSendFailed);
+        if (action?.status.isFailure == true) {
+          final Set<ComposerRecipientKey> visibleKeys = visibleRecipients
+              .map((recipient) => recipient.recipientKey)
+              .toSet();
+          setState(
+            () => _selectedRecipientKeys = action!.incompleteRecipientKeys
+                .where(visibleKeys.contains)
+                .toSet(),
+          );
+        }
       },
       builder: (context, state) {
         final action =
             state
                     .actionFor(meetingKey)
                     ?.matches(
-                      actionKind: MeetingActionKind.update,
+                      actionKind: MeetingActionKind.reschedule,
                       meetingKey: meetingKey,
                     ) ==
                 true
             ? state.actionFor(meetingKey)
             : null;
         final sending = action?.status.isSending == true;
-        final pop = Navigator.of(context).pop;
+        final List<EmailRecipientIntent> sendRecipients = visibleRecipients
+            .where(
+              (recipient) =>
+                  _selectedRecipientKeys.contains(recipient.recipientKey),
+            )
+            .toList(growable: false);
+        final bool canSend = state.canSendFromAccount(
+          meeting.details.key.deltaAccountId,
+        );
         return AxiDialog(
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
           title: Text(
@@ -4475,21 +4519,32 @@ class _MeetingRescheduleDialog extends StatelessWidget {
           ),
           actions: [
             AxiButton.outline(
-              onPressed: sending ? null : pop,
+              onPressed: sending
+                  ? null
+                  : () {
+                      if (action?.status.isTerminal == true) {
+                        context.read<MeetingBloc>().add(
+                          MeetingActionAcknowledged(meetingKey),
+                        );
+                      }
+                      Navigator.of(context).pop();
+                    },
               child: Text(l10n.commonCancel),
             ),
             AxiButton.primary(
               loading: sending,
-              onPressed: sending
+              onPressed: sending || !canSend || sendRecipients.isEmpty
                   ? null
                   : () => context.read<MeetingBloc>().add(
                       MeetingRescheduleSendRequested(
                         meetingKey: meetingKey,
                         currentStart: meeting.start,
                         currentEnd: meeting.end,
+                        currentSequence: meeting.details.sequence,
                         newStart: newStart,
                         newEnd: newEnd,
                         visibleRecipients: visibleRecipients,
+                        sendRecipients: sendRecipients,
                         subject: l10n.meetingUpdateSubject(meeting.title),
                         body: l10n.meetingUpdateBody(meeting.title),
                       ),
@@ -4514,25 +4569,35 @@ class _MeetingRescheduleDialog extends StatelessWidget {
                 label: l10n.meetingRescheduleNewTime,
                 value: newTime,
               ),
-              Wrap(
-                spacing: context.spacing.xs,
-                runSpacing: context.spacing.xs,
-                children: [
-                  for (final recipient in visibleRecipients)
-                    AxiStatusChip(
-                      label: recipient.displayName.trim().isEmpty
-                          ? recipient.address
-                          : '${recipient.displayName} <${recipient.address}>',
-                    ),
-                ],
+              Text(l10n.commonRecipients, style: context.textTheme.label),
+              MeetingRecipientSelectionList(
+                recipients: visibleRecipients,
+                selectedRecipientKeys: _selectedRecipientKeys,
+                recipientOutcomes:
+                    action?.recipientOutcomes ??
+                    const <ComposerRecipientKey, SendRecipientOutcome>{},
+                enabled: !sending && action?.status.isFailure == true,
+                onRecipientToggled: _toggleRecipient,
               ),
+              if (!canSend) AxiErrorText(l10n.meetingAccountUnavailable),
               if (action?.status.isFailure == true)
-                Text(l10n.meetingSendFailed, style: context.textTheme.small),
+                MeetingActionFailure(
+                  action: action!,
+                  recipientLabels: meetingRecipientLabels(visibleRecipients),
+                ),
             ],
           ),
         );
       },
     );
+  }
+
+  void _toggleRecipient(ComposerRecipientKey recipientKey) {
+    setState(() {
+      if (!_selectedRecipientKeys.remove(recipientKey)) {
+        _selectedRecipientKeys.add(recipientKey);
+      }
+    });
   }
 }
 

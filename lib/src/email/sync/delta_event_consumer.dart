@@ -827,11 +827,6 @@ class DeltaEventConsumer {
     emailEncryptionBetaEnabledForAddress,
     DeltaProjectionDeferralPredicate? shouldDeferProjectionForEvent,
     DeltaProjectionDeferredCallback? onProjectionDeferred,
-    Future<void> Function(
-      Message message,
-      DeltaCalendarAttachment calendarAttachment,
-    )?
-    onCalendarSchedulingMessage,
     Logger? logger,
     Future<T> Function<T>(Future<T> Function() operation)?
     databaseOperationTracker,
@@ -844,7 +839,6 @@ class DeltaEventConsumer {
            emailEncryptionBetaEnabledForAddress,
        _shouldDeferProjectionForEvent = shouldDeferProjectionForEvent,
        _onProjectionDeferred = onProjectionDeferred,
-       _onCalendarSchedulingMessage = onCalendarSchedulingMessage,
        _databaseOperationTracker = databaseOperationTracker,
        _log = logger ?? Logger('DeltaEventConsumer');
 
@@ -859,11 +853,6 @@ class DeltaEventConsumer {
   _emailEncryptionBetaEnabledForAddress;
   final DeltaProjectionDeferralPredicate? _shouldDeferProjectionForEvent;
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
-  final Future<void> Function(
-    Message message,
-    DeltaCalendarAttachment calendarAttachment,
-  )?
-  _onCalendarSchedulingMessage;
   final Logger _log;
   Future<void>? _chatlistRefreshInFlight;
   Future<Set<int>>? _archivedChatlistInFlight;
@@ -2356,9 +2345,6 @@ class DeltaEventConsumer {
             (elapsedMs) => timing.existingAutocryptMs += elapsedMs,
           );
         }
-        if (!statusOnly) {
-          await _processCalendarSchedulingMessage(existing, msg);
-        }
         result = repairedUnread ? 'existingRepairedUnread' : 'existingUpdated';
         unreadStateResolved = true;
         return outcome(
@@ -2481,7 +2467,6 @@ class DeltaEventConsumer {
         () => _storeMessage(db: db, message: message),
         (elapsedMs) => timing.storeMs += elapsedMs,
       );
-      await _processCalendarSchedulingMessage(message, msg);
       unreadStateResolved = true;
       await _timedDeltaTraceStep(
         () => _ensureEmailEncryptionStatusMarkerForMessage(
@@ -4595,28 +4580,6 @@ class DeltaEventConsumer {
     return db.saveMessageWithResult(message, selfJid: _selfJid);
   }
 
-  Future<void> _processCalendarSchedulingMessage(
-    Message message,
-    DeltaMessage delta,
-  ) async {
-    final handler = _onCalendarSchedulingMessage;
-    final deltaMsgId = message.deltaMsgId;
-    if (handler == null || deltaMsgId == null || deltaMsgId <= 0) {
-      return;
-    }
-    final attachmentPart = await declaredCalendarAttachmentPart(delta);
-    if (attachmentPart == null) {
-      return;
-    }
-    final senderAddress = delta.senderAddress?.trim();
-    await handler(
-      senderAddress == null || senderAddress.isEmpty
-          ? message
-          : message.copyWith(senderJid: senderAddress),
-      attachmentPart,
-    );
-  }
-
   Future<void> _ensureEmailEncryptionStatusMarkerForMessage({
     required XmppDatabase db,
     required Message message,
@@ -4704,9 +4667,13 @@ class DeltaEventConsumer {
   }) {
     final path = delta.filePath?.trim();
     final sanitizedPath = path == null || path.isEmpty ? null : path;
-    final sanitizedMimeType = email_headers.sanitizeEmailMimeType(
-      delta.fileMime,
-    );
+    final ContentType? calendarContentType = declaredCalendarContentType(delta);
+    final String? sanitizedMimeType;
+    if (calendarContentType == null) {
+      sanitizedMimeType = email_headers.sanitizeEmailMimeType(delta.fileMime);
+    } else {
+      sanitizedMimeType = delta.fileMime!.trim();
+    }
     return FileMetadataData(
       id: metadataId,
       filename: _resolvedFilename(
@@ -4874,58 +4841,6 @@ class DeltaEventConsumer {
     final normalized = _normalizedAddress(remote?.contactAddress, chatId);
     return normalized == fallbackEmailAddressForChat(chatId);
   }
-}
-
-final class DeltaCalendarAttachment {
-  const DeltaCalendarAttachment({
-    required this.body,
-    this.mimeMethod,
-    this.charset,
-  });
-
-  final String body;
-  final String? mimeMethod;
-  final String? charset;
-}
-
-Future<DeltaCalendarAttachment?> declaredCalendarAttachmentPart(
-  DeltaMessage delta,
-) async {
-  final path = delta.filePath?.trim();
-  final ContentType? contentType = declaredCalendarContentType(delta);
-  if (contentType == null ||
-      path == null ||
-      path.isEmpty ||
-      delta.needsDownload) {
-    return null;
-  }
-  final file = File(path);
-  final int fileLength;
-  try {
-    fileLength = await file.length();
-  } on FileSystemException {
-    return null;
-  }
-  if (fileLength <= 0 || fileLength > maxMessageTextBytes) {
-    return null;
-  }
-  final List<int> bytes;
-  try {
-    bytes = await file.readAsBytes();
-  } on FileSystemException {
-    return null;
-  }
-  final String body;
-  try {
-    body = utf8.decode(bytes);
-  } on FormatException {
-    return null;
-  }
-  return DeltaCalendarAttachment(
-    body: body,
-    mimeMethod: contentType.parameters['method'],
-    charset: contentType.charset,
-  );
 }
 
 ContentType? declaredCalendarContentType(DeltaMessage delta) {

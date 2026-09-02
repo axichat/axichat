@@ -298,16 +298,4 @@ final class CalendarReminderSourcesChanged implements CalendarEvent {
   final List<MeetingDetails> meetings;
 }
 
-final class CalendarMeetingsUpdated implements CalendarEvent {
-  const CalendarMeetingsUpdated(this.meetings);
-
-  final List<MeetingDetails> meetings;
-}
-
-final class CalendarMeetingConfigurationChanged implements CalendarEvent {
-  const CalendarMeetingConfigurationChanged({required this.schedulingEnabled});
-
-  final bool schedulingEnabled;
-}
-
 enum CalendarView { week, day, month }

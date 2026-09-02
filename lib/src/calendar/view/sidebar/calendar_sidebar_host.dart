@@ -20,6 +20,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
     required this.onDragPayloadConsumed,
     required this.onNonGridDragRegionHoverChanged,
     required this.taskClipboardController,
+    required this.meetingSchedulingEnabled,
   });
 
   final GlobalKey<TaskSidebarState<B>> sidebarKey;
@@ -29,6 +30,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
   final ValueChanged<CalendarDragPayload> onDragPayloadConsumed;
   final ValueChanged<bool> onNonGridDragRegionHoverChanged;
   final CalendarTaskClipboardController taskClipboardController;
+  final bool meetingSchedulingEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,7 @@ class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
       onDragPayloadConsumed: onDragPayloadConsumed,
       onNonGridDragRegionHoverChanged: onNonGridDragRegionHoverChanged,
       taskClipboardController: taskClipboardController,
+      meetingSchedulingEnabled: meetingSchedulingEnabled,
     );
   }
 }

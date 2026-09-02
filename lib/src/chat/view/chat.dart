@@ -21,6 +21,7 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/calendar/bloc/calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/chat_calendar_bloc.dart';
+import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -2723,7 +2724,8 @@ class _ChatState extends State<Chat> {
         attachmentId == meetingAttachmentId
             ? MeetingSourceMessageCard(
                 deltaAccountId: messageModel.deltaAccountId,
-                sourceStanzaId: messageModel.stanzaID,
+                sourceMessageId: messageModel.stanzaID,
+                attachmentId: attachmentId,
                 actionsEnabled: !widget.readOnly,
                 sourceText: sourceText,
                 onOpen: (meeting) =>
@@ -3188,6 +3190,8 @@ class _ChatState extends State<Chat> {
     required List<InlineSpan> surfaceDetails,
     required _MessageBubbleExtraAdder addExtra,
   }) {
+    final String meetingSourceMessageId = messageModel.stanzaID;
+    final String? meetingSourceAttachmentId = messageModel.fileMetadataID;
     final taskShareText = calendarTaskIcs?.toShareText(context.l10n).trim();
     final fragmentFallbackText = displayFragment == null
         ? null
@@ -3281,20 +3285,24 @@ class _ChatState extends State<Chat> {
         spacing: context.spacing.s,
       );
     } else if (calendarTaskIcs != null) {
+      final taskCard = CalendarFragmentCard(
+        fragment: CalendarFragment.task(task: calendarTaskIcs),
+        footerDetails: taskFooterDetails,
+        onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
+      );
       addExtra(
-        MeetingSourceMessageCard(
-          deltaAccountId: messageModel.deltaAccountId,
-          sourceStanzaId: messageModel.stanzaID,
-          actionsEnabled: meetingActionsEnabled,
-          sourceText: trimmedRenderedText,
-          onOpen: (meeting) =>
-              showMeetingDetailsPage(context, meeting: meeting),
-          fallback: CalendarFragmentCard(
-            fragment: CalendarFragment.task(task: calendarTaskIcs),
-            footerDetails: taskFooterDetails,
-            onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
-          ),
-        ),
+        meetingSourceAttachmentId == null
+            ? taskCard
+            : MeetingSourceMessageCard(
+                deltaAccountId: messageModel.deltaAccountId,
+                sourceMessageId: meetingSourceMessageId,
+                attachmentId: meetingSourceAttachmentId,
+                actionsEnabled: meetingActionsEnabled,
+                sourceText: trimmedRenderedText,
+                onOpen: (meeting) =>
+                    showMeetingDetailsPage(context, meeting: meeting),
+                fallback: taskCard,
+              ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
       );
@@ -3316,15 +3324,18 @@ class _ChatState extends State<Chat> {
         ),
       );
       addExtra(
-        MeetingSourceMessageCard(
-          deltaAccountId: messageModel.deltaAccountId,
-          sourceStanzaId: messageModel.stanzaID,
-          actionsEnabled: meetingActionsEnabled,
-          sourceText: trimmedRenderedText,
-          onOpen: (meeting) =>
-              showMeetingDetailsPage(context, meeting: meeting),
-          fallback: fragmentCard,
-        ),
+        meetingSourceAttachmentId == null
+            ? fragmentCard
+            : MeetingSourceMessageCard(
+                deltaAccountId: messageModel.deltaAccountId,
+                sourceMessageId: meetingSourceMessageId,
+                attachmentId: meetingSourceAttachmentId,
+                actionsEnabled: meetingActionsEnabled,
+                sourceText: trimmedRenderedText,
+                onOpen: (meeting) =>
+                    showMeetingDetailsPage(context, meeting: meeting),
+                fallback: fragmentCard,
+              ),
         shape: calendarMessageCardShape,
         spacing: context.spacing.s,
       );
@@ -9087,9 +9098,9 @@ class _ChatState extends State<Chat> {
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
       meetingSchedulingEnabled: context
-          .read<CalendarBloc>()
+          .read<MeetingBloc>()
           .state
-          .meetingSchedulingEnabled,
+          .canCreateMeeting,
       onTaskAdded: (task, queuedCriticalPathIds) {
         context.read<CalendarBloc>().add(
           CalendarEvent.taskAdded(
@@ -9265,9 +9276,9 @@ class _ChatState extends State<Chat> {
       locationHelper: locationHelper,
       locateCalendarBloc: () => context.read<CalendarBloc>(),
       meetingSchedulingEnabled: context
-          .read<CalendarBloc>()
+          .read<MeetingBloc>()
           .state
-          .meetingSchedulingEnabled,
+          .canCreateMeeting,
       onTaskAdded: (task, queuedCriticalPathIds) {
         context.read<CalendarBloc>().add(
           CalendarEvent.taskAdded(

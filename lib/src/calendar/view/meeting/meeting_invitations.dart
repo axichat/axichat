@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
-import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/calendar/bloc/meeting_bloc.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
@@ -14,17 +13,28 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
-import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/profile/bloc/profile_cubit.dart';
-import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+class MeetingStatusChip extends StatelessWidget {
+  const MeetingStatusChip({super.key, required this.lifecycle});
+
+  final MeetingLifecycle lifecycle;
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiStatusChip(
+      label: _meetingStatusLabel(context, lifecycle),
+      tone: _meetingStatusTone(lifecycle),
+    );
+  }
+}
 
 class MeetingCard extends StatelessWidget {
   const MeetingCard({
@@ -33,10 +43,11 @@ class MeetingCard extends StatelessWidget {
     this.compact = false,
     this.action,
     this.compactSourceText,
+    this.sourceMessage,
+    this.responseRecipient,
     this.actionsEnabled = false,
     this.onResponse,
     this.onCancel,
-    this.onRetry,
     this.onOpen,
   });
 
@@ -44,59 +55,42 @@ class MeetingCard extends StatelessWidget {
   final bool compact;
   final MeetingActionState? action;
   final String? compactSourceText;
+  final MeetingMessage? sourceMessage;
+  final ComposerRecipient? responseRecipient;
   final bool actionsEnabled;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final VoidCallback? onCancel;
-  final VoidCallback? onRetry;
   final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final details = meetingDetails;
-    final meeting = details.record;
-    final sourceMessage = details.sourceMessage;
+    final sourceMessage = this.sourceMessage;
     if (compact &&
         sourceMessage?.method.isReply == true &&
-        sourceMessage?.replyingAttendeeAddress != null &&
-        sourceMessage?.replyingAttendeeStatus != null) {
-      return _MeetingReplySummaryCard(
-        details: details,
-        message: sourceMessage!,
-      );
+        sourceMessage?.replyingAttendee?.status != null) {
+      return _MeetingReplySummaryCard(message: sourceMessage!);
     }
-    final String title = details.title?.trim().isNotEmpty == true
-        ? details.title!.trim()
-        : meeting.key.uid;
-    final DateTime? start = details.start;
-    final DateTime? end = details.end;
+    final DateTime? start = compact && sourceMessage != null
+        ? sourceMessage.start
+        : details.start;
+    final DateTime? end = compact && sourceMessage != null
+        ? sourceMessage.end
+        : details.end;
     final String? location = details.location?.trim();
     final String? meetingUrl = details.url?.trim();
     final String? description = details.description?.trim();
     final attendees =
         details.scheduling?.attendees ?? const <CalendarAttendee>[];
-    final attendeeLabels = attendees
-        .map((attendee) {
-          final participant = details.participants
-              .where(
-                (candidate) =>
-                    sameBareAddress(candidate.address, attendee.address),
-              )
-              .firstOrNull;
-          return participant == null
-              ? attendee.address
-              : context.l10n.commonRangeLabel(
-                  attendee.address,
-                  _meetingParticipantStatusLabel(context, participant.status),
-                );
-        })
-        .toList(growable: false);
     final String? range = start == null
         ? null
         : _meetingRangeLabel(
             context,
             start: start,
             end: end,
-            allDay: details.isAllDay,
+            allDay: compact && sourceMessage != null
+                ? sourceMessage.isAllDay
+                : details.isAllDay,
           );
     final bool responding =
         action?.status.isSending == true &&
@@ -104,189 +98,477 @@ class MeetingCard extends StatelessWidget {
     final bool canRespond =
         details.canSendResponse && actionsEnabled && onResponse != null;
     final bool canManage =
-        details.canCancel && actionsEnabled && onCancel != null;
-    final bool canRetry = details.canRetry && actionsEnabled && onRetry != null;
+        !compact && details.canCancel && actionsEnabled && onCancel != null;
     if (compact) {
+      final String? presentedTitle = sourceMessage?.title ?? details.title;
+      final String? title = presentedTitle?.trim().isNotEmpty == true
+          ? presentedTitle!.trim()
+          : sourceMessage == null
+          ? context.l10n.meetingUntitledTitle
+          : null;
       return _CompactMeetingCard(
         title: compactSourceText?.trim() == title ? null : title,
-        lifecycle: meeting.lifecycle,
+        lifecycle: sourceMessage?.presentationLifecycle ?? details.lifecycle,
         range: range,
-        hasWarning: details.hasSenderIdentityWarning,
+        hasWarning:
+            sourceMessage?.warnings.contains(
+              CalendarSchedulingWarning.senderOrganizerMismatch,
+            ) ??
+            details.hasSenderIdentityWarning,
         action: action,
+        responseRecipient: responseRecipient,
         canRespond: canRespond,
         canManage: canManage,
-        canRetry: canRetry,
         onResponse: onResponse,
         onCancel: onCancel,
-        onRetry: onRetry,
         onOpen: onOpen,
       );
     }
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    return _MeetingDetailsContent(
+      details: details,
+      range: range,
+      location: location,
+      meetingUrl: meetingUrl,
+      description: description,
+      attendees: attendees,
+      action: action,
+      responseRecipient: responseRecipient,
+      canRespond: canRespond,
+      canManage: canManage,
+      responding: responding,
+      onResponse: onResponse,
+      onCancel: onCancel,
+    );
+  }
+}
+
+class _MeetingDetailsContent extends StatelessWidget {
+  const _MeetingDetailsContent({
+    required this.details,
+    required this.range,
+    required this.location,
+    required this.meetingUrl,
+    required this.description,
+    required this.attendees,
+    required this.action,
+    required this.responseRecipient,
+    required this.canRespond,
+    required this.canManage,
+    required this.responding,
+    required this.onResponse,
+    required this.onCancel,
+  });
+
+  final MeetingDetails details;
+  final String? range;
+  final String? location;
+  final String? meetingUrl;
+  final String? description;
+  final List<CalendarAttendee> attendees;
+  final MeetingActionState? action;
+  final ComposerRecipient? responseRecipient;
+  final bool canRespond;
+  final bool canManage;
+  final bool responding;
+  final ValueChanged<CalendarParticipantStatus>? onResponse;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: Text(title, style: context.textTheme.h4)),
-            SizedBox(width: context.spacing.s),
-            AxiStatusChip(
-              label: _meetingStatusLabel(context, meeting.lifecycle),
-              tone: _meetingStatusTone(meeting.lifecycle),
+        if (range != null)
+          _MeetingSection(
+            title: context.l10n.calendarScheduleLabel,
+            child: _MeetingScheduleSummary(
+              range: range!,
+              timeZone: details.scheduling?.model?.collection?.timeZone,
+              recurring: details.isRecurring,
             ),
-          ],
+          ),
+        if (location?.isNotEmpty == true ||
+            meetingUrl?.isNotEmpty == true ||
+            description?.isNotEmpty == true)
+          _MeetingSection(
+            title: context.l10n.calendarTaskDetailsSection,
+            child: _MeetingPlaceDetails(
+              location: location,
+              meetingUrl: meetingUrl,
+              description: description,
+            ),
+          ),
+        _MeetingSection(
+          title: context.l10n.meetingPeopleLabel,
+          child: _MeetingPeople(details: details, attendees: attendees),
         ),
-        SizedBox(height: context.spacing.s),
-        Text(
-          context.l10n.meetingOrganizerLabel(meeting.organizerAddress),
-          style: context.textTheme.small,
-        ),
-        if (details.localAccountAddress != null) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(
-            context.l10n.commonRangeLabel(
-              context.l10n.settingsSectionAccount,
-              details.localAccountAddress!,
-            ),
-            style: context.textTheme.small,
+        if (details.lifecycle == MeetingLifecycle.invalid ||
+            details.scheduling == null)
+          _MeetingNotice(
+            iconData: Icons.info_outline,
+            message: context.l10n.meetingInvitationUnsupported,
           ),
-        ],
-        if (attendeeLabels.isNotEmpty) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(
-            context.l10n.meetingAttendeesLabel(attendeeLabels.join(', ')),
-            style: context.textTheme.small,
+        if (details.hasSenderIdentityWarning)
+          _MeetingNotice(
+            iconData: Icons.shield_outlined,
+            message: context.l10n.meetingRelayWarning,
           ),
-        ],
-        if (range != null) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(range, style: context.textTheme.small),
-        ],
-        if (details.scheduling?.model?.collection?.timeZone
-            case final timeZone?) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(
-            context.l10n.commonRangeLabel(
-              context.l10n.meetingTimeZoneLabel,
-              timeZone,
-            ),
-            style: context.textTheme.small,
-          ),
-        ],
-        if (location != null && location.isNotEmpty) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(
-            context.l10n.meetingLocationLabel(location),
-            style: context.textTheme.small,
-          ),
-        ],
-        if (meetingUrl != null && meetingUrl.isNotEmpty) ...[
-          SizedBox(height: context.spacing.xs),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.link_outlined,
-                size: context.sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-              SizedBox(width: context.spacing.xs),
-              Expanded(
-                child: AxiLink(text: meetingUrl, link: meetingUrl),
-              ),
-            ],
-          ),
-        ],
-        if (description != null && description.isNotEmpty) ...[
-          SizedBox(height: context.spacing.xs),
-          Text(description, style: context.textTheme.small),
-        ],
-        if (meeting.lifecycle == MeetingLifecycle.invalid ||
-            details.scheduling == null) ...[
-          SizedBox(height: context.spacing.s),
-          Text(
-            context.l10n.meetingInvitationUnsupported,
-            style: context.textTheme.small,
-          ),
-        ],
-        if (details.hasSenderIdentityWarning) ...[
-          SizedBox(height: context.spacing.s),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.shield_outlined,
-                size: context.sizing.menuItemIconSize,
-                color: context.colorScheme.mutedForeground,
-              ),
-              SizedBox(width: context.spacing.xs),
-              Expanded(
-                child: Text(
-                  context.l10n.meetingRelayWarning,
-                  style: context.textTheme.small,
+        if (canRespond || canManage || action?.status.isFailure == true)
+          _MeetingSection(
+            title: context.l10n.commonActions,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (canRespond && responseRecipient != null) ...[
+                  _MeetingRecipientsSummary(
+                    recipients: <ComposerRecipient>[responseRecipient!],
+                  ),
+                  SizedBox(height: context.spacing.s),
+                ],
+                Wrap(
+                  spacing: context.spacing.s,
+                  runSpacing: context.spacing.s,
+                  children: [
+                    if (canRespond)
+                      for (final response in const [
+                        CalendarParticipantStatus.accepted,
+                        CalendarParticipantStatus.tentative,
+                        CalendarParticipantStatus.declined,
+                      ])
+                        _MeetingResponseButton(
+                          status: response,
+                          loading:
+                              responding && action?.responseStatus == response,
+                          disabled: action?.status.isSending == true,
+                          onPressed: () => onResponse!(response),
+                        ),
+                    if (canManage)
+                      _MeetingOrganizerButton(
+                        loading:
+                            action?.status.isSending == true &&
+                            action?.kind == MeetingActionKind.cancellation,
+                        disabled: action?.status.isSending == true,
+                        onPressed: onCancel!,
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                if (action?.status.isFailure == true) ...[
+                  SizedBox(height: context.spacing.s),
+                  MeetingActionFailure(
+                    action: action!,
+                    recipientLabels:
+                        action!.kind == MeetingActionKind.response &&
+                            responseRecipient != null
+                        ? meetingComposerRecipientLabels(<ComposerRecipient>[
+                            responseRecipient!,
+                          ])
+                        : meetingComposerRecipientLabels(
+                            attendees.map(_recipientFromAttendee),
+                          ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
-        if (canRespond) ...[
-          SizedBox(height: context.spacing.m),
-          Wrap(
-            spacing: context.spacing.s,
-            runSpacing: context.spacing.s,
-            children: [
-              for (final response in const [
-                CalendarParticipantStatus.accepted,
-                CalendarParticipantStatus.tentative,
-                CalendarParticipantStatus.declined,
-              ])
-                _MeetingResponseButton(
-                  status: response,
-                  loading: responding && action?.responseStatus == response,
-                  disabled: action?.status.isSending == true,
-                  onPressed: () => onResponse!(response),
-                ),
-            ],
-          ),
-        ],
-        if (canManage) ...[
-          SizedBox(height: context.spacing.m),
-          Wrap(
-            spacing: context.spacing.s,
-            runSpacing: context.spacing.s,
-            children: [
-              _MeetingOrganizerButton(
-                loading:
-                    action?.status.isSending == true &&
-                    action?.kind == MeetingActionKind.cancellation,
-                disabled: action?.status.isSending == true,
-                onPressed: onCancel!,
-              ),
-            ],
-          ),
-        ],
-        if (canRetry) ...[
-          SizedBox(height: context.spacing.m),
-          AxiButton.outline(
-            size: AxiButtonSize.sm,
-            loading:
-                action?.status.isSending == true &&
-                action?.kind == MeetingActionKind.retry,
-            onPressed: action?.status.isSending == true ? null : onRetry,
-            child: Text(context.l10n.commonRetry),
-          ),
-        ],
-        if (action?.status.isFailure == true) ...[
+      ],
+    );
+  }
+}
+
+class _MeetingSection extends StatelessWidget {
+  const _MeetingSection({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.spacing.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: context.textTheme.h4),
           SizedBox(height: context.spacing.s),
-          Text(
-            _meetingFailureLabel(context, action?.failure),
-            style: context.textTheme.small,
+          child,
+          SizedBox(height: context.spacing.m),
+          Divider(height: context.borderSide.width),
+        ],
+      ),
+    );
+  }
+}
+
+class _MeetingPlaceDetails extends StatelessWidget {
+  const _MeetingPlaceDetails({
+    required this.location,
+    required this.meetingUrl,
+    required this.description,
+  });
+
+  final String? location;
+  final String? meetingUrl;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (location?.isNotEmpty == true)
+          _MeetingSummaryLine(
+            iconData: Icons.location_on_outlined,
+            child: Text(location!, style: context.textTheme.label),
+          ),
+        if (location?.isNotEmpty == true && meetingUrl?.isNotEmpty == true)
+          SizedBox(height: context.spacing.s),
+        if (meetingUrl?.isNotEmpty == true)
+          _MeetingSummaryLine(
+            iconData: Icons.link_outlined,
+            child: AxiLink(text: meetingUrl!, link: meetingUrl!),
+          ),
+        if ((location?.isNotEmpty == true || meetingUrl?.isNotEmpty == true) &&
+            description?.isNotEmpty == true)
+          SizedBox(height: context.spacing.m),
+        if (description?.isNotEmpty == true)
+          Text(description!, style: context.textTheme.small),
+      ],
+    );
+  }
+}
+
+class _MeetingPeople extends StatefulWidget {
+  const _MeetingPeople({required this.details, required this.attendees});
+
+  final MeetingDetails details;
+  final List<CalendarAttendee> attendees;
+
+  @override
+  State<_MeetingPeople> createState() => _MeetingPeopleState();
+}
+
+class _MeetingPeopleState extends State<_MeetingPeople> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final int visibleCount = _expanded
+        ? widget.attendees.length
+        : widget.attendees.length > 5
+        ? 5
+        : widget.attendees.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _MeetingOrganizerSummary(details: widget.details),
+        for (final CalendarAttendee attendee in widget.attendees.take(
+          visibleCount,
+        )) ...[
+          SizedBox(height: context.spacing.s),
+          _MeetingAttendeeSummary(attendee: attendee),
+        ],
+        if (widget.attendees.length > 5) ...[
+          SizedBox(height: context.spacing.s),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AxiButton.ghost(
+              size: AxiButtonSize.sm,
+              onPressed: () => setState(() => _expanded = !_expanded),
+              child: Text(
+                _expanded
+                    ? context.l10n.recipientsCollapse
+                    : context.l10n.commonAndMoreLabel(
+                        widget.attendees.length - visibleCount,
+                      ),
+              ),
+            ),
           ),
         ],
       ],
     );
-    return content;
+  }
+}
+
+class _MeetingNotice extends StatelessWidget {
+  const _MeetingNotice({required this.iconData, required this.message});
+
+  final IconData iconData;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.spacing.m),
+      child: _MeetingSummaryLine(
+        iconData: iconData,
+        foregroundColor: context.colorScheme.warning,
+        child: Text(
+          message,
+          style: context.textTheme.small.copyWith(
+            color: context.colorScheme.warning,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MeetingScheduleSummary extends StatelessWidget {
+  const _MeetingScheduleSummary({
+    required this.range,
+    required this.timeZone,
+    required this.recurring,
+  });
+
+  final String range;
+  final String? timeZone;
+  final bool recurring;
+
+  @override
+  Widget build(BuildContext context) {
+    return _MeetingSummaryLine(
+      iconData: Icons.event_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(range, style: context.textTheme.label),
+          if (timeZone != null && timeZone!.trim().isNotEmpty) ...[
+            SizedBox(height: context.spacing.xxs),
+            Text(
+              context.l10n.commonRangeLabel(
+                context.l10n.meetingTimeZoneLabel,
+                timeZone!,
+              ),
+              style: context.textTheme.small,
+            ),
+          ],
+          if (recurring) ...[
+            SizedBox(height: context.spacing.xxs),
+            Text(
+              context.l10n.calendarRepeatLabel,
+              style: context.textTheme.small,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MeetingSummaryLine extends StatelessWidget {
+  const _MeetingSummaryLine({
+    required this.iconData,
+    required this.child,
+    this.foregroundColor,
+  });
+
+  final IconData iconData;
+  final Widget child;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          iconData,
+          size: context.sizing.menuItemIconSize,
+          color: foregroundColor ?? context.colorScheme.mutedForeground,
+        ),
+        SizedBox(width: context.spacing.s),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+class _MeetingOrganizerSummary extends StatelessWidget {
+  const _MeetingOrganizerSummary({required this.details});
+
+  final MeetingDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    final organizer = details.scheduling?.organizer;
+    return _MeetingSummaryLine(
+      iconData: Icons.person_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.meetingOrganizerLabel(
+              organizer?.displayName ?? details.organizerAddress,
+            ),
+            style: context.textTheme.label,
+          ),
+          if (organizer != null &&
+              organizer.displayName != organizer.address) ...[
+            SizedBox(height: context.spacing.xxs),
+            Text(organizer.address, style: context.textTheme.small),
+          ],
+          if (!sameBareAddress(
+            details.localAccountAddress,
+            details.organizerAddress,
+          )) ...[
+            SizedBox(height: context.spacing.xxs),
+            Text(
+              context.l10n.commonRangeLabel(
+                context.l10n.settingsSectionAccount,
+                details.localAccountAddress,
+              ),
+              style: context.textTheme.small,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MeetingAttendeeSummary extends StatelessWidget {
+  const _MeetingAttendeeSummary({required this.attendee});
+
+  final CalendarAttendee attendee;
+
+  @override
+  Widget build(BuildContext context) {
+    final CalendarParticipantRole? role = attendee.role;
+    final CalendarParticipantStatus? status = attendee.status;
+    return _MeetingSummaryLine(
+      iconData: Icons.person_outline,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(attendee.displayName, style: context.textTheme.label),
+                if (attendee.displayName != attendee.address) ...[
+                  SizedBox(height: context.spacing.xxs),
+                  Text(attendee.address, style: context.textTheme.small),
+                ],
+                if (role != null) ...[
+                  SizedBox(height: context.spacing.xxs),
+                  Text(
+                    _meetingParticipantRoleLabel(context, role),
+                    style: context.textTheme.small,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (status != null) ...[
+            SizedBox(width: context.spacing.s),
+            AxiStatusChip(
+              label: _meetingParticipantStatusLabel(context, status),
+              tone: _meetingParticipantStatusTone(status),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -297,12 +579,11 @@ class _CompactMeetingCard extends StatelessWidget {
     required this.range,
     required this.hasWarning,
     required this.action,
+    required this.responseRecipient,
     required this.canRespond,
     required this.canManage,
-    required this.canRetry,
     required this.onResponse,
     required this.onCancel,
-    required this.onRetry,
     required this.onOpen,
   });
 
@@ -311,12 +592,11 @@ class _CompactMeetingCard extends StatelessWidget {
   final String? range;
   final bool hasWarning;
   final MeetingActionState? action;
+  final ComposerRecipient? responseRecipient;
   final bool canRespond;
   final bool canManage;
-  final bool canRetry;
   final ValueChanged<CalendarParticipantStatus>? onResponse;
   final VoidCallback? onCancel;
-  final VoidCallback? onRetry;
   final VoidCallback? onOpen;
 
   @override
@@ -365,7 +645,7 @@ class _CompactMeetingCard extends StatelessWidget {
                 Icon(
                   Icons.shield_outlined,
                   size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.mutedForeground,
+                  color: context.colorScheme.warning,
                 ),
                 SizedBox(width: context.spacing.xs),
                 Expanded(
@@ -373,10 +653,16 @@ class _CompactMeetingCard extends StatelessWidget {
                     context.l10n.meetingRelayWarning,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.small,
+                    style: context.textTheme.small.copyWith(
+                      color: context.colorScheme.warning,
+                    ),
                   ),
                 ),
               ],
+            ),
+          if (canRespond && responseRecipient != null)
+            _MeetingRecipientsSummary(
+              recipients: <ComposerRecipient>[responseRecipient!],
             ),
           Wrap(
             spacing: context.spacing.s,
@@ -411,21 +697,16 @@ class _CompactMeetingCard extends StatelessWidget {
                   disabled: action?.status.isSending == true,
                   onPressed: onCancel!,
                 ),
-              if (canRetry)
-                AxiButton.outline(
-                  size: AxiButtonSize.sm,
-                  loading:
-                      action?.status.isSending == true &&
-                      action?.kind == MeetingActionKind.retry,
-                  onPressed: action?.status.isSending == true ? null : onRetry,
-                  child: Text(context.l10n.commonRetry),
-                ),
             ],
           ),
           if (action?.status.isFailure == true)
-            Text(
-              _meetingFailureLabel(context, action?.failure),
-              style: context.textTheme.small,
+            MeetingActionFailure(
+              action: action!,
+              recipientLabels: responseRecipient == null
+                  ? const <ComposerRecipientKey, String>{}
+                  : meetingComposerRecipientLabels(<ComposerRecipient>[
+                      responseRecipient!,
+                    ]),
             ),
         ],
       ),
@@ -433,13 +714,14 @@ class _CompactMeetingCard extends StatelessWidget {
   }
 }
 
-class MeetingActionCard extends StatelessWidget {
+class MeetingActionCard extends StatefulWidget {
   const MeetingActionCard({
     super.key,
     required this.meetingDetails,
     this.compact = false,
     this.actionsEnabled = true,
     this.compactSourceText,
+    this.sourceMessage,
     this.onOpen,
   });
 
@@ -447,90 +729,136 @@ class MeetingActionCard extends StatelessWidget {
   final bool compact;
   final bool actionsEnabled;
   final String? compactSourceText;
+  final MeetingMessage? sourceMessage;
   final VoidCallback? onOpen;
+
+  @override
+  State<MeetingActionCard> createState() => _MeetingActionCardState();
+}
+
+class _MeetingActionCardState extends State<MeetingActionCard> {
+  CalendarParticipantStatus? _confirmingResponse;
 
   @override
   Widget build(BuildContext context) {
     return BlocSelector<
       MeetingBloc,
       MeetingState,
-      ({MeetingActionState? action, bool schedulingEnabled})
+      ({MeetingActionState? action, bool canSend})
     >(
       selector: (state) => (
-        action:
-            state
-                    .actionFor(meetingDetails.record.key.value)
-                    ?.status
-                    .isSending ==
-                true
-            ? state.actionFor(meetingDetails.record.key.value)
-            : null,
-        schedulingEnabled: state.schedulingEnabled,
+        action: _relevantAction(state),
+        canSend: state.canSendFromAccount(
+          widget.meetingDetails.key.deltaAccountId,
+        ),
       ),
       builder: (context, presentation) {
-        final requestModel = meetingDetails.scheduling?.model;
+        final requestModel = widget.meetingDetails.scheduling?.model;
         final attendees =
-            meetingDetails.scheduling?.attendees ?? const <CalendarAttendee>[];
-        return MeetingCard(
-          meetingDetails: meetingDetails,
-          compact: compact,
-          action: presentation.action,
-          compactSourceText: compactSourceText,
-          actionsEnabled: actionsEnabled && presentation.schedulingEnabled,
-          onResponse: (status) => _showMeetingActionSheet(
-            context,
-            kind: MeetingActionKind.response,
-            details: meetingDetails,
-            responseStatus: status,
-            initialRecipients: [
-              ComposerRecipient(
+            widget.meetingDetails.scheduling?.attendees ??
+            const <CalendarAttendee>[];
+        final ComposerRecipient? responseRecipient =
+            widget.meetingDetails.canSendResponse
+            ? ComposerRecipient(
                 target: Contact.address(
-                  address: meetingDetails.record.organizerAddress,
+                  address: widget.meetingDetails.organizerAddress,
                   displayName:
-                      meetingDetails.scheduling?.organizer.commonName ?? '',
+                      widget.meetingDetails.scheduling?.organizer.commonName ??
+                      '',
                   transport: MessageTransport.email,
                 ),
                 pinned: true,
-              ),
-            ],
-          ),
-          onCancel: () => _showMeetingActionSheet(
+              )
+            : null;
+        return MeetingCard(
+          meetingDetails: widget.meetingDetails,
+          compact: widget.compact,
+          action: presentation.action,
+          compactSourceText: widget.compactSourceText,
+          sourceMessage: widget.sourceMessage,
+          responseRecipient: responseRecipient,
+          actionsEnabled:
+              widget.actionsEnabled &&
+              presentation.canSend &&
+              _confirmingResponse == null,
+          onResponse: responseRecipient == null
+              ? null
+              : (status) => _sendResponse(status, responseRecipient),
+          onCancel: () => _showMeetingCancellationSheet(
             context,
-            kind: MeetingActionKind.cancellation,
-            details: meetingDetails,
+            details: widget.meetingDetails,
             requestModel: requestModel,
             initialRecipients: attendees
                 .map(_recipientFromAttendee)
                 .toList(growable: false),
           ),
-          onRetry: () => _showMeetingActionSheet(
-            context,
-            kind: MeetingActionKind.retry,
-            details: meetingDetails,
-            initialRecipients: meetingDetails.record.pendingRecipientAddresses
-                .map(
-                  (address) => ComposerRecipient(
-                    target: Contact.address(
-                      address: address,
-                      displayName:
-                          attendees
-                              .where(
-                                (attendee) =>
-                                    sameBareAddress(attendee.address, address),
-                              )
-                              .firstOrNull
-                              ?.commonName ??
-                          '',
-                      transport: MessageTransport.email,
-                    ),
-                    pinned: true,
-                  ),
-                )
-                .toList(growable: false),
-          ),
-          onOpen: onOpen,
+          onOpen: widget.onOpen,
         );
       },
+    );
+  }
+
+  MeetingActionState? _relevantAction(MeetingState state) {
+    final MeetingActionState? action = state.actionFor(
+      widget.meetingDetails.key.value,
+    );
+    if (widget.compact) {
+      final MeetingMessage? sourceMessage = widget.sourceMessage;
+      return sourceMessage != null &&
+              widget.meetingDetails.isCurrentIncomingRequest(sourceMessage) &&
+              action?.kind == MeetingActionKind.response
+          ? action
+          : null;
+    }
+    if (widget.meetingDetails.role.canRespond) {
+      return action?.kind == MeetingActionKind.response ? action : null;
+    }
+    return action?.kind == MeetingActionKind.cancellation ? action : null;
+  }
+
+  Future<void> _sendResponse(
+    CalendarParticipantStatus status,
+    ComposerRecipient organizer,
+  ) async {
+    if (_confirmingResponse != null) {
+      return;
+    }
+    final List<EmailRecipientIntent>? recipients = _visibleEmailRecipients(
+      context,
+      <ComposerRecipient>[organizer],
+    );
+    if (recipients == null || recipients.isEmpty) {
+      return;
+    }
+    final String title = _meetingTitle(context, widget.meetingDetails, null);
+    final String body = _meetingResponseBody(context, title, status);
+    setState(() => _confirmingResponse = status);
+    late final bool confirmed;
+    try {
+      confirmed = await confirmMeetingEmailSend(
+        context,
+        recipients: recipients
+            .map((recipient) => recipient.address)
+            .toList(growable: false),
+        body: body,
+        attachmentName: title,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _confirmingResponse = null);
+      }
+    }
+    if (!mounted || !confirmed) {
+      return;
+    }
+    context.read<MeetingBloc>().add(
+      MeetingResponseSendRequested(
+        meetingKey: widget.meetingDetails.key.value,
+        status: status,
+        visibleRecipients: recipients,
+        subject: context.l10n.meetingResponseSubject(title),
+        body: body,
+      ),
     );
   }
 }
@@ -539,7 +867,8 @@ class MeetingSourceMessageCard extends StatelessWidget {
   const MeetingSourceMessageCard({
     super.key,
     required this.deltaAccountId,
-    required this.sourceStanzaId,
+    required this.sourceMessageId,
+    required this.attachmentId,
     required this.fallback,
     required this.actionsEnabled,
     required this.sourceText,
@@ -547,7 +876,8 @@ class MeetingSourceMessageCard extends StatelessWidget {
   });
 
   final int deltaAccountId;
-  final String sourceStanzaId;
+  final String sourceMessageId;
+  final String attachmentId;
   final Widget fallback;
   final bool actionsEnabled;
   final String sourceText;
@@ -555,26 +885,38 @@ class MeetingSourceMessageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocSelector<MeetingBloc, MeetingState, List<MeetingDetails>>(
-      selector: (state) => state.meetingsForSource(
+    return BlocSelector<
+      MeetingBloc,
+      MeetingState,
+      List<({MeetingDetails meeting, MeetingMessage message})>
+    >(
+      selector: (state) => state.messagesForSource(
         deltaAccountId: deltaAccountId,
-        stanzaId: sourceStanzaId,
+        messageId: sourceMessageId,
+        attachmentId: attachmentId,
       ),
-      builder: (context, meetings) {
-        if (meetings.isEmpty) {
+      builder: (context, sources) {
+        if (sources.isEmpty) {
           return fallback;
         }
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var index = 0; index < meetings.length; index++) ...[
+            for (var index = 0; index < sources.length; index++) ...[
               if (index > 0) SizedBox(height: context.spacing.s),
               MeetingActionCard(
-                meetingDetails: meetings[index],
+                meetingDetails: sources[index].meeting,
+                sourceMessage: sources[index].message,
                 compact: true,
                 compactSourceText: sourceText,
-                actionsEnabled: actionsEnabled,
-                onOpen: onOpen == null ? null : () => onOpen!(meetings[index]),
+                actionsEnabled:
+                    actionsEnabled &&
+                    sources[index].meeting.isCurrentIncomingRequest(
+                      sources[index].message,
+                    ),
+                onOpen: onOpen == null
+                    ? null
+                    : () => onOpen!(sources[index].meeting),
               ),
             ],
           ],
@@ -585,26 +927,19 @@ class MeetingSourceMessageCard extends StatelessWidget {
 }
 
 class _MeetingReplySummaryCard extends StatelessWidget {
-  const _MeetingReplySummaryCard({
-    required this.details,
-    required this.message,
-  });
+  const _MeetingReplySummaryCard({required this.message});
 
-  final MeetingDetails details;
-  final MeetingMessageRecord message;
+  final MeetingMessage message;
 
   @override
   Widget build(BuildContext context) {
-    final String address = message.replyingAttendeeAddress!;
-    final String? commonName = details.scheduling?.attendees
-        .where((attendee) => sameBareAddress(attendee.address, address))
-        .firstOrNull
-        ?.commonName
-        ?.trim();
+    final CalendarAttendee reply = message.replyingAttendee!;
+    final String address = reply.address;
+    final String? commonName = reply.commonName?.trim();
     final String attendeeLabel = commonName?.isNotEmpty == true
         ? commonName!
         : address;
-    final status = message.replyingAttendeeStatus!;
+    final CalendarParticipantStatus status = reply.status!;
     final label = switch (status) {
       CalendarParticipantStatus.accepted => context.l10n.meetingReplyAccepted(
         attendeeLabel,
@@ -641,7 +976,9 @@ class _MeetingReplySummaryCard extends StatelessWidget {
                   SizedBox(height: context.spacing.xs),
                   Text(
                     context.l10n.meetingRelayWarning,
-                    style: context.textTheme.small,
+                    style: context.textTheme.small.copyWith(
+                      color: context.colorScheme.warning,
+                    ),
                   ),
                 ],
               ],
@@ -666,7 +1003,7 @@ class _MeetingOrganizerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AxiButton.outline(
+    return AxiButton.destructive(
       size: AxiButtonSize.sm,
       loading: loading,
       onPressed: disabled ? null : onPressed,
@@ -706,13 +1043,59 @@ class _MeetingResponseButton extends StatelessWidget {
   }
 }
 
-void _showMeetingActionSheet(
+class _MeetingRecipientsSummary extends StatelessWidget {
+  const _MeetingRecipientsSummary({required this.recipients});
+
+  final List<ComposerRecipient> recipients;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(context.l10n.commonRecipients, style: context.textTheme.label),
+        SizedBox(height: context.spacing.s),
+        for (final ComposerRecipient recipient in recipients) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.alternate_email,
+                size: context.sizing.menuItemIconSize,
+                color: context.colorScheme.mutedForeground,
+              ),
+              SizedBox(width: context.spacing.s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      recipient.target.displayName,
+                      style: context.textTheme.label,
+                    ),
+                    if (recipient.target.preferredEmailAddress
+                        case final String address
+                        when address != recipient.target.displayName) ...[
+                      SizedBox(height: context.spacing.xxs),
+                      Text(address, style: context.textTheme.small),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (recipient != recipients.last) SizedBox(height: context.spacing.s),
+        ],
+      ],
+    );
+  }
+}
+
+void _showMeetingCancellationSheet(
   BuildContext context, {
-  required MeetingActionKind kind,
   required MeetingDetails details,
   required List<ComposerRecipient> initialRecipients,
   CalendarModel? requestModel,
-  CalendarParticipantStatus? responseStatus,
 }) {
   final locate = context.read;
   unawaited(
@@ -725,15 +1108,10 @@ void _showMeetingActionSheet(
         providers: [
           BlocProvider<MeetingBloc>.value(value: locate<MeetingBloc>()),
           BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
-          BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
-          BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
-          BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
         ],
-        child: _MeetingActionSheet(
-          kind: kind,
+        child: _MeetingCancellationSheet(
           details: details,
           requestModel: requestModel,
-          responseStatus: responseStatus,
           initialRecipients: initialRecipients,
         ),
       ),
@@ -741,35 +1119,41 @@ void _showMeetingActionSheet(
   );
 }
 
-class _MeetingActionSheet extends StatefulWidget {
-  const _MeetingActionSheet({
-    required this.kind,
+class _MeetingCancellationSheet extends StatefulWidget {
+  const _MeetingCancellationSheet({
     required this.details,
     required this.initialRecipients,
     this.requestModel,
-    this.responseStatus,
   });
-
-  final MeetingActionKind kind;
   final MeetingDetails details;
   final List<ComposerRecipient> initialRecipients;
   final CalendarModel? requestModel;
-  final CalendarParticipantStatus? responseStatus;
 
   @override
-  State<_MeetingActionSheet> createState() => _MeetingActionSheetState();
+  State<_MeetingCancellationSheet> createState() =>
+      _MeetingCancellationSheetState();
 }
 
-class _MeetingActionSheetState extends State<_MeetingActionSheet> {
-  late final List<ComposerRecipient> _recipients;
+class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
   final TextEditingController _bodyController = TextEditingController();
-  final Object _recipientTextInputTapRegionGroup = Object();
-  bool _confirmationPending = false;
+  late final List<EmailRecipientIntent> _visibleRecipients;
+  late Set<ComposerRecipientKey> _selectedRecipientKeys;
 
   @override
   void initState() {
     super.initState();
-    _recipients = widget.initialRecipients;
+    _visibleRecipients = widget.initialRecipients
+        .map((recipient) {
+          final RecipientIntent intent = recipient.intent;
+          if (intent is! EmailRecipientIntent) {
+            throw StateError('Meeting cancellation recipient is not email.');
+          }
+          return intent;
+        })
+        .toList(growable: false);
+    _selectedRecipientKeys = _visibleRecipients
+        .map((recipient) => recipient.recipientKey)
+        .toSet();
   }
 
   @override
@@ -780,23 +1164,6 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final rosterItems =
-        context.watch<RosterCubit>().state.items ??
-        (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
-            as List<RosterItem>?) ??
-        const <RosterItem>[];
-    final String? selfJid =
-        context.watch<ProfileCubit>().state.jid.trim().isEmpty
-        ? null
-        : context.watch<ProfileCubit>().state.jid.trim();
-    final selfIdentity = SelfAvatar(
-      jid: selfJid,
-      avatar: Avatar.tryParseOrNull(
-        path: context.watch<ProfileCubit>().state.avatarPath,
-        hash: null,
-      ),
-      hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
-    );
     return BlocListener<MeetingBloc, MeetingState>(
       listenWhen: (previous, current) {
         final previousAction = _matchingAction(previous);
@@ -809,95 +1176,97 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
           BlocSelector<
             MeetingBloc,
             MeetingState,
-            ({MeetingActionState? action, bool schedulingEnabled})
+            ({MeetingActionState? action, bool canSend})
           >(
             selector: (state) => (
               action: _matchingAction(state),
-              schedulingEnabled: state.schedulingEnabled,
+              canSend: state.canSendFromAccount(
+                widget.details.key.deltaAccountId,
+              ),
             ),
             builder: (context, presentation) {
               final action = presentation.action;
               final bool sending = action?.status.isSending == true;
-              final bool interactionDisabled = sending || _confirmationPending;
               return PopScope(
-                canPop: !interactionDisabled,
+                canPop: !sending,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop && action?.status.isTerminal == true) {
+                    context.read<MeetingBloc>().add(
+                      MeetingActionAcknowledged(widget.details.key.value),
+                    );
+                  }
+                },
                 child: AxiSheetScaffold.sections(
                   header: AxiSheetHeader(
-                    title: Text(_meetingActionLabel(context, widget.kind)),
-                    subtitle: Text(context.l10n.meetingRequestComposerSubtitle),
+                    title: Text(context.l10n.meetingCancelAction),
+                    subtitle: Text(context.l10n.meetingEmailActionSubtitle),
                     onClose: () => Navigator.of(context).maybePop(),
-                    showCloseButton: !interactionDisabled,
+                    showCloseButton: !sending,
                   ),
                   footer: AxiSheetActions(
                     children: [
-                      AxiButton(
-                        variant: AxiButtonVariant.primary,
+                      AxiButton.destructive(
                         loading: sending,
                         onPressed:
-                            interactionDisabled ||
-                                !presentation.schedulingEnabled
+                            sending ||
+                                !presentation.canSend ||
+                                _selectedRecipientKeys.isEmpty
                             ? null
                             : _send,
                         widthBehavior: AxiButtonWidth.fit,
                         leading: Icon(
-                          widget.kind == MeetingActionKind.cancellation
-                              ? Icons.event_busy_outlined
-                              : Icons.send,
+                          Icons.event_busy_outlined,
                           size: context.sizing.iconButtonIconSize,
                         ),
-                        child: Text(_meetingActionLabel(context, widget.kind)),
+                        child: Text(context.l10n.meetingCancelAction),
                       ),
                     ],
                   ),
                   sections: [
-                    AxiSheetSection.edge(
-                      child: RecipientChipsBar(
-                        recipients: _recipients,
-                        availableChats: context
-                            .watch<ChatsCubit>()
-                            .state
-                            .recipientChats,
-                        rosterItems: rosterItems,
-                        databaseSuggestionAddresses: context
-                            .watch<ChatsCubit>()
-                            .state
-                            .recipientAddressSuggestions,
-                        selfJid: selfJid,
-                        selfIdentity: selfIdentity,
-                        latestStatuses:
-                            action?.recipientStates.map(
-                              (key, value) =>
-                                  MapEntry(ComposerRecipientKey(key), value),
-                            ) ??
-                            const {},
-                        collapsedByDefault: false,
-                        allowAddressTargets: false,
-                        showSuggestionsWhenEmpty: false,
-                        readOnly: true,
-                        tapRegionGroup: _recipientTextInputTapRegionGroup,
-                        onRecipientAdded: (_) => false,
-                        onRecipientRemoved: (_) {},
+                    AxiSheetSection(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            context.l10n.commonRecipients,
+                            style: context.textTheme.label,
+                          ),
+                          SizedBox(height: context.spacing.s),
+                          MeetingRecipientSelectionList(
+                            recipients: _visibleRecipients,
+                            selectedRecipientKeys: _selectedRecipientKeys,
+                            recipientOutcomes:
+                                action?.recipientOutcomes ??
+                                const <
+                                  ComposerRecipientKey,
+                                  SendRecipientOutcome
+                                >{},
+                            enabled:
+                                !sending && action?.status.isFailure == true,
+                            onRecipientToggled: _toggleRecipient,
+                          ),
+                        ],
                       ),
                     ),
                     AxiSheetSection(
                       child: TaskDescriptionField(
                         controller: _bodyController,
+                        labelText: context.l10n.meetingEmailMessageLabel,
                         hintText: _defaultBody(context),
-                        minLines: 2,
-                        maxLines: 4,
-                        enabled: !interactionDisabled,
+                        enabled: !sending,
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: context.spacing.m,
                           vertical: context.spacing.m,
                         ),
-                        groupId: _recipientTextInputTapRegionGroup,
                       ),
                     ),
                     if (action?.status.isFailure == true)
                       AxiSheetSection(
-                        child: Text(
-                          _meetingFailureLabel(context, action?.failure),
-                          style: context.textTheme.small,
+                        child: MeetingActionFailure(
+                          action: action!,
+                          recipientLabels: meetingRecipientLabels(
+                            _visibleRecipients,
+                          ),
                         ),
                       ),
                   ],
@@ -908,139 +1277,522 @@ class _MeetingActionSheetState extends State<_MeetingActionSheet> {
     );
   }
 
-  Future<void> _send() async {
-    if (_confirmationPending) {
-      return;
-    }
-    final visibleRecipients = _visibleEmailRecipients(context, _recipients);
-    if (visibleRecipients == null || visibleRecipients.isEmpty) {
+  void _send() {
+    final List<EmailRecipientIntent> sendRecipients = _visibleRecipients
+        .where(
+          (recipient) =>
+              _selectedRecipientKeys.contains(recipient.recipientKey),
+        )
+        .toList(growable: false);
+    if (sendRecipients.isEmpty) {
       FeedbackSystem.showInfo(
         context,
         context.l10n.calendarTaskShareMissingRecipient,
       );
       return;
     }
-    final title = _meetingTitle(widget.details, widget.requestModel);
+    final title = _meetingTitle(context, widget.details, widget.requestModel);
     final enteredBody = _bodyController.text.trim();
     final body = enteredBody.isEmpty ? _defaultBody(context) : enteredBody;
-    setState(() => _confirmationPending = true);
-    late final bool confirmed;
-    try {
-      confirmed = await confirmMeetingEmailSend(
-        context,
-        recipients: visibleRecipients
-            .map((recipient) => recipient.address)
-            .toList(growable: false),
+    context.read<MeetingBloc>().add(
+      MeetingCancellationSendRequested(
+        meetingKey: widget.details.key.value,
+        visibleRecipients: _visibleRecipients,
+        sendRecipients: sendRecipients,
+        subject: context.l10n.meetingCancelSubject(title),
         body: body,
-        attachmentName: title,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _confirmationPending = false);
+      ),
+    );
+  }
+
+  void _toggleRecipient(ComposerRecipientKey recipientKey) {
+    setState(() {
+      if (!_selectedRecipientKeys.remove(recipientKey)) {
+        _selectedRecipientKeys.add(recipientKey);
       }
-    }
-    if (!mounted || !confirmed) {
-      return;
-    }
-    final meeting = widget.details.record;
-    switch (widget.kind) {
-      case MeetingActionKind.invitation || MeetingActionKind.update:
-        throw StateError('Meeting edits use the dedicated meeting editor');
-      case MeetingActionKind.response:
-        final status = widget.responseStatus;
-        if (status == null) {
-          return;
-        }
-        context.read<MeetingBloc>().add(
-          MeetingResponseSendRequested(
-            meetingKey: meeting.key.value,
-            status: status,
-            visibleRecipients: visibleRecipients,
-            subject: context.l10n.meetingResponseSubject(title),
-            body: body,
-          ),
-        );
-      case MeetingActionKind.cancellation:
-        context.read<MeetingBloc>().add(
-          MeetingCancellationSendRequested(
-            meetingKey: meeting.key.value,
-            visibleRecipients: visibleRecipients,
-            subject: context.l10n.meetingCancelSubject(title),
-            body: body,
-          ),
-        );
-      case MeetingActionKind.retry:
-        context.read<MeetingBloc>().add(
-          MeetingRetrySendRequested(
-            meetingKey: meeting.key.value,
-            visibleRecipients: visibleRecipients,
-            subject: meeting.method.isCancel
-                ? context.l10n.meetingCancelSubject(title)
-                : meeting.method.isReply
-                ? context.l10n.meetingResponseSubject(title)
-                : context.l10n.meetingUpdateSubject(title),
-            body: body,
-          ),
-        );
-    }
+    });
   }
 
   String _defaultBody(BuildContext context) {
-    final title = _meetingTitle(widget.details, widget.requestModel);
-    return switch (widget.kind) {
-      MeetingActionKind.invitation =>
-        widget.details.description?.trim().isNotEmpty == true
-            ? widget.details.description!.trim()
-            : title,
-      MeetingActionKind.update => context.l10n.meetingUpdateBody(title),
-      MeetingActionKind.cancellation => context.l10n.meetingCancelBody(title),
-      MeetingActionKind.retry =>
-        widget.details.record.method.isCancel
-            ? context.l10n.meetingCancelBody(title)
-            : widget.details.record.method.isReply
-            ? title
-            : context.l10n.meetingUpdateBody(title),
-      MeetingActionKind.response => switch (widget.responseStatus) {
-        CalendarParticipantStatus.accepted =>
-          context.l10n.meetingResponseAcceptedBody(title),
-        CalendarParticipantStatus.tentative =>
-          context.l10n.meetingResponseTentativeBody(title),
-        CalendarParticipantStatus.declined =>
-          context.l10n.meetingResponseDeclinedBody(title),
-        _ => throw ArgumentError.value(widget.responseStatus, 'responseStatus'),
-      },
-    };
+    final title = _meetingTitle(context, widget.details, widget.requestModel);
+    return context.l10n.meetingCancelBody(title);
   }
 
   void _handleAction(BuildContext context, MeetingState state) {
     final action = _matchingAction(state);
-    if (action != null) {
-      context.read<MeetingBloc>().add(
-        MeetingActionAcknowledged(action.operationKey),
-      );
-    }
     if (action?.status.isSuccess == true) {
+      context.read<MeetingBloc>().add(
+        MeetingActionAcknowledged(widget.details.key.value),
+      );
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
       Navigator.of(context).pop();
       return;
     }
-    FeedbackSystem.showError(
-      context,
-      _meetingFailureLabel(context, action?.failure),
-    );
+    if (action?.status.isFailure == true) {
+      final Set<ComposerRecipientKey> visibleKeys = _visibleRecipients
+          .map((recipient) => recipient.recipientKey)
+          .toSet();
+      setState(
+        () => _selectedRecipientKeys = action!.incompleteRecipientKeys
+            .where(visibleKeys.contains)
+            .toSet(),
+      );
+    }
   }
 
   MeetingActionState? _matchingAction(MeetingState state) {
-    final action = state.actionFor(widget.details.record.key.value);
+    final action = state.actionFor(widget.details.key.value);
     if (action?.matches(
-          actionKind: widget.kind,
-          meetingKey: widget.details.record.key.value,
-          attendeeStatus: widget.responseStatus,
+          actionKind: MeetingActionKind.cancellation,
+          meetingKey: widget.details.key.value,
         ) ==
         true) {
       return action;
     }
     return null;
+  }
+}
+
+class MeetingActionFailure extends StatelessWidget {
+  const MeetingActionFailure({
+    super.key,
+    required this.action,
+    this.recipientLabels = const <ComposerRecipientKey, String>{},
+    this.message,
+  });
+
+  final MeetingActionState action;
+  final Map<ComposerRecipientKey, String> recipientLabels;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AxiErrorText(message ?? _meetingFailureLabel(context, action.failure)),
+        if (action.incompleteRecipientKeys.any(
+          recipientLabels.containsKey,
+        )) ...[
+          SizedBox(height: context.spacing.s),
+          Text(
+            context.l10n.emailSendConfirmRecipientsLabel,
+            style: context.textTheme.label.copyWith(
+              color: context.colorScheme.destructive,
+            ),
+          ),
+          SizedBox(height: context.spacing.xs),
+          for (final ComposerRecipientKey recipientKey
+              in action.incompleteRecipientKeys.where(
+                recipientLabels.containsKey,
+              )) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: context.sizing.menuItemIconSize,
+                  color: context.colorScheme.destructive,
+                ),
+                SizedBox(width: context.spacing.s),
+                Expanded(child: AxiErrorText(recipientLabels[recipientKey]!)),
+              ],
+            ),
+            SizedBox(height: context.spacing.xs),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+Map<ComposerRecipientKey, String> meetingRecipientLabels(
+  Iterable<EmailRecipientIntent> recipients,
+) => Map<ComposerRecipientKey, String>.unmodifiable({
+  for (final EmailRecipientIntent recipient in recipients)
+    recipient.recipientKey: recipient.displayName.trim().isEmpty
+        ? recipient.address
+        : '${recipient.displayName} <${recipient.address}>',
+});
+
+Map<ComposerRecipientKey, String> meetingComposerRecipientLabels(
+  Iterable<ComposerRecipient> recipients,
+) => Map<ComposerRecipientKey, String>.unmodifiable({
+  for (final ComposerRecipient recipient in recipients)
+    recipient.recipientKey: switch ((
+      recipient.target.displayName.trim(),
+      recipient.target.preferredEmailAddress?.trim(),
+    )) {
+      (final String name, final String? address)
+          when address != null && address.isNotEmpty && name != address =>
+        name.isEmpty ? address : '$name <$address>',
+      (final String name, _) => name,
+    },
+});
+
+class MeetingRecipientSelectionList extends StatelessWidget {
+  const MeetingRecipientSelectionList({
+    super.key,
+    required this.recipients,
+    required this.selectedRecipientKeys,
+    required this.recipientOutcomes,
+    required this.enabled,
+    required this.onRecipientToggled,
+  });
+
+  final List<EmailRecipientIntent> recipients;
+  final Set<ComposerRecipientKey> selectedRecipientKeys;
+  final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+  final bool enabled;
+  final ValueChanged<ComposerRecipientKey> onRecipientToggled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final EmailRecipientIntent recipient in recipients) ...[
+          AxiListButton(
+            selected: selectedRecipientKeys.contains(recipient.recipientKey),
+            foregroundColor:
+                recipientOutcomes[recipient.recipientKey] ==
+                    SendRecipientOutcome.failed
+                ? context.colorScheme.destructive
+                : recipientOutcomes[recipient.recipientKey] ==
+                      SendRecipientOutcome.completed
+                ? context.colorScheme.mutedForeground
+                : null,
+            onPressed: enabled
+                ? () => onRecipientToggled(recipient.recipientKey)
+                : null,
+            leading: Icon(
+              selectedRecipientKeys.contains(recipient.recipientKey)
+                  ? Icons.check_box_outlined
+                  : recipientOutcomes[recipient.recipientKey] ==
+                        SendRecipientOutcome.completed
+                  ? Icons.check_circle_outline
+                  : Icons.check_box_outline_blank,
+              size: context.sizing.menuItemIconSize,
+              color:
+                  recipientOutcomes[recipient.recipientKey] ==
+                      SendRecipientOutcome.failed
+                  ? context.colorScheme.destructive
+                  : recipientOutcomes[recipient.recipientKey] ==
+                        SendRecipientOutcome.completed
+                  ? context.colorScheme.primary
+                  : context.colorScheme.mutedForeground,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  recipient.displayName.trim().isEmpty
+                      ? recipient.address
+                      : recipient.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (recipient.displayName.trim().isNotEmpty)
+                  Text(
+                    recipient.address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.small,
+                  ),
+              ],
+            ),
+          ),
+          if (recipient != recipients.last)
+            SizedBox(height: context.spacing.xs),
+        ],
+      ],
+    );
+  }
+}
+
+Future<
+  ({
+    List<EmailRecipientIntent> requestRecipients,
+    List<EmailRecipientIntent> cancellationRecipients,
+  })?
+>
+confirmMeetingChangeEmailSend(
+  BuildContext context, {
+  required List<EmailRecipientIntent> requestRecipients,
+  required List<EmailRecipientIntent> cancellationRecipients,
+  required Set<ComposerRecipientKey>? initiallySelectedRecipientKeys,
+  required Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
+  required String requestSubject,
+  required String requestBody,
+  required String requestAttachmentName,
+  required String cancellationSubject,
+  required String cancellationBody,
+  required String cancellationAttachmentName,
+}) async {
+  final bool confirmationEnabled = context
+      .read<SettingsCubit>()
+      .state
+      .emailSendConfirmationEnabled;
+  if (!confirmationEnabled && initiallySelectedRecipientKeys == null) {
+    return (
+      requestRecipients: List<EmailRecipientIntent>.unmodifiable(
+        requestRecipients,
+      ),
+      cancellationRecipients: List<EmailRecipientIntent>.unmodifiable(
+        cancellationRecipients,
+      ),
+    );
+  }
+  final decision =
+      await showFadeScaleDialog<
+        ({
+          List<EmailRecipientIntent> requestRecipients,
+          List<EmailRecipientIntent> cancellationRecipients,
+          bool dontShowAgain,
+        })
+      >(
+        context: context,
+        builder: (_) => _MeetingSendConfirmationDialog(
+          requestRecipients: requestRecipients,
+          cancellationRecipients: cancellationRecipients,
+          initiallySelectedRecipientKeys: initiallySelectedRecipientKeys,
+          recipientOutcomes: recipientOutcomes,
+          showDontShowAgain: confirmationEnabled,
+          requestSubject: requestSubject,
+          requestBody: requestBody,
+          requestAttachmentName: requestAttachmentName,
+          cancellationSubject: cancellationSubject,
+          cancellationBody: cancellationBody,
+          cancellationAttachmentName: cancellationAttachmentName,
+        ),
+      );
+  if (!context.mounted || decision == null) {
+    return null;
+  }
+  if (decision.dontShowAgain) {
+    await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
+  }
+  if (!context.mounted) {
+    return null;
+  }
+  return (
+    requestRecipients: decision.requestRecipients,
+    cancellationRecipients: decision.cancellationRecipients,
+  );
+}
+
+class _MeetingSendConfirmationDialog extends StatefulWidget {
+  const _MeetingSendConfirmationDialog({
+    required this.requestRecipients,
+    required this.cancellationRecipients,
+    required this.initiallySelectedRecipientKeys,
+    required this.recipientOutcomes,
+    required this.showDontShowAgain,
+    required this.requestSubject,
+    required this.requestBody,
+    required this.requestAttachmentName,
+    required this.cancellationSubject,
+    required this.cancellationBody,
+    required this.cancellationAttachmentName,
+  });
+
+  final List<EmailRecipientIntent> requestRecipients;
+  final List<EmailRecipientIntent> cancellationRecipients;
+  final Set<ComposerRecipientKey>? initiallySelectedRecipientKeys;
+  final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+  final bool showDontShowAgain;
+  final String requestSubject;
+  final String requestBody;
+  final String requestAttachmentName;
+  final String cancellationSubject;
+  final String cancellationBody;
+  final String cancellationAttachmentName;
+
+  @override
+  State<_MeetingSendConfirmationDialog> createState() =>
+      _MeetingSendConfirmationDialogState();
+}
+
+class _MeetingSendConfirmationDialogState
+    extends State<_MeetingSendConfirmationDialog> {
+  bool _dontShowAgain = false;
+  late Set<ComposerRecipientKey> _selectedRecipientKeys;
+
+  @override
+  void initState() {
+    super.initState();
+    final Set<ComposerRecipientKey>? initialKeys =
+        widget.initiallySelectedRecipientKeys;
+    final Set<ComposerRecipientKey> candidateKeys = <ComposerRecipientKey>{
+      ...widget.requestRecipients.map((recipient) => recipient.recipientKey),
+      ...widget.cancellationRecipients.map(
+        (recipient) => recipient.recipientKey,
+      ),
+    };
+    _selectedRecipientKeys = initialKeys == null
+        ? candidateKeys
+        : initialKeys.where(candidateKeys.contains).toSet();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NavigatorState navigator = Navigator.of(context);
+    return AxiDialog(
+      constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+      title: Text(
+        context.l10n.emailSendConfirmTitle,
+        style: context.modalHeaderTextStyle,
+      ),
+      actions: [
+        AxiButton.outline(
+          onPressed: navigator.pop,
+          child: Text(context.l10n.commonCancel),
+        ),
+        AxiButton.primary(
+          onPressed: _selectedRecipientKeys.isEmpty
+              ? null
+              : () => navigator.pop((
+                  requestRecipients: List<EmailRecipientIntent>.unmodifiable(
+                    widget.requestRecipients.where(
+                      (recipient) => _selectedRecipientKeys.contains(
+                        recipient.recipientKey,
+                      ),
+                    ),
+                  ),
+                  cancellationRecipients:
+                      List<EmailRecipientIntent>.unmodifiable(
+                        widget.cancellationRecipients.where(
+                          (recipient) => _selectedRecipientKeys.contains(
+                            recipient.recipientKey,
+                          ),
+                        ),
+                      ),
+                  dontShowAgain: _dontShowAgain,
+                )),
+          child: Text(context.l10n.commonSend),
+        ),
+      ],
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              context.l10n.emailSendConfirmMessage,
+              style: context.textTheme.small,
+            ),
+            SizedBox(height: context.spacing.s),
+            _MeetingConfirmationMessage(
+              label: context.l10n.meetingGuestsLabel,
+              recipients: widget.requestRecipients,
+              subject: widget.requestSubject,
+              body: widget.requestBody,
+              attachmentName: widget.requestAttachmentName,
+              selectedRecipientKeys: _selectedRecipientKeys,
+              recipientOutcomes: widget.recipientOutcomes,
+              recipientSelectionEnabled:
+                  widget.initiallySelectedRecipientKeys != null,
+              onRecipientToggled: _toggleRecipient,
+            ),
+            if (widget.cancellationRecipients.isNotEmpty) ...[
+              SizedBox(height: context.spacing.s),
+              _MeetingConfirmationMessage(
+                label: context.l10n.meetingRemovedRecipientsLabel,
+                recipients: widget.cancellationRecipients,
+                subject: widget.cancellationSubject,
+                body: widget.cancellationBody,
+                attachmentName: widget.cancellationAttachmentName,
+                selectedRecipientKeys: _selectedRecipientKeys,
+                recipientOutcomes: widget.recipientOutcomes,
+                recipientSelectionEnabled:
+                    widget.initiallySelectedRecipientKeys != null,
+                onRecipientToggled: _toggleRecipient,
+              ),
+            ],
+            if (widget.showDontShowAgain) ...[
+              SizedBox(height: context.spacing.s),
+              AxiCheckboxFormField(
+                initialValue: _dontShowAgain,
+                inputLabel: Text(context.l10n.emailSendConfirmDontShowAgain),
+                onChanged: (bool value) {
+                  setState(() => _dontShowAgain = value);
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _toggleRecipient(ComposerRecipientKey recipientKey) {
+    setState(() {
+      if (!_selectedRecipientKeys.remove(recipientKey)) {
+        _selectedRecipientKeys.add(recipientKey);
+      }
+    });
+  }
+}
+
+class _MeetingConfirmationMessage extends StatelessWidget {
+  const _MeetingConfirmationMessage({
+    required this.label,
+    required this.recipients,
+    required this.subject,
+    required this.body,
+    required this.attachmentName,
+    required this.selectedRecipientKeys,
+    required this.recipientOutcomes,
+    required this.recipientSelectionEnabled,
+    required this.onRecipientToggled,
+  });
+
+  final String label;
+  final List<EmailRecipientIntent> recipients;
+  final String subject;
+  final String body;
+  final String attachmentName;
+  final Set<ComposerRecipientKey> selectedRecipientKeys;
+  final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
+  final bool recipientSelectionEnabled;
+  final ValueChanged<ComposerRecipientKey> onRecipientToggled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: context.textTheme.label),
+        SizedBox(height: context.spacing.xs),
+        MeetingRecipientSelectionList(
+          recipients: recipients,
+          selectedRecipientKeys: selectedRecipientKeys,
+          recipientOutcomes: recipientOutcomes,
+          enabled: recipientSelectionEnabled,
+          onRecipientToggled: onRecipientToggled,
+        ),
+        SizedBox(height: context.spacing.s),
+        Text(
+          context.l10n.chatMessageSubjectLabel,
+          style: context.textTheme.label,
+        ),
+        SizedBox(height: context.spacing.xs),
+        Text(subject, style: context.textTheme.small),
+        SizedBox(height: context.spacing.s),
+        Text(
+          context.l10n.emailSendConfirmBodyLabel,
+          style: context.textTheme.label,
+        ),
+        SizedBox(height: context.spacing.xs),
+        Text(body, style: context.textTheme.small),
+        SizedBox(height: context.spacing.s),
+        Text(
+          context.l10n.draftAttachmentsLabel,
+          style: context.textTheme.label,
+        ),
+        SizedBox(height: context.spacing.xs),
+        Text(attachmentName, style: context.textTheme.small),
+      ],
+    );
   }
 }
 
@@ -1095,22 +1847,32 @@ ComposerRecipient _recipientFromAttendee(CalendarAttendee attendee) {
   );
 }
 
-String _meetingTitle(MeetingDetails details, CalendarModel? requestModel) {
+String _meetingTitle(
+  BuildContext context,
+  MeetingDetails details,
+  CalendarModel? requestModel,
+) {
   final task = requestModel?.tasks.values.firstOrNull;
   final event = requestModel?.dayEvents.values.firstOrNull;
   final title = task?.title ?? event?.title ?? details.title;
   return title?.trim().isNotEmpty == true
       ? title!.trim()
-      : details.record.key.uid;
+      : context.l10n.meetingUntitledTitle;
 }
 
-String _meetingActionLabel(BuildContext context, MeetingActionKind kind) {
-  return switch (kind) {
-    MeetingActionKind.invitation => context.l10n.meetingSendInvitationAction,
-    MeetingActionKind.update => context.l10n.meetingSendUpdateAction,
-    MeetingActionKind.response => context.l10n.meetingRespondAction,
-    MeetingActionKind.cancellation => context.l10n.meetingCancelAction,
-    MeetingActionKind.retry => context.l10n.commonRetry,
+String _meetingResponseBody(
+  BuildContext context,
+  String title,
+  CalendarParticipantStatus status,
+) {
+  return switch (status) {
+    CalendarParticipantStatus.accepted =>
+      context.l10n.meetingResponseAcceptedBody(title),
+    CalendarParticipantStatus.tentative =>
+      context.l10n.meetingResponseTentativeBody(title),
+    CalendarParticipantStatus.declined =>
+      context.l10n.meetingResponseDeclinedBody(title),
+    _ => throw ArgumentError.value(status, 'status'),
   };
 }
 
@@ -1143,6 +1905,35 @@ AxiStatusChipTone _meetingStatusTone(MeetingLifecycle lifecycle) {
     MeetingLifecycle.cancelled => AxiStatusChipTone.warning,
     MeetingLifecycle.draft ||
     MeetingLifecycle.declined => AxiStatusChipTone.neutral,
+  };
+}
+
+String _meetingParticipantRoleLabel(
+  BuildContext context,
+  CalendarParticipantRole role,
+) {
+  return switch (role) {
+    CalendarParticipantRole.chair => context.l10n.calendarParticipantRoleChair,
+    CalendarParticipantRole.requiredParticipant =>
+      context.l10n.calendarParticipantRoleRequired,
+    CalendarParticipantRole.optionalParticipant =>
+      context.l10n.calendarParticipantRoleOptional,
+    CalendarParticipantRole.nonParticipant =>
+      context.l10n.calendarParticipantRoleNonParticipant,
+  };
+}
+
+AxiStatusChipTone _meetingParticipantStatusTone(
+  CalendarParticipantStatus status,
+) {
+  return switch (status) {
+    CalendarParticipantStatus.accepted ||
+    CalendarParticipantStatus.completed => AxiStatusChipTone.success,
+    CalendarParticipantStatus.needsAction ||
+    CalendarParticipantStatus.tentative ||
+    CalendarParticipantStatus.declined => AxiStatusChipTone.warning,
+    CalendarParticipantStatus.delegated ||
+    CalendarParticipantStatus.inProcess => AxiStatusChipTone.neutral,
   };
 }
 

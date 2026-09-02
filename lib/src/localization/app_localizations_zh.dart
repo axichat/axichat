@@ -7311,6 +7311,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingsTitle => '会议';
 
   @override
+  String get meetingsEmpty => '暂无会议';
+
+  @override
   String get meetingsNewAction => '新建会议';
 
   @override
@@ -7329,10 +7332,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingsHistoryEmpty => '没有会议历史记录';
 
   @override
+  String get meetingBasicsLabel => '基本信息';
+
+  @override
   String get meetingGuestsLabel => '来宾';
 
   @override
+  String get meetingAccountRequired => '请选择电子邮件帐户。';
+
+  @override
+  String get meetingGuestsRequired => '请至少添加一位参与者。';
+
+  @override
+  String get meetingTimeZoneInvalid => '请输入有效时区。';
+
+  @override
+  String get meetingDateRangeInvalid => '结束时间必须晚于开始时间。';
+
+  @override
+  String get meetingRemovedRecipientsHelp => '发送此更新时，这些参与者将收到取消通知。';
+
+  @override
+  String get meetingPeopleLabel => '参与人员';
+
+  @override
+  String get meetingGuestRolesLabel => '来宾角色';
+
+  @override
   String get meetingGuestAddressHint => '添加任意电子邮件地址';
+
+  @override
+  String get meetingRequestResponsesLabel => '请求回复';
+
+  @override
+  String get meetingTitleHint => '会议标题';
+
+  @override
+  String get meetingUntitledTitle => '未命名会议';
+
+  @override
+  String get meetingAccountUnavailable => '此会议的电子邮件账户不可用。';
 
   @override
   String get meetingAllDayLabel => '全天';
@@ -7446,10 +7485,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get meetingSendFailed => '无法发送会议消息。您的日历未更改。';
+  String get meetingSendFailed => '部分会议电子邮件无法发送。请检查收件人并重试。';
 
   @override
   String get meetingInvitationUnsupported => '无法安全处理此邀请。';
+
+  @override
+  String get meetingUnavailable => '此会议已不可用。';
 
   @override
   String get meetingSendInvitationAction => '发送邀请';
@@ -7463,10 +7505,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingRequestComposerSubtitle => '通过电子邮件发送会议请求。';
 
   @override
+  String get meetingEmailActionSubtitle => '这会向下方显示的所有人发送一封带日历附件的电子邮件。';
+
+  @override
+  String get meetingEmailMessageLabel => '电子邮件内容';
+
+  @override
   String get meetingRemovedRecipientsLabel => '已移除的参与者';
 
   @override
-  String get meetingRequestSent => '会议请求已发送。';
+  String get meetingRequestSent => '会议电子邮件已发送。';
 
   @override
   String get meetingDetailsTitle => '会议详情';
@@ -15281,6 +15329,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingsTitle => '會議';
 
   @override
+  String get meetingsEmpty => '暫時沒有會議';
+
+  @override
   String get meetingsNewAction => '新增會議';
 
   @override
@@ -15299,10 +15350,46 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingsHistoryEmpty => '沒有會議記錄';
 
   @override
+  String get meetingBasicsLabel => '基本資料';
+
+  @override
   String get meetingGuestsLabel => '來賓';
 
   @override
+  String get meetingAccountRequired => '請選擇電郵帳戶。';
+
+  @override
+  String get meetingGuestsRequired => '請至少加入一位參與者。';
+
+  @override
+  String get meetingTimeZoneInvalid => '請輸入有效時區。';
+
+  @override
+  String get meetingDateRangeInvalid => '結束時間必須晚於開始時間。';
+
+  @override
+  String get meetingRemovedRecipientsHelp => '傳送此更新時，這些參與者將收到取消通知。';
+
+  @override
+  String get meetingPeopleLabel => '參與者';
+
+  @override
+  String get meetingGuestRolesLabel => '來賓角色';
+
+  @override
   String get meetingGuestAddressHint => '加入任何電郵地址';
+
+  @override
+  String get meetingRequestResponsesLabel => '要求回覆';
+
+  @override
+  String get meetingTitleHint => '會議標題';
+
+  @override
+  String get meetingUntitledTitle => '未命名會議';
+
+  @override
+  String get meetingAccountUnavailable => '此會議的電子郵件帳戶無法使用。';
 
   @override
   String get meetingAllDayLabel => '全日';
@@ -15416,10 +15503,13 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
-  String get meetingSendFailed => '無法傳送會議訊息。您的日曆沒有變更。';
+  String get meetingSendFailed => '部分會議電郵無法傳送。請檢查收件人並重試。';
 
   @override
   String get meetingInvitationUnsupported => '無法安全處理此邀請。';
+
+  @override
+  String get meetingUnavailable => '此會議已無法使用。';
 
   @override
   String get meetingSendInvitationAction => '傳送邀請';
@@ -15433,10 +15523,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingRequestComposerSubtitle => '透過電子郵件傳送會議請求。';
 
   @override
+  String get meetingEmailActionSubtitle => '這會向下方顯示的所有人傳送一封附有日曆附件的電子郵件。';
+
+  @override
+  String get meetingEmailMessageLabel => '電子郵件內容';
+
+  @override
   String get meetingRemovedRecipientsLabel => '已移除的參加者';
 
   @override
-  String get meetingRequestSent => '會議請求已傳送。';
+  String get meetingRequestSent => '會議電郵已傳送。';
 
   @override
   String get meetingDetailsTitle => '會議詳情';

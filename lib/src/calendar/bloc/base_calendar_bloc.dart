@@ -47,18 +47,12 @@ abstract class BaseCalendarBloc
     String storageId = '',
     CalendarReminderController? reminderController,
     DateTime Function()? now,
-    bool meetingSchedulingEnabled = false,
   }) : _reminderController = reminderController,
        _now = now ?? DateTime.now,
        _storagePrefix = storagePrefix,
        _storageId = storageId,
        _storage = storage,
-       _meetingSchedulingEnabled = meetingSchedulingEnabled,
-       super(
-         CalendarState.initial(
-           meetingSchedulingEnabled: meetingSchedulingEnabled,
-         ),
-       ) {
+       super(CalendarState.initial()) {
     _assertStorageRegistered();
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
@@ -123,8 +117,6 @@ abstract class BaseCalendarBloc
     on<CalendarCriticalPathFocused>(_onCriticalPathFocused);
     on<CalendarCriticalPathUnfocused>(_onCriticalPathUnfocused);
     on<CalendarCriticalPathReordered>(_onCriticalPathReordered);
-    on<CalendarMeetingConfigurationChanged>(_onMeetingConfigurationChanged);
-    on<CalendarMeetingsUpdated>(_onMeetingsUpdated);
     _reminderStateSubscription = stream
         .map(
           (CalendarState state) =>
@@ -152,7 +144,6 @@ abstract class BaseCalendarBloc
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
-  bool _meetingSchedulingEnabled;
   Timer? _reminderRefreshTimer;
   late final StreamSubscription<
     ({CalendarModel model, List<MeetingDetails> meetings})
@@ -3213,47 +3204,6 @@ abstract class BaseCalendarBloc
     emit(state.copyWith(lastSyncTime: nextSyncTimestamp(), syncError: null));
   }
 
-  void _onMeetingConfigurationChanged(
-    CalendarMeetingConfigurationChanged event,
-    Emitter<CalendarState> emit,
-  ) {
-    if (_meetingSchedulingEnabled == event.schedulingEnabled) {
-      return;
-    }
-    _meetingSchedulingEnabled = event.schedulingEnabled;
-    emit(state.copyWith(meetingSchedulingEnabled: event.schedulingEnabled));
-  }
-
-  Future<void> _onMeetingsUpdated(
-    CalendarMeetingsUpdated event,
-    Emitter<CalendarState> emit,
-  ) async {
-    final originalModel = state.model;
-    var model = originalModel;
-    for (final details in event.meetings) {
-      final itemId = details.record.sourceCalendarItemId;
-      if (itemId == null ||
-          itemId.isEmpty ||
-          details.record.lifecycle == MeetingLifecycle.draft ||
-          details.record.lifecycle == MeetingLifecycle.invalid ||
-          details.record.operationId != null) {
-        continue;
-      }
-      if (model.tasks.containsKey(itemId)) {
-        model = model.deleteTask(itemId);
-      }
-      if (model.dayEvents.containsKey(itemId)) {
-        model = model.deleteDayEvent(itemId);
-      }
-    }
-    emit(
-      _stateWithDerived(state.copyWith(model: model, meetings: event.meetings)),
-    );
-    if (model.checksum != originalModel.checksum) {
-      await onModelImported(model);
-    }
-  }
-
   Future<void> _handleError(
     Object error,
     String defaultMessage,
@@ -3277,8 +3227,14 @@ abstract class BaseCalendarBloc
             _now(),
             state.acknowledgedCalendarAlertKeys,
           ),
-      meetingSchedulingEnabled: _meetingSchedulingEnabled,
       meetingOccurrences: _meetingOccurrencesForState(state),
+    );
+  }
+
+  @protected
+  CalendarState stateWithMeetings(List<MeetingDetails> meetings) {
+    return _stateWithDerived(
+      state.copyWith(meetings: List<MeetingDetails>.unmodifiable(meetings)),
     );
   }
 

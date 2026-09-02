@@ -68,7 +68,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
       return true;
     }
     try {
-      localSchedulingProjection(model);
+      toLocalSchedulingModel(model);
       return true;
     } on FormatException {
       return false;
@@ -121,7 +121,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
         : 'instant:${instant.toUtc().microsecondsSinceEpoch}';
   }
 
-  CalendarModel localSchedulingProjection(CalendarModel model) {
+  CalendarModel toLocalSchedulingModel(CalendarModel model) {
     final collection = model.collection;
     final tasks = <String, CalendarTask>{};
     for (final entry in model.tasks.entries) {
@@ -211,10 +211,10 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     required bool includeAttendees,
   }) {
     final sourceModel = scheduling.model!;
-    final projectedModel = localSchedulingProjection(sourceModel);
-    final task = projectedModel.tasks.values.firstOrNull;
-    final dayEvent = projectedModel.dayEvents.values.firstOrNull;
-    final collection = projectedModel.collection;
+    final CalendarModel localModel = toLocalSchedulingModel(sourceModel);
+    final task = localModel.tasks.values.firstOrNull;
+    final dayEvent = localModel.dayEvents.values.firstOrNull;
+    final collection = localModel.collection;
     final canonicalTask = task?.copyWith(
       recurrence: _canonicalSchedulingRecurrence(task.recurrence),
       occurrenceOverrides: _canonicalSchedulingOverrides(
@@ -228,7 +228,7 @@ extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
     );
     final canonicalTimeZones = collection?.timeZones.toList(growable: false)
       ?..sort((first, second) => first.tzid.compareTo(second.tzid));
-    final canonicalModel = projectedModel.copyWith(
+    final canonicalModel = localModel.copyWith(
       tasks: canonicalTask == null
           ? const <String, CalendarTask>{}
           : <String, CalendarTask>{canonicalTask.id: canonicalTask},

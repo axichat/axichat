@@ -12989,6 +12989,10 @@ abstract class AppLocalizations {
 
   ///
   /// In en, this message translates to:
+  String get meetingsEmpty;
+
+  ///
+  /// In en, this message translates to:
   String get meetingsNewAction;
 
   ///
@@ -13013,22 +13017,44 @@ abstract class AppLocalizations {
 
   ///
   /// In en, this message translates to:
+  String get meetingBasicsLabel;
+
+  ///
+  /// In en, this message translates to:
   String get meetingGuestsLabel;
 
   ///
   /// In en, this message translates to:
+  String get meetingAccountRequired;
+
+  ///
+  /// In en, this message translates to:
+  String get meetingGuestsRequired;
+
+  String get meetingTimeZoneInvalid;
+
+  String get meetingDateRangeInvalid;
+
+  String get meetingRemovedRecipientsHelp;
+
+  String get meetingPeopleLabel;
+
+  String get meetingGuestRolesLabel;
+
   String get meetingGuestAddressHint;
 
-  ///
-  /// In en, this message translates to:
+  String get meetingRequestResponsesLabel;
+
+  String get meetingTitleHint;
+
+  String get meetingUntitledTitle;
+
+  String get meetingAccountUnavailable;
+
   String get meetingAllDayLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingTimeZoneLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingLocationFieldLabel;
 
   String get meetingUrlFieldLabel;
@@ -13091,11 +13117,17 @@ abstract class AppLocalizations {
 
   String get meetingInvitationUnsupported;
 
+  String get meetingUnavailable;
+
   String get meetingSendInvitationAction;
 
   String meetingRequestSubject(String title);
 
   String get meetingRequestComposerSubtitle;
+
+  String get meetingEmailActionSubtitle;
+
+  String get meetingEmailMessageLabel;
 
   String get meetingRemovedRecipientsLabel;
 

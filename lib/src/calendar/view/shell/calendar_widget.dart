@@ -45,6 +45,7 @@ class CalendarWidget extends StatefulWidget {
     this.animateMobileTabChanges = true,
     this.mobileTabChangeDuration = baseAnimationDuration,
     this.surfacePopEnabled = true,
+    this.meetingSchedulingEnabled = false,
     this.onMobileTabIndexChanged,
     this.bottomDragSession,
   });
@@ -54,6 +55,7 @@ class CalendarWidget extends StatefulWidget {
   final bool animateMobileTabChanges;
   final Duration mobileTabChangeDuration;
   final bool surfacePopEnabled;
+  final bool meetingSchedulingEnabled;
   final ValueChanged<int>? onMobileTabIndexChanged;
   final ValueNotifier<CalendarBottomDragSession?>? bottomDragSession;
 
@@ -91,6 +93,9 @@ const bool _calendarSurfacePopEnabledDefault = true;
 
 class _CalendarWidgetState
     extends CalendarExperienceState<CalendarWidget, CalendarBloc> {
+  @override
+  bool get meetingSchedulingEnabled => widget.meetingSchedulingEnabled;
+
   bool _initialLayoutSyncDone = false;
   bool _mobileInitialScrollSynced = false;
   late final CalendarHoverTitleController _hoverTitleController =
@@ -412,15 +417,14 @@ class _CalendarWidgetState
                 state: state,
                 ghost: true,
                 additionalActions: [
-                  if (state.meetingSchedulingEnabled)
-                    AxiMenuAction(
-                      icon: Icons.calendar_today_outlined,
-                      label: context.l10n.meetingsTitle,
-                      trailing: pendingMeetingRequestCount > 0
-                          ? AxiCountBadge(count: pendingMeetingRequestCount)
-                          : null,
-                      onPressed: () => showMeetingsPage(context),
-                    ),
+                  AxiMenuAction(
+                    icon: Icons.calendar_today_outlined,
+                    label: context.l10n.meetingsTitle,
+                    trailing: pendingMeetingRequestCount > 0
+                        ? AxiCountBadge(count: pendingMeetingRequestCount)
+                        : null,
+                    onPressed: () => showMeetingsPage(context),
+                  ),
                   if (showViewActions)
                     ...calendarViewMenuActions(
                       context: context,

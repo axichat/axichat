@@ -29,6 +29,7 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
         const AlwaysStoppedAnimation<bool>(false),
     required this.dragCompletionRevision,
     required this.taskClipboardController,
+    required this.meetingSchedulingEnabled,
   });
 
   final CalendarState state;
@@ -43,6 +44,7 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
   final ValueListenable<bool> composeWindowDragRegionHoverNotifier;
   final ValueListenable<int> dragCompletionRevision;
   final CalendarTaskClipboardController taskClipboardController;
+  final bool meetingSchedulingEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +64,7 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
           composeWindowDragRegionHoverNotifier,
       dragCompletionRevision: dragCompletionRevision,
       taskClipboardController: taskClipboardController,
+      meetingSchedulingEnabled: meetingSchedulingEnabled,
     );
   }
 }
