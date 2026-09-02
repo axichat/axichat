@@ -1358,13 +1358,6 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _invoke<bool>('isConfigured', {'accountId': accountId});
 
   @override
-  Future<void> deconfigureAccount({int? accountId}) async {
-    _ioDesired = false;
-    await _invoke<void>('deconfigureAccount', {'accountId': accountId});
-    await _refreshState();
-  }
-
-  @override
   Future<void> configureAccount({
     required String address,
     required String password,
@@ -2075,7 +2068,6 @@ final class _EmailDeltaWorkerServer {
     'start',
     'stop',
     'stopEventDeliveryForLogout',
-    'deconfigureAccount',
   };
 
   void start() {
@@ -2257,11 +2249,6 @@ final class _EmailDeltaWorkerServer {
         return null;
       case 'isConfigured':
         return _transport.isConfigured(accountId: payload['accountId'] as int?);
-      case 'deconfigureAccount':
-        await _transport.deconfigureAccount(
-          accountId: payload['accountId'] as int?,
-        );
-        return null;
       case 'configureAccount':
         await _transport.configureAccount(
           address: payload['address'] as String,

@@ -83,20 +83,6 @@ Map<String, String> _sanitizeDeltaConfigForLog(Map<String, String> config) {
   return sanitized;
 }
 
-const _deltaCredentialConfigKeys = <String>[
-  _deltaConfigKeyAddress,
-  _deltaConfigKeyMailPassword,
-  _deltaConfigKeySendPassword,
-  _deltaConfigKeyMailServer,
-  _deltaConfigKeyMailPort,
-  _deltaConfigKeyMailSecurity,
-  _deltaConfigKeyMailUser,
-  _deltaConfigKeySendServer,
-  _deltaConfigKeySendPort,
-  _deltaConfigKeySendSecurity,
-  _deltaConfigKeySendUser,
-];
-
 const _deltaOverrideConfigKeys = <String>[
   _deltaConfigKeySendPassword,
   _deltaConfigKeyMailServer,
@@ -213,7 +199,6 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   void removeEventListener(void Function(DeltaCoreEvent event) listener);
 
   Future<bool> isConfigured({int? accountId});
-  Future<void> deconfigureAccount({int? accountId});
   @override
   Future<void> configureAccount({
     required String address,
@@ -642,39 +627,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     await _ensureContextReady();
     final session = await _ensureSession(accountId: accountId);
     return session?.context.isConfigured ?? false;
-  }
-
-  @override
-  Future<void> deconfigureAccount({int? accountId}) async {
-    if (_databasePrefix == null || _databasePassphrase == null) {
-      return;
-    }
-    await _ensureContextReady();
-    final sessions = await _resolveSessions(accountId: accountId);
-    if (sessions.isEmpty) {
-      return;
-    }
-    if (accountId == null) {
-      await stop();
-    }
-    for (final session in sessions) {
-      final context = session.context;
-      for (final key in _deltaCredentialConfigKeys) {
-        try {
-          await context.setConfig(key: key, value: _deltaConfigClearedValue);
-        } on Exception catch (error, stackTrace) {
-          _log.warning(
-            'Failed to clear Delta config key $key',
-            error,
-            stackTrace,
-          );
-        }
-      }
-      _accountAddresses.remove(session.accountId);
-      if (_primaryAccountId == session.accountId) {
-        _primaryAccountId = null;
-      }
-    }
   }
 
   @override

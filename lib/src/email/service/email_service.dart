@@ -1236,7 +1236,6 @@ class EmailService {
   ExternalEmailAccountsSnapshot _externalAccounts =
       ExternalEmailAccountsSnapshot.empty;
   final Set<String> _externalAccountsRequiringAuthentication = <String>{};
-  final Set<int> _removingExternalAccountIds = <int>{};
   final AsyncQueue _externalAccountQueue = AsyncQueue();
   bool _externalEmailSendingEntitled = false;
   bool _foregroundKeepaliveEnabled = false;
@@ -2882,17 +2881,16 @@ class EmailService {
           accountId: binding.deltaAccountId,
           address: binding.address,
         );
-        _removingExternalAccountIds.add(binding.deltaAccountId);
-        var removed = false;
+        final hadForegroundKeepalive = _foregroundKeepaliveEnabled;
+        await stop();
         try {
-          await _deltaOperationQueue;
+          await _pendingAppDatabaseOperations();
           await _preserveExternalAccountAttachments(
             deltaAccountId: binding.deltaAccountId,
           );
           if (!await _transport.removeAccount(binding.deltaAccountId)) {
             throw ExternalEmailAccountFailure.unavailable;
           }
-          removed = true;
           final scope = _requireActiveScope();
           await _deleteExistingHistoryImportJournal(
             scope: scope,
@@ -2915,9 +2913,9 @@ class EmailService {
         } on DeltaSafeException {
           throw ExternalEmailAccountFailure.unavailable;
         } finally {
-          _removingExternalAccountIds.remove(binding.deltaAccountId);
-          if (!removed) {
-            _scheduleExistingHistoryImportForAccount(binding.deltaAccountId);
+          await start();
+          if (hadForegroundKeepalive) {
+            await setForegroundKeepalive(true);
           }
           await _refreshExternalAccountsSnapshot();
         }
@@ -4214,10 +4212,6 @@ class EmailService {
     }
     _resetImapCapabilities();
     if (clearCredentials) {
-      await _deconfigureTransportForCredentialClear(
-        _transport,
-        requireActiveRuntime: true,
-      );
       await _clearCredentials(credentialScope!);
     }
     try {
@@ -4373,7 +4367,6 @@ class EmailService {
       pendingRuntimeWork: pendingRuntimeWork,
       activeStop: activeOperationBarrier,
       matchingStopFuture: matchingStopFuture,
-      clearTransportCredentials: clearCredentials,
     );
     return durableCleanupSucceeded && nativeDurableCleanupSucceeded;
   }
@@ -4455,7 +4448,6 @@ class EmailService {
     required Future<void> pendingRuntimeWork,
     required Future<void>? activeStop,
     required Future<void>? matchingStopFuture,
-    required bool clearTransportCredentials,
   }) async {
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
@@ -4466,7 +4458,6 @@ class EmailService {
       pendingRuntimeWork: pendingRuntimeWork,
       activeStop: activeStop,
       matchingStopFuture: matchingStopFuture,
-      clearTransportCredentials: clearTransportCredentials,
     );
     _pendingNativeCleanup = cleanup;
     try {
@@ -4502,7 +4493,6 @@ class EmailService {
     required Future<void> pendingRuntimeWork,
     required Future<void>? activeStop,
     required Future<void>? matchingStopFuture,
-    required bool clearTransportCredentials,
   }) async {
     await _stopTransportForNativeLogoutCleanup(
       transport: transport,
@@ -4510,24 +4500,6 @@ class EmailService {
       matchingStopFuture: matchingStopFuture,
     );
     await _awaitLogoutRuntimeWork(pendingRuntimeWork);
-
-    var durableCleanupSucceeded = true;
-    if (clearTransportCredentials) {
-      try {
-        await _deconfigureTransportForCredentialClear(
-          transport,
-          requireActiveRuntime: false,
-          failOnError: true,
-        );
-      } on Exception catch (error, stackTrace) {
-        durableCleanupSucceeded = false;
-        _log.warning(
-          'Email native logout cleanup failed: account deconfigure',
-          error,
-          stackTrace,
-        );
-      }
-    }
 
     Object? runtimeCleanupError;
     StackTrace? runtimeCleanupStackTrace;
@@ -4564,7 +4536,7 @@ class EmailService {
         runtimeCleanupStackTrace!,
       );
     }
-    return durableCleanupSucceeded;
+    return true;
   }
 
   Future<void> _disposeTransportForCleanup(
@@ -4591,39 +4563,6 @@ class EmailService {
         _log.warning('Email native cleanup step timed out: $step');
       },
     );
-  }
-
-  Future<void> _deconfigureTransportForCredentialClear(
-    EmailDeltaRuntime transport, {
-    required bool requireActiveRuntime,
-    bool failOnError = false,
-  }) async {
-    if (requireActiveRuntime &&
-        (_databasePrefix == null || _databasePassphrase == null)) {
-      _log.fine('Skipping email account deconfigure; runtime is not active.');
-      return;
-    }
-    try {
-      await transport.deconfigureAccount();
-    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-      if (error.message == 'Delta worker is not initialized.') {
-        _log.fine(
-          'Skipping email account deconfigure; worker is not initialized.',
-          error,
-          stackTrace,
-        );
-        return;
-      }
-      _log.warning('Failed to deconfigure email account', error, stackTrace);
-      if (failOnError) {
-        rethrow;
-      }
-    } on Exception catch (error, stackTrace) {
-      _log.warning('Failed to deconfigure email account', error, stackTrace);
-      if (failOnError) {
-        rethrow;
-      }
-    }
   }
 
   Future<void> _stopTransportForNativeLogoutCleanup({
@@ -7940,10 +7879,13 @@ class EmailService {
           },
         );
         try {
-          await _hydrateMessagesOnMain(
-            batch,
-            accountId: journal.deltaAccountId,
-            allowExistingHistoryImportProjection: true,
+          await _trackAppDatabaseOperation(
+            () => _hydrateMessagesOnMain(
+              batch,
+              accountId: journal.deltaAccountId,
+              allowExistingHistoryImportProjection: true,
+              isStillRelevant: isCurrent,
+            ),
           );
         } finally {
           _traceExistingHistoryImport(
@@ -8374,10 +8316,6 @@ class EmailService {
     DeltaCoreEvent event, {
     required bool sourcePersistsAppStateInternally,
   }) async {
-    final accountId = event.accountId;
-    if (accountId != null && _removingExternalAccountIds.contains(accountId)) {
-      return;
-    }
     final eventType = DeltaEventType.fromCode(event.type);
     if (eventType == DeltaEventType.warning &&
         _existingHistoryImportTask != null) {
@@ -9121,7 +9059,11 @@ class EmailService {
     List<int> messageIds, {
     int? accountId,
     bool allowExistingHistoryImportProjection = false,
+    bool Function()? isStillRelevant,
   }) async {
+    if (isStillRelevant?.call() == false) {
+      return;
+    }
     if (_blocksExistingHistoryImportProjectionCall(
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
@@ -9142,6 +9084,9 @@ class EmailService {
     const int batchSize = 8;
     final affectedChatJids = <String>{};
     for (var index = 0; index < messageIds.length; index += batchSize) {
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       final chunk = messageIds.skip(index).take(batchSize).toList();
       final results = await Future.wait(
         chunk.map(
@@ -9151,6 +9096,9 @@ class EmailService {
           ),
         ),
       );
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       for (final result in results) {
         if (result == null || !result.affectsUserChat) {
           continue;
@@ -9166,6 +9114,9 @@ class EmailService {
     }
     final db = await _databaseBuilder();
     for (final chatId in affectedChatJids) {
+      if (isStillRelevant?.call() == false) {
+        return;
+      }
       await db.repairChatSummaryFromMessages(chatId);
     }
   }

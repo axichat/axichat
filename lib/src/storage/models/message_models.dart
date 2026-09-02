@@ -928,13 +928,15 @@ extension MessageContent on Message {
     return chatId;
   }
 
-  void requireCompleteDeltaLocator() {
+  void requireValidDeltaLocator() {
     if (deltaAccountId == null && deltaChatId == null && deltaMsgId == null) {
       return;
     }
     requiredDeltaAccountId;
     requiredDeltaChatId;
-    requiredDeltaMsgId;
+    if (deltaMsgId != null) {
+      requiredDeltaMsgId;
+    }
   }
 
   bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;

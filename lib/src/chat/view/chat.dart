@@ -8366,9 +8366,8 @@ class _ChatState extends State<Chat> {
                     trimmedProfileJid?.isNotEmpty == true
                     ? trimmedProfileJid
                     : null;
-                final isLinkedXmppChat =
-                    selfXmppJid != null &&
-                    chatEntity.isLinkedXmppChat(selfXmppJid);
+                final isLinkedChat =
+                    selfXmppJid != null && chatEntity.isLinkedChat(selfXmppJid);
                 final String accountJidForPins = currentUserId;
                 final String? normalizedXmppSelfJid = normalizedAddressKey(
                   selfXmppJid,
@@ -8565,7 +8564,7 @@ class _ChatState extends State<Chat> {
                 final isEmailBacked = chatEntity.defaultTransport.isEmail;
                 final canManagePins =
                     !isEmailBacked &&
-                    !isLinkedXmppChat &&
+                    !isLinkedChat &&
                     (isGroupChat
                         ? state.roomState?.canPinMessages ?? false
                         : chatEntity.encryptionProtocol !=
@@ -8610,7 +8609,8 @@ class _ChatState extends State<Chat> {
                           },
                         ),
                       if (!readOnly &&
-                          isLinkedXmppChat &&
+                          !isGroupChat &&
+                          isLinkedChat &&
                           selfXmppJid.trim().isNotEmpty)
                         AppBarActionItem(
                           label: context.l10n.chatLinkedContinueAs(selfXmppJid),

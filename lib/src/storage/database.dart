@@ -4994,10 +4994,7 @@ ORDER BY timestamp ASC, rowid ASC
         'Only a direct chat can receive an initial XMPP encryption policy.',
       );
     }
-    if ((message.deltaChatId != null || message.deltaMsgId != null) &&
-        message.deltaAccountId == DeltaAccountDefaults.legacyId) {
-      throw StateError('Delta-backed messages require a real account id.');
-    }
+    message.requireValidDeltaLocator();
     _log.fine('Persisting message');
     final messageId = message.stanzaID.trim();
     if (messageId.isEmpty) {
