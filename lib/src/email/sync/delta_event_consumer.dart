@@ -2161,7 +2161,6 @@ class DeltaEventConsumer {
       bool ignoredFreshProjection = false,
       bool affectsUserChat = false,
       bool changedLocalProjection = false,
-      String? chatId,
       MessageSaveResult? saveResult,
     }) {
       return _DeltaIngestOutcome(
@@ -2170,7 +2169,7 @@ class DeltaEventConsumer {
         ignoredFreshProjection: ignoredFreshProjection,
         affectsUserChat: affectsUserChat,
         changedLocalProjection: changedLocalProjection,
-        chatId: chatId ?? resolvedChatJid,
+        chatId: resolvedChatJid,
         saveResult: saveResult,
       );
     }
@@ -4060,10 +4059,7 @@ class DeltaEventConsumer {
       deltaAccountId: deltaAccountId,
       deltaChatId: chatId,
     );
-    return (
-      chat: updated,
-      changedMapping: existingMapping == null,
-    );
+    return (chat: updated, changedMapping: existingMapping == null);
   }
 
   Future<void> _refreshChat(int chatId) async {

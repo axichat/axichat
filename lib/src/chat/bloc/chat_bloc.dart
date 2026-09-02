@@ -790,7 +790,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       return;
     }
     final stopwatch = Stopwatch()..start();
-    final result = await emailService.syncChatNoticeState(chat);
+    final result = await emailService.syncChatNoticeState(chat.chatId);
     SafeLogging.profileTrace(
       'chat.emailNoticeReadState',
       'end',
@@ -10192,10 +10192,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat.defaultTransport.isEmail) {
       final emailService = _emailService;
       if (emailService != null) {
-        final address =
-            normalizedAddressValue(chat.emailAddress ?? chat.chatId) ?? '';
-        if (address.isNotEmpty &&
-            await emailService.blocking.isBlocked(address)) {
+        final peerJid = normalizedAddressValue(chat.peerJid);
+        if (peerJid != null && await emailService.blocking.isBlocked(peerJid)) {
           return true;
         }
       }

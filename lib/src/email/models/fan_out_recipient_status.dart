@@ -34,17 +34,12 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   final String? sourceChatId;
   final String? nativeID;
 
-  Chat get syntheticChat => Chat.email(chatId: address, emailAddress: address);
-
   Contact toContact() {
     final sourceChatId = this.sourceChatId?.trim();
     if (sourceChatId != null && sourceChatId.isNotEmpty) {
       final label = displayName.trim();
-      final chat =
-          Chat.email(
-            chatId: sourceChatId,
-            emailAddress: address,
-          ).copyWith(
+      final chat = Chat.email(chatId: sourceChatId, emailAddress: address)
+          .copyWith(
             title: label.isNotEmpty ? label : address,
             contactDisplayName: label.isNotEmpty ? label : null,
           );
@@ -88,8 +83,6 @@ class FanOutRecipientStatus extends Equatable {
   final FanOutRecipientState state;
   final int? deltaMsgId;
   final Object? error;
-
-  Chat get chat => resolvedChat ?? requestedTarget.syntheticChat;
 
   bool get isFailure => state == FanOutRecipientState.failed;
 

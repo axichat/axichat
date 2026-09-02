@@ -145,8 +145,8 @@ String linkedDirectChatStorageId({
   required String accountJid,
   required String peerJid,
 }) {
-  final normalizedAccountJid = bareAddressOrNull(accountJid)?.toLowerCase();
-  final normalizedPeerJid = bareAddressOrNull(peerJid)?.toLowerCase();
+  final normalizedAccountJid = validatedBareAddress(accountJid)?.toLowerCase();
+  final normalizedPeerJid = validatedBareAddress(peerJid)?.toLowerCase();
   if (normalizedAccountJid == null || normalizedPeerJid == null) {
     throw const FormatException(
       'A linked direct chat requires valid account and peer JIDs.',

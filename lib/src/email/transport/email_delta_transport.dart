@@ -8,6 +8,7 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/email_validation.dart';
+import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/email/models/email_attachment.dart';
@@ -195,7 +196,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
   String? get selfJid;
   bool get accountsSupported;
   bool get accountsActive;
-  int get activeAccountId;
+  int? get primaryAccountId;
   bool get isIoRunning;
   bool get persistsAppStateInternally;
 
@@ -564,7 +565,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       const Stream<DeltaCoreEvent>.empty();
 
   @override
-  String? get selfJid => _selfJidForAccount(_defaultAccountId);
+  String? get selfJid => _selfJidForAccount(_primaryAccountId);
 
   @override
   void hydrateAccountAddress({required String address, int? accountId}) {
@@ -804,20 +805,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     _ioRunning = true;
   }
 
-  Future<void> _enforceTransportSecurity({DeltaContextHandle? context}) async {
-    final resolvedContext = context ?? _context;
-    if (resolvedContext == null) {
-      return;
-    }
+  Future<void> _enforceTransportSecurity({
+    required DeltaContextHandle context,
+  }) async {
     await _enforceSecurityMode(
-      context: resolvedContext,
+      context: context,
       securityKey: _deltaConfigKeyMailSecurity,
       portKey: _deltaConfigKeyMailPort,
       implicitTlsPort: _imapImplicitTlsPort,
       transportLabel: _mailTransportLabel,
     );
     await _enforceSecurityMode(
-      context: resolvedContext,
+      context: context,
       securityKey: _deltaConfigKeySendSecurity,
       portKey: _deltaConfigKeySendPort,
       implicitTlsPort: _smtpImplicitTlsPort,
@@ -1244,7 +1243,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   bool get accountsActive => _useAccounts && _accounts != null;
 
   @override
-  int get activeAccountId => _defaultAccountId ?? DeltaAccountDefaults.legacyId;
+  int? get primaryAccountId => _primaryAccountId;
 
   @override
   bool get isIoRunning => _ioRunning;
@@ -1254,6 +1253,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   void setPrimaryAccountId(int? accountId) {
+    if (accountId == DeltaAccountDefaults.legacyId) {
+      throw ArgumentError.value(
+        accountId,
+        'accountId',
+        'Legacy Delta account IDs cannot identify the primary account.',
+      );
+    }
     _primaryAccountId = _resolveAccountIdForRequest(accountId);
   }
 
@@ -1482,17 +1488,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return;
     }
     await context.stopOngoingProcess();
-  }
-
-  int? get _defaultAccountId {
-    if (!_useAccounts) {
-      return DeltaAccountDefaults.singleContextId;
-    }
-    final primary = _primaryAccountId;
-    if (primary != null && primary != DeltaAccountDefaults.legacyId) {
-      return primary;
-    }
-    return null;
   }
 
   List<int> _singleSupportedAccountIds(Iterable<int> accountIds) {
@@ -1742,21 +1737,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (accountId != null && accountId != DeltaAccountDefaults.legacyId) {
       return accountId;
     }
-    final sessionIds = _accountSessions.keys
-        .where((id) => id != DeltaAccountDefaults.legacyId)
-        .toSet();
-    const singleSessionCount = 1;
-    return sessionIds.length == singleSessionCount ? sessionIds.single : null;
+    return null;
   }
 
   bool _imexEventBelongsToAccount(DeltaCoreEvent event, int accountId) {
-    final eventAccountId = event.accountId;
-    return eventAccountId == null ||
-        eventAccountId == DeltaAccountDefaults.legacyId ||
-        eventAccountId == accountId;
+    return event.accountId == accountId;
   }
 
   Future<void> _handleAccountsEvent(DeltaCoreEvent event) async {
+    if (_isGlobalAccountsEvent(event)) {
+      await _handleEvent(event: event, consumer: null);
+      return;
+    }
     final accountId = _eventAccountId(event);
     if (accountId == null) {
       _log.fine('Delta event missing account id; skipping.');
@@ -1776,6 +1768,12 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       consumer: session.consumer,
     );
   }
+
+  bool _isGlobalAccountsEvent(DeltaCoreEvent event) => switch (event.type) {
+    DeltaEventCode.accountsBackgroundFetchDone ||
+    DeltaEventCode.channelOverflow => true,
+    _ => false,
+  };
 
   Future<void> _handleEvent({
     required DeltaCoreEvent event,
@@ -2660,6 +2658,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       selfJid: senderJid,
     );
   }
+
   String _resolveOutgoingSenderJid({
     required Chat chat,
     required int accountId,

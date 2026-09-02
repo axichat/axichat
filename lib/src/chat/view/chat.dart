@@ -675,6 +675,7 @@ class Chat extends StatefulWidget {
     this.syncWithOpenChatRoute = true,
     this.calendarSurfaceActive = true,
     this.compactExitController,
+    this.onExternalEmailUpgradeRequested,
   });
 
   final bool readOnly;
@@ -682,6 +683,7 @@ class Chat extends StatefulWidget {
   final bool syncWithOpenChatRoute;
   final bool calendarSurfaceActive;
   final ChatCompactExitController? compactExitController;
+  final VoidCallback? onExternalEmailUpgradeRequested;
 
   static const Duration _loadingSpinnerTimeout = Duration(seconds: 10);
 
@@ -2716,8 +2718,7 @@ class _ChatState extends State<Chat> {
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: attachmentPreview,
-              )
-            : attachmentPreview,
+              ),
         shape: attachmentShape,
         spacing: context.spacing.s,
         key: ValueKey<String>(
@@ -3179,6 +3180,7 @@ class _ChatState extends State<Chat> {
   }) {
     final String meetingSourceMessageId = messageModel.stanzaID;
     final String? meetingSourceAttachmentId = messageModel.fileMetadataID;
+    final int? meetingDeltaAccountId = messageModel.deltaAccountId;
     final taskShareText = calendarTaskIcs?.toShareText(context.l10n).trim();
     final fragmentFallbackText = displayFragment == null
         ? null
@@ -3278,10 +3280,10 @@ class _ChatState extends State<Chat> {
         onTap: () => _openCalendarTaskAttachment(calendarTaskIcs),
       );
       addExtra(
-        meetingSourceAttachmentId == null
+        meetingSourceAttachmentId == null || meetingDeltaAccountId == null
             ? taskCard
             : MeetingSourceMessageCard(
-                deltaAccountId: messageModel.deltaAccountId,
+                deltaAccountId: meetingDeltaAccountId,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: meetingSourceAttachmentId,
                 actionsEnabled: meetingActionsEnabled,
@@ -3311,10 +3313,10 @@ class _ChatState extends State<Chat> {
         ),
       );
       addExtra(
-        meetingSourceAttachmentId == null
+        meetingSourceAttachmentId == null || meetingDeltaAccountId == null
             ? fragmentCard
             : MeetingSourceMessageCard(
-                deltaAccountId: messageModel.deltaAccountId,
+                deltaAccountId: meetingDeltaAccountId,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: meetingSourceAttachmentId,
                 actionsEnabled: meetingActionsEnabled,

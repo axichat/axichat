@@ -652,7 +652,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   String? _runtimeOwnerName;
   bool _accountsSupported = true;
   bool _accountsActive = false;
-  int _activeAccountId = DeltaAccountDefaults.legacyId;
+  int? _primaryAccountId;
   bool _isIoRunning = false;
   bool _ioDesired = false;
   bool _disposed = false;
@@ -673,7 +673,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   Stream<DeltaCoreEvent> get events => _events.stream;
 
   @override
-  String? get selfJid => selfJidForAccount(_activeAccountId);
+  String? get selfJid {
+    final primaryAccountId = _primaryAccountId;
+    if (primaryAccountId == null) {
+      return null;
+    }
+    return selfJidForAccount(primaryAccountId);
+  }
 
   @override
   bool get accountsSupported => _accountsSupported;
@@ -682,7 +688,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   bool get accountsActive => _accountsActive;
 
   @override
-  int get activeAccountId => _activeAccountId;
+  int? get primaryAccountId => _primaryAccountId;
 
   @override
   bool get isIoRunning => _isIoRunning;
@@ -718,12 +724,15 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   @override
   void setPrimaryAccountId(int? accountId) {
-    _requestedPrimaryAccountId = accountId;
-    if (accountId == null) {
-      _activeAccountId = DeltaAccountDefaults.legacyId;
-    } else {
-      _activeAccountId = accountId;
+    if (accountId == DeltaAccountDefaults.legacyId) {
+      throw ArgumentError.value(
+        accountId,
+        'accountId',
+        'Legacy Delta account IDs cannot identify the primary account.',
+      );
     }
+    _requestedPrimaryAccountId = accountId;
+    _primaryAccountId = accountId;
     _sendBestEffort('setPrimaryAccountId', {'accountId': accountId});
   }
 
@@ -1310,7 +1319,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   void _applyState(Map<String, Object?> state) {
     _accountsSupported = state['accountsSupported'] == true;
     _accountsActive = state['accountsActive'] == true;
-    _activeAccountId = _intValue(state['activeAccountId']);
+    _primaryAccountId = _nullableIntValue(state['primaryAccountId']);
     _isIoRunning = state['isIoRunning'] == true;
     _selfJids
       ..clear()
@@ -1372,7 +1381,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     if (accountId != null) {
       _selfJids[accountId] = address;
     } else {
-      _selfJids[_activeAccountId] = address;
+      final primaryAccountId = _primaryAccountId;
+      if (primaryAccountId == null) {
+        throw const EmailDeltaWorkerRuntimeException(
+          'Delta primary account ID is unavailable after configuration.',
+        );
+      }
+      _selfJids[primaryAccountId] = address;
     }
   }
 
@@ -2644,7 +2659,11 @@ final class _EmailDeltaWorkerServer {
   Map<String, Object?> _runtimeState({
     Iterable<int> accountIds = const <int>[],
   }) {
-    final ids = <int>{...accountIds, _transport.activeAccountId};
+    final ids = <int>{...accountIds};
+    final primaryAccountId = _transport.primaryAccountId;
+    if (primaryAccountId != null) {
+      ids.add(primaryAccountId);
+    }
     final selfJids = <int, String>{};
     for (final id in ids) {
       final jid = _transport.selfJidForAccount(id);
@@ -2655,7 +2674,7 @@ final class _EmailDeltaWorkerServer {
     return {
       'accountsSupported': _transport.accountsSupported,
       'accountsActive': _transport.accountsActive,
-      'activeAccountId': _transport.activeAccountId,
+      'primaryAccountId': primaryAccountId,
       'isIoRunning': _transport.isIoRunning,
       'selfJids': selfJids.map(
         (accountId, jid) => MapEntry(accountId.toString(), jid),

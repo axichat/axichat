@@ -237,8 +237,11 @@ final class MeetingSchedulingService {
     };
     final List<MeetingMessage> messages = <MeetingMessage>[];
     for (final record in records) {
-      final String? accountAddress =
-          accountAddresses[record.message.deltaAccountId];
+      final int? deltaAccountId = record.message.deltaAccountId;
+      if (deltaAccountId == null || deltaAccountId <= 0) {
+        continue;
+      }
+      final String? accountAddress = accountAddresses[deltaAccountId];
       if (accountAddress == null) {
         continue;
       }

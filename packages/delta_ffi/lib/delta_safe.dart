@@ -2755,9 +2755,7 @@ class DeltaAccountsHandle {
       return const Stream<DeltaCoreEvent>.empty();
     }
     final stream = _ensureEventStream();
-    return stream.where(
-      (event) => event.accountId == null || event.accountId == accountId,
-    );
+    return stream.where((event) => event.accountId == accountId);
   }
 
   Future<void> startIo() async {

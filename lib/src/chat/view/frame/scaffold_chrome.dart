@@ -360,10 +360,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
             !chatEntity!.isAxichatWelcomeThread &&
             !chatEntity!.isAxiImServerAnnouncementThread;
         final statusLabel = item?.status?.trim() ?? '';
-        final chatPeerJid = chatEntity?.peerJid?.trim();
-        final addressLabel = isWelcomeChat || jid == null || chatPeerJid == null
-            ? _emptyText
-            : chatPeerJid;
+        final addressLabel = switch ((isWelcomeChat, chatEntity?.peerJid)) {
+          (true, _) || (_, null) => _emptyText,
+          (false, final peerJid?) => peerJid.trim(),
+        };
         final linkedAccountLabel = !isLinkedChat
             ? _emptyText
             : chatEntity!.defaultTransport.isEmail

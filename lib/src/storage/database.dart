@@ -4,7 +4,6 @@
 // ignore_for_file: avoid_renaming_method_parameters
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
@@ -7865,7 +7864,7 @@ WHERE stanza_i_d = ?
         await (selectOnly(messageAttachments).join([
                 innerJoin(
                   messages,
-                  messages.id.equalsExp(messageAttachments.messageId),
+                  messages.stanzaID.equalsExp(messageAttachments.messageId),
                 ),
               ])
               ..addColumns([messageAttachments.fileMetadataId])
@@ -10666,7 +10665,7 @@ WHERE jid = ?
   }
 
   Future<bool> _deltaMessageHasUserReferences(Message row) async {
-    final attachmentOwnerIds = <String>{row.stanzaID};
+    final attachmentOwnerIds = <String>{row.stanzaID.trim()};
     final attachment =
         await (select(messageAttachments)
               ..where((tbl) => tbl.messageId.isIn(attachmentOwnerIds))

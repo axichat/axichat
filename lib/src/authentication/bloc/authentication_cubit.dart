@@ -528,6 +528,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           if (current == null) return;
           _replaceExternalEmailAccountManagement(
             current.copyWith(
+              actionAddress: current.actionAddress,
               accounts: accounts,
               externalSendingAvailable:
                   emailService.externalEmailSendingAvailable,
@@ -540,7 +541,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
           final current = _externalEmailAccountManagement;
           if (current == null) return;
           _replaceExternalEmailAccountManagement(
-            current.copyWith(backfillingAddresses: addresses),
+            current.copyWith(
+              actionAddress: current.actionAddress,
+              backfillingAddresses: addresses,
+            ),
           );
         });
   }
@@ -608,8 +612,8 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (normalizedAddress == null) {
       _replaceExternalEmailAccountManagement(
         management.copyWith(
+          actionAddress: null,
           action: ExternalEmailAccountAction.idle,
-          clearActionAddress: true,
           failure: ExternalEmailAccountFailure.invalidAddress,
         ),
       );
@@ -628,11 +632,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       if (current != null) {
         _replaceExternalEmailAccountManagement(
           current.copyWith(
+            actionAddress: null,
             accounts: emailService.externalAccounts,
             externalSendingAvailable:
                 emailService.externalEmailSendingAvailable,
             action: ExternalEmailAccountAction.idle,
-            clearActionAddress: true,
             clearFailure: true,
           ),
         );
@@ -643,11 +647,11 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       if (current != null) {
         _replaceExternalEmailAccountManagement(
           current.copyWith(
+            actionAddress: null,
             accounts: emailService.externalAccounts,
             externalSendingAvailable:
                 emailService.externalEmailSendingAvailable,
             action: ExternalEmailAccountAction.idle,
-            clearActionAddress: true,
             failure: failure,
           ),
         );
@@ -1938,6 +1942,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     if (emailService == null) {
       return;
     }
+    if (jid == null) {
+      return;
+    }
     if (_deferredEmailProvisioningCompleter != null) {
       return;
     }
@@ -1962,7 +1969,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       return;
     }
-    if (requireStoredCredentials && jid != null) {
+    if (requireStoredCredentials) {
       final hasCredentials = await _hasEmailReconnectCredentials(jid);
       if (!_emailReconnectGenerationIsCurrent(emailReconnectGeneration) ||
           !state.allowsAuthenticatedOperations) {

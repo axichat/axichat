@@ -343,61 +343,6 @@ enum _ExistingHistoryImportProjectionState {
   finalizingProjection,
 }
 
-final class _EmailChatNoticeSyncKey {
-  const _EmailChatNoticeSyncKey({
-    required this.credentialScope,
-    required this.chatId,
-    required this.deltaChatId,
-    required this.emailFromAddress,
-    required this.emailAddress,
-    required this.contactJid,
-  });
-
-  factory _EmailChatNoticeSyncKey.from({
-    required String? credentialScope,
-    required Chat chat,
-  }) {
-    return _EmailChatNoticeSyncKey(
-      credentialScope: credentialScope ?? '',
-      chatId: chat.chatId.trim(),
-      deltaChatId: chat.deltaChatId,
-      emailFromAddress: chat.emailFromAddress?.trim() ?? '',
-      emailAddress: chat.emailAddress?.trim() ?? '',
-      contactJid: chat.contactJid?.trim() ?? '',
-    );
-  }
-
-  final String credentialScope;
-  final String chatId;
-  final int? deltaChatId;
-  final String emailFromAddress;
-  final String emailAddress;
-  final String contactJid;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _EmailChatNoticeSyncKey &&
-        other.credentialScope == credentialScope &&
-        other.chatId == chatId &&
-        other.deltaChatId == deltaChatId &&
-        other.emailFromAddress == emailFromAddress &&
-        other.emailAddress == emailAddress &&
-        other.contactJid == contactJid;
-  }
-
-  @override
-  int get hashCode {
-    return Object.hash(
-      credentialScope,
-      chatId,
-      deltaChatId,
-      emailFromAddress,
-      emailAddress,
-      contactJid,
-    );
-  }
-}
-
 extension _EmailSyncSourceLabels on _EmailSyncSource {
   String get logLabel => name;
 }
@@ -665,7 +610,7 @@ final class _DeltaChatMessageId {
   });
 
   final int accountId;
-  final int? chatId;
+  final int chatId;
   final int msgId;
 }
 
@@ -1223,8 +1168,8 @@ class EmailService {
   String? addressForDeltaAccount(int deltaAccountId) =>
       _transport.selfJidForAccount(deltaAccountId);
 
-  int? get activeDeltaAccountId =>
-      activeAccount == null ? null : _transport.activeAccountId;
+  int? get principalDeltaAccountId =>
+      activeAccount == null ? null : _transport.primaryAccountId;
 
   Future<List<int>> configuredDeltaAccountIds() async {
     await _ensureReady();
@@ -1406,9 +1351,15 @@ class EmailService {
       <EmailContentJobKey, _EmailContentRetryDeferral>{};
   Timer? _emailContentRetryTimer;
   final AsyncQueue _readStateQueue = AsyncQueue();
-  final Map<_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>
+  final Map<
+    ({String credentialScope, String chatId}),
+    Future<EmailChatNoticeSyncResult>
+  >
   _noticeSyncInFlight =
-      <_EmailChatNoticeSyncKey, Future<EmailChatNoticeSyncResult>>{};
+      <
+        ({String credentialScope, String chatId}),
+        Future<EmailChatNoticeSyncResult>
+      >{};
   final AsyncQueue _mdnConfigQueue = AsyncQueue();
   _EmailNetworkTransition? _pendingNetworkTransition;
   _EmailNetworkTransition? _activeNetworkTransition;
@@ -3209,15 +3160,15 @@ class EmailService {
     return scopeState.bootstrapOperationId;
   }
 
-  Future<bool> canReconnectConfiguredSession({String? jid}) async {
+  Future<bool> canReconnectConfiguredSession({required String jid}) async {
     if (_nativeCleanupPending || _blocksRuntimeReentry) {
       return false;
     }
     if (!hasActiveSession) {
       return false;
     }
-    final scope = _scopeForOptionalJid(jid);
-    if (scope == null) {
+    final scope = _scopeForJid(jid);
+    if (scope.isEmpty) {
       return false;
     }
     final EmailAccount? account = _activeCredentialScope == scope
@@ -3246,7 +3197,7 @@ class EmailService {
       return false;
     }
     final account = activeAccount;
-    final deltaAccountId = activeDeltaAccountId;
+    final deltaAccountId = principalDeltaAccountId;
     if (account == null ||
         deltaAccountId == null ||
         deltaAccountId == DeltaAccountDefaults.legacyId) {
@@ -3295,7 +3246,7 @@ class EmailService {
       return null;
     }
     final account = activeAccount;
-    final deltaAccountId = activeDeltaAccountId;
+    final deltaAccountId = principalDeltaAccountId;
     if (account == null ||
         deltaAccountId == null ||
         deltaAccountId == DeltaAccountDefaults.legacyId) {
@@ -3318,7 +3269,7 @@ class EmailService {
       );
       if (!hasActiveSession ||
           !isRunning ||
-          activeDeltaAccountId != deltaAccountId ||
+          principalDeltaAccountId != deltaAccountId ||
           !sameBareAddress(activeAccount?.address, account.address)) {
         return null;
       }
@@ -3404,7 +3355,7 @@ class EmailService {
   }) async {
     final wasRunning = isRunning;
     final previousAccount = activeAccount;
-    final previousDeltaAccountId = activeDeltaAccountId;
+    final previousDeltaAccountId = principalDeltaAccountId;
     final traceId = _nextTraceId('email.ensureProvisioned');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -3435,7 +3386,7 @@ class EmailService {
         traceStopwatch: stopwatch,
       );
       if (!wasRunning ||
-          previousDeltaAccountId != activeDeltaAccountId ||
+          previousDeltaAccountId != principalDeltaAccountId ||
           previousAccount == null ||
           !sameBareAddress(previousAccount.address, account.address)) {
         _readyTransitionController.add(null);
@@ -3961,11 +3912,11 @@ class EmailService {
     if (ids.isEmpty) {
       return const <int>[];
     }
-    final activeAccountId = _transport.activeAccountId;
-    if (ids.contains(activeAccountId)) {
+    final primaryAccountId = _transport.primaryAccountId;
+    if (primaryAccountId != null && ids.contains(primaryAccountId)) {
       return List<int>.unmodifiable(<int>[
-        activeAccountId,
-        ...ids.where((id) => id != activeAccountId),
+        primaryAccountId,
+        ...ids.where((id) => id != primaryAccountId),
       ]);
     }
     return List<int>.unmodifiable(ids);
@@ -4233,6 +4184,20 @@ class EmailService {
       await shutdownForLogout(jid: jid, clearCredentials: clearCredentials);
       return;
     }
+    final String? credentialScope;
+    if (clearCredentials) {
+      final providedJid = jid;
+      if (providedJid == null) {
+        throw const EmailProvisioningMissingAddressException();
+      }
+      final scope = _scopeForJid(providedJid);
+      if (scope.isEmpty) {
+        throw const EmailProvisioningMissingAddressException();
+      }
+      credentialScope = scope;
+    } else {
+      credentialScope = null;
+    }
     final pendingCleanup = _pendingNativeCleanup;
     if (pendingCleanup != null) {
       await pendingCleanup;
@@ -4253,10 +4218,7 @@ class EmailService {
         _transport,
         requireActiveRuntime: true,
       );
-      final scope = _scopeForOptionalJid(jid);
-      if (scope != null) {
-        await _clearCredentials(scope);
-      }
+      await _clearCredentials(credentialScope!);
     }
     try {
       await _boundedNativeCleanupStep(
@@ -4383,8 +4345,10 @@ class EmailService {
 
     var durableCleanupSucceeded = true;
     if (clearCredentials) {
-      final scope = _scopeForOptionalJid(jid);
-      if (scope != null) {
+      final scope = jid == null ? null : _scopeForJid(jid);
+      if (scope == null || scope.isEmpty) {
+        durableCleanupSucceeded = false;
+      } else {
         try {
           if (!await _clearCredentials(scope)) {
             durableCleanupSucceeded = false;
@@ -4871,7 +4835,7 @@ class EmailService {
     required int accountId,
   }) {
     final recipientAddress = _recipientAddressForChat(chat);
-    final senderAddress = _resolveOutgoingSenderJid(
+    final senderAddress = _requiredOutgoingSenderJid(
       chat: chat,
       accountId: accountId,
     );
@@ -4995,6 +4959,7 @@ class EmailService {
     await db.saveFileMetadata(metadata);
     return metadata;
   }
+
   Future<int> sendMessage({
     required String chatId,
     required String body,
@@ -6643,7 +6608,9 @@ class EmailService {
   }
 
   Future<bool> recoverForHomeRefresh() async {
-    if (!await canReconnectConfiguredSession()) {
+    final account = activeAccount;
+    if (account == null ||
+        !await canReconnectConfiguredSession(jid: account.address)) {
       return true;
     }
     try {
@@ -8407,7 +8374,7 @@ class EmailService {
     DeltaCoreEvent event, {
     required bool sourcePersistsAppStateInternally,
   }) async {
-    final accountId = _deltaAccountIdForEvent(event);
+    final accountId = event.accountId;
     if (accountId != null && _removingExternalAccountIds.contains(accountId)) {
       return;
     }
@@ -8532,28 +8499,13 @@ class EmailService {
     if (eventType == null) {
       return;
     }
-    final accountId = _deltaAccountIdForEvent(event);
+    final accountId = event.accountId;
     if (accountId == null || accountId == DeltaAccountDefaults.legacyId) {
       _log.fine('Skipping Delta event persistence without account id.');
       return;
     }
     final consumer = _deltaConsumerForAccount(accountId);
     await consumer.handle(event);
-  }
-
-  int? _deltaAccountIdForEvent(DeltaCoreEvent event) {
-    final accountId = event.accountId;
-    if (accountId == null) {
-      return null;
-    }
-    if (!_transport.accountsActive) {
-      final activeAccountId = _transport.activeAccountId;
-      if (activeAccountId != DeltaAccountDefaults.legacyId) {
-        return activeAccountId;
-      }
-      return DeltaAccountDefaults.singleContextId;
-    }
-    return accountId;
   }
 
   DeltaEventConsumer _deltaConsumerForAccount(int accountId) {
@@ -9222,7 +9174,7 @@ class EmailService {
     final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
     if (accountId != null) {
       if (accountId == DeltaAccountDefaults.legacyId) {
-        return accountIds;
+        return const <int>[];
       }
       return accountIds.contains(accountId) ? <int>[accountId] : const <int>[];
     }
@@ -9251,7 +9203,7 @@ class EmailService {
       );
     }
     int? eventAccountId() {
-      final accountId = _deltaAccountIdForEvent(event);
+      final accountId = event.accountId;
       if (accountId == null) {
         _log.fine('Skipping ${eventType.name} Delta event without account id.');
       }
@@ -9559,18 +9511,17 @@ class EmailService {
       return null;
     }
     var chat = await db.getChat(message.chatId);
-    final deltaChatId = id.chatId;
-    if (chat == null && deltaChatId != null) {
-      chat = await db.getChatByDeltaChatId(
-        deltaChatId,
-        accountId: id.accountId,
-      );
+    if (chat == null) {
+      return null;
     }
     final applyStoredChatSettings = _applyStoredChatSettings;
     if (applyStoredChatSettings != null) {
       chat = await applyStoredChatSettings(chat);
+      if (chat == null) {
+        return null;
+      }
     }
-    final notificationBehavior = chat?.effectiveNotificationBehavior;
+    final notificationBehavior = chat.effectiveNotificationBehavior;
     if (notificationBehavior?.isMuted ?? false) {
       return null;
     }
@@ -9581,7 +9532,7 @@ class EmailService {
     return _EmailNotificationTarget(
       message: message,
       chat: chat,
-      threadKey: _notificationThreadKey(chat?.chatId ?? message.chatId),
+      threadKey: _notificationThreadKey(chat.chatId),
       conversationTitle: conversationTitle,
       senderName: _notificationSenderName(
         message: message,
@@ -9607,15 +9558,20 @@ class EmailService {
 
   bool _storedDeltaLocatorMatches(Message message, _DeltaChatMessageId id) {
     return message.deltaMsgId == id.msgId &&
-        message.deltaAccountId == id.accountId;
+        message.deltaAccountId == id.accountId &&
+        message.deltaChatId == id.chatId;
   }
 
   String _notificationThreadKey(String chatId) {
     final normalized = chatId.trim();
     if (normalized.isEmpty) {
-      return normalized;
+      throw StateError('Notification chat ID is unavailable.');
     }
-    return _notificationPayloadCodec.encodeChatId(normalized) ?? normalized;
+    final encoded = _notificationPayloadCodec.encodeChatId(normalized);
+    if (encoded == null) {
+      throw StateError('Notification chat ID cannot be encoded.');
+    }
+    return encoded;
   }
 
   String _notificationConversationTitle({
@@ -11978,9 +11934,6 @@ class EmailService {
 
   String _scopeForJid(String jid) => normalizedAddressKeyOrEmpty(jid);
 
-  String? _scopeForOptionalJid(String? jid) =>
-      jid == null ? _activeCredentialScope : _scopeForJid(jid);
-
   String _requireActiveScope() {
     final scope = _activeCredentialScope;
     if (scope != null) {
@@ -13004,52 +12957,45 @@ class EmailService {
         storedValues.every((value) => value is CredentialReadAbsent);
   }
 
-  /// Marks a chat as noticed, clearing unread badges in core.
-  ///
-  /// Call this when the user opens a chat.
-  Future<bool> markNoticedChat(Chat chat) async =>
-      (await syncChatNoticeState(chat)).terminalSuccess;
-
-  Future<EmailChatNoticeSyncResult> syncChatNoticeState(Chat chat) {
-    final dedupeKey = _chatNoticeSyncKey(chat);
-    final inFlight = _noticeSyncInFlight[dedupeKey];
+  Future<EmailChatNoticeSyncResult> syncChatNoticeState(String chatId) {
+    final credentialScope = _requireActiveScope();
+    final key = (credentialScope: credentialScope, chatId: chatId);
+    final inFlight = _noticeSyncInFlight[key];
     if (inFlight != null) {
       return inFlight;
     }
-    final task = _syncChatNoticeState(chat);
-    _noticeSyncInFlight[dedupeKey] = task;
+    final task = _syncChatNoticeState(chatId, credentialScope: credentialScope);
+    _noticeSyncInFlight[key] = task;
     return task.whenComplete(() {
-      if (identical(_noticeSyncInFlight[dedupeKey], task)) {
-        _noticeSyncInFlight.remove(dedupeKey);
+      if (identical(_noticeSyncInFlight[key], task)) {
+        _noticeSyncInFlight.remove(key);
       }
     });
   }
 
-  _EmailChatNoticeSyncKey _chatNoticeSyncKey(Chat chat) {
-    return _EmailChatNoticeSyncKey.from(
-      credentialScope: _activeCredentialScope,
-      chat: chat,
-    );
-  }
-
-  Future<EmailChatNoticeSyncResult> _syncChatNoticeState(Chat chat) async {
+  Future<EmailChatNoticeSyncResult> _syncChatNoticeState(
+    String chatId, {
+    required String credentialScope,
+  }) async {
     try {
       var syncResult = const EmailChatNoticeSyncResult(
         status: EmailChatNoticeSyncStatus.unresolved,
       );
       await _readStateQueue.run(() async {
         await _ensureReady();
-        if (_blocksRuntimeReentry) {
+        if (_blocksRuntimeReentry ||
+            _activeCredentialScope != credentialScope) {
           syncResult = const EmailChatNoticeSyncResult(
             status: EmailChatNoticeSyncStatus.failed,
           );
           return;
         }
-        final account = await _accountBindingForChat(chat);
         final Chat resolvedChat = await _trackAppDatabaseOperation(
-          () => _storedEmailChat(chatId: chat.chatId),
+          () => _storedEmailChat(chatId: chatId),
         );
-        if (_blocksRuntimeReentry) {
+        final account = await _accountBindingForChat(resolvedChat);
+        if (_blocksRuntimeReentry ||
+            _activeCredentialScope != credentialScope) {
           syncResult = const EmailChatNoticeSyncResult(
             status: EmailChatNoticeSyncStatus.failed,
           );
@@ -13667,8 +13613,8 @@ class EmailService {
     required String chatId,
     required Iterable<Message> messages,
   }) {
-    final normalizedChatJid = normalizeAddress(chatId) ?? chatId.trim();
-    if (normalizedChatJid.isEmpty) {
+    final storedChatId = chatId.trim();
+    if (storedChatId.isEmpty) {
       return;
     }
     final visibleMessages = <EmailContentJobKey, Message>{};
@@ -13680,20 +13626,19 @@ class EmailService {
       visibleMessages[key] = message;
     }
     if (visibleMessages.isEmpty) {
-      _visibleEmailContentMessagesByChatJid.remove(normalizedChatJid);
+      _visibleEmailContentMessagesByChatJid.remove(storedChatId);
     } else {
-      _visibleEmailContentMessagesByChatJid[normalizedChatJid] =
-          visibleMessages;
+      _visibleEmailContentMessagesByChatJid[storedChatId] = visibleMessages;
     }
     _scheduleVisibleEmailContentPreparation();
   }
 
   void clearVisibleEmailContentMessages(String chatId) {
-    final normalizedChatJid = normalizeAddress(chatId) ?? chatId.trim();
-    if (normalizedChatJid.isEmpty) {
+    final storedChatId = chatId.trim();
+    if (storedChatId.isEmpty) {
       return;
     }
-    _visibleEmailContentMessagesByChatJid.remove(normalizedChatJid);
+    _visibleEmailContentMessagesByChatJid.remove(storedChatId);
     _cancelUnwantedVisibleEmailContentTasks();
     _emitEmailContentPreparationSnapshot();
   }

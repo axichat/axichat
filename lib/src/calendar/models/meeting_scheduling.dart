@@ -152,7 +152,7 @@ class MeetingMessage {
     required this.localAccountAddress,
     CalendarIcsCodec codec = const CalendarIcsCodec(),
   }) : key = MeetingKey.create(
-         deltaAccountId: source.deltaAccountId,
+         deltaAccountId: source.requiredDeltaAccountId,
          uid: scheduling.uid,
        ),
        warnings = _meetingMessageWarnings(
@@ -162,9 +162,7 @@ class MeetingMessage {
          localAccountAddress: localAccountAddress,
          codec: codec,
        ) {
-    if (source.deltaAccountId <= 0 ||
-        source.chatId.trim().isEmpty ||
-        !isValidAddress(localAccountAddress)) {
+    if (source.chatId.trim().isEmpty || !isValidAddress(localAccountAddress)) {
       throw ArgumentError('Meeting message identity is invalid.');
     }
   }

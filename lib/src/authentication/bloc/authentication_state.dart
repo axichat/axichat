@@ -23,12 +23,11 @@ final class ExternalEmailAccountManagementState extends Equatable {
   final ExternalEmailAccountFailure? failure;
 
   ExternalEmailAccountManagementState copyWith({
+    required String? actionAddress,
     ExternalEmailAccountsSnapshot? accounts,
     ExternalEmailAccountAction? action,
     bool? externalSendingAvailable,
     List<String>? backfillingAddresses,
-    String? actionAddress,
-    bool clearActionAddress = false,
     ExternalEmailAccountFailure? failure,
     bool clearFailure = false,
   }) => ExternalEmailAccountManagementState(
@@ -37,9 +36,7 @@ final class ExternalEmailAccountManagementState extends Equatable {
     externalSendingAvailable:
         externalSendingAvailable ?? this.externalSendingAvailable,
     backfillingAddresses: backfillingAddresses ?? this.backfillingAddresses,
-    actionAddress: clearActionAddress
-        ? null
-        : actionAddress ?? this.actionAddress,
+    actionAddress: actionAddress,
     failure: clearFailure ? null : failure ?? this.failure,
   );
 

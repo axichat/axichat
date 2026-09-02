@@ -85,7 +85,7 @@ class _ExternalEmailAccountsPageState extends State<ExternalEmailAccountsPage> {
           );
         }
         return _ExternalEmailAccountForm(
-          key: ValueKey<String>(selectedAddress ?? 'new'),
+          key: ValueKey<String?>(selectedAddress),
           account: selectedAccount,
           management: management,
           onCancel: _showList,
