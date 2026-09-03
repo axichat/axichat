@@ -1948,6 +1948,18 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
+  Future<List<int>> getMessageIdsByRfc724Mid(
+    int messageId, {
+    int? accountId,
+  }) async {
+    final values = await _invoke<List<Object?>>('getMessageIdsByRfc724Mid', {
+      'messageId': messageId,
+      'accountId': accountId,
+    });
+    return values.whereType<int>().toList(growable: false);
+  }
+
+  @override
   Future<String?> getMessageInfo(int messageId, {int? accountId}) =>
       _invoke<String?>('getMessageInfo', {
         'messageId': messageId,
@@ -2584,6 +2596,11 @@ final class _EmailDeltaWorkerServer {
         );
       case 'getMessageRfc724Mid':
         return _transport.getMessageRfc724Mid(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int?,
+        );
+      case 'getMessageIdsByRfc724Mid':
+        return _transport.getMessageIdsByRfc724Mid(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
         );

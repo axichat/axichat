@@ -945,15 +945,11 @@ extension MessageContent on Message {
     if (!isEmailBacked) {
       return null;
     }
-    final accountId = deltaAccountId;
-    if (accountId == null || accountId <= DeltaAccountDefaults.legacyId) {
-      return null;
-    }
     final originId = genuineEmailMessageId(originID);
     if (originId == null || originId.isEmpty) {
       return null;
     }
-    final chatKey = chatId.trim().toLowerCase();
+    final chatKey = chatId.trim();
     if (chatKey.isEmpty) {
       return null;
     }
@@ -962,7 +958,7 @@ extension MessageContent on Message {
     if (senderKey.isEmpty) {
       return null;
     }
-    return '$chatKey\u0000$accountId\u0000$senderKey\u0000$originId';
+    return '$chatKey\u0000$senderKey\u0000$originId';
   }
 
   bool hasSameEmailRfcGroup(Message other) =>
@@ -974,6 +970,19 @@ extension MessageContent on Message {
   bool get hasRfc822BodyContent => rfc822BodyStatus.isHydrated;
 
   bool get rfc822BodyContentUnavailable => rfc822BodyStatus.isUnavailable;
+
+  int get emailContentCompletenessRank {
+    if (rfc822BodyStatus.isHydrated) {
+      return 3;
+    }
+    if (htmlBody?.trim().isNotEmpty == true) {
+      return 2;
+    }
+    if (body?.trim().isNotEmpty == true) {
+      return 1;
+    }
+    return 0;
+  }
 
   Map<String, dynamic>? get pseudoMessageDataWithoutRfc822BodyStatus {
     final data = pseudoMessageData;

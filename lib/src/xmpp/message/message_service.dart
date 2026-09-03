@@ -10363,18 +10363,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<List<Message>> loadEmailMessagesByRfcGroup(Message message) async {
     final originId = message.originID?.trim();
-    final deltaAccountId = message.deltaAccountId;
-    if (originId == null ||
-        originId.isEmpty ||
-        deltaAccountId == null ||
-        !message.isEmailBacked) {
+    if (originId == null || originId.isEmpty || !message.isEmailBacked) {
       return [message];
     }
     final messages = await _dbOpReturning<XmppDatabase, List<Message>>(
       (db) => db.getEmailMessagesByRfcGroup(
         chatId: message.chatId,
         originID: originId,
-        deltaAccountId: deltaAccountId,
       ),
     );
     final groupedMessages = messages

@@ -320,6 +320,7 @@ abstract interface class DeltaEventCore {
   Future<DeltaFreshMessageCount> getFreshMessageCountSafe(int chatId);
   Future<bool> downloadFullMessage(int messageId);
   Future<String?> getMessageRfc724Mid(int messageId);
+  Future<List<int>> getMessageIdsByRfc724Mid(int messageId);
   Future<String?> getMessageInfo(int messageId);
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
@@ -425,6 +426,10 @@ final class DeltaContextEventCore implements DeltaEventCore {
   @override
   Future<String?> getMessageRfc724Mid(int messageId) =>
       _context.getMessageRfc724Mid(messageId);
+
+  @override
+  Future<List<int>> getMessageIdsByRfc724Mid(int messageId) =>
+      _context.getMessageIdsByRfc724Mid(messageId);
 
   @override
   Future<String?> getMessageInfo(int messageId) =>
@@ -2251,12 +2256,7 @@ class DeltaEventConsumer {
         messageId: msg.id,
       );
       var existingByDeltaId = await _timedDeltaTraceStep(
-        () => db.recoverStaleDeltaMessageLocator(
-          deltaMsgId: msg.id,
-          deltaAccountId: deltaAccountId,
-          deltaChatId: chatId,
-          chatId: resolvedChat.chatId,
-        ),
+        () => db.getMessageByDeltaId(msg.id, deltaAccountId: deltaAccountId),
         (elapsedMs) => timing.locatorRecoveryMs += elapsedMs,
       );
       if (existingByDeltaId != null &&
@@ -2313,6 +2313,16 @@ class DeltaEventConsumer {
           ),
           (elapsedMs) => timing.existingUpdateMs += elapsedMs,
         );
+        final updatedStoredMessage = await db.getMessageByDeltaId(
+          msg.id,
+          deltaAccountId: deltaAccountId,
+        );
+        if (updatedStoredMessage != null) {
+          await _reconcileReconnectedEmailRfcGroup(
+            db: db,
+            message: updatedStoredMessage,
+          );
+        }
         repairedUnread = update.repairedUnread;
         final hydrationId = _DeltaChatMessageId(
           accountId: deltaAccountId,
@@ -2459,6 +2469,7 @@ class DeltaEventConsumer {
         () => _storeMessage(db: db, message: message),
         (elapsedMs) => timing.storeMs += elapsedMs,
       );
+      await _reconcileReconnectedEmailRfcGroup(db: db, message: message);
       unreadStateResolved = true;
       await _timedDeltaTraceStep(
         () => _ensureEmailEncryptionStatusMarkerForMessage(
@@ -2909,11 +2920,9 @@ class DeltaEventConsumer {
     XmppDatabase db,
     _DeltaChatMessageId id,
   ) async {
-    final stored = await db.recoverStaleDeltaMessageLocator(
-      deltaMsgId: id.msgId,
+    final stored = await db.getMessageByDeltaId(
+      id.msgId,
       deltaAccountId: id.accountId,
-      deltaChatId: id.deltaChatId,
-      chatId: id.chatId,
     );
     if (stored == null ||
         stored.deltaMsgId != id.msgId ||
@@ -3827,6 +3836,10 @@ class DeltaEventConsumer {
       messageId: existing.stanzaID,
       originID: nativeOriginId,
     );
+    await _reconcileReconnectedEmailRfcGroup(
+      db: db,
+      message: existing.copyWith(originID: nativeOriginId),
+    );
     await db.repairUnreadCountForChat(existing.chatId);
     await _refreshStoredChatSummary(chatId: existing.chatId, db: db);
   }
@@ -4477,6 +4490,43 @@ class DeltaEventConsumer {
     required Message message,
   }) async {
     return db.saveMessageWithResult(message, selfJid: _selfJid);
+  }
+
+  Future<void> _reconcileReconnectedEmailRfcGroup({
+    required XmppDatabase db,
+    required Message message,
+  }) async {
+    final originId = genuineEmailMessageId(message.originID);
+    final deltaMsgId = message.deltaMsgId;
+    if (originId == null ||
+        deltaMsgId == null ||
+        message.deltaAccountId != _deltaAccountId) {
+      return;
+    }
+    final storedGroup = await db.getEmailMessagesByRfcGroup(
+      chatId: message.chatId,
+      originID: originId,
+    );
+    if (!storedGroup.any(
+      (candidate) =>
+          candidate.deltaAccountId != _deltaAccountId &&
+          message.hasSameEmailRfcGroup(candidate),
+    )) {
+      return;
+    }
+    final currentDeltaMsgIds = (await _core.getMessageIdsByRfc724Mid(
+      deltaMsgId,
+    )).where((id) => id > 0).toSet();
+    if (!currentDeltaMsgIds.contains(deltaMsgId)) {
+      return;
+    }
+    await db.reconcileReconnectedEmailRfcGroup(
+      chatId: message.chatId,
+      senderJid: message.senderJid,
+      originID: originId,
+      currentDeltaAccountId: _deltaAccountId,
+      currentDeltaMsgIds: currentDeltaMsgIds,
+    );
   }
 
   Future<void> _ensureEmailEncryptionStatusMarkerForMessage({

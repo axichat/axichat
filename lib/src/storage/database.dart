@@ -474,11 +474,6 @@ abstract interface class XmppDatabase implements Database {
     String? chatId,
   });
 
-  Future<bool> repairMessageDeltaAccountIdIfUnclaimed({
-    required String messageId,
-    required int deltaAccountId,
-  });
-
   Future<List<Message>> getRecoverableOutgoingDeltaMessages({
     required int deltaAccountId,
     required String senderJid,
@@ -545,13 +540,6 @@ abstract interface class XmppDatabase implements Database {
     String? emailSelfJid,
   });
 
-  Future<Message?> recoverStaleDeltaMessageLocator({
-    required int deltaMsgId,
-    required int deltaAccountId,
-    required int deltaChatId,
-    required String chatId,
-  });
-
   Future<void> clearChatDeltaChatId(String jid);
 
   Future<void> updateMessageOriginId({
@@ -586,7 +574,14 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Message>> getEmailMessagesByRfcGroup({
     required String chatId,
     required String originID,
-    required int deltaAccountId,
+  });
+
+  Future<bool> reconcileReconnectedEmailRfcGroup({
+    required String chatId,
+    required String senderJid,
+    required String originID,
+    required int currentDeltaAccountId,
+    required Iterable<int> currentDeltaMsgIds,
   });
 
   Stream<List<Reaction>> watchReactionsForChat(String jid);
@@ -933,6 +928,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> assignShareOriginator({
     required String shareId,
+    required int originatorDcAccountId,
     required int originatorDcMsgId,
   });
 
@@ -4157,34 +4153,7 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<bool> repairMessageDeltaAccountIdIfUnclaimed({
-    required String messageId,
-    required int deltaAccountId,
-  }) {
-    return transaction(() async {
-      final stored = await getMessageByStanzaID(messageId);
-      final deltaMsgId = stored?.deltaMsgId;
-      if (stored == null || deltaMsgId == null) {
-        return false;
-      }
-      if (stored.deltaAccountId == deltaAccountId) {
-        return true;
-      }
-      final claimed = await getMessageByDeltaId(
-        deltaMsgId,
-        deltaAccountId: deltaAccountId,
-      );
-      if (claimed != null && claimed.stanzaID != stored.stanzaID) {
-        return false;
-      }
-      await (update(messages)..where((tbl) => tbl.stanzaID.equals(messageId)))
-          .write(MessagesCompanion(deltaAccountId: Value(deltaAccountId)));
-      return true;
-    });
-  }
-
-  @override
-  Future<void> clearMessageDeltaHandles(String messageId) async {
+  Future<void> clearMessageDeltaHandles(String stanzaID) async {
     await (update(
       messages,
     )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
@@ -4279,55 +4248,6 @@ ORDER BY timestamp ASC, rowid ASC
       await repairUnreadCountForChat(chatId);
       await repairChatSummaryFromMessages(fromChatJid);
       await repairChatSummaryFromMessages(chatId);
-      return updated;
-    });
-  }
-
-  @override
-  Future<Message?> recoverStaleDeltaMessageLocator({
-    required int deltaMsgId,
-    required int deltaAccountId,
-    required int deltaChatId,
-    required String chatId,
-  }) {
-    return transaction(() async {
-      final existing = await getMessageByDeltaId(
-        deltaMsgId,
-        deltaAccountId: deltaAccountId,
-      );
-      if (existing != null) {
-        return existing;
-      }
-      final mappedChatIds = await getDeltaChatIdsForAccount(
-        chatId: chatId,
-        deltaAccountId: deltaAccountId,
-      );
-      if (!mappedChatIds.contains(deltaChatId)) {
-        return null;
-      }
-      final staleRows =
-          await (select(messages)
-                ..where(
-                  (tbl) =>
-                      tbl.deltaMsgId.equals(deltaMsgId) &
-                      tbl.deltaChatId.equals(deltaChatId) &
-                      tbl.chatId.equals(chatId) &
-                      tbl.deltaAccountId.isNotValue(deltaAccountId),
-                )
-                ..orderBy([
-                  (tbl) => OrderingTerm.asc(tbl.timestamp),
-                  (tbl) => OrderingTerm.asc(tbl.stanzaID),
-                ]))
-              .get();
-      if (staleRows.length != 1) {
-        return null;
-      }
-      final stale = staleRows.single;
-      final updated = stale.copyWith(
-        deltaAccountId: deltaAccountId,
-        deltaChatId: deltaChatId,
-      );
-      await updateMessage(updated);
       return updated;
     });
   }
@@ -4816,7 +4736,6 @@ ORDER BY timestamp ASC, rowid ASC
   Future<List<Message>> getEmailMessagesByRfcGroup({
     required String chatId,
     required String originID,
-    required int deltaAccountId,
   }) {
     final normalizedChatJid = chatId.trim();
     final originIds = _emailOriginIdCandidates(originID);
@@ -4827,8 +4746,7 @@ ORDER BY timestamp ASC, rowid ASC
           ..where(
             (tbl) =>
                 tbl.chatId.equals(normalizedChatJid) &
-                tbl.originID.isIn(originIds) &
-                tbl.deltaAccountId.equals(deltaAccountId),
+                tbl.originID.isIn(originIds),
           )
           ..orderBy([
             (tbl) => OrderingTerm.asc(tbl.timestamp),
@@ -4836,6 +4754,467 @@ ORDER BY timestamp ASC, rowid ASC
             (tbl) => OrderingTerm.asc(tbl.stanzaID),
           ]))
         .get();
+  }
+
+  @override
+  Future<bool> reconcileReconnectedEmailRfcGroup({
+    required String chatId,
+    required String senderJid,
+    required String originID,
+    required int currentDeltaAccountId,
+    required Iterable<int> currentDeltaMsgIds,
+  }) {
+    final normalizedChatId = chatId.trim();
+    final normalizedSenderJid = normalizedBareAddressValue(senderJid);
+    final normalizedOriginId = genuineEmailMessageId(originID);
+    final expectedDeltaMsgIds = currentDeltaMsgIds
+        .where((id) => id > 0)
+        .toSet();
+    if (normalizedChatId.isEmpty ||
+        normalizedSenderJid == null ||
+        normalizedOriginId == null ||
+        currentDeltaAccountId <= DeltaAccountDefaults.legacyId ||
+        expectedDeltaMsgIds.isEmpty) {
+      return Future.value(false);
+    }
+    return transaction(() async {
+      final groupRows = await getEmailMessagesByRfcGroup(
+        chatId: normalizedChatId,
+        originID: normalizedOriginId,
+      );
+      final exactGroupRows = groupRows
+          .where(
+            (message) =>
+                message.isEmailBacked &&
+                message.chatId == normalizedChatId &&
+                sameBareAddress(message.senderJid, normalizedSenderJid) &&
+                genuineEmailMessageId(message.originID) == normalizedOriginId,
+          )
+          .toList(growable: false);
+      final currentRows = exactGroupRows
+          .where(
+            (message) =>
+                message.deltaAccountId == currentDeltaAccountId &&
+                message.deltaMsgId != null,
+          )
+          .toList(growable: false);
+      final currentRowIds = currentRows
+          .map((message) => message.deltaMsgId)
+          .whereType<int>()
+          .toSet();
+      if (currentRows.length != expectedDeltaMsgIds.length ||
+          currentRowIds.length != expectedDeltaMsgIds.length ||
+          !currentRowIds.containsAll(expectedDeltaMsgIds) ||
+          currentRows.any(
+            (message) =>
+                message.deltaChatId == null || message.deltaChatId! <= 0,
+          )) {
+        return false;
+      }
+      final retainedRows = exactGroupRows
+          .where((message) => message.deltaAccountId != currentDeltaAccountId)
+          .toList(growable: false);
+      if (retainedRows.isEmpty) {
+        return false;
+      }
+      if (retainedRows.any(
+        (message) =>
+            message.deltaAccountId == null ||
+            message.deltaAccountId! <= DeltaAccountDefaults.legacyId ||
+            message.deltaChatId == null ||
+            message.deltaChatId! <= 0 ||
+            message.deltaMsgId == null ||
+            message.deltaMsgId! <= 0,
+      )) {
+        return false;
+      }
+      if (!_reconnectedEmailProjectionIsLossless(
+        retainedRows: retainedRows,
+        currentRows: currentRows,
+      )) {
+        return false;
+      }
+
+      var keeper = _reconnectedEmailGroupKeeper(currentRows);
+      if (!await _reconnectedEmailMessageCopiesCanMove(
+        retainedRows: retainedRows,
+        keeper: keeper,
+      )) {
+        return false;
+      }
+      if (retainedRows.any((message) => message.displayed)) {
+        for (final current in currentRows) {
+          if (!current.displayed) {
+            await updateMessage(current.copyWith(displayed: true));
+            if (current.stanzaID == keeper.stanzaID) {
+              keeper = keeper.copyWith(displayed: true);
+            }
+          }
+        }
+      }
+      final retainedAttachmentIds = await _emailGroupAttachmentIds(currentRows);
+      final retainedAttachmentMetadata = <String, FileMetadataData>{
+        for (final metadata in await fileMetadataAccessor.selectForIds(
+          retainedAttachmentIds.toList(growable: false),
+        ))
+          metadata.id: metadata,
+      };
+      for (final retained in retainedRows) {
+        keeper = await _mergeReconnectedEmailProjection(
+          retained: retained,
+          current: keeper,
+        );
+        await _migrateDeltaDuplicateMemberships(
+          extra: retained,
+          keeper: keeper,
+        );
+        await _migrateReconnectedEmailMessageCopies(
+          retained: retained,
+          keeper: keeper,
+        );
+        await _migratePinsToKeeper(extra: retained, keeper: keeper);
+        await _migrateReconnectedEmailAttachments(
+          extra: retained,
+          keeper: keeper,
+          retainedAttachmentIds: retainedAttachmentIds,
+          retainedAttachmentMetadata: retainedAttachmentMetadata,
+        );
+        await _migrateReactionsToKeeper(extra: retained, keeper: keeper);
+        await _rebindReconnectedEmailReferences(
+          extra: retained,
+          keeper: keeper,
+        );
+        await _deleteMessageRowWithDependents(retained);
+      }
+      await repairUnreadCountForChat(normalizedChatId);
+      await repairChatSummaryFromMessages(normalizedChatId);
+      return true;
+    });
+  }
+
+  Future<Message> _mergeReconnectedEmailProjection({
+    required Message retained,
+    required Message current,
+  }) async {
+    final merged = current.copyWith(
+      body: _preferPresentString(current.body, retained.body),
+      htmlBody: _preferPresentString(current.htmlBody, retained.htmlBody),
+      subject: _preferPresentString(current.subject, retained.subject),
+      displayed: current.displayed || retained.displayed,
+      rfc822BodyStatus: _bestRfc822BodyStatus(
+        current.rfc822BodyStatus,
+        retained.rfc822BodyStatus,
+      ),
+    );
+    if (merged == current) {
+      return current;
+    }
+    await updateMessage(merged);
+    return merged;
+  }
+
+  Future<bool> _reconnectedEmailMessageCopiesCanMove({
+    required List<Message> retainedRows,
+    required Message keeper,
+  }) async {
+    final keeperCopy = await messageCopiesAccessor.selectByDeltaMsgId(
+      keeper.requiredDeltaMsgId,
+      deltaAccountId: keeper.requiredDeltaAccountId,
+    );
+    String? retainedShareId;
+    for (final retained in retainedRows) {
+      final retainedCopy = await messageCopiesAccessor.selectByDeltaMsgId(
+        retained.requiredDeltaMsgId,
+        deltaAccountId: retained.requiredDeltaAccountId,
+      );
+      if (retainedCopy == null) {
+        continue;
+      }
+      if (retainedShareId != null && retainedShareId != retainedCopy.shareId) {
+        return false;
+      }
+      retainedShareId = retainedCopy.shareId;
+      if (keeperCopy != null && keeperCopy.shareId != retainedCopy.shareId) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _migrateReconnectedEmailMessageCopies({
+    required Message retained,
+    required Message keeper,
+  }) async {
+    final retainedAccountId = retained.requiredDeltaAccountId;
+    final retainedMessageId = retained.requiredDeltaMsgId;
+    final keeperAccountId = keeper.requiredDeltaAccountId;
+    final keeperMessageId = keeper.requiredDeltaMsgId;
+    final retainedCopy = await messageCopiesAccessor.selectByDeltaMsgId(
+      retainedMessageId,
+      deltaAccountId: retainedAccountId,
+    );
+    if (retainedCopy != null) {
+      final keeperCopy = await messageCopiesAccessor.selectByDeltaMsgId(
+        keeperMessageId,
+        deltaAccountId: keeperAccountId,
+      );
+      if (keeperCopy == null) {
+        await (update(
+          messageCopies,
+        )..where((table) => table.id.equals(retainedCopy.id))).write(
+          MessageCopiesCompanion(
+            dcAccountId: Value(keeperAccountId),
+            dcChatId: Value(keeper.requiredDeltaChatId),
+            dcMsgId: Value(keeperMessageId),
+          ),
+        );
+      } else {
+        await messageCopiesAccessor.deleteOne(retainedCopy.id);
+      }
+    }
+    await (update(messageShares)..where(
+          (table) =>
+              table.originatorDcAccountId.equals(retainedAccountId) &
+              table.originatorDcMsgId.equals(retainedMessageId),
+        ))
+        .write(
+          MessageSharesCompanion(
+            originatorDcAccountId: Value(keeperAccountId),
+            originatorDcMsgId: Value(keeperMessageId),
+          ),
+        );
+  }
+
+  bool _reconnectedEmailProjectionIsLossless({
+    required List<Message> retainedRows,
+    required List<Message> currentRows,
+  }) {
+    if (!_reconnectedEmailStringsAreRepresentable(
+          retainedRows: retainedRows,
+          currentRows: currentRows,
+          value: (message) => message.body,
+        ) ||
+        !_reconnectedEmailStringsAreRepresentable(
+          retainedRows: retainedRows,
+          currentRows: currentRows,
+          value: (message) => message.htmlBody,
+        ) ||
+        !_reconnectedEmailStringsAreRepresentable(
+          retainedRows: retainedRows,
+          currentRows: currentRows,
+          value: (message) => message.subject,
+        )) {
+      return false;
+    }
+    for (final retained in retainedRows) {
+      final pseudoMessageType = retained.pseudoMessageType;
+      if (pseudoMessageType != null &&
+          !currentRows.any(
+            (current) => current.pseudoMessageType == pseudoMessageType,
+          )) {
+        return false;
+      }
+      final pseudoMessageData = retained.pseudoMessageData;
+      if (pseudoMessageData != null &&
+          !currentRows.any(
+            (current) =>
+                mapEquals(current.pseudoMessageData, pseudoMessageData),
+          )) {
+        return false;
+      }
+      if (!_reconnectedEmailReplyIsRepresented(
+        retained: retained,
+        currentRows: currentRows,
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _reconnectedEmailStringsAreRepresentable({
+    required List<Message> retainedRows,
+    required List<Message> currentRows,
+    required String? Function(Message message) value,
+  }) {
+    final currentValues = currentRows
+        .map(value)
+        .map((item) => item?.trim())
+        .whereType<String>()
+        .where((item) => item.isNotEmpty)
+        .toSet();
+    final missingRetainedValues = retainedRows
+        .map(value)
+        .map((item) => item?.trim())
+        .whereType<String>()
+        .where((item) => item.isNotEmpty && !currentValues.contains(item))
+        .toSet();
+    if (missingRetainedValues.isEmpty) {
+      return true;
+    }
+    return currentValues.isEmpty && missingRetainedValues.length == 1;
+  }
+
+  bool _reconnectedEmailReplyIsRepresented({
+    required Message retained,
+    required List<Message> currentRows,
+  }) {
+    final retainedWireReplyId = genuineEmailMessageId(retained.replyOriginId);
+    if (retainedWireReplyId != null) {
+      return currentRows.any(
+        (current) =>
+            genuineEmailMessageId(current.replyOriginId) == retainedWireReplyId,
+      );
+    }
+    final retainedStanzaReplyId = retained.replyStanzaId?.trim();
+    final retainedMucReplyId = retained.replyMucStanzaId?.trim();
+    if (retainedStanzaReplyId?.isNotEmpty != true &&
+        retainedMucReplyId?.isNotEmpty != true) {
+      return true;
+    }
+    return currentRows.any(
+      (current) =>
+          (retainedStanzaReplyId?.isNotEmpty == true &&
+              current.replyStanzaId?.trim() == retainedStanzaReplyId) ||
+          (retainedMucReplyId?.isNotEmpty == true &&
+              current.replyMucStanzaId?.trim() == retainedMucReplyId),
+    );
+  }
+
+  Message _reconnectedEmailGroupKeeper(List<Message> currentRows) {
+    var keeper = currentRows.first;
+    var keeperRank = keeper.emailContentCompletenessRank;
+    for (final candidate in currentRows.skip(1)) {
+      final candidateRank = candidate.emailContentCompletenessRank;
+      if (candidateRank > keeperRank) {
+        keeper = candidate;
+        keeperRank = candidateRank;
+      }
+    }
+    return keeper;
+  }
+
+  Future<Set<String>> _emailGroupAttachmentIds(Iterable<Message> group) async {
+    final messageIds = group.map((message) => message.stanzaID).toList();
+    final attachmentIds = <String>{
+      for (final message in group)
+        if (message.fileMetadataID?.trim().isNotEmpty == true)
+          message.fileMetadataID!.trim(),
+    };
+    final attachments = await messageAttachmentsAccessor.selectForMessages(
+      messageIds,
+    );
+    attachmentIds.addAll(
+      attachments.map((attachment) => attachment.fileMetadataId),
+    );
+    return attachmentIds;
+  }
+
+  Future<void> _migrateReconnectedEmailAttachments({
+    required Message extra,
+    required Message keeper,
+    required Set<String> retainedAttachmentIds,
+    required Map<String, FileMetadataData> retainedAttachmentMetadata,
+  }) async {
+    final attachments = await messageAttachmentsAccessor.selectForMessage(
+      extra.stanzaID,
+    );
+    final linkedAttachmentIds = attachments
+        .map((attachment) => attachment.fileMetadataId)
+        .toSet();
+    final directAttachmentId = extra.fileMetadataID?.trim();
+    final candidateIds = <String>[
+      ...linkedAttachmentIds,
+      if (directAttachmentId != null &&
+          directAttachmentId.isNotEmpty &&
+          !linkedAttachmentIds.contains(directAttachmentId))
+        directAttachmentId,
+    ];
+    final candidateMetadata = <String, FileMetadataData>{
+      for (final metadata in await fileMetadataAccessor.selectForIds(
+        candidateIds,
+      ))
+        metadata.id: metadata,
+    };
+    var sortOrder = await messageAttachmentsAccessor.nextSortOrder(
+      keeper.stanzaID,
+    );
+    for (final candidateId in candidateIds) {
+      if (retainedAttachmentIds.contains(candidateId)) {
+        continue;
+      }
+      final metadata = candidateMetadata[candidateId];
+      if (metadata == null) {
+        continue;
+      }
+      if (retainedAttachmentMetadata.values.any(
+        (retained) =>
+            _fileMetadataHasSameCryptographicContent(metadata, retained),
+      )) {
+        continue;
+      }
+      final source = attachments
+          .where((attachment) => attachment.fileMetadataId == candidateId)
+          .firstOrNull;
+      await into(messageAttachments).insert(
+        MessageAttachmentsCompanion.insert(
+          messageId: keeper.stanzaID,
+          fileMetadataId: candidateId,
+          sortOrder: Value(sortOrder),
+          transportGroupId: Value(source?.transportGroupId),
+          groupQuotedReference: Value(source?.groupQuotedReference),
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+      sortOrder += 1;
+      retainedAttachmentIds.add(candidateId);
+      retainedAttachmentMetadata[candidateId] = metadata;
+    }
+  }
+
+  bool _fileMetadataHasSameCryptographicContent(
+    FileMetadataData left,
+    FileMetadataData right,
+  ) {
+    return _hashesProveSameContent(
+          left.plainTextHashes,
+          right.plainTextHashes,
+        ) ||
+        _hashesProveSameContent(left.cipherTextHashes, right.cipherTextHashes);
+  }
+
+  bool _hashesProveSameContent(
+    Map<mox.HashFunction, String>? left,
+    Map<mox.HashFunction, String>? right,
+  ) {
+    if (left == null || right == null) {
+      return false;
+    }
+    for (final entry in left.entries) {
+      final leftHash = entry.value.trim().toLowerCase();
+      final rightHash = right[entry.key]?.trim().toLowerCase();
+      if (leftHash.isNotEmpty && rightHash != null && leftHash == rightHash) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _rebindReconnectedEmailReferences({
+    required Message extra,
+    required Message keeper,
+  }) async {
+    await (update(messages)..where(
+          (tbl) =>
+              tbl.chatId.equals(extra.chatId) &
+              tbl.replyStanzaId.equals(extra.stanzaID),
+        ))
+        .write(MessagesCompanion(replyStanzaId: Value(keeper.stanzaID)));
+    await (update(
+      mdsDisplayedCursors,
+    )..where((tbl) => tbl.messageStanzaId.equals(extra.stanzaID))).write(
+      MdsDisplayedCursorsCompanion(messageStanzaId: Value(keeper.stanzaID)),
+    );
   }
 
   @override
@@ -5368,14 +5747,9 @@ ORDER BY timestamp ASC, rowid ASC
         originId.isEmpty) {
       return 1;
     }
-    final deltaAccountId = message.deltaAccountId;
-    if (deltaAccountId == null) {
-      return 1;
-    }
     final siblings = await getEmailMessagesByRfcGroup(
       chatId: message.chatId,
       originID: originId,
-      deltaAccountId: deltaAccountId,
     );
     for (final sibling in siblings) {
       if (sibling.stanzaID == message.stanzaID) {
@@ -6781,8 +7155,13 @@ WHERE stanza_i_d = ?
   @override
   Future<void> assignShareOriginator({
     required String shareId,
+    required int originatorDcAccountId,
     required int originatorDcMsgId,
-  }) => messageSharesAccessor.updateOriginator(shareId, originatorDcMsgId);
+  }) => messageSharesAccessor.updateOriginator(
+    shareId,
+    originatorDcAccountId: originatorDcAccountId,
+    originatorDcMsgId: originatorDcMsgId,
+  );
 
   @override
   Future<void> saveMessageShareSubject({
