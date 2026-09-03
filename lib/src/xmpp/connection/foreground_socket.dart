@@ -1023,15 +1023,32 @@ class ForegroundSocket extends TaskHandler {
         return;
       }
       final accountIds = await accounts.accountIds();
+      var principalAccountOpened = false;
       for (final accountId in accountIds) {
         if (_emailFetchState != _ForegroundEmailFetchState.available) {
           return;
         }
-        final context = accounts.contextFor(accountId);
-        contexts.add(context);
-        await context.open(passphrase: credentials.databasePassphrase);
+        try {
+          final context = accounts.contextFor(accountId);
+          contexts.add(context);
+          await context.open(passphrase: credentials.databasePassphrase);
+          final address = normalizedAddressValue(
+            await context.getConfig('addr'),
+          );
+          if (address != null &&
+              sameBareAddress(address, credentials.principalJid)) {
+            principalAccountOpened = true;
+          }
+        } on DeltaSafeException catch (error, stackTrace) {
+          _log.warning(
+            'Could not open an email account for headless fetch.',
+            error,
+            stackTrace,
+          );
+        }
       }
-      if (_emailFetchState != _ForegroundEmailFetchState.available) {
+      if (_emailFetchState != _ForegroundEmailFetchState.available ||
+          !principalAccountOpened) {
         return;
       }
 
@@ -1098,7 +1115,9 @@ class ForegroundSocket extends TaskHandler {
     }
   }
 
-  Future<({String databasePrefix, String databasePassphrase})?>
+  Future<
+    ({String principalJid, String databasePrefix, String databasePassphrase})?
+  >
   _readHeadlessEmailCredentials() async {
     final rememberMe = await _backgroundEmailCredentialStore.readResult(
       key: rememberMeChoiceCredentialKey(),
@@ -1136,6 +1155,7 @@ class ForegroundSocket extends TaskHandler {
       return null;
     }
     return (
+      principalJid: principalJid,
       databasePrefix: databasePrefix,
       databasePassphrase: storedPassphrase.value,
     );

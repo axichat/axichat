@@ -2077,9 +2077,13 @@ class EmailService {
     await _refreshChatlistSnapshotOnMain();
     final accountIds = await _deltaAccountIdsForScope(null);
     for (final accountId in accountIds) {
-      await _deltaConsumerForAccount(
-        accountId,
-      ).recoverOutgoingMessageStatuses();
+      await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'recover outgoing email statuses',
+        body: () => _deltaConsumerForAccount(
+          accountId,
+        ).recoverOutgoingMessageStatuses(),
+      );
     }
   }
 
@@ -3178,39 +3182,42 @@ class EmailService {
     for (final accountId in _usableDeltaAccountIds(
       await _transport.accountIds(),
     )) {
-      final String address;
-      try {
-        address = await _validatedDeltaAccountAddress(accountId);
-      } on EmailProvisioningMissingAddressException {
-        continue;
-      }
-      if (sameBareAddress(address, principalAddress)) {
-        continue;
-      }
-      coreAddresses.add(address);
-      final configured = await _transport.isConfigured(accountId: accountId);
-      if (!configured) {
-        _externalAccountsRequiringAuthentication.add(address);
-      } else {
-        final scope = _activeCredentialScope;
-        if (scope != null &&
-            !_pendingExistingHistoryImportAccountIds.contains(accountId) &&
-            !_importingExistingHistoryAccountIds.contains(accountId) &&
-            await _readExistingHistoryImportJournal(
-                  scope: scope,
-                  accountId: accountId,
-                ) !=
-                null) {
-          _scheduleExistingHistoryImportForAccount(accountId);
-        }
-      }
-      summaries.add(
-        ExternalEmailAccountSummary(
-          address: address,
-          status: _externalAccountsRequiringAuthentication.contains(address)
-              ? ExternalEmailAccountStatus.authenticationRequired
-              : ExternalEmailAccountStatus.connected,
-        ),
+      await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'refresh external email account status',
+        body: () async {
+          final address = await _validatedDeltaAccountAddress(accountId);
+          if (sameBareAddress(address, principalAddress)) {
+            return;
+          }
+          coreAddresses.add(address);
+          final configured = await _transport.isConfigured(
+            accountId: accountId,
+          );
+          if (!configured) {
+            _externalAccountsRequiringAuthentication.add(address);
+          } else {
+            final scope = _activeCredentialScope;
+            if (scope != null &&
+                !_pendingExistingHistoryImportAccountIds.contains(accountId) &&
+                !_importingExistingHistoryAccountIds.contains(accountId) &&
+                await _readExistingHistoryImportJournal(
+                      scope: scope,
+                      accountId: accountId,
+                    ) !=
+                    null) {
+              _scheduleExistingHistoryImportForAccount(accountId);
+            }
+          }
+          summaries.add(
+            ExternalEmailAccountSummary(
+              address: address,
+              status: _externalAccountsRequiringAuthentication.contains(address)
+                  ? ExternalEmailAccountStatus.authenticationRequired
+                  : ExternalEmailAccountStatus.connected,
+            ),
+          );
+        },
       );
     }
     _externalAccountsRequiringAuthentication.removeWhere(
@@ -3944,33 +3951,49 @@ class EmailService {
       await _transport.accountIds(),
     );
     final matchingAccountIds = <int>[];
+    var accountIdentityUnavailable = false;
     for (final accountId in existingAccountIds) {
-      await _transport.ensureAccountSession(accountId);
-      final cachedAddress = normalizedAddressValue(
-        _transport.selfJidForAccount(accountId),
-      );
-      final configuredAddress = normalizedAddressValue(
-        await _transport.getCoreConfig(
-          _deltaAccountAddressConfigKey,
-          accountId: accountId,
-        ),
-      );
-      if (cachedAddress != null &&
-          configuredAddress != null &&
-          !sameBareAddress(cachedAddress, configuredAddress)) {
-        throw StateError('Delta account address sources disagree.');
-      }
-      String? accountAddress;
-      if (configuredAddress != null) {
-        accountAddress = configuredAddress;
-      } else if (cachedAddress != null &&
-          !cachedAddress.isDeltaPlaceholderJid) {
-        accountAddress = cachedAddress;
-      }
-      if (accountAddress != null) {
-        if (sameBareAddress(accountAddress, normalizedAddress)) {
+      try {
+        await _transport.ensureAccountSession(accountId);
+        final cachedAddress = normalizedAddressValue(
+          _transport.selfJidForAccount(accountId),
+        );
+        final configuredAddress = normalizedAddressValue(
+          await _transport.getCoreConfig(
+            _deltaAccountAddressConfigKey,
+            accountId: accountId,
+          ),
+        );
+        if (cachedAddress != null &&
+            configuredAddress != null &&
+            !sameBareAddress(cachedAddress, configuredAddress)) {
+          throw StateError('Delta account address sources disagree.');
+        }
+        String? accountAddress;
+        if (configuredAddress != null) {
+          accountAddress = configuredAddress;
+        } else if (cachedAddress != null &&
+            !cachedAddress.isDeltaPlaceholderJid) {
+          accountAddress = cachedAddress;
+        }
+        if (accountAddress != null &&
+            sameBareAddress(accountAddress, normalizedAddress)) {
           matchingAccountIds.add(accountId);
         }
+      } on DeltaSafeException catch (error, stackTrace) {
+        accountIdentityUnavailable = true;
+        _log.warning(
+          'Could not read email account identity for account $accountId.',
+          error,
+          stackTrace,
+        );
+      } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+        accountIdentityUnavailable = true;
+        _log.warning(
+          'Could not read email account identity for account $accountId.',
+          error,
+          stackTrace,
+        );
       }
     }
     if (matchingAccountIds.length > 1) {
@@ -3980,6 +4003,9 @@ class EmailService {
       final accountId = matchingAccountIds.single;
       _transport.setPrimaryAccountId(accountId);
       return accountId;
+    }
+    if (accountIdentityUnavailable) {
+      throw const EmailProvisioningAccountUnavailableException();
     }
 
     if (!createIfMissing || !_transport.accountsActive) {
@@ -4165,14 +4191,93 @@ class EmailService {
     if (!_listenerAttached) {
       _attachTransportListener();
     }
-    await _applyOpenPgpBaseConfigForActiveAccounts();
-    await _applyDeltaDownloadLimit();
-    await _applyNormalExistingHistoryImportPolicy();
+    final accountIds = await _openRuntimeAccountSessions();
+    for (final accountId in accountIds) {
+      final address = await _validatedDeltaAccountAddress(accountId);
+      await _applyOpenPgpBaseConfigForAccount(
+        _EmailAccountBinding(address: address, deltaAccountId: accountId),
+      );
+      await _applyDeltaDownloadLimit(accountIds: <int>[accountId]);
+      await _applyNormalExistingHistoryImportPolicy(
+        accountIds: <int>[accountId],
+      );
+    }
     await _transport.start();
-    await _mdnConfigQueue.run(() => _applyEmailReadReceiptPreference());
-    await _applyDeltaSelfSyncSuppression();
+    await _mdnConfigQueue.run(() async {
+      for (final accountId in accountIds) {
+        await _applyEmailReadReceiptPreference(accountIds: <int>[accountId]);
+      }
+    });
+    for (final accountId in accountIds) {
+      await _applyDeltaSelfSyncSuppression(accountIds: <int>[accountId]);
+    }
     _runtimePhase = _EmailRuntimePhase.running;
     _startImapSyncLoop();
+  }
+
+  Future<List<int>> _openRuntimeAccountSessions() async {
+    final accountIds = _usableDeltaAccountIds(await _transport.accountIds());
+    final principalAccountId = principalDeltaAccountId;
+    if (principalAccountId == null ||
+        !accountIds.contains(principalAccountId)) {
+      throw const EmailProvisioningAccountUnavailableException();
+    }
+    final openedAccountIds = <int>[];
+    for (final accountId in accountIds) {
+      if (await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'open email account for runtime',
+        body: () => _transport.ensureAccountSession(accountId),
+      )) {
+        openedAccountIds.add(accountId);
+      }
+    }
+    return List<int>.unmodifiable(openedAccountIds);
+  }
+
+  Future<bool> _runLinkedAccountFailureIsolated({
+    required int accountId,
+    required String operation,
+    required Future<void> Function() body,
+  }) async {
+    try {
+      await body();
+      return true;
+    } on DeltaSafeException catch (error, stackTrace) {
+      if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
+      _logLinkedAccountFailure(operation, accountId, error, stackTrace);
+      return false;
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
+      _logLinkedAccountFailure(operation, accountId, error, stackTrace);
+      return false;
+    } on DeltaChatException catch (error, stackTrace) {
+      if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
+      _logLinkedAccountFailure(operation, accountId, error, stackTrace);
+      return false;
+    } on EmailProvisioningException catch (error, stackTrace) {
+      if (!_canIsolateLinkedAccountFailure(accountId)) rethrow;
+      _logLinkedAccountFailure(operation, accountId, error, stackTrace);
+      return false;
+    }
+  }
+
+  bool _canIsolateLinkedAccountFailure(int accountId) {
+    final principalAccountId = principalDeltaAccountId;
+    return principalAccountId != null && accountId != principalAccountId;
+  }
+
+  void _logLinkedAccountFailure(
+    String operation,
+    int accountId,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    _log.warning(
+      'Could not $operation for linked account $accountId.',
+      error,
+      stackTrace,
+    );
   }
 
   Future<void> stop() async {
@@ -7160,17 +7265,18 @@ class EmailService {
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     final addresses = <String>[];
     for (final accountId in _importingExistingHistoryAccountIds) {
-      final String address;
-      try {
-        address = await _validatedDeltaAccountAddress(accountId);
-      } on EmailProvisioningMissingAddressException {
-        continue;
-      }
-      if (principalAddress != null &&
-          sameBareAddress(address, principalAddress)) {
-        continue;
-      }
-      addresses.add(address);
+      await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'publish email history import progress',
+        body: () async {
+          final address = await _validatedDeltaAccountAddress(accountId);
+          if (principalAddress != null &&
+              sameBareAddress(address, principalAddress)) {
+            return;
+          }
+          addresses.add(address);
+        },
+      );
     }
     addresses.sort();
     final next = List<String>.unmodifiable(addresses);
@@ -7301,6 +7407,38 @@ class EmailService {
         'skip',
         fields: <String, Object?>{'reason': 'noAccounts', 'force': force},
       );
+      return;
+    }
+    if (accountIds.length > 1) {
+      var failed = false;
+      for (final accountId in accountIds) {
+        final completed = await _importExistingEmailHistoryAccount(
+          force: force,
+          accountId: accountId,
+          sessionOperationId: sessionOperationId,
+        );
+        if (!completed) {
+          failed = true;
+        }
+      }
+      if (!sessionIsCurrent()) {
+        return;
+      }
+      if (failed) {
+        if (updatePrompt) {
+          await _restoreExistingHistoryImportPromptAfterFailure();
+        }
+        throw const EmailServiceExistingHistoryImportFetchFailedException();
+      }
+      if (updatePrompt) {
+        await _recordEmailHistoryImportPromptState(
+          _emailHistoryImportPromptStatusAttemptFinished,
+        );
+        _setEmailHistoryImportPromptStatus(
+          EmailHistoryImportPromptStatus.completed,
+          source: _EmailSyncSource.bootstrapComplete,
+        );
+      }
       return;
     }
     final enabledAccountIds = <int>{};
@@ -7571,6 +7709,70 @@ class EmailService {
         _existingHistoryImportProjectionState =
             _ExistingHistoryImportProjectionState.idle;
       }
+    }
+  }
+
+  Future<bool> _importExistingEmailHistoryAccount({
+    required bool force,
+    required int accountId,
+    required int sessionOperationId,
+  }) async {
+    try {
+      await _importExistingEmailHistory(
+        force: force,
+        requestedAccountIds: <int>[accountId],
+        updatePrompt: false,
+        sessionOperationId: sessionOperationId,
+      );
+      return true;
+    } on EmailServiceExistingHistoryImportFetchFailedException catch (
+      error,
+      stackTrace
+    ) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on EmailServiceExistingHistoryImportUnsupportedException catch (
+      error,
+      stackTrace
+    ) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on DeltaChatException catch (error, stackTrace) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
+    } on EmailProvisioningException catch (error, stackTrace) {
+      _log.warning(
+        'Existing email history import failed for account $accountId.',
+        error,
+        stackTrace,
+      );
+      return false;
     }
   }
 
@@ -8591,19 +8793,27 @@ class EmailService {
     );
     var didBootstrap = false;
     for (final accountId in accountIds) {
-      final accountWatch = Stopwatch()..start();
-      await _transport.ensureAccountSession(accountId);
-      final consumer = _deltaConsumerForAccount(accountId);
-      if (await consumer.bootstrapFromCore(includeMessages: includeMessages)) {
-        didBootstrap = true;
-      }
-      _traceEmailOperation(
-        'email.bootstrapFromCoreOnMain.account',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': accountId,
-          'elapsedMs': accountWatch.elapsedMilliseconds,
+      await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'bootstrap email from core',
+        body: () async {
+          final accountWatch = Stopwatch()..start();
+          await _transport.ensureAccountSession(accountId);
+          final consumer = _deltaConsumerForAccount(accountId);
+          if (await consumer.bootstrapFromCore(
+            includeMessages: includeMessages,
+          )) {
+            didBootstrap = true;
+          }
+          _traceEmailOperation(
+            'email.bootstrapFromCoreOnMain.account',
+            'end',
+            id: traceId,
+            fields: <String, Object?>{
+              'accountId': accountId,
+              'elapsedMs': accountWatch.elapsedMilliseconds,
+            },
+          );
         },
       );
     }
@@ -8638,25 +8848,35 @@ class EmailService {
         'elapsedMs': stopwatch.elapsedMilliseconds,
       },
     );
+    var allAccountsRefreshed = true;
     for (final resolvedAccountId in accountIds) {
-      final accountWatch = Stopwatch()..start();
-      await _transport.ensureAccountSession(resolvedAccountId);
-      await _repairStoredDeltaProjectionForCursor(
-        scope: _activeCredentialScope,
+      final refreshed = await _runLinkedAccountFailureIsolated(
         accountId: resolvedAccountId,
-      );
-      await _deltaConsumerForAccount(
-        resolvedAccountId,
-      ).refreshChatlistSnapshot();
-      _traceEmailOperation(
-        'email.chatlistSnapshot.account',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': resolvedAccountId,
-          'elapsedMs': accountWatch.elapsedMilliseconds,
+        operation: 'refresh email chat list',
+        body: () async {
+          final accountWatch = Stopwatch()..start();
+          await _transport.ensureAccountSession(resolvedAccountId);
+          await _repairStoredDeltaProjectionForCursor(
+            scope: _activeCredentialScope,
+            accountId: resolvedAccountId,
+          );
+          await _deltaConsumerForAccount(
+            resolvedAccountId,
+          ).refreshChatlistSnapshot();
+          _traceEmailOperation(
+            'email.chatlistSnapshot.account',
+            'end',
+            id: traceId,
+            fields: <String, Object?>{
+              'accountId': resolvedAccountId,
+              'elapsedMs': accountWatch.elapsedMilliseconds,
+            },
+          );
         },
       );
+      if (!refreshed) {
+        allAccountsRefreshed = false;
+      }
     }
     _traceEmailOperation(
       'email.chatlistSnapshot',
@@ -8664,7 +8884,9 @@ class EmailService {
       id: traceId,
       fields: <String, Object?>{'elapsedMs': stopwatch.elapsedMilliseconds},
     );
-    _recordChatlistRefreshCompleted(accountId: accountId);
+    if (allAccountsRefreshed) {
+      _recordChatlistRefreshCompleted(accountId: accountId);
+    }
   }
 
   bool _shouldPrepareDeltaProjectionCursorBeforeFetch(
@@ -8710,19 +8932,28 @@ class EmailService {
     }
     final accountIds = await _deltaAccountIdsForScope(null);
     for (final accountId in accountIds) {
-      await _transport.ensureAccountSession(accountId);
-      final cursor = await _readDeltaProjectionCursor(
-        scope: scope,
+      await _runLinkedAccountFailureIsolated(
         accountId: accountId,
-      );
-      if (cursor == null) {
-        await _ensureDeltaProjectionCursor(scope: scope, accountId: accountId);
-        continue;
-      }
-      await _repairStoredDeltaProjectionForCursor(
-        scope: scope,
-        accountId: accountId,
-        cursor: cursor,
+        operation: 'prepare email projection cursor',
+        body: () async {
+          await _transport.ensureAccountSession(accountId);
+          final cursor = await _readDeltaProjectionCursor(
+            scope: scope,
+            accountId: accountId,
+          );
+          if (cursor == null) {
+            await _ensureDeltaProjectionCursor(
+              scope: scope,
+              accountId: accountId,
+            );
+            return;
+          }
+          await _repairStoredDeltaProjectionForCursor(
+            scope: scope,
+            accountId: accountId,
+            cursor: cursor,
+          );
+        },
       );
     }
   }
@@ -8964,74 +9195,99 @@ class EmailService {
       if (cancelled()) {
         break;
       }
-      await _transport.ensureAccountSession(accountId);
-      final existingCursor = await _readDeltaProjectionCursor(
-        scope: scope,
+      var accountProjectedCount = 0;
+      await _runLinkedAccountFailureIsolated(
         accountId: accountId,
-      );
-      if (existingCursor == null) {
-        await _ensureDeltaProjectionCursor(scope: scope, accountId: accountId);
-        continue;
-      }
-      var cursor = existingCursor;
-      final targetDeltaMsgId = await _transport.maxMessageId(
-        accountId: accountId,
-      );
-      while (cursor < targetDeltaMsgId && !cancelled()) {
-        final page = await _transport.messageIdsAfter(
-          afterId: cursor,
-          limit: _existingHistoryImportDeltaIdPageSize,
-          accountId: accountId,
-        );
-        if (page.isEmpty) {
-          await _saveDeltaProjectionCursor(
+        operation: 'project new email messages',
+        body: () async {
+          accountProjectedCount = await _projectNewDeltaMessagesForAccount(
             scope: scope,
             accountId: accountId,
-            deltaMsgId: targetDeltaMsgId,
-          );
-          break;
-        }
-        final boundedPage = page
-            .where((id) => id <= targetDeltaMsgId)
-            .toList(growable: false);
-        if (boundedPage.isEmpty) {
-          await _saveDeltaProjectionCursor(
-            scope: scope,
-            accountId: accountId,
-            deltaMsgId: targetDeltaMsgId,
-          );
-          break;
-        }
-        for (
-          var index = 0;
-          index < boundedPage.length && !cancelled();
-          index += _existingHistoryImportProjectionBatchSize
-        ) {
-          final end =
-              index + _existingHistoryImportProjectionBatchSize >
-                  boundedPage.length
-              ? boundedPage.length
-              : index + _existingHistoryImportProjectionBatchSize;
-          final batch = boundedPage.sublist(index, end);
-          await _hydrateMessagesOnMain(
-            batch,
-            accountId: accountId,
+            isCancelled: cancelled,
             allowExistingHistoryImportProjection:
                 allowExistingHistoryImportProjection,
           );
-          cursor = batch.last;
-          projectedCount += batch.length;
-          await _saveDeltaProjectionCursor(
-            scope: scope,
-            accountId: accountId,
-            deltaMsgId: cursor,
-          );
-          await _yieldAfterExistingHistoryImportProjectionBatch();
-        }
-        if (page.length < _existingHistoryImportDeltaIdPageSize ||
-            boundedPage.length < page.length) {
-          break;
-        }
+        },
+      );
+      projectedCount += accountProjectedCount;
+    }
+    return projectedCount;
+  }
+
+  Future<int> _projectNewDeltaMessagesForAccount({
+    required String scope,
+    required int accountId,
+    required bool Function() isCancelled,
+    required bool allowExistingHistoryImportProjection,
+  }) async {
+    await _transport.ensureAccountSession(accountId);
+    final existingCursor = await _readDeltaProjectionCursor(
+      scope: scope,
+      accountId: accountId,
+    );
+    if (existingCursor == null) {
+      await _ensureDeltaProjectionCursor(scope: scope, accountId: accountId);
+      return 0;
+    }
+    var cursor = existingCursor;
+    var projectedCount = 0;
+    final targetDeltaMsgId = await _transport.maxMessageId(
+      accountId: accountId,
+    );
+    while (cursor < targetDeltaMsgId && !isCancelled()) {
+      final page = await _transport.messageIdsAfter(
+        afterId: cursor,
+        limit: _existingHistoryImportDeltaIdPageSize,
+        accountId: accountId,
+      );
+      if (page.isEmpty) {
+        await _saveDeltaProjectionCursor(
+          scope: scope,
+          accountId: accountId,
+          deltaMsgId: targetDeltaMsgId,
+        );
+        break;
+      }
+      final boundedPage = page
+          .where((id) => id <= targetDeltaMsgId)
+          .toList(growable: false);
+      if (boundedPage.isEmpty) {
+        await _saveDeltaProjectionCursor(
+          scope: scope,
+          accountId: accountId,
+          deltaMsgId: targetDeltaMsgId,
+        );
+        break;
+      }
+      for (
+        var index = 0;
+        index < boundedPage.length && !isCancelled();
+        index += _existingHistoryImportProjectionBatchSize
+      ) {
+        final end =
+            index + _existingHistoryImportProjectionBatchSize >
+                boundedPage.length
+            ? boundedPage.length
+            : index + _existingHistoryImportProjectionBatchSize;
+        final batch = boundedPage.sublist(index, end);
+        await _hydrateMessagesOnMain(
+          batch,
+          accountId: accountId,
+          allowExistingHistoryImportProjection:
+              allowExistingHistoryImportProjection,
+        );
+        cursor = batch.last;
+        projectedCount += batch.length;
+        await _saveDeltaProjectionCursor(
+          scope: scope,
+          accountId: accountId,
+          deltaMsgId: cursor,
+        );
+        await _yieldAfterExistingHistoryImportProjectionBatch();
+      }
+      if (page.length < _existingHistoryImportDeltaIdPageSize ||
+          boundedPage.length < page.length) {
+        break;
       }
     }
     return projectedCount;
@@ -9081,35 +9337,21 @@ class EmailService {
       if (cancelled()) {
         break;
       }
-      final accountWatch = Stopwatch()..start();
-      await _transport.ensureAccountSession(accountId);
-      final freshIds = await _transport.getFreshMessageIds(
+      var accountResult = const _EmailFreshProjectionResult();
+      await _runLinkedAccountFailureIsolated(
         accountId: accountId,
-      );
-      freshIdCount += freshIds.length;
-      var accountSyncedCount = 0;
-      var accountAffectedChatCount = 0;
-      if (freshIds.isNotEmpty && !cancelled()) {
-        final syncResult = await _deltaConsumerForAccount(
-          accountId,
-        ).syncFreshMessages(freshIds, isCurrent: isStillRelevant);
-        accountSyncedCount = syncResult.hydratedCount;
-        accountAffectedChatCount = syncResult.affectedChatCount;
-        syncedCount += accountSyncedCount;
-        affectedChatCount += accountAffectedChatCount;
-      }
-      _traceEmailOperation(
-        'email.freshProjection.account',
-        'end',
-        id: traceId,
-        fields: <String, Object?>{
-          'accountId': accountId,
-          'freshIdCount': freshIds.length,
-          'syncedMessageCount': accountSyncedCount,
-          'affectedChatCount': accountAffectedChatCount,
-          'elapsedMs': accountWatch.elapsedMilliseconds,
+        operation: 'synchronize fresh email messages',
+        body: () async {
+          accountResult = await _syncFreshFromCoreForAccount(
+            accountId: accountId,
+            isStillRelevant: isStillRelevant,
+            traceId: traceId,
+          );
         },
       );
+      freshIdCount += accountResult.freshIdCount;
+      syncedCount += accountResult.syncedMessageCount;
+      affectedChatCount += accountResult.affectedChatCount;
     }
     _traceEmailOperation(
       'email.freshProjection',
@@ -9127,6 +9369,42 @@ class EmailService {
     return _EmailFreshProjectionResult(
       freshIdCount: freshIdCount,
       syncedMessageCount: syncedCount,
+      affectedChatCount: affectedChatCount,
+    );
+  }
+
+  Future<_EmailFreshProjectionResult> _syncFreshFromCoreForAccount({
+    required int accountId,
+    required bool Function()? isStillRelevant,
+    required String traceId,
+  }) async {
+    final accountWatch = Stopwatch()..start();
+    await _transport.ensureAccountSession(accountId);
+    final freshIds = await _transport.getFreshMessageIds(accountId: accountId);
+    var syncedMessageCount = 0;
+    var affectedChatCount = 0;
+    if (freshIds.isNotEmpty && isStillRelevant?.call() != false) {
+      final syncResult = await _deltaConsumerForAccount(
+        accountId,
+      ).syncFreshMessages(freshIds, isCurrent: isStillRelevant);
+      syncedMessageCount = syncResult.hydratedCount;
+      affectedChatCount = syncResult.affectedChatCount;
+    }
+    _traceEmailOperation(
+      'email.freshProjection.account',
+      'end',
+      id: traceId,
+      fields: <String, Object?>{
+        'accountId': accountId,
+        'freshIdCount': freshIds.length,
+        'syncedMessageCount': syncedMessageCount,
+        'affectedChatCount': affectedChatCount,
+        'elapsedMs': accountWatch.elapsedMilliseconds,
+      },
+    );
+    return _EmailFreshProjectionResult(
+      freshIdCount: freshIds.length,
+      syncedMessageCount: syncedMessageCount,
       affectedChatCount: affectedChatCount,
     );
   }
@@ -11756,50 +12034,31 @@ class EmailService {
     required String value,
     required int accountId,
   }) async {
-    try {
-      await _transport.setCoreConfig(
-        key: key,
-        value: value,
-        accountId: accountId,
-      );
-      final configured = await _transport.getCoreConfig(
-        key,
-        accountId: accountId,
-      );
-      if (configured?.trim() == value) {
-        return;
-      }
-      throw StateError(
+    await _transport.setCoreConfig(
+      key: key,
+      value: value,
+      accountId: accountId,
+    );
+    final configured = await _transport.getCoreConfig(
+      key,
+      accountId: accountId,
+    );
+    if (configured?.trim() != value) {
+      throw DeltaStateException(
         'Delta config $key readback mismatch for accountId=$accountId.',
-      );
-    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        StateError(
-          'Failed to set required Delta config $key for accountId=$accountId: '
-          '$error',
-        ),
-        stackTrace,
-      );
-    } on DeltaSafeException catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        StateError(
-          'Failed to set required Delta config $key for accountId=$accountId: '
-          '$error',
-        ),
-        stackTrace,
       );
     }
   }
 
-  Future<void> _applyDeltaSelfSyncSuppression() async {
+  Future<void> _applyDeltaSelfSyncSuppression({
+    required Iterable<int> accountIds,
+  }) async {
     if (!hasActiveSession) {
       return;
     }
     final List<int> resolvedAccountIds;
     try {
-      resolvedAccountIds = _usableDeltaAccountIds(
-        await _transport.accountIds(),
-      );
+      resolvedAccountIds = _usableDeltaAccountIds(accountIds);
     } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
       _log.fine('Email self-sync suppression deferred.', error, stackTrace);
       return;
@@ -12067,14 +12326,41 @@ class EmailService {
     if (normalizedAddress == null) {
       throw const EmailProvisioningMissingAddressException();
     }
+    final principalAddress = normalizedAddressValue(_activeAccount?.address);
+    final principalAccountId = principalDeltaAccountId;
+    if (principalAddress != null &&
+        sameBareAddress(normalizedAddress, principalAddress)) {
+      if (principalAccountId == null) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      final configuredAddress = await _validatedDeltaAccountAddress(
+        principalAccountId,
+      );
+      if (!sameBareAddress(configuredAddress, principalAddress)) {
+        throw StateError('Principal Delta account identity changed.');
+      }
+      return _EmailAccountBinding(
+        address: configuredAddress,
+        deltaAccountId: principalAccountId,
+      );
+    }
     final matches = <_EmailAccountBinding>[];
     for (final accountId in _usableDeltaAccountIds(
       await _transport.accountIds(),
     )) {
+      if (accountId == principalAccountId) {
+        continue;
+      }
       final String accountAddress;
       try {
         accountAddress = await _validatedDeltaAccountAddress(accountId);
-      } on EmailProvisioningMissingAddressException {
+      } on EmailProvisioningException {
+        continue;
+      } on DeltaChatException {
+        continue;
+      } on EmailDeltaWorkerRuntimeException {
+        continue;
+      } on DeltaSafeException {
         continue;
       }
       if (sameBareAddress(accountAddress, normalizedAddress)) {
@@ -12563,32 +12849,6 @@ class EmailService {
       _log.fine(
         'Delta config $_signUnencryptedConfigKey unsupported for '
         'accountId=${account.deltaAccountId} address=${account.address}.',
-      );
-    }
-  }
-
-  Future<void> _applyOpenPgpBaseConfigForActiveAccounts() async {
-    final List<int> accountIds;
-    try {
-      accountIds = _usableDeltaAccountIds(await _transport.accountIds());
-    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-      _log.fine('Email OpenPGP base config deferred.', error, stackTrace);
-      return;
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.fine('Email OpenPGP base config deferred.', error, stackTrace);
-      return;
-    }
-    for (final accountId in accountIds) {
-      final address = _transport.selfJidForAccount(accountId);
-      final normalizedAddress = normalizedAddressValue(address);
-      if (normalizedAddress == null || normalizedAddress.isEmpty) {
-        continue;
-      }
-      await _applyOpenPgpBaseConfigForAccount(
-        _EmailAccountBinding(
-          address: normalizedAddress,
-          deltaAccountId: accountId,
-        ),
       );
     }
   }
