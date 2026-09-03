@@ -2802,30 +2802,50 @@ class EmailService {
     if (_externalAccounts.accountFor(normalizedAddress) != null) {
       throw ExternalEmailAccountFailure.duplicate;
     }
-    final accountId = await _createExternalDeltaAccount();
+    final scope = _requireActiveScope();
     try {
-      await _configureExternalAccount(
-        address: normalizedAddress,
-        password: password,
-        accountId: accountId,
-      );
-      final scope = _requireActiveScope();
-      await _ensureExistingHistoryImportJournal(
+      final accountId = await _runExternalAccountMutation(() async {
+        final createdAccountId = await _createExternalDeltaAccount();
+        try {
+          await _configureExternalAccount(
+            address: normalizedAddress,
+            password: password,
+            accountId: createdAccountId,
+          );
+          await _ensureExistingHistoryImportJournal(
+            scope: scope,
+            accountId: createdAccountId,
+            resetProjection: true,
+          );
+          return createdAccountId;
+        } on DeltaSafeException {
+          await _rollbackExternalDeltaAccount(createdAccountId);
+          rethrow;
+        } on EmailProvisioningException {
+          await _rollbackExternalDeltaAccount(createdAccountId);
+          rethrow;
+        }
+      });
+      if (!_externalAccountSessionIsCurrent(
         scope: scope,
-        accountId: accountId,
-        resetProjection: true,
-      );
+        principalAddress: principalAddress,
+      )) {
+        throw ExternalEmailAccountFailure.unavailable;
+      }
       _externalAccountsRequiringAuthentication.remove(normalizedAddress);
       await _refreshStartupChatlistSnapshot(accountId: accountId);
       _scheduleExistingHistoryImportForAccount(accountId);
     } on DeltaSafeException catch (error) {
-      await _rollbackExternalDeltaAccount(accountId);
       throw _externalAccountFailure(error);
     } on EmailProvisioningException {
-      await _rollbackExternalDeltaAccount(accountId);
       throw ExternalEmailAccountFailure.unavailable;
     } finally {
-      await _refreshExternalAccountsSnapshot();
+      if (_externalAccountSessionIsCurrent(
+        scope: scope,
+        principalAddress: principalAddress,
+      )) {
+        await _refreshExternalAccountsSnapshot();
+      }
     }
   });
 
@@ -2842,15 +2862,24 @@ class EmailService {
     if (password.isEmpty) {
       throw ExternalEmailAccountFailure.missingPassword;
     }
+    final scope = _requireActiveScope();
+    final principalAddress = _requiredPrincipalAddress();
     final binding = await _externalAccountBinding(normalizedAddress);
     try {
-      await _configureExternalAccount(
-        address: binding.address,
-        password: password,
-        accountId: binding.deltaAccountId,
+      await _runExternalAccountMutation(
+        () => _configureExternalAccount(
+          address: binding.address,
+          password: password,
+          accountId: binding.deltaAccountId,
+        ),
       );
+      if (!_externalAccountSessionIsCurrent(
+        scope: scope,
+        principalAddress: principalAddress,
+      )) {
+        throw ExternalEmailAccountFailure.unavailable;
+      }
       _externalAccountsRequiringAuthentication.remove(binding.address);
-      final scope = _requireActiveScope();
       final journal = await _readExistingHistoryImportJournal(
         scope: scope,
         accountId: binding.deltaAccountId,
@@ -2865,7 +2894,12 @@ class EmailService {
       }
       throw failure;
     } finally {
-      await _refreshExternalAccountsSnapshot();
+      if (_externalAccountSessionIsCurrent(
+        scope: scope,
+        principalAddress: principalAddress,
+      )) {
+        await _refreshExternalAccountsSnapshot();
+      }
     }
   });
 
@@ -2877,33 +2911,36 @@ class EmailService {
           throw ExternalEmailAccountFailure.invalidAddress;
         }
         final binding = await _externalAccountBinding(normalizedAddress);
+        final scope = _requireActiveScope();
+        final principalAddress = _requiredPrincipalAddress();
         _cancelExistingHistoryImportForAccount(
           accountId: binding.deltaAccountId,
           address: binding.address,
         );
-        final hadForegroundKeepalive = _foregroundKeepaliveEnabled;
-        await stop();
         try {
-          await _pendingAppDatabaseOperations();
-          await _preserveExternalAccountAttachments(
-            deltaAccountId: binding.deltaAccountId,
-          );
-          if (!await _transport.removeAccount(binding.deltaAccountId)) {
-            throw ExternalEmailAccountFailure.unavailable;
-          }
-          final scope = _requireActiveScope();
-          await _deleteExistingHistoryImportJournal(
-            scope: scope,
-            accountId: binding.deltaAccountId,
-          );
-          _notificationQueue.dropForAccount(binding.deltaAccountId);
-          _deltaEventConsumers.remove(binding.deltaAccountId);
-          _pendingExistingHistoryImportAccountIds.remove(
-            binding.deltaAccountId,
-          );
-          _importingExistingHistoryAccountIds.remove(binding.deltaAccountId);
-          await _publishExistingHistoryImportAccounts();
-          _externalAccountsRequiringAuthentication.remove(binding.address);
+          await _runExternalAccountMutation(() async {
+            await _pendingAppDatabaseOperations();
+            await _preserveExternalAccountAttachments(
+              deltaAccountId: binding.deltaAccountId,
+            );
+            if (!await _transport.removeAccount(binding.deltaAccountId)) {
+              throw ExternalEmailAccountFailure.unavailable;
+            }
+            final db = await _databaseBuilder();
+            await db.deleteEmailChatAccountsForAccount(binding.deltaAccountId);
+            await _deleteExistingHistoryImportJournal(
+              scope: scope,
+              accountId: binding.deltaAccountId,
+            );
+            _notificationQueue.dropForAccount(binding.deltaAccountId);
+            _deltaEventConsumers.remove(binding.deltaAccountId);
+            _pendingExistingHistoryImportAccountIds.remove(
+              binding.deltaAccountId,
+            );
+            _importingExistingHistoryAccountIds.remove(binding.deltaAccountId);
+            await _publishExistingHistoryImportAccounts();
+            _externalAccountsRequiringAuthentication.remove(binding.address);
+          });
         } on FileSystemException {
           throw ExternalEmailAccountFailure.unavailable;
         } on MissingPluginException {
@@ -2913,13 +2950,62 @@ class EmailService {
         } on DeltaSafeException {
           throw ExternalEmailAccountFailure.unavailable;
         } finally {
-          await start();
-          if (hadForegroundKeepalive) {
-            await setForegroundKeepalive(true);
+          if (_externalAccountSessionIsCurrent(
+            scope: scope,
+            principalAddress: principalAddress,
+          )) {
+            await _refreshExternalAccountsSnapshot();
           }
-          await _refreshExternalAccountsSnapshot();
         }
       });
+
+  Future<T> _runExternalAccountMutation<T>(
+    Future<T> Function() operation,
+  ) async {
+    if (_nativeCleanupPending || _blocksRuntimeReentry) {
+      throw ExternalEmailAccountFailure.unavailable;
+    }
+    final scope = _requireActiveScope();
+    final principalAddress = _requiredPrincipalAddress();
+    final restoreForegroundKeepalive = _foregroundKeepaliveEnabled;
+    await stop();
+    try {
+      if (!_externalAccountSessionIsCurrent(
+            scope: scope,
+            principalAddress: principalAddress,
+          ) ||
+          _runtimePhase != _EmailRuntimePhase.stopped) {
+        throw ExternalEmailAccountFailure.unavailable;
+      }
+      return await operation();
+    } finally {
+      if (_externalAccountSessionIsCurrent(
+            scope: scope,
+            principalAddress: principalAddress,
+          ) &&
+          _runtimePhase == _EmailRuntimePhase.stopped) {
+        await start();
+        if (restoreForegroundKeepalive &&
+            _externalAccountSessionIsCurrent(
+              scope: scope,
+              principalAddress: principalAddress,
+            )) {
+          await setForegroundKeepalive(true);
+        }
+      }
+    }
+  }
+
+  bool _externalAccountSessionIsCurrent({
+    required String scope,
+    required String principalAddress,
+  }) {
+    return hasActiveSession &&
+        _activeCredentialScope == scope &&
+        sameBareAddress(_activeAccount?.address, principalAddress) &&
+        !_nativeCleanupPending &&
+        _runtimePhase != _EmailRuntimePhase.disposing;
+  }
 
   Future<void> _preserveExternalAccountAttachments({
     required int deltaAccountId,
@@ -4398,6 +4484,7 @@ class EmailService {
       _chatlistSyncQueue.pending,
       _readStateQueue.pending,
       _mdnConfigQueue.pending,
+      _externalAccountQueue.pending,
     ]);
   }
 
