@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:archive/archive_io.dart';
+import 'package:async/async.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -1198,8 +1199,11 @@ class EmailService {
 
   Stream<List<int>> watchConfiguredDeltaAccountIds() {
     final refreshes = Stream<void>.multi((events) {
-      final subscription = readyTransitionStream.listen(
-        events.add,
+      final subscription = StreamGroup.merge<Object?>([
+        readyTransitionStream,
+        externalAccountsStream,
+      ]).listen(
+        (_) => events.add(null),
         onError: events.addError,
         onDone: events.close,
       );
@@ -2767,19 +2771,27 @@ class EmailService {
     _publishExternalAccounts();
   }
 
+  bool canSendFromAddress(String address) {
+    final accountAddress = normalizedAddressValue(address);
+    final principalAddress = normalizedAddressValue(_activeAccount?.address);
+    if (accountAddress == null || principalAddress == null) {
+      return false;
+    }
+    if (sameBareAddress(accountAddress, principalAddress)) {
+      return true;
+    }
+    return externalEmailSendingAvailable &&
+        _externalAccounts.accountFor(accountAddress)?.status ==
+            ExternalEmailAccountStatus.connected;
+  }
+
   Future<bool> canSendInChat(String chatId) async {
     final chat = await _storedEmailOutboundChat(chatId: chatId);
     final accountJid = normalizedAddressValue(chat.accountJid);
     if (accountJid == null) {
       return false;
     }
-    final principalAddress = _requiredPrincipalAddress();
-    if (sameBareAddress(accountJid, principalAddress)) {
-      return true;
-    }
-    return externalEmailSendingAvailable &&
-        _externalAccounts.accountFor(accountJid)?.status ==
-            ExternalEmailAccountStatus.connected;
+    return canSendFromAddress(accountJid);
   }
 
   Future<void> refreshExternalAccounts() =>
@@ -13340,7 +13352,7 @@ class EmailService {
     );
     final messagesByAccount = <int, LinkedHashMap<int, Message>>{};
     for (final message in messages) {
-      final storedMessage = await _resolveActiveStoredEmailProjection(
+      final storedMessage = await _resolveExactActiveStoredEmailMessage(
         message,
         activeAccountIds: activeAccountIds,
       );
@@ -13408,7 +13420,7 @@ class EmailService {
     final localMessageIdsByAccount = <int, Map<int, String>>{};
     var unresolved = false;
     for (final message in deltaMessages) {
-      final storedMessage = await _resolveActiveStoredEmailProjection(
+      final storedMessage = await _resolveExactActiveStoredEmailMessage(
         message,
         activeAccountIds: activeAccountIds,
       );
@@ -13673,7 +13685,7 @@ class EmailService {
     EmailContentPreparationPriority priority =
         EmailContentPreparationPriority.manual,
   }) async {
-    final effectiveMessage = await _resolveActiveStoredEmailProjection(
+    final effectiveMessage = await _resolveActiveStoredEmailContentProjection(
       message,
       activeAccountIds: _usableDeltaAccountIds(await _transport.accountIds()),
     );
@@ -13711,7 +13723,7 @@ class EmailService {
     EmailContentPreparationPriority priority =
         EmailContentPreparationPriority.manual,
   }) async {
-    final effectiveMessage = await _resolveActiveStoredEmailProjection(
+    final effectiveMessage = await _resolveActiveStoredEmailContentProjection(
       message,
       activeAccountIds: _usableDeltaAccountIds(await _transport.accountIds()),
     );
@@ -13768,7 +13780,7 @@ class EmailService {
     });
   }
 
-  Future<Message?> _resolveActiveStoredEmailProjection(
+  Future<Message?> _resolveExactActiveStoredEmailMessage(
     Message message, {
     required List<int> activeAccountIds,
   }) {
@@ -13778,27 +13790,51 @@ class EmailService {
     final activeAccounts = activeAccountIds.toSet();
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final wireMessageId = genuineEmailMessageId(message.originID);
-      final List<Message> candidates;
-      if (wireMessageId != null && message.emailRfcGroupKey != null) {
-        candidates = (await db.getEmailMessagesByRfcGroup(
-          chatId: message.chatId,
-          originID: wireMessageId,
-        )).where(message.hasSameEmailRfcGroup).toList(growable: false);
-      } else {
-        final stored = await db.getMessageByStanzaID(message.stanzaID);
-        if (stored == null || stored.chatId != message.chatId) {
-          return null;
-        }
-        candidates = <Message>[stored];
+      final stored = await db.getMessageByStanzaID(message.stanzaID);
+      if (!_isExactActiveStoredEmailMessage(
+        candidate: stored,
+        requested: message,
+        activeAccountIds: activeAccounts,
+      )) {
+        return null;
       }
-      final activeCandidates = candidates
-          .where(
-            (candidate) =>
-                candidate.isEmailBacked &&
-                activeAccounts.contains(candidate.deltaAccountId),
-          )
-          .toList(growable: false);
+      return stored;
+    });
+  }
+
+  Future<Message?> _resolveActiveStoredEmailContentProjection(
+    Message message, {
+    required List<int> activeAccountIds,
+  }) {
+    if (activeAccountIds.isEmpty) {
+      return Future<Message?>.value();
+    }
+    final activeAccounts = activeAccountIds.toSet();
+    return _trackAppDatabaseOperation(() async {
+      final db = await _databaseBuilder();
+      final stored = await db.getMessageByStanzaID(message.stanzaID);
+      if (_isExactActiveStoredEmailMessage(
+        candidate: stored,
+        requested: message,
+        activeAccountIds: activeAccounts,
+      )) {
+        return stored;
+      }
+      final wireMessageId = genuineEmailMessageId(message.originID);
+      if (wireMessageId == null || message.emailRfcGroupKey == null) {
+        return null;
+      }
+      final activeCandidates =
+          (await db.getEmailMessagesByRfcGroup(
+                chatId: message.chatId,
+                originID: wireMessageId,
+              ))
+              .where((candidate) {
+                return message.hasSameEmailRfcGroup(candidate) &&
+                    candidate.isEmailBacked &&
+                    activeAccounts.contains(candidate.deltaAccountId);
+              })
+              .toList(growable: false);
       final resolvedAccountIds = activeCandidates
           .map((candidate) => candidate.deltaAccountId)
           .whereType<int>()
@@ -13808,6 +13844,32 @@ class EmailService {
       }
       return _preferredStoredEmailProjection(activeCandidates);
     });
+  }
+
+  bool _isExactActiveStoredEmailMessage({
+    required Message? candidate,
+    required Message requested,
+    required Set<int> activeAccountIds,
+  }) {
+    if (candidate == null ||
+        candidate.chatId != requested.chatId ||
+        !candidate.isEmailBacked ||
+        !activeAccountIds.contains(candidate.deltaAccountId)) {
+      return false;
+    }
+    if (requested.emailRfcGroupKey != null &&
+        !requested.hasSameEmailRfcGroup(candidate)) {
+      return false;
+    }
+    final accountId = candidate.deltaAccountId;
+    final chatId = candidate.deltaChatId;
+    final messageId = candidate.deltaMsgId;
+    return accountId != null &&
+        accountId > DeltaAccountDefaults.legacyId &&
+        chatId != null &&
+        chatId > DeltaChatId.none &&
+        messageId != null &&
+        messageId > _deltaMessageIdUnset;
   }
 
   Future<bool> _runEmailOriginalContentPreparation({

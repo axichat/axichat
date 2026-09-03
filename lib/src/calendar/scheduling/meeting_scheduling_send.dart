@@ -17,13 +17,14 @@ extension _MeetingSchedulingSend on MeetingSchedulingService {
     int? quotedDeltaMsgId,
   }) async {
     final String temporaryDirectoryId = const Uuid().v4();
-    final List<EmailRecipientIntent> recipients = _recipientsForAccount(
-      meetingKey.deltaAccountId,
-      visibleRecipients,
-    );
+    var recipients = visibleRecipients;
     Directory? directory;
     File? file;
     try {
+      recipients = await _recipientsForAccount(
+        meetingKey.deltaAccountId,
+        visibleRecipients,
+      );
       directory = await _tempDirectoryBuilder(temporaryDirectoryId);
       file = File(
         p.join(directory.path, 'meeting-${method.icsValue.toLowerCase()}.ics'),

@@ -20,6 +20,7 @@ import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
+import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/service/email_service.dart';
@@ -175,6 +176,9 @@ final class MeetingSchedulingService {
         _emailService.addressForDeltaAccount(deltaAccountId),
       );
       if (deltaAccountId <= 0 || address == null || !isValidAddress(address)) {
+        continue;
+      }
+      if (!_emailService.canSendFromAddress(address)) {
         continue;
       }
       accounts.add(
@@ -1318,12 +1322,38 @@ final class MeetingSchedulingService {
     return address;
   }
 
-  List<EmailRecipientIntent> _recipientsForAccount(
+  Future<List<EmailRecipientIntent>> _recipientsForAccount(
     int deltaAccountId,
     List<EmailRecipientIntent> visibleRecipients,
-  ) {
-    _requiredLocalAddress(deltaAccountId);
-    return visibleRecipients;
+  ) async {
+    final accountAddress = _requiredLocalAddress(deltaAccountId);
+    final database = await _databaseBuilder();
+    final recipients = <EmailRecipientIntent>[];
+    for (final recipient in visibleRecipients) {
+      final peerAddress = normalizedAddressValue(recipient.address);
+      if (peerAddress == null || !isValidAddress(peerAddress)) {
+        throw const MeetingSchedulingInvalidRecipientsException();
+      }
+      final chat = await database.ensureDirectChat(
+        accountJid: accountAddress,
+        peerJid: peerAddress,
+        transport: MessageTransport.email,
+      );
+      if (!await _emailService.canSendInChat(chat.chatId)) {
+        throw const EmailServiceExternalSendingUnavailableException();
+      }
+      recipients.add(
+        EmailRecipientIntent(
+          address: recipient.address,
+          displayName: recipient.displayName,
+          shareSignatureEnabled: recipient.shareSignatureEnabled,
+          recipientKey: recipient.recipientKey,
+          sourceChatId: chat.chatId,
+          nativeID: recipient.nativeID,
+        ),
+      );
+    }
+    return List<EmailRecipientIntent>.unmodifiable(recipients);
   }
 
   void _validatedMeetingGuests(List<MeetingGuestIntent> visibleGuests) {
