@@ -10192,8 +10192,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat.defaultTransport.isEmail) {
       final emailService = _emailService;
       if (emailService != null) {
-        final peerJid = normalizedAddressValue(chat.peerJid);
-        if (peerJid != null && await emailService.blocking.isBlocked(peerJid)) {
+        if (await emailService.blocking.isChatBlocked(chat.chatId)) {
           return true;
         }
       }

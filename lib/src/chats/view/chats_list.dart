@@ -353,9 +353,7 @@ class _ChatTileSlot extends StatelessWidget {
         blocklistEntryForChat(
           chat: chat,
           entries: blocklistEntries,
-          canManageXmppBlock: blocklistState.canManageXmppBlockForChat(
-            chat.chatId,
-          ),
+          canManageBlock: blocklistState.canManageBlockForChat(chat.chatId),
         ) !=
         null;
     final spacing = context.spacing;

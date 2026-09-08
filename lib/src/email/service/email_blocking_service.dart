@@ -62,4 +62,9 @@ class EmailBlockingService {
     final db = await _db;
     return db.isEmailAddressBlocked(normalized);
   }
+
+  Future<bool> isChatBlocked(String chatId) async {
+    final db = await _db;
+    return db.isEmailChatBlocked(chatId);
+  }
 }

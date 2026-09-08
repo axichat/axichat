@@ -1503,7 +1503,9 @@ abstract interface class XmppDatabase implements Database {
 
   Future<bool> isEmailAddressBlocked(String address);
 
-  Future<void> incrementEmailBlockCount(String address);
+  Future<bool> isEmailChatBlocked(String chatId);
+
+  Future<void> incrementEmailChatBlockCount(String chatId);
 
   Stream<List<EmailSpamEntry>> watchEmailSpamlist();
 
@@ -1520,6 +1522,8 @@ abstract interface class XmppDatabase implements Database {
   Future<void> removeEmailSpam(String address);
 
   Future<bool> isEmailAddressSpam(String address);
+
+  Future<bool> isEmailChatSpam(String chatId);
 
   Future<void> deleteAll();
 
@@ -9929,9 +9933,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
           ..where(
             (table) =>
                 table.type.equals(ChatType.note.index).not() &
+                table.accountJid.equals(principalJid) &
                 (table.transport.equals(MessageTransport.email.index) |
-                    (table.transport.equals(MessageTransport.xmpp.index) &
-                        table.accountJid.equals(principalJid))),
+                    table.transport.equals(MessageTransport.xmpp.index)),
           )
           ..orderBy([
             (table) => OrderingTerm(
@@ -12454,11 +12458,8 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
                   tbl.deltaChatId.isNotNull() |
                   tbl.emailAddress.isNotNull() |
                   tbl.emailFromAddress.isNotNull()) &
-              (tbl.chatId.equals(normalized) |
-                  tbl.contactJid.equals(normalized) |
-                  tbl.contactID.equals(normalized) |
-                  tbl.emailAddress.equals(normalized) |
-                  tbl.emailFromAddress.equals(normalized)),
+              tbl.accountJid.equals(principalAccountJid) &
+              tbl.peerJid.equals(normalized),
         ))
         .write(
           ChatsCompanion(
@@ -13816,9 +13817,27 @@ ON CONFLICT(address) DO UPDATE SET
   }
 
   @override
-  Future<void> incrementEmailBlockCount(String address) async {
-    final normalized = _normalizeEmail(address);
-    if (normalized.isEmpty) {
+  Future<bool> isEmailChatBlocked(String chatId) async {
+    final peer = await _principalEmailPeerForChat(chatId);
+    return peer != null && await isEmailAddressBlocked(peer);
+  }
+
+  Future<String?> _principalEmailPeerForChat(String chatId) async {
+    final chat = await getChat(chatId);
+    if (chat == null) {
+      throw StateError('Email policy requires a stored chat.');
+    }
+    if (chat.type != ChatType.chat ||
+        !sameBareAddress(chat.accountJid, principalAccountJid)) {
+      return null;
+    }
+    return chat.antiAbuseTargetAddress;
+  }
+
+  @override
+  Future<void> incrementEmailChatBlockCount(String chatId) async {
+    final peer = await _principalEmailPeerForChat(chatId);
+    if (peer == null) {
       return;
     }
     await customUpdate(
@@ -13835,7 +13854,7 @@ ON CONFLICT(address) DO UPDATE SET
   blocked_message_count = blocked_message_count + 1,
   last_blocked_message_at = excluded.last_blocked_message_at
 ''',
-      variables: [Variable<String>(normalized), const Variable<String>(null)],
+      variables: [Variable<String>(peer), const Variable<String>(null)],
       updates: {emailBlocklist},
     );
   }
@@ -13902,6 +13921,12 @@ ON CONFLICT(address) DO UPDATE SET
     }
     final existing = await emailSpamlistAccessor.selectOne(normalized);
     return existing != null;
+  }
+
+  @override
+  Future<bool> isEmailChatSpam(String chatId) async {
+    final peer = await _principalEmailPeerForChat(chatId);
+    return peer != null && await isEmailAddressSpam(peer);
   }
 
   Future<void> _resolveRebuiltMessageReplyFieldsFromLegacyQuoting() async {

@@ -2366,15 +2366,15 @@ class DeltaEventConsumer {
       final senderJid = isOutgoing
           ? _resolveOutgoingSenderJid(resolvedChat)
           : _resolveIncomingSenderJid(msg, resolvedChat);
-      final emailAddress = resolvedChat.emailAddress?.toLowerCase();
+      final emailAddress = normalizedAddressValue(resolvedChat.peerJid);
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final blocked = await _timedDeltaTraceStep(
-          () => db.isEmailAddressBlocked(emailAddress),
+          () => db.isEmailChatBlocked(resolvedChat.chatId),
           (elapsedMs) => timing.blocklistMs += elapsedMs,
         );
         if (blocked) {
           await _timedDeltaTraceStep(
-            () => db.incrementEmailBlockCount(emailAddress),
+            () => db.incrementEmailChatBlockCount(resolvedChat.chatId),
             (elapsedMs) => timing.blocklistMs += elapsedMs,
           );
           result = 'blockedAddress';
@@ -2389,7 +2389,7 @@ class DeltaEventConsumer {
       var warning = MessageWarning.none;
       if (!isOutgoing && emailAddress != null && emailAddress.isNotEmpty) {
         final spam = await _timedDeltaTraceStep(
-          () => db.isEmailAddressSpam(emailAddress),
+          () => db.isEmailChatSpam(resolvedChat.chatId),
           (elapsedMs) => timing.spamCheckMs += elapsedMs,
         );
         if (spam) {

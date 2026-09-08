@@ -195,9 +195,8 @@ sealed class BlocklistState extends Equatable {
   final List<BlocklistEntry>? visibleItems;
   final List<Chat> candidateChats;
 
-  bool canManageXmppBlockForChat(String chatId) => candidateChats.any(
-    (chat) => chat.chatId == chatId && chat.defaultTransport.isXmpp,
-  );
+  bool canManageBlockForChat(String chatId) =>
+      candidateChats.any((chat) => chat.chatId == chatId);
 
   List<BlocklistAddressEntry>? get visibleAddressItems {
     final entries = visibleItems;
@@ -252,9 +251,9 @@ List<BlocklistEntry> blocklistEntriesForAddress({
 BlocklistEntry? blocklistEntryForChat({
   required Chat chat,
   required Iterable<BlocklistEntry> entries,
-  required bool canManageXmppBlock,
+  required bool canManageBlock,
 }) {
-  if (chat.type != ChatType.chat) {
+  if (chat.type != ChatType.chat || !canManageBlock) {
     return null;
   }
   if (chat.defaultTransport.isEmail) {
@@ -270,9 +269,6 @@ BlocklistEntry? blocklistEntryForChat({
         return entry;
       }
     }
-    return null;
-  }
-  if (!canManageXmppBlock) {
     return null;
   }
   final chatBareJid = normalizedAddressKey(chat.peerJid);

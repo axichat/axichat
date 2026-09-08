@@ -4894,11 +4894,11 @@ class _ChatState extends State<Chat> {
   BlocklistEntry? _resolveChatBlocklistEntry({
     required chat_models.Chat chat,
     required List<BlocklistEntry> entries,
-    required bool canManageXmppBlock,
+    required bool canManageBlock,
   }) => blocklistEntryForChat(
     chat: chat,
     entries: entries,
-    canManageXmppBlock: canManageXmppBlock,
+    canManageBlock: canManageBlock,
   );
 
   String? _resolveChatBlockAddress({required chat_models.Chat chat}) {
@@ -8350,7 +8350,7 @@ class _ChatState extends State<Chat> {
                     _resolveChatBlocklistEntry(
                       chat: chatEntity,
                       entries: blocklistEntries,
-                      canManageXmppBlock: state.canManageBlock,
+                      canManageBlock: state.canManageBlock,
                     );
                 final bool isChatBlocked = chatBlocklistEntry != null;
                 final String? blockAddress = _resolveChatBlockAddress(
