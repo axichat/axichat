@@ -806,9 +806,9 @@ String _openPgpArmorChecksum(Uint8List bytes) {
 }
 
 typedef DeltaProjectionDeferralPredicate =
-    bool Function(DeltaEventType eventType);
+    bool Function(DeltaEventType eventType, {required int accountId});
 typedef DeltaProjectionDeferredCallback =
-    void Function(DeltaEventType eventType);
+    void Function(DeltaEventType eventType, {required int accountId});
 
 class DeltaEventConsumer {
   static const Duration _deltaProfileTraceSlowThreshold = Duration(
@@ -1345,8 +1345,12 @@ class DeltaEventConsumer {
       _log.fine('Ignoring unknown Delta event code ${event.type}.');
       return;
     }
-    if (_shouldDeferProjectionForEvent?.call(eventType) == true) {
-      _onProjectionDeferred?.call(eventType);
+    if (_shouldDeferProjectionForEvent?.call(
+          eventType,
+          accountId: _deltaAccountId,
+        ) ==
+        true) {
+      _onProjectionDeferred?.call(eventType, accountId: _deltaAccountId);
       return;
     }
     switch (eventType) {

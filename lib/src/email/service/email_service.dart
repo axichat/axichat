@@ -1685,16 +1685,6 @@ class EmailService {
     }
     final ioRunningForProjection = _transport.isIoRunning;
 
-    if (_shouldDeferExistingHistoryImportCatchUpProjection(reason)) {
-      _existingHistoryImportDeferredProjection = true;
-      return _EmailCatchUpResult(
-        fetchDecision: fetchDecision,
-        projectDecision: _EmailCatchUpProjectDecision.none,
-        fetched: fetched,
-        networkNotified: networkNotified,
-      );
-    }
-
     final projectDecision = _projectDecisionForCatchUp(
       reason: reason,
       fetched: fetched,
@@ -6702,6 +6692,7 @@ class EmailService {
     bool allowExistingHistoryImportProjection = false,
   }) async {
     if (_blocksExistingHistoryImportProjectionCall(
+      accountId: accountId,
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
     )) {
@@ -6769,7 +6760,11 @@ class EmailService {
           );
           return;
         }
-        await _refreshChatlistSnapshotOnMain(accountId: accountId);
+        await _refreshChatlistSnapshotOnMain(
+          accountId: accountId,
+          allowExistingHistoryImportProjection:
+              allowExistingHistoryImportProjection,
+        );
         _traceEmailOperation(
           'email.chatlistRefresh',
           'end',
@@ -7310,7 +7305,10 @@ class EmailService {
     if (_pendingExistingHistoryImportTask != null) {
       return;
     }
-    final task = Future<void>(_drainPendingExistingHistoryImports);
+    final sessionOperationId = _existingHistoryImportSessionOperationId;
+    final task = Future<void>(
+      () => _drainPendingExistingHistoryImports(sessionOperationId),
+    );
     _pendingExistingHistoryImportTask = task;
     fireAndForget(() async {
       try {
@@ -7319,7 +7317,8 @@ class EmailService {
         if (identical(_pendingExistingHistoryImportTask, task)) {
           _pendingExistingHistoryImportTask = null;
         }
-        if (_pendingExistingHistoryImportAccountIds.isNotEmpty) {
+        if (sessionOperationId == _existingHistoryImportSessionOperationId &&
+            _pendingExistingHistoryImportAccountIds.isNotEmpty) {
           final nextAccountId = _pendingExistingHistoryImportAccountIds.first;
           _scheduleExistingHistoryImportForAccount(
             nextAccountId,
@@ -7330,24 +7329,23 @@ class EmailService {
     }, operationName: 'EmailService.runPendingExistingHistoryImports');
   }
 
-  Future<void> _drainPendingExistingHistoryImports() async {
-    while (_pendingExistingHistoryImportAccountIds.isNotEmpty) {
+  Future<void> _drainPendingExistingHistoryImports(
+    int sessionOperationId,
+  ) async {
+    while (sessionOperationId == _existingHistoryImportSessionOperationId &&
+        _pendingExistingHistoryImportAccountIds.isNotEmpty) {
       final active = _existingHistoryImportTask;
       if (active != null) {
         await active;
         continue;
       }
-      final accountIds = _pendingExistingHistoryImportAccountIds.toList(
-        growable: false,
-      );
-      _pendingExistingHistoryImportAccountIds.removeAll(accountIds);
-      _importingExistingHistoryAccountIds.addAll(accountIds);
-      await _publishExistingHistoryImportAccounts();
+      final accountId = _pendingExistingHistoryImportAccountIds.first;
+      _pendingExistingHistoryImportAccountIds.remove(accountId);
       final task = _importExistingEmailHistory(
         force: false,
-        requestedAccountIds: accountIds,
+        requestedAccountIds: [accountId],
         updatePrompt: false,
-        sessionOperationId: _existingHistoryImportSessionOperationId,
+        sessionOperationId: sessionOperationId,
       );
       _existingHistoryImportTask = task;
       try {
@@ -7356,8 +7354,6 @@ class EmailService {
         if (identical(_existingHistoryImportTask, task)) {
           _existingHistoryImportTask = null;
         }
-        _importingExistingHistoryAccountIds.removeAll(accountIds);
-        await _publishExistingHistoryImportAccounts();
       }
     }
   }
@@ -7451,6 +7447,12 @@ class EmailService {
     _existingHistoryImportSessionOperationId += 1;
     _pendingExistingHistoryImportAccountIds.clear();
     _importingExistingHistoryAccountIds.clear();
+    _pendingExistingHistoryImportTask = null;
+    _existingHistoryImportProjectionState =
+        _ExistingHistoryImportProjectionState.idle;
+    _existingHistoryImportDeferredProjection = false;
+    _existingHistoryImportDeferredContactsSync = false;
+    _existingHistoryImportWarnings.clear();
     _setExistingHistoryImportAccounts(const <String>[]);
   }
 
@@ -7471,6 +7473,7 @@ class EmailService {
     required bool updatePrompt,
     required int sessionOperationId,
   }) async {
+    if (sessionOperationId != _existingHistoryImportSessionOperationId) return;
     await _ensureReady();
     final scope = _activeCredentialScope;
     if (scope == null) {
@@ -7589,6 +7592,9 @@ class EmailService {
       _existingHistoryImportWarnings.clear();
       _existingHistoryImportProjectionState =
           _ExistingHistoryImportProjectionState.importing;
+      _importingExistingHistoryAccountIds.add(accountIds.single);
+      await _publishExistingHistoryImportAccounts();
+      if (!sessionIsCurrent()) return;
       final syncingState = EmailSyncState.recovering(
         _l10n.emailSyncMessageHistorySyncing,
       );
@@ -7731,7 +7737,8 @@ class EmailService {
       );
       try {
         await _finishExistingHistoryImportDeferredWork(
-          isStillRelevant: sessionIsCurrent,
+          accountId: accountIds.single,
+          isStillRelevant: () => accountIsCurrent(accountIds.single),
         );
         if (!sessionIsCurrent()) {
           return;
@@ -7809,8 +7816,12 @@ class EmailService {
           }
         }
       } finally {
-        _existingHistoryImportProjectionState =
-            _ExistingHistoryImportProjectionState.idle;
+        if (sessionIsCurrent()) {
+          _existingHistoryImportProjectionState =
+              _ExistingHistoryImportProjectionState.idle;
+          _importingExistingHistoryAccountIds.remove(accountIds.single);
+          await _publishExistingHistoryImportAccounts();
+        }
       }
     }
   }
@@ -7930,6 +7941,7 @@ class EmailService {
   }
 
   Future<void> _finishExistingHistoryImportDeferredWork({
+    required int accountId,
     required bool Function() isStillRelevant,
   }) async {
     _existingHistoryImportProjectionState =
@@ -7947,6 +7959,7 @@ class EmailService {
       _existingHistoryImportDeferredContactsSync = false;
       if (hadDeferredProjection) {
         await _syncIncrementalFromCore(
+          accountId: accountId,
           allowExistingHistoryImportProjection: true,
           isStillRelevant: isStillRelevant,
         );
@@ -8711,15 +8724,21 @@ class EmailService {
   }) async {
     final eventType = DeltaEventType.fromCode(event.type);
     if (eventType == DeltaEventType.warning &&
-        _existingHistoryImportTask != null) {
+        _importingExistingHistoryAccountIds.contains(event.accountId)) {
       final warning = event.data2Text ?? event.data1Text;
       if (warning != null && warning.trim().isNotEmpty) {
         _existingHistoryImportWarnings.add(warning);
       }
     }
     if (eventType != null &&
-        _shouldDeferExistingHistoryImportDeltaProjection(eventType)) {
-      _markExistingHistoryImportProjectionDeferred(eventType);
+        _shouldDeferExistingHistoryImportDeltaProjection(
+          eventType,
+          accountId: event.accountId,
+        )) {
+      _markExistingHistoryImportProjectionDeferred(
+        eventType,
+        accountId: event.accountId,
+      );
       return;
     }
     final notifyBeforeHandle = event.type == DeltaEventCode.chatDeleted;
@@ -8738,40 +8757,25 @@ class EmailService {
     }
   }
 
-  bool _shouldDeferExistingHistoryImportCatchUpProjection(
-    _EmailCatchUpReason reason,
-  ) {
-    if (!_blocksExistingHistoryImportProjection) {
-      return false;
-    }
-    switch (reason) {
-      case _EmailCatchUpReason.mailPushHint:
-      case _EmailCatchUpReason.homeUnreadRefresh:
-      case _EmailCatchUpReason.homeHistoryRefresh:
-      case _EmailCatchUpReason.syncInboxAndSent:
-      case _EmailCatchUpReason.periodicIdleTick:
-      case _EmailCatchUpReason.backgroundFetchDone:
-      case _EmailCatchUpReason.incomingMsgBunch:
-      case _EmailCatchUpReason.channelOverflow:
-      case _EmailCatchUpReason.foregroundResume:
-      case _EmailCatchUpReason.reconnectCatchUp:
-        return true;
-    }
-  }
-
   bool _shouldDeferExistingHistoryImportDeltaProjection(
-    DeltaEventType eventType,
-  ) {
-    if (!_blocksExistingHistoryImportProjection) {
+    DeltaEventType eventType, {
+    required int? accountId,
+  }) {
+    if (!_blocksExistingHistoryImportProjectionCall(
+      accountId: accountId,
+      allowExistingHistoryImportProjection: false,
+    )) {
       return false;
     }
     switch (eventType) {
+      case DeltaEventType.incomingMsg:
+      case DeltaEventType.contactsChanged:
+        return true;
       case DeltaEventType.msgsChanged:
       case DeltaEventType.reactionsChanged:
       case DeltaEventType.incomingReaction:
       case DeltaEventType.incomingWebxdcNotify:
       case DeltaEventType.msgsNoticed:
-      case DeltaEventType.incomingMsg:
       case DeltaEventType.incomingMsgBunch:
       case DeltaEventType.msgDelivered:
       case DeltaEventType.msgFailed:
@@ -8779,8 +8783,6 @@ class EmailService {
       case DeltaEventType.chatModified:
       case DeltaEventType.accountsBackgroundFetchDone:
       case DeltaEventType.channelOverflow:
-      case DeltaEventType.contactsChanged:
-        return true;
       case DeltaEventType.warning:
       case DeltaEventType.error:
       case DeltaEventType.errorSelfNotInGroup:
@@ -8793,8 +8795,14 @@ class EmailService {
     }
   }
 
-  void _markExistingHistoryImportProjectionDeferred(DeltaEventType eventType) {
-    if (!_blocksExistingHistoryImportProjection) {
+  void _markExistingHistoryImportProjectionDeferred(
+    DeltaEventType eventType, {
+    required int? accountId,
+  }) {
+    if (!_blocksExistingHistoryImportProjectionCall(
+      accountId: accountId,
+      allowExistingHistoryImportProjection: false,
+    )) {
       return;
     }
     if (eventType == DeltaEventType.contactsChanged) {
@@ -8804,14 +8812,13 @@ class EmailService {
     }
   }
 
-  bool get _blocksExistingHistoryImportProjection =>
-      _existingHistoryImportProjectionState !=
-      _ExistingHistoryImportProjectionState.idle;
-
   bool _blocksExistingHistoryImportProjectionCall({
+    required int? accountId,
     required bool allowExistingHistoryImportProjection,
   }) {
-    if (!_blocksExistingHistoryImportProjection) {
+    if (!_importingExistingHistoryAccountIds.contains(accountId) ||
+        _existingHistoryImportProjectionState ==
+            _ExistingHistoryImportProjectionState.idle) {
       return false;
     }
     return !allowExistingHistoryImportProjection ||
@@ -8869,13 +8876,6 @@ class EmailService {
     bool includeMessages = false,
     bool allowExistingHistoryImportProjection = false,
   }) async {
-    if (_blocksExistingHistoryImportProjectionCall(
-      allowExistingHistoryImportProjection:
-          allowExistingHistoryImportProjection,
-    )) {
-      _existingHistoryImportDeferredProjection = true;
-      return false;
-    }
     final traceId = _nextTraceId('email.bootstrapFromCoreOnMain');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -8896,6 +8896,14 @@ class EmailService {
     );
     var didBootstrap = false;
     for (final accountId in accountIds) {
+      if (_blocksExistingHistoryImportProjectionCall(
+        accountId: accountId,
+        allowExistingHistoryImportProjection:
+            allowExistingHistoryImportProjection,
+      )) {
+        _existingHistoryImportDeferredProjection = true;
+        continue;
+      }
       await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'bootstrap email from core',
@@ -8932,7 +8940,10 @@ class EmailService {
     return didBootstrap;
   }
 
-  Future<void> _refreshChatlistSnapshotOnMain({int? accountId}) async {
+  Future<void> _refreshChatlistSnapshotOnMain({
+    int? accountId,
+    bool allowExistingHistoryImportProjection = false,
+  }) async {
     final traceId = _nextTraceId('email.chatlistSnapshot');
     final stopwatch = Stopwatch()..start();
     _traceEmailOperation(
@@ -8953,6 +8964,15 @@ class EmailService {
     );
     var allAccountsRefreshed = true;
     for (final resolvedAccountId in accountIds) {
+      if (_blocksExistingHistoryImportProjectionCall(
+        accountId: resolvedAccountId,
+        allowExistingHistoryImportProjection:
+            allowExistingHistoryImportProjection,
+      )) {
+        _existingHistoryImportDeferredProjection = true;
+        allAccountsRefreshed = false;
+        continue;
+      }
       final refreshed = await _runLinkedAccountFailureIsolated(
         accountId: resolvedAccountId,
         operation: 'refresh email chat list',
@@ -9252,15 +9272,18 @@ class EmailService {
   }
 
   Future<_EmailFreshProjectionResult> _syncIncrementalFromCore({
+    int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
   }) async {
     final projectedMessageCount = await _projectNewDeltaMessagesFromCore(
+      accountId: accountId,
       isStillRelevant: isStillRelevant,
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
     );
     final freshProjection = await _syncFreshFromCore(
+      accountId: accountId,
       isStillRelevant: isStillRelevant,
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
@@ -9274,16 +9297,10 @@ class EmailService {
   }
 
   Future<int> _projectNewDeltaMessagesFromCore({
+    int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
   }) async {
-    if (_blocksExistingHistoryImportProjectionCall(
-      allowExistingHistoryImportProjection:
-          allowExistingHistoryImportProjection,
-    )) {
-      _existingHistoryImportDeferredProjection = true;
-      return 0;
-    }
     bool cancelled() => isStillRelevant?.call() == false;
     if (!await _ensureBackgroundSyncReady()) {
       return 0;
@@ -9293,8 +9310,16 @@ class EmailService {
       return 0;
     }
     var projectedCount = 0;
-    final accountIds = await _deltaAccountIdsForScope(null);
+    final accountIds = await _deltaAccountIdsForScope(accountId);
     for (final accountId in accountIds) {
+      if (_blocksExistingHistoryImportProjectionCall(
+        accountId: accountId,
+        allowExistingHistoryImportProjection:
+            allowExistingHistoryImportProjection,
+      )) {
+        _existingHistoryImportDeferredProjection = true;
+        continue;
+      }
       if (cancelled()) {
         break;
       }
@@ -9397,16 +9422,10 @@ class EmailService {
   }
 
   Future<_EmailFreshProjectionResult> _syncFreshFromCore({
+    int? accountId,
     bool Function()? isStillRelevant,
     bool allowExistingHistoryImportProjection = false,
   }) async {
-    if (_blocksExistingHistoryImportProjectionCall(
-      allowExistingHistoryImportProjection:
-          allowExistingHistoryImportProjection,
-    )) {
-      _existingHistoryImportDeferredProjection = true;
-      return const _EmailFreshProjectionResult();
-    }
     bool cancelled() => isStillRelevant?.call() == false;
     final traceId = _nextTraceId('email.freshProjection');
     final stopwatch = Stopwatch()..start();
@@ -9435,8 +9454,16 @@ class EmailService {
     var syncedCount = 0;
     var freshIdCount = 0;
     var affectedChatCount = 0;
-    final accountIds = await _deltaAccountIdsForScope(null);
+    final accountIds = await _deltaAccountIdsForScope(accountId);
     for (final accountId in accountIds) {
+      if (_blocksExistingHistoryImportProjectionCall(
+        accountId: accountId,
+        allowExistingHistoryImportProjection:
+            allowExistingHistoryImportProjection,
+      )) {
+        _existingHistoryImportDeferredProjection = true;
+        continue;
+      }
       if (cancelled()) {
         break;
       }
@@ -9534,6 +9561,7 @@ class EmailService {
       return;
     }
     if (_blocksExistingHistoryImportProjectionCall(
+      accountId: accountId,
       allowExistingHistoryImportProjection:
           allowExistingHistoryImportProjection,
     )) {
