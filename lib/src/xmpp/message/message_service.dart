@@ -1496,6 +1496,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
       );
 
+  Stream<Map<String, Chat?>> watchDraftRecipientChats(
+    List<DraftRecipientData> recipients,
+  ) => createSingleItemStream<Map<String, Chat?>, XmppDatabase>(
+    watchFunction: (db) async => db.watchDraftRecipientChats(recipients),
+  );
+
   Future<Draft?> loadDraft(int id) async {
     final draft = await _dbOpReturning<XmppDatabase, Draft?>(
       (db) => db.getDraft(id),

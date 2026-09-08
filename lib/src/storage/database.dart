@@ -1146,6 +1146,10 @@ abstract interface class XmppDatabase implements Database {
     required String peerJid,
   });
 
+  Stream<Map<String, Chat?>> watchDraftRecipientChats(
+    List<DraftRecipientData> recipients,
+  );
+
   Future<Chat?> getXmppChat({
     required String accountJid,
     required String peerJid,
@@ -10041,6 +10045,49 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     required String accountJid,
     required String peerJid,
   }) => getDirectChat(accountJid: accountJid, peerJid: peerJid);
+
+  @override
+  Stream<Map<String, Chat?>> watchDraftRecipientChats(
+    List<DraftRecipientData> recipients,
+  ) {
+    final identities =
+        <
+          String,
+          ({String accountJid, String peerJid, MessageTransport? transport})
+        >{};
+    for (final recipient in recipients) {
+      final accountJid = recipient.accountJid;
+      if (accountJid == null) continue;
+      identities[recipient.identityKey] = (
+        accountJid: _normalizeXmppAccountJid(accountJid),
+        peerJid: _normalizeXmppAccountJid(recipient.jid),
+        transport: recipient.transport,
+      );
+    }
+    if (identities.isEmpty) return Stream.value(const <String, Chat?>{});
+    final query = select(chats)
+      ..where(
+        (table) => Expression.or([
+          for (final identity in identities.values)
+            table.accountJid.equals(identity.accountJid) &
+                table.peerJid.equals(identity.peerJid),
+        ]),
+      );
+    return query.watch().map(
+      (rows) => Map<String, Chat?>.unmodifiable({
+        for (final entry in identities.entries)
+          entry.key: rows
+              .where(
+                (chat) =>
+                    chat.accountJid == entry.value.accountJid &&
+                    chat.peerJid == entry.value.peerJid &&
+                    (entry.value.transport == null ||
+                        chat.defaultTransport == entry.value.transport),
+              )
+              .singleOrNull,
+      }),
+    );
+  }
 
   @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
