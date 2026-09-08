@@ -11536,7 +11536,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ShareContext? shareContext = state.shareContexts[message.stanzaID];
     shareContext ??= await service.shareContextForMessage(message);
     try {
-      final resent = await service.resendMessages([message]);
+      final resent = await service.resendMessages(
+        chatId: chat.chatId,
+        messages: [message],
+      );
       if (resent) {
         return true;
       }

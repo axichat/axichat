@@ -1062,6 +1062,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       roomState: roomState,
       shareRequestStatus: shareRequestStatus,
       resendLoading: resendLoading,
+      sendingAvailable: state.emailChatSendingAvailable,
       readOnly: readOnly,
       self: self,
       multiSelectActive: multiSelectActive,
@@ -1881,6 +1882,7 @@ _resolveTimelineMessageActionCallbacks({
   required RoomState? roomState,
   required bool readOnly,
   required bool resendLoading,
+  required bool sendingAvailable,
   required bool self,
   required bool multiSelectActive,
   required bool canTogglePins,
@@ -1975,7 +1977,7 @@ _resolveTimelineMessageActionCallbacks({
 
   VoidCallback? onResend;
   VoidCallback? onEdit;
-  if (!readOnly && (canRetry || canSendAgain)) {
+  if (!readOnly && sendingAvailable && (canRetry || canSendAgain)) {
     onResend = () => onResendRequested(messageModel, chat: chatEntity);
   }
   if (!readOnly && canRetry) {

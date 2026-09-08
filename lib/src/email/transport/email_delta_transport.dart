@@ -399,6 +399,9 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
 }
 
 class EmailDeltaTransport implements EmailDeltaRuntime {
+  static const _defaultConfigurationTimeout = Duration(seconds: 60);
+  static const _defaultConfigurationCancellationTimeout = Duration(seconds: 5);
+
   EmailDeltaTransport({
     required Future<XmppDatabase> Function() databaseBuilder,
     Future<File> Function(String prefix)? deltaDatabaseFileBuilder,
@@ -412,6 +415,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     DeltaProjectionDeferredCallback? onProjectionDeferred,
     bool persistEvents = true,
     bool useAccounts = false,
+    Duration configurationTimeout = _defaultConfigurationTimeout,
+    Duration configurationCancellationTimeout =
+        _defaultConfigurationCancellationTimeout,
   }) : _databaseBuilder = databaseBuilder,
        _deltaDatabaseFileBuilder = deltaDatabaseFileBuilder,
        _databaseOperationTracker = databaseOperationTracker,
@@ -422,7 +428,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
        _shouldDeferProjectionForEvent = shouldDeferProjectionForEvent,
        _onProjectionDeferred = onProjectionDeferred,
        _persistEvents = persistEvents,
-       _useAccounts = useAccounts;
+       _useAccounts = useAccounts,
+       _configurationTimeout = configurationTimeout,
+       _configurationCancellationTimeout = configurationCancellationTimeout;
 
   final Future<XmppDatabase> Function() _databaseBuilder;
   final Future<File> Function(String prefix)? _deltaDatabaseFileBuilder;
@@ -436,11 +444,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   final DeltaProjectionDeferredCallback? _onProjectionDeferred;
   final bool _persistEvents;
   final bool _useAccounts;
+  final Duration _configurationTimeout;
+  final Duration _configurationCancellationTimeout;
 
   DeltaAccountsHandle? _accounts;
   DeltaContextHandle? _context;
   bool _contextOpened = false;
   Future<void>? _contextOpening;
+  final Map<int, Future<void>> _configurationCompletions = {};
   bool _ioRunning = false;
   final Map<int, _DeltaAccountSession> _accountSessions = {};
   Map<String, bool> _emailEncryptionBetaEnabledByAddress =
@@ -533,8 +544,12 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   Future<void> _awaitActiveCoreOperations() async {
-    while (_activeCoreOperations.isNotEmpty) {
-      await Future.wait(_activeCoreOperations.toList(growable: false));
+    while (_activeCoreOperations.isNotEmpty ||
+        _configurationCompletions.isNotEmpty) {
+      await Future.wait([
+        ..._activeCoreOperations,
+        ..._configurationCompletions.values,
+      ]);
     }
   }
 
@@ -637,6 +652,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     Map<String, String> additional = const {},
     int? accountId,
   }) async {
+    _requireConfigurationComplete();
     if (_context == null) {
       if (_databasePrefix == null || _databasePassphrase == null) {
         throw StateError('Call ensureInitialized before configureAccount');
@@ -650,6 +666,15 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     final resolvedAccountId = session.accountId;
     _accountAddresses[resolvedAccountId] = address;
     final context = session.context;
+    if (_ioRunning) {
+      throw const DeltaOperationException(
+        'Stop email IO before configuring an account.',
+      );
+    }
+    _requireConfigurationComplete();
+    final completion = Completer<void>();
+    final callerFinished = Completer<void>();
+    _configurationCompletions[resolvedAccountId] = completion.future;
     final overrideKeys = additional.keys.toSet();
     final configureLogConfig = _sanitizeDeltaConfigForLog(<String, String>{
       _deltaConfigKeyAddress: address,
@@ -659,8 +684,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       'Delta configure start. accountId=$resolvedAccountId '
       'config=$configureLogConfig',
     );
-    final completer = Completer<void>();
+    final terminal = Completer<DeltaCoreEvent>();
     StreamSubscription<DeltaCoreEvent>? subscription;
+    Future<void>? nativeCompletion;
     String? lastErrorDetail;
     try {
       for (final key in _deltaOverrideConfigKeys) {
@@ -675,29 +701,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         }
         if (eventType == DeltaEventType.error) {
           lastErrorDetail = event.data2Text ?? event.data1Text;
-          if (!completer.isCompleted) {
-            completer.completeError(
-              DeltaOperationException(
-                lastErrorDetail ?? 'Failed to configure email account',
-              ),
-            );
-          }
           return;
         }
-        if (completer.isCompleted ||
+        if (terminal.isCompleted ||
             eventType != DeltaEventType.configureProgress) {
           return;
         }
-        if (event.data1 == 1000) {
-          completer.complete();
-        } else if (event.data1 == 0) {
-          completer.completeError(
-            DeltaOperationException(
-              event.data2Text ??
-                  lastErrorDetail ??
-                  'Failed to configure email account',
-            ),
-          );
+        if (event.data1 == 1000 || event.data1 == 0) {
+          terminal.complete(event);
         }
       });
       await context.configureAccount(
@@ -705,12 +716,43 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         password: password,
         additional: additional,
       );
-      await completer.future.timeout(
-        const Duration(seconds: 60),
-        onTimeout: () {
+      final configurationSubscription = subscription;
+      nativeCompletion = (() async {
+        await terminal.future;
+        try {
+          await configurationSubscription.cancel();
+        } finally {
+          await callerFinished.future;
+          completion.complete();
+          if (identical(
+            _configurationCompletions[resolvedAccountId],
+            completion.future,
+          )) {
+            _configurationCompletions.remove(resolvedAccountId);
+          }
+        }
+      })();
+      final DeltaCoreEvent result;
+      try {
+        result = await terminal.future.timeout(_configurationTimeout);
+      } on TimeoutException {
+        try {
+          await (() async {
+            await context.stopOngoingProcess();
+            await terminal.future;
+          })().timeout(_configurationCancellationTimeout);
+        } on TimeoutException {
           throw const DeltaConfigurationTimeoutException();
-        },
-      );
+        }
+        throw const DeltaConfigurationTimeoutException();
+      }
+      if (result.data1 == 0) {
+        throw DeltaOperationException(
+          result.data2Text ??
+              lastErrorDetail ??
+              'Failed to configure email account',
+        );
+      }
       await _enforceTransportSecurity(context: context);
     } on DeltaSafeException catch (error, stackTrace) {
       String? supportedConfigKeys;
@@ -735,17 +777,39 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       );
       rethrow;
     } finally {
-      await subscription?.cancel();
+      callerFinished.complete();
+      if (nativeCompletion == null) {
+        try {
+          await subscription?.cancel();
+        } finally {
+          completion.complete();
+          if (identical(
+            _configurationCompletions[resolvedAccountId],
+            completion.future,
+          )) {
+            _configurationCompletions.remove(resolvedAccountId);
+          }
+        }
+      } else if (terminal.isCompleted) {
+        await nativeCompletion;
+      }
+    }
+  }
+
+  void _requireConfigurationComplete() {
+    if (_configurationCompletions.isNotEmpty) {
+      throw const DeltaOperationException(
+        'Email account configuration is still finishing.',
+      );
     }
   }
 
   @override
   Future<void> start() async {
+    _requireConfigurationComplete();
     await _ensureContextReady();
     final sessions = await _resolveSessions();
-    for (final session in sessions) {
-      await _enforceTransportSecurity(context: session.context);
-    }
+    _requireConfigurationComplete();
     if (_accounts != null) {
       await _accounts!.startIo();
     } else {
@@ -1028,6 +1092,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<bool> performBackgroundFetch(Duration timeout) async {
+    _requireConfigurationComplete();
     if (_ioRunning || _eventDeliveryBlockedForLogout) {
       return false;
     }
@@ -1042,6 +1107,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
     final accounts = _accounts;
     try {
+      _requireConfigurationComplete();
       if (accounts == null) {
         final context = _context;
         if (context == null) {
@@ -1060,6 +1126,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     Duration timeout, {
     int? accountId,
   }) async {
+    _requireConfigurationComplete();
     if (_eventDeliveryBlockedForLogout) {
       return false;
     }
@@ -1234,7 +1301,9 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<int> createAccount({bool closed = true}) async {
+    _requireConfigurationComplete();
     await _ensureContextReady();
+    _requireConfigurationComplete();
     if (!_useAccounts) {
       throw const DeltaOperationException('Delta accounts unavailable');
     }
@@ -1262,8 +1331,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
 
   @override
   Future<bool> removeAccount(int accountId) async {
+    _requireConfigurationComplete();
     await _ensureContextReady();
     return _accountSessionQueue.run(() async {
+      _requireConfigurationComplete();
       final accounts = _accounts;
       if (accounts == null) {
         return false;
@@ -1318,6 +1389,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String value,
     int? accountId,
   }) async {
+    _requireConfigurationComplete();
     if (_databasePrefix == null || _databasePassphrase == null) {
       return;
     }
@@ -1336,6 +1408,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String value,
     int? accountId,
   }) async {
+    _requireConfigurationComplete();
     if (_databasePrefix == null || _databasePassphrase == null) {
       return false;
     }
@@ -1732,6 +1805,10 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required DeltaCoreEvent event,
     required DeltaEventConsumer? consumer,
   }) async {
+    if (event.type == DeltaEventCode.error &&
+        _configurationCompletions.containsKey(event.accountId)) {
+      return;
+    }
     try {
       final notifyBeforeHandle = event.type == DeltaEventCode.chatDeleted;
       if (notifyBeforeHandle) {

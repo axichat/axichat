@@ -2932,16 +2932,7 @@ class EmailService {
           );
         }
       } on DeltaSafeException catch (error) {
-        final failure = _externalAccountFailure(error);
-        if (_externalAccountSessionIsCurrent(
-              scope: scope,
-              principalAddress: principalAddress,
-              generation: generation,
-            ) &&
-            failure == ExternalEmailAccountFailure.authentication) {
-          _externalAccountsRequiringAuthentication.add(binding.address);
-        }
-        throw failure;
+        throw _externalAccountFailure(error);
       } finally {
         if (_externalAccountSessionIsCurrent(
           generation: generation,
@@ -3121,8 +3112,9 @@ class EmailService {
     required int accountId,
   }) async {
     _transport.hydrateAccountAddress(address: address, accountId: accountId);
-    await _applyDeltaDownloadLimit(accountIds: <int>[accountId]);
-    await _applyNormalExistingHistoryImportPolicy(accountIds: <int>[accountId]);
+    await _prepareAccountConfiguration(
+      _EmailAccountBinding(address: address, deltaAccountId: accountId),
+    );
     await _transport.configureAccount(
       address: address,
       password: password,
@@ -3130,9 +3122,6 @@ class EmailService {
       accountId: accountId,
     );
     await _hydrateAccountAddress(address: address, deltaAccountId: accountId);
-    await _applyOpenPgpBaseConfigForAccount(
-      _EmailAccountBinding(address: address, deltaAccountId: accountId),
-    );
   }
 
   Future<void> _rollbackExternalDeltaAccount(int accountId) async {
@@ -3240,17 +3229,11 @@ class EmailService {
         body: () async {
           final address = await _validatedDeltaAccountAddress(accountId);
           if (!isCurrent()) return;
-          if (sameBareAddress(address, principalAddress)) {
-            return;
-          }
-          coreAddresses.add(address);
           final configured = await _transport.isConfigured(
             accountId: accountId,
           );
           if (!isCurrent()) return;
-          if (!configured) {
-            requiringAuthentication.add(address);
-          } else {
+          if (configured) {
             if (!_pendingExistingHistoryImportAccountIds.contains(accountId) &&
                 !_importingExistingHistoryAccountIds.contains(accountId) &&
                 await _readExistingHistoryImportJournal(
@@ -3261,6 +3244,9 @@ class EmailService {
               pendingImports.add(accountId);
             }
           }
+          if (sameBareAddress(address, principalAddress)) return;
+          coreAddresses.add(address);
+          if (!configured) requiringAuthentication.add(address);
         },
       );
     }
@@ -3855,9 +3841,11 @@ class EmailService {
           address: address,
           password: provisioningPassword,
         );
-        await _applyDeltaDownloadLimit(accountIds: [deltaAccountId]);
-        await _applyNormalExistingHistoryImportPolicy(
-          accountIds: [deltaAccountId],
+        await _prepareAccountConfiguration(
+          _EmailAccountBinding(
+            address: address,
+            deltaAccountId: deltaAccountId,
+          ),
         );
         await _transport.configureAccount(
           address: address,
@@ -3871,21 +3859,6 @@ class EmailService {
           id: traceId,
           fields: <String, Object?>{
             'elapsedMs': configureWatch.elapsedMilliseconds,
-          },
-        );
-        final openPgpWatch = Stopwatch()..start();
-        await _applyOpenPgpBaseConfigForAccount(
-          _EmailAccountBinding(
-            address: address,
-            deltaAccountId: deltaAccountId,
-          ),
-        );
-        _traceEmailOperation(
-          'email.ensureProvisioned.applyOpenPgpConfig',
-          'end',
-          id: traceId,
-          fields: <String, Object?>{
-            'elapsedMs': openPgpWatch.elapsedMilliseconds,
           },
         );
         _resetImapCapabilities();
@@ -4170,21 +4143,17 @@ class EmailService {
     await stop();
     try {
       try {
-        await _applyDeltaDownloadLimit(accountIds: [deltaAccountId]);
-        await _applyNormalExistingHistoryImportPolicy(
-          accountIds: [deltaAccountId],
+        await _prepareAccountConfiguration(
+          _EmailAccountBinding(
+            address: address,
+            deltaAccountId: deltaAccountId,
+          ),
         );
         await _transport.configureAccount(
           address: address,
           password: password,
           additional: configureOverrides,
           accountId: deltaAccountId,
-        );
-        await _applyOpenPgpBaseConfigForAccount(
-          _EmailAccountBinding(
-            address: address,
-            deltaAccountId: deltaAccountId,
-          ),
         );
       } on DeltaSafeException catch (error, stackTrace) {
         if (!_isConfigureTimeout(error)) {
@@ -4255,25 +4224,11 @@ class EmailService {
       _attachTransportListener();
     }
     final accountIds = await _openRuntimeAccountSessions();
-    for (final accountId in accountIds) {
-      final address = await _validatedDeltaAccountAddress(accountId);
-      await _applyOpenPgpBaseConfigForAccount(
-        _EmailAccountBinding(address: address, deltaAccountId: accountId),
-      );
-      await _applyDeltaDownloadLimit(accountIds: <int>[accountId]);
-      await _applyNormalExistingHistoryImportPolicy(
-        accountIds: <int>[accountId],
-      );
-    }
+    await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
+    await _mdnConfigQueue.run(
+      () => _applyEmailReadReceiptPreference(accountIds: accountIds),
+    );
     await _transport.start();
-    await _mdnConfigQueue.run(() async {
-      for (final accountId in accountIds) {
-        await _applyEmailReadReceiptPreference(accountIds: <int>[accountId]);
-      }
-    });
-    for (final accountId in accountIds) {
-      await _applyDeltaSelfSyncSuppression(accountIds: <int>[accountId]);
-    }
     _runtimePhase = _EmailRuntimePhase.running;
     _startImapSyncLoop();
   }
@@ -6572,7 +6527,6 @@ class EmailService {
       return false;
     }
     final accountIds = await _openRuntimeAccountSessions();
-    await _applyDeltaDownloadLimit(accountIds: accountIds);
     await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
     try {
       final result = await _transport
@@ -7344,7 +7298,7 @@ class EmailService {
       final task = _importExistingEmailHistory(
         force: false,
         requestedAccountIds: [accountId],
-        updatePrompt: false,
+        updatePrompt: accountId == principalDeltaAccountId,
         sessionOperationId: sessionOperationId,
       );
       _existingHistoryImportTask = task;
@@ -7491,6 +7445,7 @@ class EmailService {
       return;
     }
     if (updatePrompt &&
+        requestedAccountIds == null &&
         !force &&
         await _emailHistoryImportPromptAttemptFinished()) {
       _traceExistingHistoryImport(
@@ -12048,12 +12003,12 @@ class EmailService {
   static String _mdnsConfigValue(bool enabled) =>
       enabled ? _mdnsEnabledValue : _mdnsDisabledValue;
 
-  Future<void> _applyEmailReadReceiptPreference({
+  Future<Set<int>> _applyEmailReadReceiptPreference({
     Iterable<int>? accountIds,
     bool? enabled,
   }) async {
     if (!hasActiveSession) {
-      return;
+      return const <int>{};
     }
     final List<int> resolvedAccountIds;
     try {
@@ -12062,22 +12017,26 @@ class EmailService {
       );
     } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
       _log.fine('Email read-receipt config deferred.', error, stackTrace);
-      return;
+      return const <int>{};
     } on DeltaSafeException catch (error, stackTrace) {
       _log.fine('Email read-receipt config deferred.', error, stackTrace);
-      return;
-    }
-    if (resolvedAccountIds.isEmpty) {
-      return;
+      return const <int>{};
     }
     final value = _mdnsConfigValue(enabled ?? _emailReadReceiptsEnabled);
+    final appliedAccountIds = <int>{};
     for (final accountId in resolvedAccountIds) {
-      await _transport.setCoreConfig(
-        key: _mdnsEnabledConfigKey,
-        value: value,
+      final applied = await _runLinkedAccountFailureIsolated(
         accountId: accountId,
+        operation: 'apply email read receipt preference',
+        body: () => _transport.setCoreConfig(
+          key: _mdnsEnabledConfigKey,
+          value: value,
+          accountId: accountId,
+        ),
       );
+      if (applied) appliedAccountIds.add(accountId);
     }
+    return appliedAccountIds;
   }
 
   Future<List<int>> _deltaConfigAccountIds({
@@ -12146,7 +12105,11 @@ class EmailService {
       if (!appliedAccountIds.add(accountId)) {
         continue;
       }
-      await _disableExistingHistoryImport(accountId);
+      await _runLinkedAccountFailureIsolated(
+        accountId: accountId,
+        operation: 'restore normal email history fetching',
+        body: () => _disableExistingHistoryImport(accountId),
+      );
     }
     return true;
   }
@@ -12177,35 +12140,6 @@ class EmailService {
     if (configured?.trim() != value) {
       throw DeltaStateException(
         'Delta config $key readback mismatch for accountId=$accountId.',
-      );
-    }
-  }
-
-  Future<void> _applyDeltaSelfSyncSuppression({
-    required Iterable<int> accountIds,
-  }) async {
-    if (!hasActiveSession) {
-      return;
-    }
-    final List<int> resolvedAccountIds;
-    try {
-      resolvedAccountIds = _usableDeltaAccountIds(accountIds);
-    } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
-      _log.fine('Email self-sync suppression deferred.', error, stackTrace);
-      return;
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.fine('Email self-sync suppression deferred.', error, stackTrace);
-      return;
-    }
-    final appliedAccountIds = <int>{};
-    for (final accountId in resolvedAccountIds) {
-      if (!appliedAccountIds.add(accountId)) {
-        continue;
-      }
-      await _transport.setCoreConfig(
-        key: _syncMsgsConfigKey,
-        value: '0',
-        accountId: accountId,
       );
     }
   }
@@ -12984,6 +12918,14 @@ class EmailService {
     }
   }
 
+  Future<void> _prepareAccountConfiguration(
+    _EmailAccountBinding account,
+  ) async {
+    await _requireDeltaDownloadLimit(accountIds: [account.deltaAccountId]);
+    await _disableExistingHistoryImport(account.deltaAccountId);
+    await _applyOpenPgpBaseConfigForAccount(account);
+  }
+
   Future<void> _ensureAccountConfigured({
     required String scope,
     required _EmailAccountBinding account,
@@ -12994,11 +12936,6 @@ class EmailService {
       accountId: account.deltaAccountId,
     );
     if (configured && !forceProvisioning) {
-      await _applyOpenPgpBaseConfigForAccount(account);
-      await _applyDeltaDownloadLimit(accountIds: [account.deltaAccountId]);
-      await _applyNormalExistingHistoryImportPolicy(
-        accountIds: [account.deltaAccountId],
-      );
       return;
     }
     final principalAccount = await _accountBindingForScope(scope: scope);
@@ -13016,18 +12953,13 @@ class EmailService {
           password: credentials.password,
         );
     try {
-      await _applyDeltaDownloadLimit(accountIds: [account.deltaAccountId]);
-      await _applyNormalExistingHistoryImportPolicy(
-        accountIds: [account.deltaAccountId],
-      );
+      await _prepareAccountConfiguration(account);
       await _transport.configureAccount(
         address: account.address,
         password: credentials.password,
         additional: configureOverrides,
         accountId: account.deltaAccountId,
       );
-      await _applyOpenPgpBaseConfigForAccount(account);
-      await _applyDeltaDownloadLimit(accountIds: [account.deltaAccountId]);
     } on DeltaSafeException catch (error, stackTrace) {
       final mapped = DeltaChatExceptionMapper.fromDeltaSafe(
         error,
@@ -13527,11 +13459,12 @@ class EmailService {
           }
           var transportAcceptedCount = 0;
           try {
-            await _applyEmailReadReceiptPreference(
+            final configuredAccountIds = await _applyEmailReadReceiptPreference(
               accountIds: idsByAccount.keys.toList(growable: false),
               enabled: sendReadReceipts,
             );
             for (final entry in idsByAccount.entries) {
+              if (!configuredAccountIds.contains(entry.key)) continue;
               final result = await _transport.markSeenMessages(
                 entry.value,
                 accountId: entry.key,
@@ -13730,46 +13663,6 @@ class EmailService {
     }
     candidatesByLocator[(accountId: deltaAccountId, messageId: deltaId)] =
         message;
-  }
-
-  Future<Map<int, List<Message>>> _messagesByResolvedAccount(
-    List<Message> messages,
-  ) async {
-    if (messages.isEmpty) {
-      return const <int, List<Message>>{};
-    }
-    final activeAccountIds = _usableDeltaAccountIds(
-      await _transport.accountIds(),
-    );
-    final messagesByAccount = <int, LinkedHashMap<int, Message>>{};
-    for (final message in messages) {
-      final storedMessage = await _resolveExactActiveStoredEmailMessage(
-        message,
-        activeAccountIds: activeAccountIds,
-      );
-      if (storedMessage == null) {
-        continue;
-      }
-      final deltaId = storedMessage.deltaMsgId;
-      if (deltaId == null) {
-        continue;
-      }
-      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
-        storedMessage,
-        activeAccountIds: activeAccountIds,
-      );
-      if (accountId == null) {
-        continue;
-      }
-      messagesByAccount
-          .putIfAbsent(accountId, LinkedHashMap<int, Message>.new)
-          .putIfAbsent(deltaId, () => storedMessage);
-    }
-    return {
-      for (final entry in messagesByAccount.entries)
-        if (entry.value.isNotEmpty)
-          entry.key: List<Message>.unmodifiable(entry.value.values),
-    };
   }
 
   Future<List<Message>> _seenMessageCandidatesForRfcGroup({
@@ -15755,31 +15648,60 @@ class EmailService {
   }
 
   /// Resends failed messages using core retry.
-  Future<bool> resendMessages(List<Message> messages) async {
+  Future<bool> resendMessages({
+    required String chatId,
+    required List<Message> messages,
+  }) async {
     await _ensureReady();
-    final messagesByAccount = await _messagesByResolvedAccount(messages);
-    if (messagesByAccount.isEmpty) {
-      return false;
-    }
-    var success = true;
-    for (final entry in messagesByAccount.entries) {
-      final result = await _transport.resendMessages(
-        entry.value
-            .map((message) => message.deltaMsgId)
-            .whereType<int>()
-            .toList(growable: false),
-        accountId: entry.key,
+    final chat = await _storedEmailOutboundChat(chatId: chatId);
+    if (messages.any((message) => message.chatId != chat.chatId)) {
+      throw StateError(
+        'Email retry messages must belong to the selected chat.',
       );
-      if (!result) {
-        success = false;
-        continue;
-      }
-      for (final message in entry.value) {
-        final chat = await _storedEmailChat(chatId: message.chatId);
-        _reportSuccessfulEmailSend(chat: chat, accountId: entry.key);
-      }
     }
-    return success;
+    if (!await canSendInChat(chat.chatId)) {
+      throw const EmailServiceExternalSendingUnavailableException();
+    }
+    if (messages.isEmpty) return false;
+    final account = await _accountBindingForChat(chat);
+    final activeAccountIds = _usableDeltaAccountIds(
+      await _transport.accountIds(),
+    );
+    final messageIds = <int>{};
+    for (final message in messages) {
+      final stored = await _resolveExactActiveStoredEmailMessage(
+        message,
+        activeAccountIds: activeAccountIds,
+      );
+      if (stored == null) return false;
+      final messageId = stored.deltaMsgId;
+      if (messageId == null) return false;
+      final accountId = await _validatedActiveDeltaAccountIdForStoredMessage(
+        stored,
+        activeAccountIds: activeAccountIds,
+      );
+      if (accountId == null) return false;
+      if (stored.chatId != chat.chatId ||
+          accountId != account.deltaAccountId ||
+          !stored.isFromAccount(account.address)) {
+        throw StateError(
+          'Email retry identity does not match its owning chat.',
+        );
+      }
+      messageIds.add(messageId);
+    }
+    if (_blocksRuntimeReentry) throw const EmailServiceStoppingException();
+    if (!await canSendInChat(chat.chatId)) {
+      throw const EmailServiceExternalSendingUnavailableException();
+    }
+    final sent = await _transport.resendMessages(
+      messageIds.toList(growable: false),
+      accountId: account.deltaAccountId,
+    );
+    if (sent) {
+      _reportSuccessfulEmailSend(chat: chat, accountId: account.deltaAccountId);
+    }
+    return sent;
   }
 
   /// Sends a message as a reply to another message.

@@ -32,8 +32,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
-/test/
-/packages/delta_ffi/test/
+**/test/
 /integration_test/
 *.g.dart
 *.freezed.dart
