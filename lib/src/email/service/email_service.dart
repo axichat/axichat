@@ -6492,8 +6492,9 @@ class EmailService {
       );
       return false;
     }
-    await _applyDeltaDownloadLimit();
-    await _applyNormalExistingHistoryImportPolicy();
+    final accountIds = await _openRuntimeAccountSessions();
+    await _applyDeltaDownloadLimit(accountIds: accountIds);
+    await _applyNormalExistingHistoryImportPolicy(accountIds: accountIds);
     try {
       final result = await _transport
           .performBackgroundFetch(timeout)

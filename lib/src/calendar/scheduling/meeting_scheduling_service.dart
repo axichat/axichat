@@ -115,7 +115,10 @@ final class MeetingSchedulingService {
                 .distinct(_sameStoredCalendarAttachments),
           )
           .combineLatest(
-            watchConfiguredMeetingAccounts().distinct(_sameMeetingAccounts),
+            _emailService
+                .watchConfiguredDeltaAccountIds()
+                .map(_meetingAccounts)
+                .distinct(_sameMeetingAccounts),
             (records, accounts) => (records: records, accounts: accounts),
           )
           .asyncMap(
@@ -178,9 +181,6 @@ final class MeetingSchedulingService {
       if (deltaAccountId <= 0 || address == null || !isValidAddress(address)) {
         continue;
       }
-      if (!_emailService.canSendFromAddress(address)) {
-        continue;
-      }
       accounts.add(
         MeetingAccount(deltaAccountId: deltaAccountId, address: address),
       );
@@ -189,7 +189,13 @@ final class MeetingSchedulingService {
   }
 
   Stream<List<MeetingAccount>> watchConfiguredMeetingAccounts() =>
-      _emailService.watchConfiguredDeltaAccountIds().map(_meetingAccounts);
+      _emailService.watchConfiguredDeltaAccountIds().map(
+        (accountIds) => List<MeetingAccount>.unmodifiable(
+          _meetingAccounts(accountIds).where(
+            (account) => _emailService.canSendFromAddress(account.address),
+          ),
+        ),
+      );
 
   bool _sameMeetingAccounts(
     List<MeetingAccount> previous,
