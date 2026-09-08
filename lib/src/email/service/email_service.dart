@@ -2825,8 +2825,12 @@ class EmailService {
     final scope = _requireActiveScope();
     try {
       final accountId = await _runExternalAccountMutation(() async {
-        final createdAccountId = await _createExternalDeltaAccount();
+        final createdAccountId = await _transport.createAccount(closed: true);
+        if (createdAccountId == DeltaAccountDefaults.legacyId) {
+          throw ExternalEmailAccountFailure.unavailable;
+        }
         try {
+          await _transport.ensureAccountSession(createdAccountId);
           await _configureExternalAccount(
             address: normalizedAddress,
             password: password,
@@ -3063,19 +3067,6 @@ class EmailService {
       );
       await source.copy(destination.path);
       await db.saveFileMetadata(metadata.copyWith(path: destination.path));
-    }
-  }
-
-  Future<int> _createExternalDeltaAccount() async {
-    try {
-      final accountId = await _transport.createAccount(closed: true);
-      if (accountId == DeltaAccountDefaults.legacyId) {
-        throw ExternalEmailAccountFailure.unavailable;
-      }
-      await _transport.ensureAccountSession(accountId);
-      return accountId;
-    } on DeltaSafeException {
-      throw ExternalEmailAccountFailure.unavailable;
     }
   }
 
@@ -4224,13 +4215,19 @@ class EmailService {
     }
     final openedAccountIds = <int>[];
     for (final accountId in accountIds) {
-      if (await _runLinkedAccountFailureIsolated(
+      await _runLinkedAccountFailureIsolated(
         accountId: accountId,
         operation: 'open email account for runtime',
-        body: () => _transport.ensureAccountSession(accountId),
-      )) {
-        openedAccountIds.add(accountId);
-      }
+        body: () async {
+          await _transport.ensureAccountSession(accountId);
+          if (accountId != principalAccountId &&
+              !await _transport.isConfigured(accountId: accountId)) {
+            return;
+          }
+          await _validatedDeltaAccountAddress(accountId);
+          openedAccountIds.add(accountId);
+        },
+      );
     }
     return List<int>.unmodifiable(openedAccountIds);
   }
