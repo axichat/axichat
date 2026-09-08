@@ -1795,17 +1795,6 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       });
 
   @override
-  Future<List<int>> searchMessages({
-    required int chatId,
-    required String query,
-    int? accountId,
-  }) => _invoke<List<int>>('searchMessages', {
-    'chatId': chatId,
-    'query': query,
-    'accountId': accountId,
-  });
-
-  @override
   Future<List<int>> getChatMessageIds({
     required int chatId,
     int? beforeMessageId,
@@ -2513,12 +2502,6 @@ final class _EmailDeltaWorkerServer {
       case 'deleteMessages':
         return _transport.deleteMessages(
           (payload['messageIds'] as List).cast<int>(),
-          accountId: payload['accountId'] as int?,
-        );
-      case 'searchMessages':
-        return _transport.searchMessages(
-          chatId: payload['chatId'] as int,
-          query: payload['query'] as String,
           accountId: payload['accountId'] as int?,
         );
       case 'getChatMessageIds':

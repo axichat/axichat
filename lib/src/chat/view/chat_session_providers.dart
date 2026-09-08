@@ -63,14 +63,8 @@ class ChatSessionProviders extends StatelessWidget {
           ),
         ),
         BlocProvider(
-          create: (_) => ChatSearchCubit(
-            chatId: chatId,
-            messageService: xmppService,
-            allowRemoteSearch: sessionMode.allowsRemoteActivity,
-            emailService: sessionMode.allowsRemoteActivity
-                ? emailService
-                : null,
-          ),
+          create: (_) =>
+              ChatSearchCubit(chatId: chatId, messageService: xmppService),
         ),
         BlocProvider(
           create: (_) => FoldersCubit(

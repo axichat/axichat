@@ -7965,15 +7965,12 @@ class _ChatState extends State<Chat> {
               BlocListener<SettingsCubit, SettingsState>(
                 listenWhen: (previous, current) =>
                     previous.endpointConfig != current.endpointConfig,
-                listener: (context, settings) async {
+                listener: (context, settings) {
                   final emailService = settings.endpointConfig.smtpEnabled
                       ? context.read<EmailService>()
                       : null;
                   context.read<ChatBloc>().add(
                     ChatEmailServiceUpdated(emailService),
-                  );
-                  await context.read<ChatSearchCubit>().updateEmailService(
-                    emailService,
                   );
                 },
               ),

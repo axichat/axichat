@@ -330,11 +330,6 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     int? accountId,
   });
   Future<bool> deleteMessages(List<int> messageIds, {int? accountId});
-  Future<List<int>> searchMessages({
-    required int chatId,
-    required String query,
-    int? accountId,
-  });
   Future<List<int>> getChatMessageIds({
     required int chatId,
     int? beforeMessageId,
@@ -3168,28 +3163,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return false;
     }
     return context.deleteMessages(messageIds);
-  }
-
-  /// Forwards messages to another chat.
-  ///
-  /// Returns true if the operation succeeded.
-  @override
-  /// Searches messages in a chat.
-  ///
-  /// Pass chatId=0 to search all chats.
-  @override
-  Future<List<int>> searchMessages({
-    required int chatId,
-    required String query,
-    int? accountId,
-  }) async {
-    await _ensureContextReady();
-    final session = await _ensureSession(accountId: accountId);
-    final context = session?.context;
-    if (context == null) {
-      return const <int>[];
-    }
-    return context.searchMessages(chatId: chatId, query: query);
   }
 
   @override

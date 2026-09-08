@@ -5,8 +5,6 @@ import 'dart:async';
 
 import 'package:axichat/src/common/request_status.dart';
 import 'package:axichat/src/common/search/search_models.dart';
-import 'package:axichat/src/common/transport.dart';
-import 'package:axichat/src/email/service/email_service.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:bloc/bloc.dart';
@@ -89,22 +87,16 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   ChatSearchCubit({
     required this.chatId,
     required MessageService messageService,
-    EmailService? emailService,
-    this.allowRemoteSearch = true,
     this.resultLimit = 200,
   }) : _messageService = messageService,
-       _emailService = allowRemoteSearch ? emailService : null,
        super(const ChatSearchState());
 
   final String chatId;
   final MessageService _messageService;
-  final bool allowRemoteSearch;
-  EmailService? _emailService;
   final int resultLimit;
 
   Timer? _debounce;
   bool _subjectsLoaded = false;
-  Chat? _cachedChat;
 
   Future<void> toggleActive() async {
     await setActive(!state.active);
@@ -145,22 +137,6 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     await _scheduleSearch(immediate: true);
   }
 
-  Future<void> updateEmailService(EmailService? emailService) async {
-    if (!allowRemoteSearch) {
-      _emailService = null;
-      return;
-    }
-    if (identical(_emailService, emailService)) {
-      return;
-    }
-    _emailService = emailService;
-    final hasQuery = state.query.trim().isNotEmpty;
-    final hasSubject = state.subjectFilter?.trim().isNotEmpty == true;
-    if (state.active && (hasQuery || hasSubject)) {
-      await _scheduleSearch(immediate: true);
-    }
-  }
-
   void updateFilter(MessageTimelineFilter filter) {
     if (state.filter == filter) return;
     emit(state.copyWith(filter: filter));
@@ -173,29 +149,6 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     }
     emit(state.copyWith(importantOnly: importantOnly));
     _scheduleSearch(immediate: true);
-  }
-
-  Future<Chat?> _chatForSearch() async {
-    final cached = _cachedChat;
-    if (cached != null) return cached;
-    final chat = await _messageService.loadChat(chatId);
-    _cachedChat = chat;
-    return chat;
-  }
-
-  List<Message> _sortResults(List<Message> results) {
-    if (results.isEmpty) return results;
-    final earliestTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
-    final ordered = List<Message>.of(results)
-      ..sort(
-        (a, b) => (a.timestamp ?? earliestTimestamp).compareTo(
-          b.timestamp ?? earliestTimestamp,
-        ),
-      );
-    if (state.sort == SearchSortOrder.newestFirst) {
-      return ordered.reversed.toList(growable: false);
-    }
-    return ordered;
   }
 
   Future<void> _maybeLoadSubjects() async {
@@ -256,35 +209,18 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
     }
     emit(state.copyWith(status: RequestStatus.loading, error: null));
     try {
-      final chat = await _chatForSearch();
-      final emailService = _emailService;
-      final shouldUseEmailSearch =
-          emailService != null &&
-          chat?.defaultTransport.isEmail == true &&
-          (subject == null || subject.isEmpty) &&
-          !state.excludeSubject &&
-          !state.importantOnly;
-      List<Message> results;
-      if (shouldUseEmailSearch) {
-        results = await emailService.searchMessages(chat: chat, query: query);
-        results = _sortResults(results);
-        if (results.length > resultLimit) {
-          results = results.sublist(0, resultLimit);
-        }
-      } else {
-        results = await _messageService.searchChatMessages(
-          jid: chatId,
-          query: query,
-          subject: subject,
-          excludeSubject: state.excludeSubject,
-          filter: state.filter,
-          collectionId: state.importantOnly
-              ? SystemMessageCollection.important.id
-              : null,
-          sortOrder: state.sort,
-          limit: resultLimit,
-        );
-      }
+      final results = await _messageService.searchChatMessages(
+        jid: chatId,
+        query: query,
+        subject: subject,
+        excludeSubject: state.excludeSubject,
+        filter: state.filter,
+        collectionId: state.importantOnly
+            ? SystemMessageCollection.important.id
+            : null,
+        sortOrder: state.sort,
+        limit: resultLimit,
+      );
       emit(
         state.copyWith(
           status: RequestStatus.success,
