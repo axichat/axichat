@@ -206,6 +206,8 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     Map<String, String> additional = const {},
     int? accountId,
   });
+
+  Future<void> waitForConfigurationCompletion();
   Future<void> stopEventDeliveryForLogout();
   Future<bool> bootstrapFromCore({int? accountId});
   Future<void> refreshChatlistSnapshot({int? accountId});
@@ -794,6 +796,11 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         await nativeCompletion;
       }
     }
+  }
+
+  @override
+  Future<void> waitForConfigurationCompletion() async {
+    await Future.wait<void>(_configurationCompletions.values);
   }
 
   void _requireConfigurationComplete() {

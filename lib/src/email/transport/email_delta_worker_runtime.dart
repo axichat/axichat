@@ -1140,12 +1140,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     }
     Object? result;
     try {
-      result = await peer
-          .sendRequest(
-            _emailDeltaRpcMethod(op),
-            _encodeEmailDeltaRpcValue(payload),
-          )
-          .timeout(timeout ?? _requestTimeout);
+      final request = peer.sendRequest(
+        _emailDeltaRpcMethod(op),
+        _encodeEmailDeltaRpcValue(payload),
+      );
+      result = op == 'waitForConfigurationCompletion'
+          ? await request
+          : await request.timeout(timeout ?? _requestTimeout);
     } on TimeoutException catch (error, stackTrace) {
       await _recoverAfterTimedOutRequest(op, error, stackTrace);
       throw const EmailDeltaWorkerRuntimeException(
@@ -1383,6 +1384,10 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
       _selfJids[primaryAccountId] = address;
     }
   }
+
+  @override
+  Future<void> waitForConfigurationCompletion() =>
+      _invoke<void>('waitForConfigurationCompletion', const {});
 
   @override
   Future<void> start() async {
@@ -2268,6 +2273,9 @@ final class _EmailDeltaWorkerServer {
           additional: (payload['additional'] as Map).cast<String, String>(),
           accountId: payload['accountId'] as int?,
         );
+        return null;
+      case 'waitForConfigurationCompletion':
+        await _transport.waitForConfigurationCompletion();
         return null;
       case 'start':
         await _transport.start();

@@ -3023,7 +3023,28 @@ class EmailService {
     final scope = _requireActiveScope();
     final principalAddress = _requiredPrincipalAddress();
     final restoreForegroundKeepalive = _foregroundKeepaliveEnabled;
+    final transport = _transport;
+    bool isCurrent() =>
+        identical(transport, _transport) &&
+        _externalAccountSessionIsCurrent(
+          generation: generation,
+          scope: scope,
+          principalAddress: principalAddress,
+        );
+    Future<void> restoreRuntime() async {
+      if (!isCurrent()) {
+        return;
+      }
+      if (_runtimePhase == _EmailRuntimePhase.stopped) {
+        await start();
+      }
+      if (restoreForegroundKeepalive && _acceptsRuntimeWork && isCurrent()) {
+        await setForegroundKeepalive(true);
+      }
+    }
+
     await stop();
+    var configurationTimedOut = false;
     try {
       if (!_externalAccountSessionIsCurrent(
             generation: generation,
@@ -3034,22 +3055,23 @@ class EmailService {
         throw ExternalEmailAccountFailure.unavailable;
       }
       return await operation();
+    } on DeltaConfigurationTimeoutException {
+      configurationTimedOut = true;
+      rethrow;
     } finally {
-      if (_externalAccountSessionIsCurrent(
-            generation: generation,
-            scope: scope,
-            principalAddress: principalAddress,
-          ) &&
-          _runtimePhase == _EmailRuntimePhase.stopped) {
-        await start();
-        if (restoreForegroundKeepalive &&
-            _externalAccountSessionIsCurrent(
-              generation: generation,
-              scope: scope,
-              principalAddress: principalAddress,
-            )) {
-          await setForegroundKeepalive(true);
-        }
+      if (configurationTimedOut) {
+        fireAndForget(
+          () => _externalAccountQueue.run(() async {
+            await transport.waitForConfigurationCompletion();
+            await restoreRuntime();
+            if (isCurrent() && _acceptsRuntimeWork) {
+              await _refreshExternalAccountsSnapshot();
+            }
+          }),
+          operationName: 'EmailService.resumeAfterConfigurationTimeout',
+        );
+      } else {
+        await restoreRuntime();
       }
     }
   }
