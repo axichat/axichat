@@ -626,8 +626,10 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
         clearFailure: true,
       ),
     );
+    final generation = _emailReconnectGeneration;
     try {
       await operation(emailService, normalizedAddress);
+      if (!_emailReconnectGenerationIsCurrent(generation)) return false;
       final current = _externalEmailAccountManagement;
       if (current != null) {
         _replaceExternalEmailAccountManagement(
@@ -643,6 +645,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
       return true;
     } on ExternalEmailAccountFailure catch (failure) {
+      if (!_emailReconnectGenerationIsCurrent(generation)) return false;
       final current = _externalEmailAccountManagement;
       if (current != null) {
         _replaceExternalEmailAccountManagement(
