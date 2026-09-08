@@ -4139,17 +4139,23 @@ class _ChatState extends State<Chat> {
   Future<void> _continueFromLinkedChat(String chatId) async {
     final locate = context.read;
     final quotedMessage = _quotedDraft;
-    final principalChatId = await locate<ChatsCubit>().continueChatAsPrincipal(
+    final principalChatId = await locate<ChatsCubit>().ensurePrincipalChatFor(
       chatId,
     );
-    if (!mounted || quotedMessage == null) {
+    if (!mounted) {
       return;
     }
-    locate<ComposerHandoffQueue>().enqueue(
-      chatId: principalChatId,
-      body: _emptyText,
-      attachments: const <Attachment>[],
-      quotedMessage: quotedMessage,
+    if (quotedMessage != null) {
+      locate<ComposerHandoffQueue>().enqueue(
+        chatId: principalChatId,
+        body: _emptyText,
+        attachments: const <Attachment>[],
+        quotedMessage: quotedMessage,
+      );
+    }
+    await locate<ChatsCubit>().openChat(
+      jid: principalChatId,
+      route: ChatRouteIndex.main,
     );
   }
 
