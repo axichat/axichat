@@ -13120,7 +13120,7 @@ class EmailService {
     required int deltaAccountId,
   }) async {
     final Chat resolvedChat = await _trackAppDatabaseOperation(
-      () => _storedEmailChat(chatId: chat.chatId),
+      () => _storedDirectChat(chatId: chat.chatId),
     );
     final mappedDeltaChatIds = await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
@@ -13343,7 +13343,7 @@ class EmailService {
           return;
         }
         final Chat resolvedChat = await _trackAppDatabaseOperation(
-          () => _storedEmailChat(chatId: chatId),
+          () => _storedDirectChat(chatId: chatId),
         );
         final account = await _accountBindingForChat(resolvedChat);
         if (_blocksRuntimeReentry ||
