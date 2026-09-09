@@ -16,18 +16,14 @@ class DeltaChatBindings {
 
   /// The symbols are looked up with [lookup].
   DeltaChatBindings.fromLookup(
-      ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName)
-          lookup)
-      : _lookup = lookup;
+    ffi.Pointer<T> Function<T extends ffi.NativeType>(String symbolName) lookup,
+  ) : _lookup = lookup;
 
   ffi.Pointer<dc_accounts_t> dc_accounts_new(
     ffi.Pointer<ffi.Char> dir,
     int writable,
   ) {
-    return _dc_accounts_new(
-      dir,
-      writable,
-    );
+    return _dc_accounts_new(dir, writable);
   }
 
   late final _dc_accounts_newPtr = _lookup<
@@ -37,12 +33,8 @@ class DeltaChatBindings {
   late final _dc_accounts_new = _dc_accounts_newPtr.asFunction<
       ffi.Pointer<dc_accounts_t> Function(ffi.Pointer<ffi.Char>, int)>();
 
-  void dc_accounts_unref(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_unref(
-      accounts,
-    );
+  void dc_accounts_unref(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_unref(accounts);
   }
 
   late final _dc_accounts_unrefPtr = _lookup<
@@ -51,12 +43,8 @@ class DeltaChatBindings {
   late final _dc_accounts_unref = _dc_accounts_unrefPtr
       .asFunction<void Function(ffi.Pointer<dc_accounts_t>)>();
 
-  int dc_accounts_add_account(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_add_account(
-      accounts,
-    );
+  int dc_accounts_add_account(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_add_account(accounts);
   }
 
   late final _dc_accounts_add_accountPtr = _lookup<
@@ -65,12 +53,8 @@ class DeltaChatBindings {
   late final _dc_accounts_add_account = _dc_accounts_add_accountPtr
       .asFunction<int Function(ffi.Pointer<dc_accounts_t>)>();
 
-  int dc_accounts_add_closed_account(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_add_closed_account(
-      accounts,
-    );
+  int dc_accounts_add_closed_account(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_add_closed_account(accounts);
   }
 
   late final _dc_accounts_add_closed_accountPtr = _lookup<
@@ -84,10 +68,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_accounts_t> accounts,
     ffi.Pointer<ffi.Char> dbfile,
   ) {
-    return _dc_accounts_migrate_account(
-      accounts,
-      dbfile,
-    );
+    return _dc_accounts_migrate_account(accounts, dbfile);
   }
 
   late final _dc_accounts_migrate_accountPtr = _lookup<
@@ -102,10 +83,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_accounts_t> accounts,
     int account_id,
   ) {
-    return _dc_accounts_remove_account(
-      accounts,
-      account_id,
-    );
+    return _dc_accounts_remove_account(accounts, account_id);
   }
 
   late final _dc_accounts_remove_accountPtr = _lookup<
@@ -118,9 +96,7 @@ class DeltaChatBindings {
   ffi.Pointer<dc_array_t> dc_accounts_get_all(
     ffi.Pointer<dc_accounts_t> accounts,
   ) {
-    return _dc_accounts_get_all(
-      accounts,
-    );
+    return _dc_accounts_get_all(accounts);
   }
 
   late final _dc_accounts_get_allPtr = _lookup<
@@ -134,25 +110,20 @@ class DeltaChatBindings {
     ffi.Pointer<dc_accounts_t> accounts,
     int account_id,
   ) {
-    return _dc_accounts_get_account(
-      accounts,
-      account_id,
-    );
+    return _dc_accounts_get_account(accounts, account_id);
   }
 
   late final _dc_accounts_get_accountPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_context_t> Function(ffi.Pointer<dc_accounts_t>,
-              ffi.Uint32)>>('dc_accounts_get_account');
+          ffi.Pointer<dc_context_t> Function(
+            ffi.Pointer<dc_accounts_t>,
+            ffi.Uint32,
+          )>>('dc_accounts_get_account');
   late final _dc_accounts_get_account = _dc_accounts_get_accountPtr.asFunction<
       ffi.Pointer<dc_context_t> Function(ffi.Pointer<dc_accounts_t>, int)>();
 
-  void dc_accounts_start_io(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_start_io(
-      accounts,
-    );
+  void dc_accounts_start_io(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_start_io(accounts);
   }
 
   late final _dc_accounts_start_ioPtr = _lookup<
@@ -161,12 +132,8 @@ class DeltaChatBindings {
   late final _dc_accounts_start_io = _dc_accounts_start_ioPtr
       .asFunction<void Function(ffi.Pointer<dc_accounts_t>)>();
 
-  void dc_accounts_stop_io(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_stop_io(
-      accounts,
-    );
+  void dc_accounts_stop_io(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_stop_io(accounts);
   }
 
   late final _dc_accounts_stop_ioPtr = _lookup<
@@ -175,12 +142,8 @@ class DeltaChatBindings {
   late final _dc_accounts_stop_io = _dc_accounts_stop_ioPtr
       .asFunction<void Function(ffi.Pointer<dc_accounts_t>)>();
 
-  void dc_accounts_maybe_network(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_maybe_network(
-      accounts,
-    );
+  void dc_accounts_maybe_network(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_maybe_network(accounts);
   }
 
   late final _dc_accounts_maybe_networkPtr = _lookup<
@@ -189,12 +152,8 @@ class DeltaChatBindings {
   late final _dc_accounts_maybe_network = _dc_accounts_maybe_networkPtr
       .asFunction<void Function(ffi.Pointer<dc_accounts_t>)>();
 
-  void dc_accounts_maybe_network_lost(
-    ffi.Pointer<dc_accounts_t> accounts,
-  ) {
-    return _dc_accounts_maybe_network_lost(
-      accounts,
-    );
+  void dc_accounts_maybe_network_lost(ffi.Pointer<dc_accounts_t> accounts) {
+    return _dc_accounts_maybe_network_lost(accounts);
   }
 
   late final _dc_accounts_maybe_network_lostPtr = _lookup<
@@ -208,10 +167,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_accounts_t> accounts,
     int timeout,
   ) {
-    return _dc_accounts_background_fetch(
-      accounts,
-      timeout,
-    );
+    return _dc_accounts_background_fetch(accounts, timeout);
   }
 
   late final _dc_accounts_background_fetchPtr = _lookup<
@@ -225,10 +181,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_accounts_t> accounts,
     int timeout_seconds,
   ) {
-    return _axichat_dc_accounts_background_fetch(
-      accounts,
-      timeout_seconds,
-    );
+    return _axichat_dc_accounts_background_fetch(accounts, timeout_seconds);
   }
 
   late final _axichat_dc_accounts_background_fetchPtr = _lookup<
@@ -242,14 +195,13 @@ class DeltaChatBindings {
   int axichat_dc_accounts_stop_background_fetch(
     ffi.Pointer<dc_accounts_t> accounts,
   ) {
-    return _axichat_dc_accounts_stop_background_fetch(
-      accounts,
-    );
+    return _axichat_dc_accounts_stop_background_fetch(accounts);
   }
 
   late final _axichat_dc_accounts_stop_background_fetchPtr =
       _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<dc_accounts_t>)>>(
-          'axichat_dc_accounts_stop_background_fetch');
+    'axichat_dc_accounts_stop_background_fetch',
+  );
   late final _axichat_dc_accounts_stop_background_fetch =
       _axichat_dc_accounts_stop_background_fetchPtr
           .asFunction<int Function(ffi.Pointer<dc_accounts_t>)>();
@@ -258,10 +210,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int timeout_seconds,
   ) {
-    return _axichat_dc_context_background_fetch(
-      ctx,
-      timeout_seconds,
-    );
+    return _axichat_dc_context_background_fetch(ctx, timeout_seconds);
   }
 
   late final _axichat_dc_context_background_fetchPtr = _lookup<
@@ -272,27 +221,20 @@ class DeltaChatBindings {
       _axichat_dc_context_background_fetchPtr
           .asFunction<int Function(ffi.Pointer<dc_context_t>, int)>();
 
-  int axichat_dc_context_stop_background_fetch(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _axichat_dc_context_stop_background_fetch(
-      ctx,
-    );
+  int axichat_dc_context_stop_background_fetch(ffi.Pointer<dc_context_t> ctx) {
+    return _axichat_dc_context_stop_background_fetch(ctx);
   }
 
   late final _axichat_dc_context_stop_background_fetchPtr =
       _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<dc_context_t>)>>(
-          'axichat_dc_context_stop_background_fetch');
+    'axichat_dc_context_stop_background_fetch',
+  );
   late final _axichat_dc_context_stop_background_fetch =
       _axichat_dc_context_stop_background_fetchPtr
           .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
-  int axichat_dc_get_max_msg_id(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _axichat_dc_get_max_msg_id(
-      ctx,
-    );
+  int axichat_dc_get_max_msg_id(ffi.Pointer<dc_context_t> ctx) {
+    return _axichat_dc_get_max_msg_id(ctx);
   }
 
   late final _axichat_dc_get_max_msg_idPtr = _lookup<
@@ -306,17 +248,16 @@ class DeltaChatBindings {
     int after_id,
     int limit,
   ) {
-    return _axichat_dc_get_msg_ids_after(
-      ctx,
-      after_id,
-      limit,
-    );
+    return _axichat_dc_get_msg_ids_after(ctx, after_id, limit);
   }
 
   late final _axichat_dc_get_msg_ids_afterPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, ffi.Uint32,
-              ffi.Uint32)>>('axichat_dc_get_msg_ids_after');
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Uint32,
+          )>>('axichat_dc_get_msg_ids_after');
   late final _axichat_dc_get_msg_ids_after =
       _axichat_dc_get_msg_ids_afterPtr.asFunction<
           ffi.Pointer<ffi.Char> Function(
@@ -337,13 +278,17 @@ class DeltaChatBindings {
   late final _axichat_dc_inspect_openpgp_keyPtr = _lookup<
       ffi.NativeFunction<
           ffi.Pointer<ffi.Char> Function(
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Int32)>>('axichat_dc_inspect_openpgp_key');
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Int32,
+          )>>('axichat_dc_inspect_openpgp_key');
   late final _axichat_dc_inspect_openpgp_key =
       _axichat_dc_inspect_openpgp_keyPtr.asFunction<
           ffi.Pointer<ffi.Char> Function(
-              ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>, int)>();
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            int,
+          )>();
 
   ffi.Pointer<ffi.Char> axichat_dc_import_contact_public_key(
     ffi.Pointer<dc_context_t> ctx,
@@ -362,17 +307,19 @@ class DeltaChatBindings {
   late final _axichat_dc_import_contact_public_keyPtr = _lookup<
       ffi.NativeFunction<
           ffi.Pointer<ffi.Char> Function(
-              ffi.Pointer<dc_context_t>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>)>>('axichat_dc_import_contact_public_key');
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('axichat_dc_import_contact_public_key');
   late final _axichat_dc_import_contact_public_key =
       _axichat_dc_import_contact_public_keyPtr.asFunction<
           ffi.Pointer<ffi.Char> Function(
-              ffi.Pointer<dc_context_t>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>)>();
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>();
 
   ffi.Pointer<ffi.Char> axichat_dc_remove_contact_public_key(
     ffi.Pointer<dc_context_t> ctx,
@@ -393,24 +340,27 @@ class DeltaChatBindings {
   late final _axichat_dc_remove_contact_public_keyPtr = _lookup<
       ffi.NativeFunction<
           ffi.Pointer<ffi.Char> Function(
-              ffi.Pointer<dc_context_t>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Uint32,
-              ffi.Uint32)>>('axichat_dc_remove_contact_public_key');
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Uint32,
+            ffi.Uint32,
+          )>>('axichat_dc_remove_contact_public_key');
   late final _axichat_dc_remove_contact_public_key =
       _axichat_dc_remove_contact_public_keyPtr.asFunction<
-          ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>,
-              ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>, int, int)>();
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            int,
+            int,
+          )>();
 
   void dc_accounts_set_push_device_token(
     ffi.Pointer<dc_accounts_t> accounts,
     ffi.Pointer<ffi.Char> token,
   ) {
-    return _dc_accounts_set_push_device_token(
-      accounts,
-      token,
-    );
+    return _dc_accounts_set_push_device_token(accounts, token);
   }
 
   late final _dc_accounts_set_push_device_tokenPtr = _lookup<
@@ -424,9 +374,7 @@ class DeltaChatBindings {
   ffi.Pointer<dc_event_emitter_t> dc_accounts_get_event_emitter(
     ffi.Pointer<dc_accounts_t> accounts,
   ) {
-    return _dc_accounts_get_event_emitter(
-      accounts,
-    );
+    return _dc_accounts_get_event_emitter(accounts);
   }
 
   late final _dc_accounts_get_event_emitterPtr = _lookup<
@@ -443,27 +391,27 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> dbfile,
     ffi.Pointer<ffi.Char> blobdir,
   ) {
-    return _dc_context_new(
-      os_name,
-      dbfile,
-      blobdir,
-    );
+    return _dc_context_new(os_name, dbfile, blobdir);
   }
 
   late final _dc_context_newPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_context_t> Function(ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>>('dc_context_new');
+          ffi.Pointer<dc_context_t> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_context_new');
   late final _dc_context_new = _dc_context_newPtr.asFunction<
-      ffi.Pointer<dc_context_t> Function(ffi.Pointer<ffi.Char>,
-          ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>();
+      ffi.Pointer<dc_context_t> Function(
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
   ffi.Pointer<dc_context_t> dc_context_new_closed(
     ffi.Pointer<ffi.Char> dbfile,
   ) {
-    return _dc_context_new_closed(
-      dbfile,
-    );
+    return _dc_context_new_closed(dbfile);
   }
 
   late final _dc_context_new_closedPtr = _lookup<
@@ -473,17 +421,14 @@ class DeltaChatBindings {
   late final _dc_context_new_closed = _dc_context_new_closedPtr
       .asFunction<ffi.Pointer<dc_context_t> Function(ffi.Pointer<ffi.Char>)>();
 
-  void dc_context_unref(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_context_unref(
-      ctx,
-    );
+  void dc_context_unref(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_context_unref(ctx);
   }
 
   late final _dc_context_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_context_unref');
+    'dc_context_unref',
+  );
   late final _dc_context_unref = _dc_context_unrefPtr
       .asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
@@ -491,10 +436,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     ffi.Pointer<ffi.Char> passphrase,
   ) {
-    return _dc_context_open(
-      ctx,
-      passphrase,
-    );
+    return _dc_context_open(ctx, passphrase);
   }
 
   late final _dc_context_openPtr = _lookup<
@@ -508,10 +450,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     ffi.Pointer<ffi.Char> passphrase,
   ) {
-    return _dc_context_change_passphrase(
-      ctx,
-      passphrase,
-    );
+    return _dc_context_change_passphrase(ctx, passphrase);
   }
 
   late final _dc_context_change_passphrasePtr = _lookup<
@@ -522,12 +461,8 @@ class DeltaChatBindings {
       _dc_context_change_passphrasePtr.asFunction<
           int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>)>();
 
-  int dc_context_is_open(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_context_is_open(
-      ctx,
-    );
+  int dc_context_is_open(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_context_is_open(ctx);
   }
 
   late final _dc_context_is_openPtr = _lookup<
@@ -536,12 +471,8 @@ class DeltaChatBindings {
   late final _dc_context_is_open = _dc_context_is_openPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
-  int dc_is_configured(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_is_configured(
-      ctx,
-    );
+  int dc_is_configured(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_is_configured(ctx);
   }
 
   late final _dc_is_configuredPtr = _lookup<
@@ -550,17 +481,14 @@ class DeltaChatBindings {
   late final _dc_is_configured = _dc_is_configuredPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
-  void dc_configure(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_configure(
-      ctx,
-    );
+  void dc_configure(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_configure(ctx);
   }
 
   late final _dc_configurePtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_configure');
+    'dc_configure',
+  );
   late final _dc_configure =
       _dc_configurePtr.asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
@@ -569,20 +497,22 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> key,
     ffi.Pointer<ffi.Char> value,
   ) {
-    return _dc_set_config(
-      ctx,
-      key,
-      value,
-    );
+    return _dc_set_config(ctx, key, value);
   }
 
   late final _dc_set_configPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Int32 Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>)>>('dc_set_config');
+          ffi.Int32 Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_set_config');
   late final _dc_set_config = _dc_set_configPtr.asFunction<
-      int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>,
-          ffi.Pointer<ffi.Char>)>();
+      int Function(
+        ffi.Pointer<dc_context_t>,
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
   void dc_imex(
     ffi.Pointer<dc_context_t> ctx,
@@ -590,84 +520,71 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> param1,
     ffi.Pointer<ffi.Char> param2,
   ) {
-    return _dc_imex(
-      ctx,
-      what,
-      param1,
-      param2,
-    );
+    return _dc_imex(ctx, what, param1, param2);
   }
 
   late final _dc_imexPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Void Function(ffi.Pointer<dc_context_t>, ffi.Int,
-              ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>>('dc_imex');
+          ffi.Void Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Int,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_imex');
   late final _dc_imex = _dc_imexPtr.asFunction<
-      void Function(ffi.Pointer<dc_context_t>, int, ffi.Pointer<ffi.Char>,
-          ffi.Pointer<ffi.Char>)>();
+      void Function(
+        ffi.Pointer<dc_context_t>,
+        int,
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
-  void dc_stop_ongoing_process(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_stop_ongoing_process(
-      ctx,
-    );
+  void dc_stop_ongoing_process(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_stop_ongoing_process(ctx);
   }
 
   late final _dc_stop_ongoing_processPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_stop_ongoing_process');
+    'dc_stop_ongoing_process',
+  );
   late final _dc_stop_ongoing_process = _dc_stop_ongoing_processPtr
       .asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
-  void dc_start_io(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_start_io(
-      ctx,
-    );
+  void dc_start_io(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_start_io(ctx);
   }
 
   late final _dc_start_ioPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_start_io');
+    'dc_start_io',
+  );
   late final _dc_start_io =
       _dc_start_ioPtr.asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
-  void dc_stop_io(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_stop_io(
-      ctx,
-    );
+  void dc_stop_io(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_stop_io(ctx);
   }
 
   late final _dc_stop_ioPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_stop_io');
+    'dc_stop_io',
+  );
   late final _dc_stop_io =
       _dc_stop_ioPtr.asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
-  void dc_maybe_network(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_maybe_network(
-      ctx,
-    );
+  void dc_maybe_network(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_maybe_network(ctx);
   }
 
   late final _dc_maybe_networkPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_context_t>)>>(
-          'dc_maybe_network');
+    'dc_maybe_network',
+  );
   late final _dc_maybe_network = _dc_maybe_networkPtr
       .asFunction<void Function(ffi.Pointer<dc_context_t>)>();
 
-  int dc_get_connectivity(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_get_connectivity(
-      ctx,
-    );
+  int dc_get_connectivity(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_get_connectivity(ctx);
   }
 
   late final _dc_get_connectivityPtr = _lookup<
@@ -676,12 +593,8 @@ class DeltaChatBindings {
   late final _dc_get_connectivity = _dc_get_connectivityPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_get_last_error(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_get_last_error(
-      ctx,
-    );
+  ffi.Pointer<ffi.Char> dc_get_last_error(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_get_last_error(ctx);
   }
 
   late final _dc_get_last_errorPtr = _lookup<
@@ -697,28 +610,27 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> query_str,
     int query_id,
   ) {
-    return _dc_get_chatlist(
-      ctx,
-      flags,
-      query_str,
-      query_id,
-    );
+    return _dc_get_chatlist(ctx, flags, query_str, query_id);
   }
 
   late final _dc_get_chatlistPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_chatlist_t> Function(ffi.Pointer<dc_context_t>,
-              ffi.Int, ffi.Pointer<ffi.Char>, ffi.Uint32)>>('dc_get_chatlist');
+          ffi.Pointer<dc_chatlist_t> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Int,
+            ffi.Pointer<ffi.Char>,
+            ffi.Uint32,
+          )>>('dc_get_chatlist');
   late final _dc_get_chatlist = _dc_get_chatlistPtr.asFunction<
       ffi.Pointer<dc_chatlist_t> Function(
-          ffi.Pointer<dc_context_t>, int, ffi.Pointer<ffi.Char>, int)>();
+        ffi.Pointer<dc_context_t>,
+        int,
+        ffi.Pointer<ffi.Char>,
+        int,
+      )>();
 
-  void dc_chatlist_unref(
-    ffi.Pointer<dc_chatlist_t> chatlist,
-  ) {
-    return _dc_chatlist_unref(
-      chatlist,
-    );
+  void dc_chatlist_unref(ffi.Pointer<dc_chatlist_t> chatlist) {
+    return _dc_chatlist_unref(chatlist);
   }
 
   late final _dc_chatlist_unrefPtr = _lookup<
@@ -727,12 +639,8 @@ class DeltaChatBindings {
   late final _dc_chatlist_unref = _dc_chatlist_unrefPtr
       .asFunction<void Function(ffi.Pointer<dc_chatlist_t>)>();
 
-  int dc_chatlist_get_cnt(
-    ffi.Pointer<dc_chatlist_t> chatlist,
-  ) {
-    return _dc_chatlist_get_cnt(
-      chatlist,
-    );
+  int dc_chatlist_get_cnt(ffi.Pointer<dc_chatlist_t> chatlist) {
+    return _dc_chatlist_get_cnt(chatlist);
   }
 
   late final _dc_chatlist_get_cntPtr = _lookup<
@@ -741,14 +649,8 @@ class DeltaChatBindings {
   late final _dc_chatlist_get_cnt = _dc_chatlist_get_cntPtr
       .asFunction<int Function(ffi.Pointer<dc_chatlist_t>)>();
 
-  int dc_chatlist_get_chat_id(
-    ffi.Pointer<dc_chatlist_t> chatlist,
-    int index,
-  ) {
-    return _dc_chatlist_get_chat_id(
-      chatlist,
-      index,
-    );
+  int dc_chatlist_get_chat_id(ffi.Pointer<dc_chatlist_t> chatlist, int index) {
+    return _dc_chatlist_get_chat_id(chatlist, index);
   }
 
   late final _dc_chatlist_get_chat_idPtr = _lookup<
@@ -758,14 +660,8 @@ class DeltaChatBindings {
   late final _dc_chatlist_get_chat_id = _dc_chatlist_get_chat_idPtr
       .asFunction<int Function(ffi.Pointer<dc_chatlist_t>, int)>();
 
-  int dc_chatlist_get_msg_id(
-    ffi.Pointer<dc_chatlist_t> chatlist,
-    int index,
-  ) {
-    return _dc_chatlist_get_msg_id(
-      chatlist,
-      index,
-    );
+  int dc_chatlist_get_msg_id(ffi.Pointer<dc_chatlist_t> chatlist, int index) {
+    return _dc_chatlist_get_msg_id(chatlist, index);
   }
 
   late final _dc_chatlist_get_msg_idPtr = _lookup<
@@ -781,30 +677,27 @@ class DeltaChatBindings {
     int flags,
     int marker1before,
   ) {
-    return _dc_get_chat_msgs(
-      ctx,
-      chat_id,
-      flags,
-      marker1before,
-    );
+    return _dc_get_chat_msgs(ctx, chat_id, flags, marker1before);
   }
 
   late final _dc_get_chat_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>,
-              ffi.Uint32, ffi.Uint32, ffi.Uint32)>>('dc_get_chat_msgs');
+          ffi.Pointer<dc_array_t> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Uint32,
+            ffi.Uint32,
+          )>>('dc_get_chat_msgs');
   late final _dc_get_chat_msgs = _dc_get_chat_msgsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(
-          ffi.Pointer<dc_context_t>, int, int, int)>();
+        ffi.Pointer<dc_context_t>,
+        int,
+        int,
+        int,
+      )>();
 
-  int dc_get_msg_cnt(
-    ffi.Pointer<dc_context_t> ctx,
-    int chat_id,
-  ) {
-    return _dc_get_msg_cnt(
-      ctx,
-      chat_id,
-    );
+  int dc_get_msg_cnt(ffi.Pointer<dc_context_t> ctx, int chat_id) {
+    return _dc_get_msg_cnt(ctx, chat_id);
   }
 
   late final _dc_get_msg_cntPtr = _lookup<
@@ -817,9 +710,7 @@ class DeltaChatBindings {
   ffi.Pointer<dc_event_emitter_t> dc_get_event_emitter(
     ffi.Pointer<dc_context_t> ctx,
   ) {
-    return _dc_get_event_emitter(
-      ctx,
-    );
+    return _dc_get_event_emitter(ctx);
   }
 
   late final _dc_get_event_emitterPtr = _lookup<
@@ -829,12 +720,8 @@ class DeltaChatBindings {
   late final _dc_get_event_emitter = _dc_get_event_emitterPtr.asFunction<
       ffi.Pointer<dc_event_emitter_t> Function(ffi.Pointer<dc_context_t>)>();
 
-  void dc_event_emitter_unref(
-    ffi.Pointer<dc_event_emitter_t> emitter,
-  ) {
-    return _dc_event_emitter_unref(
-      emitter,
-    );
+  void dc_event_emitter_unref(ffi.Pointer<dc_event_emitter_t> emitter) {
+    return _dc_event_emitter_unref(emitter);
   }
 
   late final _dc_event_emitter_unrefPtr = _lookup<
@@ -847,9 +734,7 @@ class DeltaChatBindings {
   ffi.Pointer<dc_event_t> dc_get_next_event(
     ffi.Pointer<dc_event_emitter_t> emitter,
   ) {
-    return _dc_get_next_event(
-      emitter,
-    );
+    return _dc_get_next_event(emitter);
   }
 
   late final _dc_get_next_eventPtr = _lookup<
@@ -862,9 +747,7 @@ class DeltaChatBindings {
   ffi.Pointer<dc_event_t> axichat_dc_try_get_next_event(
     ffi.Pointer<dc_event_emitter_t> emitter,
   ) {
-    return _axichat_dc_try_get_next_event(
-      emitter,
-    );
+    return _axichat_dc_try_get_next_event(emitter);
   }
 
   late final _axichat_dc_try_get_next_eventPtr = _lookup<
@@ -876,68 +759,52 @@ class DeltaChatBindings {
       _axichat_dc_try_get_next_eventPtr.asFunction<
           ffi.Pointer<dc_event_t> Function(ffi.Pointer<dc_event_emitter_t>)>();
 
-  void dc_event_unref(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_unref(
-      event,
-    );
+  void dc_event_unref(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_unref(event);
   }
 
   late final _dc_event_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_event_t>)>>(
-          'dc_event_unref');
+    'dc_event_unref',
+  );
   late final _dc_event_unref =
       _dc_event_unrefPtr.asFunction<void Function(ffi.Pointer<dc_event_t>)>();
 
-  int dc_event_get_id(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_id(
-      event,
-    );
+  int dc_event_get_id(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_id(event);
   }
 
   late final _dc_event_get_idPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_event_t>)>>(
-          'dc_event_get_id');
+    'dc_event_get_id',
+  );
   late final _dc_event_get_id =
       _dc_event_get_idPtr.asFunction<int Function(ffi.Pointer<dc_event_t>)>();
 
-  int dc_event_get_data1_int(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_data1_int(
-      event,
-    );
+  int dc_event_get_data1_int(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_data1_int(event);
   }
 
   late final _dc_event_get_data1_intPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_event_t>)>>(
-          'dc_event_get_data1_int');
+    'dc_event_get_data1_int',
+  );
   late final _dc_event_get_data1_int = _dc_event_get_data1_intPtr
       .asFunction<int Function(ffi.Pointer<dc_event_t>)>();
 
-  int dc_event_get_data2_int(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_data2_int(
-      event,
-    );
+  int dc_event_get_data2_int(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_data2_int(event);
   }
 
   late final _dc_event_get_data2_intPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_event_t>)>>(
-          'dc_event_get_data2_int');
+    'dc_event_get_data2_int',
+  );
   late final _dc_event_get_data2_int = _dc_event_get_data2_intPtr
       .asFunction<int Function(ffi.Pointer<dc_event_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_event_get_data1_str(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_data1_str(
-      event,
-    );
+  ffi.Pointer<ffi.Char> dc_event_get_data1_str(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_data1_str(event);
   }
 
   late final _dc_event_get_data1_strPtr = _lookup<
@@ -947,12 +814,8 @@ class DeltaChatBindings {
   late final _dc_event_get_data1_str = _dc_event_get_data1_strPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_event_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_event_get_data2_str(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_data2_str(
-      event,
-    );
+  ffi.Pointer<ffi.Char> dc_event_get_data2_str(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_data2_str(event);
   }
 
   late final _dc_event_get_data2_strPtr = _lookup<
@@ -962,70 +825,52 @@ class DeltaChatBindings {
   late final _dc_event_get_data2_str = _dc_event_get_data2_strPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_event_t>)>();
 
-  int dc_event_get_account_id(
-    ffi.Pointer<dc_event_t> event,
-  ) {
-    return _dc_event_get_account_id(
-      event,
-    );
+  int dc_event_get_account_id(ffi.Pointer<dc_event_t> event) {
+    return _dc_event_get_account_id(event);
   }
 
   late final _dc_event_get_account_idPtr =
       _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_event_t>)>>(
-          'dc_event_get_account_id');
+    'dc_event_get_account_id',
+  );
   late final _dc_event_get_account_id = _dc_event_get_account_idPtr
       .asFunction<int Function(ffi.Pointer<dc_event_t>)>();
 
-  void dc_str_unref(
-    ffi.Pointer<ffi.Char> value,
-  ) {
-    return _dc_str_unref(
-      value,
-    );
+  void dc_str_unref(ffi.Pointer<ffi.Char> value) {
+    return _dc_str_unref(value);
   }
 
   late final _dc_str_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Char>)>>(
-          'dc_str_unref');
+    'dc_str_unref',
+  );
   late final _dc_str_unref =
       _dc_str_unrefPtr.asFunction<void Function(ffi.Pointer<ffi.Char>)>();
 
-  void dc_array_unref(
-    ffi.Pointer<dc_array_t> array,
-  ) {
-    return _dc_array_unref(
-      array,
-    );
+  void dc_array_unref(ffi.Pointer<dc_array_t> array) {
+    return _dc_array_unref(array);
   }
 
   late final _dc_array_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_array_t>)>>(
-          'dc_array_unref');
+    'dc_array_unref',
+  );
   late final _dc_array_unref =
       _dc_array_unrefPtr.asFunction<void Function(ffi.Pointer<dc_array_t>)>();
 
-  int dc_array_get_cnt(
-    ffi.Pointer<dc_array_t> array,
-  ) {
-    return _dc_array_get_cnt(
-      array,
-    );
+  int dc_array_get_cnt(ffi.Pointer<dc_array_t> array) {
+    return _dc_array_get_cnt(array);
   }
 
   late final _dc_array_get_cntPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_array_t>)>>(
-          'dc_array_get_cnt');
+    'dc_array_get_cnt',
+  );
   late final _dc_array_get_cnt =
       _dc_array_get_cntPtr.asFunction<int Function(ffi.Pointer<dc_array_t>)>();
 
-  int dc_array_get_id(
-    ffi.Pointer<dc_array_t> array,
-    int index,
-  ) {
-    return _dc_array_get_id(
-      array,
-      index,
-    );
+  int dc_array_get_id(ffi.Pointer<dc_array_t> array, int index) {
+    return _dc_array_get_id(array, index);
   }
 
   late final _dc_array_get_idPtr = _lookup<
@@ -1040,29 +885,28 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> name,
     ffi.Pointer<ffi.Char> addr,
   ) {
-    return _dc_create_contact(
-      ctx,
-      name,
-      addr,
-    );
+    return _dc_create_contact(ctx, name, addr);
   }
 
   late final _dc_create_contactPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Uint32 Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>)>>('dc_create_contact');
+          ffi.Uint32 Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_create_contact');
   late final _dc_create_contact = _dc_create_contactPtr.asFunction<
-      int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>,
-          ffi.Pointer<ffi.Char>)>();
+      int Function(
+        ffi.Pointer<dc_context_t>,
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
   int dc_create_chat_by_contact_id(
     ffi.Pointer<dc_context_t> ctx,
     int contact_id,
   ) {
-    return _dc_create_chat_by_contact_id(
-      ctx,
-      contact_id,
-    );
+    return _dc_create_chat_by_contact_id(ctx, contact_id);
   }
 
   late final _dc_create_chat_by_contact_idPtr = _lookup<
@@ -1077,17 +921,16 @@ class DeltaChatBindings {
     int chat_id,
     ffi.Pointer<ffi.Char> text,
   ) {
-    return _dc_send_text_msg(
-      ctx,
-      chat_id,
-      text,
-    );
+    return _dc_send_text_msg(ctx, chat_id, text);
   }
 
   late final _dc_send_text_msgPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Uint32 Function(ffi.Pointer<dc_context_t>, ffi.Uint32,
-              ffi.Pointer<ffi.Char>)>>('dc_send_text_msg');
+          ffi.Uint32 Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_send_text_msg');
   late final _dc_send_text_msg = _dc_send_text_msgPtr.asFunction<
       int Function(ffi.Pointer<dc_context_t>, int, ffi.Pointer<ffi.Char>)>();
 
@@ -1096,17 +939,16 @@ class DeltaChatBindings {
     int chat_id,
     ffi.Pointer<dc_msg_t> msg,
   ) {
-    return _dc_send_msg(
-      ctx,
-      chat_id,
-      msg,
-    );
+    return _dc_send_msg(ctx, chat_id, msg);
   }
 
   late final _dc_send_msgPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Uint32 Function(ffi.Pointer<dc_context_t>, ffi.Uint32,
-              ffi.Pointer<dc_msg_t>)>>('dc_send_msg');
+          ffi.Uint32 Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Pointer<dc_msg_t>,
+          )>>('dc_send_msg');
   late final _dc_send_msg = _dc_send_msgPtr.asFunction<
       int Function(ffi.Pointer<dc_context_t>, int, ffi.Pointer<dc_msg_t>)>();
 
@@ -1114,10 +956,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int chat_id,
   ) {
-    return _dc_get_chat(
-      ctx,
-      chat_id,
-    );
+    return _dc_get_chat(ctx, chat_id);
   }
 
   late final _dc_get_chatPtr = _lookup<
@@ -1127,26 +966,19 @@ class DeltaChatBindings {
   late final _dc_get_chat = _dc_get_chatPtr.asFunction<
       ffi.Pointer<dc_chat_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
-  void dc_chat_unref(
-    ffi.Pointer<dc_chat_t> chat,
-  ) {
-    return _dc_chat_unref(
-      chat,
-    );
+  void dc_chat_unref(ffi.Pointer<dc_chat_t> chat) {
+    return _dc_chat_unref(chat);
   }
 
   late final _dc_chat_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_chat_t>)>>(
-          'dc_chat_unref');
+    'dc_chat_unref',
+  );
   late final _dc_chat_unref =
       _dc_chat_unrefPtr.asFunction<void Function(ffi.Pointer<dc_chat_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_chat_get_name(
-    ffi.Pointer<dc_chat_t> chat,
-  ) {
-    return _dc_chat_get_name(
-      chat,
-    );
+  ffi.Pointer<ffi.Char> dc_chat_get_name(ffi.Pointer<dc_chat_t> chat) {
+    return _dc_chat_get_name(chat);
   }
 
   late final _dc_chat_get_namePtr = _lookup<
@@ -1159,9 +991,7 @@ class DeltaChatBindings {
   ffi.Pointer<ffi.Char> dc_chat_get_mailinglist_addr(
     ffi.Pointer<dc_chat_t> chat,
   ) {
-    return _dc_chat_get_mailinglist_addr(
-      chat,
-    );
+    return _dc_chat_get_mailinglist_addr(chat);
   }
 
   late final _dc_chat_get_mailinglist_addrPtr = _lookup<
@@ -1171,31 +1001,25 @@ class DeltaChatBindings {
   late final _dc_chat_get_mailinglist_addr = _dc_chat_get_mailinglist_addrPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_chat_t>)>();
 
-  int dc_chat_get_type(
-    ffi.Pointer<dc_chat_t> chat,
-  ) {
-    return _dc_chat_get_type(
-      chat,
-    );
+  int dc_chat_get_type(ffi.Pointer<dc_chat_t> chat) {
+    return _dc_chat_get_type(chat);
   }
 
   late final _dc_chat_get_typePtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_chat_t>)>>(
-          'dc_chat_get_type');
+    'dc_chat_get_type',
+  );
   late final _dc_chat_get_type =
       _dc_chat_get_typePtr.asFunction<int Function(ffi.Pointer<dc_chat_t>)>();
 
-  int dc_chat_get_contact_id(
-    ffi.Pointer<dc_chat_t> chat,
-  ) {
-    return _dc_chat_get_contact_id(
-      chat,
-    );
+  int dc_chat_get_contact_id(ffi.Pointer<dc_chat_t> chat) {
+    return _dc_chat_get_contact_id(chat);
   }
 
   late final _dc_chat_get_contact_idPtr =
       _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_chat_t>)>>(
-          'dc_chat_get_contact_id');
+    'dc_chat_get_contact_id',
+  );
   late final _dc_chat_get_contact_id = _dc_chat_get_contact_idPtr
       .asFunction<int Function(ffi.Pointer<dc_chat_t>)>();
 
@@ -1203,16 +1027,15 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int chat_id,
   ) {
-    return _dc_get_chat_contacts(
-      ctx,
-      chat_id,
-    );
+    return _dc_get_chat_contacts(ctx, chat_id);
   }
 
   late final _dc_get_chat_contactsPtr = _lookup<
       ffi.NativeFunction<
           ffi.Pointer<dc_array_t> Function(
-              ffi.Pointer<dc_context_t>, ffi.Uint32)>>('dc_get_chat_contacts');
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+          )>>('dc_get_chat_contacts');
   late final _dc_get_chat_contacts = _dc_get_chat_contactsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
@@ -1220,39 +1043,31 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int contact_id,
   ) {
-    return _dc_get_contact(
-      ctx,
-      contact_id,
-    );
+    return _dc_get_contact(ctx, contact_id);
   }
 
   late final _dc_get_contactPtr = _lookup<
       ffi.NativeFunction<
           ffi.Pointer<dc_contact_t> Function(
-              ffi.Pointer<dc_context_t>, ffi.Uint32)>>('dc_get_contact');
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+          )>>('dc_get_contact');
   late final _dc_get_contact = _dc_get_contactPtr.asFunction<
       ffi.Pointer<dc_contact_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
-  void dc_contact_unref(
-    ffi.Pointer<dc_contact_t> contact,
-  ) {
-    return _dc_contact_unref(
-      contact,
-    );
+  void dc_contact_unref(ffi.Pointer<dc_contact_t> contact) {
+    return _dc_contact_unref(contact);
   }
 
   late final _dc_contact_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_contact_t>)>>(
-          'dc_contact_unref');
+    'dc_contact_unref',
+  );
   late final _dc_contact_unref = _dc_contact_unrefPtr
       .asFunction<void Function(ffi.Pointer<dc_contact_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_contact_get_addr(
-    ffi.Pointer<dc_contact_t> contact,
-  ) {
-    return _dc_contact_get_addr(
-      contact,
-    );
+  ffi.Pointer<ffi.Char> dc_contact_get_addr(ffi.Pointer<dc_contact_t> contact) {
+    return _dc_contact_get_addr(contact);
   }
 
   late final _dc_contact_get_addrPtr = _lookup<
@@ -1262,12 +1077,8 @@ class DeltaChatBindings {
   late final _dc_contact_get_addr = _dc_contact_get_addrPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_contact_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_contact_get_name(
-    ffi.Pointer<dc_contact_t> contact,
-  ) {
-    return _dc_contact_get_name(
-      contact,
-    );
+  ffi.Pointer<ffi.Char> dc_contact_get_name(ffi.Pointer<dc_contact_t> contact) {
+    return _dc_contact_get_name(contact);
   }
 
   late final _dc_contact_get_namePtr = _lookup<
@@ -1282,11 +1093,7 @@ class DeltaChatBindings {
     int contact_id,
     int block,
   ) {
-    return _dc_block_contact(
-      ctx,
-      contact_id,
-      block,
-    );
+    return _dc_block_contact(ctx, contact_id, block);
   }
 
   late final _dc_block_contactPtr = _lookup<
@@ -1300,10 +1107,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     ffi.Pointer<ffi.Char> addr,
   ) {
-    return _dc_lookup_contact_id_by_addr(
-      ctx,
-      addr,
-    );
+    return _dc_lookup_contact_id_by_addr(ctx, addr);
   }
 
   late final _dc_lookup_contact_id_by_addrPtr = _lookup<
@@ -1314,14 +1118,8 @@ class DeltaChatBindings {
       _dc_lookup_contact_id_by_addrPtr.asFunction<
           int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Char>)>();
 
-  ffi.Pointer<dc_msg_t> dc_get_msg(
-    ffi.Pointer<dc_context_t> ctx,
-    int msg_id,
-  ) {
-    return _dc_get_msg(
-      ctx,
-      msg_id,
-    );
+  ffi.Pointer<dc_msg_t> dc_get_msg(ffi.Pointer<dc_context_t> ctx, int msg_id) {
+    return _dc_get_msg(ctx, msg_id);
   }
 
   late final _dc_get_msgPtr = _lookup<
@@ -1331,17 +1129,14 @@ class DeltaChatBindings {
   late final _dc_get_msg = _dc_get_msgPtr.asFunction<
       ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
-  int dc_msg_get_from_id(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_from_id(
-      msg,
-    );
+  int dc_msg_get_from_id(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_from_id(msg);
   }
 
   late final _dc_msg_get_from_idPtr =
       _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_from_id');
+    'dc_msg_get_from_id',
+  );
   late final _dc_msg_get_from_id =
       _dc_msg_get_from_idPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
@@ -1349,10 +1144,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int msg_id,
   ) {
-    return _dc_get_msg_mime_headers(
-      ctx,
-      msg_id,
-    );
+    return _dc_get_msg_mime_headers(ctx, msg_id);
   }
 
   late final _dc_get_msg_mime_headersPtr = _lookup<
@@ -1366,10 +1158,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int msg_id,
   ) {
-    return _dc_get_msg_html(
-      ctx,
-      msg_id,
-    );
+    return _dc_get_msg_html(ctx, msg_id);
   }
 
   late final _dc_get_msg_htmlPtr = _lookup<
@@ -1379,26 +1168,19 @@ class DeltaChatBindings {
   late final _dc_get_msg_html = _dc_get_msg_htmlPtr.asFunction<
       ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>, int)>();
 
-  void dc_msg_unref(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_unref(
-      msg,
-    );
+  void dc_msg_unref(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_unref(msg);
   }
 
   late final _dc_msg_unrefPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_unref');
+    'dc_msg_unref',
+  );
   late final _dc_msg_unref =
       _dc_msg_unrefPtr.asFunction<void Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_text(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_text(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_text(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_text(msg);
   }
 
   late final _dc_msg_get_textPtr = _lookup<
@@ -1408,12 +1190,8 @@ class DeltaChatBindings {
   late final _dc_msg_get_text = _dc_msg_get_textPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_html(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_html(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_html(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_html(msg);
   }
 
   late final _dc_msg_get_htmlPtr = _lookup<
@@ -1423,12 +1201,8 @@ class DeltaChatBindings {
   late final _dc_msg_get_html = _dc_msg_get_htmlPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_subject(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_subject(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_subject(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_subject(msg);
   }
 
   late final _dc_msg_get_subjectPtr = _lookup<
@@ -1438,101 +1212,80 @@ class DeltaChatBindings {
   late final _dc_msg_get_subject = _dc_msg_get_subjectPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_chat_id(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_chat_id(
-      msg,
-    );
+  int dc_msg_get_chat_id(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_chat_id(msg);
   }
 
   late final _dc_msg_get_chat_idPtr =
       _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_chat_id');
+    'dc_msg_get_chat_id',
+  );
   late final _dc_msg_get_chat_id =
       _dc_msg_get_chat_idPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_id(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_id(
-      msg,
-    );
+  int dc_msg_get_id(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_id(msg);
   }
 
   late final _dc_msg_get_idPtr =
       _lookup<ffi.NativeFunction<ffi.Uint32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_id');
+    'dc_msg_get_id',
+  );
   late final _dc_msg_get_id =
       _dc_msg_get_idPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_viewtype(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_viewtype(
-      msg,
-    );
+  int dc_msg_get_viewtype(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_viewtype(msg);
   }
 
   late final _dc_msg_get_viewtypePtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_viewtype');
+    'dc_msg_get_viewtype',
+  );
   late final _dc_msg_get_viewtype =
       _dc_msg_get_viewtypePtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_timestamp(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_timestamp(
-      msg,
-    );
+  int dc_msg_get_timestamp(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_timestamp(msg);
   }
 
   late final _dc_msg_get_timestampPtr =
       _lookup<ffi.NativeFunction<ffi.Uint64 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_timestamp');
+    'dc_msg_get_timestamp',
+  );
   late final _dc_msg_get_timestamp = _dc_msg_get_timestampPtr
       .asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_is_outgoing(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_is_outgoing(
-      msg,
-    );
+  int dc_msg_is_outgoing(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_is_outgoing(msg);
   }
 
   late final _dc_msg_is_outgoingPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_is_outgoing');
+    'dc_msg_is_outgoing',
+  );
   late final _dc_msg_is_outgoing =
       _dc_msg_is_outgoingPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_state(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_state(
-      msg,
-    );
+  int dc_msg_get_state(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_state(msg);
   }
 
   late final _dc_msg_get_statePtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_state');
+    'dc_msg_get_state',
+  );
   late final _dc_msg_get_state =
       _dc_msg_get_statePtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_showpadlock(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_showpadlock(
-      msg,
-    );
+  int dc_msg_get_showpadlock(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_showpadlock(msg);
   }
 
   late final _dc_msg_get_showpadlockPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_showpadlock');
+    'dc_msg_get_showpadlock',
+  );
   late final _dc_msg_get_showpadlock = _dc_msg_get_showpadlockPtr
       .asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
@@ -1540,10 +1293,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int viewtype,
   ) {
-    return _dc_msg_new(
-      ctx,
-      viewtype,
-    );
+    return _dc_msg_new(ctx, viewtype);
   }
 
   late final _dc_msg_newPtr = _lookup<
@@ -1553,14 +1303,8 @@ class DeltaChatBindings {
   late final _dc_msg_new = _dc_msg_newPtr.asFunction<
       ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_context_t>, int)>();
 
-  void dc_msg_set_text(
-    ffi.Pointer<dc_msg_t> msg,
-    ffi.Pointer<ffi.Char> text,
-  ) {
-    return _dc_msg_set_text(
-      msg,
-      text,
-    );
+  void dc_msg_set_text(ffi.Pointer<dc_msg_t> msg, ffi.Pointer<ffi.Char> text) {
+    return _dc_msg_set_text(msg, text);
   }
 
   late final _dc_msg_set_textPtr = _lookup<
@@ -1570,14 +1314,8 @@ class DeltaChatBindings {
   late final _dc_msg_set_text = _dc_msg_set_textPtr.asFunction<
       void Function(ffi.Pointer<dc_msg_t>, ffi.Pointer<ffi.Char>)>();
 
-  void dc_msg_set_html(
-    ffi.Pointer<dc_msg_t> msg,
-    ffi.Pointer<ffi.Char> html,
-  ) {
-    return _dc_msg_set_html(
-      msg,
-      html,
-    );
+  void dc_msg_set_html(ffi.Pointer<dc_msg_t> msg, ffi.Pointer<ffi.Char> html) {
+    return _dc_msg_set_html(msg, html);
   }
 
   late final _dc_msg_set_htmlPtr = _lookup<
@@ -1591,10 +1329,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_msg_t> msg,
     ffi.Pointer<ffi.Char> subject,
   ) {
-    return _dc_msg_set_subject(
-      msg,
-      subject,
-    );
+    return _dc_msg_set_subject(msg, subject);
   }
 
   late final _dc_msg_set_subjectPtr = _lookup<
@@ -1604,31 +1339,25 @@ class DeltaChatBindings {
   late final _dc_msg_set_subject = _dc_msg_set_subjectPtr.asFunction<
       void Function(ffi.Pointer<dc_msg_t>, ffi.Pointer<ffi.Char>)>();
 
-  void dc_msg_force_plaintext(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_force_plaintext(
-      msg,
-    );
+  void dc_msg_force_plaintext(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_force_plaintext(msg);
   }
 
   late final _dc_msg_force_plaintextPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_force_plaintext');
+    'dc_msg_force_plaintext',
+  );
   late final _dc_msg_force_plaintext = _dc_msg_force_plaintextPtr
       .asFunction<void Function(ffi.Pointer<dc_msg_t>)>();
 
-  void dc_msg_skip_autocrypt(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_skip_autocrypt(
-      msg,
-    );
+  void dc_msg_skip_autocrypt(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_skip_autocrypt(msg);
   }
 
   late final _dc_msg_skip_autocryptPtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_skip_autocrypt');
+    'dc_msg_skip_autocrypt',
+  );
   late final _dc_msg_skip_autocrypt = _dc_msg_skip_autocryptPtr
       .asFunction<void Function(ffi.Pointer<dc_msg_t>)>();
 
@@ -1638,32 +1367,28 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Char> name,
     ffi.Pointer<ffi.Char> filemime,
   ) {
-    return _dc_msg_set_file_and_deduplicate(
-      msg,
-      file,
-      name,
-      filemime,
-    );
+    return _dc_msg_set_file_and_deduplicate(msg, file, name, filemime);
   }
 
   late final _dc_msg_set_file_and_deduplicatePtr = _lookup<
       ffi.NativeFunction<
           ffi.Void Function(
-              ffi.Pointer<dc_msg_t>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>)>>('dc_msg_set_file_and_deduplicate');
+            ffi.Pointer<dc_msg_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_msg_set_file_and_deduplicate');
   late final _dc_msg_set_file_and_deduplicate =
       _dc_msg_set_file_and_deduplicatePtr.asFunction<
-          void Function(ffi.Pointer<dc_msg_t>, ffi.Pointer<ffi.Char>,
-              ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>)>();
+          void Function(
+            ffi.Pointer<dc_msg_t>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_file(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_file(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_file(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_file(msg);
   }
 
   late final _dc_msg_get_filePtr = _lookup<
@@ -1673,12 +1398,8 @@ class DeltaChatBindings {
   late final _dc_msg_get_file = _dc_msg_get_filePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_filename(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_filename(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_filename(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_filename(msg);
   }
 
   late final _dc_msg_get_filenamePtr = _lookup<
@@ -1688,12 +1409,8 @@ class DeltaChatBindings {
   late final _dc_msg_get_filename = _dc_msg_get_filenamePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_filemime(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_filemime(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_filemime(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_filemime(msg);
   }
 
   late final _dc_msg_get_filemimePtr = _lookup<
@@ -1703,54 +1420,41 @@ class DeltaChatBindings {
   late final _dc_msg_get_filemime = _dc_msg_get_filemimePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_filebytes(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_filebytes(
-      msg,
-    );
+  int dc_msg_get_filebytes(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_filebytes(msg);
   }
 
   late final _dc_msg_get_filebytesPtr =
       _lookup<ffi.NativeFunction<ffi.Uint64 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_filebytes');
+    'dc_msg_get_filebytes',
+  );
   late final _dc_msg_get_filebytes = _dc_msg_get_filebytesPtr
       .asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_width(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_width(
-      msg,
-    );
+  int dc_msg_get_width(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_width(msg);
   }
 
   late final _dc_msg_get_widthPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_width');
+    'dc_msg_get_width',
+  );
   late final _dc_msg_get_width =
       _dc_msg_get_widthPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  int dc_msg_get_height(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_height(
-      msg,
-    );
+  int dc_msg_get_height(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_height(msg);
   }
 
   late final _dc_msg_get_heightPtr =
       _lookup<ffi.NativeFunction<ffi.Int32 Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_height');
+    'dc_msg_get_height',
+  );
   late final _dc_msg_get_height =
       _dc_msg_get_heightPtr.asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<dc_array_t> dc_get_fresh_msgs(
-    ffi.Pointer<dc_context_t> ctx,
-  ) {
-    return _dc_get_fresh_msgs(
-      ctx,
-    );
+  ffi.Pointer<dc_array_t> dc_get_fresh_msgs(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_get_fresh_msgs(ctx);
   }
 
   late final _dc_get_fresh_msgsPtr = _lookup<
@@ -1760,14 +1464,8 @@ class DeltaChatBindings {
   late final _dc_get_fresh_msgs = _dc_get_fresh_msgsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>)>();
 
-  int dc_get_fresh_msg_cnt(
-    ffi.Pointer<dc_context_t> ctx,
-    int chat_id,
-  ) {
-    return _dc_get_fresh_msg_cnt(
-      ctx,
-      chat_id,
-    );
+  int dc_get_fresh_msg_cnt(ffi.Pointer<dc_context_t> ctx, int chat_id) {
+    return _dc_get_fresh_msg_cnt(ctx, chat_id);
   }
 
   late final _dc_get_fresh_msg_cntPtr = _lookup<
@@ -1777,14 +1475,8 @@ class DeltaChatBindings {
   late final _dc_get_fresh_msg_cnt = _dc_get_fresh_msg_cntPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>, int)>();
 
-  void dc_marknoticed_chat(
-    ffi.Pointer<dc_context_t> ctx,
-    int chat_id,
-  ) {
-    return _dc_marknoticed_chat(
-      ctx,
-      chat_id,
-    );
+  void dc_marknoticed_chat(ffi.Pointer<dc_context_t> ctx, int chat_id) {
+    return _dc_marknoticed_chat(ctx, chat_id);
   }
 
   late final _dc_marknoticed_chatPtr = _lookup<
@@ -1799,17 +1491,16 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Uint32> msg_ids,
     int msg_cnt,
   ) {
-    return _dc_markseen_msgs(
-      ctx,
-      msg_ids,
-      msg_cnt,
-    );
+    return _dc_markseen_msgs(ctx, msg_ids, msg_cnt);
   }
 
   late final _dc_markseen_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Void Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>,
-              ffi.Int)>>('dc_markseen_msgs');
+          ffi.Void Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Int,
+          )>>('dc_markseen_msgs');
   late final _dc_markseen_msgs = _dc_markseen_msgsPtr.asFunction<
       void Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int)>();
 
@@ -1818,17 +1509,16 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Uint32> msg_ids,
     int msg_cnt,
   ) {
-    return _dc_delete_msgs(
-      ctx,
-      msg_ids,
-      msg_cnt,
-    );
+    return _dc_delete_msgs(ctx, msg_ids, msg_cnt);
   }
 
   late final _dc_delete_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Void Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>,
-              ffi.Int)>>('dc_delete_msgs');
+          ffi.Void Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Int,
+          )>>('dc_delete_msgs');
   late final _dc_delete_msgs = _dc_delete_msgsPtr.asFunction<
       void Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int)>();
 
@@ -1836,10 +1526,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_msg_t> msg,
     ffi.Pointer<dc_msg_t> quote,
   ) {
-    return _dc_msg_set_quote(
-      msg,
-      quote,
-    );
+    return _dc_msg_set_quote(msg, quote);
   }
 
   late final _dc_msg_set_quotePtr = _lookup<
@@ -1849,12 +1536,8 @@ class DeltaChatBindings {
   late final _dc_msg_set_quote = _dc_msg_set_quotePtr.asFunction<
       void Function(ffi.Pointer<dc_msg_t>, ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<dc_msg_t> dc_msg_get_quoted_msg(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_quoted_msg(
-      msg,
-    );
+  ffi.Pointer<dc_msg_t> dc_msg_get_quoted_msg(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_quoted_msg(msg);
   }
 
   late final _dc_msg_get_quoted_msgPtr = _lookup<
@@ -1864,12 +1547,8 @@ class DeltaChatBindings {
   late final _dc_msg_get_quoted_msg = _dc_msg_get_quoted_msgPtr
       .asFunction<ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_msg_t>)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_quoted_text(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_quoted_text(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_quoted_text(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_quoted_text(msg);
   }
 
   late final _dc_msg_get_quoted_textPtr = _lookup<
@@ -1885,38 +1564,40 @@ class DeltaChatBindings {
     int msg_cnt,
     int chat_id,
   ) {
-    return _dc_forward_msgs(
-      ctx,
-      msg_ids,
-      msg_cnt,
-      chat_id,
-    );
+    return _dc_forward_msgs(ctx, msg_ids, msg_cnt, chat_id);
   }
 
   late final _dc_forward_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Void Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>,
-              ffi.Int, ffi.Uint32)>>('dc_forward_msgs');
+          ffi.Void Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Int,
+            ffi.Uint32,
+          )>>('dc_forward_msgs');
   late final _dc_forward_msgs = _dc_forward_msgsPtr.asFunction<
       void Function(
-          ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int, int)>();
+        ffi.Pointer<dc_context_t>,
+        ffi.Pointer<ffi.Uint32>,
+        int,
+        int,
+      )>();
 
   void dc_set_draft(
     ffi.Pointer<dc_context_t> ctx,
     int chat_id,
     ffi.Pointer<dc_msg_t> msg,
   ) {
-    return _dc_set_draft(
-      ctx,
-      chat_id,
-      msg,
-    );
+    return _dc_set_draft(ctx, chat_id, msg);
   }
 
   late final _dc_set_draftPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Void Function(ffi.Pointer<dc_context_t>, ffi.Uint32,
-              ffi.Pointer<dc_msg_t>)>>('dc_set_draft');
+          ffi.Void Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Pointer<dc_msg_t>,
+          )>>('dc_set_draft');
   late final _dc_set_draft = _dc_set_draftPtr.asFunction<
       void Function(ffi.Pointer<dc_context_t>, int, ffi.Pointer<dc_msg_t>)>();
 
@@ -1924,10 +1605,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_context_t> ctx,
     int chat_id,
   ) {
-    return _dc_get_draft(
-      ctx,
-      chat_id,
-    );
+    return _dc_get_draft(ctx, chat_id);
   }
 
   late final _dc_get_draftPtr = _lookup<
@@ -1942,31 +1620,29 @@ class DeltaChatBindings {
     int chat_id,
     ffi.Pointer<ffi.Char> query,
   ) {
-    return _dc_search_msgs(
-      ctx,
-      chat_id,
-      query,
-    );
+    return _dc_search_msgs(ctx, chat_id, query);
   }
 
   late final _dc_search_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>,
-              ffi.Uint32, ffi.Pointer<ffi.Char>)>>('dc_search_msgs');
+          ffi.Pointer<dc_array_t> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_search_msgs');
   late final _dc_search_msgs = _dc_search_msgsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(
-          ffi.Pointer<dc_context_t>, int, ffi.Pointer<ffi.Char>)>();
+        ffi.Pointer<dc_context_t>,
+        int,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
   void dc_set_chat_visibility(
     ffi.Pointer<dc_context_t> ctx,
     int chat_id,
     int visibility,
   ) {
-    return _dc_set_chat_visibility(
-      ctx,
-      chat_id,
-      visibility,
-    );
+    return _dc_set_chat_visibility(ctx, chat_id, visibility);
   }
 
   late final _dc_set_chat_visibilityPtr = _lookup<
@@ -1976,14 +1652,8 @@ class DeltaChatBindings {
   late final _dc_set_chat_visibility = _dc_set_chat_visibilityPtr
       .asFunction<void Function(ffi.Pointer<dc_context_t>, int, int)>();
 
-  void dc_download_full_msg(
-    ffi.Pointer<dc_context_t> ctx,
-    int msg_id,
-  ) {
-    return _dc_download_full_msg(
-      ctx,
-      msg_id,
-    );
+  void dc_download_full_msg(ffi.Pointer<dc_context_t> ctx, int msg_id) {
+    return _dc_download_full_msg(ctx, msg_id);
   }
 
   late final _dc_download_full_msgPtr = _lookup<
@@ -1993,17 +1663,14 @@ class DeltaChatBindings {
   late final _dc_download_full_msg = _dc_download_full_msgPtr
       .asFunction<void Function(ffi.Pointer<dc_context_t>, int)>();
 
-  int dc_msg_get_download_state(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_download_state(
-      msg,
-    );
+  int dc_msg_get_download_state(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_download_state(msg);
   }
 
   late final _dc_msg_get_download_statePtr =
       _lookup<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<dc_msg_t>)>>(
-          'dc_msg_get_download_state');
+    'dc_msg_get_download_state',
+  );
   late final _dc_msg_get_download_state = _dc_msg_get_download_statePtr
       .asFunction<int Function(ffi.Pointer<dc_msg_t>)>();
 
@@ -2012,26 +1679,21 @@ class DeltaChatBindings {
     ffi.Pointer<ffi.Uint32> msg_ids,
     int msg_cnt,
   ) {
-    return _dc_resend_msgs(
-      ctx,
-      msg_ids,
-      msg_cnt,
-    );
+    return _dc_resend_msgs(ctx, msg_ids, msg_cnt);
   }
 
   late final _dc_resend_msgsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>,
-              ffi.Int)>>('dc_resend_msgs');
+          ffi.Int Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Pointer<ffi.Uint32>,
+            ffi.Int,
+          )>>('dc_resend_msgs');
   late final _dc_resend_msgs = _dc_resend_msgsPtr.asFunction<
       int Function(ffi.Pointer<dc_context_t>, ffi.Pointer<ffi.Uint32>, int)>();
 
-  ffi.Pointer<ffi.Char> dc_msg_get_error(
-    ffi.Pointer<dc_msg_t> msg,
-  ) {
-    return _dc_msg_get_error(
-      msg,
-    );
+  ffi.Pointer<ffi.Char> dc_msg_get_error(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_error(msg);
   }
 
   late final _dc_msg_get_errorPtr = _lookup<
@@ -2046,27 +1708,27 @@ class DeltaChatBindings {
     int flags,
     ffi.Pointer<ffi.Char> query,
   ) {
-    return _dc_get_contacts(
-      ctx,
-      flags,
-      query,
-    );
+    return _dc_get_contacts(ctx, flags, query);
   }
 
   late final _dc_get_contactsPtr = _lookup<
       ffi.NativeFunction<
-          ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>,
-              ffi.Uint32, ffi.Pointer<ffi.Char>)>>('dc_get_contacts');
+          ffi.Pointer<dc_array_t> Function(
+            ffi.Pointer<dc_context_t>,
+            ffi.Uint32,
+            ffi.Pointer<ffi.Char>,
+          )>>('dc_get_contacts');
   late final _dc_get_contacts = _dc_get_contactsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(
-          ffi.Pointer<dc_context_t>, int, ffi.Pointer<ffi.Char>)>();
+        ffi.Pointer<dc_context_t>,
+        int,
+        ffi.Pointer<ffi.Char>,
+      )>();
 
   ffi.Pointer<dc_array_t> dc_get_blocked_contacts(
     ffi.Pointer<dc_context_t> ctx,
   ) {
-    return _dc_get_blocked_contacts(
-      ctx,
-    );
+    return _dc_get_blocked_contacts(ctx);
   }
 
   late final _dc_get_blocked_contactsPtr = _lookup<
@@ -2076,14 +1738,8 @@ class DeltaChatBindings {
   late final _dc_get_blocked_contacts = _dc_get_blocked_contactsPtr.asFunction<
       ffi.Pointer<dc_array_t> Function(ffi.Pointer<dc_context_t>)>();
 
-  int dc_delete_contact(
-    ffi.Pointer<dc_context_t> ctx,
-    int contact_id,
-  ) {
-    return _dc_delete_contact(
-      ctx,
-      contact_id,
-    );
+  int dc_delete_contact(ffi.Pointer<dc_context_t> ctx, int contact_id) {
+    return _dc_delete_contact(ctx, contact_id);
   }
 
   late final _dc_delete_contactPtr = _lookup<

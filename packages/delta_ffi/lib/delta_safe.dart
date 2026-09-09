@@ -138,42 +138,28 @@ typedef _DcGetConfigDart = ffi.Pointer<ffi.Char> Function(
 );
 
 typedef _DcGetConnectivityHtmlNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-);
+    ffi.Pointer<dc_context_t>);
 
 typedef _DcGetConnectivityHtmlDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-);
+    ffi.Pointer<dc_context_t>);
 
 typedef _DcGetMsgMimeHeadersNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
+    ffi.Pointer<dc_context_t>, ffi.Uint32);
 
 typedef _DcGetMsgMimeHeadersDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
+    ffi.Pointer<dc_context_t>, int);
 
 typedef _DcGetMsgInfoNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
+    ffi.Pointer<dc_context_t>, ffi.Uint32);
 
 typedef _DcGetMsgInfoDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
+    ffi.Pointer<dc_context_t>, int);
 
 typedef _AxichatDcGetMsgRfc724MidNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
+    ffi.Pointer<dc_context_t>, ffi.Uint32);
 
 typedef _AxichatDcGetMsgRfc724MidDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
+    ffi.Pointer<dc_context_t>, int);
 
 typedef _AxichatDcGetMsgIdsByRfc724MidNative = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, ffi.Uint32);
@@ -182,32 +168,20 @@ typedef _AxichatDcGetMsgIdsByRfc724MidDart = ffi.Pointer<ffi.Char> Function(
     ffi.Pointer<dc_context_t>, int);
 
 typedef _AxichatDcGetMsgDebugInfoNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
+    ffi.Pointer<dc_context_t>, ffi.Uint32);
 
 typedef _AxichatDcGetMsgDebugInfoDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
+    ffi.Pointer<dc_context_t>, int);
 
 typedef _AxichatDcGetMsgRfc822BodyNative = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  ffi.Uint32,
-);
+    ffi.Pointer<dc_context_t>, ffi.Uint32);
 
 typedef _AxichatDcGetMsgRfc822BodyDart = ffi.Pointer<ffi.Char> Function(
-  ffi.Pointer<dc_context_t>,
-  int,
-);
+    ffi.Pointer<dc_context_t>, int);
 
-typedef _DcChatGetContactIdNative = ffi.Uint32 Function(
-  ffi.Pointer<dc_chat_t>,
-);
+typedef _DcChatGetContactIdNative = ffi.Uint32 Function(ffi.Pointer<dc_chat_t>);
 
-typedef _DcChatGetContactIdDart = int Function(
-  ffi.Pointer<dc_chat_t>,
-);
+typedef _DcChatGetContactIdDart = int Function(ffi.Pointer<dc_chat_t>);
 
 typedef _DcChatBoolNative = ffi.Int Function(ffi.Pointer<dc_chat_t>);
 
@@ -272,17 +246,12 @@ final class _DeltaOptionalConnectivityHtml {
     if (!library.providesSymbol(symbolName)) {
       return null;
     }
-    final symbol =
-        library.lookup<ffi.NativeFunction<_DcGetConnectivityHtmlNative>>(
-      symbolName,
-    );
+    final symbol = library
+        .lookup<ffi.NativeFunction<_DcGetConnectivityHtmlNative>>(symbolName);
     return symbol.asFunction<_DcGetConnectivityHtmlDart>();
   }
 
-  String? read(
-    ffi.Pointer<dc_context_t> context,
-    DeltaChatBindings bindings,
-  ) {
+  String? read(ffi.Pointer<dc_context_t> context, DeltaChatBindings bindings) {
     final fn = _getConnectivityHtml;
     if (fn == null) return null;
     return _takeString(fn(context), bindings: bindings);
@@ -432,8 +401,9 @@ final class _DeltaOptionalMsgIdsByRfc724Mid {
     if (fn == null || messageId <= _zeroValue) {
       return const <int>[];
     }
-    final raw =
-        _cleanString(_takeString(fn(context, messageId), bindings: bindings));
+    final raw = _cleanString(
+      _takeString(fn(context, messageId), bindings: bindings),
+    );
     if (raw == null || raw.isEmpty) {
       return const <int>[];
     }
@@ -487,7 +457,8 @@ final class _DeltaOptionalMsgDebugInfo {
       return null;
     }
     return _cleanString(
-        _takeString(fn(context, messageId), bindings: bindings));
+      _takeString(fn(context, messageId), bindings: bindings),
+    );
   }
 }
 
@@ -526,8 +497,9 @@ final class _DeltaOptionalMsgRfc822Body {
     if (fn == null || messageId <= _zeroValue) {
       return null;
     }
-    final raw =
-        _cleanString(_takeString(fn(context, messageId), bindings: bindings));
+    final raw = _cleanString(
+      _takeString(fn(context, messageId), bindings: bindings),
+    );
     if (raw == null || raw.isEmpty) {
       return null;
     }
@@ -964,10 +936,7 @@ class DeltaChatlistFlags {
 }
 
 class DeltaChatlistEntry {
-  const DeltaChatlistEntry({
-    required this.chatId,
-    required this.msgId,
-  });
+  const DeltaChatlistEntry({required this.chatId, required this.msgId});
 
   final int chatId;
   final int msgId;
@@ -977,10 +946,7 @@ const int _deltaMessageIdInitial = DeltaMessageId.none;
 const int _freshMessageCountDefault = 0;
 
 class DeltaFreshMessageCount {
-  const DeltaFreshMessageCount({
-    required this.count,
-    required this.supported,
-  });
+  const DeltaFreshMessageCount({required this.count, required this.supported});
 
   const DeltaFreshMessageCount.unsupported()
       : count = _freshMessageCountDefault,
@@ -1086,10 +1052,7 @@ class DeltaContextHandle {
     _bindings.dc_configure(_context);
   }
 
-  Future<void> setConfig({
-    required String key,
-    required String value,
-  }) async {
+  Future<void> setConfig({required String key, required String value}) async {
     _ensureState(_opened, 'set config $key');
     await _setConfig(key, value);
   }
@@ -1239,10 +1202,7 @@ class DeltaContextHandle {
   }
 
   Future<int> createChatByContactId(int contactId) async {
-    final chatId = _bindings.dc_create_chat_by_contact_id(
-      _context,
-      contactId,
-    );
+    final chatId = _bindings.dc_create_chat_by_contact_id(_context, contactId);
     _ensurePositive(chatId, 'create chat from contact', _lastError);
     return chatId;
   }
@@ -1376,18 +1336,18 @@ class DeltaContextHandle {
     }
     try {
       final address = _cleanString(
-        _takeString(_bindings.dc_contact_get_addr(contactPtr),
-            bindings: _bindings),
+        _takeString(
+          _bindings.dc_contact_get_addr(contactPtr),
+          bindings: _bindings,
+        ),
       );
       final name = _cleanString(
-        _takeString(_bindings.dc_contact_get_name(contactPtr),
-            bindings: _bindings),
+        _takeString(
+          _bindings.dc_contact_get_name(contactPtr),
+          bindings: _bindings,
+        ),
       );
-      return DeltaContact(
-        id: contactId,
-        address: address,
-        name: name,
-      );
+      return DeltaContact(id: contactId, address: address, name: name);
     } finally {
       _bindings.dc_contact_unref(contactPtr);
     }
@@ -1504,8 +1464,10 @@ class DeltaContextHandle {
       return null;
     }
     try {
-      final name =
-          _takeString(_bindings.dc_chat_get_name(chatPtr), bindings: _bindings);
+      final name = _takeString(
+        _bindings.dc_chat_get_name(chatPtr),
+        bindings: _bindings,
+      );
       final mailingListAddress = _takeString(
         _bindings.dc_chat_get_mailinglist_addr(chatPtr),
         bindings: _bindings,
@@ -1816,8 +1778,10 @@ class DeltaContextHandle {
       final state = _bindings.dc_msg_get_state(msgPtr);
       final normalizedState =
           state == DeltaMessageState.undefined ? null : state;
-      final text =
-          _takeString(_bindings.dc_msg_get_text(msgPtr), bindings: _bindings);
+      final text = _takeString(
+        _bindings.dc_msg_get_text(msgPtr),
+        bindings: _bindings,
+      );
       final html = _getMessageHtml(msgPtr);
       final subject = _cleanString(
         _takeString(_bindings.dc_msg_get_subject(msgPtr), bindings: _bindings),
@@ -1945,11 +1909,7 @@ class DeltaContextHandle {
   Future<List<int>> getMessageIdsByRfc724Mid(int messageId) async {
     _ensureState(_opened, 'get message IDs by RFC 724 Message-ID');
     if (messageId <= _zeroValue) return const <int>[];
-    return _deltaOptionalMsgIdsByRfc724Mid.read(
-      _context,
-      messageId,
-      _bindings,
-    );
+    return _deltaOptionalMsgIdsByRfc724Mid.read(_context, messageId, _bindings);
   }
 
   Future<String?> getMessageDebugInfo(int messageId) async {
@@ -2010,10 +1970,7 @@ class DeltaContextHandle {
     try {
       final count = _bindings.dc_get_fresh_msg_cnt(_context, chatId);
       _supportsFreshMsgCount = true;
-      return DeltaFreshMessageCount(
-        count: count,
-        supported: true,
-      );
+      return DeltaFreshMessageCount(count: count, supported: true);
     } on Object catch (error) {
       if (error is! ArgumentError && error is! UnsupportedError) rethrow;
       _supportsFreshMsgCount = false;
@@ -2114,10 +2071,7 @@ class DeltaContextHandle {
         final hasFile = filePath != null && filePath.isNotEmpty;
         final resolvedViewType = message.viewType ??
             (hasFile ? DeltaMessageType.file : DeltaMessageType.text);
-        final msg = _bindings.dc_msg_new(
-          _context,
-          resolvedViewType,
-        );
+        final msg = _bindings.dc_msg_new(_context, resolvedViewType);
         if (msg == ffi.nullptr) return false;
         try {
           final text = message.text;
@@ -2746,12 +2700,7 @@ class DeltaAccountsHandle {
     if (ctx == ffi.nullptr) {
       throw DeltaAccountUnavailableException(accountId);
     }
-    return DeltaContextHandle._borrowed(
-      _bindings,
-      ctx,
-      this,
-      accountId,
-    );
+    return DeltaContextHandle._borrowed(_bindings, ctx, this, accountId);
   }
 
   Stream<DeltaCoreEvent> events() {
@@ -2831,10 +2780,7 @@ class DeltaAccountsHandle {
     final trimmed = token.trim();
     if (trimmed.isEmpty) return;
     _withCString(trimmed, (tokenPtr) {
-      _bindings.dc_accounts_set_push_device_token(
-        _accounts,
-        tokenPtr,
-      );
+      _bindings.dc_accounts_set_push_device_token(_accounts, tokenPtr);
     });
   }
 
@@ -3009,11 +2955,7 @@ class DeltaChatSendCapabilities {
 }
 
 class DeltaContact {
-  const DeltaContact({
-    required this.id,
-    this.address,
-    this.name,
-  });
+  const DeltaContact({required this.id, this.address, this.name});
 
   final int id;
   final String? address;
@@ -3139,9 +3081,7 @@ class _DeltaEventLoop {
   final String _debugLabel;
   final Future<void> Function(_DeltaEventLoop eventLoop) _onIdle;
   late final StreamController<DeltaCoreEvent> _controller =
-      StreamController<DeltaCoreEvent>.broadcast(
-    onListen: _handleListen,
-  );
+      StreamController<DeltaCoreEvent>.broadcast(onListen: _handleListen);
   late final Stream<DeltaCoreEvent> _stream = Stream<DeltaCoreEvent>.multi(
     _handleStreamListen,
     isBroadcast: true,
@@ -3194,15 +3134,14 @@ class _DeltaEventLoop {
     controller
       ..onPause = subscription.pause
       ..onResume = subscription.resume
-      ..onCancel = () => _cancelStreamListener(
-            subscription,
-            sourceCompleted: sourceCompleted,
-          );
+      ..onCancel = () =>
+          _cancelStreamListener(subscription, sourceCompleted: sourceCompleted);
   }
 
   Future<void> _cancelStreamListener(
-      StreamSubscription<DeltaCoreEvent> subscription,
-      {required bool sourceCompleted}) async {
+    StreamSubscription<DeltaCoreEvent> subscription, {
+    required bool sourceCompleted,
+  }) async {
     await subscription.cancel();
     if (sourceCompleted) {
       return;
@@ -3306,8 +3245,10 @@ class _DeltaEventLoop {
       }
       if (_isolate != null) {
         _requestStop();
-        await _stoppedCompleter!.future
-            .timeout(const Duration(seconds: 5), onTimeout: () {});
+        await _stoppedCompleter!.future.timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {},
+        );
       }
     }
     await _eventSubscription?.cancel();
@@ -3420,10 +3361,12 @@ void _eventLoop(_EventLoopConfig config) {
 
 Future<void> _runEventLoop(_EventLoopConfig config) async {
   final bindings = DeltaChatBindings(loadDeltaLibrary());
-  final emitter =
-      ffi.Pointer<dc_event_emitter_t>.fromAddress(config.emitterAddress);
-  final controlReceive =
-      ReceivePort('delta-event-loop-control(${config.label})');
+  final emitter = ffi.Pointer<dc_event_emitter_t>.fromAddress(
+    config.emitterAddress,
+  );
+  final controlReceive = ReceivePort(
+    'delta-event-loop-control(${config.label})',
+  );
   config.controlPort.send(controlReceive.sendPort);
   var shouldStop = false;
   final controlSubscription = controlReceive.listen((message) {
@@ -3491,10 +3434,7 @@ T _withCString<T>(String value, T Function(ffi.Pointer<ffi.Char>) fn) {
   }
 }
 
-String? _takeString(
-  ffi.Pointer<ffi.Char> ptr, {
-  DeltaChatBindings? bindings,
-}) {
+String? _takeString(ffi.Pointer<ffi.Char> ptr, {DeltaChatBindings? bindings}) {
   if (ptr == ffi.nullptr) {
     return null;
   }

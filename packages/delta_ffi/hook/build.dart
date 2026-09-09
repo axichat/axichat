@@ -5,8 +5,10 @@ import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart' as hooks;
 
 Future<void> main(List<String> args) async {
-  await hooks.build(args,
-      (hooks.BuildInput input, hooks.BuildOutputBuilder output) async {
+  await hooks.build(args, (
+    hooks.BuildInput input,
+    hooks.BuildOutputBuilder output,
+  ) async {
     final config = input.config;
     if (!config.buildCodeAssets) {
       return;
@@ -51,19 +53,24 @@ Future<void> main(List<String> args) async {
 
     final linkerEnvKey = 'CARGO_TARGET_${tripleKeyCargo}_LINKER';
     stdout.writeln(
-        '[delta_ffi] Target: $targetTriple (${codeConfig.targetOS.name}/${codeConfig.targetArchitecture.name})');
+      '[delta_ffi] Target: $targetTriple (${codeConfig.targetOS.name}/${codeConfig.targetArchitecture.name})',
+    );
     stderr.writeln(
       '[delta_ffi] Resolved build mode: ${resolvedMode.name} (source: ${resolvedMode.source})',
     );
     stderr.writeln(
-        '[delta_ffi][warning] Using linker: ${environment[linkerEnvKey] ?? 'default'}');
+      '[delta_ffi][warning] Using linker: ${environment[linkerEnvKey] ?? 'default'}',
+    );
     stderr.writeln('[delta_ffi] Using cargo executable: $cargoExecutable');
     stderr.writeln(
-        '[delta_ffi] Running cargo from ${crateDir.toFilePath()} with args: ${buildArgs.join(' ')}');
+      '[delta_ffi] Running cargo from ${crateDir.toFilePath()} with args: ${buildArgs.join(' ')}',
+    );
     stderr.writeln(
-        '[delta_ffi] Using cargo target dir: ${cargoTargetDir.toFilePath()}');
+      '[delta_ffi] Using cargo target dir: ${cargoTargetDir.toFilePath()}',
+    );
     stderr.writeln(
-        '[delta_ffi] Using SOURCE_DATE_EPOCH: ${environment['SOURCE_DATE_EPOCH'] ?? 'unset'}');
+      '[delta_ffi] Using SOURCE_DATE_EPOCH: ${environment['SOURCE_DATE_EPOCH'] ?? 'unset'}',
+    );
 
     late final Process process;
     try {
@@ -83,14 +90,8 @@ Future<void> main(List<String> args) async {
     }
     stdout.writeln('[delta_ffi] Cargo started with pid ${process.pid}.');
 
-    final stdoutOutput = _pipeProcessOutput(
-      process.stdout,
-      stdout,
-    );
-    final stderrOutput = _pipeProcessOutput(
-      process.stderr,
-      stderr,
-    );
+    final stdoutOutput = _pipeProcessOutput(process.stdout, stdout);
+    final stderrOutput = _pipeProcessOutput(process.stderr, stderr);
     final stopwatch = Stopwatch()..start();
     final heartbeat = isVerboseBuild
         ? Timer.periodic(const Duration(seconds: 15), (_) {
@@ -233,12 +234,7 @@ String _cargoExecutable() {
     }
   }
 
-  throw ProcessException(
-    'cargo',
-    const [],
-    _missingCargoHelp(),
-    127,
-  );
+  throw ProcessException('cargo', const [], _missingCargoHelp(), 127);
 }
 
 Future<void> _ensureRustTargetAvailable({
@@ -272,10 +268,12 @@ Future<String?> _rustTargetLibraryDirectory({
   required String targetTriple,
 }) async {
   try {
-    final result = await Process.run(
-      rustcExecutable,
-      ['--print', 'target-libdir', '--target', targetTriple],
-    );
+    final result = await Process.run(rustcExecutable, [
+      '--print',
+      'target-libdir',
+      '--target',
+      targetTriple,
+    ]);
     if (result.exitCode != 0) {
       return null;
     }
@@ -380,8 +378,10 @@ Map<String, String> _cargoEnvForTarget({
     toolchainDir ??= _androidNdkToolchainBinDirectory();
     if (toolchainDir != null) {
       final targetClang = _toolchainBinary(toolchainDir, '$targetPrefix-clang');
-      final targetClangxx =
-          _toolchainBinary(toolchainDir, '$targetPrefix-clang++');
+      final targetClangxx = _toolchainBinary(
+        toolchainDir,
+        '$targetPrefix-clang++',
+      );
       final targetArchiver = _toolchainBinary(toolchainDir, 'llvm-ar');
       if (targetClang != null) {
         compilerPath = targetClang;
@@ -426,7 +426,9 @@ Map<String, String> _cargoEnvForTarget({
       File(compilerPath).parent.path,
       File(archiverPath).parent.path,
       _getEnvironmentValue(
-              currentEnvironment ?? Platform.environment, 'PATH') ??
+            currentEnvironment ?? Platform.environment,
+            'PATH',
+          ) ??
           '',
     ].where((element) => element.isNotEmpty).join(_environmentPathSeparator);
   }
@@ -453,10 +455,14 @@ Map<String, String> _cargoEnvForTarget({
     if (sdkRoot != null && sdkRoot.isNotEmpty) {
       env['SDKROOT'] = sdkRoot;
       final sysrootFlag = '-isysroot $sdkRoot';
-      env['CFLAGS_$tripleKeyCc'] =
-          _appendCompilerFlag(env['CFLAGS_$tripleKeyCc'], sysrootFlag);
-      env['CXXFLAGS_$tripleKeyCc'] =
-          _appendCompilerFlag(env['CXXFLAGS_$tripleKeyCc'], sysrootFlag);
+      env['CFLAGS_$tripleKeyCc'] = _appendCompilerFlag(
+        env['CFLAGS_$tripleKeyCc'],
+        sysrootFlag,
+      );
+      env['CXXFLAGS_$tripleKeyCc'] = _appendCompilerFlag(
+        env['CXXFLAGS_$tripleKeyCc'],
+        sysrootFlag,
+      );
     }
 
     final deploymentTarget = _appleDeploymentTarget(codeConfig);
@@ -466,14 +472,15 @@ Map<String, String> _cargoEnvForTarget({
           : 'MACOSX_DEPLOYMENT_TARGET';
       env[deploymentEnvKey] = deploymentTarget;
 
-      final minVersionFlag = _appleMinVersionFlag(
-        codeConfig,
-        deploymentTarget,
+      final minVersionFlag = _appleMinVersionFlag(codeConfig, deploymentTarget);
+      env['CFLAGS_$tripleKeyCc'] = _appendCompilerFlag(
+        env['CFLAGS_$tripleKeyCc'],
+        minVersionFlag,
       );
-      env['CFLAGS_$tripleKeyCc'] =
-          _appendCompilerFlag(env['CFLAGS_$tripleKeyCc'], minVersionFlag);
-      env['CXXFLAGS_$tripleKeyCc'] =
-          _appendCompilerFlag(env['CXXFLAGS_$tripleKeyCc'], minVersionFlag);
+      env['CXXFLAGS_$tripleKeyCc'] = _appendCompilerFlag(
+        env['CXXFLAGS_$tripleKeyCc'],
+        minVersionFlag,
+      );
     }
   }
 
@@ -567,10 +574,13 @@ Future<String?> _resolveSourceDateEpoch(Uri packageRoot) async {
 
   try {
     final result = await Process.run(
-      'git',
-      ['log', '-1', '--format=%ct'],
-      workingDirectory: packageRoot.toFilePath(),
-    );
+        'git',
+        [
+          'log',
+          '-1',
+          '--format=%ct',
+        ],
+        workingDirectory: packageRoot.toFilePath());
     if (result.exitCode != 0) {
       return null;
     }
@@ -586,10 +596,7 @@ Future<String?> _resolveSourceDateEpoch(Uri packageRoot) async {
 
 const _androidArmRustTargetTriple = 'armv7-linux-androideabi';
 
-Future<String> _pipeProcessOutput(
-  Stream<List<int>> stream,
-  IOSink sink,
-) async {
+Future<String> _pipeProcessOutput(Stream<List<int>> stream, IOSink sink) async {
   final output = StringBuffer();
   await for (final chunk in systemEncoding.decoder.bind(stream)) {
     sink.write(chunk);
@@ -600,10 +607,11 @@ Future<String> _pipeProcessOutput(
 
 String? _appleSdkRoot(String sdkName) {
   try {
-    final result = Process.runSync(
-      'xcrun',
-      ['--sdk', sdkName, '--show-sdk-path'],
-    );
+    final result = Process.runSync('xcrun', [
+      '--sdk',
+      sdkName,
+      '--show-sdk-path',
+    ]);
     if (result.exitCode != 0) {
       return null;
     }
@@ -645,10 +653,7 @@ String? _appleDeploymentTarget(CodeConfig codeConfig) {
   };
 }
 
-String _appleMinVersionFlag(
-  CodeConfig codeConfig,
-  String deploymentTarget,
-) {
+String _appleMinVersionFlag(CodeConfig codeConfig, String deploymentTarget) {
   return switch (codeConfig.targetOS) {
     OS.iOS => '-mios-version-min=$deploymentTarget',
     OS.macOS => '-mmacosx-version-min=$deploymentTarget',
@@ -685,8 +690,11 @@ Future<void> _ensureDeltachatCrateTypePatched() async {
 
   for (final repoDir in checkouts.listSync().whereType<Directory>()) {
     for (final checkoutDir in repoDir.listSync().whereType<Directory>()) {
-      final cargoTomlPath =
-          _joinPaths(checkoutDir.path, 'deltachat-ffi', 'Cargo.toml');
+      final cargoTomlPath = _joinPaths(
+        checkoutDir.path,
+        'deltachat-ffi',
+        'Cargo.toml',
+      );
       if (cargoTomlPath == null) {
         continue;
       }
@@ -965,10 +973,7 @@ void _setEnvironmentValue(
   environment[key] = value;
 }
 
-String? _getEnvironmentValue(
-  Map<String, String> environment,
-  String key,
-) {
+String? _getEnvironmentValue(Map<String, String> environment, String key) {
   final matchingKey = _matchingEnvironmentKey(environment, key);
   if (matchingKey == null) {
     return null;
@@ -976,17 +981,11 @@ String? _getEnvironmentValue(
   return environment[matchingKey];
 }
 
-bool _containsEnvironmentKey(
-  Map<String, String> environment,
-  String key,
-) {
+bool _containsEnvironmentKey(Map<String, String> environment, String key) {
   return _matchingEnvironmentKey(environment, key) != null;
 }
 
-String? _matchingEnvironmentKey(
-  Map<String, String> environment,
-  String key,
-) {
+String? _matchingEnvironmentKey(Map<String, String> environment, String key) {
   if (!Platform.isWindows) {
     return environment.containsKey(key) ? key : null;
   }
@@ -1004,8 +1003,10 @@ String? _androidNdkToolchainBinDirectory() {
   final ndkRoot = Platform.environment['ANDROID_NDK_ROOT'] ??
       Platform.environment['ANDROID_NDK_HOME'] ??
       Platform.environment['NDK_HOME'];
-  final prebuiltRoot =
-      _joinPaths(_joinPaths(ndkRoot, 'toolchains', 'llvm'), 'prebuilt');
+  final prebuiltRoot = _joinPaths(
+    _joinPaths(ndkRoot, 'toolchains', 'llvm'),
+    'prebuilt',
+  );
   if (prebuiltRoot == null) {
     return null;
   }
@@ -1061,7 +1062,9 @@ String _missingRustTargetHelp(String targetTriple) {
 String get _environmentPathSeparator => Platform.isWindows ? ';' : ':';
 
 _BuildModeSelection _resolveBuildMode(
-    hooks.BuildInput input, List<String> args) {
+  hooks.BuildInput input,
+  List<String> args,
+) {
   final argMode = _buildModeFromArgs(args);
   if (argMode != null) {
     return _BuildModeSelection(name: argMode, source: 'command line');
@@ -1080,7 +1083,9 @@ _BuildModeSelection _resolveBuildMode(
   final configJsonMode = _buildModeFromConfigJson(input.config.json);
   if (configJsonMode != null) {
     return _BuildModeSelection(
-        name: configJsonMode, source: 'hook config json');
+      name: configJsonMode,
+      source: 'hook config json',
+    );
   }
 
   final configMode = _buildModeName(input.config);
@@ -1193,10 +1198,7 @@ String? _buildModeFromUserDefines(hooks.BuildInput input) {
 String? _buildModeFromConfigJson(Map<String, Object?> value) {
   const modeKeys = {'build_mode', 'buildmode', 'build-mode', 'mode'};
 
-  Object? raw = _lookupConfigValue(
-    value,
-    (key, _) => modeKeys.contains(key),
-  );
+  Object? raw = _lookupConfigValue(value, (key, _) => modeKeys.contains(key));
   if (raw is String) {
     final normalized = raw.toLowerCase();
     if (_isKnownMode(normalized)) {

@@ -99,9 +99,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
     }
   }
 
-  for (final candidate in _bundledLibraryFiles(
-    includeMissing: traceEnabled,
-  )) {
+  for (final candidate in _bundledLibraryFiles(includeMissing: traceEnabled)) {
     final library = tryLoad(
       () => ffi.DynamicLibrary.open(candidate),
       label: candidate,
@@ -124,19 +122,13 @@ ffi.DynamicLibrary _openDeltaLibrary() {
   }
 
   for (final name in _platformLibraryNames()) {
-    final library = tryLoad(
-      () => ffi.DynamicLibrary.open(name),
-      label: name,
-    );
+    final library = tryLoad(() => ffi.DynamicLibrary.open(name), label: name);
     if (library != null) {
       return library;
     }
   }
 
-  final processLibrary = tryLoad(
-    ffi.DynamicLibrary.process,
-    label: 'process',
-  );
+  final processLibrary = tryLoad(ffi.DynamicLibrary.process, label: 'process');
   if (processLibrary != null) {
     return processLibrary;
   }
@@ -152,11 +144,7 @@ ffi.DynamicLibrary _openDeltaLibrary() {
       ? _deltaLoadFailureMessage
       : '$_deltaLoadFailureMessage$_deltaLoadFailureDetailsPrefix'
           '$lastError$_deltaLoadFailureDetailsSuffix';
-  throw ArgumentError.value(
-    lastError,
-    _libraryName,
-    message,
-  );
+  throw ArgumentError.value(lastError, _libraryName, message);
 }
 
 bool _isTraceEnabled() {
@@ -409,7 +397,7 @@ List<String> _platformLibraryNames() {
     return const [
       'libdeltachat_wrap.dylib',
       'deltachat_wrap.dylib',
-      'deltachat_wrap'
+      'deltachat_wrap',
     ];
   }
   return const ['libdeltachat_wrap.so'];
@@ -429,41 +417,35 @@ String? _pathFromNativeAssetsConfig() {
     }
   }
 
-  addConfigPath(
-    Directory.current.path,
-    [_dartToolDirectoryName, _nativeAssetsFileName],
-  );
+  addConfigPath(Directory.current.path, [
+    _dartToolDirectoryName,
+    _nativeAssetsFileName,
+  ]);
 
   final String? flutterAssets = Platform.environment[_flutterAssetsEnvName];
   if (flutterAssets != null && flutterAssets.isNotEmpty) {
-    addConfigPath(
-      flutterAssets,
-      [_dartToolDirectoryName, _nativeAssetsFileName],
-    );
+    addConfigPath(flutterAssets, [
+      _dartToolDirectoryName,
+      _nativeAssetsFileName,
+    ]);
   }
 
   for (final directory in _bundleSearchDirectories()) {
-    addConfigPath(
-      directory.path,
-      [_dartToolDirectoryName, _nativeAssetsFileName],
-    );
-    addConfigPath(
-      directory.path,
-      [
-        _dataDirectoryName,
-        _flutterAssetsDirectoryName,
-        _dartToolDirectoryName,
-        _nativeAssetsFileName,
-      ],
-    );
-    addConfigPath(
-      directory.path,
-      [
-        _flutterAssetsDirectoryName,
-        _dartToolDirectoryName,
-        _nativeAssetsFileName,
-      ],
-    );
+    addConfigPath(directory.path, [
+      _dartToolDirectoryName,
+      _nativeAssetsFileName,
+    ]);
+    addConfigPath(directory.path, [
+      _dataDirectoryName,
+      _flutterAssetsDirectoryName,
+      _dartToolDirectoryName,
+      _nativeAssetsFileName,
+    ]);
+    addConfigPath(directory.path, [
+      _flutterAssetsDirectoryName,
+      _dartToolDirectoryName,
+      _nativeAssetsFileName,
+    ]);
   }
 
   for (final path in configPaths) {
