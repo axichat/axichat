@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:antialias="true"
-    android:filter="true"
-    android:gravity="fill"
-    android:src="@drawable/ic_launcher_monochrome"
-    android:tint="@android:color/black" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="1.0" android:scaleY="1.0">
+        <path android:fillColor="#FF000000" android:pathData="M138.66071428571428,295.14285714285717 L512.0,488.95892857142854 L885.3392857142857,295.14285714285717 L512.0,631.5178571428571 Z" />
+        <path android:fillColor="#FF000000" android:pathData="M303.32433554410096,511.6120118926468 L370.72566869705537,572.3399457235266 L121.41071428571429,728.8571428571429 Z" />
+        <path android:fillColor="#FF000000" android:pathData="M720.675664455899,511.6120118926468 L653.2743313029447,572.3399457235266 L902.5892857142857,728.8571428571429 Z" />
+    </group>
+</vector>

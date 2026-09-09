@@ -21,7 +21,7 @@ modules:
       - cp -a data/. /app/data/
       - install -Dm644 im.axi.axichat.desktop /app/share/applications/im.axi.axichat.desktop
       - install -Dm644 im.axi.axichat.metainfo.xml /app/share/metainfo/im.axi.axichat.metainfo.xml
-      - install -Dm644 data/app_icon.png /app/share/icons/hicolor/256x256/apps/im.axi.axichat.png
+      - install -Dm644 share/icons/hicolor/256x256/apps/im.axi.axichat.png /app/share/icons/hicolor/256x256/apps/im.axi.axichat.png
     sources:
       - type: dir
         path: ../../build/linux/x64/release/bundle

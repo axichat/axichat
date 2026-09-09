@@ -289,13 +289,14 @@ endif()
 # Install Linux application icon alongside the bundle and into the icon theme
 # so desktops can pick it up automatically.
 set(LINUX_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/icons/generated/app_icon_linux.png")
+set(LINUX_THEME_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../assets/icons/generated/app_icon_linux_256.png")
 if(EXISTS "${LINUX_APP_ICON}")
   install(FILES "${LINUX_APP_ICON}"
     DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
     RENAME "app_icon.png"
     COMPONENT Runtime)
 
-  install(FILES "${LINUX_APP_ICON}"
+  install(FILES "${LINUX_THEME_ICON}"
     DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/256x256/apps"
     RENAME "im.axi.axichat.png"
     COMPONENT Runtime)

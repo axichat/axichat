@@ -10,7 +10,7 @@ architecture="${AXICHAT_APPIMAGE_ARCH:-x86_64}"
 appdir="${AXICHAT_APPIMAGE_APPDIR:-${repo_root}/build/linux/appimage/AppDir}"
 appimage_workdir="${AXICHAT_APPIMAGE_WORKDIR:-${repo_root}/build/linux/appimage}"
 desktop_file="${repo_root}/linux/im.axi.axichat.desktop"
-icon_file="${repo_root}/assets/icons/generated/app_icon_linux.png"
+icon_file="${repo_root}/assets/icons/generated/app_icon_linux_256.png"
 metainfo_file="${repo_root}/packaging/flatpak/im.axi.axichat.metainfo.xml"
 launcher_template="${repo_root}/packaging/appimage/axichat-launcher.sh"
 linuxdeploy_bin="${AXICHAT_LINUXDEPLOY_BIN:-}"
@@ -62,17 +62,6 @@ resolve_linuxdeploy() {
     printf '%s\n' "${HOME}/.local/bin/linuxdeploy"
     return
   fi
-
-  return 1
-}
-
-resolve_image_tool() {
-  for candidate in magick convert; do
-    if command -v "${candidate}" >/dev/null 2>&1; then
-      printf '%s\n' "${candidate}"
-      return
-    fi
-  done
 
   return 1
 }
@@ -154,16 +143,6 @@ if [[ ! -f "${launcher_template}" ]]; then
   exit 1
 fi
 
-image_tool="$(resolve_image_tool || true)"
-if [[ -z "${image_tool}" ]]; then
-  cat >&2 <<'EOF'
-Missing required tool: ImageMagick.
-Install ImageMagick so the AppImage icon can be resized to a linuxdeploy-
-compatible size, or make `magick`/`convert` available on PATH.
-EOF
-  exit 1
-fi
-
 linuxdeploy_resolved="$(resolve_linuxdeploy || true)"
 if [[ -z "${linuxdeploy_resolved}" ]]; then
   cat >&2 <<'EOF'
@@ -216,7 +195,7 @@ mkdir -p \
 cp -R "${bundle_dir}/." "${appdir}/usr/lib/axichat/"
 
 appimage_icon_file="${appdir}/usr/share/icons/hicolor/256x256/apps/im.axi.axichat.png"
-"${image_tool}" "${icon_file}" -resize 256x256! "${appimage_icon_file}"
+install -Dm644 "${icon_file}" "${appimage_icon_file}"
 cp "${appimage_icon_file}" \
   "${appdir}/usr/lib/axichat/share/icons/hicolor/256x256/apps/im.axi.axichat.png"
 install -Dm644 "${metainfo_file}" "${appdir}/usr/share/metainfo/im.axi.axichat.appdata.xml"
