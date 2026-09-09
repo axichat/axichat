@@ -3511,7 +3511,7 @@ String? _nextRelatedTaskUid(
   final int targetOrder = link.order! + 1;
   for (final MapEntry<String, List<CalendarCriticalPathLink>> entry
       in links.entries) {
-    final CalendarCriticalPathLink? match = entry.value.firstWhereOrNull(
+    final CalendarCriticalPathLink? match = entry.value.firstMatching(
       (item) => item.pathId == link.pathId && item.order == targetOrder,
     );
     if (match != null) {
@@ -4709,8 +4709,8 @@ extension _CalendarPropertyParameterLookup on List<CalendarPropertyParameter> {
   }
 }
 
-extension _IterableFirstOrNull<T> on Iterable<T> {
-  T? firstWhereOrNull(bool Function(T value) predicate) {
+extension _IterableMatchingValue<T> on Iterable<T> {
+  T? firstMatching(bool Function(T value) predicate) {
     for (final T value in this) {
       if (predicate(value)) {
         return value;

@@ -660,10 +660,10 @@ class PersonalCalendarSyncStateStore {
   final Storage? _storage;
 
   CalendarSyncState read() {
-    return readOrNull() ?? const CalendarSyncState();
+    return readStored() ?? const CalendarSyncState();
   }
 
-  CalendarSyncState? readOrNull() {
+  CalendarSyncState? readStored() {
     final storage = _resolvedStorage();
     if (storage == null) {
       return null;

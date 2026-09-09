@@ -1184,10 +1184,8 @@ const int _calendarSnapshotDownloadMaxBytes =
 const Duration _calendarSyncDispatchTimeout = Duration(seconds: 30);
 const String _calendarSnapshotDecodeFailedMessage =
     'Failed to decode snapshot attachment';
-const String _calendarSnapshotChecksumFailedMessage =
-    'Snapshot checksum verification failed';
-const String _calendarSnapshotChecksumMismatchMessage =
-    'Snapshot checksum mismatch';
+const String _calendarSnapshotMetadataMismatchMessage =
+    'Snapshot metadata mismatch';
 const String _calendarSyncWarningStorageKeyName = 'calendar_sync_warning_v1';
 const Set<String> _safeHttpUploadLogHeaders = {
   HttpHeaders.contentLengthHeader,
@@ -15132,15 +15130,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return false;
       }
 
-      if (!await CalendarSnapshotCodec.verifyChecksumAsync(decoded)) {
-        _log.warning(_calendarSnapshotChecksumFailedMessage);
-        await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
-        return false;
-      }
-
-      final expectedChecksum = syncMessage.snapshotChecksum;
-      if (expectedChecksum != null && expectedChecksum != decoded.checksum) {
-        _log.warning(_calendarSnapshotChecksumMismatchMessage);
+      if ((syncMessage.snapshotChecksum != null &&
+              syncMessage.snapshotChecksum != decoded.checksum) ||
+          (syncMessage.checksum != null &&
+              syncMessage.checksum != decoded.checksum) ||
+          (syncMessage.snapshotVersion != null &&
+              syncMessage.snapshotVersion != decoded.version)) {
+        _log.warning(_calendarSnapshotMetadataMismatchMessage);
         await _maybeNotifySnapshotUnavailable(event, mamSession: mamSession);
         return false;
       }
@@ -15440,7 +15436,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return null;
   }
 
-  CalendarState? _readDirectPersonalCalendarStateOrNull() {
+  CalendarState? _readDirectPersonalCalendarState() {
     final Object? raw;
     try {
       raw = HydratedBloc.storage.read(authStoragePrefix);
@@ -15460,11 +15456,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   CalendarSyncState _readPersonalCalendarSyncState() {
     final store = const PersonalCalendarSyncStateStore();
-    final stored = store.readOrNull();
+    final stored = store.readStored();
     if (stored != null) {
       return stored;
     }
-    final state = _readDirectPersonalCalendarStateOrNull();
+    final state = _readDirectPersonalCalendarState();
     if (state?.model.hasCalendarData != true) {
       return const CalendarSyncState();
     }
@@ -15498,7 +15494,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     final store = const PersonalCalendarSyncStateStore();
-    if (store.readOrNull() != null) {
+    if (store.readStored() != null) {
       return;
     }
     await store.write(state);
@@ -15719,7 +15715,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return CalendarMamOutcome.skippedUnsupported;
       }
       final state = _readPersonalCalendarSyncState();
-      final storedCalendarState = _readDirectPersonalCalendarStateOrNull();
+      final storedCalendarState = _readDirectPersonalCalendarState();
       if (state.hasCompleteCoverage &&
           _mamGlobalSyncCompletedSinceConnect &&
           storedCalendarState != null &&

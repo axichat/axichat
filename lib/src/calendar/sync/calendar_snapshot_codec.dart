@@ -116,31 +116,29 @@ class CalendarSnapshotCodec {
   static Future<String> computeChecksumAsync(CalendarModel model) =>
       Isolate.run(() => computeChecksum(model));
 
-  static bool verifyChecksum(CalendarSnapshotResult snapshot) {
-    return snapshot.model.calculateChecksum() == snapshot.checksum;
-  }
-
-  static Future<bool> verifyChecksumAsync(CalendarSnapshotResult snapshot) =>
-      Isolate.run(() => verifyChecksum(snapshot));
-
   static CalendarSnapshotResult? _parseEnvelope(Map<String, dynamic> envelope) {
-    final version = envelope[_versionKey] as int?;
-    final generatedAtStr = envelope[_generatedAtKey] as String?;
-    final checksum = envelope[_checksumKey] as String?;
-    final modelJson = envelope[_calendarModelKey] as Map<String, dynamic>?;
-    if (version == null ||
-        version > currentVersion ||
-        generatedAtStr == null ||
-        checksum == null ||
-        modelJson == null) {
+    final version = envelope[_versionKey];
+    final generatedAtStr = envelope[_generatedAtKey];
+    final checksum = envelope[_checksumKey];
+    final modelJson = envelope[_calendarModelKey];
+    if (version is! int ||
+        version != currentVersion ||
+        generatedAtStr is! String ||
+        checksum is! String ||
+        modelJson is! Map<String, dynamic>) {
       return null;
     }
     try {
-      return CalendarSnapshotResult(
+      if (modelJson[_checksumKey] != checksum ||
+          calendarChecksumFromStoredJson(modelJson) != checksum) {
+        return null;
+      }
+      final model = CalendarModel.fromJson(modelJson);
+      return CalendarSnapshotResult._(
         version: version,
         generatedAt: DateTime.parse(generatedAtStr).toUtc(),
         checksum: checksum,
-        model: CalendarModel.fromJson(modelJson),
+        model: model.copyWith(checksum: model.calculateChecksum()),
       );
     } on FormatException {
       return null;
@@ -175,8 +173,8 @@ class CalendarSnapshotCodec {
   }
 }
 
-class CalendarSnapshotResult {
-  const CalendarSnapshotResult({
+final class CalendarSnapshotResult {
+  const CalendarSnapshotResult._({
     required this.version,
     required this.generatedAt,
     required this.checksum,
@@ -185,7 +183,9 @@ class CalendarSnapshotResult {
 
   final int version;
   final DateTime generatedAt;
+
   final String checksum;
+
   final CalendarModel model;
 
   @override

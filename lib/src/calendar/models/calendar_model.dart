@@ -20,6 +20,39 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 part 'calendar_model.freezed.dart';
 part 'calendar_model.g.dart';
 
+String calendarChecksumFromStoredJson(Map<String, dynamic> json) {
+  Map<String, dynamic> sortedEntries(String key) {
+    final entries = json[key];
+    if (entries == null) return const {};
+    if (entries is! Map<String, dynamic>) {
+      throw FormatException('Invalid calendar snapshot map: $key');
+    }
+    return Map.fromEntries(
+      entries.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    );
+  }
+
+  final lastModified = json['last_modified'];
+  if (lastModified is! String) {
+    throw const FormatException('Missing calendar snapshot modification time.');
+  }
+  final content = jsonEncode({
+    'tasks': sortedEntries('tasks'),
+    'dayEvents': sortedEntries('day_events'),
+    'journals': sortedEntries('journals'),
+    'lastModified': lastModified,
+    'criticalPaths': sortedEntries('critical_paths'),
+    'availability': sortedEntries('availability'),
+    'availabilityOverlays': sortedEntries('availability_overlays'),
+    'collection': json['collection'],
+    'deletedTaskIds': sortedEntries('deleted_task_ids'),
+    'deletedDayEventIds': sortedEntries('deleted_day_event_ids'),
+    'deletedJournalIds': sortedEntries('deleted_journal_ids'),
+    'deletedCriticalPathIds': sortedEntries('deleted_critical_path_ids'),
+  });
+  return sha256.convert(utf8.encode(content)).toString();
+}
+
 const int _calendarModelCollectionField = 8;
 const int _calendarModelAvailabilityField = 9;
 const int _calendarModelAvailabilityOverlayField = 10;
@@ -81,70 +114,7 @@ abstract class CalendarModel with _$CalendarModel {
     }
   }
 
-  String calculateChecksum() {
-    final sortedTasks = Map.fromEntries(
-      tasks.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedDayEvents = Map.fromEntries(
-      dayEvents.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedJournals = Map.fromEntries(
-      journals.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedCriticalPaths = Map.fromEntries(
-      criticalPaths.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedAvailability = Map.fromEntries(
-      availability.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedAvailabilityOverlays = Map.fromEntries(
-      availabilityOverlays.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedDeletedTaskIds = Map.fromEntries(
-      deletedTaskIds.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedDeletedDayEventIds = Map.fromEntries(
-      deletedDayEventIds.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedDeletedJournalIds = Map.fromEntries(
-      deletedJournalIds.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final sortedDeletedCriticalPathIds = Map.fromEntries(
-      deletedCriticalPathIds.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key)),
-    );
-    final collectionJson = collection?.toJson();
-    final content = jsonEncode({
-      'tasks': sortedTasks.map((k, v) => MapEntry(k, v.toJson())),
-      'dayEvents': sortedDayEvents.map((k, v) => MapEntry(k, v.toJson())),
-      'journals': sortedJournals.map((k, v) => MapEntry(k, v.toJson())),
-      'lastModified': lastModified.toIso8601String(),
-      'criticalPaths': sortedCriticalPaths.map(
-        (k, v) => MapEntry(k, v.toJson()),
-      ),
-      'availability': sortedAvailability.map((k, v) => MapEntry(k, v.toJson())),
-      'availabilityOverlays': sortedAvailabilityOverlays.map(
-        (k, v) => MapEntry(k, v.toJson()),
-      ),
-      'collection': collectionJson,
-      'deletedTaskIds': sortedDeletedTaskIds.map(
-        (k, v) => MapEntry(k, v.toIso8601String()),
-      ),
-      'deletedDayEventIds': sortedDeletedDayEventIds.map(
-        (k, v) => MapEntry(k, v.toIso8601String()),
-      ),
-      'deletedJournalIds': sortedDeletedJournalIds.map(
-        (k, v) => MapEntry(k, v.toIso8601String()),
-      ),
-      'deletedCriticalPathIds': sortedDeletedCriticalPathIds.map(
-        (k, v) => MapEntry(k, v.toIso8601String()),
-      ),
-    });
-    return sha256.convert(utf8.encode(content)).toString();
-  }
+  String calculateChecksum() => calendarChecksumFromStoredJson(toJson());
 
   CalendarModel addTask(CalendarTask task) {
     final updatedTasks = {...tasks, task.id: task};

@@ -152,17 +152,6 @@ class CalendarSyncManager {
         await _recordHandledMessage(inbound: inbound);
         return false;
       }
-      final remoteModel =
-          decodedSnapshot?.model ??
-          await _parseCalendarModel(
-            inlineData!,
-            inbound: inbound,
-            description: 'snapshot',
-          );
-      if (remoteModel == null) {
-        return false;
-      }
-      final localModel = _readModel();
       final snapshotChecksum =
           message.snapshotChecksum ??
           message.checksum ??
@@ -173,8 +162,20 @@ class CalendarSyncManager {
         name: 'CalendarSyncManager',
       );
 
-      if (snapshotChecksum != null &&
-          snapshotChecksum != remoteModel.calculateChecksum()) {
+      final storedChecksum = decodedSnapshot != null
+          ? decodedSnapshot.checksum
+          : await _parseUpdateData<String>(
+              inbound: inbound,
+              description: 'snapshot checksum',
+              parse: () => calendarChecksumFromStoredJson(inlineData!),
+            );
+      if (storedChecksum == null) return false;
+      if ((message.snapshotChecksum != null &&
+              message.snapshotChecksum != storedChecksum) ||
+          (message.checksum != null && message.checksum != storedChecksum) ||
+          (decodedSnapshot != null &&
+              snapshotVersion != null &&
+              snapshotVersion != decodedSnapshot.version)) {
         SafeLogging.debugLog(
           _snapshotChecksumMismatchLog,
           name: 'CalendarSyncManager',
@@ -183,7 +184,17 @@ class CalendarSyncManager {
         return false;
       }
 
-      if (snapshotChecksum != null && localModel.checksum == snapshotChecksum) {
+      final remoteModel =
+          decodedSnapshot?.model ??
+          await _parseCalendarModel(
+            inlineData!,
+            inbound: inbound,
+            description: 'snapshot',
+          );
+      if (remoteModel == null) return false;
+      final localModel = _readModel();
+      if (snapshotChecksum != null &&
+          localModel.checksum == remoteModel.calculateChecksum()) {
         final CalendarSyncState state = _stateWithAdvancedCursor(
           _stateAfterSnapshotApplied(
             _readSyncState(),

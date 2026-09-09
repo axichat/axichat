@@ -141,8 +141,7 @@ final class PersonalCalendarSnapshotPubSubPayload {
     final decoded = CalendarSnapshotCodec.decode(snapshotBytes);
     if (decoded == null ||
         decoded.version != version ||
-        decoded.checksum != checksum ||
-        !CalendarSnapshotCodec.verifyChecksum(decoded)) {
+        decoded.checksum != checksum) {
       return null;
     }
     return PersonalCalendarSnapshotPubSubPayload(

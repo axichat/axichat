@@ -107,7 +107,7 @@ class LocationAutocompleteHelper {
     if (trimmed.length < 2) {
       return null;
     }
-    final suggestion = search(trimmed, limit: 1).firstOrNull;
+    final suggestion = search(trimmed, limit: 1).firstItem;
     if (suggestion == null) {
       return null;
     }
@@ -147,5 +147,5 @@ class _RankedLocation {
 }
 
 extension<T> on List<T> {
-  T? get firstOrNull => isEmpty ? null : first;
+  T? get firstItem => isEmpty ? null : first;
 }
