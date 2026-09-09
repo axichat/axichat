@@ -32,6 +32,20 @@ class _AxichatAppIconPainter extends CustomPainter {
   const _AxichatAppIconPainter();
 
   static const double _sourceExtent = 1024.0;
+  static Path get _markPath => Path()
+    ..moveTo(138.66071428571428, 295.14285714285717)
+    ..lineTo(512.0, 488.95892857142854)
+    ..lineTo(885.3392857142857, 295.14285714285717)
+    ..lineTo(512.0, 631.5178571428571)
+    ..close()
+    ..moveTo(303.32433554410096, 511.6120118926468)
+    ..lineTo(370.72566869705537, 572.3399457235266)
+    ..lineTo(121.41071428571429, 728.8571428571429)
+    ..close()
+    ..moveTo(720.675664455899, 511.6120118926468)
+    ..lineTo(653.2743313029447, 572.3399457235266)
+    ..lineTo(902.5892857142857, 728.8571428571429)
+    ..close();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -45,55 +59,11 @@ class _AxichatAppIconPainter extends CustomPainter {
       ..isAntiAlias = true
       ..color = Colors.white;
 
-    canvas.drawPath(
-      _path(size, const <Offset>[
-        Offset(186, 324),
-        Offset(512, 526),
-        Offset(512, 616),
-      ]),
-      markPaint,
-    );
-    canvas.drawPath(
-      _path(size, const <Offset>[
-        Offset(838, 324),
-        Offset(512, 526),
-        Offset(512, 616),
-      ]),
-      markPaint,
-    );
-    canvas.drawPath(
-      _path(size, const <Offset>[
-        Offset(174, 702),
-        Offset(354, 505),
-        Offset(398, 545),
-      ]),
-      markPaint,
-    );
-    canvas.drawPath(
-      _path(size, const <Offset>[
-        Offset(850, 702),
-        Offset(670, 505),
-        Offset(626, 545),
-      ]),
-      markPaint,
-    );
-  }
-
-  Path _path(Size size, List<Offset> points) {
-    final path = Path();
-    for (var index = 0; index < points.length; index += 1) {
-      final point = points[index];
-      final scaled = Offset(
-        point.dx / _sourceExtent * size.width,
-        point.dy / _sourceExtent * size.height,
-      );
-      if (index == 0) {
-        path.moveTo(scaled.dx, scaled.dy);
-      } else {
-        path.lineTo(scaled.dx, scaled.dy);
-      }
-    }
-    return path..close();
+    canvas
+      ..save()
+      ..scale(size.width / _sourceExtent, size.height / _sourceExtent)
+      ..drawPath(_markPath, markPaint)
+      ..restore();
   }
 
   @override

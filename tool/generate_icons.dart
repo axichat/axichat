@@ -32,10 +32,15 @@ void main(List<String> args) {
     path,
     utf8.encode(value.replaceAll(RegExp(r'[ \t]+$', multiLine: true), '')),
   );
-  img.Image desktop(int size, double exponent, double inset) =>
-      _mask(artwork.render(size), exponent: exponent, inset: inset);
-  img.Image macos(int size) =>
-      _mask(artwork.render(size, scale: 0.88), imageMask: macosMask);
+  img.Image desktop(int size, double exponent, double inset) => _mask(
+    artwork.render(size, pixelWeight: size <= 32 ? 8 / size : 0),
+    exponent: exponent,
+    inset: inset,
+  );
+  img.Image macos(int size) => _mask(
+    artwork.render(size, scale: 0.88, pixelWeight: size <= 32 ? 8 / size : 0),
+    imageMask: macosMask,
+  );
   img.Image legacy(int size, {bool inverted = false}) => _mask(
     artwork.render(
       size,
@@ -45,6 +50,27 @@ void main(List<String> args) {
     ),
     exponent: 2.6,
     inset: 0.12,
+  );
+
+  final painter = File(
+    'lib/src/avatar/view/app_icon_avatar.dart',
+  ).readAsStringSync();
+  final geometryBlock = RegExp(
+    r'^  // BEGIN GENERATED AXICHAT MARK$[\s\S]*?^  // END GENERATED AXICHAT MARK$',
+    multiLine: true,
+  ).allMatches(painter).toList();
+  if (geometryBlock.length != 1) {
+    throw const FormatException(
+      'Expected one generated app icon geometry block.',
+    );
+  }
+  text(
+    'lib/src/avatar/view/app_icon_avatar.dart',
+    painter.replaceRange(
+      geometryBlock.single.start,
+      geometryBlock.single.end,
+      artwork.flutterGeometry,
+    ),
   );
 
   for (final name in ['foreground', 'monochrome']) {
@@ -294,25 +320,64 @@ class _Artwork {
     }
   }
   final polygons = <List<Point<double>>>[];
-  final _renders = <(int, double, int?, int), img.Image>{};
+  final _renders = <(int, double, int?, int, double), img.Image>{};
 
   img.Image render(
     int size, {
     double scale = 1,
     int? background = 0,
     int ink = 255,
-  }) => _renders.putIfAbsent((size, scale, background, ink), () {
+    double pixelWeight = 0,
+  }) => _renders.putIfAbsent((size, scale, background, ink, pixelWeight), () {
     final coverage = Float64List(size * size);
     final samples = size <= 64 ? 64 : 16;
-    for (final polygon in polygons) {
-      final points = polygon
-          .map(
-            (p) => Point(
-              size / 2 + (p.x - 512) * size / 1024 * scale,
-              size / 2 + (p.y - 512) * size / 1024 * scale,
-            ),
-          )
-          .toList();
+    final projected = [
+      for (final polygon in polygons)
+        polygon
+            .map(
+              (p) => Point(
+                size / 2 + (p.x - 512) * size / 1024 * scale,
+                size / 2 + (p.y - 512) * size / 1024 * scale,
+              ),
+            )
+            .toList(),
+    ];
+    if (pixelWeight > 0) {
+      final v = projected.singleWhere((polygon) => polygon.length == 4);
+      final center = v.where((p) => p.x == size / 2).toList()
+        ..sort((a, b) => a.y.compareTo(b.y));
+      if (center.length != 2) {
+        throw const FormatException('Expected two points on the V centerline.');
+      }
+      final inner = v.indexOf(center.first);
+      final outer = center.last;
+      v[inner] = Point(v[inner].x, v[inner].y - pixelWeight);
+      for (final triangle in projected.where(
+        (polygon) => polygon.length == 3,
+      )) {
+        final edges = [0, 1, 2]
+          ..sort(
+            (a, b) => triangle[a]
+                .distanceTo(triangle[(a + 1) % 3])
+                .compareTo(triangle[b].distanceTo(triangle[(b + 1) % 3])),
+          );
+        final first = edges.first;
+        final second = (first + 1) % 3;
+        final edge = triangle[second] - triangle[first];
+        final tangent = edge * (1 / edge.distanceTo(const Point(0, 0)));
+        var normal = Point(-tangent.y, tangent.x);
+        if (normal.y < 0) normal = normal * -1;
+        final distance =
+            (triangle[first].x - outer.x) * normal.x +
+            (triangle[first].y - outer.y) * normal.y;
+        final offset = normal * max(0, 1 - distance);
+        triangle[first] =
+            triangle[first] + offset - tangent * (pixelWeight / 2);
+        triangle[second] =
+            triangle[second] + offset + tangent * (pixelWeight / 2);
+      }
+    }
+    for (final points in projected) {
       final firstRow = max(
         0,
         (points.map((p) => p.y).reduce(min) * samples).floor(),
@@ -361,6 +426,14 @@ class _Artwork {
     }
     return image;
   });
+
+  String get flutterGeometry =>
+      '''  // BEGIN GENERATED AXICHAT MARK
+  // Regenerated from assets/icons/app_icon_source.svg by tool/generate_icons.dart.
+  static const double _sourceExtent = 1024.0;
+  static Path get _markPath => Path()
+${polygons.map((polygon) => '    ..moveTo(${polygon.first.x}, ${polygon.first.y})\n${polygon.skip(1).map((p) => '    ..lineTo(${p.x}, ${p.y})').join('\n')}\n    ..close()').join('\n')};
+  // END GENERATED AXICHAT MARK''';
 
   String svg({int? background = 0, int ink = 255, bool includeMark = true}) =>
       '''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
