@@ -19,13 +19,16 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final animationDuration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
     return BlocConsumer<DraftCubit, DraftState>(
       listenWhen: (previous, current) => previous.items != current.items,
       listener: (context, state) {
         final availableDraftIds = <int>{
           for (final draft in state.items ?? const <Draft>[]) draft.id,
         };
-        for (final draftId in draftIds) {
+        for (final draftId in List<int>.of(draftIds)) {
           if (!availableDraftIds.contains(draftId)) {
             onDismiss(draftId);
           }
@@ -45,7 +48,7 @@ class MobileMinimizedComposeFrame extends StatelessWidget {
           children: [
             AxiAnimatedSize(
               alignment: Alignment.topCenter,
-              duration: baseAnimationDuration,
+              duration: animationDuration,
               curve: Curves.easeOutCubic,
               child: visibleRows == 0
                   ? const SizedBox.shrink()
@@ -164,16 +167,27 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
     }
     setState(() => _busy = true);
     try {
-      final draft = await context.read<DraftCubit>().loadDraft(widget.draft.id);
+      final result = await prepareResolvedDraftForEditing(
+        context,
+        widget.draft.id,
+      );
       if (!mounted) {
         return;
       }
-      if (draft == null) {
-        widget.onDismiss(widget.draft.id);
-        _showFailure(context.l10n.chatDraftUnavailable);
+      if (result is! DraftReadyForEditing) {
+        if (result == DraftNotOpened.deleted) widget.onDismiss(widget.draft.id);
+        if (result != DraftNotOpened.cancelled) {
+          _showFailure(context.l10n.chatDraftUnavailable);
+        }
         return;
       }
-      widget.onRestore(ComposeDraftSeed.fromDraft(draft));
+      final composeDraft = result.draft;
+      widget.onRestore(
+        ComposeDraftSeed.fromResolvedDraft(
+          composeDraft,
+          causalToken: composeDraft.draft.causalToken,
+        ),
+      );
     } on XmppException {
       if (mounted) {
         _showFailure(context.l10n.chatDraftUnavailable);
@@ -196,15 +210,34 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
   Future<void> _appendDrop(Object payload) async {
     setState(() => _busy = true);
     try {
+      final result = await prepareResolvedDraftForEditing(
+        context,
+        widget.draft.id,
+      );
+      if (!mounted) return;
+      if (result is! DraftReadyForEditing) {
+        if (result == DraftNotOpened.deleted) widget.onDismiss(widget.draft.id);
+        if (result != DraftNotOpened.cancelled) {
+          _showFailure(context.l10n.chatDraftUnavailable);
+        }
+        return;
+      }
+      final causalToken = result.draft.draft.causalToken;
+      if (causalToken == null) {
+        _showFailure(context.l10n.chatDraftUnavailable);
+        return;
+      }
       switch (payload) {
         case CalendarDragPayload():
           await context.read<DraftCubit>().appendAttachmentSourceToDraft(
             draftId: widget.draft.id,
+            causalToken: causalToken,
             source: CalendarTaskAttachmentImportSource(task: payload.snapshot),
           );
         case ComposerAttachmentDragPayload():
           await context.read<DraftCubit>().appendClonedAttachmentToDraft(
             draftId: widget.draft.id,
+            causalToken: causalToken,
             sourceMetadataId: payload.metadataId,
           );
       }
@@ -245,6 +278,9 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final l10n = context.l10n;
+    final animationDuration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
     final subject = widget.draft.subject?.trim() ?? '';
     final recipients = widget.draft.jids
         .map((recipient) => recipient.trim())
@@ -281,7 +317,7 @@ class _MobileMinimizedDraftRowState extends State<_MobileMinimizedDraftRow> {
         key: ValueKey<String>(
           'mobile-compose-minimized-row-${widget.draft.id}',
         ),
-        duration: baseAnimationDuration,
+        duration: animationDuration,
         curve: Curves.easeOutCubic,
         height: sizing.appBarHeight,
         decoration: BoxDecoration(

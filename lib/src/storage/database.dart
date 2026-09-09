@@ -7,12 +7,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:axichat/src/calendar/models/calendar_collection.dart';
-import 'package:axichat/src/calendar/models/calendar_participant.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
+import 'package:axichat/src/common/draft_limits.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
@@ -31,10 +29,21 @@ import 'package:omemo_dart/omemo_dart.dart' as omemo;
 import 'package:path/path.dart' as p;
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/storage/database.steps.dart' as migrations;
+import 'package:axichat/src/storage/database.releases.dart' as releases;
 
 part 'database.g.dart';
+part 'database/chat_archive_transitions.dart';
+part 'database/chat_message_accessors.dart';
+part 'database/contact_file_accessors.dart';
+part 'database/email_safety_accessors.dart';
+part 'database/local_state_accessors.dart';
+part 'database/migrations.dart';
+part 'database/message_support_accessors.dart';
+part 'database/omemo_accessors.dart';
 
 abstract interface class Database {
   /// Must be idempotent.
@@ -68,14 +77,18 @@ List<String> _emailOriginIdCandidates(String originID) {
   return candidates.toList(growable: false);
 }
 
-String? _selfJidForUnreadMessage({
+String _accountJidForUnreadMessage({
   required Message message,
   required Chat? chat,
   required String? principalJid,
   required String? emailJid,
 }) {
   if (message.isEmailBacked) {
-    return emailJid ?? principalJid;
+    final accountJid = emailJid?.trim();
+    if (accountJid == null || accountJid.isEmpty) {
+      throw StateError('Email message ${message.stanzaID} has no account.');
+    }
+    return accountJid;
   }
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
@@ -85,19 +98,37 @@ String? _selfJidForUnreadMessage({
     return accountJid;
   }
   if (chat.isAxichatWelcomeThread || chat.type == ChatType.note) {
-    return principalJid;
+    final accountJid = principalJid?.trim();
+    if (accountJid == null || accountJid.isEmpty) {
+      throw StateError('Internal chat ${chat.chatId} has no account.');
+    }
+    return accountJid;
   }
   throw StateError('XMPP chat ${chat.chatId} has no owning account.');
 }
 
+String _peerJidForUnreadMessage({
+  required Message message,
+  required Chat? chat,
+}) {
+  if (chat == null) {
+    throw StateError('Message ${message.stanzaID} has no owning chat.');
+  }
+  final peerJid = message.isEmailBacked ? chat.emailAddress : chat.peerJid;
+  if (peerJid == null || peerJid.trim().isEmpty) {
+    throw StateError('Chat ${chat.chatId} has no protocol peer.');
+  }
+  return peerJid;
+}
+
 class MessageDeltaSnapshot {
   const MessageDeltaSnapshot({
-    required this.stanzaId,
+    required this.messageId,
     required this.deltaMsgId,
     required this.displayed,
   });
 
-  final String stanzaId;
+  final String messageId;
   final int? deltaMsgId;
   final bool displayed;
 }
@@ -288,11 +319,11 @@ abstract interface class XmppDatabase implements Database {
   );
 
   Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
-    String recipientJid,
+    String peerJid,
   );
 
   Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
-    String recipientJid,
+    String peerJid,
   );
 
   Stream<List<Message>> watchChatMessages(
@@ -312,7 +343,7 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Message>> getChatMessagesBefore(
     String jid, {
     required DateTime beforeTimestamp,
-    required String beforeStanzaId,
+    required String beforeMessageId,
     int? beforeDeltaMsgId,
     required int limit,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
@@ -336,7 +367,7 @@ abstract interface class XmppDatabase implements Database {
   Future<int> countChatMessagesThrough(
     String jid, {
     required DateTime throughTimestamp,
-    required String throughStanzaId,
+    required String throughMessageId,
     int? throughDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   });
@@ -377,6 +408,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Message?> getMessageByStanzaID(String stanzaID);
 
+  Future<Message?> getMessageByStanzaId({
+    required String chatId,
+    required String stanzaId,
+    String? senderJid,
+  });
+
   Future<Message?> getMessageByOriginID(
     String originID, {
     String? chatId,
@@ -389,9 +426,9 @@ abstract interface class XmppDatabase implements Database {
     String? senderJid,
   });
 
-  Future<Message?> getMessageByReferenceId(
+  Future<Message?> getMessageByProtocolReferenceId(
     String messageId, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
   });
 
@@ -417,8 +454,8 @@ abstract interface class XmppDatabase implements Database {
 
   Future<int?> compareChatMessageTimelineOrder({
     required String chatId,
-    required String leftStanzaId,
-    required String rightStanzaId,
+    required String leftMessageId,
+    required String rightMessageId,
   });
 
   Future<Message?> getNewestChatMessageByReferenceIds({
@@ -434,7 +471,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<bool> repairMessageDeltaAccountIdIfUnclaimed({
-    required String stanzaID,
+    required String messageId,
     required int deltaAccountId,
   });
 
@@ -496,7 +533,7 @@ abstract interface class XmppDatabase implements Database {
     required Iterable<int> deltaMsgIds,
   });
 
-  Future<void> clearMessageDeltaHandles(String stanzaID);
+  Future<void> clearMessageDeltaHandles(String messageId);
 
   Future<Message?> rehomeDeltaMessage({
     required int deltaMsgId,
@@ -518,7 +555,7 @@ abstract interface class XmppDatabase implements Database {
   Future<void> clearChatDeltaChatId(String jid);
 
   Future<void> updateMessageOriginId({
-    required String stanzaID,
+    required String messageId,
     required String originID,
   });
 
@@ -528,7 +565,7 @@ abstract interface class XmppDatabase implements Database {
     required String newReferenceId,
   });
 
-  Future<List<Message>> getMessagesByStanzaIds(Iterable<String> stanzaIds);
+  Future<List<Message>> getMessagesByIds(Iterable<String> messageIds);
 
   Future<List<Message>> getEmailMessagesWithDeltaAccountNotIn(
     List<int> validAccountIds,
@@ -540,9 +577,9 @@ abstract interface class XmppDatabase implements Database {
 
   Future<int> normalizeDeltaAccountsForSingleContext();
 
-  Future<List<Message>> getMessagesByReferenceIds(
+  Future<List<Message>> getMessagesByProtocolReferenceIds(
     Iterable<String> messageIds, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
   });
 
@@ -614,54 +651,54 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> hydrateMessageMucIdentity({
-    required String stanzaID,
+    required String messageId,
     String? senderRealJid,
     String? occupantID,
     String? mucStanzaId,
   });
 
   Future<void> replacePendingOutboundMucIdentity({
-    required String stanzaID,
+    required String messageId,
     required String senderJid,
     String? senderRealJid,
     String? occupantID,
   });
 
   Future<void> saveMessageMucStanzaId({
-    required String stanzaID,
+    required String messageId,
     required String mucStanzaId,
   });
 
   Future<void> saveMessageServerStanzaId({
-    required String stanzaID,
+    required String messageId,
     String? serverStanzaId,
     String? serverStanzaBy,
   });
 
   Future<void> saveMessageError({
-    required String stanzaID,
+    required String messageId,
     required MessageError error,
   });
 
   Future<void> saveMessageDevice({
-    required String stanzaID,
+    required String messageId,
     required int deviceID,
     required String to,
   });
 
   Future<void> saveMessageEdit({
-    required String stanzaID,
+    required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
   });
 
   Future<void> updateMessageAttachment({
-    required String stanzaID,
+    required String messageId,
     FileMetadataData? metadata,
     String? body,
   });
 
-  Future<void> clearMessageAttachment(String stanzaID);
+  Future<void> clearMessageAttachment(String messageId);
 
   Future<void> addMessageAttachment({
     required String messageId,
@@ -840,22 +877,22 @@ abstract interface class XmppDatabase implements Database {
     required String messageStanzaId,
   });
 
-  Future<void> markMessageRetracted(String stanzaID);
+  Future<void> markMessageRetracted(String messageId);
 
-  Future<void> markMessageAcked(String stanzaID, {String? chatId});
+  Future<void> markMessageAcked(String messageId);
 
-  Future<void> markMessageReceived(String stanzaID, {String? chatId});
+  Future<void> markMessageReceived(String messageId);
 
-  Future<void> markMessageDisplayed(String stanzaID, {String? chatId});
+  Future<void> markMessageDisplayed(String messageId);
 
   Future<int> markMessagesNotDelivered(
-    Iterable<String> stanzaIDs, {
+    Iterable<String> messageIds, {
     required String chatId,
   });
 
   Future<void> markMessageManualSendAgain({
-    required String stanzaID,
-    required String sendAgainStanzaID,
+    required String stanzaId,
+    required String sendAgainStanzaId,
   });
 
   Future<int> markMessagesStatusThrough({
@@ -875,7 +912,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> deleteMessage(
-    String stanzaID, {
+    String messageId, {
     String? selfJid,
     String? emailSelfJid,
   });
@@ -933,37 +970,78 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Draft>> getDrafts({required int start, required int end});
 
-  Future<int> countDrafts();
+  Future<List<Draft>> getDraftsWithCalendarTaskIcs();
 
   Future<Draft?> getDraft(int id);
 
   Future<Draft?> getDraftBySyncId(String syncId);
 
-  Future<int> saveDraft({
-    int? id,
-    required List<String> jids,
-    required String body,
-    required String draftSyncId,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
-    required List<DraftRecipientData> draftRecipients,
-    String? subject,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
-    List<String> attachmentMetadataIds = const [],
-    List<FileMetadataData> attachmentMetadata = const [],
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock> forwardedBlocks = const [],
-    bool autosaveEnabled = false,
+  Future<DraftReplicaValue?> getDraftReplicaValue(String itemId);
+
+  Future<List<DraftReplicaValue>> getDraftReplicaValues(String syncId);
+
+  Future<List<DraftReplicaValue>> getAllDraftReplicaValues();
+
+  Future<bool> draftCausalTokenIsCurrent({
+    required int id,
+    required DraftCausalToken token,
   });
 
-  Future<Draft?> appendDraftAttachmentMetadata({
-    required int id,
-    required FileMetadataData attachmentMetadata,
+  Future<List<DraftReplicaValue>> getDraftReplicaValuesNeedingPublication();
+
+  Future<List<DraftReplicaValue>> getDraftReplicaSyncIssues();
+
+  Stream<List<DraftReplicaValue>> watchDraftReplicaSyncIssues();
+
+  Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
+    int? id,
     required String draftSyncId,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
+    required String itemId,
+    required String actorId,
+    required DraftCausalToken? observedToken,
+    required DateTime createdAt,
+    required DraftDocument document,
+    required List<FileMetadataData> attachmentMetadata,
+    required bool autosaveEnabled,
+  });
+
+  Future<bool> applyDraftReplicaValue({
+    required DraftReplicaValue value,
+    required List<FileMetadataData> attachmentMetadata,
+  });
+
+  Future<({Draft? draft, DraftReplicaValue value})?>
+  removeDraftWithReplicaValue({
+    required int id,
+    required String draftSyncId,
+    required String itemId,
+    required String actorId,
+    required DateTime createdAt,
+    required DraftReplicaKind kind,
+    DraftCausalToken? observedToken,
+  });
+
+  Future<({Draft? draft, DraftReplicaValue value})?> resolveDraftConflict({
+    required int id,
+    required String selectedItemId,
+    required Map<String, int> expectedHeads,
+    required String localItemId,
+    required DateTime createdAt,
+    required String actorId,
+  });
+
+  Future<void> markDraftReplicaValuePublished(String itemId, int counter);
+
+  Future<void> markDraftReplicaSyncIssue({
+    required String itemId,
+    required int counter,
+    required String? issue,
+  });
+
+  Future<bool> saveDraftReplicaFileMetadata({
+    required String itemId,
+    required int counter,
+    required FileMetadataData metadata,
   });
 
   Future<void> updateDraftSyncMetadata({
@@ -976,23 +1054,6 @@ abstract interface class XmppDatabase implements Database {
   Future<void> updateDraftAutosaveEnabled({
     required int id,
     required bool enabled,
-  });
-
-  Future<int> upsertDraftFromSync({
-    required String draftSyncId,
-    required List<String> jids,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
-    required List<DraftRecipientData> draftRecipients,
-    String? body,
-    String? subject,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
-    List<String> attachmentMetadataIds = const [],
-    List<FileMetadataData> attachmentMetadata = const [],
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock> forwardedBlocks = const [],
   });
 
   Future<Draft?> removeDraft(int id);
@@ -1168,14 +1229,11 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> markDirectChatXmppCapable(String jid);
 
-  Future<void> updateChatSettingsSyncState(Chat chat);
-
   Future<void> updateConversationIndexChatMeta({
     required String jid,
     required DateTime lastChangeTimestamp,
     required bool muted,
     required bool favorited,
-    required bool archived,
     bool? hidden,
     String? contactJid,
     bool markDirectXmppCapable = true,
@@ -1199,29 +1257,12 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Chat?> closeChat();
 
-  Future<void> markChatMuted({required String jid, required bool muted});
-
-  Future<void> setChatNotificationPreviewSetting({
-    required String jid,
-    required NotificationPreviewSetting? setting,
-  });
-
-  Future<void> setChatShareSignature({
-    required String jid,
-    required bool? enabled,
-  });
-
-  Future<void> setChatAttachmentAutoDownload({
-    required String jid,
-    required AttachmentAutoDownload? value,
-  });
-
   Future<void> markChatFavorited({
     required String jid,
     required bool favorited,
   });
 
-  Future<void> markChatArchived({required String jid, required bool archived});
+  Future<Chat?> markChatArchived({required String jid, required bool archived});
 
   Future<void> markChatHidden({required String jid, required bool hidden});
 
@@ -1237,11 +1278,6 @@ abstract interface class XmppDatabase implements Database {
     DateTime? spamUpdatedAt,
   });
 
-  Future<void> markChatMarkerResponsive({
-    required String jid,
-    required bool? responsive,
-  });
-
   Future<void> updateChatAvatar({
     required String jid,
     required String? avatarPath,
@@ -1254,8 +1290,6 @@ abstract interface class XmppDatabase implements Database {
     required String oldPath,
     required String newPath,
   });
-
-  Future<void> markChatsMarkerResponsive({required bool responsive});
 
   Future<void> updateChatState({
     required String chatId,
@@ -1599,863 +1633,6 @@ extension SpamXmppDatabase on XmppDatabase {
   Future<void> removeSpam(String address) => removeEmailSpam(address);
 }
 
-@DriftAccessor(tables: [Messages])
-class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
-    with _$MessagesAccessorMixin {
-  MessagesAccessor(super.attachedDatabase);
-
-  @override
-  $MessagesTable get table => messages;
-
-  Stream<List<Message>> watchChat(String jid, {int limit = 50}) =>
-      (select(table)
-            ..where((table) => table.chatId.equals(jid))
-            ..orderBy([
-              (t) => OrderingTerm(
-                expression: t.timestamp,
-                mode: OrderingMode.desc,
-              ),
-            ])
-            ..limit(limit))
-          .watch();
-
-  Future<List<Message>> selectChatMessages(String jid) =>
-      (select(table)
-            ..where((table) => table.chatId.equals(jid))
-            ..orderBy([
-              (t) => OrderingTerm(
-                expression: t.timestamp,
-                mode: OrderingMode.desc,
-              ),
-            ]))
-          .get();
-
-  @override
-  Future<Message?> selectOne(String stanzaID) => (select(
-    table,
-  )..where((table) => table.stanzaID.equals(stanzaID))).getSingleOrNull();
-
-  Future<Message?> selectOneByOriginID(String originID) => (select(
-    table,
-  )..where((table) => table.originID.equals(originID))).getSingleOrNull();
-
-  Future<Message?> selectOneByMucStanzaId(
-    String mucStanzaId, {
-    String? chatId,
-  }) {
-    final query = select(table)
-      ..where((tbl) => tbl.mucStanzaId.equals(mucStanzaId));
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
-    }
-    return query.getSingleOrNull();
-  }
-
-  Future<void> updateTrust(int device, BTBVTrustState trust, bool trusted) =>
-      (update(table)..where((table) => table.deviceID.equals(device))).write(
-        MessagesCompanion(trust: Value(trust)),
-      );
-
-  @override
-  Future<void> deleteOne(String stanzaID) =>
-      (delete(table)..where((item) => item.stanzaID.equals(stanzaID))).go();
-
-  Future<void> deleteChatMessages(String jid) =>
-      (delete(table)..where((item) => item.chatId.equals(jid))).go();
-}
-
-@DriftAccessor(tables: [MessageAttachments])
-class MessageAttachmentsAccessor
-    extends BaseAccessor<MessageAttachmentData, $MessageAttachmentsTable>
-    with _$MessageAttachmentsAccessorMixin {
-  MessageAttachmentsAccessor(super.attachedDatabase);
-
-  @override
-  $MessageAttachmentsTable get table => messageAttachments;
-
-  @override
-  Future<MessageAttachmentData?> selectOne(Object value) => (select(
-    table,
-  )..where((tbl) => tbl.id.equals(value as int))).getSingleOrNull();
-
-  Future<List<MessageAttachmentData>> selectForMessage(String messageId) =>
-      (select(table)
-            ..where((tbl) => tbl.messageId.equals(messageId))
-            ..orderBy([
-              (tbl) => OrderingTerm(
-                expression: tbl.sortOrder,
-                mode: OrderingMode.asc,
-              ),
-            ]))
-          .get();
-
-  Future<List<MessageAttachmentData>> selectForMessages(
-    Iterable<String> messageIds,
-  ) {
-    final ids = messageIds.toList(growable: false);
-    if (ids.isEmpty) return Future.value(const []);
-    return (select(table)
-          ..where((tbl) => tbl.messageId.isIn(ids))
-          ..orderBy([
-            (tbl) =>
-                OrderingTerm(expression: tbl.sortOrder, mode: OrderingMode.asc),
-          ]))
-        .get();
-  }
-
-  Future<void> deleteForMessages(Iterable<String> messageIds) {
-    final ids = messageIds.toList(growable: false);
-    if (ids.isEmpty) return Future.value();
-    return (delete(table)..where((tbl) => tbl.messageId.isIn(ids))).go();
-  }
-
-  Future<List<MessageAttachmentData>> selectForGroup(String transportGroupId) =>
-      (select(table)
-            ..where((tbl) => tbl.transportGroupId.equals(transportGroupId))
-            ..orderBy([
-              (tbl) => OrderingTerm(
-                expression: tbl.sortOrder,
-                mode: OrderingMode.asc,
-              ),
-            ]))
-          .get();
-
-  Future<int> nextSortOrder(String messageId) async {
-    final query = selectOnly(table)
-      ..addColumns([table.sortOrder.max()])
-      ..where(table.messageId.equals(messageId));
-    final row = await query.getSingleOrNull();
-    final maxOrder = row?.read(table.sortOrder.max()) ?? -1;
-    return maxOrder + 1;
-  }
-
-  @override
-  Future<void> deleteOne(Object value) =>
-      (delete(table)..where((tbl) => tbl.id.equals(value as int))).go();
-
-  Future<void> deleteForMessage(String messageId) =>
-      (delete(table)..where((tbl) => tbl.messageId.equals(messageId))).go();
-}
-
-@DriftAccessor(tables: [MessageShares])
-class MessageSharesAccessor
-    extends BaseAccessor<MessageShareData, $MessageSharesTable>
-    with _$MessageSharesAccessorMixin {
-  MessageSharesAccessor(super.attachedDatabase);
-
-  @override
-  $MessageSharesTable get table => messageShares;
-
-  @override
-  Future<MessageShareData?> selectOne(String shareId) => (select(
-    table,
-  )..where((tbl) => tbl.shareId.equals(shareId))).getSingleOrNull();
-
-  Future<MessageShareData?> selectByToken(String token) => (select(
-    table,
-  )..where((tbl) => tbl.subjectToken.equals(token))).getSingleOrNull();
-
-  Future<void> updateOriginator(String shareId, int originatorDcMsgId) =>
-      (update(table)..where((tbl) => tbl.shareId.equals(shareId))).write(
-        MessageSharesCompanion(originatorDcMsgId: Value(originatorDcMsgId)),
-      );
-
-  Future<void> updateSubject(String shareId, String? subject) =>
-      (update(table)..where((tbl) => tbl.shareId.equals(shareId))).write(
-        MessageSharesCompanion(subject: Value(subject)),
-      );
-
-  @override
-  Future<void> deleteOne(String shareId) =>
-      (delete(table)..where((tbl) => tbl.shareId.equals(shareId))).go();
-}
-
-@DriftAccessor(tables: [MessageParticipants])
-class MessageParticipantsAccessor
-    extends BaseAccessor<MessageParticipantData, $MessageParticipantsTable>
-    with _$MessageParticipantsAccessorMixin {
-  MessageParticipantsAccessor(super.attachedDatabase);
-
-  @override
-  $MessageParticipantsTable get table => messageParticipants;
-
-  @override
-  Future<MessageParticipantData?> selectOne((String, String) key) =>
-      (select(table)..where(
-            (tbl) => tbl.shareId.equals(key.$1) & tbl.contactJid.equals(key.$2),
-          ))
-          .getSingleOrNull();
-
-  @override
-  Future<void> deleteOne((String, String) key) =>
-      (delete(table)..where(
-            (tbl) => tbl.shareId.equals(key.$1) & tbl.contactJid.equals(key.$2),
-          ))
-          .go();
-
-  Future<List<MessageParticipantData>> selectByShare(String shareId) =>
-      (select(table)..where((tbl) => tbl.shareId.equals(shareId))).get();
-}
-
-@DriftAccessor(tables: [MessageCopies])
-class MessageCopiesAccessor
-    extends BaseAccessor<MessageCopyData, $MessageCopiesTable>
-    with _$MessageCopiesAccessorMixin {
-  MessageCopiesAccessor(super.attachedDatabase);
-
-  @override
-  $MessageCopiesTable get table => messageCopies;
-
-  @override
-  Future<MessageCopyData?> selectOne(int id) =>
-      (select(table)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
-
-  Future<void> insertForDeltaMessage(MessageCopiesCompanion data) =>
-      into(table).insert(
-        data,
-        onConflict: DoUpdate.withExcluded(
-          (old, excluded) =>
-              MessageCopiesCompanion.custom(dcChatId: excluded.dcChatId),
-          target: [table.dcMsgId, table.dcAccountId],
-        ),
-      );
-
-  @override
-  Future<void> deleteOne(int id) =>
-      (delete(table)..where((tbl) => tbl.id.equals(id))).go();
-
-  Future<MessageCopyData?> selectByDeltaMsgId(
-    int deltaMsgId, {
-    required int deltaAccountId,
-  }) =>
-      (select(table)..where(
-            (tbl) =>
-                tbl.dcMsgId.equals(deltaMsgId) &
-                tbl.dcAccountId.equals(deltaAccountId),
-          ))
-          .getSingleOrNull();
-
-  Future<String?> selectShareIdForDeltaMsg(
-    int deltaMsgId, {
-    required int deltaAccountId,
-  }) async => (await selectByDeltaMsgId(
-    deltaMsgId,
-    deltaAccountId: deltaAccountId,
-  ))?.shareId;
-
-  Future<List<MessageCopyData>> selectByShare(String shareId) =>
-      (select(table)..where((tbl) => tbl.shareId.equals(shareId))).get();
-}
-
-@DriftAccessor(tables: [Reactions, ReactionStates, Messages])
-class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
-    with _$ReactionsAccessorMixin {
-  ReactionsAccessor(super.attachedDatabase);
-
-  Stream<List<Reaction>> watchChat(String jid) {
-    final query = select(reactions).join([
-      innerJoin(messages, messages.stanzaID.equalsExp(reactions.messageID)),
-    ])..where(messages.chatId.equals(jid));
-    return query.watch().map(
-      (rows) => rows.map((row) => row.readTable(reactions)).toList(),
-    );
-  }
-
-  Future<List<Reaction>> selectByChat(String jid) {
-    final query = select(reactions).join([
-      innerJoin(messages, messages.stanzaID.equalsExp(reactions.messageID)),
-    ])..where(messages.chatId.equals(jid));
-    return _mapReactions(query);
-  }
-
-  Future<List<Reaction>> _mapReactions(
-    JoinedSelectStatement<HasResultSet, dynamic> query,
-  ) async {
-    final rows = await query.get();
-    return rows.map((row) => row.readTable(reactions)).toList();
-  }
-
-  Future<List<Reaction>> selectByMessageAndSender({
-    required String messageId,
-    required String senderJid,
-  }) =>
-      (select(reactions)..where(
-            (table) =>
-                table.messageID.equals(messageId) &
-                table.senderJid.equals(senderJid),
-          ))
-          .get();
-
-  Future<void> deleteByMessage(String messageId) => (delete(
-    reactions,
-  )..where((table) => table.messageID.equals(messageId))).go();
-
-  Future<void> deleteByMessages(Iterable<String> messageIds) => (delete(
-    reactions,
-  )..where((table) => table.messageID.isIn(messageIds))).go();
-
-  Future<void> deleteByMessageAndSender({
-    required String messageId,
-    required String senderJid,
-  }) =>
-      (delete(reactions)..where(
-            (table) =>
-                table.messageID.equals(messageId) &
-                table.senderJid.equals(senderJid),
-          ))
-          .go();
-
-  Future<ReactionState?> selectStateByMessageAndSender({
-    required String messageId,
-    required String senderJid,
-  }) =>
-      (select(reactionStates)..where(
-            (table) =>
-                table.messageID.equals(messageId) &
-                table.senderJid.equals(senderJid),
-          ))
-          .getSingleOrNull();
-
-  Future<void> deleteStateByMessageAndSender({
-    required String messageId,
-    required String senderJid,
-  }) =>
-      (delete(reactionStates)..where(
-            (table) =>
-                table.messageID.equals(messageId) &
-                table.senderJid.equals(senderJid),
-          ))
-          .go();
-
-  Future<void> upsertState({
-    required String messageId,
-    required String senderJid,
-    required DateTime updatedAt,
-    required bool identityVerified,
-  }) => into(reactionStates).insertOnConflictUpdate(
-    ReactionStatesCompanion.insert(
-      messageID: messageId,
-      senderJid: senderJid,
-      updatedAt: updatedAt.toUtc(),
-      identityVerified: Value(identityVerified),
-    ),
-  );
-
-  Future<void> deleteStatesByMessage(String messageId) => (delete(
-    reactionStates,
-  )..where((table) => table.messageID.equals(messageId))).go();
-
-  Future<void> deleteStatesByMessages(Iterable<String> messageIds) => (delete(
-    reactionStates,
-  )..where((table) => table.messageID.isIn(messageIds))).go();
-}
-
-@DriftAccessor(tables: [Drafts])
-class DraftsAccessor extends BaseAccessor<Draft, $DraftsTable>
-    with _$DraftsAccessorMixin {
-  DraftsAccessor(super.attachedDatabase);
-
-  @override
-  $DraftsTable get table => drafts;
-
-  @override
-  Future<Draft?> selectOne(int id) =>
-      (select(table)..where((table) => table.id.equals(id))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(int id) =>
-      (delete(table)..where((item) => item.id.equals(id))).go();
-}
-
-@DriftAccessor(tables: [OmemoDevices])
-class OmemoDevicesAccessor extends BaseAccessor<OmemoDevice, $OmemoDevicesTable>
-    with _$OmemoDevicesAccessorMixin {
-  OmemoDevicesAccessor(super.attachedDatabase);
-
-  @override
-  $OmemoDevicesTable get table => omemoDevices;
-
-  @override
-  Future<OmemoDevice?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
-
-  Future<OmemoDevice?> selectByID(int value) => (select(
-    table,
-  )..where((table) => table.id.equals(value))).getSingleOrNull();
-
-  Future<List<OmemoDevice>> selectByJid(String jid) =>
-      (select(table)..where((table) => table.jid.equals(jid))).get();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((table) => table.jid.equals(value))).go();
-}
-
-@DriftAccessor(tables: [OmemoTrusts])
-class OmemoTrustsAccessor extends BaseAccessor<OmemoTrust, $OmemoTrustsTable>
-    with _$OmemoTrustsAccessorMixin {
-  OmemoTrustsAccessor(super.attachedDatabase);
-
-  @override
-  $OmemoTrustsTable get table => omemoTrusts;
-
-  @override
-  Future<OmemoTrust?> selectOne(OmemoTrust value) =>
-      (select(table)..whereSamePrimaryKey(value)).getSingleOrNull();
-
-  Future<List<OmemoTrust>> selectByJid(String jid) =>
-      (select(table)..where((table) => table.jid.equals(jid))).get();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((table) => table.jid.equals(value))).go();
-}
-
-@DriftAccessor(tables: [OmemoDeviceLists])
-class OmemoDeviceListsAccessor
-    extends BaseAccessor<OmemoDeviceList, $OmemoDeviceListsTable>
-    with _$OmemoDeviceListsAccessorMixin {
-  OmemoDeviceListsAccessor(super.attachedDatabase);
-
-  @override
-  $OmemoDeviceListsTable get table => omemoDeviceLists;
-
-  @override
-  Future<OmemoDeviceList?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((table) => table.jid.equals(value))).go();
-}
-
-@DriftAccessor(tables: [OmemoRatchets])
-class OmemoRatchetsAccessor
-    extends BaseAccessor<OmemoRatchet, $OmemoRatchetsTable>
-    with _$OmemoRatchetsAccessorMixin {
-  OmemoRatchetsAccessor(super.attachedDatabase);
-
-  @override
-  $OmemoRatchetsTable get table => omemoRatchets;
-
-  @override
-  Future<OmemoRatchet?> selectOne((String, int) key) =>
-      (select(table)..where(
-            (table) => table.jid.equals(key.$1) & table.device.equals(key.$2),
-          ))
-          .getSingleOrNull();
-
-  Future<List<OmemoRatchet>> selectByJid(String jid) =>
-      (select(table)..where((table) => table.jid.equals(jid))).get();
-
-  @override
-  Future<void> deleteOne((String, int) key) =>
-      (delete(table)..where(
-            (table) => table.jid.equals(key.$1) & table.device.equals(key.$2),
-          ))
-          .go();
-}
-
-@DriftAccessor(tables: [OmemoBundleCaches])
-class OmemoBundleCachesAccessor
-    extends BaseAccessor<OmemoBundleCache, $OmemoBundleCachesTable>
-    with _$OmemoBundleCachesAccessorMixin {
-  OmemoBundleCachesAccessor(super.attachedDatabase);
-
-  @override
-  $OmemoBundleCachesTable get table => omemoBundleCaches;
-
-  Future<OmemoBundleCache?> selectByKey(String jid, int device) =>
-      selectOne((jid, device));
-
-  @override
-  Future<OmemoBundleCache?> selectOne((String, int) key) =>
-      (select(
-            table,
-          )..where((tbl) => tbl.jid.equals(key.$1) & tbl.device.equals(key.$2)))
-          .getSingleOrNull();
-
-  @override
-  Future<void> deleteOne((String, int) key) => (delete(
-    table,
-  )..where((tbl) => tbl.jid.equals(key.$1) & tbl.device.equals(key.$2))).go();
-
-  Future<void> clear() => delete(table).go();
-}
-
-@DriftAccessor(tables: [FileMetadata])
-class FileMetadataAccessor
-    extends BaseAccessor<FileMetadataData, $FileMetadataTable>
-    with _$FileMetadataAccessorMixin {
-  FileMetadataAccessor(super.attachedDatabase);
-
-  @override
-  $FileMetadataTable get table => fileMetadata;
-
-  @override
-  Future<FileMetadataData?> selectOne(Object value) => (select(
-    table,
-  )..where((table) => table.id.equals(value as String))).getSingleOrNull();
-
-  Future<List<FileMetadataData>> selectForIds(List<String> ids) {
-    final normalizedIds = _normalizedUniqueIds(ids);
-    if (normalizedIds.isEmpty) return Future.value(const []);
-    const maxInClauseItems = 900;
-    if (normalizedIds.length <= maxInClauseItems) {
-      return (select(
-        table,
-      )..where((table) => table.id.isIn(normalizedIds))).get();
-    }
-    return _selectForIdsChunked(
-      ids: normalizedIds,
-      chunkSize: maxInClauseItems,
-    );
-  }
-
-  Stream<List<FileMetadataData>> watchForIds(List<String> ids) {
-    final normalizedIds = _normalizedUniqueIds(ids);
-    if (normalizedIds.isEmpty) {
-      return Stream.value(const <FileMetadataData>[]);
-    }
-    const maxInClauseItems = 900;
-    if (normalizedIds.length <= maxInClauseItems) {
-      return (select(
-        table,
-      )..where((table) => table.id.isIn(normalizedIds))).watch();
-    }
-    final trackedIds = normalizedIds.toSet();
-    return select(table).watch().map(
-      (rows) => rows
-          .where((row) => trackedIds.contains(row.id))
-          .toList(growable: false),
-    );
-  }
-
-  Stream<FileMetadataData?> watchOne(String id) => (select(
-    table,
-  )..where((table) => table.id.equals(id))).watchSingleOrNull();
-
-  Future<FileMetadataData?> selectOneByPlaintextHashes(
-    Map<HashFunction, String> hashes,
-  ) =>
-      (select(table)
-            ..where((table) => table.plainTextHashes.equalsValue(hashes)))
-          .getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String id) =>
-      (delete(table)..where((item) => item.id.equals(id))).go();
-
-  List<String> _normalizedUniqueIds(List<String> ids) {
-    if (ids.isEmpty) {
-      return const <String>[];
-    }
-    final seen = <String>{};
-    final normalized = <String>[];
-    for (final rawId in ids) {
-      final id = rawId.trim();
-      if (id.isEmpty || !seen.add(id)) {
-        continue;
-      }
-      normalized.add(id);
-    }
-    return normalized;
-  }
-
-  Future<List<FileMetadataData>> _selectForIdsChunked({
-    required List<String> ids,
-    required int chunkSize,
-  }) async {
-    final byId = <String, FileMetadataData>{};
-    var start = 0;
-    while (start < ids.length) {
-      final end = start + chunkSize < ids.length
-          ? start + chunkSize
-          : ids.length;
-      final chunk = ids.sublist(start, end);
-      final rows = await (select(
-        table,
-      )..where((table) => table.id.isIn(chunk))).get();
-      for (final metadata in rows) {
-        byId[metadata.id] = metadata;
-      }
-      start = end;
-    }
-    final ordered = <FileMetadataData>[];
-    for (final id in ids) {
-      final metadata = byId[id];
-      if (metadata != null) {
-        ordered.add(metadata);
-      }
-    }
-    return ordered;
-  }
-}
-
-@DriftAccessor(tables: [Chats])
-class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
-    with _$ChatsAccessorMixin {
-  ChatsAccessor(super.attachedDatabase);
-
-  @override
-  $ChatsTable get table => chats;
-
-  @override
-  Stream<List<Chat>> watchAll() => _orderedQuery().watch();
-
-  @override
-  Future<List<Chat>> selectAll() => _orderedQuery().get();
-
-  Stream<List<Chat>> watchRange({required int start, required int end}) =>
-      _orderedRangeQuery(start: start, end: end).watch();
-
-  Future<List<Chat>> selectRange({required int start, required int end}) =>
-      _orderedRangeQuery(start: start, end: end).get();
-
-  Stream<List<Chat>> watchHome({required int recentLimit}) =>
-      _homeQuery(recentLimit: recentLimit).watch();
-
-  Future<List<Chat>> selectHome({required int recentLimit}) =>
-      _homeQuery(recentLimit: recentLimit).get();
-
-  SimpleSelectStatement<$ChatsTable, Chat> _homeQuery({
-    required int recentLimit,
-  }) {
-    final recentJids = _recentJidsQuery(
-      recentLimit: recentLimit,
-      predicate:
-          table.archived.equals(false) &
-          table.spam.equals(false) &
-          table.hidden.equals(false),
-    );
-    final recentArchivedJids = _recentJidsQuery(
-      recentLimit: recentLimit,
-      predicate: table.archived.equals(true),
-    );
-    final recentSpamJids = _recentJidsQuery(
-      recentLimit: recentLimit,
-      predicate: table.spam.equals(true),
-    );
-    return _orderedQuery()..where(
-      (tbl) =>
-          tbl.unreadCount.isBiggerThanValue(0) |
-          tbl.chatId.isInQuery(recentJids) |
-          tbl.chatId.isInQuery(recentArchivedJids) |
-          tbl.chatId.isInQuery(recentSpamJids),
-    );
-  }
-
-  JoinedSelectStatement<$ChatsTable, Chat> _recentJidsQuery({
-    required int recentLimit,
-    required Expression<bool> predicate,
-  }) {
-    return selectOnly(table)
-      ..addColumns([table.chatId])
-      ..where(predicate)
-      ..orderBy([
-        OrderingTerm(
-          expression: table.lastChangeTimestamp,
-          mode: OrderingMode.desc,
-        ),
-        OrderingTerm(expression: table.chatId, mode: OrderingMode.asc),
-      ])
-      ..limit(recentLimit);
-  }
-
-  Stream<List<Chat>> watchUnreadForFolderBadges() =>
-      _unreadFolderBadgeQuery().watch();
-
-  Future<List<Chat>> selectUnreadForFolderBadges() =>
-      _unreadFolderBadgeQuery().get();
-
-  SimpleSelectStatement<$ChatsTable, Chat> _orderedQuery() =>
-      select(table)..orderBy([
-        (t) => OrderingTerm(
-          expression: t.lastChangeTimestamp,
-          mode: OrderingMode.desc,
-        ),
-        (t) => OrderingTerm(expression: t.chatId, mode: OrderingMode.asc),
-      ]);
-
-  SimpleSelectStatement<$ChatsTable, Chat> _orderedRangeQuery({
-    required int start,
-    required int end,
-  }) {
-    final query = _orderedQuery();
-    if (end > start) {
-      query.limit(end - start, offset: start);
-    }
-    return query;
-  }
-
-  SimpleSelectStatement<$ChatsTable, Chat> _unreadFolderBadgeQuery() =>
-      _orderedQuery()..where((tbl) => tbl.unreadCount.isBiggerThanValue(0));
-
-  Stream<Chat?> watchOne(String jid) => (select(
-    table,
-  )..where((table) => table.chatId.equals(jid))).watchSingleOrNull();
-
-  @override
-  Future<Chat?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.chatId.equals(value))).getSingleOrNull();
-
-  Future<List<Chat>> selectForJids(List<String> jids) {
-    if (jids.isEmpty) return Future.value(const []);
-    return (select(table)..where((table) => table.chatId.isIn(jids))).get();
-  }
-
-  Future<Chat?> selectOpen() => (select(
-    table,
-  )..where((table) => table.open.equals(true))).getSingleOrNull();
-
-  Future<Chat?> selectXmppChat({
-    required String accountJid,
-    required String peerJid,
-  }) =>
-      (select(table)..where(
-            (table) =>
-                table.accountJid.equals(accountJid) &
-                table.peerJid.equals(peerJid),
-          ))
-          .getSingleOrNull();
-
-  Future<List<Chat>> closeOpen() =>
-      (update(table)..where((table) => table.open.equals(true))).writeReturning(
-        const ChatsCompanion(
-          open: Value(false),
-          chatState: Value(mox.ChatState.gone),
-        ),
-      );
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((item) => item.chatId.equals(value))).go();
-}
-
-@DriftAccessor(tables: [Roster])
-class RosterAccessor extends BaseAccessor<RosterItem, $RosterTable>
-    with _$RosterAccessorMixin {
-  RosterAccessor(super.attachedDatabase);
-
-  @override
-  $RosterTable get table => roster;
-
-  @override
-  Future<RosterItem?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((table) => table.jid.equals(value))).go();
-}
-
-@DriftAccessor(tables: [Invites])
-class InvitesAccessor extends BaseAccessor<Invite, $InvitesTable>
-    with _$InvitesAccessorMixin {
-  InvitesAccessor(super.attachedDatabase);
-
-  @override
-  $InvitesTable get table => invites;
-
-  @override
-  Future<Invite?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((item) => item.jid.equals(value))).go();
-}
-
-@DriftAccessor(tables: [Contacts])
-class ContactsAccessor extends BaseAccessor<Contact, $ContactsTable>
-    with _$ContactsAccessorMixin {
-  ContactsAccessor(super.attachedDatabase);
-
-  @override
-  $ContactsTable get table => contacts;
-
-  @override
-  Future<Contact?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.nativeID.equals(value))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((item) => item.nativeID.equals(value))).go();
-}
-
-@DriftAccessor(tables: [Blocklist])
-class BlocklistAccessor extends BaseAccessor<BlocklistData, $BlocklistTable>
-    with _$BlocklistAccessorMixin {
-  BlocklistAccessor(super.attachedDatabase);
-
-  @override
-  $BlocklistTable get table => blocklist;
-
-  @override
-  Future<BlocklistData?> selectOne(String value) => (select(
-    table,
-  )..where((table) => table.jid.equals(value))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String value) =>
-      (delete(table)..where((item) => item.jid.equals(value))).go();
-
-  Future<void> deleteAll() => delete(blocklist).go();
-}
-
-@DriftAccessor(tables: [EmailBlocklist])
-class EmailBlocklistAccessor
-    extends BaseAccessor<EmailBlocklistEntry, $EmailBlocklistTable>
-    with _$EmailBlocklistAccessorMixin {
-  EmailBlocklistAccessor(super.attachedDatabase);
-
-  @override
-  $EmailBlocklistTable get table => emailBlocklist;
-
-  @override
-  Future<EmailBlocklistEntry?> selectOne(String address) => (select(
-    table,
-  )..where((tbl) => tbl.address.equals(address))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String address) =>
-      (delete(table)..where((tbl) => tbl.address.equals(address))).go();
-
-  Stream<List<EmailBlocklistEntry>> watchEntries() => select(table).watch();
-
-  Future<List<EmailBlocklistEntry>> selectEntries() => select(table).get();
-}
-
-@DriftAccessor(tables: [EmailSpamlist])
-class EmailSpamlistAccessor
-    extends BaseAccessor<EmailSpamEntry, $EmailSpamlistTable>
-    with _$EmailSpamlistAccessorMixin {
-  EmailSpamlistAccessor(super.attachedDatabase);
-
-  @override
-  $EmailSpamlistTable get table => emailSpamlist;
-
-  @override
-  Future<EmailSpamEntry?> selectOne(String address) => (select(
-    table,
-  )..where((tbl) => tbl.address.equals(address))).getSingleOrNull();
-
-  @override
-  Future<void> deleteOne(String address) =>
-      (delete(table)..where((tbl) => tbl.address.equals(address))).go();
-
-  Stream<List<EmailSpamEntry>> watchEntries() => select(table).watch();
-
-  Future<List<EmailSpamEntry>> selectEntries() => select(table).get();
-}
-
 @DriftDatabase(
   tables: [
     LegacyOmemoStates,
@@ -2473,7 +1650,9 @@ class EmailSpamlistAccessor
     MessageParticipants,
     MessageCopies,
     Drafts,
+    DraftReplicaValues,
     DraftAttachmentRefs,
+    DraftReplicaAttachmentRefs,
     OmemoDevices,
     OmemoTrusts,
     OmemoDeviceLists,
@@ -2498,6 +1677,8 @@ class EmailSpamlistAccessor
     StickerPacks,
     EmailBlocklist,
     EmailSpamlist,
+    LocalPromptStates,
+    EmailHistoryImportJournalRows,
     Meetings,
     MeetingParticipants,
     MeetingMessages,
@@ -2524,6 +1705,8 @@ class EmailSpamlistAccessor
     BlocklistAccessor,
     EmailBlocklistAccessor,
     EmailSpamlistAccessor,
+    LocalPromptStatesAccessor,
+    EmailHistoryImportJournalAccessor,
   ],
 )
 class XmppDrift extends _$XmppDrift
@@ -2531,8 +1714,6 @@ class XmppDrift extends _$XmppDrift
         XmppDatabase,
         LocalPromptStateStore,
         EmailHistoryImportJournalStore {
-  // This marker preserves clear-all ordering even when newer individual pins keep
-  // the visible aggregate active.
   static const String _pinnedMessageClearAllMarkerPinnerJid =
       'urn:axi:pinned-message:clear-all';
 
@@ -2541,21 +1722,23 @@ class XmppDrift extends _$XmppDrift
     String principalAccountJid,
     super.e, {
     bool inMemory = false,
+    Future<void> Function(List<ChatSettingsSyncState>)?
+    legacyChatSettingsImporter,
   }) : principalAccountJid = _requiredBareAccountJid(principalAccountJid),
        _inMemory = inMemory,
+       _legacyChatSettingsImporter = legacyChatSettingsImporter,
        super();
 
   factory XmppDrift.inMemory({
     required String principalAccountJid,
     QueryExecutor? executor,
-  }) => _inMemoryInstance ??= XmppDrift._(
+  }) => XmppDrift._(
     File(''),
     principalAccountJid,
     executor ?? _openInMemoryDatabase(),
     inMemory: true,
   );
 
-  static XmppDrift? _inMemoryInstance;
   static XmppDrift? _instance;
 
   factory XmppDrift({
@@ -2563,16 +1746,21 @@ class XmppDrift extends _$XmppDrift
     required String passphrase,
     required String principalAccountJid,
     QueryExecutor? executor,
+    Future<void> Function(List<ChatSettingsSyncState>)?
+    legacyChatSettingsImporter,
   }) => _instance ??= XmppDrift._(
     file,
     principalAccountJid,
     executor ?? _openDatabase(file, passphrase),
+    legacyChatSettingsImporter: legacyChatSettingsImporter,
   );
 
   final _log = Logger('XmppDrift');
   final File _file;
   final bool _inMemory;
   final String principalAccountJid;
+  final Future<void> Function(List<ChatSettingsSyncState>)?
+  _legacyChatSettingsImporter;
 
   bool get isInMemory => _inMemory;
   String _normalizeEmail(String address) =>
@@ -2613,598 +1801,10 @@ class XmppDrift extends _$XmppDrift
   }
 
   @override
-  int get schemaVersion => 88;
+  int get schemaVersion => 77;
 
   @override
-  MigrationStrategy get migration {
-    return MigrationStrategy(
-      onCreate: (m) async {
-        await m.createAll();
-        await _createLocalPromptStatesTable();
-        await _createEmailHistoryImportJournalTable();
-        await _createMessageSearchInfrastructure();
-        await _createRecipientAddressTriggers();
-        await seedSystemMessageCollections();
-      },
-      onUpgrade: (m, from, to) async {
-        await _rejectUnreleasedLinkedXmppData(from);
-        if (from < 2) {
-          await m.createTable(omemoBundleCaches);
-        }
-        if (from < 3) {
-          await m.addColumn(messages, messages.deltaChatId);
-          await m.addColumn(messages, messages.deltaMsgId);
-          await m.addColumn(chats, chats.deltaChatId);
-          await m.addColumn(chats, chats.emailAddress);
-        }
-        final rebuildReactions = from < 4;
-        if (rebuildReactions) {
-          await m.deleteTable(reactions.actualTableName);
-        }
-        if (from < 5) {
-          await _rebuildMessagesTable(m);
-        }
-        if (from < 6) {
-          await m.createTable(messageShares);
-          await m.createTable(messageParticipants);
-          await m.createTable(messageCopies);
-        }
-        if (from < 7) {
-          await m.addColumn(chats, chats.archived);
-          await m.addColumn(chats, chats.hidden);
-        }
-        if (from < 8) {
-          await customStatement('''
-CREATE TABLE drafts_new (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  jids TEXT NOT NULL,
-  body TEXT,
-  attachment_metadata_ids TEXT NOT NULL DEFAULT '[]'
-)
-''');
-          await customStatement('''
-INSERT INTO drafts_new (id, jids, body, attachment_metadata_ids)
-SELECT
-  id,
-  jids,
-  body,
-  CASE
-    WHEN file_metadata_i_d IS NULL OR length(file_metadata_i_d) = 0 THEN '[]'
-    ELSE json_array(file_metadata_i_d)
-  END
-FROM drafts
-''');
-          await customStatement('DROP TABLE drafts');
-          await customStatement('ALTER TABLE drafts_new RENAME TO drafts');
-        }
-        if (rebuildReactions) {
-          await m.createTable(reactions);
-        }
-        if (from < 9) {
-          await customStatement('''
-UPDATE message_shares
-SET subject_token = UPPER(share_id)
-WHERE subject_token IS NOT NULL
-''');
-          await customStatement('''
-CREATE UNIQUE INDEX IF NOT EXISTS idx_message_shares_subject_token
-ON message_shares(subject_token)
-WHERE subject_token IS NOT NULL
-''');
-        }
-        if (from < 10) {
-          await m.addColumn(messageShares, messageShares.subject);
-          await m.addColumn(drafts, drafts.subject);
-        }
-        if (from < 11) {
-          await m.createTable(emailBlocklist);
-        }
-        if (from < 12) {
-          await m.addColumn(chats, chats.spam);
-          await m.createTable(emailSpamlist);
-        }
-        if (from < 13) {
-          await _mergeEmailChats();
-        }
-        if (from < 14) {
-          await m.addColumn(chats, chats.shareSignatureEnabled);
-        }
-        // Version 15 originally created dayEvents table, but we've removed it.
-        // Version 16 drops the table if it exists (silently for users who never had it).
-        if (from < 16) {
-          await customStatement('DROP TABLE IF EXISTS day_events');
-        }
-        if (from < 17) {
-          await m.addColumn(messages, messages.htmlBody);
-        }
-        if (from < 18) {
-          await m.createTable(messageAttachments);
-          await customStatement('''
-INSERT INTO message_attachments(message_id, file_metadata_id, sort_order)
-SELECT id, file_metadata_i_d, 0
-FROM messages
-WHERE file_metadata_i_d IS NOT NULL
-  AND trim(file_metadata_i_d) != ''
-''');
-        }
-        if (from < 19) {
-          const draftSyncIdSql = "lower(hex(randomblob(16)))";
-          const draftSyncIdUpdateSql =
-              '''
-UPDATE drafts
-SET draft_sync_id = $draftSyncIdSql
-WHERE draft_sync_id IS NULL OR trim(draft_sync_id) = ''
-''';
-          const draftUpdatedAtUpdateSql = '''
-UPDATE drafts
-SET draft_updated_at = CURRENT_TIMESTAMP
-WHERE draft_updated_at IS NULL
-''';
-          const draftSourceIdUpdateSql = '''
-UPDATE drafts
-SET draft_source_id = ?
-WHERE draft_source_id IS NULL OR trim(draft_source_id) = ''
-''';
-          await m.addColumn(drafts, drafts.draftSyncId);
-          await m.addColumn(drafts, drafts.draftUpdatedAt);
-          await m.addColumn(drafts, drafts.draftSourceId);
-          await customStatement(draftSyncIdUpdateSql);
-          await customStatement(draftUpdatedAtUpdateSql);
-          await customStatement(draftSourceIdUpdateSql, [
-            DraftDefaults.sourceLegacyId,
-          ]);
-        }
-        if (from < 20) {
-          await m.addColumn(drafts, drafts.draftRecipients);
-        }
-        if (from < 21) {
-          await m.addColumn(chats, chats.attachmentAutoDownload);
-        }
-        if (from < 22) {
-          await m.addColumn(chats, chats.spamUpdatedAt);
-          await m.addColumn(blocklist, blocklist.blockedAt);
-          await m.addColumn(emailBlocklist, emailBlocklist.sourceId);
-          await m.addColumn(emailSpamlist, emailSpamlist.sourceId);
-          await customStatement('''
-UPDATE chats
-SET spam_updated_at = last_change_timestamp
-WHERE spam = 1 AND spam_updated_at IS NULL
-''');
-          await customStatement('''
-UPDATE blocklist
-SET blocked_at = CURRENT_TIMESTAMP
-WHERE blocked_at IS NULL
-''');
-          await customStatement(
-            '''
-UPDATE email_blocklist
-SET source_id = ?
-WHERE source_id IS NULL OR trim(source_id) = ''
-''',
-            [syncLegacySourceId],
-          );
-          await customStatement('''
-UPDATE email_blocklist
-SET blocked_at = CURRENT_TIMESTAMP
-WHERE blocked_at IS NULL
-''');
-          await customStatement(
-            '''
-UPDATE email_spamlist
-SET source_id = ?
-WHERE source_id IS NULL OR trim(source_id) = ''
-''',
-            [syncLegacySourceId],
-          );
-        }
-        if (from < 24) {
-          await m.addColumn(chats, chats.notificationPreviewSetting);
-        }
-        if (from < 25) {
-          await m.addColumn(messages, messages.deltaAccountId);
-          await _rebuildMessageCopiesTable(m);
-        }
-        if (from < 26) {
-          await m.addColumn(chats, chats.emailFromAddress);
-          await m.createTable(emailChatAccounts);
-          await customStatement(
-            '''
-INSERT INTO email_chat_accounts(chat_jid, delta_account_id, delta_chat_id)
-SELECT jid, ?, delta_chat_id
-FROM chats
-WHERE delta_chat_id IS NOT NULL
-''',
-            [DeltaAccountDefaults.legacyId],
-          );
-        }
-        if (from < 27) {
-          await m.addColumn(drafts, drafts.quotingStanzaId);
-        }
-        if (from < 28) {
-          await _rebuildChatsTable(m);
-        }
-        if (from < 29) {
-          await m.createTable(draftAttachmentRefs);
-          await m.createTable(recipientAddresses);
-          await m.createIndex(
-            Index('idx_messages_chat_timestamp', 'chat_jid, timestamp'),
-          );
-          await m.createIndex(
-            Index('idx_chats_last_change', 'last_change_timestamp'),
-          );
-          await _createMessageSearchInfrastructure();
-          await _createRecipientAddressTriggers();
-          await _backfillRecipientAddresses();
-          await _backfillDraftAttachmentRefs();
-        }
-        if (from < 30) {
-          await m.addColumn(chats, chats.transport);
-          await customStatement('''
-UPDATE chats
-SET transport = ${MessageTransport.email.index}
-WHERE transport IS NULL
-  AND (delta_chat_id IS NOT NULL
-    OR email_address IS NOT NULL
-    OR email_from_address IS NOT NULL)
-''');
-          await customStatement('''
-UPDATE chats
-SET transport = ${MessageTransport.xmpp.index}
-WHERE transport IS NULL
-''');
-        }
-        if (from < 28) {
-          await m.createTable(pinnedMessages);
-        }
-        if (from < 31 &&
-            !await _tableHasColumn(pinnedMessages.actualTableName, 'active')) {
-          await m.addColumn(pinnedMessages, pinnedMessages.active);
-        }
-        if (from < 57) {
-          await _dropLegacyMessagePinIndexes();
-          await _migrateMessagePinsTable(m);
-        }
-        if (from < 32 &&
-            !await _tableHasColumn(messages.actualTableName, 'muc_stanza_id')) {
-          await m.addColumn(messages, messages.mucStanzaId);
-        }
-        if (from < 33 &&
-            !await _tableHasColumn(
-              messages.actualTableName,
-              'quoting_reference_kind',
-            )) {
-          await customStatement(
-            'ALTER TABLE ${messages.actualTableName} '
-            'ADD COLUMN quoting_reference_kind INTEGER NULL',
-          );
-        }
-        if (from < 34 &&
-            !await _tableHasColumn(
-              drafts.actualTableName,
-              'quoting_reference_kind',
-            )) {
-          await customStatement(
-            'ALTER TABLE ${drafts.actualTableName} '
-            'ADD COLUMN quoting_reference_kind INTEGER NULL',
-          );
-        }
-        if (from < 35) {
-          await m.createTable(reactionStates);
-        }
-        if (from < 36) {
-          await m.createTable(messageCollections);
-          await m.createTable(messageCollectionMemberships);
-          await seedSystemMessageCollections();
-        }
-        if (from < 38) {
-          await m.addColumn(contacts, contacts.displayName);
-        }
-        if (from < 39) {
-          await customStatement('DROP TABLE IF EXISTS contact_cards');
-        }
-        if (from < 40) {
-          await m.createTable(contactPreferences);
-        }
-        if (from < 41) {
-          if (!await _tableHasColumn(
-            contactPreferences.actualTableName,
-            'folder_collection_id',
-          )) {
-            await m.addColumn(
-              contactPreferences,
-              contactPreferences.folderCollectionId,
-            );
-          }
-          await seedSystemMessageCollections();
-        }
-        if (from < 42 &&
-            !await _tableHasColumn(
-              contactPreferences.actualTableName,
-              'folder_rule_updated_at',
-            )) {
-          await m.addColumn(
-            contactPreferences,
-            contactPreferences.folderRuleUpdatedAt,
-          );
-        }
-        if (from < 43) {
-          await m.createTable(privateContactRecords);
-          await m.createTable(privateContactDetailFields);
-          await _migrateContactPreferencesToPrivateContacts();
-        }
-        if (from < 44 &&
-            !await _tableHasColumn(
-              messages.actualTableName,
-              'manual_send_again_stanza_i_d',
-            )) {
-          await m.addColumn(messages, messages.manualSendAgainStanzaID);
-        }
-        if (from < 45 &&
-            !await _tableHasColumn(
-              messages.actualTableName,
-              'sender_real_jid',
-            )) {
-          await m.addColumn(messages, messages.senderRealJid);
-        }
-        if (from < 47 &&
-            !await _tableHasColumn(
-              drafts.actualTableName,
-              'calendar_task_ics',
-            )) {
-          await m.addColumn(drafts, drafts.calendarTaskIcsMessage);
-        }
-        if (from < 50 &&
-            !await _tableHasColumn(
-              drafts.actualTableName,
-              'forwarded_blocks',
-            )) {
-          await m.addColumn(drafts, drafts.forwardedBlocks);
-        }
-        if (from < 51) {
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'email_remote_images_enabled',
-          )) {
-            await m.addColumn(chats, chats.emailRemoteImagesEnabled);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'typing_indicators_enabled',
-          )) {
-            await m.addColumn(chats, chats.typingIndicatorsEnabled);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'email_read_receipts_enabled',
-          )) {
-            await m.addColumn(chats, chats.emailReadReceiptsEnabled);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'email_send_confirmation_enabled',
-          )) {
-            await m.addColumn(chats, chats.emailSendConfirmationEnabled);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'email_composer_watermark_enabled',
-          )) {
-            await m.addColumn(chats, chats.emailComposerWatermarkEnabled);
-          }
-        }
-        if (from < 51) {
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'chat_settings_updated_at',
-          )) {
-            await m.addColumn(chats, chats.chatSettingsUpdatedAt);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'chat_settings_source_id',
-          )) {
-            await m.addColumn(chats, chats.chatSettingsSourceId);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'chat_settings_confirmed_json',
-          )) {
-            await m.addColumn(chats, chats.chatSettingsConfirmedJson);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'chat_settings_confirmed_updated_at',
-          )) {
-            await m.addColumn(chats, chats.chatSettingsConfirmedUpdatedAt);
-          }
-          if (!await _tableHasColumn(
-            chats.actualTableName,
-            'chat_settings_confirmed_source_id',
-          )) {
-            await m.addColumn(chats, chats.chatSettingsConfirmedSourceId);
-          }
-        }
-        if (from < 51 &&
-            !await _tableHasColumn(
-              chats.actualTableName,
-              'notification_behavior',
-            )) {
-          await m.addColumn(chats, chats.notificationBehavior);
-        }
-        if (from < 52) {
-          if (!await _tableHasColumn(
-            messageAttachments.actualTableName,
-            'group_quoted_reference',
-          )) {
-            await m.addColumn(
-              messageAttachments,
-              messageAttachments.groupQuotedReference,
-            );
-          }
-        }
-        if (from < 53) {
-          await m.createTable(emailTrustedContactKeys);
-        }
-        if (from < 54) {
-          await _promoteRosterBackedEmailChats();
-        }
-        if (from < 56 &&
-            !await _tableHasColumn(
-              drafts.actualTableName,
-              'autosave_enabled',
-            )) {
-          await m.addColumn(drafts, drafts.autosaveEnabled);
-        }
-        if (from < 73) {
-          await _ensureMessageColumnsReadByMigrationDataRepairs(m);
-        }
-        if (from < 76) {
-          await _ensureMessageServerStanzaColumns(m);
-          await m.createTable(mdsDisplayedCursors);
-        }
-        if (from < 78) {
-          await m.createTable(meetings);
-          await m.createTable(meetingParticipants);
-          await m.createTable(meetingMessages);
-          await m.createTable(meetingScanCursors);
-        }
-        if (from < 58) {
-          await _rebuildEmailChatAccountsForMultipleDeltaChats();
-        }
-        if (from < 59) {
-          await repairGeneratedEmailAttachmentCaptionBodies();
-        }
-        if (from < 60) {
-          await migrateMessageIdentityToLadder();
-        }
-        if (from < 62) {
-          await m.drop(Index('messages_delta_locator', ''));
-          final removed = await collapseDuplicateDeltaPairRows();
-          if (removed > 0) {
-            _log.info('Collapsed $removed cross-chat delta-locator rows.');
-          }
-          await m.createIndex(messagesDeltaLocator);
-        }
-        if (from < 63) {
-          final repaired = await _repairOverpromotedEmailChatTransports();
-          if (repaired > 0) {
-            _log.info(
-              'Repaired $repaired over-promoted email chat transports.',
-            );
-          }
-        }
-        if (from < 64) {
-          final cleared = await clearXmppErrorsFromEmailMessages();
-          if (cleared > 0) {
-            _log.info(
-              'Cleared $cleared stray XMPP errors from email messages.',
-            );
-          }
-        }
-        if (from < 65) {
-          await retireDerivedEmailOriginIds();
-        }
-        if (from < 66) {
-          await _ensureMessageRfc822BodyStatusColumn(m);
-          await _migrateEmailRfc822BodyStatusFromPseudoData();
-        }
-        if (from < 67) {
-          await _createCurrentSchemaIndexes();
-        }
-        if (from < 69) {
-          await _ensureMessageReplyColumns(m);
-          if (!await _tableHasColumn(
-            drafts.actualTableName,
-            'quoting_origin_id',
-          )) {
-            await m.addColumn(drafts, drafts.quotingOriginId);
-          }
-          if (!await _tableHasColumn(
-            drafts.actualTableName,
-            'quoting_muc_stanza_id',
-          )) {
-            await m.addColumn(drafts, drafts.quotingMucStanzaId);
-          }
-          await _migrateMessageReplyFieldsFromLegacyQuoting();
-          await _migrateDraftQuoteFieldsFromLegacyQuoting();
-          await _dropLegacyMessagePinIndexes();
-          if (await _tableExists(messagePins.actualTableName)) {
-            if (await _tableHasColumn(
-              messagePins.actualTableName,
-              'message_reference_kind',
-            )) {
-              await _migrateMessagePinsReferenceKindColumn(m);
-            } else {
-              await _ensureMessagePinReferenceColumns(m);
-            }
-          } else {
-            await m.createTable(messagePins);
-          }
-          await _createCurrentSchemaIndexes();
-        }
-        if (from < 70) {
-          final normalized = await normalizeDeltaAccountsForSingleContext();
-          if (normalized > 0) {
-            _log.info('Re-normalized $normalized single-context Delta rows.');
-          }
-        }
-        if (from < 71) {
-          final repaired = await normalizeDeltaAccountsForSingleContext();
-          if (repaired > 0) {
-            _log.info('Repaired $repaired legacy Delta stanza duplicate rows.');
-          }
-        }
-        if (from < 72) {
-          await _createLocalPromptStatesTable();
-        }
-        if (from < 74) {
-          await _createEmailHistoryImportJournalTable();
-        }
-        if (from < 77 &&
-            await _tableHasColumn(chats.actualTableName, 'primary_view')) {
-          await customStatement(
-            'ALTER TABLE ${chats.actualTableName} DROP COLUMN primary_view',
-          );
-        }
-        if (from < 82) {
-          await _ensureLinkedXmppSchema(m);
-        }
-        if (from >= 78 && from < 83) {
-          await m.deleteTable('meeting_revisions');
-          await m.deleteTable(meetingParticipants.actualTableName);
-          await m.deleteTable(meetingScanCursors.actualTableName);
-          await m.deleteTable(meetings.actualTableName);
-          await m.createTable(meetings);
-          await m.createTable(meetingParticipants);
-          await m.createTable(meetingMessages);
-          await m.createTable(meetingScanCursors);
-        }
-        if (from < 85) {
-          await customStatement(
-            'DROP INDEX IF EXISTS idx_messages_linked_thread',
-          );
-          if (await _tableHasColumn(
-            messages.actualTableName,
-            'linked_thread_id',
-          )) {
-            await customStatement(
-              'UPDATE messages SET linked_thread_id = NULL '
-              'WHERE linked_thread_id IS NOT NULL',
-            );
-          }
-        }
-        if (from < 88) {
-          await _ensureLinkedXmppMamSyncMetadata(m);
-        }
-      },
-      beforeOpen: (_) async {
-        await customStatement('PRAGMA foreign_keys = ON');
-        await _repairRestoredArchiveJids();
-        await repairMixedChatTransports();
-      },
-    );
-  }
-
+  MigrationStrategy get migration => _databaseMigrationStrategy;
   @override
   Stream<
     List<
@@ -3457,12 +2057,12 @@ WHERE transport IS NULL
     }
     final principalJid = _normalizeXmppAccountJid(mutation.principalJid);
     final accountJid = _normalizeXmppAccountJid(mutation.accountJid);
-    final chatId = normalizedBareAddressValue(mutation.chatId);
+    final chatId = mutation.chatId.trim();
     final senderJid = normalizedBareAddressValue(mutation.senderJid);
     final referenceId = mutation.referenceId.trim();
     final mutationId = mutation.mutationId.trim();
     final omemoFingerprint = mutation.omemoFingerprint?.trim();
-    if (chatId == null ||
+    if (chatId.isEmpty ||
         senderJid == null ||
         referenceId.isEmpty ||
         mutationId.isEmpty) {
@@ -3540,9 +2140,7 @@ WHERE transport IS NULL
                   _normalizeXmppAccountJid(principalJid),
                 ) &
                 row.accountJid.equals(_normalizeXmppAccountJid(accountJid)) &
-                row.chatId.equals(
-                  normalizedBareAddressValue(chatId) ?? chatId.trim(),
-                ) &
+                row.chatId.equals(chatId.trim()) &
                 row.referenceId.isIn(references),
           )
           ..orderBy([
@@ -3565,43 +2163,6 @@ WHERE transport IS NULL
           ))
           .go();
 
-  Future<void> _migrateMessageReplyFieldsFromLegacyQuoting() async {
-    if (!await _tableHasColumn(messages.actualTableName, 'quoting')) {
-      return;
-    }
-    final hasLegacyTypeColumn = await _tableHasColumn(
-      messages.actualTableName,
-      'quoting_reference_kind',
-    );
-    final legacyTypeSelection = hasLegacyTypeColumn
-        ? 'quoting_reference_kind'
-        : 'NULL AS quoting_reference_kind';
-    final rows = await customSelect(
-      '''
-SELECT stanza_i_d, chat_jid, quoting, $legacyTypeSelection
-FROM messages
-WHERE quoting IS NOT NULL AND trim(quoting) != ''
-''',
-      readsFrom: {messages},
-    ).get();
-    if (rows.isEmpty) {
-      return;
-    }
-    for (final row in rows) {
-      final stanzaId = row.read<String>('stanza_i_d');
-      final chatId = row.read<String>('chat_jid');
-      final resolved = await _replyFieldsForLegacyQuoting(
-        legacyValue: row.read<String>('quoting'),
-        chatId: chatId,
-        legacyType: row.read<int?>('quoting_reference_kind'),
-      );
-      if (resolved == null) {
-        continue;
-      }
-      await _updateMessageReplyFields(stanzaId, resolved);
-    }
-  }
-
   Future<({String? stanzaId, String? originId, String? mucStanzaId})?>
   _replyFieldsForLegacyQuoting({
     required String legacyValue,
@@ -3617,7 +2178,7 @@ WHERE quoting IS NOT NULL AND trim(quoting) != ''
         await _messageForLegacyWireReference(value, chatId: chatId),
       );
     }
-    final referencedMessage = await getMessageByReferenceId(
+    final referencedMessage = await getMessageByProtocolReferenceId(
       value,
       chatId: chatId,
     );
@@ -3894,58 +2455,6 @@ LIMIT 1
     return chatRows.firstOrNull?.read<int?>('delta_chat_id') == deltaChatId;
   }
 
-  Future<void> _migrateDraftQuoteFieldsFromLegacyQuoting() async {
-    if (!await _tableHasColumn(drafts.actualTableName, 'quoting_stanza_id')) {
-      return;
-    }
-    final hasLegacyTypeColumn = await _tableHasColumn(
-      drafts.actualTableName,
-      'quoting_reference_kind',
-    );
-    final legacyTypeSelection = hasLegacyTypeColumn
-        ? 'quoting_reference_kind'
-        : 'NULL AS quoting_reference_kind';
-    final rows = await customSelect(
-      '''
-SELECT id, quoting_stanza_id, $legacyTypeSelection
-FROM drafts
-WHERE quoting_stanza_id IS NOT NULL AND trim(quoting_stanza_id) != ''
-''',
-      readsFrom: {drafts},
-    ).get();
-    if (rows.isEmpty) {
-      return;
-    }
-    const legacyOriginIdType = 1;
-    const legacyMucStanzaIdType = 2;
-    for (final row in rows) {
-      final id = row.read<int>('id');
-      final legacyValue = row.read<String>('quoting_stanza_id').trim();
-      if (legacyValue.isEmpty ||
-          isLegacyWireMessageReferenceValue(legacyValue)) {
-        continue;
-      }
-      String? quotingStanzaId = legacyValue;
-      String? quotingOriginId;
-      String? quotingMucStanzaId;
-      final legacyType = row.read<int?>('quoting_reference_kind');
-      if (legacyType == legacyOriginIdType) {
-        quotingStanzaId = null;
-        quotingOriginId = legacyValue;
-      } else if (legacyType == legacyMucStanzaIdType) {
-        quotingStanzaId = null;
-        quotingMucStanzaId = legacyValue;
-      }
-      await (update(drafts)..where((tbl) => tbl.id.equals(id))).write(
-        DraftsCompanion(
-          quotingStanzaId: Value(quotingStanzaId),
-          quotingOriginId: Value(quotingOriginId),
-          quotingMucStanzaId: Value(quotingMucStanzaId),
-        ),
-      );
-    }
-  }
-
   Future<void> _migrateEmailRfc822BodyStatusFromPseudoData() async {
     final rows = await customSelect(
       '''
@@ -4177,7 +2686,7 @@ WHERE stanza_i_d = ?
       filter: filter,
       limit: end,
       offset: start,
-    ).watch();
+    ).watch().map(_filterMessagesForDisplay);
   }
 
   @override
@@ -4192,10 +2701,10 @@ WHERE stanza_i_d = ?
       filter: filter,
       limit: end,
       offset: start,
-    ).get();
+    ).get().then(_filterMessagesForDisplay);
   }
 
-  Selectable<QueryRow> _linkedXmppHistoryPreviewRows(String recipientJid) {
+  Selectable<QueryRow> _linkedXmppHistoryPreviewRows(String peerJid) {
     return customSelect(
       '''
 WITH ranked_messages AS (
@@ -4216,7 +2725,7 @@ WITH ranked_messages AS (
   FROM chats
   INNER JOIN messages ON messages.chat_jid = chats.jid
   WHERE lower(chats.peer_jid) = lower(?)
-    AND chats.account_jid IS NOT NULL
+    AND lower(chats.account_jid) <> lower(?)
     AND (
       trim(coalesce(messages.body, '')) <> ''
       OR messages.file_metadata_i_d IS NOT NULL
@@ -4232,7 +2741,10 @@ ORDER BY
   source_chat_id ASC,
   message_rank DESC
 ''',
-      variables: [Variable<String>(recipientJid)],
+      variables: [
+        Variable<String>(peerJid),
+        Variable<String>(principalAccountJid),
+      ],
       readsFrom: {chats, messages},
     );
   }
@@ -4287,18 +2799,18 @@ ORDER BY
 
   @override
   Stream<List<LinkedXmppHistoryPreview>> watchLinkedXmppHistoryPreviews(
-    String recipientJid,
+    String peerJid,
   ) {
     return _linkedXmppHistoryPreviewRows(
-      recipientJid,
+      peerJid,
     ).watch().map(_linkedXmppHistoryPreviewsFromRows);
   }
 
   @override
   Future<List<LinkedXmppHistoryPreview>> getLinkedXmppHistoryPreviews(
-    String recipientJid,
+    String peerJid,
   ) async {
-    final rows = await _linkedXmppHistoryPreviewRows(recipientJid).get();
+    final rows = await _linkedXmppHistoryPreviewRows(peerJid).get();
     return _linkedXmppHistoryPreviewsFromRows(rows);
   }
 
@@ -4306,14 +2818,14 @@ ORDER BY
   Future<List<Message>> getChatMessagesBefore(
     String jid, {
     required DateTime beforeTimestamp,
-    required String beforeStanzaId,
+    required String beforeMessageId,
     int? beforeDeltaMsgId,
     required int limit,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final beforeRowId = await _chatMessageCursorRowId(
       jid: jid,
-      beforeStanzaId: beforeStanzaId,
+      beforeMessageId: beforeMessageId,
       beforeDeltaMsgId: beforeDeltaMsgId,
     );
     return _chatMessagesBeforeSelectable(
@@ -4323,7 +2835,7 @@ ORDER BY
       beforeTimestamp: beforeTimestamp,
       beforeRowId: beforeRowId,
       beforeDeltaMsgId: beforeDeltaMsgId,
-    ).get();
+    ).get().then(_filterMessagesForDisplay);
   }
 
   @override
@@ -4382,46 +2894,59 @@ ORDER BY
       '''
     NOT (
       $alias.received = 0
-      AND lower(trim(COALESCE($alias.sender_jid, ''))) =
-          lower(trim(COALESCE((
-            SELECT CASE
-              WHEN $alias.delta_chat_id IS NOT NULL
-                OR $alias.delta_msg_id IS NOT NULL
-              THEN hidden_chat.email_from_address
-              ELSE hidden_chat.account_jid
-            END
-            FROM chats hidden_chat
-            WHERE hidden_chat.jid = $alias.chat_jid
-          ), '')))
-      AND lower(trim(COALESCE($alias.sender_jid, ''))) =
-          lower(trim(COALESCE((
-            SELECT CASE
-              WHEN $alias.delta_chat_id IS NOT NULL
-                OR $alias.delta_msg_id IS NOT NULL
-              THEN hidden_chat.email_address
-              ELSE hidden_chat.peer_jid
-            END
-            FROM chats hidden_chat
-            WHERE hidden_chat.jid = $alias.chat_jid
-          ), '')))
       AND lower(trim(COALESCE($alias.subject, ''))) =
           'multi device synchronization'
       AND lower(trim(COALESCE($alias.body, ''))) LIKE
           'this message is used to synchronize data between your devices%'
+      AND EXISTS (
+        SELECT 1
+        FROM chats c
+        WHERE c.jid = $alias.chat_jid
+          AND (
+            (
+              c.account_jid IS NOT NULL
+              AND c.peer_jid IS NOT NULL
+              AND lower(trim($alias.sender_jid)) = lower(trim(c.account_jid))
+              AND lower(trim($alias.sender_jid)) = lower(trim(c.peer_jid))
+            )
+            OR (
+              $alias.delta_msg_id IS NOT NULL
+              AND c.email_address IS NOT NULL
+              AND lower(trim($alias.sender_jid)) = lower(trim(c.email_address))
+            )
+          )
+      )
     )
   ''';
 
-  bool _shouldDisplayMessage(Message message, Chat? chat) {
-    if (chat == null) return true;
-    final peerJid = message.isEmailBacked ? chat.emailAddress : chat.peerJid;
-    final accountJid = message.isEmailBacked
-        ? chat.emailFromAddress
-        : chat.accountJid;
-    if (peerJid == null || accountJid == null) return true;
-    return !message.isHiddenMultiDeviceSyncMessage(
-      peerJid: peerJid,
-      accountJid: accountJid,
-    );
+  bool _shouldDisplayMessage(Message message, [Chat? chat]) {
+    if (chat == null) {
+      return true;
+    }
+    if (message.isEmailBacked) {
+      if (message.received) {
+        return true;
+      }
+      return !(sameNormalizedAddressValue(
+            message.senderJid,
+            chat.emailAddress,
+          ) &&
+          isMultiDeviceSyncMessage(
+            subject: message.subject,
+            body: message.body,
+          ));
+    }
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    if (accountJid != null &&
+        peerJid != null &&
+        message.isHiddenMultiDeviceSyncMessage(
+          accountJid: accountJid,
+          peerJid: peerJid,
+        )) {
+      return false;
+    }
+    return true;
   }
 
   String _timelineOrderSql(String alias, {required bool newestFirst}) {
@@ -4450,26 +2975,21 @@ ORDER BY
     ];
   }
 
-  List<Message> _filterMessagesForDisplay(
-    Iterable<Message> messages, {
-    required Chat? chat,
-  }) {
-    return messages
-        .where((message) => _shouldDisplayMessage(message, chat))
-        .toList(growable: false);
+  List<Message> _filterMessagesForDisplay(Iterable<Message> messages) {
+    return messages.where(_shouldDisplayMessage).toList(growable: false);
   }
 
   @override
   Future<int> countChatMessagesThrough(
     String jid, {
     required DateTime throughTimestamp,
-    required String throughStanzaId,
+    required String throughMessageId,
     int? throughDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
     final throughRowId = await _chatMessageCursorRowId(
       jid: jid,
-      beforeStanzaId: throughStanzaId,
+      beforeMessageId: throughMessageId,
       beforeDeltaMsgId: throughDeltaMsgId,
     );
     final sameTimestampThrough = throughRowId == null
@@ -4654,17 +3174,17 @@ ORDER BY
 
   Future<int?> _chatMessageCursorRowId({
     required String jid,
-    required String beforeStanzaId,
+    required String beforeMessageId,
     int? beforeDeltaMsgId,
   }) async {
-    final normalizedStanzaId = beforeStanzaId.trim();
-    if (normalizedStanzaId.isNotEmpty) {
+    final normalizedMessageId = beforeMessageId.trim();
+    if (normalizedMessageId.isNotEmpty) {
       final row =
           await (selectOnly(messages)
                 ..addColumns([messages.rowId])
                 ..where(
                   messages.chatId.equals(jid) &
-                      messages.stanzaID.equals(normalizedStanzaId) &
+                      messages.stanzaID.equals(normalizedMessageId) &
                       _timelineDisplayableMessageExpression(messages),
                 ))
               .getSingleOrNull();
@@ -4703,7 +3223,7 @@ ORDER BY
       ..where((tbl) => tbl.chatId.equals(jid))
       ..orderBy(_timelineMessageOrdering(newestFirst: false));
     final rows = await query.get();
-    return _filterMessagesForDisplay(rows, chat: await getChat(jid));
+    return _filterMessagesForDisplay(rows);
   }
 
   @override
@@ -4718,16 +3238,21 @@ ORDER BY
       query.where(messages.deltaAccountId.equals(deltaAccountId));
     }
     final rows = await query.get();
-    return rows
-        .map(
-          (row) => MessageDeltaSnapshot(
-            stanzaId: row.read(messages.stanzaID) ?? '',
-            deltaMsgId: row.read(messages.deltaMsgId),
-            displayed: row.read(messages.displayed) ?? false,
-          ),
-        )
-        .where((snapshot) => snapshot.stanzaId.isNotEmpty)
-        .toList(growable: false);
+    final snapshots = <MessageDeltaSnapshot>[];
+    for (final row in rows) {
+      final messageId = row.read(messages.stanzaID);
+      if (messageId == null || messageId.isEmpty) {
+        throw StateError('Stored message has no stanza ID.');
+      }
+      snapshots.add(
+        MessageDeltaSnapshot(
+          messageId: messageId,
+          deltaMsgId: row.read(messages.deltaMsgId),
+          displayed: row.read(messages.displayed) ?? false,
+        ),
+      );
+    }
+    return snapshots;
   }
 
   @override
@@ -4818,7 +3343,6 @@ ORDER BY
       LEFT JOIN message_participants mp
         ON mp.share_id = mc.share_id AND mp.contact_jid = ?
       WHERE m.chat_jid = ?
-        AND ${_visibleMessageSqlPredicate('m')}
         $ftsClause
         $collectionClause
         AND (
@@ -4859,7 +3383,10 @@ ORDER BY
         messageCollectionMemberships,
       },
     );
-    return selectable.map((row) => messages.map(row.data)).get();
+    return selectable
+        .map((row) => messages.map(row.data))
+        .get()
+        .then(_filterMessagesForDisplay);
   }
 
   @override
@@ -4932,8 +3459,10 @@ ORDER BY
     if (senderJid == null) {
       return const Constant(true);
     }
-    final normalizedSenderJid =
-        normalizedBareAddressValue(senderJid) ?? senderJid.trim();
+    final normalizedSenderJid = validatedBareAddress(senderJid);
+    if (normalizedSenderJid == null) {
+      return const Constant(false);
+    }
     return table.senderJid.equals(normalizedSenderJid);
   }
 
@@ -4943,6 +3472,29 @@ ORDER BY
       return Future<Message?>.value();
     }
     return messagesAccessor.selectOne(stanzaID);
+  }
+
+  @override
+  Future<Message?> getMessageByStanzaId({
+    required String chatId,
+    required String stanzaId,
+    String? senderJid,
+  }) {
+    final normalizedChatId = chatId.trim();
+    final normalizedStanzaId = stanzaId.trim();
+    if (normalizedChatId.isEmpty || normalizedStanzaId.isEmpty) {
+      return Future<Message?>.value();
+    }
+    final query = select(messages)
+      ..where(
+        (table) =>
+            table.chatId.equals(normalizedChatId) &
+            table.stanzaID.equals(normalizedStanzaId) &
+            _messageSenderPredicate(table, senderJid),
+      )
+      ..orderBy(_timelineMessageOrdering(newestFirst: false))
+      ..limit(1);
+    return query.getSingleOrNull();
   }
 
   @override
@@ -4988,68 +3540,27 @@ ORDER BY
   }
 
   @override
-  Future<Message?> getMessageByReferenceId(
+  Future<Message?> getMessageByProtocolReferenceId(
     String messageId, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
-  }) async {
+  }) {
     final referenceId = messageId.trim();
-    if (referenceId.isEmpty) {
-      return null;
-    }
-    final normalizedChatJid = chatId?.trim();
-    final localMessage = await getMessageByStanzaID(referenceId);
-    if (localMessage != null &&
-        (normalizedChatJid == null ||
-            normalizedChatJid.isEmpty ||
-            localMessage.chatId == normalizedChatJid) &&
-        (senderJid == null ||
-            sameNormalizedAddressValue(localMessage.senderJid, senderJid))) {
-      return localMessage;
-    }
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      return await (select(messages)
-            ..where((tbl) {
-              final rawReference =
-                  tbl.stanzaID.equals(referenceId) |
-                  tbl.originID.equals(referenceId) |
-                  tbl.mucStanzaId.equals(referenceId) |
-                  tbl.serverStanzaId.equals(referenceId);
-              return tbl.chatId.equals(normalizedChatJid) &
-                  _messageSenderPredicate(tbl, senderJid) &
-                  rawReference;
-            })
-            ..orderBy([
-              (tbl) => OrderingTerm.asc(tbl.timestamp),
-              (tbl) => OrderingTerm.asc(tbl.stanzaID),
-            ])
-            ..limit(1))
-          .getSingleOrNull();
-    }
-    if (senderJid != null) {
-      return (select(messages)
-            ..where((tbl) {
-              final rawReference =
-                  tbl.stanzaID.equals(referenceId) |
-                  tbl.originID.equals(referenceId) |
-                  tbl.mucStanzaId.equals(referenceId) |
-                  tbl.serverStanzaId.equals(referenceId);
-              return _messageSenderPredicate(tbl, senderJid) & rawReference;
-            })
-            ..orderBy(_timelineMessageOrdering(newestFirst: false))
-            ..limit(1))
-          .getSingleOrNull();
-    }
-    final originMessage = await getMessageByOriginID(referenceId);
-    if (originMessage != null) {
-      return originMessage;
+    final normalizedChatId = chatId.trim();
+    if (referenceId.isEmpty || normalizedChatId.isEmpty) {
+      return Future<Message?>.value();
     }
     return (select(messages)
-          ..where(
-            (table) =>
+          ..where((table) {
+            final protocolReference =
+                table.stanzaID.equals(referenceId) |
+                table.originID.equals(referenceId) |
                 table.mucStanzaId.equals(referenceId) |
-                table.serverStanzaId.equals(referenceId),
-          )
+                table.serverStanzaId.equals(referenceId);
+            return table.chatId.equals(normalizedChatId) &
+                _messageSenderPredicate(table, senderJid) &
+                protocolReference;
+          })
           ..orderBy(_timelineMessageOrdering(newestFirst: false))
           ..limit(1))
         .getSingleOrNull();
@@ -5063,11 +3574,10 @@ ORDER BY
   }) {
     final normalizedChatJid = chatId.trim();
     final normalizedServerStanzaId = serverStanzaId.trim();
-    final normalizedServerStanzaBy =
-        normalizedBareAddressValue(serverStanzaBy) ?? serverStanzaBy.trim();
+    final normalizedServerStanzaBy = validatedBareAddress(serverStanzaBy);
     if (normalizedChatJid.isEmpty ||
         normalizedServerStanzaId.isEmpty ||
-        normalizedServerStanzaBy.isEmpty) {
+        normalizedServerStanzaBy == null) {
       return Future<Message?>.value();
     }
     final query = select(messages)
@@ -5090,7 +3600,7 @@ ORDER BY
     required String senderJid,
   }) {
     final normalizedChatId = chatId.trim();
-    final normalizedSenderJid = normalizedBareAddressValue(senderJid);
+    final normalizedSenderJid = validatedBareAddress(senderJid);
     if (normalizedChatId.isEmpty || normalizedSenderJid == null) {
       return Future<Message?>.value();
     }
@@ -5152,12 +3662,11 @@ ORDER BY
   }) async {
     final normalizedChatJid = chatId.trim();
     final normalizedServerStanzaId = serverStanzaId.trim();
-    final normalizedServerStanzaBy =
-        normalizedBareAddressValue(serverStanzaBy) ?? serverStanzaBy.trim();
+    final normalizedServerStanzaBy = validatedBareAddress(serverStanzaBy);
     final normalizedMessageStanzaId = messageStanzaId.trim();
     if (normalizedChatJid.isEmpty ||
         normalizedServerStanzaId.isEmpty ||
-        normalizedServerStanzaBy.isEmpty ||
+        normalizedServerStanzaBy == null ||
         normalizedMessageStanzaId.isEmpty) {
       return;
     }
@@ -5175,18 +3684,18 @@ ORDER BY
   @override
   Future<int?> compareChatMessageTimelineOrder({
     required String chatId,
-    required String leftStanzaId,
-    required String rightStanzaId,
+    required String leftMessageId,
+    required String rightMessageId,
   }) async {
     final normalizedChatJid = chatId.trim();
-    final normalizedLeftStanzaId = leftStanzaId.trim();
-    final normalizedRightStanzaId = rightStanzaId.trim();
+    final normalizedLeftMessageId = leftMessageId.trim();
+    final normalizedRightMessageId = rightMessageId.trim();
     if (normalizedChatJid.isEmpty ||
-        normalizedLeftStanzaId.isEmpty ||
-        normalizedRightStanzaId.isEmpty) {
+        normalizedLeftMessageId.isEmpty ||
+        normalizedRightMessageId.isEmpty) {
       return null;
     }
-    if (normalizedLeftStanzaId == normalizedRightStanzaId) {
+    if (normalizedLeftMessageId == normalizedRightMessageId) {
       return 0;
     }
     final rows = await customSelect(
@@ -5199,8 +3708,8 @@ ORDER BY timestamp ASC, rowid ASC
 ''',
       variables: [
         Variable<String>(normalizedChatJid),
-        Variable<String>(normalizedLeftStanzaId),
-        Variable<String>(normalizedRightStanzaId),
+        Variable<String>(normalizedLeftMessageId),
+        Variable<String>(normalizedRightMessageId),
       ],
       readsFrom: {messages},
     ).get();
@@ -5208,7 +3717,7 @@ ORDER BY timestamp ASC, rowid ASC
       return null;
     }
     final first = rows.first.read<String>('stanza_i_d');
-    return first == normalizedLeftStanzaId ? -1 : 1;
+    return first == normalizedLeftMessageId ? -1 : 1;
   }
 
   @override
@@ -5388,6 +3897,7 @@ ORDER BY timestamp ASC, rowid ASC
     if (normalizedJid.isEmpty) {
       return null;
     }
+    final chat = await getChat(normalizedJid);
     const pageSize = 128;
     var offset = 0;
     while (true) {
@@ -5407,7 +3917,13 @@ ORDER BY timestamp ASC, rowid ASC
       }
       for (final message in rows) {
         if (message.countsTowardUnread(
-          selfJid: emailSelfJid ?? selfJid,
+          accountJid: _accountJidForUnreadMessage(
+            message: message,
+            chat: chat,
+            principalJid: selfJid,
+            emailJid: emailSelfJid,
+          ),
+          peerJid: _peerJidForUnreadMessage(message: message, chat: chat),
           isGroupChat: false,
           myOccupantJid: null,
         )) {
@@ -5435,6 +3951,7 @@ ORDER BY timestamp ASC, rowid ASC
     if (normalizedChatJid.isEmpty) {
       return boundary;
     }
+    final chat = await getChat(normalizedChatJid);
     final originIds = _emailOriginIdCandidates(originId);
     if (originIds.isEmpty) {
       return boundary;
@@ -5451,7 +3968,6 @@ ORDER BY timestamp ASC, rowid ASC
               )
               ..orderBy(_timelineMessageOrdering(newestFirst: false)))
             .get();
-    final chat = await getChat(normalizedChatJid);
     for (final sibling in siblings) {
       if (!boundary.hasSameEmailRfcGroup(sibling) ||
           !_shouldDisplayMessage(sibling, chat)) {
@@ -5493,12 +4009,13 @@ ORDER BY timestamp ASC, rowid ASC
       }
       for (final message in rows) {
         if (message.countsTowardUnread(
-          selfJid: _selfJidForUnreadMessage(
+          accountJid: _accountJidForUnreadMessage(
             message: message,
             chat: chat,
             principalJid: selfJid,
             emailJid: emailSelfJid,
           ),
+          peerJid: _peerJidForUnreadMessage(message: message, chat: chat),
           isGroupChat: !message.isEmailBacked && isGroupChat,
           myOccupantJid: message.isEmailBacked ? null : myOccupantJid,
         )) {
@@ -5578,11 +4095,11 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<bool> repairMessageDeltaAccountIdIfUnclaimed({
-    required String stanzaID,
+    required String messageId,
     required int deltaAccountId,
   }) {
     return transaction(() async {
-      final stored = await getMessageByStanzaID(stanzaID);
+      final stored = await getMessageByStanzaID(messageId);
       final deltaMsgId = stored?.deltaMsgId;
       if (stored == null || deltaMsgId == null) {
         return false;
@@ -5597,17 +4114,17 @@ ORDER BY timestamp ASC, rowid ASC
       if (claimed != null && claimed.stanzaID != stored.stanzaID) {
         return false;
       }
-      await (update(messages)..where((tbl) => tbl.stanzaID.equals(stanzaID)))
+      await (update(messages)..where((tbl) => tbl.stanzaID.equals(messageId)))
           .write(MessagesCompanion(deltaAccountId: Value(deltaAccountId)));
       return true;
     });
   }
 
   @override
-  Future<void> clearMessageDeltaHandles(String stanzaID) async {
+  Future<void> clearMessageDeltaHandles(String messageId) async {
     await (update(
       messages,
-    )..where((tbl) => tbl.stanzaID.equals(stanzaID))).write(
+    )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
       const MessagesCompanion(
         deltaChatId: Value(null),
         deltaMsgId: Value(null),
@@ -5617,10 +4134,10 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> updateMessageOriginId({
-    required String stanzaID,
+    required String messageId,
     required String originID,
   }) async {
-    await (update(messages)..where((tbl) => tbl.stanzaID.equals(stanzaID)))
+    await (update(messages)..where((tbl) => tbl.stanzaID.equals(messageId)))
         .write(MessagesCompanion(originID: Value(originID)));
   }
 
@@ -5765,11 +4282,15 @@ ORDER BY timestamp ASC, rowid ASC
     required String fromChatJid,
     required String toChatJid,
   }) async {
+    final stanzaId = message.trimmedStanzaId;
+    if (stanzaId == null) {
+      return;
+    }
     final pinnedRows =
         await (select(pinnedMessages)..where(
               (tbl) =>
                   tbl.chatId.equals(fromChatJid) &
-                  tbl.messageStanzaId.equals(message.stanzaID),
+                  tbl.messageStanzaId.equals(stanzaId),
             ))
             .get();
     for (final row in pinnedRows) {
@@ -5814,11 +4335,16 @@ ORDER BY timestamp ASC, rowid ASC
     required Message extra,
     required Message keeper,
   }) async {
+    final extraStanzaId = extra.trimmedStanzaId;
+    final keeperStanzaId = keeper.trimmedStanzaId;
+    if (extraStanzaId == null || keeperStanzaId == null) {
+      return;
+    }
     final pinnedRows =
         await (select(pinnedMessages)..where(
               (tbl) =>
                   tbl.chatId.equals(extra.chatId) &
-                  tbl.messageStanzaId.equals(extra.stanzaID),
+                  tbl.messageStanzaId.equals(extraStanzaId),
             ))
             .get();
     for (final row in pinnedRows) {
@@ -5829,7 +4355,7 @@ ORDER BY timestamp ASC, rowid ASC
           ))
           .go();
       await into(pinnedMessages).insert(
-        row.copyWith(chatId: keeper.chatId, messageStanzaId: keeper.stanzaID),
+        row.copyWith(chatId: keeper.chatId, messageStanzaId: keeperStanzaId),
         mode: InsertMode.insertOrIgnore,
       );
     }
@@ -5852,14 +4378,14 @@ ORDER BY timestamp ASC, rowid ASC
                 tbl.pinnerJid.equals(row.pinnerJid),
           ))
           .go();
-      final mappedReference = row.messageReferenceId == extra.stanzaID
-          ? keeper.stanzaID
+      final mappedReference = row.messageReferenceId == extraStanzaId
+          ? keeperStanzaId
           : row.messageReferenceId;
       await into(messagePins).insert(
         row.copyWith(
           chatId: keeper.chatId,
           messageReferenceId: mappedReference,
-          messageStanzaId: Value(keeper.stanzaID),
+          messageStanzaId: Value(keeperStanzaId),
           messageOriginId: Value(keeper.originID),
           messageMucStanzaId: Value(keeper.mucStanzaId),
         ),
@@ -6044,7 +4570,7 @@ ORDER BY timestamp ASC, rowid ASC
             collectionId: entry.collectionId,
             chatId: keeper.chatId,
             messageReferenceId: mappedReference,
-            messageStanzaId: Value(keeper.stanzaID),
+            messageStanzaId: Value(keeper.trimmedStanzaId),
             messageOriginId: Value(keeper.originID),
             messageMucStanzaId: Value(keeper.mucStanzaId),
             deltaAccountId: Value(keeper.deltaAccountId),
@@ -6073,13 +4599,20 @@ ORDER BY timestamp ASC, rowid ASC
     if (keeper.referenceIds.contains(entry.messageReferenceId)) {
       return entry.messageReferenceId;
     }
-    if (entry.messageReferenceId == extra.stanzaID) {
-      return keeper.stanzaID;
+    if (entry.messageReferenceId == extra.trimmedStanzaId) {
+      final keeperStanzaId = keeper.trimmedStanzaId;
+      if (keeperStanzaId != null) {
+        return keeperStanzaId;
+      }
     }
     if (entry.messageReferenceId == extra.originID && keeper.originID != null) {
       return keeper.originID!;
     }
-    return keeper.originID ?? keeper.stanzaID;
+    final reference = keeper.collectionReference(isGroupChat: false);
+    if (reference == null) {
+      throw StateError('Keeper message has no collection reference');
+    }
+    return reference.value;
   }
 
   Future<void> _updateMembershipMessageLocator({
@@ -6094,7 +4627,7 @@ ORDER BY timestamp ASC, rowid ASC
         ))
         .write(
           MessageCollectionMembershipsCompanion(
-            messageStanzaId: Value(keeper.stanzaID),
+            messageStanzaId: Value(keeper.trimmedStanzaId),
             messageOriginId: Value(keeper.originID),
             messageMucStanzaId: Value(keeper.mucStanzaId),
             deltaAccountId: Value(keeper.deltaAccountId),
@@ -6177,10 +4710,8 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<List<Message>> getMessagesByStanzaIds(
-    Iterable<String> stanzaIds,
-  ) async {
-    final normalized = stanzaIds
+  Future<List<Message>> getMessagesByIds(Iterable<String> messageIds) async {
+    final normalized = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
         .toList(growable: false);
@@ -6193,9 +4724,9 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<List<Message>> getMessagesByReferenceIds(
+  Future<List<Message>> getMessagesByProtocolReferenceIds(
     Iterable<String> messageIds, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
   }) async {
     final normalized = messageIds
@@ -6206,20 +4737,21 @@ ORDER BY timestamp ASC, rowid ASC
     if (normalized.isEmpty) {
       return const <Message>[];
     }
+    final normalizedChatId = chatId.trim();
+    if (normalizedChatId.isEmpty) {
+      return const <Message>[];
+    }
     final query = select(messages)
       ..where((tbl) {
-        final localReferences = tbl.stanzaID.isIn(normalized);
         final protocolReferences =
+            tbl.stanzaID.isIn(normalized) |
             tbl.originID.isIn(normalized) |
             tbl.mucStanzaId.isIn(normalized) |
             tbl.serverStanzaId.isIn(normalized);
-        return _messageSenderPredicate(tbl, senderJid) &
-            (localReferences | protocolReferences);
+        return tbl.chatId.equals(normalizedChatId) &
+            _messageSenderPredicate(tbl, senderJid) &
+            protocolReferences;
       });
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
-    }
     return query.get();
   }
 
@@ -6410,12 +4942,16 @@ ORDER BY timestamp ASC, rowid ASC
       throw StateError('Delta-backed messages require a real account id.');
     }
     _log.fine('Persisting message');
-    final resolvedMessageId = message.stanzaID.trim();
-    if (resolvedMessageId.isEmpty) {
-      throw StateError('Cannot persist a message without a stanza ID.');
+    final messageId = message.stanzaID.trim();
+    if (messageId.isEmpty) {
+      throw ArgumentError.value(
+        message.stanzaID,
+        'message.stanzaID',
+        'Must not be empty.',
+      );
     }
     final trimmedBody = message.body?.trim();
-    final normalizedMetadataId = _normalizedFileMetadataIdOrNull(
+    final normalizedMetadataId = _normalizedFileMetadataId(
       message.fileMetadataID,
     );
     final hasAttachment = normalizedMetadataId != null;
@@ -6431,16 +4967,12 @@ ORDER BY timestamp ASC, rowid ASC
     if (currentChat == null &&
         !message.isEmailBacked &&
         !isAxichatWelcomeThreadJid(message.chatId)) {
-      throw StateError(
-        'XMPP message ${message.stanzaID} has no canonical owning chat.',
-      );
+      throw StateError('XMPP message $messageId has no canonical owning chat.');
     }
     final currentUnreadCount = currentChat?.unreadCount ?? 0;
-    final existingStanzaMessage = await messagesAccessor.selectOne(
-      message.stanzaID,
-    );
+    final existingMessage = await messagesAccessor.selectOne(messageId);
     final Message? existingDeltaMessage;
-    if (existingStanzaMessage == null && message.deltaMsgId != null) {
+    if (existingMessage == null && message.deltaMsgId != null) {
       existingDeltaMessage = await getMessageByDeltaId(
         message.deltaMsgId!,
         deltaAccountId: message.deltaAccountId,
@@ -6469,7 +5001,7 @@ ORDER BY timestamp ASC, rowid ASC
         isSelfChat &&
         currentChat?.contactDisplayName?.trim().isNotEmpty != true &&
         currentChat?.title.trim() != 'Saved Messages';
-    final int unreadIncrement = existingStanzaMessage == null
+    final int unreadIncrement = existingMessage == null
         ? await _unreadIncrementForIncomingMessage(
             message: message,
             shouldUpdateChatSummary: shouldUpdateChatSummary,
@@ -6599,7 +5131,7 @@ ORDER BY timestamp ASC, rowid ASC
         await (update(chats)..where((tbl) => tbl.chatId.equals(message.chatId)))
             .write(const ChatsCompanion(favorited: Value(true)));
       }
-      final persisted = await messagesAccessor.selectOne(message.stanzaID);
+      final persisted = await messagesAccessor.selectOne(messageId);
       if (persisted == null) {
         if (messageToSave.deltaMsgId != null) {
           final locatorOwner = await getMessageByDeltaId(
@@ -6716,7 +5248,7 @@ ORDER BY timestamp ASC, rowid ASC
           !shouldMergeSenderRealJid &&
           !shouldMergeOccupantID) {
         return result(
-          existingStanzaMessage == null
+          existingMessage == null
               ? MessageSaveChange.inserted
               : MessageSaveChange.unchanged,
         );
@@ -6724,7 +5256,7 @@ ORDER BY timestamp ASC, rowid ASC
 
       await (update(
         messages,
-      )..where((tbl) => tbl.stanzaID.equals(message.stanzaID))).write(
+      )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
         MessagesCompanion(
           body: shouldMergeBody
               ? Value(messageToSave.body)
@@ -6753,7 +5285,7 @@ ORDER BY timestamp ASC, rowid ASC
         ),
       );
       return result(
-        existingStanzaMessage == null
+        existingMessage == null
             ? MessageSaveChange.inserted
             : MessageSaveChange.merged,
       );
@@ -6963,25 +5495,25 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> saveMessageError({
-    required String stanzaID,
+    required String messageId,
     required MessageError error,
   }) async {
     _log.info('Updating message error');
     await messagesAccessor.updateOne(
-      MessagesCompanion(stanzaID: Value(stanzaID), error: Value(error)),
+      MessagesCompanion(stanzaID: Value(messageId), error: Value(error)),
     );
   }
 
   @override
   Future<void> saveMessageDevice({
-    required String stanzaID,
+    required String messageId,
     required int deviceID,
     required String to,
   }) async {
     _log.info('Updating message device');
     await messagesAccessor.updateOne(
       MessagesCompanion(
-        stanzaID: Value(stanzaID),
+        stanzaID: Value(messageId),
         deviceID: Value(deviceID),
         trusted: const Value(true),
       ),
@@ -6990,14 +5522,14 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> saveMessageEdit({
-    required String stanzaID,
+    required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
   }) async {
     _log.fine('Editing message');
     await messagesAccessor.updateOne(
       MessagesCompanion(
-        stanzaID: Value(stanzaID),
+        stanzaID: Value(messageId),
         edited: const Value(true),
         body: Value(body),
         encryptionProtocol: encryptionProtocol == null
@@ -7009,7 +5541,7 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> updateMessageAttachment({
-    required String stanzaID,
+    required String messageId,
     FileMetadataData? metadata,
     String? body,
   }) async {
@@ -7020,7 +5552,7 @@ ORDER BY timestamp ASC, rowid ASC
       if (normalizedMetadata != null) {
         await saveFileMetadata(normalizedMetadata);
       }
-      final existing = await messagesAccessor.selectOne(stanzaID);
+      final existing = await messagesAccessor.selectOne(messageId);
       if (normalizedMetadata != null && existing != null) {
         await addMessageAttachment(
           messageId: existing.stanzaID,
@@ -7029,7 +5561,7 @@ ORDER BY timestamp ASC, rowid ASC
       }
       await (update(
         messages,
-      )..where((tbl) => tbl.stanzaID.equals(stanzaID))).write(
+      )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
         MessagesCompanion(
           fileMetadataID: normalizedMetadata != null
               ? Value(normalizedMetadata.id)
@@ -7041,8 +5573,8 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> clearMessageAttachment(String stanzaID) async {
-    final existing = await messagesAccessor.selectOne(stanzaID);
+  Future<void> clearMessageAttachment(String messageId) async {
+    final existing = await messagesAccessor.selectOne(messageId);
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -7051,7 +5583,7 @@ ORDER BY timestamp ASC, rowid ASC
     }
     await transaction(() async {
       await (update(messages)
-            ..where((messages) => messages.stanzaID.equals(stanzaID)))
+            ..where((messages) => messages.stanzaID.equals(messageId)))
           .write(const MessagesCompanion(fileMetadataID: Value(null)));
       metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
     });
@@ -7061,9 +5593,9 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> markMessageRetracted(String stanzaID) async {
+  Future<void> markMessageRetracted(String messageId) async {
     _log.info('Retracting message');
-    final existing = await messagesAccessor.selectOne(stanzaID);
+    final existing = await messagesAccessor.selectOne(messageId);
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -7073,7 +5605,7 @@ ORDER BY timestamp ASC, rowid ASC
     await transaction(() async {
       await (update(
         messages,
-      )..where((messages) => messages.stanzaID.equals(stanzaID))).write(
+      )..where((messages) => messages.stanzaID.equals(messageId))).write(
         const MessagesCompanion(
           retracted: Value(true),
           body: Value(null),
@@ -7089,23 +5621,15 @@ ORDER BY timestamp ASC, rowid ASC
     }
   }
 
-  Future<void> _clearNotDeliveredMessageError(
-    String stanzaID, {
-    String? chatId,
-  }) async {
-    final normalizedStanzaId = stanzaID.trim();
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedStanzaId.isEmpty) {
+  Future<void> _clearNotDeliveredMessageError(String messageId) async {
+    final normalizedMessageId = messageId.trim();
+    if (normalizedMessageId.isEmpty) {
       return;
     }
     final query = update(messages)
       ..where(
         (tbl) =>
-            (normalizedChatJid == null || normalizedChatJid.isEmpty
-                ? const Constant(true)
-                : tbl.chatId.equals(normalizedChatJid)) &
-            (tbl.stanzaID.equals(normalizedStanzaId) |
-                tbl.originID.equals(normalizedStanzaId)) &
+            tbl.stanzaID.equals(normalizedMessageId) &
             tbl.error.isInValues(const [MessageError.notDelivered]),
       );
     final updatedRows = await query.write(
@@ -7117,37 +5641,24 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> markMessageAcked(String stanzaID, {String? chatId}) async {
-    final normalizedChatJid = chatId?.trim();
-    final query = update(messages)
-      ..where(
-        (tbl) =>
-            (normalizedChatJid == null || normalizedChatJid.isEmpty
-                ? const Constant(true)
-                : tbl.chatId.equals(normalizedChatJid)) &
-            (tbl.stanzaID.equals(stanzaID) | tbl.originID.equals(stanzaID)) &
-            tbl.acked.equals(false),
-      );
+  Future<void> markMessageAcked(String messageId) async {
+    final query = update(
+      messages,
+    )..where((tbl) => tbl.stanzaID.equals(messageId) & tbl.acked.equals(false));
     final updatedRows = await query.write(
       const MessagesCompanion(acked: Value(true)),
     );
     if (updatedRows > 0) {
       _log.info('Marking message acked');
     }
-    await _clearNotDeliveredMessageError(stanzaID, chatId: chatId);
+    await _clearNotDeliveredMessageError(messageId);
   }
 
   @override
-  Future<void> markMessageReceived(String stanzaID, {String? chatId}) async {
-    final normalizedChatJid = chatId?.trim();
+  Future<void> markMessageReceived(String messageId) async {
     final query = update(messages)
       ..where(
-        (tbl) =>
-            (normalizedChatJid == null || normalizedChatJid.isEmpty
-                ? const Constant(true)
-                : tbl.chatId.equals(normalizedChatJid)) &
-            (tbl.stanzaID.equals(stanzaID) | tbl.originID.equals(stanzaID)) &
-            tbl.received.equals(false),
+        (tbl) => tbl.stanzaID.equals(messageId) & tbl.received.equals(false),
       );
     final updatedRows = await query.write(
       const MessagesCompanion(received: Value(true)),
@@ -7155,20 +5666,14 @@ ORDER BY timestamp ASC, rowid ASC
     if (updatedRows > 0) {
       _log.info('Marking message received');
     }
-    await _clearNotDeliveredMessageError(stanzaID, chatId: chatId);
+    await _clearNotDeliveredMessageError(messageId);
   }
 
   @override
-  Future<void> markMessageDisplayed(String stanzaID, {String? chatId}) async {
-    final normalizedChatJid = chatId?.trim();
+  Future<void> markMessageDisplayed(String messageId) async {
     final query = update(messages)
       ..where(
-        (tbl) =>
-            (normalizedChatJid == null || normalizedChatJid.isEmpty
-                ? const Constant(true)
-                : tbl.chatId.equals(normalizedChatJid)) &
-            (tbl.stanzaID.equals(stanzaID) | tbl.originID.equals(stanzaID)) &
-            tbl.displayed.equals(false),
+        (tbl) => tbl.stanzaID.equals(messageId) & tbl.displayed.equals(false),
       );
     final updatedRows = await query.write(
       const MessagesCompanion(displayed: Value(true)),
@@ -7176,27 +5681,27 @@ ORDER BY timestamp ASC, rowid ASC
     if (updatedRows > 0) {
       _log.info('Marking message displayed');
     }
-    await _clearNotDeliveredMessageError(stanzaID, chatId: chatId);
+    await _clearNotDeliveredMessageError(messageId);
   }
 
   @override
   Future<int> markMessagesNotDelivered(
-    Iterable<String> stanzaIDs, {
+    Iterable<String> messageIds, {
     required String chatId,
   }) async {
     final normalizedChatJid = chatId.trim();
-    final normalizedStanzaIds = stanzaIDs
+    final normalizedMessageIds = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
         .toSet();
-    if (normalizedChatJid.isEmpty || normalizedStanzaIds.isEmpty) {
+    if (normalizedChatJid.isEmpty || normalizedMessageIds.isEmpty) {
       return 0;
     }
     final query = update(messages)
       ..where(
         (tbl) =>
             tbl.chatId.equals(normalizedChatJid) &
-            tbl.stanzaID.isIn(normalizedStanzaIds) &
+            tbl.stanzaID.isIn(normalizedMessageIds) &
             tbl.acked.equals(false) &
             tbl.received.equals(false) &
             tbl.displayed.equals(false) &
@@ -7213,11 +5718,11 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> markMessageManualSendAgain({
-    required String stanzaID,
-    required String sendAgainStanzaID,
+    required String stanzaId,
+    required String sendAgainStanzaId,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
-    final normalizedSendAgainStanzaId = sendAgainStanzaID.trim();
+    final normalizedStanzaId = stanzaId.trim();
+    final normalizedSendAgainStanzaId = sendAgainStanzaId.trim();
     if (normalizedStanzaId.isEmpty || normalizedSendAgainStanzaId.isEmpty) {
       return;
     }
@@ -7403,12 +5908,12 @@ WHERE chat_jid = ?
 
   @override
   Future<void> deleteMessage(
-    String stanzaID, {
+    String messageId, {
     String? selfJid,
     String? emailSelfJid,
   }) async {
     _log.info('Deleting message');
-    final existing = await messagesAccessor.selectOne(stanzaID);
+    final existing = await messagesAccessor.selectOne(messageId);
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -7416,11 +5921,11 @@ WHERE chat_jid = ?
       metadataIds.add(directMetadataId);
     }
     await transaction(() async {
-      await reactionsAccessor.deleteByMessage(stanzaID);
-      await reactionsAccessor.deleteStatesByMessage(stanzaID);
+      await reactionsAccessor.deleteByMessage(messageId);
+      await reactionsAccessor.deleteStatesByMessage(messageId);
       await (delete(
         mdsDisplayedCursors,
-      )..where((tbl) => tbl.messageStanzaId.equals(stanzaID))).go();
+      )..where((tbl) => tbl.messageStanzaId.equals(messageId))).go();
       metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
       final referenceIds = existing.referenceIds;
       if (referenceIds.isNotEmpty) {
@@ -7433,7 +5938,7 @@ WHERE chat_jid = ?
               ..where((tbl) => tbl.messageStanzaId.isIn(referenceIds)))
             .go();
       }
-      await messagesAccessor.deleteOne(stanzaID);
+      await messagesAccessor.deleteOne(messageId);
       final chat = await getChat(existing.chatId);
       if (chat == null) return;
       final lastMessage = await getLastMessageForChat(chat.chatId);
@@ -7447,18 +5952,23 @@ WHERE chat_jid = ?
         pseudoMessageType: lastMessage?.pseudoMessageType,
         pseudoMessageData: lastMessage?.pseudoMessageData,
       );
-      await chatsAccessor.updateOne(
-        chat.copyWith(
-          lastMessage: lastMessagePreview,
-          lastChangeTimestamp:
-              lastMessage?.timestamp ?? chat.lastChangeTimestamp,
-          unreadCount: lastMessage == null
-              ? 0
-              : await countUnreadMessagesForChat(
-                  chat.chatId,
-                  selfJid: selfJid,
-                  emailSelfJid: emailSelfJid,
-                ),
+      await (update(
+        chats,
+      )..where((row) => row.chatId.equals(chat.chatId))).write(
+        ChatsCompanion(
+          lastMessage: Value(lastMessagePreview),
+          lastChangeTimestamp: Value(
+            lastMessage?.timestamp ?? chat.lastChangeTimestamp,
+          ),
+          unreadCount: Value(
+            lastMessage == null
+                ? 0
+                : await countUnreadMessagesForChat(
+                    chat.chatId,
+                    selfJid: selfJid,
+                    emailSelfJid: emailSelfJid,
+                  ),
+          ),
         ),
       );
     });
@@ -7485,6 +5995,7 @@ WHERE chat_jid = ?
         .map(normalizedAddressValue)
         .whereType<String>()
         .where((jid) => jid.isNotEmpty)
+        .toSet()
         .toList(growable: false);
     if (normalizedPlaceholders.isEmpty) {
       return;
@@ -7494,23 +6005,6 @@ WHERE chat_jid = ?
       sqlPlaceholderToken,
       growable: false,
     ).join(sqlPlaceholderSeparator);
-    final affectedChatRows = await customSelect(
-      '''
-SELECT DISTINCT chat_jid
-FROM messages
-WHERE delta_account_id = ?
-  AND sender_jid IN ($placeholderClause)
-''',
-      variables: [
-        Variable<int>(deltaAccountId),
-        ...normalizedPlaceholders.map(Variable<String>.new),
-      ],
-      readsFrom: {messages},
-    ).get();
-    final affectedChats = affectedChatRows
-        .map((row) => row.read<String>('chat_jid'))
-        .where((jid) => jid.trim().isNotEmpty)
-        .toSet();
     final updateMessagesSql =
         '''
 UPDATE messages
@@ -7518,11 +6012,6 @@ SET sender_jid = ?
 WHERE delta_account_id = ?
   AND sender_jid IN ($placeholderClause)
 ''';
-    await customStatement(updateMessagesSql, [
-      normalizedAddress,
-      deltaAccountId,
-      ...normalizedPlaceholders,
-    ]);
     final updateChatsSql =
         '''
 UPDATE chats
@@ -7534,19 +6023,51 @@ WHERE email_from_address IN ($placeholderClause)
     WHERE delta_account_id = ?
   )
 ''';
-    await customStatement(updateChatsSql, [
-      normalizedAddress,
-      ...normalizedPlaceholders,
-      deltaAccountId,
-    ]);
     final repairEmailSelfJid = emailSelfJid ?? normalizedAddress;
-    for (final chatId in affectedChats) {
-      await repairUnreadCountForChat(
-        chatId,
-        selfJid: selfJid,
-        emailSelfJid: repairEmailSelfJid,
+    await transaction(() async {
+      final affectedChatRows = await customSelect(
+        '''
+SELECT DISTINCT chat_jid
+FROM messages
+WHERE delta_account_id = ?
+  AND sender_jid IN ($placeholderClause)
+''',
+        variables: [
+          Variable<int>(deltaAccountId),
+          ...normalizedPlaceholders.map(Variable<String>.new),
+        ],
+        readsFrom: {messages},
+      ).get();
+      final affectedChats = affectedChatRows
+          .map((row) => row.read<String>('chat_jid'))
+          .where((jid) => jid.trim().isNotEmpty)
+          .toSet();
+      await customUpdate(
+        updateMessagesSql,
+        variables: [
+          Variable<String>(normalizedAddress),
+          Variable<int>(deltaAccountId),
+          ...normalizedPlaceholders.map(Variable<String>.new),
+        ],
+        updates: {messages},
       );
-    }
+      await customUpdate(
+        updateChatsSql,
+        variables: [
+          Variable<String>(normalizedAddress),
+          ...normalizedPlaceholders.map(Variable<String>.new),
+          Variable<int>(deltaAccountId),
+        ],
+        updates: {chats},
+      );
+      for (final chatId in affectedChats) {
+        await repairUnreadCountForChat(
+          chatId,
+          selfJid: selfJid,
+          emailSelfJid: repairEmailSelfJid,
+        );
+      }
+    });
   }
 
   @override
@@ -7829,13 +6350,16 @@ WHERE email_from_address IN ($placeholderClause)
             selfJid: selfJid,
             emailSelfJid: emailSelfJid,
           );
-    final updated = chat.copyWith(
-      lastMessage: lastMessagePreview,
-      lastChangeTimestamp: nextTimestamp,
-      unreadCount: nextUnreadCount,
-    );
-    if (updated != chat) {
-      await chatsAccessor.updateOne(updated);
+    if (chat.lastMessage != lastMessagePreview ||
+        chat.lastChangeTimestamp != nextTimestamp ||
+        chat.unreadCount != nextUnreadCount) {
+      await (update(chats)..where((row) => row.chatId.equals(jid))).write(
+        ChatsCompanion(
+          lastMessage: Value(lastMessagePreview),
+          lastChangeTimestamp: Value(nextTimestamp),
+          unreadCount: Value(nextUnreadCount),
+        ),
+      );
     }
   }
 
@@ -7857,7 +6381,7 @@ WHERE email_from_address IN ($placeholderClause)
     _log.fine('Updating message');
     await update(messages).replace(
       message.copyWith(
-        fileMetadataID: _normalizedFileMetadataIdOrNull(message.fileMetadataID),
+        fileMetadataID: _normalizedFileMetadataId(message.fileMetadataID),
       ),
     );
   }
@@ -7984,13 +6508,18 @@ WHERE email_from_address IN ($placeholderClause)
       if (!message.hasUnreadContent) {
         continue;
       }
-      final messageSelfJid = _selfJidForUnreadMessage(
+      final messageAccountJid = _accountJidForUnreadMessage(
         message: message,
         chat: chat,
         principalJid: normalizedSelfJid,
         emailJid: normalizedEmailSelfJid,
       );
-      if (message.isFromAccount(messageSelfJid)) {
+      if (!message.countsTowardUnread(
+        accountJid: messageAccountJid,
+        peerJid: _peerJidForUnreadMessage(message: message, chat: chat),
+        isGroupChat: !message.isEmailBacked && chat?.type == ChatType.groupChat,
+        myOccupantJid: null,
+      )) {
         continue;
       }
       final emailGroupKey = message.emailRfcGroupKey;
@@ -8023,7 +6552,8 @@ WHERE email_from_address IN ($placeholderClause)
     final previousUnreadCount = chat?.unreadCount;
     final changed = chat != null && previousUnreadCount != unreadCount;
     if (changed) {
-      await chatsAccessor.updateOne(chat.copyWith(unreadCount: unreadCount));
+      await (update(chats)..where((row) => row.chatId.equals(normalizedJid)))
+          .write(ChatsCompanion(unreadCount: Value(unreadCount)));
     }
     SafeLogging.profileTrace(
       'chat.unreadRepair',
@@ -8041,13 +6571,13 @@ WHERE email_from_address IN ($placeholderClause)
 
   @override
   Future<void> hydrateMessageMucIdentity({
-    required String stanzaID,
+    required String messageId,
     String? senderRealJid,
     String? occupantID,
     String? mucStanzaId,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
-    if (normalizedStanzaId.isEmpty) {
+    final normalizedMessageId = messageId.trim();
+    if (normalizedMessageId.isEmpty) {
       return;
     }
     final normalizedRealJid = bareAddress(senderRealJid)?.trim();
@@ -8061,7 +6591,7 @@ WHERE stanza_i_d = ?
 ''',
         variables: [
           Variable<String>(normalizedRealJid),
-          Variable<String>(normalizedStanzaId),
+          Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
       );
@@ -8077,7 +6607,7 @@ WHERE stanza_i_d = ?
 ''',
         variables: [
           Variable<String>(normalizedOccupantID),
-          Variable<String>(normalizedStanzaId),
+          Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
       );
@@ -8093,7 +6623,7 @@ WHERE stanza_i_d = ?
 ''',
         variables: [
           Variable<String>(normalizedMucStanzaId),
-          Variable<String>(normalizedStanzaId),
+          Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
       );
@@ -8102,21 +6632,21 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> replacePendingOutboundMucIdentity({
-    required String stanzaID,
+    required String messageId,
     required String senderJid,
     String? senderRealJid,
     String? occupantID,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
+    final normalizedMessageId = messageId.trim();
     final normalizedSenderJid = senderJid.trim();
-    if (normalizedStanzaId.isEmpty || normalizedSenderJid.isEmpty) {
+    if (normalizedMessageId.isEmpty || normalizedSenderJid.isEmpty) {
       return;
     }
     final normalizedRealJid = bareAddress(senderRealJid)?.trim();
     final normalizedOccupantID = occupantID?.trim();
     await (update(messages)..where(
           (tbl) =>
-              tbl.stanzaID.equals(normalizedStanzaId) &
+              tbl.stanzaID.equals(normalizedMessageId) &
               tbl.acked.equals(false) &
               tbl.received.equals(false) &
               tbl.displayed.equals(false),
@@ -8140,31 +6670,35 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> saveMessageMucStanzaId({
-    required String stanzaID,
+    required String messageId,
     required String mucStanzaId,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
+    final normalizedMessageId = messageId.trim();
     final normalizedMucStanzaId = mucStanzaId.trim();
-    if (normalizedStanzaId.isEmpty || normalizedMucStanzaId.isEmpty) {
+    if (normalizedMessageId.isEmpty || normalizedMucStanzaId.isEmpty) {
       return;
     }
     await (update(messages)
-          ..where((tbl) => tbl.stanzaID.equals(normalizedStanzaId)))
+          ..where((tbl) => tbl.stanzaID.equals(normalizedMessageId)))
         .write(MessagesCompanion(mucStanzaId: Value(normalizedMucStanzaId)));
   }
 
   @override
   Future<void> saveMessageServerStanzaId({
-    required String stanzaID,
+    required String messageId,
     String? serverStanzaId,
     String? serverStanzaBy,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
+    final normalizedMessageId = messageId.trim();
     final normalizedServerStanzaId = serverStanzaId?.trim();
-    final normalizedServerStanzaBy = serverStanzaBy == null
-        ? null
-        : normalizedBareAddressValue(serverStanzaBy) ?? serverStanzaBy.trim();
-    if (normalizedStanzaId.isEmpty ||
+    String? normalizedServerStanzaBy;
+    if (serverStanzaBy != null) {
+      normalizedServerStanzaBy = validatedBareAddress(serverStanzaBy);
+      if (normalizedServerStanzaBy == null) {
+        return;
+      }
+    }
+    if (normalizedMessageId.isEmpty ||
         (normalizedServerStanzaId == null ||
                 normalizedServerStanzaId.isEmpty) &&
             (normalizedServerStanzaBy == null ||
@@ -8173,7 +6707,7 @@ WHERE stanza_i_d = ?
     }
     await (update(
       messages,
-    )..where((tbl) => tbl.stanzaID.equals(normalizedStanzaId))).write(
+    )..where((tbl) => tbl.stanzaID.equals(normalizedMessageId))).write(
       MessagesCompanion(
         serverStanzaId:
             normalizedServerStanzaId == null || normalizedServerStanzaId.isEmpty
@@ -8266,11 +6800,14 @@ WHERE stanza_i_d = ?
   }
 
   @override
-  Future<int> countDrafts() async {
-    final countExpression = drafts.id.count();
-    final query = selectOnly(drafts)..addColumns([countExpression]);
-    final row = await query.getSingle();
-    return row.read(countExpression) ?? 0;
+  Future<List<Draft>> getDraftsWithCalendarTaskIcs() {
+    return (select(drafts)
+          ..where((draft) => draft.calendarTaskIcsMessage.isNotNull())
+          ..orderBy([
+            (draft) => OrderingTerm.asc(draft.draftUpdatedAt),
+            (draft) => OrderingTerm.asc(draft.id),
+          ]))
+        .get();
   }
 
   @override
@@ -8309,107 +6846,710 @@ WHERE stanza_i_d = ?
   }
 
   @override
-  Future<int> saveDraft({
-    int? id,
-    required List<String> jids,
-    required String body,
-    required String draftSyncId,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
-    required List<DraftRecipientData> draftRecipients,
-    String? subject,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
-    List<String> attachmentMetadataIds = const [],
-    List<FileMetadataData> attachmentMetadata = const [],
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock> forwardedBlocks = const [],
-    bool autosaveEnabled = false,
-  }) async {
+  Future<DraftReplicaValue?> getDraftReplicaValue(String itemId) {
+    final normalized = itemId.trim();
+    if (normalized.isEmpty) {
+      return Future.value(null);
+    }
+    return (select(
+      draftReplicaValues,
+    )..where((row) => row.itemId.equals(normalized))).getSingleOrNull();
+  }
+
+  @override
+  Future<List<DraftReplicaValue>> getDraftReplicaValues(String syncId) {
+    final normalized = syncId.trim();
+    if (normalized.isEmpty) {
+      return Future.value(const <DraftReplicaValue>[]);
+    }
+    return (select(draftReplicaValues)
+          ..where((row) => row.draftSyncId.equals(normalized))
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.createdAt),
+            (row) => OrderingTerm.asc(row.itemId),
+          ]))
+        .get();
+  }
+
+  @override
+  Future<List<DraftReplicaValue>> getAllDraftReplicaValues() =>
+      (select(draftReplicaValues)..orderBy([
+            (row) => OrderingTerm.asc(row.createdAt),
+            (row) => OrderingTerm.asc(row.itemId),
+          ]))
+          .get();
+
+  @override
+  Future<bool> draftCausalTokenIsCurrent({
+    required int id,
+    required DraftCausalToken token,
+  }) {
     return transaction(() async {
-      final normalizedAttachmentMetadataIds = _normalizedFileMetadataIds(
-        attachmentMetadataIds.isEmpty && attachmentMetadata.isNotEmpty
-            ? attachmentMetadata.map((metadata) => metadata.id)
-            : attachmentMetadataIds,
-      );
-      final companion = DraftsCompanion(
-        id: Value.absentIfNull(id),
-        jids: Value(jids),
-        body: Value(body),
-        draftSyncId: Value(draftSyncId),
-        draftUpdatedAt: Value(draftUpdatedAt),
-        draftSourceId: Value(draftSourceId),
-        draftRecipients: Value(draftRecipients),
-        subject: Value(subject),
-        quotingStanzaId: Value(quotingStanzaId),
-        quotingOriginId: Value(quotingOriginId),
-        quotingMucStanzaId: Value(quotingMucStanzaId),
-        attachmentMetadataIds: Value(normalizedAttachmentMetadataIds),
-        calendarTaskIcsMessage: Value(calendarTaskIcsMessage),
-        forwardedBlocks: Value(forwardedBlocks),
-        autosaveEnabled: Value(autosaveEnabled),
-      );
-      final insertedId = await into(drafts).insert(
-        companion,
-        onConflict: DoUpdate(
-          (_) => companion.copyWith(autosaveEnabled: const Value.absent()),
-        ),
-      );
-      final draftId = id ?? insertedId;
-      for (final metadata in attachmentMetadata) {
-        await saveFileMetadata(metadata);
+      final draft = await getDraft(id);
+      if (draft == null ||
+          draft.syncMetadata.normalizedId != token.draftId ||
+          draft.hasConflict) {
+        return false;
       }
-      await _replaceDraftAttachmentRefs(
-        draftId: draftId,
-        attachmentMetadataIds: normalizedAttachmentMetadataIds,
-      );
-      return draftId;
+      final current = await getDraftReplicaValues(token.draftId);
+      final currentIds = current.map((value) => value.itemId).toSet();
+      return currentIds.length == token.headItemIds.length &&
+          currentIds.containsAll(token.headItemIds) &&
+          _draftReplicaContext(current) == token.context;
     });
   }
 
   @override
-  Future<Draft?> appendDraftAttachmentMetadata({
-    required int id,
-    required FileMetadataData attachmentMetadata,
+  Future<List<DraftReplicaValue>> getDraftReplicaValuesNeedingPublication() {
+    return (select(draftReplicaValues)
+          ..where((row) => row.publicationState.equals('pending'))
+          ..orderBy([
+            (row) => OrderingTerm.asc(row.createdAt),
+            (row) => OrderingTerm.asc(row.itemId),
+          ]))
+        .get();
+  }
+
+  @override
+  Future<List<DraftReplicaValue>> getDraftReplicaSyncIssues() {
+    return (select(draftReplicaValues)
+          ..where((row) => row.publicationState.equals('blocked'))
+          ..orderBy([
+            (row) => OrderingTerm.desc(row.createdAt),
+            (row) => OrderingTerm.asc(row.itemId),
+          ]))
+        .get();
+  }
+
+  @override
+  Stream<List<DraftReplicaValue>> watchDraftReplicaSyncIssues() {
+    return (select(draftReplicaValues)
+          ..where((row) => row.publicationState.equals('blocked'))
+          ..orderBy([
+            (row) => OrderingTerm.desc(row.createdAt),
+            (row) => OrderingTerm.asc(row.itemId),
+          ]))
+        .watch();
+  }
+
+  @override
+  Future<({Draft draft, DraftReplicaValue value})> saveDraftReplicaValue({
+    int? id,
     required String draftSyncId,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
+    required String itemId,
+    required String actorId,
+    required DraftCausalToken? observedToken,
+    required DateTime createdAt,
+    required DraftDocument document,
+    required List<FileMetadataData> attachmentMetadata,
+    required bool autosaveEnabled,
+  }) {
+    return transaction(() async {
+      final existing = id == null ? null : await getDraft(id);
+      final syncId = draftSyncId.trim();
+      if (syncId.isEmpty || actorId.trim().isEmpty || itemId.trim().isEmpty) {
+        throw const FormatException('Invalid draft replica identity.');
+      }
+      if (existing != null && existing.syncMetadata.normalizedId != syncId) {
+        throw const FormatException('Draft identity changed before saving.');
+      }
+      if (observedToken != null && observedToken.draftId != syncId) {
+        throw const FormatException(
+          'Draft causal token belongs to another draft.',
+        );
+      }
+      if (existing != null && observedToken == null) {
+        throw StateError('Existing draft save requires its causal token.');
+      }
+      final observedContext =
+          observedToken?.context ?? const DraftCausalContext.empty();
+      final currentContext = _draftReplicaContext(
+        await getDraftReplicaValues(syncId),
+      );
+      if (observedContext.nextCounter(actorId) <
+          currentContext.nextCounter(actorId)) {
+        throw DraftMutationException.staleEditor;
+      }
+      final value = DraftReplicaValue(
+        itemId: itemId,
+        draftSyncId: syncId,
+        actorId: actorId,
+        counter: observedContext.nextCounter(actorId),
+        causalContext: observedContext,
+        kind: DraftReplicaKind.content,
+        createdAt: createdAt.toUtc(),
+        document: document,
+        attachmentMetadataIds: document.attachmentMetadataIds,
+        publicationState: 'pending',
+        syncIssue: null,
+      );
+      await _storeDraftReplicaValue(
+        value,
+        attachmentMetadata: attachmentMetadata,
+      );
+      final projected = await _projectDraftReplicaValues(
+        syncId: syncId,
+        preferredItemId: value.itemId,
+        existingOverride: existing,
+        requestedDraftId: id,
+        autosaveEnabled: autosaveEnabled,
+      );
+      if (projected == null) {
+        throw StateError('A content value must project to a draft.');
+      }
+      return (draft: projected, value: value);
+    });
+  }
+
+  @override
+  Future<bool> applyDraftReplicaValue({
+    required DraftReplicaValue value,
+    required List<FileMetadataData> attachmentMetadata,
+  }) {
+    return transaction(() async {
+      final changed = await _storeDraftReplicaValue(
+        value,
+        attachmentMetadata: attachmentMetadata,
+      );
+      if (changed) {
+        await _projectDraftReplicaValues(
+          syncId: value.draftSyncId,
+          preferredItemId: value.itemId,
+        );
+      }
+      return changed;
+    });
+  }
+
+  @override
+  Future<({Draft? draft, DraftReplicaValue value})?>
+  removeDraftWithReplicaValue({
+    required int id,
+    required String draftSyncId,
+    required String itemId,
+    required String actorId,
+    required DateTime createdAt,
+    required DraftReplicaKind kind,
+    DraftCausalToken? observedToken,
+  }) {
+    return transaction(() async {
+      if (!kind.isDeletion) {
+        throw ArgumentError.value(kind, 'kind', 'Terminal kind required.');
+      }
+      final existing = await getDraft(id);
+      if (existing == null) {
+        return null;
+      }
+      final syncId = existing.syncMetadata.normalizedId;
+      if (syncId.isEmpty || syncId != draftSyncId) {
+        throw const FormatException('Draft identity changed before deletion.');
+      }
+      if (observedToken != null && observedToken.draftId != syncId) {
+        throw const FormatException(
+          'Draft causal token belongs to another draft.',
+        );
+      }
+      final current = await getDraftReplicaValues(syncId);
+      final currentContext = _draftReplicaContext(current);
+      final observedContext = observedToken?.context ?? currentContext;
+      if (observedContext.nextCounter(actorId) <
+          currentContext.nextCounter(actorId)) {
+        throw DraftMutationException.staleEditor;
+      }
+      final value = DraftReplicaValue(
+        itemId: itemId,
+        draftSyncId: syncId,
+        actorId: actorId,
+        counter: observedContext.nextCounter(actorId),
+        causalContext: observedContext,
+        kind: kind,
+        createdAt: createdAt.toUtc(),
+        document: null,
+        attachmentMetadataIds: const <String>[],
+        publicationState: 'pending',
+        syncIssue: null,
+      );
+      await _storeDraftReplicaValue(
+        value,
+        attachmentMetadata: const <FileMetadataData>[],
+      );
+      final projected = await _projectDraftReplicaValues(
+        syncId: syncId,
+        preferredItemId: value.itemId,
+        existingOverride: existing,
+      );
+      return (draft: projected, value: value);
+    });
+  }
+
+  @override
+  Future<({Draft? draft, DraftReplicaValue value})?> resolveDraftConflict({
+    required int id,
+    required String selectedItemId,
+    required Map<String, int> expectedHeads,
+    required String localItemId,
+    required DateTime createdAt,
+    required String actorId,
   }) {
     return transaction(() async {
       final existing = await getDraft(id);
       if (existing == null) {
         return null;
       }
-      final metadata = _normalizedFileMetadataData(attachmentMetadata);
-      final attachmentMetadataIds = _normalizedFileMetadataIds(<String>[
-        ...existing.attachmentMetadata.values,
-        metadata.id,
-      ]);
-      final syncMetadata = existing.syncMetadata.resolved(
-        updatedAt: draftUpdatedAt,
-        sourceId: draftSourceId,
-        createId: () => draftSyncId,
+      final syncId = existing.syncMetadata.normalizedId;
+      final current = await getDraftReplicaValues(syncId);
+      final currentHeads = <String, int>{
+        for (final value in current) value.itemId: value.counter,
+      };
+      final normalizedExpectedHeads = <String, int>{};
+      for (final entry in expectedHeads.entries) {
+        final itemId = entry.key.trim();
+        if (itemId.isEmpty || entry.value <= 0) {
+          return null;
+        }
+        normalizedExpectedHeads[itemId] = entry.value;
+      }
+      if (currentHeads.length != normalizedExpectedHeads.length ||
+          currentHeads.entries.any(
+            (entry) => normalizedExpectedHeads[entry.key] != entry.value,
+          )) {
+        return null;
+      }
+      final selected = current
+          .where((value) => value.itemId == selectedItemId.trim())
+          .firstOrNull;
+      if (selected == null) {
+        return null;
+      }
+      final context = _draftReplicaContext(current);
+      final value = DraftReplicaValue(
+        itemId: localItemId,
+        draftSyncId: syncId,
+        actorId: actorId,
+        counter: context.nextCounter(actorId),
+        causalContext: context,
+        kind: selected.kind,
+        createdAt: createdAt.toUtc(),
+        document: selected.document,
+        attachmentMetadataIds: selected.attachmentMetadataIds,
+        publicationState: 'pending',
+        syncIssue: null,
       );
+      final metadata = <FileMetadataData>[];
+      for (final metadataId in value.attachmentMetadataIds) {
+        final entry = await getFileMetadata(metadataId);
+        if (entry == null) {
+          throw StateError('Selected draft attachment is unavailable.');
+        }
+        metadata.add(entry);
+      }
+      await _storeDraftReplicaValue(value, attachmentMetadata: metadata);
+      final draft = await _projectDraftReplicaValues(
+        syncId: syncId,
+        preferredItemId: value.itemId,
+        existingOverride: existing,
+      );
+      return (draft: draft, value: value);
+    });
+  }
+
+  @override
+  Future<void> markDraftReplicaValuePublished(
+    String itemId,
+    int counter,
+  ) async {
+    await (update(draftReplicaValues)..where(
+          (row) => row.itemId.equals(itemId) & row.counter.equals(counter),
+        ))
+        .write(
+          const DraftReplicaValuesCompanion(
+            publicationState: Value('published'),
+            syncIssue: Value(null),
+          ),
+        );
+  }
+
+  @override
+  Future<void> markDraftReplicaSyncIssue({
+    required String itemId,
+    required int counter,
+    required String? issue,
+  }) async {
+    await (update(draftReplicaValues)..where(
+          (row) => row.itemId.equals(itemId) & row.counter.equals(counter),
+        ))
+        .write(
+          DraftReplicaValuesCompanion(
+            publicationState: Value(issue == null ? 'pending' : 'blocked'),
+            syncIssue: Value(issue),
+          ),
+        );
+  }
+
+  @override
+  Future<bool> saveDraftReplicaFileMetadata({
+    required String itemId,
+    required int counter,
+    required FileMetadataData metadata,
+  }) {
+    return transaction(() async {
+      final value = await getDraftReplicaValue(itemId);
+      if (value == null ||
+          value.counter != counter ||
+          !value.attachmentMetadataIds.contains(metadata.id)) {
+        return false;
+      }
       await saveFileMetadata(metadata);
-      await draftsAccessor.updateOne(
-        DraftsCompanion(
-          id: Value(id),
-          draftSyncId: Value(syncMetadata.id),
-          draftUpdatedAt: Value(syncMetadata.updatedAt),
-          draftSourceId: Value(syncMetadata.sourceId),
-          attachmentMetadataIds: Value(attachmentMetadataIds),
-        ),
+      return true;
+    });
+  }
+
+  Future<DraftReplicaValue?> _draftReplicaValueForActor(
+    String syncId,
+    String actorId,
+  ) {
+    return (select(draftReplicaValues)..where(
+          (row) => row.draftSyncId.equals(syncId) & row.actorId.equals(actorId),
+        ))
+        .getSingleOrNull();
+  }
+
+  DraftCausalContext _draftReplicaContext(Iterable<DraftReplicaValue> values) {
+    var context = const DraftCausalContext.empty();
+    for (final value in values) {
+      context = context.mergedWith(value.fullContext);
+    }
+    return context;
+  }
+
+  Future<bool> _storeDraftReplicaValue(
+    DraftReplicaValue value, {
+    required List<FileMetadataData> attachmentMetadata,
+    bool requireCompleteAttachmentMetadata = true,
+  }) async {
+    _validateDraftReplicaValue(value);
+    if (requireCompleteAttachmentMetadata) {
+      final metadataIds = attachmentMetadata
+          .map((metadata) => metadata.id)
+          .toList(growable: false);
+      if (!_sameOrderedStrings(value.attachmentMetadataIds, metadataIds)) {
+        throw const FormatException(
+          'Draft replica attachment metadata is incomplete.',
+        );
+      }
+    }
+    final existing = await _draftReplicaValueForActor(
+      value.draftSyncId,
+      value.actorId,
+    );
+    if (existing != null) {
+      if (existing.itemId != value.itemId) {
+        throw const FormatException(
+          'Draft replica actor maps to a different item.',
+        );
+      }
+      if (value.counter < existing.counter) {
+        return false;
+      }
+      if (value.counter == existing.counter) {
+        if (!_draftReplicaValuesHaveSameImmutableContent(existing, value)) {
+          throw const FormatException(
+            'Draft replica dot refers to different content.',
+          );
+        }
+        for (final metadata in attachmentMetadata) {
+          await _saveIncomingDraftMetadata(metadata);
+        }
+        if (value.publicationState == 'published') {
+          await markDraftReplicaValuePublished(value.itemId, value.counter);
+        }
+        return false;
+      }
+      if (!value.causalContext.contains(existing.dot)) {
+        throw const FormatException(
+          'Draft replica actor advanced without observing its prior value.',
+        );
+      }
+    }
+    final otherValues = await getDraftReplicaValues(value.draftSyncId);
+    for (final other in otherValues) {
+      if (other.actorId != value.actorId &&
+          value.dominates(other) &&
+          other.dominates(value)) {
+        throw const FormatException('Cyclic draft causal relationship.');
+      }
+    }
+    for (final metadata in attachmentMetadata) {
+      await _saveIncomingDraftMetadata(metadata);
+    }
+    if (existing != null) {
+      await _deleteDraftReplicaValue(existing.itemId);
+    }
+    await into(draftReplicaValues).insert(value);
+    await _replaceDraftReplicaAttachmentRefs(
+      itemId: value.itemId,
+      attachmentMetadataIds: value.attachmentMetadataIds,
+    );
+    final allValues = await getDraftReplicaValues(value.draftSyncId);
+    final heads = allValues
+        .where(
+          (candidate) => !allValues.any(
+            (other) =>
+                other.itemId != candidate.itemId && other.dominates(candidate),
+          ),
+        )
+        .toList(growable: false);
+    if (heads.isEmpty) {
+      throw const FormatException('Draft causal state has no current value.');
+    }
+    final headIds = heads.map((head) => head.itemId).toSet();
+    for (final candidate in allValues) {
+      if (!headIds.contains(candidate.itemId)) {
+        await _deleteDraftReplicaValue(candidate.itemId);
+      }
+    }
+    return headIds.contains(value.itemId);
+  }
+
+  void _validateDraftReplicaValue(DraftReplicaValue value) {
+    if (value.itemId.isEmpty ||
+        value.itemId.trim() != value.itemId ||
+        value.draftSyncId.isEmpty ||
+        value.draftSyncId.trim() != value.draftSyncId ||
+        value.actorId.isEmpty ||
+        value.actorId.trim() != value.actorId ||
+        value.counter <= 0 ||
+        value.causalContext.counters.length > draftSyncMaxCausalActors ||
+        (value.causalContext.counters[value.actorId] ?? 0) >= value.counter) {
+      throw const FormatException('Invalid draft replica identity.');
+    }
+    if (value.kind.hasDocument != (value.document != null)) {
+      throw const FormatException('Invalid draft replica document kind.');
+    }
+    if (value.kind.isDeletion && value.attachmentMetadataIds.isNotEmpty) {
+      throw const FormatException(
+        'Terminal draft values cannot reference attachments.',
       );
-      await into(draftAttachmentRefs).insert(
-        DraftAttachmentRefsCompanion.insert(
-          draftId: id,
-          fileMetadataId: metadata.id,
-        ),
+    }
+    if (value.document != null &&
+        !_sameOrderedStrings(
+          value.document!.attachmentMetadataIds,
+          value.attachmentMetadataIds,
+        )) {
+      throw const FormatException(
+        'Draft replica attachments do not match its document.',
+      );
+    }
+    if (value.publicationState != 'pending' &&
+        value.publicationState != 'published' &&
+        value.publicationState != 'blocked') {
+      throw const FormatException('Invalid draft publication state.');
+    }
+    final syncIssue = value.syncIssue?.trim();
+    if (value.isBlocked) {
+      if (syncIssue == null ||
+          !DraftSyncIssue.values.any((issue) => issue.name == syncIssue)) {
+        throw const FormatException('Invalid draft sync issue.');
+      }
+    } else if (syncIssue != null && syncIssue.isNotEmpty) {
+      throw const FormatException(
+        'Unblocked draft value cannot carry a sync issue.',
+      );
+    }
+  }
+
+  bool _draftReplicaValuesHaveSameImmutableContent(
+    DraftReplicaValue first,
+    DraftReplicaValue second,
+  ) {
+    if (first.itemId != second.itemId ||
+        first.draftSyncId != second.draftSyncId ||
+        first.actorId != second.actorId ||
+        first.counter != second.counter ||
+        first.causalContext != second.causalContext ||
+        first.kind != second.kind ||
+        first.createdAt.toUtc() != second.createdAt.toUtc() ||
+        !_sameOrderedStrings(
+          first.attachmentMetadataIds,
+          second.attachmentMetadataIds,
+        )) {
+      return false;
+    }
+    if (first.document == null || second.document == null) {
+      return first.document == null && second.document == null;
+    }
+    return first.document!.hasSameContent(second.document!);
+  }
+
+  Future<void> _replaceDraftReplicaAttachmentRefs({
+    required String itemId,
+    required Iterable<String> attachmentMetadataIds,
+  }) async {
+    final normalizedIds = _normalizedFileMetadataIds(attachmentMetadataIds);
+    await _ensureFileMetadataRowsExist(normalizedIds);
+    await (delete(
+      draftReplicaAttachmentRefs,
+    )..where((row) => row.itemId.equals(itemId))).go();
+    if (normalizedIds.isEmpty) {
+      return;
+    }
+    await batch((batch) {
+      batch.insertAll(
+        draftReplicaAttachmentRefs,
+        normalizedIds
+            .map(
+              (metadataId) => DraftReplicaAttachmentRefsCompanion.insert(
+                itemId: itemId,
+                fileMetadataId: metadataId,
+              ),
+            )
+            .toList(growable: false),
         mode: InsertMode.insertOrIgnore,
       );
-      return getDraft(id);
     });
+  }
+
+  Future<void> _deleteDraftReplicaValue(String itemId) async {
+    await (delete(
+      draftReplicaAttachmentRefs,
+    )..where((row) => row.itemId.equals(itemId))).go();
+    await (delete(
+      draftReplicaValues,
+    )..where((row) => row.itemId.equals(itemId))).go();
+  }
+
+  Future<Draft?> _projectDraftReplicaValues({
+    required String syncId,
+    String? preferredItemId,
+    Draft? existingOverride,
+    int? requestedDraftId,
+    bool? autosaveEnabled,
+  }) async {
+    final values = await getDraftReplicaValues(syncId);
+    final existing = existingOverride ?? await getDraftBySyncId(syncId);
+    final contentValues = values
+        .where((value) => value.kind.hasDocument && value.document != null)
+        .toList(growable: false);
+    if (contentValues.isEmpty) {
+      if (existing != null) {
+        await (delete(
+          draftAttachmentRefs,
+        )..where((row) => row.draftId.equals(existing.id))).go();
+        await draftsAccessor.deleteOne(existing.id);
+      }
+      return null;
+    }
+    DraftReplicaValue? selected;
+    final preferred = preferredItemId?.trim();
+    if (preferred != null && preferred.isNotEmpty) {
+      selected = contentValues
+          .where((value) => value.itemId == preferred)
+          .firstOrNull;
+    }
+    final existingHeadIds = existing?.draftHeadItemIds.toSet();
+    selected ??= contentValues
+        .where((value) => existingHeadIds?.contains(value.itemId) ?? false)
+        .firstOrNull;
+    selected ??= contentValues.last;
+    final document = selected.document!;
+    final documentRecipients = document.authoritativeRecipients;
+    final modifiedAt = values
+        .map((value) => value.createdAt.toUtc())
+        .reduce((first, second) => first.isAfter(second) ? first : second);
+    final companion = DraftsCompanion(
+      id: Value.absentIfNull(existing?.id ?? requestedDraftId),
+      jids: Value(
+        documentRecipients
+            .map((recipient) => recipient.displayAddress)
+            .toList(growable: false),
+      ),
+      draftSyncId: Value(syncId),
+      draftUpdatedAt: Value(modifiedAt),
+      draftSourceId: Value(selected.actorId),
+      draftCausalContext: Value(_draftReplicaContext(values)),
+      draftHeadItemIds: Value(
+        values.map((value) => value.itemId).toList(growable: false),
+      ),
+      draftConflictSearchText: Value(
+        contentValues.map((value) => value.document!.searchableText).join('\n'),
+      ),
+      draftConflictHasAttachments: Value(
+        contentValues.any((value) => value.document!.hasAttachments),
+      ),
+      draftRecipients: Value(documentRecipients),
+      body: Value(document.body),
+      subject: Value(document.subject),
+      quotingStanzaId: Value(document.quotingStanzaId),
+      quotingOriginId: Value(document.quotingOriginId),
+      quotingMucStanzaId: Value(document.quotingMucStanzaId),
+      attachmentMetadataIds: Value(document.attachmentMetadataIds),
+      calendarTaskIcsMessage: Value(document.calendarTaskIcsMessage),
+      forwardedBlocks: Value(document.forwardedBlocks),
+      autosaveEnabled: Value(
+        autosaveEnabled ?? existing?.autosaveEnabled ?? false,
+      ),
+    );
+    final draftId = existing == null
+        ? await into(drafts).insert(companion)
+        : existing.id;
+    if (existing != null) {
+      await draftsAccessor.updateOne(companion);
+    }
+    await _replaceDraftAttachmentRefs(
+      draftId: draftId,
+      attachmentMetadataIds: document.attachmentMetadataIds,
+    );
+    return getDraft(draftId);
+  }
+
+  bool _sameOrderedStrings(List<String> first, List<String> second) {
+    if (first.length != second.length) {
+      return false;
+    }
+    for (var index = 0; index < first.length; index++) {
+      if (first[index] != second[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _saveIncomingDraftMetadata(FileMetadataData incoming) async {
+    final existing = await getFileMetadata(incoming.id);
+    final sourceUrls = <String>{
+      ...?existing?.sourceUrls,
+      ...?incoming.sourceUrls,
+    }.toList(growable: false);
+    final cipherTextHashes = <mox.HashFunction, String>{
+      ...?existing?.cipherTextHashes,
+      ...?incoming.cipherTextHashes,
+    };
+    final plainTextHashes = <mox.HashFunction, String>{
+      ...?existing?.plainTextHashes,
+      ...?incoming.plainTextHashes,
+    };
+    await saveFileMetadata(
+      FileMetadataData(
+        id: incoming.id,
+        filename: incoming.filename.trim().isNotEmpty
+            ? incoming.filename
+            : existing?.filename ?? incoming.id,
+        path: incoming.path ?? existing?.path,
+        sourceUrls: sourceUrls.isEmpty ? null : sourceUrls,
+        mimeType: incoming.mimeType ?? existing?.mimeType,
+        sizeBytes: incoming.sizeBytes ?? existing?.sizeBytes,
+        width: incoming.width ?? existing?.width,
+        height: incoming.height ?? existing?.height,
+        encryptionKey: incoming.encryptionKey ?? existing?.encryptionKey,
+        encryptionIV: incoming.encryptionIV ?? existing?.encryptionIV,
+        encryptionScheme:
+            incoming.encryptionScheme ?? existing?.encryptionScheme,
+        cipherTextHashes: cipherTextHashes.isEmpty ? null : cipherTextHashes,
+        plainTextHashes: plainTextHashes.isEmpty ? null : plainTextHashes,
+        thumbnailType: incoming.thumbnailType ?? existing?.thumbnailType,
+        thumbnailData: incoming.thumbnailData ?? existing?.thumbnailData,
+      ),
+    );
   }
 
   @override
@@ -8437,96 +7577,6 @@ WHERE stanza_i_d = ?
     return draftsAccessor.updateOne(
       DraftsCompanion(id: Value(id), autosaveEnabled: Value(enabled)),
     );
-  }
-
-  @override
-  Future<int> upsertDraftFromSync({
-    required String draftSyncId,
-    required List<String> jids,
-    required DateTime draftUpdatedAt,
-    required String draftSourceId,
-    required List<DraftRecipientData> draftRecipients,
-    String? body,
-    String? subject,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
-    List<String> attachmentMetadataIds = const [],
-    List<FileMetadataData> attachmentMetadata = const [],
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock> forwardedBlocks = const [],
-  }) async {
-    final normalized = draftSyncId.trim();
-    if (normalized.isEmpty) return 0;
-    final existing = await getDraftBySyncId(normalized);
-    if (existing == null) {
-      return transaction(() async {
-        for (final metadata in attachmentMetadata) {
-          await saveFileMetadata(metadata);
-        }
-        final normalizedAttachmentMetadataIds = _normalizedFileMetadataIds(
-          attachmentMetadataIds.isEmpty && attachmentMetadata.isNotEmpty
-              ? attachmentMetadata.map((metadata) => metadata.id)
-              : attachmentMetadataIds,
-        );
-        final draftId = await draftsAccessor.insertOrUpdateOne(
-          DraftsCompanion(
-            jids: Value(jids),
-            draftSyncId: Value(normalized),
-            draftUpdatedAt: Value(draftUpdatedAt),
-            draftSourceId: Value(draftSourceId),
-            draftRecipients: Value(draftRecipients),
-            body: Value(body),
-            subject: Value(subject),
-            quotingStanzaId: Value(quotingStanzaId),
-            quotingOriginId: Value(quotingOriginId),
-            quotingMucStanzaId: Value(quotingMucStanzaId),
-            attachmentMetadataIds: Value(normalizedAttachmentMetadataIds),
-            calendarTaskIcsMessage: Value(calendarTaskIcsMessage),
-            forwardedBlocks: Value(forwardedBlocks),
-            autosaveEnabled: const Value(false),
-          ),
-        );
-        await _replaceDraftAttachmentRefs(
-          draftId: draftId,
-          attachmentMetadataIds: normalizedAttachmentMetadataIds,
-        );
-        return draftId;
-      });
-    }
-    await transaction(() async {
-      for (final metadata in attachmentMetadata) {
-        await saveFileMetadata(metadata);
-      }
-      final normalizedAttachmentMetadataIds = _normalizedFileMetadataIds(
-        attachmentMetadataIds.isEmpty && attachmentMetadata.isNotEmpty
-            ? attachmentMetadata.map((metadata) => metadata.id)
-            : attachmentMetadataIds,
-      );
-      await draftsAccessor.updateOne(
-        DraftsCompanion(
-          id: Value(existing.id),
-          jids: Value(jids),
-          draftSyncId: Value(normalized),
-          draftUpdatedAt: Value(draftUpdatedAt),
-          draftSourceId: Value(draftSourceId),
-          draftRecipients: Value(draftRecipients),
-          body: Value(body),
-          subject: Value(subject),
-          quotingStanzaId: Value(quotingStanzaId),
-          quotingOriginId: Value(quotingOriginId),
-          quotingMucStanzaId: Value(quotingMucStanzaId),
-          attachmentMetadataIds: Value(normalizedAttachmentMetadataIds),
-          calendarTaskIcsMessage: Value(calendarTaskIcsMessage),
-          forwardedBlocks: Value(forwardedBlocks),
-        ),
-      );
-      await _replaceDraftAttachmentRefs(
-        draftId: existing.id,
-        attachmentMetadataIds: normalizedAttachmentMetadataIds,
-      );
-    });
-    return existing.id;
   }
 
   @override
@@ -8736,7 +7786,7 @@ WHERE stanza_i_d = ?
 
   @override
   Future<FileMetadataData?> getFileMetadata(String id) {
-    final normalizedId = _normalizedFileMetadataIdOrNull(id);
+    final normalizedId = _normalizedFileMetadataId(id);
     if (normalizedId == null) return Future.value(null);
     return fileMetadataAccessor.selectOne(normalizedId);
   }
@@ -8750,14 +7800,14 @@ WHERE stanza_i_d = ?
 
   @override
   Stream<FileMetadataData?> watchFileMetadata(String id) {
-    final normalizedId = _normalizedFileMetadataIdOrNull(id);
+    final normalizedId = _normalizedFileMetadataId(id);
     if (normalizedId == null) return Stream.value(null);
     return fileMetadataAccessor.watchOne(normalizedId);
   }
 
   @override
   Future<void> deleteFileMetadata(String id) async {
-    final normalizedId = _normalizedFileMetadataIdOrNull(id);
+    final normalizedId = _normalizedFileMetadataId(id);
     if (normalizedId == null) return;
     await _deleteFileMetadataIfOrphaned(normalizedId);
   }
@@ -8772,20 +7822,11 @@ WHERE stanza_i_d = ?
     if (normalizedAccountJid.isEmpty || normalizedPromptId.isEmpty) {
       return null;
     }
-    final row = await customSelect(
-      '''
-SELECT status
-FROM local_prompt_states
-WHERE account_jid = ?
-  AND prompt_id = ?
-LIMIT 1
-''',
-      variables: [
-        Variable<String>(normalizedAccountJid),
-        Variable<String>(normalizedPromptId),
-      ],
-    ).getSingleOrNull();
-    return row?.read<String>('status').trim();
+    final row = await localPromptStatesAccessor.selectOne(
+      accountJid: normalizedAccountJid,
+      promptId: normalizedPromptId,
+    );
+    return row?.status.trim();
   }
 
   @override
@@ -8802,20 +7843,13 @@ LIMIT 1
         normalizedStatus.isEmpty) {
       return;
     }
-    await customStatement(
-      '''
-INSERT INTO local_prompt_states(account_jid, prompt_id, status, updated_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(account_jid, prompt_id) DO UPDATE SET
-  status = excluded.status,
-  updated_at = excluded.updated_at
-''',
-      [
-        normalizedAccountJid,
-        normalizedPromptId,
-        normalizedStatus,
-        DateTime.timestamp().millisecondsSinceEpoch,
-      ],
+    await localPromptStatesAccessor.upsert(
+      LocalPromptStateRow(
+        accountJid: normalizedAccountJid,
+        promptId: normalizedPromptId,
+        status: normalizedStatus,
+        updatedAtMillis: DateTime.timestamp().millisecondsSinceEpoch,
+      ),
     );
   }
 
@@ -8828,35 +7862,22 @@ ON CONFLICT(account_jid, prompt_id) DO UPDATE SET
     if (normalizedAccountJid.isEmpty) {
       return null;
     }
-    final row = await customSelect(
-      '''
-SELECT account_jid, delta_account_id, status, watermark_delta_msg_id,
-       target_delta_msg_id, last_projected_delta_msg_id, fetch_completed,
-       updated_at
-FROM email_history_import_journal
-WHERE account_jid = ?
-  AND delta_account_id = ?
-LIMIT 1
-''',
-      variables: [
-        Variable<String>(normalizedAccountJid),
-        Variable<int>(deltaAccountId),
-      ],
-    ).getSingleOrNull();
+    final row = await emailHistoryImportJournalAccessor.selectOne(
+      accountJid: normalizedAccountJid,
+      deltaAccountId: deltaAccountId,
+    );
     if (row == null) {
       return null;
     }
     return EmailHistoryImportJournal(
-      accountJid: row.read<String>('account_jid'),
-      deltaAccountId: row.read<int>('delta_account_id'),
-      status: row.read<String>('status').trim(),
-      watermarkDeltaMsgId: row.read<int>('watermark_delta_msg_id'),
-      targetDeltaMsgId: row.read<int>('target_delta_msg_id'),
-      lastProjectedDeltaMsgId: row.read<int>('last_projected_delta_msg_id'),
-      fetchCompleted: row.read<int>('fetch_completed') != 0,
-      updatedAt: DateTime.fromMillisecondsSinceEpoch(
-        row.read<int>('updated_at'),
-      ),
+      accountJid: row.accountJid,
+      deltaAccountId: row.deltaAccountId,
+      status: row.status.trim(),
+      watermarkDeltaMsgId: row.watermarkDeltaMsgId,
+      targetDeltaMsgId: row.targetDeltaMsgId,
+      lastProjectedDeltaMsgId: row.lastProjectedDeltaMsgId,
+      fetchCompleted: row.fetchCompletedValue != 0,
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAtMillis),
     );
   }
 
@@ -8875,37 +7896,17 @@ LIMIT 1
     if (normalizedAccountJid.isEmpty || normalizedStatus.isEmpty) {
       return;
     }
-    await customStatement(
-      '''
-INSERT INTO email_history_import_journal(
-  account_jid,
-  delta_account_id,
-  status,
-  watermark_delta_msg_id,
-  target_delta_msg_id,
-  last_projected_delta_msg_id,
-  fetch_completed,
-  updated_at
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(account_jid, delta_account_id) DO UPDATE SET
-  status = excluded.status,
-  watermark_delta_msg_id = excluded.watermark_delta_msg_id,
-  target_delta_msg_id = excluded.target_delta_msg_id,
-  last_projected_delta_msg_id = excluded.last_projected_delta_msg_id,
-  fetch_completed = excluded.fetch_completed,
-  updated_at = excluded.updated_at
-''',
-      [
-        normalizedAccountJid,
-        deltaAccountId,
-        normalizedStatus,
-        watermarkDeltaMsgId,
-        targetDeltaMsgId,
-        lastProjectedDeltaMsgId,
-        fetchCompleted ? 1 : 0,
-        DateTime.timestamp().millisecondsSinceEpoch,
-      ],
+    await emailHistoryImportJournalAccessor.upsert(
+      EmailHistoryImportJournalRow(
+        accountJid: normalizedAccountJid,
+        deltaAccountId: deltaAccountId,
+        status: normalizedStatus,
+        watermarkDeltaMsgId: watermarkDeltaMsgId,
+        targetDeltaMsgId: targetDeltaMsgId,
+        lastProjectedDeltaMsgId: lastProjectedDeltaMsgId,
+        fetchCompletedValue: fetchCompleted ? 1 : 0,
+        updatedAtMillis: DateTime.timestamp().millisecondsSinceEpoch,
+      ),
     );
   }
 
@@ -8918,17 +7919,13 @@ ON CONFLICT(account_jid, delta_account_id) DO UPDATE SET
     if (normalizedAccountJid.isEmpty) {
       return;
     }
-    await customStatement(
-      '''
-DELETE FROM email_history_import_journal
-WHERE account_jid = ?
-  AND delta_account_id = ?
-''',
-      [normalizedAccountJid, deltaAccountId],
+    await emailHistoryImportJournalAccessor.deleteOne(
+      accountJid: normalizedAccountJid,
+      deltaAccountId: deltaAccountId,
     );
   }
 
-  String? _normalizedFileMetadataIdOrNull(String? id) {
+  String? _normalizedFileMetadataId(String? id) {
     final normalized = id?.trim();
     if (normalized == null || normalized.isEmpty) {
       return null;
@@ -8937,7 +7934,7 @@ WHERE account_jid = ?
   }
 
   String _requiredFileMetadataId(String id) {
-    final normalized = _normalizedFileMetadataIdOrNull(id);
+    final normalized = _normalizedFileMetadataId(id);
     if (normalized == null) {
       throw const FormatException('File metadata id cannot be empty.');
     }
@@ -8956,7 +7953,7 @@ WHERE account_jid = ?
     final normalizedIds = <String>[];
     final seen = <String>{};
     for (final id in ids) {
-      final normalized = _normalizedFileMetadataIdOrNull(id);
+      final normalized = _normalizedFileMetadataId(id);
       if (normalized == null || !seen.add(normalized)) {
         continue;
       }
@@ -8973,24 +7970,26 @@ WHERE account_jid = ?
   }
 
   Future<void> _deleteFileMetadataIfOrphaned(String id) async {
-    final trimmedId = _normalizedFileMetadataIdOrNull(id);
+    final trimmedId = _normalizedFileMetadataId(id);
     if (trimmedId == null) return;
-    final metadata = await fileMetadataAccessor.selectOne(trimmedId);
-    if (metadata == null) return;
-    final isReferenced = await _isFileMetadataReferenced(trimmedId);
-    if (isReferenced) return;
-    await fileMetadataAccessor.deleteOne(trimmedId);
-    final path = metadata.path?.trim();
-    if (path == null || path.isEmpty) {
-      return;
+    final orphan = await transaction(() async {
+      final metadata = await fileMetadataAccessor.selectOne(trimmedId);
+      if (metadata == null || await _isFileMetadataReferenced(trimmedId)) {
+        return null;
+      }
+      await fileMetadataAccessor.deleteOne(trimmedId);
+      final path = metadata.path?.trim();
+      if (path == null || path.isEmpty) {
+        return null;
+      }
+      final siblings = await (select(
+        fileMetadata,
+      )..where((tbl) => tbl.path.equals(path))).get();
+      return siblings.isEmpty ? metadata : null;
+    });
+    if (orphan != null) {
+      await _deleteManagedAttachmentFile(orphan);
     }
-    final hasSiblingMetadata = await (select(
-      fileMetadata,
-    )..where((tbl) => tbl.path.equals(path))).get();
-    if (hasSiblingMetadata.isNotEmpty) {
-      return;
-    }
-    await _deleteManagedAttachmentFile(metadata);
   }
 
   Future<bool> _isFileMetadataReferenced(String id) async {
@@ -9007,6 +8006,13 @@ WHERE account_jid = ?
               ..where(draftAttachmentRefs.fileMetadataId.equals(id)))
             .get();
     if (draftAttachmentRows.isNotEmpty) return true;
+
+    final draftReplicaAttachmentRows =
+        await (selectOnly(draftReplicaAttachmentRefs)
+              ..addColumns([draftReplicaAttachmentRefs.fileMetadataId])
+              ..where(draftReplicaAttachmentRefs.fileMetadataId.equals(id)))
+            .get();
+    if (draftReplicaAttachmentRows.isNotEmpty) return true;
 
     final messageRefs =
         await (selectOnly(messages)
@@ -10225,7 +9231,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         if (chat?.defaultTransport.isEmail == true) {
           continue;
         }
-        final message = await getMessageByReferenceId(
+        final message = await getMessageByProtocolReferenceId(
           messageId,
           chatId: legacy.chatId,
         );
@@ -10336,7 +9342,10 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         }
       }
 
-      final message = await getMessageByReferenceId(canonical, chatId: chatId);
+      final message = await getMessageByProtocolReferenceId(
+        canonical,
+        chatId: chatId,
+      );
       final canonicalReference = message == null
           ? canonical
           : message.pinId(isGroupChat: message.trimmedMucStanzaId != null);
@@ -10492,12 +9501,12 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   Future<List<Chat>> _mergeDeltaChats() async {
-    final Map<String, Chat> resolved = <String, Chat>{};
+    final resolvedChatIds = <String>{};
     final legacy = await (select(
       chats,
     )..where((tbl) => tbl.deltaChatId.isNotNull())).get();
     for (final chat in legacy) {
-      resolved[chat.chatId] = chat;
+      resolvedChatIds.add(chat.chatId);
     }
     final mapped = await (select(chats).join([
       innerJoin(
@@ -10506,20 +9515,19 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       ),
     ])).get();
     for (final row in mapped) {
-      final chat = row.readTable(chats);
-      resolved[chat.chatId] = chat;
+      resolvedChatIds.add(row.readTable(chats).chatId);
     }
-    return resolved.values.toList(growable: false);
+    return chatsAccessor.selectForJids(resolvedChatIds.toList(growable: false));
   }
 
   Future<List<Chat>> _mergeDeltaChatsForAccount(int accountId) async {
-    final Map<String, Chat> resolved = <String, Chat>{};
+    final resolvedChatIds = <String>{};
     if (accountId == DeltaAccountDefaults.legacyId) {
       final legacy = await (select(
         chats,
       )..where((tbl) => tbl.deltaChatId.isNotNull())).get();
       for (final chat in legacy) {
-        resolved[chat.chatId] = chat;
+        resolvedChatIds.add(chat.chatId);
       }
     }
     final mapped = await (select(chats).join([
@@ -10529,10 +9537,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       ),
     ])..where(emailChatAccounts.deltaAccountId.equals(accountId))).get();
     for (final row in mapped) {
-      final chat = row.readTable(chats);
-      resolved[chat.chatId] = chat;
+      resolvedChatIds.add(row.readTable(chats).chatId);
     }
-    return resolved.values.toList(growable: false);
+    return chatsAccessor.selectForJids(resolvedChatIds.toList(growable: false));
   }
 
   Selectable<String> _recipientAddressSuggestionsQuery({int? limit}) {
@@ -10572,57 +9579,40 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
   @override
-  Future<Chat?> getChatByDeltaChatId(int deltaChatId, {int? accountId}) async {
-    final resolvedAccountId = accountId ?? DeltaAccountDefaults.legacyId;
-    final query =
-        select(chats).join([
-          innerJoin(
-            emailChatAccounts,
-            emailChatAccounts.chatId.equalsExp(chats.chatId),
-          ),
-        ])..where(
-          emailChatAccounts.deltaChatId.equals(deltaChatId) &
-              emailChatAccounts.deltaAccountId.equals(resolvedAccountId),
-        );
-    final row = await query.getSingleOrNull();
-    if (row != null) {
-      return row.readTable(chats);
-    }
-    if (accountId != null) {
-      return null;
-    }
-    return (select(
-      chats,
-    )..where((tbl) => tbl.deltaChatId.equals(deltaChatId))).getSingleOrNull();
-  }
+  Future<Chat?> getChatByDeltaChatId(int deltaChatId, {int? accountId}) =>
+      _chatByDeltaIdQuery(deltaChatId, accountId: accountId).getSingleOrNull();
 
   @override
   Stream<Chat?> watchChatByDeltaChatId(int deltaChatId, {int? accountId}) {
-    final resolvedAccountId = accountId ?? DeltaAccountDefaults.legacyId;
-    final query =
-        select(chats).join([
-          innerJoin(
-            emailChatAccounts,
-            emailChatAccounts.chatId.equalsExp(chats.chatId),
-          ),
-        ])..where(
-          emailChatAccounts.deltaChatId.equals(deltaChatId) &
-              emailChatAccounts.deltaAccountId.equals(resolvedAccountId),
-        );
-    final mappedStream = query.watchSingleOrNull().map(
-      (row) => row?.readTable(chats),
+    return _chatByDeltaIdQuery(
+      deltaChatId,
+      accountId: accountId,
+    ).watchSingleOrNull();
+  }
+
+  Selectable<Chat> _chatByDeltaIdQuery(
+    int deltaChatId, {
+    required int? accountId,
+  }) {
+    final resolvedAccountId = switch (accountId) {
+      final accountId? => accountId,
+      null => DeltaAccountDefaults.legacyId,
+    };
+    final query = select(chats).join([
+      leftOuterJoin(
+        emailChatAccounts,
+        emailChatAccounts.chatId.equalsExp(chats.chatId) &
+            emailChatAccounts.deltaChatId.equals(deltaChatId) &
+            emailChatAccounts.deltaAccountId.equals(resolvedAccountId),
+      ),
+    ]);
+    final mappedIdentity = emailChatAccounts.chatId.isNotNull();
+    query.where(
+      accountId == null
+          ? mappedIdentity | chats.deltaChatId.equals(deltaChatId)
+          : mappedIdentity,
     );
-    if (accountId != null) {
-      return mappedStream;
-    }
-    return mappedStream.asyncMap((mapped) async {
-      if (mapped != null) {
-        return mapped;
-      }
-      return (select(
-        chats,
-      )..where((tbl) => tbl.deltaChatId.equals(deltaChatId))).getSingleOrNull();
-    });
+    return query.map((row) => row.readTable(chats));
   }
 
   @override
@@ -10822,22 +9812,33 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       pseudoMessageType: lastMessage?.pseudoMessageType,
       pseudoMessageData: lastMessage?.pseudoMessageData,
     );
-    final resolvedTransport = await _resolveCreatedChatTransport(chat);
+    final resolvedTransport = chat.transport;
     final resolvedEncryptionProtocol =
         chat.type == ChatType.chat &&
             resolvedTransport.isXmpp &&
+            !chat.isAxichatWelcomeThread &&
             chat.encryptionProtocol.isNone
         ? EncryptionProtocol.defaultDirectXmpp
         : chat.encryptionProtocol;
 
-    return await chatsAccessor.insertOne(
-      _canonicalChatIdentity(chat).copyWith(
-        transport: resolvedTransport,
-        encryptionProtocol: resolvedEncryptionProtocol,
-        lastMessage: lastMessagePreview,
-        lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
-      ),
+    final desiredArchived = chat.archived;
+    final resolvedChat = _canonicalChatIdentity(chat).copyWith(
+      archived: false,
+      archiveSourceChatId: null,
+      transport: resolvedTransport,
+      encryptionProtocol: resolvedEncryptionProtocol,
+      lastMessage: lastMessagePreview,
+      lastChangeTimestamp: lastMessage?.timestamp ?? chat.lastChangeTimestamp,
     );
+    await transaction(() async {
+      final inserted = await into(
+        chats,
+      ).insertReturningOrNull(resolvedChat, mode: InsertMode.insertOrIgnore);
+      if (inserted == null) {
+        return;
+      }
+      await _transitionChatArchive(chat: inserted, archived: desiredArchived);
+    });
   }
 
   @override
@@ -10859,7 +9860,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     final chat = Chat(
       chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
           ? normalizedPeerJid
-          : uuid.v4(),
+          : const Uuid().v4(),
       title:
           addressDisplayLabel(normalizedPeerJid) ??
           mox.JID.fromString(normalizedPeerJid).local,
@@ -10901,37 +9902,29 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     );
   }
 
-  Future<MessageTransport> _resolveCreatedChatTransport(Chat chat) async {
-    if (chat.transport != MessageTransport.email ||
-        chat.type != ChatType.chat) {
-      return chat.transport;
-    }
-    final bareJid = bareAddress(chat.chatId) ?? chat.chatId.trim();
-    if (bareJid.isEmpty) {
-      return chat.transport;
-    }
-    final rosterItem = await rosterAccessor.selectOne(bareJid);
-    if (rosterItem == null) {
-      return chat.transport;
-    }
-    return MessageTransport.xmpp;
-  }
-
   @override
   Future<void> updateChat(Chat chat) async {
-    final persisted = await chatsAccessor.selectOne(chat.chatId);
-    if (persisted == null) {
-      return;
-    }
-    final normalizedPersisted = _canonicalChatIdentity(persisted);
-    final normalizedUpdate = _canonicalChatIdentity(chat);
-    if (normalizedUpdate.accountJid != normalizedPersisted.accountJid ||
-        normalizedUpdate.peerJid != normalizedPersisted.peerJid) {
-      throw StateError('XMPP chat ownership and peer are immutable.');
-    }
-    await chatsAccessor.updateOne(
-      normalizedUpdate.copyWith(chatId: normalizedPersisted.chatId),
-    );
+    await transaction(() async {
+      final persisted = await chatsAccessor.selectOne(chat.chatId);
+      if (persisted == null) {
+        return;
+      }
+      final normalizedPersisted = await _normalizeXmppChatStorageIdentity(
+        persisted,
+      );
+      final normalizedUpdate = _canonicalChatIdentity(chat);
+      if (normalizedUpdate.accountJid != normalizedPersisted.accountJid ||
+          normalizedUpdate.peerJid != normalizedPersisted.peerJid) {
+        throw StateError('XMPP chat ownership and peer are immutable.');
+      }
+      final updated = normalizedUpdate.copyWith(
+        chatId: normalizedPersisted.chatId,
+        archived: normalizedPersisted.archived,
+        archiveSourceChatId: normalizedPersisted.archiveSourceChatId,
+      );
+      await update(chats).replace(updated);
+      await _transitionChatArchive(chat: updated, archived: chat.archived);
+    });
   }
 
   @override
@@ -10964,28 +9957,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         .where((jid) => jid.isNotEmpty)
         .toList(growable: false);
     await _markDirectChatsXmppCapable(jids);
-  }
-
-  Future<int> _promoteRosterBackedEmailChats() {
-    return customUpdate(
-      '''
-UPDATE chats
-SET transport = ?
-WHERE transport = ?
-  AND type = ?
-  AND EXISTS (
-    SELECT 1
-    FROM roster
-    WHERE lower(trim(roster.jid)) = lower(trim(chats.jid))
-  )
-''',
-      variables: [
-        Variable<int>(MessageTransport.xmpp.index),
-        Variable<int>(MessageTransport.email.index),
-        Variable<int>(ChatType.chat.index),
-      ],
-      updates: {chats},
-    );
   }
 
   Future<int> _repairOverpromotedEmailChatTransports() {
@@ -11058,16 +10029,21 @@ WHERE transport = ?
         '''
 UPDATE chats
 SET transport = ?,
+    account_jid = ?,
+    peer_jid = jid,
     encryption_protocol = CASE
       WHEN encryption_protocol = ? THEN ?
       ELSE encryption_protocol
     END
 WHERE type = ?
   AND transport = ?
+  AND account_jid IS NULL
+  AND peer_jid IS NULL
   AND jid IN ($jidPlaceholders)
 ''',
         variables: <Variable<Object>>[
           Variable<int>(MessageTransport.xmpp.index),
+          Variable<String>(principalAccountJid),
           Variable<int>(EncryptionProtocol.none.index),
           Variable<int>(EncryptionProtocol.defaultDirectXmpp.index),
           Variable<int>(ChatType.chat.index),
@@ -11080,44 +10056,11 @@ WHERE type = ?
   }
 
   @override
-  Future<void> updateChatSettingsSyncState(Chat chat) {
-    return (update(
-      chats,
-    )..where((row) => row.chatId.equals(chat.chatId))).write(
-      ChatsCompanion(
-        muted: Value(chat.muted),
-        notificationPreviewSetting: Value(chat.notificationPreviewSetting),
-        notificationBehavior: Value(chat.notificationBehavior),
-        markerResponsive: Value(chat.markerResponsive),
-        shareSignatureEnabled: Value(chat.shareSignatureEnabled),
-        attachmentAutoDownload: Value(chat.attachmentAutoDownload),
-        emailRemoteImagesEnabled: Value(chat.emailRemoteImagesEnabled),
-        typingIndicatorsEnabled: Value(chat.typingIndicatorsEnabled),
-        emailReadReceiptsEnabled: Value(chat.emailReadReceiptsEnabled),
-        emailSendConfirmationEnabled: Value(chat.emailSendConfirmationEnabled),
-        emailComposerWatermarkEnabled: Value(
-          chat.emailComposerWatermarkEnabled,
-        ),
-        chatSettingsUpdatedAt: Value(chat.chatSettingsUpdatedAt),
-        chatSettingsSourceId: Value(chat.chatSettingsSourceId),
-        chatSettingsConfirmedJson: Value(chat.chatSettingsConfirmedJson),
-        chatSettingsConfirmedUpdatedAt: Value(
-          chat.chatSettingsConfirmedUpdatedAt,
-        ),
-        chatSettingsConfirmedSourceId: Value(
-          chat.chatSettingsConfirmedSourceId,
-        ),
-      ),
-    );
-  }
-
-  @override
   Future<void> updateConversationIndexChatMeta({
     required String jid,
     required DateTime lastChangeTimestamp,
     required bool muted,
     required bool favorited,
-    required bool archived,
     bool? hidden,
     String? contactJid,
     bool markDirectXmppCapable = true,
@@ -11133,7 +10076,6 @@ WHERE type = ?
         Variable<DateTime>(lastChangeTimestamp),
         Variable<bool>(muted),
         Variable<bool>(favorited),
-        Variable<bool>(archived),
         if (hidden != null) Variable<bool>(hidden),
         if (contactJid != null) Variable<String>(contactJid),
         Variable<String>(jid),
@@ -11146,8 +10088,7 @@ SET last_change_timestamp = CASE
       ELSE last_change_timestamp
     END,
     muted = ?,
-    favorited = ?,
-    archived = ?$hiddenSql$contactJidSql
+    favorited = ?$hiddenSql$contactJidSql
 WHERE jid = ?
 ''',
         variables: variables,
@@ -11265,23 +10206,30 @@ WHERE jid = ?
   Future<int> normalizeDeltaAccountsForSingleContext() async {
     return transaction(() async {
       final affectedChatJids = <String>{};
-      var changed = 0;
-      changed += await _collapseLegacyDeltaStanzaDuplicates(affectedChatJids);
-      changed += await _collapseDuplicateDeltaMessagesAcrossAccounts(
-        affectedChatJids,
-      );
-      changed += await _normalizeMessageRowsForSingleContext(affectedChatJids);
-      changed += await _normalizeMessageCollectionMembershipsForSingleContext();
-      changed += await _normalizeMessageCopiesForSingleContext();
-      changed += await _normalizeEmailChatAccountsForSingleContext();
-      changed += await _normalizeEmailTrustedContactKeysForSingleContext();
-      changed += await collapseDuplicateDeltaPairRows();
+      final changed = await _normalizeSingleContextDeltaRows(affectedChatJids);
       for (final chatId in affectedChatJids) {
         await repairUnreadCountForChat(chatId);
         await repairChatSummaryFromMessages(chatId);
       }
       return changed;
     });
+  }
+
+  Future<int> _normalizeSingleContextDeltaRows(
+    Set<String> affectedChatIds,
+  ) async {
+    var changed = 0;
+    changed += await _collapseLegacyDeltaStanzaDuplicates(affectedChatIds);
+    changed += await _collapseDuplicateDeltaMessagesAcrossAccounts(
+      affectedChatIds,
+    );
+    changed += await _normalizeMessageRowsForSingleContext(affectedChatIds);
+    changed += await _normalizeMessageCollectionMembershipsForSingleContext();
+    changed += await _normalizeMessageCopiesForSingleContext();
+    changed += await _normalizeEmailChatAccountsForSingleContext();
+    changed += await _normalizeEmailTrustedContactKeysForSingleContext();
+    changed += await collapseDuplicateDeltaPairRows();
+    return changed;
   }
 
   Future<int> _collapseLegacyDeltaStanzaDuplicates(
@@ -11302,8 +10250,12 @@ WHERE jid = ?
             .get();
     var changed = 0;
     for (final legacyRow in legacyRows) {
+      final legacyStanzaId = legacyRow.trimmedStanzaId;
+      if (legacyStanzaId == null) {
+        continue;
+      }
       final parsedDeltaMsgId = deltaMsgIdFromDeviceLocalStanzaId(
-        legacyRow.stanzaID,
+        legacyStanzaId,
       );
       if (parsedDeltaMsgId == null) {
         continue;
@@ -11548,11 +10500,7 @@ WHERE jid = ?
   }
 
   Future<bool> _deltaMessageHasUserReferences(Message row) async {
-    final attachmentOwnerIds = <String>{row.stanzaID.trim()};
-    final rowId = row.id?.trim();
-    if (rowId != null && rowId.isNotEmpty) {
-      attachmentOwnerIds.add(rowId);
-    }
+    final attachmentOwnerIds = <String>{row.stanzaID};
     final attachment =
         await (select(messageAttachments)
               ..where((tbl) => tbl.messageId.isIn(attachmentOwnerIds))
@@ -12272,11 +11220,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           toChatJid: keeper.chatId,
         );
       } else {
-        final keeperReference = keeper.originID ?? keeper.stanzaID;
+        final keeperReference = keeper.collectionReference(isGroupChat: false);
+        final extraReference = extra.collectionReference(isGroupChat: false);
+        if (keeperReference == null || extraReference == null) {
+          throw StateError('Email duplicate has no collection reference');
+        }
         await rebindMessageCollectionMembershipReferences(
           chatId: keeper.chatId,
-          oldReferenceId: extra.stanzaID,
-          newReferenceId: keeperReference,
+          oldReferenceId: extraReference.value,
+          newReferenceId: keeperReference.value,
         );
       }
       await _migratePinsToKeeper(extra: extra, keeper: keeper);
@@ -12385,7 +11337,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   ) {
     final candidates = <String>{
       ?message.originID?.trim(),
-      message.stanzaID.trim(),
+      ?message.trimmedStanzaId,
       ?message.mucStanzaId?.trim(),
     }..removeWhere((value) => value.isEmpty);
     if (candidates.contains(entry.messageReferenceId.trim())) {
@@ -12807,17 +11759,19 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       if (!clearStaleLastMessage || chat.lastMessage == lastMessagePreview) {
         return;
       }
-      await chatsAccessor.updateOne(
-        chat.copyWith(lastMessage: lastMessagePreview),
+      await (update(chats)..where((row) => row.chatId.equals(jid))).write(
+        ChatsCompanion(lastMessage: Value(lastMessagePreview)),
       );
       return;
     }
-    final updated = chat.copyWith(
-      lastMessage: lastMessagePreview,
-      lastChangeTimestamp: timestamp,
-    );
-    if (updated != chat) {
-      await chatsAccessor.updateOne(updated);
+    if (chat.lastMessage != lastMessagePreview ||
+        chat.lastChangeTimestamp != timestamp) {
+      await (update(chats)..where((row) => row.chatId.equals(jid))).write(
+        ChatsCompanion(
+          lastMessage: Value(lastMessagePreview),
+          lastChangeTimestamp: Value(timestamp),
+        ),
+      );
     }
   }
 
@@ -12849,13 +11803,15 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       if (existing == null) {
         throw StateError('Cannot open missing chat $normalizedJid.');
       }
-      await chatsAccessor.updateOne(
-        existing.copyWith(
-          open: true,
-          unreadCount: existing.defaultTransport.isEmail
-              ? existing.unreadCount
-              : 0,
-          chatState: mox.ChatState.active,
+      await (update(
+        chats,
+      )..where((row) => row.chatId.equals(normalizedJid))).write(
+        ChatsCompanion(
+          open: const Value(true),
+          unreadCount: Value(
+            existing.defaultTransport.isEmail ? existing.unreadCount : 0,
+          ),
+          chatState: const Value(mox.ChatState.active),
         ),
       );
       return closed;
@@ -12880,47 +11836,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       (await chatsAccessor.closeOpen()).firstOrNull;
 
   @override
-  Future<void> markChatMuted({required String jid, required bool muted}) async {
-    _log.info('Updating chat muted state');
-    await (update(chats)..where((chats) => chats.chatId.equals(jid))).write(
-      ChatsCompanion(muted: Value(muted)),
-    );
-  }
-
-  @override
-  Future<void> setChatNotificationPreviewSetting({
-    required String jid,
-    required NotificationPreviewSetting? setting,
-  }) async {
-    _log.info('Updating chat notification preview setting');
-    await (update(chats)..where((chats) => chats.chatId.equals(jid))).write(
-      ChatsCompanion(notificationPreviewSetting: Value(setting)),
-    );
-  }
-
-  @override
-  Future<void> setChatShareSignature({
-    required String jid,
-    required bool? enabled,
-  }) async {
-    _log.info('Updating chat share signature');
-    await (update(chats)..where((chats) => chats.chatId.equals(jid))).write(
-      ChatsCompanion(shareSignatureEnabled: Value(enabled)),
-    );
-  }
-
-  @override
-  Future<void> setChatAttachmentAutoDownload({
-    required String jid,
-    required AttachmentAutoDownload? value,
-  }) async {
-    _log.info('Updating chat attachment auto-download state');
-    await (update(chats)..where((chats) => chats.chatId.equals(jid))).write(
-      ChatsCompanion(attachmentAutoDownload: Value(value)),
-    );
-  }
-
-  @override
   Future<void> markChatFavorited({
     required String jid,
     required bool favorited,
@@ -12932,233 +11847,18 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   @override
-  Future<void> markChatArchived({
+  Future<Chat?> markChatArchived({
     required String jid,
     required bool archived,
   }) async {
     _log.info('Updating chat archived state');
-    await transaction(() async {
+    return transaction(() async {
       final chat = await chatsAccessor.selectOne(jid);
-      if (chat == null) return;
-      if (chat.isLinkedXmppChat(principalAccountJid)) {
-        await (update(
-          chats,
-        )..where((row) => row.chatId.equals(chat.chatId))).write(
-          ChatsCompanion(
-            archived: Value(archived),
-            open: archived ? const Value(false) : const Value.absent(),
-          ),
-        );
-        return;
+      if (chat == null) {
+        return null;
       }
-      if (!archived) {
-        await _unarchiveChatThread(chat);
-        return;
-      }
-      if (chat.archived) {
-        return;
-      }
-      final canonicalJid = chat.contactJid ?? chat.chatId;
-      final archivedJid = _generateArchivedJid(canonicalJid);
-      await _archiveChatThread(
-        chat: chat,
-        canonicalJid: canonicalJid,
-        archivedJid: archivedJid,
-      );
+      return _transitionChatArchive(chat: chat, archived: archived);
     });
-  }
-
-  String _generateArchivedJid(String canonicalJid) {
-    final timestamp = DateTime.timestamp().microsecondsSinceEpoch;
-    return '$canonicalJid--arch--${timestamp.toRadixString(16)}';
-  }
-
-  String? _archivedJidBase(String jid) {
-    final normalizedJid = normalizeAddress(jid);
-    if (normalizedJid == null) {
-      return null;
-    }
-    final archiveMatch = RegExp(
-      r'^(.*)--arch--[0-9a-f]+$',
-      caseSensitive: false,
-    ).firstMatch(normalizedJid);
-    final canonicalJid = archiveMatch?.group(1);
-    if (canonicalJid == null || canonicalJid.isEmpty) {
-      return null;
-    }
-    return canonicalJid;
-  }
-
-  String _canonicalJidForArchivedChat(Chat chat) {
-    final contactJid = normalizeAddress(chat.contactJid);
-    if (contactJid != null) {
-      return contactJid;
-    }
-    return _archivedJidBase(chat.chatId) ??
-        normalizeAddress(chat.chatId) ??
-        chat.chatId;
-  }
-
-  Future<void> _archiveChatThread({
-    required Chat chat,
-    required String canonicalJid,
-    required String archivedJid,
-  }) async {
-    final archivedChat = chat.copyWith(
-      chatId: archivedJid,
-      contactJid: canonicalJid,
-      archived: true,
-      open: false,
-    );
-    await chatsAccessor.insertOne(archivedChat);
-    await _retargetChatThreadReferences(
-      fromJid: chat.chatId,
-      toJid: archivedJid,
-    );
-    await (delete(chats)..where((tbl) => tbl.chatId.equals(chat.chatId))).go();
-  }
-
-  Future<void> _unarchiveChatThread(Chat chat) async {
-    final canonicalJid = _canonicalJidForArchivedChat(chat);
-    if (canonicalJid == chat.chatId) {
-      await (update(
-        chats,
-      )..where((tbl) => tbl.chatId.equals(chat.chatId))).write(
-        ChatsCompanion(
-          archived: const Value(false),
-          contactJid: Value(canonicalJid),
-        ),
-      );
-      return;
-    }
-    final existing = await chatsAccessor.selectOne(canonicalJid);
-    if (existing == null) {
-      await chatsAccessor.insertOne(
-        chat.copyWith(
-          chatId: canonicalJid,
-          contactJid: canonicalJid,
-          archived: false,
-        ),
-      );
-    } else {
-      await (update(
-        chats,
-      )..where((tbl) => tbl.chatId.equals(canonicalJid))).write(
-        ChatsCompanion(
-          contactJid: Value(canonicalJid),
-          archived: const Value(false),
-        ),
-      );
-    }
-    await _retargetChatThreadReferences(
-      fromJid: chat.chatId,
-      toJid: canonicalJid,
-    );
-    await (delete(chats)..where((tbl) => tbl.chatId.equals(chat.chatId))).go();
-    await _refreshChatSummaryAfterMessageRemoval(jid: canonicalJid);
-  }
-
-  Future<void> _retargetChatThreadReferences({
-    required String fromJid,
-    required String toJid,
-  }) async {
-    await _retargetEmailChatAccounts(fromJid: fromJid, toJid: toJid);
-    await (update(messages)..where((tbl) => tbl.chatId.equals(fromJid))).write(
-      MessagesCompanion(chatId: Value(toJid)),
-    );
-    await (update(notifications)..where((tbl) => tbl.chatId.equals(fromJid)))
-        .write(NotificationsCompanion(chatId: Value(toJid)));
-    await _retargetDraftsForChat(fromJid: fromJid, toJid: toJid);
-  }
-
-  Future<void> _retargetEmailChatAccounts({
-    required String fromJid,
-    required String toJid,
-  }) async {
-    final accounts = await (select(
-      emailChatAccounts,
-    )..where((tbl) => tbl.chatId.equals(fromJid))).get();
-    for (final account in accounts) {
-      final target =
-          await (select(emailChatAccounts)..where(
-                (tbl) =>
-                    tbl.chatId.equals(toJid) &
-                    tbl.deltaAccountId.equals(account.deltaAccountId) &
-                    tbl.deltaChatId.equals(account.deltaChatId),
-              ))
-              .getSingleOrNull();
-      final source = delete(emailChatAccounts)
-        ..where(
-          (tbl) =>
-              tbl.chatId.equals(fromJid) &
-              tbl.deltaAccountId.equals(account.deltaAccountId) &
-              tbl.deltaChatId.equals(account.deltaChatId),
-        );
-      if (target != null) {
-        await source.go();
-        continue;
-      }
-      await (update(emailChatAccounts)..where(
-            (tbl) =>
-                tbl.chatId.equals(fromJid) &
-                tbl.deltaAccountId.equals(account.deltaAccountId) &
-                tbl.deltaChatId.equals(account.deltaChatId),
-          ))
-          .write(EmailChatAccountsCompanion(chatId: Value(toJid)));
-    }
-  }
-
-  Future<void> _repairRestoredArchiveJids() async {
-    final restoredChats =
-        await (select(chats)..where(
-              (tbl) =>
-                  tbl.archived.equals(false) &
-                  tbl.contactJid.isNotNull() &
-                  tbl.chatId.like('%--arch--%'),
-            ))
-            .get();
-    for (final chat in restoredChats) {
-      final canonicalJid = _archivedJidBase(chat.chatId);
-      final contactJid = normalizeAddress(chat.contactJid);
-      if (canonicalJid == null ||
-          contactJid == null ||
-          canonicalJid != contactJid) {
-        continue;
-      }
-      await transaction(() => _unarchiveChatThread(chat));
-    }
-  }
-
-  Future<void> _retargetDraftsForChat({
-    required String fromJid,
-    required String toJid,
-  }) async {
-    final impactedDrafts = await draftsAccessor.selectAll();
-    for (final draft in impactedDrafts) {
-      final recipientsChanged = draft.draftRecipients.any(
-        (recipient) => recipient.jid == fromJid,
-      );
-      if (!draft.jids.contains(fromJid) && !recipientsChanged) continue;
-      final updated = [
-        for (final jid in draft.jids) jid == fromJid ? toJid : jid,
-      ];
-      final updatedRecipients = [
-        for (final recipient in draft.draftRecipients)
-          recipient.jid == fromJid ? recipient.copyWith(jid: toJid) : recipient,
-      ];
-      if (listEquals(updated, draft.jids) && !recipientsChanged) {
-        continue;
-      }
-      await draftsAccessor.updateOne(
-        DraftsCompanion(
-          id: Value(draft.id),
-          jids: Value(updated),
-          draftRecipients: recipientsChanged
-              ? Value(updatedRecipients)
-              : const Value.absent(),
-        ),
-      );
-    }
   }
 
   @override
@@ -13300,25 +12000,6 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
             ..where((tbl) => tbl.contactAvatarPath.equals(normalizedOldPath)))
           .write(ChatsCompanion(contactAvatarPath: Value(normalizedNewPath)));
     });
-  }
-
-  @override
-  Future<void> markChatMarkerResponsive({
-    required String jid,
-    required bool? responsive,
-  }) async {
-    _log.info('Updating chat marker responsiveness');
-    await (update(chats)..where((chats) => chats.chatId.equals(jid))).write(
-      ChatsCompanion(markerResponsive: Value(responsive)),
-    );
-  }
-
-  @override
-  Future<void> markChatsMarkerResponsive({required bool responsive}) async {
-    _log.info('Updating marker responsiveness for all chats');
-    await (update(
-      chats,
-    )).write(ChatsCompanion(markerResponsive: Value(responsive)));
   }
 
   @override
@@ -14552,7 +13233,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return;
     }
     final resolvedBlockedAt = (blockedAt ?? DateTime.timestamp()).toUtc();
-    await customStatement(
+    await customUpdate(
       '''
 INSERT INTO email_blocklist(address, blocked_at, source_id)
 VALUES(?, ?, ?)
@@ -14560,7 +13241,12 @@ ON CONFLICT(address) DO UPDATE SET
   blocked_at = excluded.blocked_at,
   source_id = COALESCE(excluded.source_id, email_blocklist.source_id)
 ''',
-      [normalized, resolvedBlockedAt.toIso8601String(), sourceId],
+      variables: [
+        Variable<String>(normalized),
+        Variable<String>(resolvedBlockedAt.toIso8601String()),
+        Variable<String>(sourceId),
+      ],
+      updates: {emailBlocklist},
     );
   }
 
@@ -14589,7 +13275,7 @@ ON CONFLICT(address) DO UPDATE SET
     if (normalized.isEmpty) {
       return;
     }
-    await customStatement(
+    await customUpdate(
       '''
 INSERT INTO email_blocklist(
   address,
@@ -14603,7 +13289,8 @@ ON CONFLICT(address) DO UPDATE SET
   blocked_message_count = blocked_message_count + 1,
   last_blocked_message_at = excluded.last_blocked_message_at
 ''',
-      [normalized, null],
+      variables: [Variable<String>(normalized), const Variable<String>(null)],
+      updates: {emailBlocklist},
     );
   }
 
@@ -14635,7 +13322,7 @@ ON CONFLICT(address) DO UPDATE SET
       return;
     }
     final resolvedFlaggedAt = (flaggedAt ?? DateTime.timestamp()).toUtc();
-    await customStatement(
+    await customUpdate(
       '''
 INSERT INTO email_spamlist(address, flagged_at, source_id)
 VALUES(?, ?, ?)
@@ -14643,7 +13330,12 @@ ON CONFLICT(address) DO UPDATE SET
   flagged_at = excluded.flagged_at,
   source_id = COALESCE(excluded.source_id, email_spamlist.source_id)
 ''',
-      [normalized, resolvedFlaggedAt.toIso8601String(), sourceId],
+      variables: [
+        Variable<String>(normalized),
+        Variable<String>(resolvedFlaggedAt.toIso8601String()),
+        Variable<String>(sourceId),
+      ],
+      updates: {emailSpamlist},
     );
   }
 
@@ -14664,101 +13356,6 @@ ON CONFLICT(address) DO UPDATE SET
     }
     final existing = await emailSpamlistAccessor.selectOne(normalized);
     return existing != null;
-  }
-
-  Future<void> _rebuildMessagesTable(Migrator m) async {
-    final tableName = messages.actualTableName;
-    final tempTableName = '${tableName}_old';
-    const copiedColumnNames = <String>[
-      'id',
-      'stanza_i_d',
-      'origin_i_d',
-      'occupant_i_d',
-      'sender_jid',
-      'chat_jid',
-      'body',
-      'timestamp',
-      'error',
-      'warning',
-      'encryption_protocol',
-      'trust',
-      'trusted',
-      'device_i_d',
-      'no_store',
-      'acked',
-      'received',
-      'displayed',
-      'edited',
-      'retracted',
-      'is_file_upload_notification',
-      'file_downloading',
-      'file_uploading',
-      'file_metadata_i_d',
-      'sticker_pack_i_d',
-      'pseudo_message_type',
-      'pseudo_message_data',
-      'delta_chat_id',
-      'delta_msg_id',
-    ];
-    final tableExists = await customSelect(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-      variables: [Variable<String>(tableName)],
-    ).get();
-    if (tableExists.isEmpty) {
-      await m.createTable(messages);
-      return;
-    }
-    await customStatement('PRAGMA foreign_keys = OFF');
-    try {
-      await customStatement('DROP TABLE IF EXISTS "$tempTableName"');
-      await customStatement(
-        'ALTER TABLE "$tableName" RENAME TO "$tempTableName"',
-      );
-      await m.createTable(messages);
-      final targetColumns = copiedColumnNames.map((c) => '"$c"').toList();
-      final sourceColumns = copiedColumnNames.map((c) => '"$c"').toList();
-      final hasDeltaSeenSynced = await _tableHasColumn(
-        tempTableName,
-        'delta_seen_synced',
-      );
-      if (hasDeltaSeenSynced) {
-        targetColumns.add('"delta_seen_synced"');
-        sourceColumns.add('"delta_seen_synced"');
-      }
-      final hasServerStanzaId = await _tableHasColumn(
-        tempTableName,
-        'server_stanza_id',
-      );
-      if (hasServerStanzaId) {
-        targetColumns.add('"server_stanza_id"');
-        sourceColumns.add('"server_stanza_id"');
-      }
-      final hasServerStanzaBy = await _tableHasColumn(
-        tempTableName,
-        'server_stanza_by',
-      );
-      if (hasServerStanzaBy) {
-        targetColumns.add('"server_stanza_by"');
-        sourceColumns.add('"server_stanza_by"');
-      }
-      final hasLegacyQuoting = await _tableHasColumn(tempTableName, 'quoting');
-      if (hasLegacyQuoting) {
-        targetColumns.add('"reply_stanza_id"');
-        sourceColumns.add('NULLIF(trim("quoting"), \'\')');
-      }
-      final targetColumnList = targetColumns.join(', ');
-      final sourceColumnList = sourceColumns.join(', ');
-      await customStatement(
-        'INSERT INTO "$tableName" ($targetColumnList) '
-        'SELECT $sourceColumnList FROM "$tempTableName"',
-      );
-      if (hasLegacyQuoting) {
-        await _resolveRebuiltMessageReplyFieldsFromLegacyQuoting();
-      }
-      await customStatement('DROP TABLE "$tempTableName"');
-    } finally {
-      await customStatement('PRAGMA foreign_keys = ON');
-    }
   }
 
   Future<void> _resolveRebuiltMessageReplyFieldsFromLegacyQuoting() async {
@@ -14792,113 +13389,6 @@ WHERE reply_stanza_id IS NOT NULL AND trim(reply_stanza_id) != ''
     return false;
   }
 
-  Future<void> _ensureMessageDeltaSeenSyncedColumn(Migrator m) async {
-    if (await _tableHasColumn(messages.actualTableName, 'delta_seen_synced')) {
-      return;
-    }
-    await m.addColumn(messages, messages.deltaSeenSynced);
-  }
-
-  Future<void> _ensureMessageServerStanzaColumns(Migrator m) async {
-    if (!await _tableHasColumn(messages.actualTableName, 'server_stanza_id')) {
-      await m.addColumn(messages, messages.serverStanzaId);
-    }
-    if (!await _tableHasColumn(messages.actualTableName, 'server_stanza_by')) {
-      await m.addColumn(messages, messages.serverStanzaBy);
-    }
-  }
-
-  Future<void> _ensureMessageColumnsReadByMigrationDataRepairs(
-    Migrator m,
-  ) async {
-    await _ensureMessageRfc822BodyStatusColumn(m);
-    await _ensureMessageReplyColumns(m);
-    await _ensureMessageDeltaSeenSyncedColumn(m);
-    await _ensureMessageServerStanzaColumns(m);
-  }
-
-  Future<void> _ensureMessageRfc822BodyStatusColumn(Migrator m) async {
-    if (await _tableHasColumn(messages.actualTableName, 'rfc822_body_status')) {
-      return;
-    }
-    await m.addColumn(messages, messages.rfc822BodyStatus);
-  }
-
-  Future<void> _ensureMessageReplyColumns(Migrator m) async {
-    if (!await _tableHasColumn(messages.actualTableName, 'reply_stanza_id')) {
-      await m.addColumn(messages, messages.replyStanzaId);
-    }
-    if (!await _tableHasColumn(messages.actualTableName, 'reply_origin_id')) {
-      await m.addColumn(messages, messages.replyOriginId);
-    }
-    if (!await _tableHasColumn(
-      messages.actualTableName,
-      'reply_muc_stanza_id',
-    )) {
-      await m.addColumn(messages, messages.replyMucStanzaId);
-    }
-  }
-
-  Future<void> _createLocalPromptStatesTable() async {
-    await customStatement('''
-CREATE TABLE IF NOT EXISTS local_prompt_states (
-  account_jid TEXT NOT NULL,
-  prompt_id TEXT NOT NULL,
-  status TEXT NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY(account_jid, prompt_id)
-)
-''');
-  }
-
-  Future<void> _createEmailHistoryImportJournalTable() async {
-    await customStatement('''
-CREATE TABLE IF NOT EXISTS email_history_import_journal (
-  account_jid TEXT NOT NULL,
-  delta_account_id INTEGER NOT NULL,
-  status TEXT NOT NULL,
-  watermark_delta_msg_id INTEGER NOT NULL,
-  target_delta_msg_id INTEGER NOT NULL,
-  last_projected_delta_msg_id INTEGER NOT NULL,
-  fetch_completed INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY(account_jid, delta_account_id)
-)
-''');
-  }
-
-  Future<void> _rebuildEmailChatAccountsForMultipleDeltaChats() async {
-    const tempTableName = 'email_chat_accounts_multi';
-    await customStatement('PRAGMA foreign_keys = OFF');
-    try {
-      await customStatement('DROP TABLE IF EXISTS $tempTableName');
-      await customStatement('''
-CREATE TABLE $tempTableName (
-  chat_jid TEXT NOT NULL REFERENCES chats(jid),
-  delta_account_id INTEGER NOT NULL DEFAULT ${DeltaAccountDefaults.legacyId},
-  delta_chat_id INTEGER NOT NULL,
-  PRIMARY KEY(chat_jid, delta_account_id, delta_chat_id),
-  UNIQUE(delta_account_id, delta_chat_id)
-)
-''');
-      await customStatement('''
-INSERT OR IGNORE INTO $tempTableName(
-  chat_jid,
-  delta_account_id,
-  delta_chat_id
-)
-SELECT chat_jid, delta_account_id, delta_chat_id
-FROM email_chat_accounts
-''');
-      await customStatement('DROP TABLE email_chat_accounts');
-      await customStatement(
-        'ALTER TABLE $tempTableName RENAME TO email_chat_accounts',
-      );
-    } finally {
-      await customStatement('PRAGMA foreign_keys = ON');
-    }
-  }
-
   Future<bool> _tableExists(String tableName) async {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -14907,227 +13397,11 @@ FROM email_chat_accounts
     return rows.isNotEmpty;
   }
 
-  Future<bool> _migrationTableHasRows(String tableName) async {
-    final rows = await customSelect('SELECT 1 FROM "$tableName" LIMIT 1').get();
-    return rows.isNotEmpty;
-  }
-
-  Future<bool> _migrationHasLinkedLegacyOmemoRows() async {
-    if (!await _tableExists(legacyOmemoStates.actualTableName)) {
-      return false;
-    }
-    final rows = await customSelect(
-      'SELECT principal_jid, account_jid '
-      'FROM "${legacyOmemoStates.actualTableName}"',
-    ).get();
-    return rows.any(
-      (row) => !sameBareAddress(
-        row.read<String>('principal_jid'),
-        row.read<String>('account_jid'),
-      ),
-    );
-  }
-
-  Future<bool> _migrationColumnHasValues({
-    required String tableName,
-    required String columnName,
-  }) async {
-    if (!await _tableHasColumn(tableName, columnName)) {
-      return false;
-    }
-    final rows = await customSelect(
-      'SELECT 1 FROM "$tableName" '
-      'WHERE "$columnName" IS NOT NULL '
-      'AND trim("$columnName") != \'\' LIMIT 1',
-    ).get();
-    return rows.isNotEmpty;
-  }
-
-  Future<void> _rejectUnreleasedLinkedXmppData(int from) async {
-    if (from <= 76 || from >= 88) {
-      return;
-    }
-    if (await _migrationHasLinkedLegacyOmemoRows()) {
-      throw StateError(
-        'Cannot automatically migrate an unreleased linked-account '
-        'database. Recreate the development database explicitly.',
-      );
-    }
-    for (final tableName in <String>[
-      linkedXmppAccounts.actualTableName,
-      linkedXmppMamSyncStates.actualTableName,
-      linkedXmppPendingMutations.actualTableName,
-    ]) {
-      if (await _tableExists(tableName) &&
-          await _migrationTableHasRows(tableName)) {
-        throw StateError(
-          'Cannot automatically migrate an unreleased linked-account '
-          'database. Recreate the development database explicitly.',
-        );
-      }
-    }
-    for (final column in <({String tableName, String columnName})>[
-      (tableName: messages.actualTableName, columnName: 'source_account_jid'),
-      (tableName: chats.actualTableName, columnName: 'linked_account_jid'),
-      (tableName: chats.actualTableName, columnName: 'linked_thread_id'),
-    ]) {
-      if (await _migrationColumnHasValues(
-        tableName: column.tableName,
-        columnName: column.columnName,
-      )) {
-        throw StateError(
-          'Cannot automatically migrate an unreleased linked-account '
-          'database. Recreate the development database explicitly.',
-        );
-      }
-    }
-  }
-
-  Future<void> _ensureLinkedXmppSchema(Migrator m) async {
-    if (!await _tableHasColumn(messages.actualTableName, 'omemo_fingerprint')) {
-      await m.addColumn(messages, messages.omemoFingerprint);
-    }
-    if (!await _tableExists(legacyOmemoStates.actualTableName)) {
-      await m.createTable(legacyOmemoStates);
-    }
-    if (!await _tableExists(linkedXmppAccounts.actualTableName)) {
-      await m.createTable(linkedXmppAccounts);
-    }
-    if (!await _tableExists(linkedXmppMamSyncStates.actualTableName)) {
-      await m.createTable(linkedXmppMamSyncStates);
-    } else {
-      final missingPhase = !await _tableHasColumn(
-        linkedXmppMamSyncStates.actualTableName,
-        'phase',
-      );
-      final missingCatchUpSince = !await _tableHasColumn(
-        linkedXmppMamSyncStates.actualTableName,
-        'catch_up_since',
-      );
-      final missingCatchUpCursor = !await _tableHasColumn(
-        linkedXmppMamSyncStates.actualTableName,
-        'catch_up_cursor',
-      );
-      if (missingPhase || missingCatchUpSince || missingCatchUpCursor) {
-        await m.alterTable(
-          // ignore: experimental_member_use
-          TableMigration(
-            linkedXmppMamSyncStates,
-            newColumns: [
-              if (missingPhase) linkedXmppMamSyncStates.phase,
-              if (missingCatchUpSince) linkedXmppMamSyncStates.catchUpSince,
-              if (missingCatchUpCursor) linkedXmppMamSyncStates.catchUpCursor,
-            ],
-            columnTransformer: {
-              if (missingPhase)
-                linkedXmppMamSyncStates.phase: const Constant<String>(
-                  'baselineInProgress',
-                ),
-            },
-          ),
-        );
-      }
-    }
-    if (!await _tableExists(linkedXmppPendingMutations.actualTableName)) {
-      await m.createTable(linkedXmppPendingMutations);
-    } else if (!await _tableHasColumn(
-      linkedXmppPendingMutations.actualTableName,
-      'omemo_fingerprint',
-    )) {
-      await m.addColumn(
-        linkedXmppPendingMutations,
-        linkedXmppPendingMutations.omemoFingerprint,
-      );
-    }
-    await customStatement('''
-CREATE INDEX IF NOT EXISTS linked_xmpp_pending_mutation_target
-ON linked_xmpp_pending_mutations (
-  principal_jid,
-  account_jid,
-  chat_jid,
-  reference_id
-)
-''');
-  }
-
-  Future<void> _ensureLinkedXmppMamSyncMetadata(Migrator m) async {
-    if (!await _tableExists(linkedXmppMamSyncStates.actualTableName)) {
-      await m.createTable(linkedXmppMamSyncStates);
-      return;
-    }
-    final missingCatchUpCursor = !await _tableHasColumn(
-      linkedXmppMamSyncStates.actualTableName,
-      'catch_up_cursor',
-    );
-    if (missingCatchUpCursor) {
-      await m.alterTable(
-        // ignore: experimental_member_use
-        TableMigration(
-          linkedXmppMamSyncStates,
-          newColumns: [linkedXmppMamSyncStates.catchUpCursor],
-        ),
-      );
-    }
-  }
-
-  Future<void> _dropLegacyMessagePinIndexes() async {
-    await customStatement(
-      'DROP INDEX IF EXISTS idx_message_pins_chat_reference',
-    );
-    await customStatement(
-      'DROP INDEX IF EXISTS idx_message_pins_chat_active_pinned',
-    );
-  }
-
-  Future<void> _ensureMessagePinReferenceColumns(Migrator m) async {
-    if (!await _tableHasColumn(
-      messagePins.actualTableName,
-      'message_stanza_id',
-    )) {
-      await m.addColumn(messagePins, messagePins.messageStanzaId);
-    }
-    if (!await _tableHasColumn(
-      messagePins.actualTableName,
-      'message_origin_id',
-    )) {
-      await m.addColumn(messagePins, messagePins.messageOriginId);
-    }
-    if (!await _tableHasColumn(
-      messagePins.actualTableName,
-      'message_muc_stanza_id',
-    )) {
-      await m.addColumn(messagePins, messagePins.messageMucStanzaId);
-    }
-  }
-
-  Future<void> _migrateMessagePinsReferenceKindColumn(Migrator m) async {
-    await _ensureMessagePinReferenceColumns(m);
-    await customStatement('''
-UPDATE message_pins
-SET
-  message_stanza_id = COALESCE(
-    message_stanza_id,
-    CASE WHEN message_reference_kind = 0 THEN message_reference_id ELSE NULL END
-  ),
-  message_origin_id = COALESCE(
-    message_origin_id,
-    CASE WHEN message_reference_kind = 1 THEN message_reference_id ELSE NULL END
-  ),
-  message_muc_stanza_id = COALESCE(
-    message_muc_stanza_id,
-    CASE WHEN message_reference_kind = 2 THEN message_reference_id ELSE NULL END
-  )
-''');
-    await m.alterTable(
-      // ignore: experimental_member_use
-      TableMigration(messagePins),
-    );
-  }
-
   Future<void> _migrateMessagePinsTable(Migrator m) async {
-    final tableName = messagePins.actualTableName;
+    final table = releases.Schema76(database: this).messagePins;
+    final tableName = table.actualTableName;
     if (!await _tableExists(tableName)) {
-      await m.createTable(messagePins);
+      await m.createTable(table);
     }
 
     Future<void> copyOldRows({
@@ -15187,84 +13461,6 @@ FROM $oldTableName
     );
   }
 
-  Future<void> _rebuildChatsTable(Migrator m) async {
-    const tableName = 'chats';
-    const tempTableName = '${tableName}_old';
-    const columnNames = <String>[
-      'jid',
-      'title',
-      'type',
-      'my_nickname',
-      'avatar_path',
-      'avatar_hash',
-      'last_message',
-      'alert',
-      'last_change_timestamp',
-      'unread_count',
-      'open',
-      'muted',
-      'notification_preview_setting',
-      'favorited',
-      'archived',
-      'hidden',
-      'spam',
-      'spam_updated_at',
-      'marker_responsive',
-      'share_signature_enabled',
-      'attachment_auto_download',
-      'encryption_protocol',
-      'contact_i_d',
-      'contact_display_name',
-      'contact_avatar_path',
-      'contact_avatar_hash',
-      'contact_jid',
-      'chat_state',
-      'delta_chat_id',
-      'email_address',
-      'email_from_address',
-    ];
-    final columns = columnNames.join(', ');
-    await customStatement('ALTER TABLE $tableName RENAME TO $tempTableName');
-    await m.createTable(chats);
-    await customStatement('''
-INSERT INTO $tableName ($columns)
-SELECT
-  jid,
-  title,
-  type,
-  my_nickname,
-  avatar_path,
-  avatar_hash,
-  last_message,
-  alert,
-  last_change_timestamp,
-  unread_count,
-  open,
-  muted,
-  NULL AS notification_preview_setting,
-  favorited,
-  archived,
-  hidden,
-  spam,
-  spam_updated_at,
-  NULL AS marker_responsive,
-  NULL AS share_signature_enabled,
-  NULL AS attachment_auto_download,
-  encryption_protocol,
-  contact_i_d,
-  contact_display_name,
-  contact_avatar_path,
-  contact_avatar_hash,
-  contact_jid,
-  chat_state,
-  delta_chat_id,
-  email_address,
-  email_from_address
-FROM $tempTableName
-''');
-    await customStatement('DROP TABLE $tempTableName');
-  }
-
   Future<void> _createMessageSearchInfrastructure() async {
     await customStatement('''
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts
@@ -15310,6 +13506,33 @@ END
         'ON CONFLICT(address) DO UPDATE SET last_seen = '
         'CASE WHEN excluded.last_seen > recipient_addresses.last_seen '
         'THEN excluded.last_seen ELSE recipient_addresses.last_seen END';
+    final hasArchiveSourceJid = await _tableHasColumn(
+      chats.actualTableName,
+      'archive_source_jid',
+    );
+    final messageChatArchiveFilter = hasArchiveSourceJid
+        ? '''
+    AND NOT EXISTS (
+      SELECT 1
+      FROM chats
+      WHERE chats.jid = new.chat_jid
+        AND chats.archive_source_jid IS NOT NULL
+    )'''
+        : '';
+    final chatArchiveFilter = hasArchiveSourceJid
+        ? '\n    AND new.archive_source_jid IS NULL'
+        : '';
+    final chatUpdateColumns = hasArchiveSourceJid
+        ? 'last_change_timestamp, jid, contact_jid, email_address, '
+              'archive_source_jid'
+        : 'last_change_timestamp, jid, contact_jid, email_address';
+    for (final triggerName in <String>[
+      'recipient_addresses_messages_ai',
+      'recipient_addresses_chats_ai',
+      'recipient_addresses_chats_au',
+    ]) {
+      await customStatement('DROP TRIGGER IF EXISTS $triggerName');
+    }
     await customStatement('''
 CREATE TRIGGER IF NOT EXISTS recipient_addresses_messages_ai
 AFTER INSERT ON messages
@@ -15324,7 +13547,7 @@ BEGIN
   SELECT lower(trim(new.chat_jid)), new.timestamp
   WHERE new.chat_jid IS NOT NULL
     AND trim(new.chat_jid) != ''
-    AND instr(new.chat_jid, '@') > 0
+    AND instr(new.chat_jid, '@') > 0$messageChatArchiveFilter
   $upsertClause;
 END
 ''');
@@ -15336,7 +13559,7 @@ BEGIN
   SELECT lower(trim(new.jid)), new.last_change_timestamp
   WHERE new.jid IS NOT NULL
     AND trim(new.jid) != ''
-    AND instr(new.jid, '@') > 0
+    AND instr(new.jid, '@') > 0$chatArchiveFilter
   $upsertClause;
   INSERT INTO recipient_addresses(address, last_seen)
   SELECT lower(trim(new.contact_jid)), new.last_change_timestamp
@@ -15354,13 +13577,13 @@ END
 ''');
     await customStatement('''
 CREATE TRIGGER IF NOT EXISTS recipient_addresses_chats_au
-AFTER UPDATE OF last_change_timestamp, jid, contact_jid, email_address ON chats
+AFTER UPDATE OF $chatUpdateColumns ON chats
 BEGIN
   INSERT INTO recipient_addresses(address, last_seen)
   SELECT lower(trim(new.jid)), new.last_change_timestamp
   WHERE new.jid IS NOT NULL
     AND trim(new.jid) != ''
-    AND instr(new.jid, '@') > 0
+    AND instr(new.jid, '@') > 0$chatArchiveFilter
   $upsertClause;
   INSERT INTO recipient_addresses(address, last_seen)
   SELECT lower(trim(new.contact_jid)), new.last_change_timestamp
@@ -15376,61 +13599,6 @@ BEGIN
   $upsertClause;
 END
 ''');
-  }
-
-  Future<void> _createCurrentSchemaIndexes() async {
-    await _dropLegacyMessagePinIndexes();
-    final statements = <String>[
-      '''
-CREATE INDEX IF NOT EXISTS idx_messages_chat_timestamp
-ON messages(chat_jid, timestamp)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_chats_last_change
-ON chats(last_change_timestamp)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_recipient_addresses_last_seen
-ON recipient_addresses(last_seen)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_message_collection_memberships_collection_added
-ON message_collection_memberships(
-  collection_id,
-  active,
-  added_at,
-  message_reference_id
-)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_message_collection_memberships_chat_added
-ON message_collection_memberships(
-  chat_jid,
-  active,
-  added_at,
-  message_reference_id
-)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_message_collection_memberships_delta
-ON message_collection_memberships(delta_account_id, delta_msg_id)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_pinned_messages_chat_pinned
-ON pinned_messages(chat_jid, active, pinned_at, message_stanza_id)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_message_pins_chat_reference
-ON message_pins(chat_jid, message_reference_id)
-''',
-      '''
-CREATE INDEX IF NOT EXISTS idx_message_pins_chat_active_pinned
-ON message_pins(chat_jid, active, pinned_at, message_reference_id)
-''',
-    ];
-    for (final statement in statements) {
-      await customStatement(statement);
-    }
   }
 
   Future<void> _backfillRecipientAddresses() async {
@@ -15474,128 +13642,6 @@ WHERE value IS NOT NULL AND trim(value) != ''
 ''');
   }
 
-  Future<void> _rebuildMessageCopiesTable(Migrator m) async {
-    final tableName = messageCopies.actualTableName;
-    final tempTableName = '${tableName}_old';
-    const columnNames = <String>['id', 'share_id', 'dc_msg_id', 'dc_chat_id'];
-    final columnList = columnNames.map((c) => '"$c"').join(', ');
-    final tableExists = await customSelect(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-      variables: [Variable<String>(tableName)],
-    ).get();
-    if (tableExists.isEmpty) {
-      await m.createTable(messageCopies);
-      return;
-    }
-    await customStatement('PRAGMA foreign_keys = OFF');
-    try {
-      await customStatement('DROP TABLE IF EXISTS "$tempTableName"');
-      await customStatement(
-        'ALTER TABLE "$tableName" RENAME TO "$tempTableName"',
-      );
-      await m.createTable(messageCopies);
-      await customStatement(
-        'INSERT INTO "$tableName" ($columnList, "dc_account_id") '
-        'SELECT $columnList, ? FROM "$tempTableName"',
-        [DeltaAccountDefaults.legacyId],
-      );
-      await customStatement('DROP TABLE "$tempTableName"');
-    } finally {
-      await customStatement('PRAGMA foreign_keys = ON');
-    }
-  }
-
-  Future<void> _mergeEmailChats() async {
-    final emailChats = await (select(
-      chats,
-    )..where((tbl) => tbl.emailAddress.isNotNull())).get();
-    final canonical = <String, Chat>{};
-    final impactedSummaryJids = <String>{};
-    for (final chat in emailChats) {
-      final email = chat.emailAddress;
-      if (email == null || email.trim().isEmpty) {
-        continue;
-      }
-      final normalized = _normalizeEmail(email);
-      if (normalized.isEmpty) {
-        continue;
-      }
-      if (chat.chatId == normalized && !canonical.containsKey(normalized)) {
-        canonical[normalized] = chat;
-      }
-    }
-    for (final chat in emailChats) {
-      final email = chat.emailAddress;
-      if (email == null || email.trim().isEmpty) {
-        continue;
-      }
-      final normalized = _normalizeEmail(email);
-      if (normalized.isEmpty || chat.chatId == normalized) {
-        continue;
-      }
-      final target = canonical[normalized];
-      if (target != null) {
-        await (update(messages)..where((tbl) => tbl.chatId.equals(chat.chatId)))
-            .write(MessagesCompanion(chatId: Value(normalized)));
-        await (update(messageParticipants)
-              ..where((tbl) => tbl.contactJid.equals(chat.chatId)))
-            .write(MessageParticipantsCompanion(contactJid: Value(normalized)));
-        await (update(notifications)
-              ..where((tbl) => tbl.chatId.equals(chat.chatId)))
-            .write(NotificationsCompanion(chatId: Value(normalized)));
-        final merged = target.copyWith(
-          deltaChatId: chat.deltaChatId ?? target.deltaChatId,
-          emailAddress: chat.emailAddress ?? target.emailAddress,
-          contactDisplayName:
-              target.contactDisplayName ?? chat.contactDisplayName,
-          contactID: target.contactID ?? chat.contactID,
-        );
-        await (update(
-          chats,
-        )..where((tbl) => tbl.chatId.equals(target.chatId))).write(
-          ChatsCompanion(
-            deltaChatId: Value(merged.deltaChatId),
-            emailAddress: Value(merged.emailAddress),
-            contactDisplayName: Value(merged.contactDisplayName),
-            contactID: Value(merged.contactID),
-          ),
-        );
-        await (delete(
-          chats,
-        )..where((tbl) => tbl.chatId.equals(chat.chatId))).go();
-        impactedSummaryJids.add(normalized);
-      } else {
-        await (update(messages)..where((tbl) => tbl.chatId.equals(chat.chatId)))
-            .write(MessagesCompanion(chatId: Value(normalized)));
-        await (update(messageParticipants)
-              ..where((tbl) => tbl.contactJid.equals(chat.chatId)))
-            .write(MessageParticipantsCompanion(contactJid: Value(normalized)));
-        await (update(notifications)
-              ..where((tbl) => tbl.chatId.equals(chat.chatId)))
-            .write(NotificationsCompanion(chatId: Value(normalized)));
-        await (update(
-          chats,
-        )..where((tbl) => tbl.chatId.equals(chat.chatId))).write(
-          ChatsCompanion(
-            chatId: Value(normalized),
-            contactJid: Value(normalized),
-          ),
-        );
-        canonical[normalized] = chat.copyWith(
-          chatId: normalized,
-          contactJid: normalized,
-        );
-        impactedSummaryJids.add(normalized);
-      }
-    }
-    for (final jid in impactedSummaryJids) {
-      if (await getChat(jid) == null) {
-        continue;
-      }
-      await _refreshChatSummaryAfterMessageRemoval(jid: jid);
-    }
-  }
-
   @override
   Future<void> deleteAll() async {
     await customStatement('PRAGMA foreign_keys = OFF');
@@ -15613,7 +13659,9 @@ WHERE value IS NOT NULL AND trim(value) != ''
   @override
   Future<void> close() async {
     await super.close();
-    _inMemory ? _inMemoryInstance = null : _instance = null;
+    if (!_inMemory) {
+      _instance = null;
+    }
   }
 
   @override

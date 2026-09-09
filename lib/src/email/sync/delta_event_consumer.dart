@@ -3843,7 +3843,7 @@ class DeltaEventConsumer {
       return;
     }
     await db.updateMessageOriginId(
-      stanzaID: existing.stanzaID,
+      messageId: existing.stanzaID,
       originID: nativeOriginId,
     );
     await db.repairUnreadCountForChat(
@@ -4649,7 +4649,7 @@ class DeltaEventConsumer {
         resolvedPreviousMetadataId != resolvedMetadataId &&
         messageId.isNotEmpty) {
       await db.updateMessageAttachment(
-        stanzaID: next.stanzaID,
+        messageId: next.stanzaID,
         metadata: resolvedMetadataForMessage,
       );
       await db.replaceMessageAttachments(

@@ -296,24 +296,31 @@
   "draftSend": "Entwurf senden",
   "draftDiscard": "Verwerfen",
   "draftSave": "Entwurf speichern",
+  "draftDuplicate": "Entwurf duplizieren",
+  "draftDuplicated": "Entwurf dupliziert.",
+  "draftDuplicateFailed": "Entwurf konnte nicht dupliziert werden.",
   "draftUnsavedChangesTitle": "Ungespeicherte Änderungen",
   "draftAttachmentInaccessible": "Die ausgewählte Datei ist nicht zugänglich.",
   "draftAttachmentFailed": "Datei konnte nicht angehängt werden.",
   "draftDiscarded": "Entwurf verworfen.",
+  "draftDiscardFailed": "Entwurf konnte nicht verworfen werden. Versuche es erneut.",
   "draftSendFailed": "Entwurf konnte nicht gesendet werden.",
+  "draftConflictTitle": "Entwurfsversion auswählen",
+  "draftConflictDescription": "Dieser Entwurf wurde auf mehreren Geräten geändert. Wähle eine vollständige Version. Die Versionen werden nicht zusammengeführt.",
+  "draftConflictDiscardedVersion": "Verworfener Entwurf",
+  "draftConflictSentVersion": "Gesendeter Entwurf",
+  "draftConflictKeepVersion": "Diese Version behalten",
+  "draftConflictChanged": "Der Konflikt hat sich geändert. Prüfe die neuesten Versionen.",
+  "draftConflictUnavailable": "Der Entwurfskonflikt ist nicht verfügbar. Versuche es erneut.",
+  "draftConflictSendBlocked": "Dieser Entwurf wurde auf einem anderen Gerät geändert. Löse den Konflikt vor dem Senden.",
+  "draftSyncIssueTitle": "Nicht synchronisiert",
+  "draftSyncPayloadTooLarge": "Dieser Entwurf ist zu groß für die Synchronisierung.",
+  "draftSyncAttachmentUnavailable": "Ein Anhang ist auf diesem Gerät nicht verfügbar, daher kann dieser Entwurf nicht synchronisiert werden.",
+  "draftSyncServerRejected": "Der Server hat diese Entwurfsaktualisierung abgelehnt.",
+  "draftSyncRetryFailed": "Die Entwurfssynchronisierung konnte nicht erneut versucht werden.",
   "draftPartialSendNotice": "Einige Empfänger oder Teile wurden nicht gesendet. Erneutes Senden kann bereits zugestellte Inhalte duplizieren.",
   "draftSent": "Gesendet",
-  "draftLimitWarning": "Die Entwurfssynchronisierung behält bis zu {limit} Entwürfe. Du hast {count}.",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "Gesendet, aber der gespeicherte Entwurf konnte nicht entfernt werden. Verwirf ihn, bevor du weiterschreibst.",
   "draftValidationNoContent": "Betreff, Nachricht oder Anhang hinzufügen",
   "draftFileMissing": "Datei existiert unter {path} nicht mehr.",
   "draftAttachmentPreview": "Vorschau",
@@ -682,7 +689,7 @@
     }
   },
   "accessibilityMessageSent": "Nachricht gesendet.",
-  "accessibilityDiscardWarning": "Drücke erneut Escape, um deine Nachricht zu verwerfen und diesen Schritt zu schließen.",
+  "accessibilityDiscardWarning": "Verlasse den Schritt erneut, um deine ungespeicherten Änderungen zu verwerfen.",
   "accessibilityDraftLoaded": "Entwurf geladen. Drücke Escape zum Beenden oder Speichern, um Änderungen zu behalten.",
   "accessibilityDraftLabel": "Entwurf {id}",
   "@accessibilityDraftLabel": {

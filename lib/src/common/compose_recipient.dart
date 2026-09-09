@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -192,7 +194,11 @@ bool exceedsComposeRecipientLimit({
   return emailSlots >= maxRecipients;
 }
 
-enum UnresolvedRecipientReason { missingAddress, missingEmailAddress }
+enum UnresolvedRecipientReason {
+  missingAddress,
+  missingEmailAddress,
+  accountUnavailable,
+}
 
 sealed class RecipientIntent extends Equatable {
   const RecipientIntent();
@@ -261,22 +267,27 @@ class ComposerRecipient extends Equatable {
     ComposerRecipientKey? recipientKey,
     this.included = true,
     this.pinned = false,
+    this.available = true,
   }) : recipientKey = recipientKey ?? ComposerRecipientKey(target.key);
 
   final Contact target;
   final ComposerRecipientKey recipientKey;
   final bool included;
   final bool pinned;
+  final bool available;
 
   String get key => recipientKey.value;
 
   bool get isPinned => pinned;
 
-  String? get recipientId => target.recipientId;
-
   bool get needsTransportSelection => target.needsTransportSelection;
 
   RecipientIntent get intent {
+    if (!available) {
+      return const UnresolvedRecipient(
+        reason: UnresolvedRecipientReason.accountUnavailable,
+      );
+    }
     if (target.needsTransportSelection) {
       return const PendingTransportRecipient();
     }
@@ -344,20 +355,130 @@ class ComposerRecipient extends Equatable {
 
   ComposerRecipient withTarget(Contact target) => copyWith(target: target);
 
+  ComposerRecipient withShareSignatureDefault(bool enabled) {
+    final resolvedChat = target.chat;
+    if (resolvedChat != null) {
+      return withTarget(
+        Contact.chat(
+          chat: resolvedChat,
+          shareSignatureEnabled: resolvedChat.shareSignatureEnabled ?? enabled,
+        ),
+      );
+    }
+    final address = target.resolvedAddress;
+    if (address == null) {
+      throw StateError('The recipient has no address.');
+    }
+    return withTarget(
+      Contact.address(
+        nativeID: target.nativeID,
+        address: address,
+        displayName: target.providedDisplayName,
+        shareSignatureEnabled: enabled,
+        transport: target.transport,
+      ),
+    );
+  }
+
   ComposerRecipient copyWith({
     Contact? target,
     ComposerRecipientKey? recipientKey,
     bool? included,
     bool? pinned,
+    bool? available,
   }) => ComposerRecipient(
     target: target ?? this.target,
     recipientKey: recipientKey ?? this.recipientKey,
     included: included ?? this.included,
     pinned: pinned ?? this.pinned,
+    available: available ?? this.available,
   );
 
   @override
-  List<Object?> get props => [target, recipientKey, included, pinned];
+  List<Object?> get props => [
+    target,
+    recipientKey,
+    included,
+    pinned,
+    available,
+  ];
+}
+
+extension ResolvedDraftRecipientComposer on ResolvedDraftRecipient {
+  ComposerRecipientKey get composerRecipientKey {
+    final resolvedChat = chat;
+    if (resolvedChat != null) {
+      return ComposerRecipientKey(resolvedChat.chatId);
+    }
+    if (recipient.kind == DraftRecipientKind.xmpp) {
+      final accountJid = recipient.accountJid;
+      final peerJid = recipient.peerJid;
+      if (accountJid == null || peerJid == null) {
+        throw StateError('The XMPP draft recipient identity is incomplete.');
+      }
+      return ComposerRecipientKey(
+        'draft-xmpp:${jsonEncode(<String>[accountJid, peerJid])}',
+      );
+    }
+    if (recipient.kind == DraftRecipientKind.email) {
+      final accountAddress = recipient.accountAddress;
+      final peerAddress = recipient.peerAddress;
+      if (accountAddress == null || peerAddress == null) {
+        throw StateError('The email draft recipient identity is incomplete.');
+      }
+      return ComposerRecipientKey(
+        'draft-email:${jsonEncode(<String>[accountAddress, peerAddress])}',
+      );
+    }
+    return ComposerRecipientKey(recipient.displayAddress);
+  }
+
+  ComposerRecipient toComposerRecipient({required bool shareSignatureEnabled}) {
+    final resolvedChat = chat;
+    final target = resolvedChat == null
+        ? Contact.address(
+            address: recipient.displayAddress,
+            shareSignatureEnabled: shareSignatureEnabled,
+            transport: recipient.transport,
+          )
+        : Contact.chat(
+            chat: resolvedChat,
+            shareSignatureEnabled:
+                resolvedChat.shareSignatureEnabled ?? shareSignatureEnabled,
+          );
+    return ComposerRecipient(
+      target: target,
+      recipientKey: composerRecipientKey,
+      available: isAvailable,
+    );
+  }
+}
+
+extension ResolvedDraftRecipientsComposer on Iterable<ResolvedDraftRecipient> {
+  ({
+    List<ComposerRecipient> recipients,
+    Map<ComposerRecipientKey, DraftRecipientData> draftRecipients,
+  })
+  toComposerRecipientSnapshot({required bool shareSignatureEnabled}) {
+    final composerRecipients = <ComposerRecipient>[];
+    final draftRecipients = <ComposerRecipientKey, DraftRecipientData>{};
+    for (final resolved in this) {
+      final key = resolved.composerRecipientKey;
+      composerRecipients.add(
+        resolved.toComposerRecipient(
+          shareSignatureEnabled: shareSignatureEnabled,
+        ),
+      );
+      draftRecipients[key] = resolved.recipient;
+    }
+    return (
+      recipients: List<ComposerRecipient>.unmodifiable(composerRecipients),
+      draftRecipients:
+          Map<ComposerRecipientKey, DraftRecipientData>.unmodifiable(
+            draftRecipients,
+          ),
+    );
+  }
 }
 
 final class SendIntentPartition {
@@ -445,58 +566,110 @@ extension ComposerRecipients on Iterable<ComposerRecipient> {
     (recipient) => recipient.intent is XmppRecipientIntent,
   ).toList(growable: false);
 
-  List<String> get recipientAddresses {
-    final resolved = <String>[];
+  List<String> get visibleRecipientAddresses {
+    final addresses = <String>[];
     for (final recipient in this) {
+      switch (recipient.intent) {
+        case final XmppRecipientIntent intent:
+          final chat = recipient.target.chat;
+          final peerJid = validatedBareAddress(chat?.peerJid);
+          if (chat == null || chat.chatId != intent.chatId || peerJid == null) {
+            throw StateError(
+              'The selected XMPP chat has no valid protocol peer.',
+            );
+          }
+          addresses.add(peerJid);
+        case final EmailRecipientIntent intent:
+          addresses.add(intent.address);
+        case PendingTransportRecipient() || UnresolvedRecipient():
+          break;
+      }
+    }
+    return List<String>.unmodifiable(addresses);
+  }
+
+  List<String> get recipientTransportSignatures {
+    final signatures = <String>[];
+    for (final recipient in where((recipient) => recipient.included)) {
+      final key = recipient.recipientKey.value.trim();
+      final transport = recipient.target.configuredTransport;
+      if (key.isEmpty || transport == null) {
+        continue;
+      }
+      signatures.add('$key:${transport.wireValue}');
+    }
+    signatures.sort();
+    return List<String>.unmodifiable(signatures);
+  }
+
+  List<DraftRecipientSelection> draftRecipientSelections({
+    Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
+        const <ComposerRecipientKey, DraftRecipientData>{},
+  }) => draftRecipientSelectionsByKey(
+    authoritativeRecipients: authoritativeRecipients,
+  ).values.toList(growable: false);
+
+  Map<ComposerRecipientKey, DraftRecipientSelection>
+  draftRecipientSelectionsByKey({
+    Map<ComposerRecipientKey, DraftRecipientData> authoritativeRecipients =
+        const <ComposerRecipientKey, DraftRecipientData>{},
+  }) {
+    final selections = <ComposerRecipientKey, DraftRecipientSelection>{};
+    final selectedKeys = <String>{};
+    for (final recipient in where((recipient) => recipient.included)) {
+      final authoritativeRecipient =
+          authoritativeRecipients[recipient.recipientKey];
+      final role = switch (authoritativeRecipient?.role.trim()) {
+        final value? when value.isNotEmpty => value,
+        _ => 'to',
+      };
       final chatId = recipient.target.chatId;
       if (chatId != null && chatId.isNotEmpty) {
-        resolved.add(chatId);
+        if (selectedKeys.add('chat:$chatId')) {
+          selections[recipient.recipientKey] = DraftRecipientSelection.chat(
+            chatId: chatId,
+            role: role,
+          );
+        }
+        continue;
+      }
+      if (authoritativeRecipient != null &&
+          authoritativeRecipient.kind != DraftRecipientKind.legacy) {
+        final portableKey = jsonEncode(authoritativeRecipient.toJson());
+        if (selectedKeys.add('portable:$portableKey')) {
+          selections[recipient.recipientKey] = DraftRecipientSelection.portable(
+            recipient: authoritativeRecipient,
+          );
+        }
         continue;
       }
       final address = recipient.target.normalizedOrResolvedAddress;
-      if (address != null && address.isNotEmpty) {
-        resolved.add(address);
-      }
-    }
-    return resolved;
-  }
-
-  Map<String, MessageTransport> recipientTransports({
-    String? fallbackAddress,
-    MessageTransport? fallbackTransport,
-  }) {
-    final transports = <String, MessageTransport>{};
-    for (final recipient in where((recipient) => recipient.included)) {
-      final address =
-          recipient.target.chatId ??
-          recipient.target.normalizedOrResolvedAddress;
-      final key = normalizedAddressKey(address);
-      final transport = recipient.target.configuredTransport;
-      if (key == null || transport == null) {
+      final addressKey = normalizedAddressKey(address);
+      if (address == null || addressKey == null) {
         continue;
       }
-      transports[key] = transport;
-    }
-    final fallbackKey = normalizedAddressKey(fallbackAddress);
-    if (fallbackKey != null && fallbackTransport != null) {
-      transports.putIfAbsent(fallbackKey, () => fallbackTransport);
-    }
-    return Map<String, MessageTransport>.unmodifiable(transports);
-  }
-
-  List<String> recipientIds({String? fallbackJid}) {
-    final resolved = <String>{};
-    for (final recipient in this) {
-      final recipientId = recipient.recipientId;
-      if (recipientId != null && recipientId.isNotEmpty) {
-        resolved.add(recipientId);
+      if (selectedKeys.add('address:$addressKey')) {
+        selections[recipient.recipientKey] = DraftRecipientSelection.portable(
+          recipient: DraftRecipientData.address(
+            address: address,
+            role: role,
+            transport: recipient.target.configuredTransport,
+          ),
+        );
       }
     }
-    final trimmedFallback = fallbackJid?.trim();
-    if (resolved.isEmpty &&
-        trimmedFallback != null &&
-        trimmedFallback.isNotEmpty) {
-      resolved.add(trimmedFallback);
+    return Map<ComposerRecipientKey, DraftRecipientSelection>.unmodifiable(
+      selections,
+    );
+  }
+
+  List<String> get recipientKeys {
+    final resolved = <String>{};
+    for (final recipient in this) {
+      final recipientKey = recipient.recipientKey.value.trim();
+      if (recipientKey.isNotEmpty) {
+        resolved.add(recipientKey);
+      }
     }
     return resolved.toList(growable: false);
   }

@@ -1985,10 +1985,7 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       final legacyState = _settingsStateFromStoredJson(json);
       _bootstrapState = _bootstrapStateFrom(legacyState);
       _accountSettingsJsonByKey.clear();
-      _legacyAccountSettingsJson = <String, dynamic>{
-        ...json,
-        ...legacyState.toJson(),
-      };
+      _legacyAccountSettingsJson = Map<String, dynamic>.from(json);
       _deviceAppearanceMigrationPending = false;
       _deviceCalendarViewMigrationPending = false;
       return _bootstrapState;

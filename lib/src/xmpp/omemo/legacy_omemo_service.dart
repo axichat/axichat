@@ -223,7 +223,7 @@ mixin OmemoService on XmppBase, MucService {
       await _dbOp<XmppDatabase>(
         (db) => db.saveMessageError(
           error: MessageError.fromOmemo(error),
-          stanzaID: stanzaId,
+          messageId: stanzaId,
         ),
       );
     });

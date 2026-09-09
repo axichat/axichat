@@ -56,7 +56,7 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
   final FileMetadataData? Function(String) metadataFor;
   final bool Function(String) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String stanzaId) isOneTimeAttachmentAllowed;
+  final bool Function(String messageId) isOneTimeAttachmentAllowed;
   final bool Function({
     required bool isSelf,
     required chat_models.Chat? chat,
@@ -73,7 +73,7 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
   final Future<void> Function({
     required Message message,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required bool isSelf,
     required bool isEmailChat,
     String? senderEmail,
@@ -313,7 +313,7 @@ class _PinnedMessageTile extends StatelessWidget {
   final FileMetadataData? Function(String) metadataFor;
   final bool Function(String) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String stanzaId) isOneTimeAttachmentAllowed;
+  final bool Function(String messageId) isOneTimeAttachmentAllowed;
   final bool Function({
     required bool isSelf,
     required chat_models.Chat? chat,
@@ -330,7 +330,7 @@ class _PinnedMessageTile extends StatelessWidget {
   final Future<void> Function({
     required Message message,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required bool isSelf,
     required bool isEmailChat,
     String? senderEmail,
@@ -1019,7 +1019,7 @@ class _PinnedMessageTile extends StatelessWidget {
                 if (!approved) return false;
                 return locate<ChatBloc>().downloadInboundAttachment(
                   metadataId: attachmentId,
-                  stanzaId: effectiveMessage.stanzaID,
+                  messageId: effectiveMessage.stanzaID,
                 );
               });
         final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
@@ -1029,7 +1029,6 @@ class _PinnedMessageTile extends StatelessWidget {
         final hasAttachmentBelow = index < attachmentIds.length - 1;
         addExtra(
           ChatAttachmentPreview(
-            stanzaId: effectiveMessage.stanzaID,
             metadata: metadata,
             metadataPending: metadataPendingFor(attachmentId),
             allowed: allowAttachment,
@@ -1048,7 +1047,7 @@ class _PinnedMessageTile extends StatelessWidget {
                 : () => onApproveAttachment(
                     message: effectiveMessage,
                     senderJid: effectiveMessage.senderJid,
-                    stanzaId: effectiveMessage.stanzaID,
+                    messageId: effectiveMessage.stanzaID,
                     isSelf: isSelf,
                     isEmailChat:
                         downloadResolution.usesFullEmailDownload ||

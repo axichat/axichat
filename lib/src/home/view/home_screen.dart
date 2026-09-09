@@ -1289,7 +1289,7 @@ class _HomeShellState extends State<HomeShell> {
       ValueNotifier<FolderHomeSection?>(null);
   final ValueNotifier<int> _homeTabIndex = ValueNotifier<int>(0);
   final ValueNotifier<int> _selectedBottomIndex = ValueNotifier<int>(0);
-  final List<int> _mobileMinimizedDraftIds = <int>[];
+  List<int> _mobileMinimizedDraftIds = const <int>[];
   bool _railCollapsed = true;
 
   @override
@@ -1385,7 +1385,11 @@ class _HomeShellState extends State<HomeShell> {
     if (!_mobileMinimizedDraftIds.contains(draftId)) {
       return;
     }
-    setState(() => _mobileMinimizedDraftIds.remove(draftId));
+    setState(() {
+      _mobileMinimizedDraftIds = List<int>.unmodifiable(
+        _mobileMinimizedDraftIds.where((current) => current != draftId),
+      );
+    });
   }
 
   void _recordMobileDraft(int draftId) {
@@ -1393,9 +1397,11 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     setState(() {
-      _mobileMinimizedDraftIds
-        ..remove(draftId)
-        ..add(draftId);
+      _mobileMinimizedDraftIds = List<int>.unmodifiable(<int>[
+        for (final current in _mobileMinimizedDraftIds)
+          if (current != draftId) current,
+        draftId,
+      ]);
     });
   }
 

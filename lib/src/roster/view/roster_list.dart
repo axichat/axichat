@@ -144,7 +144,7 @@ class _RosterListBody extends StatelessWidget {
                     avatar: AvatarPresentation.avatar(
                       label: item.jid,
                       colorSeed: item.jid,
-                      avatar: Avatar.tryParseOrNull(
+                      avatar: Avatar.tryParse(
                         path: item.avatarPath,
                         hash: null,
                       ),

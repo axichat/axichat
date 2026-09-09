@@ -185,8 +185,8 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                 ? true
                 : (hasDeliveryFailure ? false : null);
             final metadataItems = <Widget>[];
-            final stanzaId = message.stanzaID.trim();
-            if (stanzaId.isNotEmpty) {
+            final stanzaId = message.trimmedStanzaId;
+            if (stanzaId != null) {
               metadataItems.add(
                 _MessageDetailsInfo(
                   label: l10n.chatMessageDetailsStanzaIdLabel,
@@ -276,19 +276,16 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                                           settings.autoLoadEmailImages,
                                       loadedEmailImageMessageIds:
                                           widget.loadedEmailImageMessageIds,
-                                      messageDatabaseId:
-                                          entry.sourceMessageDatabaseId,
+                                      messageDatabaseId: entry.sourceMessageId,
                                     ),
                                 originalContentUnblocked: widget
                                     .originalEmailContentKeys
                                     .contains(entry.originalContentKey),
                                 baseFontSize: settings.messageTextSize.fontSize,
-                                onRemoteImagesApproved:
-                                    entry.sourceMessageDatabaseId == null
-                                    ? onRemoteImagesApproved
-                                    : () => widget.onEmailImagesApproved(
-                                        entry.sourceMessageDatabaseId!,
-                                      ),
+                                onRemoteImagesApproved: () =>
+                                    widget.onEmailImagesApproved(
+                                      entry.sourceMessageId,
+                                    ),
                                 onOriginalContentUnblocked: () =>
                                     widget.onOriginalEmailContentRequested(
                                       context,
@@ -807,7 +804,7 @@ List<
   ({
     String? html,
     String originalContentKey,
-    String? sourceMessageDatabaseId,
+    String sourceMessageId,
     String text,
   })
 >
@@ -818,7 +815,7 @@ _emailDetailBodyEntriesForTimelineItem(ChatTimelineMessageItem? item) {
       ({
         String? html,
         String originalContentKey,
-        String? sourceMessageDatabaseId,
+        String sourceMessageId,
         String text,
       })
     >[];
@@ -828,7 +825,7 @@ _emailDetailBodyEntriesForTimelineItem(ChatTimelineMessageItem? item) {
         ({
           String? html,
           String originalContentKey,
-          String? sourceMessageDatabaseId,
+          String sourceMessageId,
           String text,
         })
       >[];
@@ -842,7 +839,7 @@ _emailDetailBodyEntriesForTimelineItem(ChatTimelineMessageItem? item) {
     ({
       String? html,
       String originalContentKey,
-      String? sourceMessageDatabaseId,
+      String sourceMessageId,
       String text,
     })
   >.unmodifiable(entries);
@@ -851,7 +848,7 @@ _emailDetailBodyEntriesForTimelineItem(ChatTimelineMessageItem? item) {
 ({
   String? html,
   String originalContentKey,
-  String? sourceMessageDatabaseId,
+  String sourceMessageId,
   String text,
 })?
 _emailDetailBodyEntryForBlock(ChatTimelineEmailBodyBlock block) {
@@ -863,7 +860,7 @@ _emailDetailBodyEntryForBlock(ChatTimelineEmailBodyBlock block) {
   return (
     html: html == null || html.isEmpty ? null : html,
     originalContentKey: _emailOriginalContentKeyForBlock(block),
-    sourceMessageDatabaseId: block.sourceMessageDatabaseId,
+    sourceMessageId: block.sourceMessageId,
     text: text,
   );
 }

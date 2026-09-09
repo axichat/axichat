@@ -2118,7 +2118,7 @@ class _ComposerBottomOverlay extends StatelessWidget {
       quoteSection = null;
     } else {
       quoteSection = ComposerQuoteBanner(
-        key: ValueKey<String?>(quotedMessage.stanzaID),
+        key: ValueKey<String>(quotedMessage.stanzaID),
         senderLabel: quotedSenderLabel,
         previewText:
             previewTextForMessage(

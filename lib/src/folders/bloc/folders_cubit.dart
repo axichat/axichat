@@ -159,6 +159,9 @@ class FoldersCubit extends Cubit<FoldersState> {
   }
 
   Future<MessageCollectionEntry?> createFolder(String title) async {
+    if (!allowMutations) {
+      return null;
+    }
     const loading = FoldersActionLoading(
       action: FoldersActionType.createFolder,
     );

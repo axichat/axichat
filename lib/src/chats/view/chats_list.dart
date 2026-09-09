@@ -134,7 +134,7 @@ class _ChatsListBody extends StatelessWidget {
         : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParseOrNull(
+      avatar: Avatar.tryParse(
         path: context.watch<ProfileCubit>().state.avatarPath,
         hash: null,
       ),

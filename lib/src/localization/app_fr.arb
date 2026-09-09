@@ -297,24 +297,31 @@
   "draftSend": "Envoyer le brouillon",
   "draftDiscard": "Supprimer",
   "draftSave": "Enregistrer le brouillon",
+  "draftDuplicate": "Dupliquer le brouillon",
+  "draftDuplicated": "Brouillon dupliqué.",
+  "draftDuplicateFailed": "Impossible de dupliquer le brouillon.",
   "draftUnsavedChangesTitle": "Modifications non enregistrées",
   "draftAttachmentInaccessible": "Le fichier sélectionné n’est pas accessible.",
   "draftAttachmentFailed": "Impossible de joindre le fichier.",
   "draftDiscarded": "Brouillon supprimé.",
+  "draftDiscardFailed": "Impossible de supprimer le brouillon. Réessaie.",
   "draftSendFailed": "Échec de l’envoi du brouillon.",
+  "draftConflictTitle": "Choisir le brouillon à conserver",
+  "draftConflictDescription": "Ce brouillon a été modifié sur plusieurs appareils. Choisis une version complète. Les versions ne seront pas fusionnées.",
+  "draftConflictDiscardedVersion": "Brouillon supprimé",
+  "draftConflictSentVersion": "Brouillon envoyé",
+  "draftConflictKeepVersion": "Conserver cette version",
+  "draftConflictChanged": "Le conflit a changé. Vérifie les dernières versions.",
+  "draftConflictUnavailable": "Le conflit de brouillon n’est pas disponible. Réessaie.",
+  "draftConflictSendBlocked": "Ce brouillon a été modifié sur un autre appareil. Résous le conflit avant l’envoi.",
+  "draftSyncIssueTitle": "Non synchronisé",
+  "draftSyncPayloadTooLarge": "Ce brouillon est trop volumineux pour être synchronisé.",
+  "draftSyncAttachmentUnavailable": "Une pièce jointe n’est pas disponible sur cet appareil, ce brouillon ne peut donc pas être synchronisé.",
+  "draftSyncServerRejected": "Le serveur a refusé cette mise à jour du brouillon.",
+  "draftSyncRetryFailed": "La synchronisation du brouillon n’a pas pu être relancée.",
   "draftPartialSendNotice": "Certains destinataires ou éléments n’ont pas été envoyés. Un renvoi peut dupliquer du contenu déjà remis.",
   "draftSent": "Envoyé",
-  "draftLimitWarning": "La synchronisation des brouillons conserve jusqu’à {limit} brouillons. Vous en avez {count}.",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "Le message a été envoyé, mais le brouillon enregistré n’a pas pu être supprimé. Supprime-le avant de continuer à écrire.",
   "draftValidationNoContent": "Ajoutez un objet, un message ou une pièce jointe",
   "draftFileMissing": "Le fichier n’existe plus à {path}.",
   "draftAttachmentPreview": "Aperçu",
@@ -678,7 +685,7 @@
     }
   },
   "accessibilityMessageSent": "Message envoyé.",
-  "accessibilityDiscardWarning": "Appuyez de nouveau sur Échap pour supprimer votre message et fermer cette étape.",
+  "accessibilityDiscardWarning": "Quittez de nouveau pour supprimer les modifications non enregistrées.",
   "accessibilityDraftLoaded": "Brouillon chargé. Appuyez sur Échap pour quitter ou sur Enregistrer pour conserver vos modifications.",
   "accessibilityDraftLabel": "Brouillon {id}",
   "@accessibilityDraftLabel": {

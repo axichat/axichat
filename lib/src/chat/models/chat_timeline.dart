@@ -59,15 +59,13 @@ enum ChatTimelineEmailVisualKind {
 
 final class ChatTimelineEmailBodyBlock {
   const ChatTimelineEmailBodyBlock({
-    required this.sourceStanzaId,
-    required this.sourceMessageDatabaseId,
+    required this.sourceMessageId,
     required this.sourceDeltaMsgId,
     required this.plainText,
     required this.resolvedHtmlBody,
   });
 
-  final String sourceStanzaId;
-  final String? sourceMessageDatabaseId;
+  final String sourceMessageId;
   final int? sourceDeltaMsgId;
   final String plainText;
   final String? resolvedHtmlBody;

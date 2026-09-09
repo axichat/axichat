@@ -9,100 +9,78 @@ enum ComposeWindowView { minimized, normal, expanded }
 class ComposeDraftSeed extends Equatable {
   const ComposeDraftSeed({
     this.id,
+    this.causalToken,
     this.jids = const [''],
     this.body = '',
     this.subject = '',
     this.quoteTarget,
     this.attachmentMetadataIds = const <String>[],
-    this.calendarTaskIcsMessage,
     this.forwardedBlocks = const <DraftForwardedBlock>[],
     this.forwardedSourceAttachmentMetadataIds = const <String>[],
     this.recipientTransportOverrides = const <String, MessageTransport>{},
+    this.resolvedRecipients = const <ResolvedDraftRecipient>[],
     this.autosaveEnabled = false,
   });
 
-  factory ComposeDraftSeed.fromDraft(Draft draft) {
-    final recipientTransportOverrides = <String, MessageTransport>{};
-    for (final recipient in draft.recipients.resolvedStoredRecipients()) {
-      final transport = recipient.transport;
-      final key = contactDirectoryAddressKey(recipient.jid);
-      if (transport != null && key.isNotEmpty) {
-        recipientTransportOverrides[key] = transport;
-      }
+  factory ComposeDraftSeed.fromResolvedDraft(
+    ResolvedDraft resolved, {
+    required DraftCausalToken? causalToken,
+  }) {
+    final draft = resolved.draft;
+    if (draft.calendarTaskIcsMessage != null) {
+      throw StateError(
+        'A legacy calendar draft must be prepared before composition.',
+      );
     }
+    final jids = resolved.recipients
+        .map((recipient) {
+          final chat = recipient.chat;
+          if (chat != null) {
+            return chat.chatId;
+          }
+          return recipient.recipient.displayAddress;
+        })
+        .toList(growable: false);
     return ComposeDraftSeed(
       id: draft.id,
-      jids: draft.jids,
+      causalToken: causalToken,
+      jids: jids,
       body: draft.body ?? '',
       subject: draft.subject ?? '',
       quoteTarget: draft.quoteTarget,
       attachmentMetadataIds: draft.attachmentMetadataIds,
-      calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
-      recipientTransportOverrides: Map.unmodifiable(
-        recipientTransportOverrides,
-      ),
+      resolvedRecipients: resolved.recipients,
       autosaveEnabled: draft.autosaveEnabled,
     );
   }
 
   final int? id;
+  final DraftCausalToken? causalToken;
   final List<String> jids;
   final String body;
   final String subject;
   final DraftQuoteTarget? quoteTarget;
   final List<String> attachmentMetadataIds;
-  final CalendarTaskIcsMessage? calendarTaskIcsMessage;
   final List<DraftForwardedBlock> forwardedBlocks;
   final List<String> forwardedSourceAttachmentMetadataIds;
   final Map<String, MessageTransport> recipientTransportOverrides;
+  final List<ResolvedDraftRecipient> resolvedRecipients;
   final bool autosaveEnabled;
-
-  ComposeDraftSeed copyWith({
-    int? id,
-    List<String>? jids,
-    String? body,
-    String? subject,
-    DraftQuoteTarget? quoteTarget,
-    List<String>? attachmentMetadataIds,
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock>? forwardedBlocks,
-    List<String>? forwardedSourceAttachmentMetadataIds,
-    Map<String, MessageTransport>? recipientTransportOverrides,
-    bool? autosaveEnabled,
-  }) {
-    return ComposeDraftSeed(
-      id: id ?? this.id,
-      jids: jids ?? this.jids,
-      body: body ?? this.body,
-      subject: subject ?? this.subject,
-      quoteTarget: quoteTarget ?? this.quoteTarget,
-      attachmentMetadataIds:
-          attachmentMetadataIds ?? this.attachmentMetadataIds,
-      calendarTaskIcsMessage:
-          calendarTaskIcsMessage ?? this.calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks ?? this.forwardedBlocks,
-      forwardedSourceAttachmentMetadataIds:
-          forwardedSourceAttachmentMetadataIds ??
-          this.forwardedSourceAttachmentMetadataIds,
-      recipientTransportOverrides:
-          recipientTransportOverrides ?? this.recipientTransportOverrides,
-      autosaveEnabled: autosaveEnabled ?? this.autosaveEnabled,
-    );
-  }
 
   @override
   List<Object?> get props => [
     id,
+    causalToken,
     jids,
     body,
     subject,
     quoteTarget,
     attachmentMetadataIds,
-    calendarTaskIcsMessage,
     forwardedBlocks,
     forwardedSourceAttachmentMetadataIds,
     recipientTransportOverrides,
+    resolvedRecipients,
     autosaveEnabled,
   ];
 }

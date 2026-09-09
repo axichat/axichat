@@ -216,6 +216,7 @@ class _ChatScaffoldBody extends StatelessWidget {
     required this.settingsState,
     required this.settingsSnapshot,
     required this.composerSendOnEnter,
+    required this.draftRevisionCurrent,
     required this.attachmentsEnabled,
     required this.canTogglePins,
     required this.roomBootstrapInProgress,
@@ -272,6 +273,7 @@ class _ChatScaffoldBody extends StatelessWidget {
   final SettingsState settingsState;
   final ChatSettingsSnapshot settingsSnapshot;
   final bool composerSendOnEnter;
+  final bool draftRevisionCurrent;
   final bool attachmentsEnabled;
   final bool canTogglePins;
   final bool roomBootstrapInProgress;
@@ -383,7 +385,7 @@ class _ChatScaffoldBody extends StatelessWidget {
             : buildMainChatTimelineItems(
                 messages: filteredItems,
                 loadingMessages: loadingMessages,
-                unreadBoundaryStanzaId: state.unreadBoundaryStanzaId,
+                unreadBoundaryMessageId: state.unreadBoundaryMessageId,
                 emptyStateCreatedAt: _selectionSpacerTimestamp,
                 unreadDividerItemId: _unreadDividerMessageId,
                 unreadDividerLabel: context.l10n.chatUnreadDividerLabel,
@@ -864,8 +866,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                           ),
                           hasTrackedDraft: owner._inlineComposerDraftId != null,
                           sendBlocker: sendBlocker,
-                          sendEnabled: !owner._inlineSendDispatching,
-                          sending: state.composerSendStatus.isLoading,
+                          sendEnabled:
+                              !owner._inlineSendDispatching &&
+                              draftRevisionCurrent,
+                          sending:
+                              owner._inlineSendDispatching ||
+                              state.composerSendStatus.isLoading,
                           actionsEnabled:
                               !owner._savingInlineDraft &&
                               !owner._discardingInlineDraft,
@@ -940,8 +946,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerHasText: owner._composerHasContent,
                           composerMinLines: 1,
                           composerMaxLines: 6,
-                          sendEnabled: !owner._inlineSendDispatching,
-                          sending: state.composerSendStatus.isLoading,
+                          sendEnabled:
+                              !owner._inlineSendDispatching &&
+                              draftRevisionCurrent,
+                          sending:
+                              owner._inlineSendDispatching ||
+                              state.composerSendStatus.isLoading,
                           selfJid: selfXmppJid,
                           sendingFromAddress: isLinkedXmppChat
                               ? chatEntity!.accountJid

@@ -237,6 +237,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
     required this.settingsState,
     required this.settingsSnapshot,
     required this.composerSendOnEnter,
+    required this.draftRevisionCurrent,
     required this.attachmentsEnabled,
     required this.canTogglePins,
     required this.roomBootstrapInProgress,
@@ -303,6 +304,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
   final SettingsState settingsState;
   final ChatSettingsSnapshot settingsSnapshot;
   final bool composerSendOnEnter;
+  final bool draftRevisionCurrent;
   final bool attachmentsEnabled;
   final bool canTogglePins;
   final bool roomBootstrapInProgress;
@@ -340,9 +342,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             chatEntity != null &&
             principalAccountJid != null &&
             chatEntity!.isLinkedXmppChat(principalAccountJid);
-        final rosterLookupJid = isLinkedXmppChat
-            ? null
-            : chatEntity?.peerJid ?? jid;
+        final rosterLookupJid = isLinkedXmppChat ? null : chatEntity?.peerJid;
         final rosterItems = rosterLookupJid == null
             ? const <RosterItem>[]
             : context.select<RosterCubit, List<RosterItem>>(
@@ -360,9 +360,10 @@ class _ChatScaffoldLayout extends StatelessWidget {
             !chatEntity!.isAxichatWelcomeThread &&
             !chatEntity!.isAxiImServerAnnouncementThread;
         final statusLabel = item?.status?.trim() ?? '';
-        final addressLabel = isWelcomeChat || jid == null
+        final chatPeerJid = chatEntity?.peerJid?.trim();
+        final addressLabel = isWelcomeChat || jid == null || chatPeerJid == null
             ? _emptyText
-            : (chatEntity?.peerJid ?? jid!).trim();
+            : chatPeerJid;
         final linkedAccountLabel = !isLinkedXmppChat
             ? _emptyText
             : context.l10n.chatSendingFromLabel(chatEntity!.accountJid!);
@@ -538,6 +539,7 @@ class _ChatScaffoldLayout extends StatelessWidget {
             settingsState: settingsState,
             settingsSnapshot: settingsSnapshot,
             composerSendOnEnter: composerSendOnEnter,
+            draftRevisionCurrent: draftRevisionCurrent,
             attachmentsEnabled: attachmentsEnabled,
             canTogglePins: canTogglePins,
             roomBootstrapInProgress: roomBootstrapInProgress,

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
@@ -63,8 +62,7 @@ const String _attachmentMimeAttr = 'mime';
 const String _attachmentSizeAttr = 'size';
 const String _attachmentWidthAttr = 'width';
 const String _attachmentHeightAttr = 'height';
-const String _defaultMaxItems = '$draftSyncMaxItems';
-const String _draftSourceIdFallback = DraftDefaults.sourceLegacyId;
+const String _defaultMaxItems = 'max';
 const int _draftSyncMaxForwardedBlocks = 4;
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _draftsPubSubBootstrapOperationName =
@@ -78,14 +76,6 @@ final class DraftRecipient {
   final String jid;
   final String role;
   final MessageTransport? transport;
-
-  DraftRecipient copyWith({String? jid, String? role}) {
-    return DraftRecipient(
-      jid: jid ?? this.jid,
-      role: role ?? this.role,
-      transport: transport,
-    );
-  }
 
   static DraftRecipient? fromXml(mox.XMLNode node) {
     if (node.tag != _recipientTag) {
@@ -146,26 +136,6 @@ final class DraftAttachmentRef {
   final int? sizeBytes;
   final int? width;
   final int? height;
-
-  DraftAttachmentRef copyWith({
-    String? id,
-    String? url,
-    String? filename,
-    String? mimeType,
-    int? sizeBytes,
-    int? width,
-    int? height,
-  }) {
-    return DraftAttachmentRef(
-      id: id ?? this.id,
-      url: url ?? this.url,
-      filename: filename ?? this.filename,
-      mimeType: mimeType ?? this.mimeType,
-      sizeBytes: sizeBytes ?? this.sizeBytes,
-      width: width ?? this.width,
-      height: height ?? this.height,
-    );
-  }
 
   static DraftAttachmentRef? fromXml(mox.XMLNode node) {
     if (node.tag != _attachmentTag) {
@@ -301,11 +271,614 @@ final class DraftAttachmentRef {
   }
 }
 
-final class DraftSyncPayload {
-  const DraftSyncPayload({
+sealed class DraftSyncItem {
+  const DraftSyncItem({
     required this.syncId,
     required this.updatedAt,
     required this.sourceId,
+  });
+
+  final String syncId;
+  final DateTime updatedAt;
+  final String sourceId;
+
+  String get itemId => syncId;
+
+  mox.XMLNode toXml();
+
+  static DraftSyncItem? fromXml(mox.XMLNode node, {String? itemId}) {
+    return switch (node.tag) {
+      DraftReplicaSyncPayload.tag => DraftReplicaSyncPayload.fromXml(
+        node,
+        itemId: itemId,
+      ),
+      _draftTag => DraftSyncPayload.fromXml(node, itemId: itemId),
+      _ => null,
+    };
+  }
+
+  static ({String sourceId, String syncId, DateTime updatedAt})?
+  metadataFromXml(mox.XMLNode node, {String? itemId}) {
+    if (node.attributes['xmlns']?.toString() != draftsPubSubNode) {
+      return null;
+    }
+    final rawSyncId = node.attributes[_draftSyncIdAttr]?.toString().trim();
+    final normalizedItemId = itemId?.trim();
+    if (rawSyncId != null &&
+        rawSyncId.isNotEmpty &&
+        normalizedItemId != null &&
+        normalizedItemId.isNotEmpty &&
+        rawSyncId != normalizedItemId) {
+      return null;
+    }
+    final resolvedSyncId = normalizedItemId == null || normalizedItemId.isEmpty
+        ? rawSyncId
+        : normalizedItemId;
+    if (resolvedSyncId == null || resolvedSyncId.isEmpty) {
+      return null;
+    }
+    if (!isWithinUtf8ByteLimit(resolvedSyncId, maxBytes: draftSyncMaxIdBytes)) {
+      return null;
+    }
+    final rawUpdatedAt = node.attributes[_draftUpdatedAtAttr]
+        ?.toString()
+        .trim();
+    if (rawUpdatedAt == null || rawUpdatedAt.isEmpty) {
+      return null;
+    }
+    final parsedUpdatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
+    if (parsedUpdatedAt == null) {
+      return null;
+    }
+    final rawSourceId = node.attributes[_draftSourceIdAttr]?.toString().trim();
+    if (rawSourceId == null ||
+        rawSourceId.isEmpty ||
+        !isWithinUtf8ByteLimit(rawSourceId, maxBytes: draftSyncMaxIdBytes)) {
+      return null;
+    }
+    return (
+      sourceId: rawSourceId,
+      syncId: resolvedSyncId,
+      updatedAt: parsedUpdatedAt,
+    );
+  }
+}
+
+final class DraftReplicaSyncPayload extends DraftSyncItem {
+  DraftReplicaSyncPayload({
+    required String draftSyncId,
+    required this.replicaItemId,
+    required this.actorId,
+    required this.counter,
+    required this.causalContext,
+    required this.kind,
+    required this.createdAt,
+    required this.document,
+    required List<FileMetadataData> attachmentMetadata,
+  }) : attachmentMetadata = List<FileMetadataData>.unmodifiable(
+         attachmentMetadata,
+       ),
+       super(syncId: draftSyncId, updatedAt: createdAt, sourceId: actorId);
+
+  static const String tag = 'draft-replica';
+  static const String _itemIdAttr = 'item_id';
+  static const String _actorIdAttr = 'actor_id';
+  static const String _counterAttr = 'counter';
+  static const String _kindAttr = 'kind';
+  static const String _createdAtAttr = 'created_at';
+  static const String _contextTag = 'context';
+  static const String _contextEntryTag = 'entry';
+  static const String _snapshotTag = 'snapshot';
+  static const String _encodingAttr = 'encoding';
+  static const String _base64Encoding = 'base64';
+
+  final String replicaItemId;
+  final String actorId;
+  final int counter;
+  final DraftCausalContext causalContext;
+  final DraftReplicaKind kind;
+  final DateTime createdAt;
+  final DraftDocument? document;
+  final List<FileMetadataData> attachmentMetadata;
+
+  @override
+  String get itemId => replicaItemId;
+
+  List<String> get attachmentMetadataIds =>
+      attachmentMetadata.map((metadata) => metadata.id).toList(growable: false);
+
+  bool get isValid {
+    if (!_validId(syncId) ||
+        !_validId(replicaItemId) ||
+        !_validId(actorId) ||
+        replicaItemId !=
+            DraftReplicaValue.itemIdFor(
+              draftSyncId: syncId,
+              actorId: actorId,
+            ) ||
+        counter <= 0 ||
+        causalContext.counters.length > draftSyncMaxCausalActors ||
+        (causalContext.counters[actorId] ?? 0) >= counter ||
+        causalContext.counters.entries.any(
+          (entry) => !_validId(entry.key) || entry.value <= 0,
+        )) {
+      return false;
+    }
+    if (kind.hasDocument != (document != null)) {
+      return false;
+    }
+    if (!kind.hasDocument) {
+      return attachmentMetadata.isEmpty;
+    }
+    if (!_validDocument(document!)) {
+      return false;
+    }
+    final metadataIds = attachmentMetadataIds;
+    if (metadataIds.toSet().length != metadataIds.length ||
+        metadataIds.any((metadataId) => !_validId(metadataId)) ||
+        attachmentMetadata.any((metadata) => !_validMetadata(metadata))) {
+      return false;
+    }
+    return _sameOrderedStrings(document!.attachmentMetadataIds, metadataIds);
+  }
+
+  static DraftReplicaSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
+    if (node.tag != tag ||
+        node.attributes['xmlns']?.toString() != draftsPubSubNode) {
+      return null;
+    }
+    final draftSyncId = node.attributes[_draftSyncIdAttr]?.toString().trim();
+    final payloadItemId = node.attributes[_itemIdAttr]?.toString().trim();
+    final publishedItemId = itemId?.trim();
+    final actorId = node.attributes[_actorIdAttr]?.toString().trim();
+    final counter = int.tryParse(
+      node.attributes[_counterAttr]?.toString().trim() ?? '',
+    );
+    final createdAt = DateTime.tryParse(
+      node.attributes[_createdAtAttr]?.toString().trim() ?? '',
+    )?.toUtc();
+    final kindName = node.attributes[_kindAttr]?.toString().trim();
+    DraftReplicaKind? kind;
+    for (final candidate in DraftReplicaKind.values) {
+      if (candidate.name == kindName) {
+        kind = candidate;
+        break;
+      }
+    }
+    if (draftSyncId == null ||
+        payloadItemId == null ||
+        publishedItemId == null ||
+        actorId == null ||
+        counter == null ||
+        createdAt == null ||
+        kind == null ||
+        payloadItemId != publishedItemId) {
+      return null;
+    }
+    final counters = <String, int>{};
+    final contextNode = node.firstTag(_contextTag);
+    if (contextNode != null) {
+      for (final entryNode in contextNode.findTags(_contextEntryTag)) {
+        final contextActorId = entryNode.attributes[_actorIdAttr]
+            ?.toString()
+            .trim();
+        final contextCounter = int.tryParse(
+          entryNode.attributes[_counterAttr]?.toString().trim() ?? '',
+        );
+        if (contextActorId == null ||
+            contextActorId.isEmpty ||
+            contextCounter == null ||
+            contextCounter <= 0 ||
+            counters.containsKey(contextActorId)) {
+          return null;
+        }
+        counters[contextActorId] = contextCounter;
+      }
+    }
+    final causalContext = DraftCausalContext(counters);
+
+    DraftDocument? document;
+    var attachmentMetadata = const <FileMetadataData>[];
+    final snapshotNode = node.firstTag(_snapshotTag);
+    if (kind.hasDocument) {
+      if (snapshotNode == null ||
+          snapshotNode.attributes[_encodingAttr]?.toString() !=
+              _base64Encoding) {
+        return null;
+      }
+      final snapshot = _snapshotFromBase64(snapshotNode.innerText());
+      if (snapshot == null) {
+        return null;
+      }
+      final rawDocument = snapshot[_documentKey];
+      final rawAttachmentMetadata = snapshot[_attachmentMetadataKey];
+      if (rawDocument is! Map ||
+          rawDocument.keys.any((key) => key is! String) ||
+          rawAttachmentMetadata is! List) {
+        return null;
+      }
+      document = DraftDocument.tryFromJson(
+        Map<String, dynamic>.from(rawDocument),
+      );
+      if (document == null) {
+        return null;
+      }
+      final parsedMetadata = <FileMetadataData>[];
+      for (final entry in rawAttachmentMetadata) {
+        if (entry is! Map || entry.keys.any((key) => key is! String)) {
+          return null;
+        }
+        final metadata = _fileMetadataFromJson(
+          Map<String, dynamic>.from(entry),
+        );
+        if (metadata == null) {
+          return null;
+        }
+        parsedMetadata.add(metadata);
+      }
+      attachmentMetadata = List<FileMetadataData>.unmodifiable(parsedMetadata);
+    } else if (snapshotNode != null) {
+      return null;
+    }
+
+    final payload = DraftReplicaSyncPayload(
+      draftSyncId: draftSyncId,
+      replicaItemId: payloadItemId,
+      actorId: actorId,
+      counter: counter,
+      causalContext: causalContext,
+      kind: kind,
+      createdAt: createdAt,
+      document: document,
+      attachmentMetadata: attachmentMetadata,
+    );
+    return payload.isValid ? payload : null;
+  }
+
+  @override
+  mox.XMLNode toXml() {
+    if (!isValid) {
+      throw const FormatException('Invalid draft replica payload.');
+    }
+    return mox.XMLNode.xmlns(
+      tag: tag,
+      xmlns: draftsPubSubNode,
+      attributes: <String, String>{
+        _draftSyncIdAttr: syncId,
+        _itemIdAttr: replicaItemId,
+        _actorIdAttr: actorId,
+        _counterAttr: counter.toString(),
+        _kindAttr: kind.name,
+        _createdAtAttr: createdAt.toUtc().toIso8601String(),
+      },
+      children: <mox.XMLNode>[
+        if (causalContext.counters.isNotEmpty)
+          mox.XMLNode(
+            tag: _contextTag,
+            children: causalContext.counters.entries
+                .map(
+                  (entry) => mox.XMLNode(
+                    tag: _contextEntryTag,
+                    attributes: <String, String>{
+                      _actorIdAttr: entry.key,
+                      _counterAttr: entry.value.toString(),
+                    },
+                  ),
+                )
+                .toList(growable: false),
+          ),
+        if (kind.hasDocument)
+          mox.XMLNode(
+            tag: _snapshotTag,
+            attributes: const <String, String>{_encodingAttr: _base64Encoding},
+            text: _snapshotToBase64(
+              document: document!,
+              attachmentMetadata: attachmentMetadata,
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const String _documentKey = 'document';
+  static const String _attachmentMetadataKey = 'attachmentMetadata';
+  static const String _metadataIdKey = 'id';
+  static const String _metadataFilenameKey = 'filename';
+  static const String _metadataSourceUrlsKey = 'sourceUrls';
+  static const String _metadataMimeTypeKey = 'mimeType';
+  static const String _metadataSizeBytesKey = 'sizeBytes';
+  static const String _metadataWidthKey = 'width';
+  static const String _metadataHeightKey = 'height';
+  static const String _metadataEncryptionKeyKey = 'encryptionKey';
+  static const String _metadataEncryptionIvKey = 'encryptionIV';
+  static const String _metadataEncryptionSchemeKey = 'encryptionScheme';
+  static const String _metadataCipherTextHashesKey = 'cipherTextHashes';
+  static const String _metadataPlainTextHashesKey = 'plainTextHashes';
+  static const String _metadataThumbnailTypeKey = 'thumbnailType';
+  static const String _metadataThumbnailDataKey = 'thumbnailData';
+
+  static bool _validDocument(DraftDocument document) {
+    final recipients = document.authoritativeRecipients;
+    if (recipients.length > draftSyncMaxRecipients ||
+        document.attachmentMetadataIds.length > draftSyncMaxAttachments ||
+        document.forwardedBlocks.length > _draftSyncMaxForwardedBlocks ||
+        recipients.any(
+          (recipient) =>
+              !_validDraftRecipient(recipient) ||
+              !draftSyncAllowedRecipientRoles.contains(
+                recipient.role.trim().toLowerCase(),
+              ),
+        ) ||
+        !isWithinUtf8ByteLimit(
+          document.subject,
+          maxBytes: draftSyncMaxSubjectBytes,
+        ) ||
+        !isWithinUtf8ByteLimit(
+          document.body,
+          maxBytes: draftSyncMaxBodyBytes,
+        ) ||
+        !_validOptionalId(document.quotingStanzaId) ||
+        !_validOptionalId(document.quotingOriginId) ||
+        !_validOptionalId(document.quotingMucStanzaId)) {
+      return false;
+    }
+    final calendarTask = document.calendarTaskIcsMessage;
+    return calendarTask == null ||
+        isWithinUtf8ByteLimit(
+          jsonEncode(calendarTask.toJson()),
+          maxBytes: draftSyncMaxCalendarTaskIcsBytes,
+        );
+  }
+
+  static bool _validDraftRecipient(DraftRecipientData recipient) {
+    return switch (recipient.kind) {
+      DraftRecipientKind.address => switch (recipient.address) {
+        final address? => _validRecipientJid(address),
+        null => false,
+      },
+      DraftRecipientKind.xmpp => switch ((
+        recipient.accountJid,
+        recipient.peerJid,
+      )) {
+        (final accountJid?, final peerJid?) =>
+          _validRecipientJid(accountJid) &&
+              _validRecipientJid(peerJid) &&
+              recipient.transport?.isXmpp == true,
+        _ => false,
+      },
+      DraftRecipientKind.email => switch ((
+        recipient.accountAddress,
+        recipient.peerAddress,
+      )) {
+        (final accountAddress?, final peerAddress?) =>
+          _validRecipientJid(accountAddress) &&
+              _validRecipientJid(peerAddress) &&
+              recipient.transport?.isEmail == true,
+        _ => false,
+      },
+      DraftRecipientKind.legacy => switch (recipient.legacyJid) {
+        final legacyJid? => _validRecipientJid(legacyJid),
+        null => false,
+      },
+    };
+  }
+
+  static bool _validMetadata(FileMetadataData metadata) {
+    final filename = metadata.filename.trim();
+    final sourceUrls = metadata.sourceUrls;
+    if (!_validId(metadata.id) ||
+        filename.isEmpty ||
+        !isWithinUtf8ByteLimit(
+          metadata.filename,
+          maxBytes: draftSyncMaxAttachmentNameBytes,
+        ) ||
+        sourceUrls == null ||
+        sourceUrls.isEmpty ||
+        sourceUrls.any((sourceUrl) => !_validSourceUrl(sourceUrl)) ||
+        !isWithinUtf8ByteLimit(
+          metadata.mimeType,
+          maxBytes: draftSyncMaxAttachmentMimeBytes,
+        )) {
+      return false;
+    }
+    final sizeBytes = metadata.sizeBytes;
+    if (sizeBytes != null &&
+        (sizeBytes <= 0 || sizeBytes > draftSyncMaxAttachmentSizeBytes)) {
+      return false;
+    }
+    final width = metadata.width;
+    final height = metadata.height;
+    return (width == null || width > 0) && (height == null || height > 0);
+  }
+
+  static bool _validRecipientJid(String jid) =>
+      jid.validatedBareJid(maxBytes: draftSyncMaxRecipientBytes) != null;
+
+  static bool _validOptionalId(String? value) =>
+      value == null || value.isEmpty || _validId(value);
+
+  static bool _validSourceUrl(String value) {
+    if (value.trim() != value ||
+        !isWithinUtf8ByteLimit(
+          value,
+          maxBytes: draftSyncMaxAttachmentUrlBytes,
+        )) {
+      return false;
+    }
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        uri.hasScheme &&
+        uri.hasAuthority &&
+        draftSyncAllowedAttachmentSchemes.contains(uri.scheme.toLowerCase());
+  }
+
+  static bool _validId(String value) {
+    final normalized = value.trim();
+    return normalized.isNotEmpty &&
+        normalized == value &&
+        isWithinUtf8ByteLimit(value, maxBytes: draftSyncMaxIdBytes);
+  }
+
+  static bool _sameOrderedStrings(List<String> first, List<String> second) {
+    if (first.length != second.length) {
+      return false;
+    }
+    for (var index = 0; index < first.length; index++) {
+      if (first[index] != second[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static String _snapshotToBase64({
+    required DraftDocument document,
+    required List<FileMetadataData> attachmentMetadata,
+  }) => base64Encode(
+    utf8.encode(
+      jsonEncode(<String, dynamic>{
+        _documentKey: document.toJson(),
+        _attachmentMetadataKey: attachmentMetadata
+            .map(_fileMetadataToJson)
+            .toList(growable: false),
+      }),
+    ),
+  );
+
+  static Map<String, dynamic>? _snapshotFromBase64(String encoded) {
+    try {
+      final decoded = jsonDecode(utf8.decode(base64Decode(encoded.trim())));
+      if (decoded is! Map || decoded.keys.any((key) => key is! String)) {
+        return null;
+      }
+      return Map<String, dynamic>.from(decoded);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Map<String, dynamic> _fileMetadataToJson(
+    FileMetadataData metadata,
+  ) => <String, dynamic>{
+    _metadataIdKey: metadata.id,
+    _metadataFilenameKey: metadata.filename,
+    if (metadata.sourceUrls != null)
+      _metadataSourceUrlsKey: metadata.sourceUrls,
+    if (metadata.mimeType != null) _metadataMimeTypeKey: metadata.mimeType,
+    if (metadata.sizeBytes != null) _metadataSizeBytesKey: metadata.sizeBytes,
+    if (metadata.width != null) _metadataWidthKey: metadata.width,
+    if (metadata.height != null) _metadataHeightKey: metadata.height,
+    if (metadata.encryptionKey != null)
+      _metadataEncryptionKeyKey: metadata.encryptionKey,
+    if (metadata.encryptionIV != null)
+      _metadataEncryptionIvKey: metadata.encryptionIV,
+    if (metadata.encryptionScheme != null)
+      _metadataEncryptionSchemeKey: metadata.encryptionScheme,
+    if (metadata.cipherTextHashes != null)
+      _metadataCipherTextHashesKey: _hashesToJson(metadata.cipherTextHashes!),
+    if (metadata.plainTextHashes != null)
+      _metadataPlainTextHashesKey: _hashesToJson(metadata.plainTextHashes!),
+    if (metadata.thumbnailType != null)
+      _metadataThumbnailTypeKey: metadata.thumbnailType,
+    if (metadata.thumbnailData != null)
+      _metadataThumbnailDataKey: metadata.thumbnailData,
+  };
+
+  static FileMetadataData? _fileMetadataFromJson(Map<String, dynamic> json) {
+    final id = json[_metadataIdKey];
+    final filename = json[_metadataFilenameKey];
+    final sourceUrls = json[_metadataSourceUrlsKey];
+    final mimeType = json[_metadataMimeTypeKey];
+    final sizeBytes = json[_metadataSizeBytesKey];
+    final width = json[_metadataWidthKey];
+    final height = json[_metadataHeightKey];
+    final encryptionKey = json[_metadataEncryptionKeyKey];
+    final encryptionIv = json[_metadataEncryptionIvKey];
+    final encryptionScheme = json[_metadataEncryptionSchemeKey];
+    final rawCipherTextHashes = json[_metadataCipherTextHashesKey];
+    final rawPlainTextHashes = json[_metadataPlainTextHashesKey];
+    final thumbnailType = json[_metadataThumbnailTypeKey];
+    final thumbnailData = json[_metadataThumbnailDataKey];
+    if (id is! String ||
+        filename is! String ||
+        sourceUrls != null &&
+            (sourceUrls is! List ||
+                sourceUrls.any((sourceUrl) => sourceUrl is! String)) ||
+        mimeType != null && mimeType is! String ||
+        sizeBytes != null && sizeBytes is! int ||
+        width != null && width is! int ||
+        height != null && height is! int ||
+        encryptionKey != null && encryptionKey is! String ||
+        encryptionIv != null && encryptionIv is! String ||
+        encryptionScheme != null && encryptionScheme is! String ||
+        thumbnailType != null && thumbnailType is! String ||
+        thumbnailData != null && thumbnailData is! String) {
+      return null;
+    }
+    final cipherTextHashes = _hashesFromJson(rawCipherTextHashes);
+    final plainTextHashes = _hashesFromJson(rawPlainTextHashes);
+    if (rawCipherTextHashes != null && cipherTextHashes == null ||
+        rawPlainTextHashes != null && plainTextHashes == null) {
+      return null;
+    }
+    return FileMetadataData(
+      id: id,
+      filename: filename,
+      sourceUrls: sourceUrls is List
+          ? sourceUrls.whereType<String>().toList(growable: false)
+          : null,
+      mimeType: mimeType as String?,
+      sizeBytes: sizeBytes as int?,
+      width: width as int?,
+      height: height as int?,
+      encryptionKey: encryptionKey as String?,
+      encryptionIV: encryptionIv as String?,
+      encryptionScheme: encryptionScheme as String?,
+      cipherTextHashes: cipherTextHashes,
+      plainTextHashes: plainTextHashes,
+      thumbnailType: thumbnailType as String?,
+      thumbnailData: thumbnailData as String?,
+    );
+  }
+
+  static Map<String, String> _hashesToJson(
+    Map<mox.HashFunction, String> hashes,
+  ) {
+    final entries = hashes.entries.toList()
+      ..sort(
+        (first, second) => first.key.toName().compareTo(second.key.toName()),
+      );
+    return <String, String>{
+      for (final entry in entries) entry.key.toName(): entry.value,
+    };
+  }
+
+  static Map<mox.HashFunction, String>? _hashesFromJson(Object? value) {
+    if (value == null) {
+      return null;
+    }
+    if (value is! Map ||
+        value.keys.any((key) => key is! String) ||
+        value.values.any((hash) => hash is! String)) {
+      return null;
+    }
+    final hashes = <mox.HashFunction, String>{};
+    for (final entry in value.entries) {
+      final hashFunction = mox.HashFunction.maybeFromName(entry.key as String);
+      if (hashFunction == null) {
+        return null;
+      }
+      hashes[hashFunction] = entry.value as String;
+    }
+    return hashes;
+  }
+}
+
+final class DraftSyncPayload extends DraftSyncItem {
+  const DraftSyncPayload({
+    required super.syncId,
+    required super.updatedAt,
+    required super.sourceId,
     required this.recipients,
     this.subject,
     this.body,
@@ -318,9 +891,6 @@ final class DraftSyncPayload {
     this.forwardedBlocks = const <DraftForwardedBlock>[],
   });
 
-  final String syncId;
-  final DateTime updatedAt;
-  final String sourceId;
   final List<DraftRecipient> recipients;
   final String? subject;
   final String? body;
@@ -338,86 +908,21 @@ final class DraftSyncPayload {
   List<String> get attachmentMetadataIds =>
       attachments.map((attachment) => attachment.id).toList(growable: false);
 
-  DraftSyncPayload copyWith({
-    String? syncId,
-    DateTime? updatedAt,
-    String? sourceId,
-    List<DraftRecipient>? recipients,
-    String? subject,
-    String? body,
-    String? html,
-    String? quotingStanzaId,
-    String? quotingOriginId,
-    String? quotingMucStanzaId,
-    List<DraftAttachmentRef>? attachments,
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
-    List<DraftForwardedBlock>? forwardedBlocks,
-  }) {
-    String? resolvedQuotingStanzaId = this.quotingStanzaId;
-    if (quotingStanzaId != null) {
-      resolvedQuotingStanzaId = quotingStanzaId;
-    }
-    String? resolvedQuotingOriginId = this.quotingOriginId;
-    if (quotingOriginId != null) {
-      resolvedQuotingOriginId = quotingOriginId;
-    }
-    String? resolvedQuotingMucStanzaId = this.quotingMucStanzaId;
-    if (quotingMucStanzaId != null) {
-      resolvedQuotingMucStanzaId = quotingMucStanzaId;
-    }
-
-    return DraftSyncPayload(
-      syncId: syncId ?? this.syncId,
-      updatedAt: updatedAt ?? this.updatedAt,
-      sourceId: sourceId ?? this.sourceId,
-      recipients: recipients ?? this.recipients,
-      subject: subject ?? this.subject,
-      body: body ?? this.body,
-      html: html ?? this.html,
-      quotingStanzaId: resolvedQuotingStanzaId,
-      quotingOriginId: resolvedQuotingOriginId,
-      quotingMucStanzaId: resolvedQuotingMucStanzaId,
-      attachments: attachments ?? this.attachments,
-      calendarTaskIcsMessage:
-          calendarTaskIcsMessage ?? this.calendarTaskIcsMessage,
-      forwardedBlocks: forwardedBlocks ?? this.forwardedBlocks,
-    );
-  }
-
   static DraftSyncPayload? fromXml(mox.XMLNode node, {String? itemId}) {
     if (node.tag != _draftTag) return null;
-    if (node.attributes['xmlns']?.toString() != draftsPubSubNode) {
-      return null;
-    }
-
-    final rawSyncId = node.attributes[_draftSyncIdAttr]?.toString().trim();
-    final resolvedSyncId = rawSyncId == null || rawSyncId.isEmpty
-        ? itemId?.trim()
-        : rawSyncId;
-    if (resolvedSyncId == null || resolvedSyncId.isEmpty) return null;
-    if (!isWithinUtf8ByteLimit(resolvedSyncId, maxBytes: draftSyncMaxIdBytes)) {
-      return null;
-    }
-    final rawUpdatedAt = node.attributes[_draftUpdatedAtAttr]
-        ?.toString()
-        .trim();
-    if (rawUpdatedAt == null || rawUpdatedAt.isEmpty) return null;
-    final parsedUpdatedAt = DateTime.tryParse(rawUpdatedAt)?.toUtc();
-    if (parsedUpdatedAt == null) return null;
-
-    final rawSourceId = node.attributes[_draftSourceIdAttr]?.toString().trim();
-    final resolvedSourceId =
-        _normalizeText(rawSourceId, maxBytes: draftSyncMaxIdBytes) ??
-        _draftSourceIdFallback;
+    final metadata = DraftSyncItem.metadataFromXml(node, itemId: itemId);
+    if (metadata == null) return null;
 
     final recipientsNode = node.firstTag(_recipientsTag);
-    final recipients =
-        recipientsNode
-            ?.findTags(_recipientTag)
-            .map(DraftRecipient.fromXml)
-            .whereType<DraftRecipient>()
-            .toList(growable: false) ??
-        const <DraftRecipient>[];
+    final recipients = <DraftRecipient>[];
+    for (final recipientNode
+        in recipientsNode?.findTags(_recipientTag) ?? const <mox.XMLNode>[]) {
+      final recipient = DraftRecipient.fromXml(recipientNode);
+      if (recipient == null) {
+        return null;
+      }
+      recipients.add(recipient);
+    }
 
     final subject = _normalizeText(
       node.firstTag(_subjectTag)?.innerText(),
@@ -435,13 +940,16 @@ final class DraftSyncPayload {
       node.firstTag(_calendarTaskIcsTag)?.innerText(),
     );
     final forwardedBlocksNode = node.firstTag(_forwardedBlocksTag);
-    final forwardedBlocks =
-        forwardedBlocksNode
-            ?.findTags(_forwardedBlockTag)
-            .map(_parseForwardedBlock)
-            .whereType<DraftForwardedBlock>()
-            .toList(growable: false) ??
-        const <DraftForwardedBlock>[];
+    final forwardedBlocks = <DraftForwardedBlock>[];
+    for (final forwardedBlockNode
+        in forwardedBlocksNode?.findTags(_forwardedBlockTag) ??
+            const <mox.XMLNode>[]) {
+      final forwardedBlock = _parseForwardedBlock(forwardedBlockNode);
+      if (forwardedBlock == null) {
+        return null;
+      }
+      forwardedBlocks.add(forwardedBlock);
+    }
     final quotingStanzaId = _parseQuoteId(
       _normalizeText(
         node.attributes[_quoteStanzaIdAttr]?.toString(),
@@ -469,13 +977,15 @@ final class DraftSyncPayload {
     );
 
     final attachmentsNode = node.firstTag(_attachmentsTag);
-    final attachments =
-        attachmentsNode
-            ?.findTags(_attachmentTag)
-            .map(DraftAttachmentRef.fromXml)
-            .whereType<DraftAttachmentRef>()
-            .toList(growable: false) ??
-        const <DraftAttachmentRef>[];
+    final attachments = <DraftAttachmentRef>[];
+    for (final attachmentNode
+        in attachmentsNode?.findTags(_attachmentTag) ?? const <mox.XMLNode>[]) {
+      final attachment = DraftAttachmentRef.fromXml(attachmentNode);
+      if (attachment == null) {
+        return null;
+      }
+      attachments.add(attachment);
+    }
     if (recipients.length > draftSyncMaxRecipients) return null;
     if (attachments.length > draftSyncMaxAttachments) return null;
     if (forwardedBlocks.length > _draftSyncMaxForwardedBlocks) return null;
@@ -497,9 +1007,9 @@ final class DraftSyncPayload {
     }
 
     return DraftSyncPayload(
-      syncId: resolvedSyncId,
-      updatedAt: parsedUpdatedAt,
-      sourceId: resolvedSourceId,
+      syncId: metadata.syncId,
+      updatedAt: metadata.updatedAt,
+      sourceId: metadata.sourceId,
       recipients: recipients,
       subject: subject,
       body: body,
@@ -513,6 +1023,7 @@ final class DraftSyncPayload {
     );
   }
 
+  @override
   mox.XMLNode toXml() {
     final updatedAtIso = updatedAt.toUtc().toIso8601String();
     final normalizedSourceId = _normalizeText(
@@ -530,6 +1041,12 @@ final class DraftSyncPayload {
     final normalizedHtml = _normalizeText(
       html,
       maxBytes: draftSyncMaxHtmlBytes,
+    );
+    final normalizedCalendarTaskIcs = _normalizeText(
+      calendarTaskIcsMessage == null
+          ? null
+          : jsonEncode(calendarTaskIcsMessage!.toJson()),
+      maxBytes: draftSyncMaxCalendarTaskIcsBytes,
     );
     final limitedForwardedBlocks =
         forwardedBlocks.length > _draftSyncMaxForwardedBlocks
@@ -580,6 +1097,8 @@ final class DraftSyncPayload {
           mox.XMLNode(tag: _bodyTag, text: value),
         if (normalizedHtml case final value?)
           mox.XMLNode(tag: _htmlTag, text: value),
+        if (normalizedCalendarTaskIcs case final value?)
+          mox.XMLNode(tag: _calendarTaskIcsTag, text: value),
         if (limitedForwardedBlocks.isNotEmpty)
           mox.XMLNode(
             tag: _forwardedBlocksTag,
@@ -843,36 +1362,27 @@ final class DraftSyncPayload {
       isLegacyWireMessageReferenceValue(value);
 }
 
-sealed class DraftSyncUpdate {
-  const DraftSyncUpdate();
-}
-
-final class DraftSyncUpdated extends DraftSyncUpdate {
-  const DraftSyncUpdated(this.payload);
-
-  final DraftSyncPayload payload;
-}
-
-final class DraftSyncRetracted extends DraftSyncUpdate {
-  const DraftSyncRetracted(this.syncId);
-
-  final String syncId;
-}
-
 final class DraftSyncUpdatedEvent extends mox.XmppEvent {
   DraftSyncUpdatedEvent(this.payload);
 
-  final DraftSyncPayload payload;
+  final DraftSyncItem payload;
 }
 
 final class DraftSyncRetractedEvent extends mox.XmppEvent {
-  DraftSyncRetractedEvent(this.syncId);
+  DraftSyncRetractedEvent(this.itemId, {this.previous});
 
-  final String syncId;
+  final String itemId;
+  final DraftSyncItem? previous;
 }
 
-final class DraftsPubSubManager
-    extends PepItemPubSubNodeManager<DraftSyncPayload>
+enum DraftReplicaPublishStatus {
+  published,
+  retryable,
+  payloadTooLarge,
+  serverRejected,
+}
+
+final class DraftsPubSubManager extends PepItemPubSubNodeManager<DraftSyncItem>
     implements PubSubHubDelegate {
   DraftsPubSubManager({String? maxItems})
     : _maxItems = maxItems ?? _defaultMaxItems,
@@ -884,10 +1394,6 @@ final class DraftsPubSubManager
 
   @override
   final SyncRateLimiter rateLimiter = SyncRateLimiter(draftSyncRateLimit);
-
-  final StreamController<DraftSyncUpdate> _updatesController =
-      StreamController<DraftSyncUpdate>.broadcast();
-  Stream<DraftSyncUpdate> get updates => _updatesController.stream;
 
   @override
   String get nodeId => draftsPubSubNode;
@@ -916,41 +1422,130 @@ final class DraftsPubSubManager
   @override
   bool get treatMissingNodeAsEmptySnapshot => true;
 
-  @override
-  Future<void> close() async {
-    if (_updatesController.isClosed) {
-      return;
+  Future<bool> publishDraft(
+    DraftSyncItem payload, {
+    bool emitOperationEvents = true,
+  }) => publishItem(payload, emitOperationEvents: emitOperationEvents);
+
+  Future<DraftReplicaPublishStatus> publishDraftReplica(
+    DraftReplicaSyncPayload payload, {
+    bool emitOperationEvents = true,
+  }) async {
+    if (!payload.isValid) {
+      return DraftReplicaPublishStatus.serverRejected;
     }
-    await _updatesController.close();
+    final result = await publishItemWithStatus(
+      payload,
+      emitOperationEvents: emitOperationEvents,
+    );
+    if (result.isSuccess) {
+      return DraftReplicaPublishStatus.published;
+    }
+    return switch (result.error) {
+      mox.PayloadTooBigError() => DraftReplicaPublishStatus.payloadTooLarge,
+      mox.InvalidPayloadError() ||
+      mox.ItemForbiddenError() ||
+      mox.PersistentItemsUnsupportedError() ||
+      mox.UnsupportedAccessModelError() ||
+      mox.MaxPublishAttemptsExceededError() =>
+        DraftReplicaPublishStatus.serverRejected,
+      _ => DraftReplicaPublishStatus.retryable,
+    };
   }
 
-  Future<bool> publishDraft(DraftSyncPayload payload) => publishItem(payload);
-
-  Future<bool> retractDraft(String syncId) => retractItem(syncId);
+  Future<bool> retractDraft(String itemId) => retractItem(itemId);
 
   @override
-  DraftSyncPayload? parsePayload(mox.XMLNode payload, {String? itemId}) =>
-      DraftSyncPayload.fromXml(payload, itemId: itemId);
+  DraftSyncItem? parsePayload(mox.XMLNode payload, {String? itemId}) =>
+      DraftSyncItem.fromXml(payload, itemId: itemId);
 
   @override
-  String itemIdOf(DraftSyncPayload payload) => payload.syncId;
+  String itemIdOf(DraftSyncItem payload) => payload.itemId;
 
   @override
-  mox.XMLNode payloadToXml(DraftSyncPayload payload) => payload.toXml();
+  mox.XMLNode payloadToXml(DraftSyncItem payload) => payload.toXml();
 
   @override
-  void emitUpdatePayload(DraftSyncPayload payload) {
-    if (!_updatesController.isClosed) {
-      _updatesController.add(DraftSyncUpdated(payload));
-    }
+  void emitUpdatePayload(DraftSyncItem payload) {
     getAttributes().sendEvent(DraftSyncUpdatedEvent(payload));
   }
 
   @override
-  void emitRetractionId(String syncId) {
-    if (!_updatesController.isClosed) {
-      _updatesController.add(DraftSyncRetracted(syncId));
+  DraftSyncItem? mergeIncomingNotification(
+    DraftSyncItem incoming, {
+    DraftSyncItem? cached,
+  }) {
+    if (cached == null) {
+      return incoming;
     }
-    getAttributes().sendEvent(DraftSyncRetractedEvent(syncId));
+    final preferred = _preferredItem(incoming, cached);
+    return identical(preferred, cached) ? null : preferred;
+  }
+
+  @override
+  DraftSyncItem mergeRefreshedItem(
+    DraftSyncItem incoming, {
+    DraftSyncItem? cached,
+  }) => cached == null ? incoming : _preferredItem(incoming, cached);
+
+  DraftSyncItem _preferredItem(DraftSyncItem first, DraftSyncItem second) {
+    if (first case final DraftReplicaSyncPayload firstReplica) {
+      if (second case final DraftReplicaSyncPayload secondReplica) {
+        if (firstReplica.counter != secondReplica.counter) {
+          return firstReplica.counter > secondReplica.counter ? first : second;
+        }
+        return second;
+      }
+      return first;
+    }
+    if (second is DraftReplicaSyncPayload) {
+      return second;
+    }
+    final comparison = _compareLegacyDraftItems(first, second);
+    if (comparison > 0) {
+      return first;
+    }
+    if (comparison < 0) {
+      return second;
+    }
+    return first;
+  }
+
+  int _compareLegacyDraftItems(DraftSyncItem first, DraftSyncItem second) {
+    final firstUtc = first.updatedAt.toUtc();
+    final secondUtc = second.updatedAt.toUtc();
+    final firstUpdatedAt = DateTime.utc(
+      firstUtc.year,
+      firstUtc.month,
+      firstUtc.day,
+      firstUtc.hour,
+      firstUtc.minute,
+      firstUtc.second,
+    );
+    final secondUpdatedAt = DateTime.utc(
+      secondUtc.year,
+      secondUtc.month,
+      secondUtc.day,
+      secondUtc.hour,
+      secondUtc.minute,
+      secondUtc.second,
+    );
+    final timestampComparison = firstUpdatedAt.compareTo(secondUpdatedAt);
+    if (timestampComparison != 0) {
+      return timestampComparison;
+    }
+    return first.sourceId.trim().compareTo(second.sourceId.trim());
+  }
+
+  @override
+  void emitRetractionId(String itemId) {
+    emitRetraction(itemId);
+  }
+
+  @override
+  void emitRetraction(String itemId, {DraftSyncItem? previous}) {
+    getAttributes().sendEvent(
+      DraftSyncRetractedEvent(itemId, previous: previous),
+    );
   }
 }

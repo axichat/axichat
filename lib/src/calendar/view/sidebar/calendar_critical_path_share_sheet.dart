@@ -101,6 +101,7 @@ class _CalendarCriticalPathShareSheetState
   Chat? _initialChat;
   final Object _recipientTextInputTapRegionGroup = Object();
   final String _sendOwnerId = const Uuid().v4();
+  bool _preparingSend = false;
   bool _didInitRecipients = false;
 
   @override
@@ -138,9 +139,9 @@ class _CalendarCriticalPathShareSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
-      _sendOwnerId,
-    );
+    final isSending =
+        _preparingSend ||
+        context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
     final rosterItems =
         context.read<RosterCubit>().state.items ??
         (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
@@ -154,7 +155,7 @@ class _CalendarCriticalPathShareSheetState
         : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParseOrNull(
+      avatar: Avatar.tryParse(
         path: context.watch<ProfileCubit>().state.avatarPath,
         hash: null,
       ),
@@ -245,6 +246,15 @@ class _CalendarCriticalPathShareSheetState
   }
 
   Future<void> _handleSharePressed() async {
+    setState(() => _preparingSend = true);
+    try {
+      await _prepareAndSend();
+    } finally {
+      if (mounted) setState(() => _preparingSend = false);
+    }
+  }
+
+  Future<void> _prepareAndSend() async {
     final recipients = _recipients.includedRecipients;
     if (recipients.isEmpty) {
       FeedbackSystem.showInfo(
@@ -268,19 +278,15 @@ class _CalendarCriticalPathShareSheetState
       );
       return;
     }
-    final settingsCubit = context.read<SettingsCubit>();
     if (partition.email.isNotEmpty &&
-        !settingsCubit.state.endpointConfig.smtpEnabled) {
+        !context.read<SettingsCubit>().state.endpointConfig.smtpEnabled) {
       FeedbackSystem.showInfo(
         context,
         context.l10n.calendarCriticalPathShareMissingService,
       );
       return;
     }
-    final draftCubit = context.read<DraftCubit>();
-    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
-      return;
-    }
+    final sendDraft = context.read<DraftCubit>().sendDraft;
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
         .releaseIcsAttachment;
@@ -293,14 +299,12 @@ class _CalendarCriticalPathShareSheetState
             tasks: widget.tasks,
           );
     } on CalendarIcsExportFailure catch (failure) {
-      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(context, failure.message(context.l10n));
       }
       return;
     }
     if (attachment == null) {
-      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(
           context,
@@ -311,11 +315,10 @@ class _CalendarCriticalPathShareSheetState
     }
     try {
       if (!mounted) {
-        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
       if (partition.email.isNotEmpty &&
-          settingsCubit.state.emailSendConfirmationEnabled) {
+          context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
         final decision = await confirmEmailSend(
           context,
           recipients: partition.email
@@ -325,13 +328,14 @@ class _CalendarCriticalPathShareSheetState
           attachmentNames: <String>[attachment.fileName],
         );
         if (!mounted || decision == null || !decision.confirmed) {
-          draftCubit.cancelSendPreparation(_sendOwnerId);
           return;
         }
         if (decision.dontShowAgain) {
           unawaited(
             fireAndForget(
-              () => settingsCubit.toggleEmailSendConfirmation(false),
+              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
+                false,
+              ),
               operationName:
                   'CalendarCriticalPathShareSheet.'
                   'disableEmailSendConfirmation',
@@ -339,8 +343,7 @@ class _CalendarCriticalPathShareSheetState
           );
         }
       }
-      final DraftSendOutcome outcome = await draftCubit.sendDraft(
-        id: null,
+      final DraftSendOutcome outcome = await sendDraft(
         xmppTargets: partition.xmpp,
         emailTargets: partition.email,
         body: '',

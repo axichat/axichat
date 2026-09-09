@@ -296,24 +296,31 @@
   "draftSend": "傳送草稿",
   "draftDiscard": "捨棄",
   "draftSave": "儲存草稿",
+  "draftDuplicate": "複製草稿",
+  "draftDuplicated": "草稿已複製。",
+  "draftDuplicateFailed": "無法複製草稿。",
   "draftUnsavedChangesTitle": "未儲存的變更",
   "draftAttachmentInaccessible": "所選檔案無法存取。",
   "draftAttachmentFailed": "無法附加檔案。",
   "draftDiscarded": "草稿已捨棄。",
+  "draftDiscardFailed": "無法捨棄草稿，請再試一次。",
   "draftSendFailed": "無法傳送草稿。",
+  "draftConflictTitle": "選擇要保留的草稿",
+  "draftConflictDescription": "此草稿已在多部裝置上更改。請選擇一個完整版本；各版本不會合併。",
+  "draftConflictDiscardedVersion": "已捨棄的草稿",
+  "draftConflictSentVersion": "已傳送的草稿",
+  "draftConflictKeepVersion": "保留此版本",
+  "draftConflictChanged": "衝突已發生變化。請查看最新版本。",
+  "draftConflictUnavailable": "無法取得草稿衝突。請重試。",
+  "draftConflictSendBlocked": "此草稿已在另一部裝置上更改。請先解決衝突再傳送。",
+  "draftSyncIssueTitle": "未同步",
+  "draftSyncPayloadTooLarge": "此草稿太大，無法同步。",
+  "draftSyncAttachmentUnavailable": "此裝置缺少一個附件，因此無法同步此草稿。",
+  "draftSyncServerRejected": "伺服器拒絕了此草稿更新。",
+  "draftSyncRetryFailed": "無法重試草稿同步。",
   "draftPartialSendNotice": "部分收件人或內容未傳送。重新傳送可能會重複已送達的內容。",
   "draftSent": "已傳送",
-  "draftLimitWarning": "草稿同步最多保留 {limit} 個草稿。你已有 {count} 個。",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "訊息已傳送，但無法清除已儲存的草稿。請先捨棄該草稿再繼續編輯。",
   "draftValidationNoContent": "請新增主旨、訊息或附件",
   "draftFileMissing": "檔案在 {path} 已不存在。",
   "draftAttachmentPreview": "預覽",
@@ -677,7 +684,7 @@
     }
   },
   "accessibilityMessageSent": "訊息已傳送。",
-  "accessibilityDiscardWarning": "再次按下 Escape 以捨棄訊息並關閉此步驟。",
+  "accessibilityDiscardWarning": "再次離開即可捨棄未儲存的變更。",
   "accessibilityDraftLoaded": "草稿已載入。按 Escape 離開或儲存以保留變更。",
   "accessibilityDraftLabel": "草稿 {id}",
   "@accessibilityDraftLabel": {

@@ -1743,6 +1743,12 @@ abstract class AppLocalizations {
   /// **'Save draft'**
   String get draftSave;
 
+  String get draftDuplicate;
+
+  String get draftDuplicated;
+
+  String get draftDuplicateFailed;
+
   /// No description provided for @draftUnsavedChangesTitle.
   ///
   /// In en, this message translates to:
@@ -1767,11 +1773,39 @@ abstract class AppLocalizations {
   /// **'Draft discarded.'**
   String get draftDiscarded;
 
+  String get draftDiscardFailed;
+
   /// No description provided for @draftSendFailed.
   ///
   /// In en, this message translates to:
   /// **'Failed to send draft.'**
   String get draftSendFailed;
+
+  String get draftConflictTitle;
+
+  String get draftConflictDescription;
+
+  String get draftConflictDiscardedVersion;
+
+  String get draftConflictSentVersion;
+
+  String get draftConflictKeepVersion;
+
+  String get draftConflictChanged;
+
+  String get draftConflictUnavailable;
+
+  String get draftConflictSendBlocked;
+
+  String get draftSyncIssueTitle;
+
+  String get draftSyncPayloadTooLarge;
+
+  String get draftSyncAttachmentUnavailable;
+
+  String get draftSyncServerRejected;
+
+  String get draftSyncRetryFailed;
 
   /// No description provided for @draftPartialSendNotice.
   ///
@@ -1785,11 +1819,9 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get draftSent;
 
-  /// No description provided for @draftLimitWarning.
   ///
   /// In en, this message translates to:
-  /// **'Draft sync keeps up to {limit} drafts. You\'re at {count}.'**
-  String draftLimitWarning(int limit, int count);
+  String get draftSentClearFailed;
 
   /// No description provided for @draftValidationNoContent.
   ///
@@ -3633,7 +3665,6 @@ abstract class AppLocalizations {
   /// No description provided for @accessibilityDiscardWarning.
   ///
   /// In en, this message translates to:
-  /// **'Press Escape again to discard your message and close this step.'**
   String get accessibilityDiscardWarning;
 
   /// No description provided for @accessibilityDraftLoaded.
@@ -9928,25 +9959,18 @@ abstract class AppLocalizations {
   /// **'Share with'**
   String get calendarTaskShareTarget;
 
-  /// No description provided for @calendarTaskShareMissingChats.
   ///
   /// In en, this message translates to:
-  /// **'No chats available.'**
   String get calendarTaskShareMissingChats;
 
-  /// No description provided for @calendarTaskShareMissingRecipient.
   ///
   /// In en, this message translates to:
-  /// **'Select a chat to share with.'**
   String get calendarTaskShareMissingRecipient;
 
-  /// No description provided for @calendarTaskShareServiceUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Calendar sharing is unavailable.'**
   String get calendarTaskShareServiceUnavailable;
 
-  /// No description provided for @calendarTaskShareSendFailed.
   ///
   /// In en, this message translates to:
   /// **'Failed to share task.'**
@@ -10284,42 +10308,61 @@ abstract class AppLocalizations {
   /// **'{label}: {value}'**
   String commonLabelValue(String label, String value);
 
+  /// No description provided for @calendarAvailabilityRequestTitleFallback.
   ///
   /// In en, this message translates to:
+  /// **'Requested time'**
   String get calendarAvailabilityRequestTitleFallback;
 
+  /// No description provided for @calendarAvailabilityShareFallback.
   ///
   /// In en, this message translates to:
+  /// **'Shared availability'**
   String get calendarAvailabilityShareFallback;
 
+  /// No description provided for @calendarAvailabilityRequestFallback.
   ///
   /// In en, this message translates to:
+  /// **'Availability request'**
   String get calendarAvailabilityRequestFallback;
 
+  /// No description provided for @calendarAvailabilityResponseAcceptedFallback.
   ///
   /// In en, this message translates to:
+  /// **'Availability accepted'**
   String get calendarAvailabilityResponseAcceptedFallback;
 
+  /// No description provided for @calendarAvailabilityResponseDeclinedFallback.
   ///
   /// In en, this message translates to:
+  /// **'Availability declined'**
   String get calendarAvailabilityResponseDeclinedFallback;
 
+  /// No description provided for @calendarFreeBusyFree.
   ///
   /// In en, this message translates to:
+  /// **'Free'**
   String get calendarFreeBusyFree;
 
+  /// No description provided for @calendarFreeBusyBusy.
   ///
   /// In en, this message translates to:
+  /// **'Busy'**
   String get calendarFreeBusyBusy;
 
+  /// No description provided for @calendarFreeBusyTentative.
   ///
   /// In en, this message translates to:
+  /// **'Tentative'**
   String get calendarFreeBusyTentative;
 
+  /// No description provided for @calendarFreeBusyEditTitle.
   ///
   /// In en, this message translates to:
+  /// **'Edit availability'**
   String get calendarFreeBusyEditTitle;
 
+  /// No description provided for @calendarFreeBusyEditSubtitle.
   ///
   /// In en, this message translates to:
   /// **'Adjust the time range and status.'**
@@ -13007,28 +13050,16 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   String get meetingsHistoryTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsUpcomingEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsHistoryEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingBasicsLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingGuestsLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingAccountRequired;
 
-  ///
-  /// In en, this message translates to:
   String get meetingGuestsRequired;
 
   String get meetingTimeZoneInvalid;
@@ -13177,16 +13208,39 @@ abstract class AppLocalizations {
 
   String get calendarMethodDeclineCounter;
 
+  ///
+  /// In en, this message translates to:
+  /// **'ICS diagnostics'**
   String get calendarIcsDiagnosticsTitle;
 
+  /// No description provided for @calendarIcsDiagnosticsMetadataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
   String get calendarIcsDiagnosticsMetadataTitle;
 
+  /// No description provided for @calendarIcsDiagnosticsRawPropertiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw properties'**
   String get calendarIcsDiagnosticsRawPropertiesTitle;
 
+  /// No description provided for @calendarIcsDiagnosticsRawComponentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw components'**
   String get calendarIcsDiagnosticsRawComponentsTitle;
 
+  /// No description provided for @calendarIcsDiagnosticsNotSetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
   String get calendarIcsDiagnosticsNotSetLabel;
 
+  /// No description provided for @calendarIcsDiagnosticsParametersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Parameters'**
   String get calendarIcsDiagnosticsParametersLabel;
 
   /// No description provided for @calendarIcsDiagnosticsComponentPropertiesLabel.

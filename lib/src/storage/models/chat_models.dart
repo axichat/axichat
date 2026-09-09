@@ -408,6 +408,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     ChatNotificationBehavior? notificationBehavior,
     @Default(false) bool favorited,
     @Default(false) bool archived,
+    String? archiveSourceChatId,
     @Default(false) bool hidden,
     @Default(false) bool spam,
     DateTime? spamUpdatedAt,
@@ -419,11 +420,6 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     bool? emailReadReceiptsEnabled,
     bool? emailSendConfirmationEnabled,
     bool? emailComposerWatermarkEnabled,
-    DateTime? chatSettingsUpdatedAt,
-    String? chatSettingsSourceId,
-    String? chatSettingsConfirmedJson,
-    DateTime? chatSettingsConfirmedUpdatedAt,
-    String? chatSettingsConfirmedSourceId,
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     @Default(EncryptionProtocol.none) EncryptionProtocol encryptionProtocol,
     String? contactID,
@@ -453,26 +449,22 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required int unreadCount,
     required bool open,
     required bool muted,
-    required NotificationPreviewSetting? notificationPreviewSetting,
-    required ChatNotificationBehavior? notificationBehavior,
+    @Default(null) NotificationPreviewSetting? notificationPreviewSetting,
+    @Default(null) ChatNotificationBehavior? notificationBehavior,
     required bool favorited,
     required bool archived,
+    required String? archiveSourceChatId,
     required bool hidden,
     required bool spam,
     required DateTime? spamUpdatedAt,
-    required bool? markerResponsive,
-    required bool? shareSignatureEnabled,
-    required AttachmentAutoDownload? attachmentAutoDownload,
-    required bool? emailRemoteImagesEnabled,
-    required bool? typingIndicatorsEnabled,
-    required bool? emailReadReceiptsEnabled,
-    required bool? emailSendConfirmationEnabled,
-    required bool? emailComposerWatermarkEnabled,
-    required DateTime? chatSettingsUpdatedAt,
-    required String? chatSettingsSourceId,
-    required String? chatSettingsConfirmedJson,
-    required DateTime? chatSettingsConfirmedUpdatedAt,
-    required String? chatSettingsConfirmedSourceId,
+    @Default(null) bool? markerResponsive,
+    @Default(null) bool? shareSignatureEnabled,
+    @Default(null) AttachmentAutoDownload? attachmentAutoDownload,
+    @Default(null) bool? emailRemoteImagesEnabled,
+    @Default(null) bool? typingIndicatorsEnabled,
+    @Default(null) bool? emailReadReceiptsEnabled,
+    @Default(null) bool? emailSendConfirmationEnabled,
+    @Default(null) bool? emailComposerWatermarkEnabled,
     @Default(<String, dynamic>{}) Map<String, dynamic> chatSettingsPendingPatch,
     required EncryptionProtocol encryptionProtocol,
     required String? contactID,
@@ -539,6 +531,9 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'spam': Variable<bool>(spam),
       'encryption_protocol': Variable<int>(encryptionProtocol.index),
     };
+    if (archiveSourceChatId != null) {
+      map['archive_source_jid'] = Variable<String>(archiveSourceChatId!);
+    }
     if (myNickname != null) {
       map['my_nickname'] = Variable<String>(myNickname);
     }
@@ -626,15 +621,12 @@ class Chats extends Table {
 
   BoolColumn get muted => boolean().withDefault(const Constant(false))();
 
-  IntColumn get notificationPreviewSetting =>
-      intEnum<NotificationPreviewSetting>().nullable()();
-
-  IntColumn get notificationBehavior =>
-      intEnum<ChatNotificationBehavior>().nullable()();
-
   BoolColumn get favorited => boolean().withDefault(const Constant(false))();
 
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
+
+  TextColumn get archiveSourceChatId =>
+      text().named('archive_source_jid').nullable()();
 
   BoolColumn get hidden => boolean().withDefault(const Constant(false))();
 
@@ -642,36 +634,8 @@ class Chats extends Table {
 
   DateTimeColumn get spamUpdatedAt => dateTime().nullable()();
 
-  BoolColumn get markerResponsive => boolean().nullable()();
-
-  BoolColumn get shareSignatureEnabled => boolean().nullable()();
-
-  IntColumn get attachmentAutoDownload =>
-      intEnum<AttachmentAutoDownload>().nullable()();
-
-  BoolColumn get emailRemoteImagesEnabled => boolean().nullable()();
-
-  BoolColumn get typingIndicatorsEnabled => boolean().nullable()();
-
-  BoolColumn get emailReadReceiptsEnabled => boolean().nullable()();
-
-  BoolColumn get emailSendConfirmationEnabled => boolean().nullable()();
-
-  BoolColumn get emailComposerWatermarkEnabled => boolean().nullable()();
-
-  DateTimeColumn get chatSettingsUpdatedAt => dateTime().nullable()();
-
-  TextColumn get chatSettingsSourceId => text().nullable()();
-
-  TextColumn get chatSettingsConfirmedJson => text().nullable()();
-
-  DateTimeColumn get chatSettingsConfirmedUpdatedAt => dateTime().nullable()();
-
-  TextColumn get chatSettingsConfirmedSourceId => text().nullable()();
-
-  IntColumn get encryptionProtocol => intEnum<EncryptionProtocol>().withDefault(
-    Constant(EncryptionProtocol.defaultDirectXmpp.index),
-  )();
+  IntColumn get encryptionProtocol =>
+      intEnum<EncryptionProtocol>().withDefault(const Constant(1))();
 
   TextColumn get contactID => text().nullable()();
 
@@ -720,22 +684,16 @@ extension ChatSettingsSyncModel on Chat {
           settingId.syncKey: settingId.syncValueFrom(this),
       });
 
-  ChatSettingsSyncIdentity? chatSettingsSyncIdentity({
-    required String principalJid,
-  }) {
-    final normalizedPrincipalJid = normalizedBareAddressValue(principalJid);
-    if (normalizedPrincipalJid == null) {
-      throw const FormatException('Invalid principal XMPP account JID.');
-    }
-    final xmppAccountJid = normalizedBareAddressValue(accountJid);
-    final xmppPeerJid = normalizedAddressKey(peerJid);
-    if (xmppAccountJid != null && xmppPeerJid != null) {
+  ChatSettingsSyncIdentity? get chatSettingsSyncIdentity {
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final normalizedPeerJid = normalizedAddressKey(peerJid);
+    if (normalizedAccountJid != null && normalizedPeerJid != null) {
       return ChatSettingsSyncIdentity(
-        accountJid: xmppAccountJid,
-        addressKey: xmppPeerJid,
+        accountJid: normalizedAccountJid,
+        addressKey: normalizedPeerJid,
       );
     }
-    if (xmppAccountJid != null || xmppPeerJid != null) {
+    if (normalizedAccountJid != null || normalizedPeerJid != null) {
       return null;
     }
     if (!defaultTransport.isEmail) {
@@ -791,8 +749,7 @@ class EmailChatAccounts extends Table {
 
 @DataClassName('EmailTrustedContactKeyData')
 class EmailTrustedContactKeys extends Table {
-  IntColumn get deltaAccountId =>
-      integer().withDefault(const Constant(DeltaAccountDefaults.legacyId))();
+  IntColumn get deltaAccountId => integer().withDefault(const Constant(0))();
 
   TextColumn get address => text()();
 
@@ -1149,7 +1106,9 @@ class ContactPreferences extends Table {
 }
 
 extension ChatThreadExtension on Chat {
-  bool get isDetachedArchive => isInternalArchiveStorageJid(chatId);
+  bool get isDetachedArchive =>
+      archiveSourceChatId?.trim().isNotEmpty == true ||
+      isInternalArchiveStorageJid(chatId);
 
   bool ownsXmppAccount(String principalAccountJid) =>
       accountJid != null && sameBareAddress(accountJid, principalAccountJid);
@@ -1186,8 +1145,7 @@ bool isAxichatWelcomeThreadJid(String? jid) {
 }
 
 extension ChatSystemThreadExtension on Chat {
-  bool get isAxichatWelcomeThread =>
-      isAxichatWelcomeThreadJid(peerJid ?? chatId);
+  bool get isAxichatWelcomeThread => isAxichatWelcomeThreadJid(peerJid);
 
   bool get isAxiImServerAnnouncementThread =>
       isAxiImServerAnnouncementJid(peerJid);
@@ -1286,7 +1244,7 @@ extension ChatTransportExtension on Chat {
       }
       return normalized;
     }
-    return peerJid?.trim() ?? chatId.trim();
+    throw StateError('Email chat $chatId has no valid recipient address.');
   }
 
   String get spamSyncTargetJid => antiAbuseTargetAddress;
@@ -1314,7 +1272,8 @@ extension ChatLabelExtension on Chat {
     if (contact?.isNotEmpty == true) {
       return contact!;
     }
-    return peerJid ?? chatId;
+    final peer = peerJid?.trim();
+    return peer == null || peer.isEmpty ? '' : peer;
   }
 }
 

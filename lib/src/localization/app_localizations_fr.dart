@@ -960,6 +960,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSave => 'Enregistrer le brouillon';
 
   @override
+  String get draftDuplicate => 'Dupliquer le brouillon';
+
+  @override
+  String get draftDuplicated => 'Brouillon dupliqué.';
+
+  @override
+  String get draftDuplicateFailed => 'Impossible de dupliquer le brouillon.';
+
+  @override
   String get draftUnsavedChangesTitle => 'Modifications non enregistrées';
 
   @override
@@ -973,7 +982,58 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftDiscarded => 'Brouillon supprimé.';
 
   @override
+  String get draftDiscardFailed =>
+      'Impossible de supprimer le brouillon. Réessaie.';
+
+  @override
   String get draftSendFailed => 'Échec de l’envoi du brouillon.';
+
+  @override
+  String get draftConflictTitle => 'Choisir le brouillon à conserver';
+
+  @override
+  String get draftConflictDescription =>
+      'Ce brouillon a été modifié sur plusieurs appareils. Choisis une version complète. Les versions ne seront pas fusionnées.';
+
+  @override
+  String get draftConflictDiscardedVersion => 'Brouillon supprimé';
+
+  @override
+  String get draftConflictSentVersion => 'Brouillon envoyé';
+
+  @override
+  String get draftConflictKeepVersion => 'Conserver cette version';
+
+  @override
+  String get draftConflictChanged =>
+      'Le conflit a changé. Vérifie les dernières versions.';
+
+  @override
+  String get draftConflictUnavailable =>
+      'Le conflit de brouillon n’est pas disponible. Réessaie.';
+
+  @override
+  String get draftConflictSendBlocked =>
+      'Ce brouillon a été modifié sur un autre appareil. Résous le conflit avant l’envoi.';
+
+  @override
+  String get draftSyncIssueTitle => 'Non synchronisé';
+
+  @override
+  String get draftSyncPayloadTooLarge =>
+      'Ce brouillon est trop volumineux pour être synchronisé.';
+
+  @override
+  String get draftSyncAttachmentUnavailable =>
+      'Une pièce jointe n’est pas disponible sur cet appareil, ce brouillon ne peut donc pas être synchronisé.';
+
+  @override
+  String get draftSyncServerRejected =>
+      'Le serveur a refusé cette mise à jour du brouillon.';
+
+  @override
+  String get draftSyncRetryFailed =>
+      'La synchronisation du brouillon n’a pas pu être relancée.';
 
   @override
   String get draftPartialSendNotice =>
@@ -983,9 +1043,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get draftSent => 'Envoyé';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return 'La synchronisation des brouillons conserve jusqu’à $limit brouillons. Vous en avez $count.';
-  }
+  String get draftSentClearFailed =>
+      'Le message a été envoyé, mais le brouillon enregistré n’a pas pu être supprimé. Supprime-le avant de continuer à écrire.';
 
   @override
   String get draftValidationNoContent =>
@@ -2057,7 +2116,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get accessibilityDiscardWarning =>
-      'Appuyez de nouveau sur Échap pour supprimer votre message et fermer cette étape.';
+      'Quittez de nouveau pour supprimer les modifications non enregistrées.';
 
   @override
   String get accessibilityDraftLoaded =>

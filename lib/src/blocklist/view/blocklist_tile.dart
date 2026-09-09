@@ -32,7 +32,7 @@ class BlocklistTile extends StatelessWidget {
           avatar: AvatarPresentation.avatar(
             label: entry.address,
             colorSeed: entry.address,
-            avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+            avatar: Avatar.tryParse(path: avatarPath, hash: null),
             loading: false,
           ),
         );

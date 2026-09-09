@@ -210,11 +210,11 @@ class AttachmentGalleryBloc
 
   Future<bool> downloadInboundAttachment({
     required String metadataId,
-    required String stanzaId,
+    required String messageId,
   }) async {
     final downloadedPath = await _xmppService.downloadInboundAttachment(
       metadataId: metadataId,
-      stanzaId: stanzaId,
+      messageId: messageId,
     );
     return downloadedPath?.trim().isNotEmpty == true;
   }
@@ -260,7 +260,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
         fileMetadataById: nextMetadataById,
         error: null,
@@ -307,7 +307,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
       ),
     );
@@ -326,7 +326,7 @@ class AttachmentGalleryBloc
           sortOption: event.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
       ),
     );
@@ -345,7 +345,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: event.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
       ),
     );
@@ -364,7 +364,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: event.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
       ),
     );
@@ -381,20 +381,20 @@ class AttachmentGalleryBloc
     AttachmentGalleryApprovalGranted event,
     Emitter<AttachmentGalleryState> emit,
   ) async {
-    final normalizedStanzaId = _normalizeStanzaId(event.stanzaId);
-    final nextAllowedOnce = normalizedStanzaId.isEmpty
-        ? state.allowedOnceStanzaIds
-        : <String>{...state.allowedOnceStanzaIds, normalizedStanzaId};
+    final normalizedMessageId = _normalizeMessageId(event.messageId);
+    final nextAllowedOnce = normalizedMessageId.isEmpty
+        ? state.allowedOnceMessageIds
+        : <String>{...state.allowedOnceMessageIds, normalizedMessageId};
     emit(
       state.copyWith(
-        allowedOnceStanzaIds: nextAllowedOnce,
+        allowedOnceMessageIds: nextAllowedOnce,
         entries: _resolveEntries(
           items: state.items,
           query: state.query,
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: nextAllowedOnce,
+          allowedOnceMessageIds: nextAllowedOnce,
         ),
       ),
     );
@@ -449,7 +449,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceStanzaIds: state.allowedOnceStanzaIds,
+          allowedOnceMessageIds: state.allowedOnceMessageIds,
         ),
       ),
     );
@@ -461,7 +461,7 @@ class AttachmentGalleryBloc
     required AttachmentGallerySortOption sortOption,
     required AttachmentGalleryTypeFilter typeFilter,
     required AttachmentGallerySourceFilter sourceFilter,
-    required Set<String> allowedOnceStanzaIds,
+    required Set<String> allowedOnceMessageIds,
   }) {
     final normalizedQuery = query.trim().toLowerCase();
     final filtered = <AttachmentGalleryEntryData>[];
@@ -490,8 +490,8 @@ class AttachmentGalleryBloc
           item: item,
           chat: chat,
           isSelf: isSelf,
-          allowOnce: allowedOnceStanzaIds.contains(
-            _normalizeStanzaId(item.message.stanzaID),
+          allowOnce: allowedOnceMessageIds.contains(
+            _normalizeMessageId(item.message.stanzaID),
           ),
           allowByTrust:
               isSelf ||
@@ -634,7 +634,7 @@ class AttachmentGalleryBloc
     unawaited(_syncFileMetadataSubscriptions(state.items));
   }
 
-  String _normalizeStanzaId(String stanzaId) => stanzaId.trim();
+  String _normalizeMessageId(String messageId) => messageId.trim();
 
   @override
   Future<void> close() async {

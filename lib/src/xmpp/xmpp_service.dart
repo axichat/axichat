@@ -14,11 +14,10 @@ import 'package:axichat/main.dart';
 import 'package:flutter/foundation.dart';
 import 'package:axichat/src/avatar/avatar_decode_safety.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
+import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
-import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
@@ -460,29 +459,6 @@ final class XmppPingController {
   }
 }
 
-class HttpUploadSupport {
-  const HttpUploadSupport({
-    required this.supported,
-    this.entityJid,
-    this.maxFileSizeBytes,
-  });
-
-  final bool supported;
-  final String? entityJid;
-  final int? maxFileSizeBytes;
-
-  @override
-  bool operator ==(Object other) {
-    return other is HttpUploadSupport &&
-        other.supported == supported &&
-        other.entityJid == entityJid &&
-        other.maxFileSizeBytes == maxFileSizeBytes;
-  }
-
-  @override
-  int get hashCode => Object.hash(supported, entityJid, maxFileSizeBytes);
-}
-
 typedef ConnectionState = mox.XmppConnectionState;
 
 enum XmppForegroundSocketState { uninitialized, direct, foreground }
@@ -670,6 +646,8 @@ abstract interface class XmppBase {
   ConnectionState get connectionState;
 
   Stream<ConnectionState> get connectivityStream;
+
+  bool get protocolActionsReady;
 
   Future<String?> connect({
     required String jid,
@@ -1203,7 +1181,9 @@ class XmppService extends XmppBase
     required String accountJid,
   }) sync* {
     for (final chat in chats) {
-      if (chat.archived || !sameBareAddress(chat.accountJid, accountJid)) {
+      if (chat.archived ||
+          chat.isDetachedArchive ||
+          !sameBareAddress(chat.accountJid, accountJid)) {
         continue;
       }
       final addressKeys = <String>{?normalizedAddressKey(chat.peerJid)};
@@ -1724,6 +1704,11 @@ class XmppService extends XmppBase
   @override
   ConnectionState get connectionState => _connectionState;
   var _connectionState = ConnectionState.notConnected;
+
+  @override
+  bool get protocolActionsReady =>
+      _connectionState == ConnectionState.connected &&
+      _streamNegotiationsDone.isCompleted;
 
   @override
   Stream<ConnectionState> get connectivityStream => _connectivityStream.stream;
@@ -2420,7 +2405,7 @@ class XmppService extends XmppBase
     _demoOfflineMode = kEnableDemoChats && jid == kDemoSelfJid;
     if (password != null && password.isNotEmpty) {
       _connectionPasswordPreHashed = preHashed;
-      await _attachOmemoActivityStream();
+      await _attachOmemoActivityStream(targetJid);
       await _initConnection(preHashed: preHashed);
       await _attachXmppEventStream();
       _connection.connectionSettings = XmppConnectionSettings(
@@ -2444,6 +2429,7 @@ class XmppService extends XmppBase
     required bool forceFreshAuthentication,
   }) async {
     _connectionPasswordPreHashed = preHashed;
+    final accountJid = mox.JID.fromString(jid);
     _setConnection(connectionOverride ?? await _connectionFactory());
     _configureSocketCallbacks();
     _xmppLogger.info(
@@ -2451,7 +2437,7 @@ class XmppService extends XmppBase
           ? 'Attempting login with foreground service socket...'
           : 'Attempting login with direct socket...',
     );
-    await _attachOmemoActivityStream();
+    await _attachOmemoActivityStream(accountJid);
 
     if (!_stateStore.isCompleted) {
       _stateStore.complete(
@@ -2459,7 +2445,7 @@ class XmppService extends XmppBase
       );
     }
 
-    _myJid = mox.JID.fromString(jid);
+    _myJid = accountJid;
 
     _xmppLogger.info('Opening databases before connecting...');
     await _initDatabases(databasePrefix, databasePassphrase);
@@ -2520,15 +2506,14 @@ class XmppService extends XmppBase
     return _connection.saltedPassword;
   }
 
-  Future<void> _attachOmemoActivityStream() async {
+  Future<void> _attachOmemoActivityStream(mox.JID accountJid) async {
     await _omemoActivitySubscription?.cancel();
-    final accountJid = myJid;
-    if (accountJid == null) {
-      throw StateError('Cannot observe OMEMO activity without an account.');
-    }
-    _omemoActivitySubscription = _connection.omemoActivityStream.listen(
-      (event) => emitOmemoActivity(event, accountJid: accountJid),
-    );
+    final bareAccountJid = accountJid.toBare();
+    _omemoActivitySubscription = _connection.omemoActivityStream.listen((
+      event,
+    ) {
+      emitOmemoActivity(event, accountJid: bareAccountJid.toString());
+    });
   }
 
   Future<void> _attachXmppEventStream() async {
@@ -2600,7 +2585,7 @@ class XmppService extends XmppBase
   }) async {
     _setConnection(nextConnection);
     _configureSocketCallbacks();
-    await _attachOmemoActivityStream();
+    await _attachOmemoActivityStream(jid);
     _myJid = jid;
     await _initConnection(preHashed: _connectionPasswordPreHashed);
     await _attachXmppEventStream();
@@ -4826,6 +4811,8 @@ class XmppService extends XmppBase
     } on XmppAbortedException catch (e, s) {
       _xmppLogger.finer('Owner called reset before $D initialized.', e, s);
       rethrow;
+    } on DraftMutationException {
+      rethrow;
     } on XmppException {
       rethrow;
     } on Exception catch (e, s) {
@@ -4883,6 +4870,8 @@ class XmppService extends XmppBase
       return;
     } on XmppAbortedException catch (_) {
       return;
+    } on DraftMutationException {
+      rethrow;
     } on XmppException {
       rethrow;
     } on Exception catch (e, s) {

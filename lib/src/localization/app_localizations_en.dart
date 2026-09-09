@@ -935,6 +935,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSave => 'Save draft';
 
   @override
+  String get draftDuplicate => 'Duplicate draft';
+
+  @override
+  String get draftDuplicated => 'Draft duplicated.';
+
+  @override
+  String get draftDuplicateFailed => 'Failed to duplicate draft.';
+
+  @override
   String get draftUnsavedChangesTitle => 'Unsaved changes';
 
   @override
@@ -947,7 +956,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftDiscarded => 'Draft discarded.';
 
   @override
+  String get draftDiscardFailed => 'Failed to discard draft. Try again.';
+
+  @override
   String get draftSendFailed => 'Failed to send draft.';
+
+  @override
+  String get draftConflictTitle => 'Choose which draft to keep';
+
+  @override
+  String get draftConflictDescription =>
+      'This draft changed on more than one device. Choose one complete version. Versions will not be merged.';
+
+  @override
+  String get draftConflictDiscardedVersion => 'Discarded draft';
+
+  @override
+  String get draftConflictSentVersion => 'Sent draft';
+
+  @override
+  String get draftConflictKeepVersion => 'Keep this version';
+
+  @override
+  String get draftConflictChanged =>
+      'The conflict changed. Review the latest versions.';
+
+  @override
+  String get draftConflictUnavailable =>
+      'The draft conflict is unavailable. Try again.';
+
+  @override
+  String get draftConflictSendBlocked =>
+      'This draft changed on another device. Resolve the conflict before sending.';
+
+  @override
+  String get draftSyncIssueTitle => 'Not synced';
+
+  @override
+  String get draftSyncPayloadTooLarge => 'This draft is too large to sync.';
+
+  @override
+  String get draftSyncAttachmentUnavailable =>
+      'An attachment is unavailable on this device, so this draft cannot sync.';
+
+  @override
+  String get draftSyncServerRejected =>
+      'The server rejected this draft update.';
+
+  @override
+  String get draftSyncRetryFailed => 'Draft sync could not be retried.';
 
   @override
   String get draftPartialSendNotice =>
@@ -957,9 +1014,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get draftSent => 'Sent';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return 'Draft sync keeps up to $limit drafts. You\'re at $count.';
-  }
+  String get draftSentClearFailed =>
+      'Sent, but the saved draft could not be cleared. Discard it before composing again.';
 
   @override
   String get draftValidationNoContent =>
@@ -2008,7 +2064,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accessibilityDiscardWarning =>
-      'Press Escape again to discard your message and close this step.';
+      'Leave again to discard your unsaved changes.';
 
   @override
   String get accessibilityDraftLoaded =>

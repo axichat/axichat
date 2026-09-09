@@ -7,7 +7,6 @@ import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
-import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/common/composer_attachment_staging.dart';
@@ -17,6 +16,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_screen.dart';
+import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -84,12 +84,12 @@ void openComposeDraft(
   BuildContext context, {
   ComposeDraftSeed? seed,
   int? id,
+  DraftCausalToken? causalToken,
   List<String> jids = const [''],
   String body = '',
   String subject = '',
   DraftQuoteTarget? quoteTarget,
   List<String> attachmentMetadataIds = const <String>[],
-  CalendarTaskIcsMessage? calendarTaskIcsMessage,
   List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
   List<String> forwardedSourceAttachmentMetadataIds = const <String>[],
   Map<String, MessageTransport> recipientTransportOverrides = const {},
@@ -102,47 +102,28 @@ void openComposeDraft(
       (platform == TargetPlatform.macOS ||
           platform == TargetPlatform.linux ||
           platform == TargetPlatform.windows);
+  final resolvedSeed = switch (seed) {
+    final seed? => seed,
+    null => ComposeDraftSeed(
+      id: id,
+      causalToken: causalToken,
+      jids: jids,
+      body: body,
+      subject: subject,
+      quoteTarget: quoteTarget,
+      attachmentMetadataIds: attachmentMetadataIds,
+      forwardedBlocks: forwardedBlocks,
+      forwardedSourceAttachmentMetadataIds:
+          forwardedSourceAttachmentMetadataIds,
+      recipientTransportOverrides: recipientTransportOverrides,
+      autosaveEnabled: autosaveEnabled,
+    ),
+  };
   if (isDesktopPlatform ||
       resolveCommandSurface(context) != CommandSurface.sheet) {
-    final desktopSeed = seed;
-    context.read<ComposeWindowCubit>().openDraft(
-      id: desktopSeed?.id ?? id,
-      jids: desktopSeed?.jids ?? jids,
-      body: desktopSeed?.body ?? body,
-      subject: desktopSeed?.subject ?? subject,
-      quoteTarget: desktopSeed?.quoteTarget ?? quoteTarget,
-      attachmentMetadataIds:
-          desktopSeed?.attachmentMetadataIds ?? attachmentMetadataIds,
-      calendarTaskIcsMessage:
-          desktopSeed?.calendarTaskIcsMessage ?? calendarTaskIcsMessage,
-      forwardedBlocks: desktopSeed?.forwardedBlocks ?? forwardedBlocks,
-      forwardedSourceAttachmentMetadataIds:
-          desktopSeed?.forwardedSourceAttachmentMetadataIds ??
-          forwardedSourceAttachmentMetadataIds,
-      recipientTransportOverrides:
-          desktopSeed?.recipientTransportOverrides ??
-          recipientTransportOverrides,
-      autosaveEnabled: desktopSeed?.autosaveEnabled ?? autosaveEnabled,
-    );
+    context.read<ComposeWindowCubit>().openDraft(seed: resolvedSeed);
     return;
   }
-
-  final resolvedSeed =
-      seed ??
-      ComposeDraftSeed(
-        id: id,
-        jids: jids,
-        body: body,
-        subject: subject,
-        quoteTarget: quoteTarget,
-        attachmentMetadataIds: attachmentMetadataIds,
-        calendarTaskIcsMessage: calendarTaskIcsMessage,
-        forwardedBlocks: forwardedBlocks,
-        forwardedSourceAttachmentMetadataIds:
-            forwardedSourceAttachmentMetadataIds,
-        recipientTransportOverrides: recipientTransportOverrides,
-        autosaveEnabled: autosaveEnabled,
-      );
   final navigator = Navigator.maybeOf(context, rootNavigator: true);
   if (navigator == null) {
     return;
@@ -150,9 +131,12 @@ void openComposeDraft(
   final hostScope = MobileComposeDraftHostScope.of(context);
   final composeRouteOpaque = !axiShouldEnableIosEdgeSwipe(platform);
   final draftId = resolvedSeed.id;
+  final animationDuration = context.reduceOrnamentalMotion
+      ? Duration.zero
+      : baseAnimationDuration;
   final route = axiVerticalPageRoute<int>(
     platform: platform,
-    duration: baseAnimationDuration,
+    duration: animationDuration,
     opaque: composeRouteOpaque,
     builder: (_) => ComposeScreen(seed: resolvedSeed),
   );

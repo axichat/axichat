@@ -272,14 +272,13 @@ abstract class ChatState with _$ChatState {
     @Default(RequestStatus.none) RequestStatus composerSendStatus,
     @Default(0) int composerHydrationId,
     String? composerHydrationText,
-    CalendarTaskIcsMessage? composerHydrationCalendarTaskIcsMessage,
     String? emailSubject,
     @Default(true) bool emailSubjectAutofillEligible,
     @Default(false) bool emailSubjectAutofilled,
     @Default(EmailSyncState.ready()) EmailSyncState emailSyncState,
     @Default(mox.XmppConnectionState.notConnected)
     mox.XmppConnectionState xmppConnectionState,
-    String? unreadBoundaryStanzaId,
+    String? unreadBoundaryMessageId,
     @Default(ChatInitialUnreadBootstrapStatus.idle)
     ChatInitialUnreadBootstrapStatus initialUnreadBootstrapStatus,
     XmppPeerCapabilities? xmppCapabilities,
@@ -339,9 +338,6 @@ extension ChatStateEncryptionPolicy on ChatState {
         currentChat.type != ChatType.chat ||
         currentChat.isAxichatWelcomeThread) {
       return ChatEncryptionControlAvailability.hidden;
-    }
-    if (currentChat.accountJid == null) {
-      return ChatEncryptionControlAvailability.readOnly;
     }
     return selectableEncryptionProtocols.any(
           (protocol) => protocol != currentChat.encryptionProtocol,

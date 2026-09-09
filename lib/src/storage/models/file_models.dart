@@ -13,6 +13,7 @@ import 'package:axichat/src/storage/models/message_models.dart';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:moxxmpp/moxxmpp.dart' as mox;
+import 'package:uuid/uuid.dart';
 
 part 'file_models.freezed.dart';
 
@@ -20,21 +21,307 @@ final class DraftDefaults {
   static const String sourceLegacyId = 'legacy';
 }
 
+enum DraftReplicaKind {
+  content,
+  discarded,
+  sent;
+
+  bool get hasDocument => this == content;
+
+  bool get isDeletion => !hasDocument;
+}
+
+enum DraftMutationException implements Exception { staleEditor }
+
+class DraftReplicaKindConverter
+    extends TypeConverter<DraftReplicaKind, String> {
+  const DraftReplicaKindConverter();
+
+  @override
+  DraftReplicaKind fromSql(String fromDb) {
+    for (final value in DraftReplicaKind.values) {
+      if (value.name == fromDb) {
+        return value;
+      }
+    }
+    throw const FormatException('Invalid draft replica kind.');
+  }
+
+  @override
+  String toSql(DraftReplicaKind value) => value.name;
+}
+
+final class DraftDot {
+  const DraftDot({required this.actorId, required this.counter});
+
+  final String actorId;
+  final int counter;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DraftDot && other.actorId == actorId && other.counter == counter;
+
+  @override
+  int get hashCode => Object.hash(actorId, counter);
+}
+
+final class DraftCausalContext {
+  DraftCausalContext(Map<String, int> counters)
+    : counters = Map<String, int>.unmodifiable(
+        Map<String, int>.fromEntries(
+          counters.entries.toList(growable: false)
+            ..sort((first, second) => first.key.compareTo(second.key)),
+        ),
+      );
+
+  const DraftCausalContext.empty() : counters = const <String, int>{};
+
+  final Map<String, int> counters;
+
+  bool contains(DraftDot dot) => (counters[dot.actorId] ?? 0) >= dot.counter;
+
+  DraftCausalContext including(DraftDot dot) {
+    if (contains(dot)) {
+      return this;
+    }
+    return DraftCausalContext(<String, int>{
+      ...counters,
+      dot.actorId: dot.counter,
+    });
+  }
+
+  DraftCausalContext mergedWith(DraftCausalContext other) {
+    final merged = <String, int>{...counters};
+    for (final entry in other.counters.entries) {
+      final current = merged[entry.key] ?? 0;
+      if (entry.value > current) {
+        merged[entry.key] = entry.value;
+      }
+    }
+    return DraftCausalContext(merged);
+  }
+
+  int nextCounter(String actorId) => (counters[actorId] ?? 0) + 1;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{...counters};
+
+  static DraftCausalContext? tryFromJson(Map<String, dynamic> json) {
+    final counters = <String, int>{};
+    for (final entry in json.entries) {
+      final actorId = entry.key.trim();
+      final counter = entry.value;
+      if (actorId.isEmpty || counter is! int || counter <= 0) {
+        return null;
+      }
+      counters[actorId] = counter;
+    }
+    return DraftCausalContext(counters);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other is! DraftCausalContext ||
+        other.counters.length != counters.length) {
+      return false;
+    }
+    for (final entry in counters.entries) {
+      if (other.counters[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(
+    counters.entries.map((entry) => Object.hash(entry.key, entry.value)),
+  );
+}
+
+class DraftCausalContextConverter
+    extends TypeConverter<DraftCausalContext, String> {
+  const DraftCausalContextConverter();
+
+  @override
+  DraftCausalContext fromSql(String fromDb) {
+    final decoded = jsonDecode(fromDb);
+    if (decoded is! Map || decoded.keys.any((key) => key is! String)) {
+      throw const FormatException('Invalid draft causal context.');
+    }
+    final context = DraftCausalContext.tryFromJson(
+      Map<String, dynamic>.from(decoded),
+    );
+    if (context == null) {
+      throw const FormatException('Invalid draft causal context.');
+    }
+    return context;
+  }
+
+  @override
+  String toSql(DraftCausalContext value) => jsonEncode(value.toJson());
+}
+
+final class DraftCausalToken {
+  DraftCausalToken({
+    required this.draftId,
+    required this.context,
+    required Iterable<String> headItemIds,
+  }) : headItemIds = Set<String>.unmodifiable(headItemIds);
+
+  final String draftId;
+  final DraftCausalContext context;
+  final Set<String> headItemIds;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DraftCausalToken &&
+          other.draftId == draftId &&
+          other.context == context &&
+          other.headItemIds.length == headItemIds.length &&
+          other.headItemIds.containsAll(headItemIds);
+
+  @override
+  int get hashCode => Object.hash(
+    draftId,
+    context,
+    Object.hashAll(headItemIds.toList(growable: false)..sort()),
+  );
+}
+
+enum DraftSyncIssue {
+  payloadTooLarge,
+  attachmentUnavailable,
+  serverRejected;
+
+  static DraftSyncIssue fromStorage(String? value) {
+    return DraftSyncIssue.values.firstWhere(
+      (issue) => issue.name == value,
+      orElse: () => DraftSyncIssue.serverRejected,
+    );
+  }
+}
+
+enum DraftRecipientKind {
+  address,
+  xmpp,
+  email,
+  legacy;
+
+  static DraftRecipientKind? fromWireValue(Object? value) {
+    if (value is! String) {
+      return null;
+    }
+    return DraftRecipientKind.values
+        .where((kind) => kind.name == value.trim())
+        .firstOrNull;
+  }
+}
+
 final class DraftRecipientData {
   const DraftRecipientData({
-    required this.jid,
+    required String jid,
     required this.role,
     this.transport,
-  });
+  }) : kind = DraftRecipientKind.legacy,
+       address = null,
+       accountJid = null,
+       peerJid = null,
+       accountAddress = null,
+       peerAddress = null,
+       legacyJid = jid;
 
+  const DraftRecipientData.address({
+    required String this.address,
+    required this.role,
+    this.transport,
+  }) : kind = DraftRecipientKind.address,
+       accountJid = null,
+       peerJid = null,
+       accountAddress = null,
+       peerAddress = null,
+       legacyJid = null;
+
+  const DraftRecipientData.xmpp({
+    required String this.accountJid,
+    required String this.peerJid,
+    required this.role,
+    required MessageTransport this.transport,
+  }) : kind = DraftRecipientKind.xmpp,
+       address = null,
+       accountAddress = null,
+       peerAddress = null,
+       legacyJid = null;
+
+  const DraftRecipientData.email({
+    required String this.accountAddress,
+    required String this.peerAddress,
+    required this.role,
+    required MessageTransport this.transport,
+  }) : kind = DraftRecipientKind.email,
+       address = null,
+       accountJid = null,
+       peerJid = null,
+       legacyJid = null;
+
+  static const String _kindKey = 'kind';
+  static const String _addressKey = 'address';
+  static const String _accountJidKey = 'accountJid';
+  static const String _peerJidKey = 'peerJid';
+  static const String _accountAddressKey = 'accountAddress';
+  static const String _peerAddressKey = 'peerAddress';
   static const String _jidKey = 'jid';
   static const String _roleKey = 'role';
   static const String _transportKey = 'transport';
   static const String _roleFallback = 'to';
 
-  final String jid;
+  final DraftRecipientKind kind;
+  final String? address;
+  final String? accountJid;
+  final String? peerJid;
+  final String? accountAddress;
+  final String? peerAddress;
+  final String? legacyJid;
   final String role;
   final MessageTransport? transport;
+
+  String get displayAddress => switch (kind) {
+    DraftRecipientKind.address => address!,
+    DraftRecipientKind.xmpp => peerJid!,
+    DraftRecipientKind.email => peerAddress!,
+    DraftRecipientKind.legacy => legacyJid!,
+  };
+
+  DraftRecipientData forLegacyImport({required String? principalAccountJid}) {
+    if (kind != DraftRecipientKind.legacy) {
+      return this;
+    }
+    if (transport?.isXmpp != true) {
+      return DraftRecipientData.address(
+        address: legacyJid!,
+        role: role,
+        transport: transport,
+      );
+    }
+    final account = normalizedBareAddressValue(principalAccountJid);
+    final peer = normalizedBareAddressValue(legacyJid);
+    if (account == null || peer == null) {
+      throw const FormatException('Invalid legacy XMPP draft recipient.');
+    }
+    return DraftRecipientData.xmpp(
+      accountJid: account,
+      peerJid: peer,
+      role: role,
+      transport: transport!,
+    );
+  }
+
+  @Deprecated('Use the typed recipient identity fields.')
+  String get jid => displayAddress;
 
   static DraftRecipientData normalized({
     required String jid,
@@ -51,39 +338,259 @@ final class DraftRecipientData {
   }
 
   DraftRecipientData copyWith({String? jid, String? role}) {
-    return DraftRecipientData(
-      jid: jid ?? this.jid,
-      role: role ?? this.role,
-      transport: transport,
-    );
+    final resolvedRole = switch (role) {
+      final value? => value,
+      null => this.role,
+    };
+    return switch (kind) {
+      DraftRecipientKind.address => DraftRecipientData.address(
+        address: switch (jid) {
+          final value? => value,
+          null => address!,
+        },
+        role: resolvedRole,
+        transport: transport,
+      ),
+      DraftRecipientKind.xmpp => DraftRecipientData.xmpp(
+        accountJid: accountJid!,
+        peerJid: switch (jid) {
+          final value? => value,
+          null => peerJid!,
+        },
+        role: resolvedRole,
+        transport: transport!,
+      ),
+      DraftRecipientKind.email => DraftRecipientData.email(
+        accountAddress: accountAddress!,
+        peerAddress: switch (jid) {
+          final value? => value,
+          null => peerAddress!,
+        },
+        role: resolvedRole,
+        transport: transport!,
+      ),
+      DraftRecipientKind.legacy => DraftRecipientData(
+        jid: switch (jid) {
+          final value? => value,
+          null => legacyJid!,
+        },
+        role: resolvedRole,
+        transport: transport,
+      ),
+    };
   }
 
   DraftRecipientData withTransport(MessageTransport? transport) {
-    return DraftRecipientData(jid: jid, role: role, transport: transport);
+    return switch (kind) {
+      DraftRecipientKind.address => DraftRecipientData.address(
+        address: address!,
+        role: role,
+        transport: transport,
+      ),
+      DraftRecipientKind.xmpp => DraftRecipientData.xmpp(
+        accountJid: accountJid!,
+        peerJid: peerJid!,
+        role: role,
+        transport: transport!,
+      ),
+      DraftRecipientKind.email => DraftRecipientData.email(
+        accountAddress: accountAddress!,
+        peerAddress: peerAddress!,
+        role: role,
+        transport: transport!,
+      ),
+      DraftRecipientKind.legacy => DraftRecipientData(
+        jid: legacyJid!,
+        role: role,
+        transport: transport,
+      ),
+    };
   }
 
-  Map<String, dynamic> toJson() => {
-    _jidKey: jid,
-    _roleKey: role,
-    _transportKey: ?transport?.wireValue,
+  Map<String, dynamic> toJson() => switch (kind) {
+    DraftRecipientKind.address => <String, dynamic>{
+      _kindKey: kind.name,
+      _addressKey: address,
+      _roleKey: role,
+      _transportKey: ?transport?.wireValue,
+    },
+    DraftRecipientKind.xmpp => <String, dynamic>{
+      _kindKey: kind.name,
+      _accountJidKey: accountJid,
+      _peerJidKey: peerJid,
+      _roleKey: role,
+      _transportKey: transport!.wireValue,
+    },
+    DraftRecipientKind.email => <String, dynamic>{
+      _kindKey: kind.name,
+      _accountAddressKey: accountAddress,
+      _peerAddressKey: peerAddress,
+      _roleKey: role,
+      _transportKey: transport!.wireValue,
+    },
+    DraftRecipientKind.legacy => <String, dynamic>{
+      _kindKey: kind.name,
+      _jidKey: legacyJid,
+      _roleKey: role,
+      _transportKey: ?transport?.wireValue,
+    },
   };
 
   static DraftRecipientData? fromJson(Map<String, dynamic>? json) {
     if (json == null) return null;
-    final rawJid = json[_jidKey];
-    if (rawJid is! String) return null;
-    final trimmedJid = rawJid.trim();
-    if (trimmedJid.isEmpty) return null;
     final rawRole = json[_roleKey];
     final role = rawRole is String && rawRole.trim().isNotEmpty
         ? rawRole.trim()
         : _roleFallback;
-    return DraftRecipientData.normalized(
-      jid: trimmedJid,
+    final transport = MessageTransportCodec.tryFromWireValue(
+      json[_transportKey],
+    );
+    final kind = DraftRecipientKind.fromWireValue(json[_kindKey]);
+    if (kind == null) {
+      if (json.containsKey(_kindKey)) {
+        return null;
+      }
+      final rawJid = json[_jidKey];
+      if (rawJid is! String || rawJid.trim().isEmpty) {
+        return null;
+      }
+      return DraftRecipientData(
+        jid: rawJid.trim(),
+        role: role,
+        transport: transport,
+      );
+    }
+    return switch (kind) {
+      DraftRecipientKind.address => switch (json[_addressKey]) {
+        final String value when value.trim().isNotEmpty =>
+          DraftRecipientData.address(
+            address: value.trim(),
+            role: role,
+            transport: transport,
+          ),
+        _ => null,
+      },
+      DraftRecipientKind.xmpp => _xmppFromJson(
+        accountJid: json[_accountJidKey],
+        peerJid: json[_peerJidKey],
+        role: role,
+        transport: transport,
+      ),
+      DraftRecipientKind.email => _emailFromJson(
+        accountAddress: json[_accountAddressKey],
+        peerAddress: json[_peerAddressKey],
+        role: role,
+        transport: transport,
+      ),
+      DraftRecipientKind.legacy => switch (json[_jidKey]) {
+        final String value when value.trim().isNotEmpty => DraftRecipientData(
+          jid: value.trim(),
+          role: role,
+          transport: transport,
+        ),
+        _ => null,
+      },
+    };
+  }
+
+  static DraftRecipientData? _xmppFromJson({
+    required Object? accountJid,
+    required Object? peerJid,
+    required String role,
+    required MessageTransport? transport,
+  }) {
+    if (accountJid is! String || peerJid is! String || transport == null) {
+      return null;
+    }
+    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
+    final normalizedPeerJid = normalizedBareAddressValue(peerJid);
+    if (normalizedAccountJid == null ||
+        normalizedPeerJid == null ||
+        accountJid != normalizedAccountJid ||
+        peerJid != normalizedPeerJid ||
+        !transport.isXmpp) {
+      return null;
+    }
+    return DraftRecipientData.xmpp(
+      accountJid: normalizedAccountJid,
+      peerJid: normalizedPeerJid,
       role: role,
-      transport: MessageTransportCodec.tryFromWireValue(json[_transportKey]),
+      transport: transport,
     );
   }
+
+  static DraftRecipientData? _emailFromJson({
+    required Object? accountAddress,
+    required Object? peerAddress,
+    required String role,
+    required MessageTransport? transport,
+  }) {
+    if (accountAddress is! String ||
+        peerAddress is! String ||
+        transport == null) {
+      return null;
+    }
+    final normalizedAccountAddress = normalizedAddressValue(accountAddress);
+    final normalizedPeerAddress = normalizedAddressValue(peerAddress);
+    if (normalizedAccountAddress == null ||
+        normalizedPeerAddress == null ||
+        accountAddress != normalizedAccountAddress ||
+        peerAddress != normalizedPeerAddress ||
+        !transport.isEmail) {
+      return null;
+    }
+    return DraftRecipientData.email(
+      accountAddress: normalizedAccountAddress,
+      peerAddress: normalizedPeerAddress,
+      role: role,
+      transport: transport,
+    );
+  }
+}
+
+enum DraftRecipientSelectionKind { chat, portable }
+
+final class DraftRecipientSelection {
+  const DraftRecipientSelection.chat({
+    required String this.chatId,
+    required this.role,
+  }) : kind = DraftRecipientSelectionKind.chat,
+       portableRecipient = null;
+
+  const DraftRecipientSelection.portable({
+    required DraftRecipientData recipient,
+  }) : kind = DraftRecipientSelectionKind.portable,
+       chatId = null,
+       role = null,
+       portableRecipient = recipient;
+
+  final DraftRecipientSelectionKind kind;
+  final String? chatId;
+  final String? role;
+  final DraftRecipientData? portableRecipient;
+}
+
+enum DraftRecipientAvailability { available, unavailable }
+
+final class ResolvedDraftRecipient {
+  const ResolvedDraftRecipient({
+    required this.recipient,
+    required this.chat,
+    required this.availability,
+  });
+
+  final DraftRecipientData recipient;
+  final Chat? chat;
+  final DraftRecipientAvailability availability;
+
+  bool get isAvailable => availability == DraftRecipientAvailability.available;
+}
+
+final class ResolvedDraft {
+  const ResolvedDraft({required this.draft, required this.recipients});
+
+  final Draft draft;
+  final List<ResolvedDraftRecipient> recipients;
 }
 
 class DraftRecipientListConverter
@@ -99,9 +606,10 @@ class DraftRecipientListConverter
     final recipients = <DraftRecipientData>[];
     for (final entry in decoded) {
       final DraftRecipientData? recipient = DraftRecipientData.fromJson(entry);
-      if (recipient != null) {
-        recipients.add(recipient);
+      if (recipient == null) {
+        throw const FormatException('Invalid stored draft recipient.');
       }
+      recipients.add(recipient);
     }
     return List<DraftRecipientData>.unmodifiable(recipients);
   }
@@ -138,12 +646,46 @@ class CalendarTaskIcsMessageConverter
   String toSql(CalendarTaskIcsMessage value) => jsonEncode(value.toJson());
 }
 
-final class DraftSyncMetadata {
+final class DraftSyncMetadata implements Comparable<DraftSyncMetadata> {
   const DraftSyncMetadata({
     required this.id,
     required this.updatedAt,
     required this.sourceId,
   });
+
+  factory DraftSyncMetadata.secondPrecision({
+    required String id,
+    required DateTime updatedAt,
+    required String sourceId,
+  }) => DraftSyncMetadata(
+    id: id.trim(),
+    updatedAt: _atSecondPrecision(updatedAt),
+    sourceId: sourceId.trim(),
+  );
+
+  factory DraftSyncMetadata.nextLocal({
+    required String id,
+    required DateTime now,
+    required String sourceId,
+    DraftSyncMetadata? previous,
+  }) {
+    var updatedAt = _atSecondPrecision(now);
+    if (!_canAdvance(updatedAt)) {
+      updatedAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    }
+    final previousUpdatedAt = previous?.secondPrecisionUpdatedAt;
+    if (previousUpdatedAt != null && !updatedAt.isAfter(previousUpdatedAt)) {
+      final advanced = _tryAdvance(previousUpdatedAt);
+      if (advanced != null && _canAdvance(advanced)) {
+        updatedAt = advanced;
+      }
+    }
+    return DraftSyncMetadata(
+      id: id.trim(),
+      updatedAt: updatedAt,
+      sourceId: sourceId.trim(),
+    );
+  }
 
   final String id;
   final DateTime updatedAt;
@@ -153,19 +695,67 @@ final class DraftSyncMetadata {
 
   String get normalizedSourceId => sourceId.trim();
 
-  DraftSyncMetadata resolved({
-    required DateTime updatedAt,
-    required String sourceId,
+  DateTime get secondPrecisionUpdatedAt => _atSecondPrecision(updatedAt);
+
+  DraftSyncMetadata withResolvedIdentity({
+    required String fallbackSourceId,
     required String Function() createId,
   }) {
-    final resolvedId = normalizedId.isEmpty ? createId() : normalizedId;
+    final resolvedId = normalizedId.isEmpty ? createId().trim() : normalizedId;
     final resolvedSourceId = normalizedSourceId.isEmpty
-        ? sourceId.trim()
+        ? fallbackSourceId.trim()
         : normalizedSourceId;
     return DraftSyncMetadata(
       id: resolvedId,
       updatedAt: updatedAt.toUtc(),
       sourceId: resolvedSourceId,
+    );
+  }
+
+  DraftSyncMetadata forLocalMutation({
+    required DateTime updatedAt,
+    required String sourceId,
+    required String Function() createId,
+  }) {
+    return DraftSyncMetadata.nextLocal(
+      id: normalizedId.isEmpty ? createId() : normalizedId,
+      now: updatedAt,
+      sourceId: sourceId,
+      previous: normalizedId.isEmpty ? null : this,
+    );
+  }
+
+  bool hasVersion({required DateTime updatedAt, required String sourceId}) {
+    return secondPrecisionUpdatedAt == _atSecondPrecision(updatedAt) &&
+        normalizedSourceId == sourceId.trim();
+  }
+
+  @override
+  int compareTo(DraftSyncMetadata other) {
+    final timestampComparison = secondPrecisionUpdatedAt.compareTo(
+      other.secondPrecisionUpdatedAt,
+    );
+    if (timestampComparison != 0) {
+      return timestampComparison;
+    }
+    return normalizedSourceId.compareTo(other.normalizedSourceId);
+  }
+
+  static bool _canAdvance(DateTime updatedAt) => _tryAdvance(updatedAt) != null;
+
+  static DateTime? _tryAdvance(DateTime updatedAt) {
+    try {
+      return updatedAt.toUtc().add(const Duration(seconds: 1));
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  static DateTime _atSecondPrecision(DateTime value) {
+    final utc = value.toUtc();
+    return DateTime.fromMillisecondsSinceEpoch(
+      utc.millisecondsSinceEpoch - utc.millisecond,
+      isUtc: true,
     );
   }
 }
@@ -294,38 +884,57 @@ final class DraftRecipients {
   final List<String> _jids;
   final List<DraftRecipientData> _storedRecipients;
 
-  List<String> get jids => List<String>.unmodifiable(_jids);
-
-  List<DraftRecipientData> get storedRecipients =>
-      List<DraftRecipientData>.unmodifiable(_storedRecipients);
-
-  List<DraftRecipientData> resolvedStoredRecipients() {
-    if (_jids.isEmpty) {
-      return const <DraftRecipientData>[];
-    }
-    final existingByJid = <String, DraftRecipientData>{};
-    for (final recipient in _storedRecipients) {
-      final normalized = normalizedAddressKey(recipient.jid);
-      if (normalized == null) {
-        continue;
-      }
-      existingByJid[normalized] = recipient;
-    }
+  List<DraftRecipientData> get values {
+    final source = _storedRecipients.isEmpty
+        ? _jids
+              .map((jid) => DraftRecipientData.normalized(jid: jid))
+              .toList(growable: false)
+        : _storedRecipients;
     final resolved = <DraftRecipientData>[];
-    final seen = <String>{};
-    for (final jid in _jids) {
-      final normalized = normalizedAddressKey(jid);
-      if (normalized == null || !seen.add(normalized)) {
-        continue;
+    final addressKeys = <String>{};
+    final xmppKeys = <(String, String)>{};
+    final emailKeys = <(String, String)>{};
+    final legacyKeys = <String>{};
+    for (final recipient in source) {
+      final added = switch (recipient.kind) {
+        DraftRecipientKind.address => switch (normalizedAddressKey(
+          recipient.address,
+        )) {
+          final key? => addressKeys.add(key),
+          _ => false,
+        },
+        DraftRecipientKind.xmpp => xmppKeys.add((
+          recipient.accountJid!,
+          recipient.peerJid!,
+        )),
+        DraftRecipientKind.email => emailKeys.add((
+          recipient.accountAddress!,
+          recipient.peerAddress!,
+        )),
+        DraftRecipientKind.legacy => switch (normalizedAddressKey(
+          recipient.legacyJid,
+        )) {
+          final key? => legacyKeys.add(key),
+          _ => false,
+        },
+      };
+      if (added) {
+        resolved.add(recipient);
       }
-      final existing = existingByJid[normalized];
-      if (existing != null) {
-        resolved.add(existing.copyWith(jid: jid.trim()));
-        continue;
-      }
-      resolved.add(DraftRecipientData.normalized(jid: jid));
     }
     return List<DraftRecipientData>.unmodifiable(resolved);
+  }
+
+  List<String> get jids => List<String>.unmodifiable(
+    values.map((recipient) => recipient.displayAddress),
+  );
+
+  List<DraftRecipientData> get storedRecipients =>
+      List<DraftRecipientData>.unmodifiable(values);
+
+  @Deprecated('Use values.')
+  List<DraftRecipientData> resolvedStoredRecipients() {
+    return values;
   }
 
   bool matchesSearchQuery(
@@ -336,7 +945,18 @@ final class DraftRecipients {
     if (lowerQuery.isEmpty) {
       return true;
     }
-    final recipientText = _jids.join(', ').toLowerCase();
+    final recipientText = values
+        .expand((recipient) sync* {
+          yield recipient.displayAddress;
+          if (recipient.kind == DraftRecipientKind.xmpp) {
+            yield recipient.accountJid!;
+          }
+          if (recipient.kind == DraftRecipientKind.email) {
+            yield recipient.accountAddress!;
+          }
+        })
+        .join(', ')
+        .toLowerCase();
     return recipientText.contains(lowerQuery) ||
         (body?.toLowerCase().contains(lowerQuery) ?? false) ||
         (subject?.toLowerCase().contains(lowerQuery) ?? false);
@@ -619,9 +1239,10 @@ class DraftForwardedBlockListConverter
     final blocks = <DraftForwardedBlock>[];
     for (final entry in decoded) {
       final block = DraftForwardedBlock.fromJson(entry);
-      if (block != null) {
-        blocks.add(block);
+      if (block == null) {
+        throw const FormatException('Invalid stored draft forwarded block.');
       }
+      blocks.add(block);
     }
     return List<DraftForwardedBlock>.unmodifiable(blocks);
   }
@@ -632,6 +1253,252 @@ class DraftForwardedBlockListConverter
       value.map((block) => block.toJson()).toList(growable: false),
     );
   }
+}
+
+final class DraftDocument {
+  const DraftDocument({
+    List<String> jids = const <String>[],
+    required this.recipients,
+    required this.attachmentMetadataIds,
+    required this.forwardedBlocks,
+    this.body,
+    this.subject,
+    this.quotingStanzaId,
+    this.quotingOriginId,
+    this.quotingMucStanzaId,
+    this.calendarTaskIcsMessage,
+  }) : _legacyJids = jids;
+
+  static const String _jidsKey = 'jids';
+  static const String _recipientsKey = 'recipients';
+  static const String _bodyKey = 'body';
+  static const String _subjectKey = 'subject';
+  static const String _quotingStanzaIdKey = 'quotingStanzaId';
+  static const String _quotingOriginIdKey = 'quotingOriginId';
+  static const String _quotingMucStanzaIdKey = 'quotingMucStanzaId';
+  static const String _attachmentMetadataIdsKey = 'attachmentMetadataIds';
+  static const String _calendarTaskIcsMessageKey = 'calendarTaskIcsMessage';
+  static const String _forwardedBlocksKey = 'forwardedBlocks';
+
+  factory DraftDocument.fromDraft(Draft draft) {
+    return DraftDocument(
+      recipients: draft.recipients.values,
+      body: draft.body,
+      subject: draft.subject,
+      quotingStanzaId: draft.quotingStanzaId,
+      quotingOriginId: draft.quotingOriginId,
+      quotingMucStanzaId: draft.quotingMucStanzaId,
+      attachmentMetadataIds: draft.attachmentMetadata.values,
+      calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
+      forwardedBlocks: draft.forwardedBlocks,
+    );
+  }
+
+  final List<String> _legacyJids;
+  final List<DraftRecipientData> recipients;
+  final String? body;
+  final String? subject;
+  final String? quotingStanzaId;
+  final String? quotingOriginId;
+  final String? quotingMucStanzaId;
+  final List<String> attachmentMetadataIds;
+  final CalendarTaskIcsMessage? calendarTaskIcsMessage;
+  final List<DraftForwardedBlock> forwardedBlocks;
+
+  List<DraftRecipientData> get authoritativeRecipients => recipients.isEmpty
+      ? DraftRecipients(
+          jids: _legacyJids,
+          storedRecipients: const <DraftRecipientData>[],
+        ).values
+      : DraftRecipients(
+          jids: const <String>[],
+          storedRecipients: recipients,
+        ).values;
+
+  @Deprecated('Use authoritativeRecipients.')
+  List<String> get jids => authoritativeRecipients
+      .map((recipient) => recipient.displayAddress)
+      .toList(growable: false);
+
+  bool get hasAttachments =>
+      attachmentMetadataIds.isNotEmpty || calendarTaskIcsMessage != null;
+
+  String get searchableText => <String>[
+    for (final recipient in authoritativeRecipients) ...[
+      recipient.displayAddress,
+      if (recipient.kind == DraftRecipientKind.xmpp) recipient.accountJid!,
+      if (recipient.kind == DraftRecipientKind.email) recipient.accountAddress!,
+    ],
+    ?subject,
+    ?body,
+    for (final block in forwardedBlocks) block.activePlainText,
+  ].join('\n');
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    _recipientsKey: authoritativeRecipients
+        .map((recipient) => recipient.toJson())
+        .toList(growable: false),
+    if (body != null) _bodyKey: body,
+    if (subject != null) _subjectKey: subject,
+    if (quotingStanzaId != null) _quotingStanzaIdKey: quotingStanzaId,
+    if (quotingOriginId != null) _quotingOriginIdKey: quotingOriginId,
+    if (quotingMucStanzaId != null) _quotingMucStanzaIdKey: quotingMucStanzaId,
+    _attachmentMetadataIdsKey: attachmentMetadataIds,
+    if (calendarTaskIcsMessage != null)
+      _calendarTaskIcsMessageKey: calendarTaskIcsMessage!.toJson(),
+    _forwardedBlocksKey: forwardedBlocks
+        .map((block) => block.toJson())
+        .toList(growable: false),
+  };
+
+  static DraftDocument fromJson(Map<String, dynamic> json) {
+    final document = tryFromJson(json);
+    if (document == null) {
+      throw const FormatException('Invalid draft document.');
+    }
+    return document;
+  }
+
+  static DraftDocument? tryFromJson(Map<String, dynamic> json) {
+    final rawJids = json[_jidsKey];
+    final rawRecipients = json[_recipientsKey];
+    final rawAttachmentIds = json[_attachmentMetadataIdsKey];
+    final rawForwardedBlocks = json[_forwardedBlocksKey];
+    final rawCalendarTask = json[_calendarTaskIcsMessageKey];
+    final rawBody = json[_bodyKey];
+    final rawSubject = json[_subjectKey];
+    final rawQuotingStanzaId = json[_quotingStanzaIdKey];
+    final rawQuotingOriginId = json[_quotingOriginIdKey];
+    final rawQuotingMucStanzaId = json[_quotingMucStanzaIdKey];
+    if (rawJids != null &&
+        (rawJids is! List || rawJids.any((value) => value is! String))) {
+      return null;
+    }
+    if (rawAttachmentIds != null &&
+        (rawAttachmentIds is! List ||
+            rawAttachmentIds.any((value) => value is! String))) {
+      return null;
+    }
+    if (rawBody != null && rawBody is! String ||
+        rawSubject != null && rawSubject is! String ||
+        rawQuotingStanzaId != null && rawQuotingStanzaId is! String ||
+        rawQuotingOriginId != null && rawQuotingOriginId is! String ||
+        rawQuotingMucStanzaId != null && rawQuotingMucStanzaId is! String) {
+      return null;
+    }
+    final recipients = <DraftRecipientData>[];
+    if (rawRecipients != null) {
+      if (rawRecipients is! List) {
+        return null;
+      }
+      for (final entry in rawRecipients) {
+        if (entry is! Map || entry.keys.any((key) => key is! String)) {
+          return null;
+        }
+        final recipient = DraftRecipientData.fromJson(
+          Map<String, dynamic>.from(entry),
+        );
+        if (recipient == null) {
+          return null;
+        }
+        recipients.add(recipient);
+      }
+    }
+    CalendarTaskIcsMessage? calendarTaskIcsMessage;
+    if (rawCalendarTask != null) {
+      if (rawCalendarTask is! Map ||
+          rawCalendarTask.keys.any((key) => key is! String)) {
+        return null;
+      }
+      calendarTaskIcsMessage = CalendarTaskIcsMessage.tryParse(
+        Map<String, dynamic>.from(rawCalendarTask),
+      );
+      if (calendarTaskIcsMessage == null) {
+        return null;
+      }
+    }
+    final forwardedBlocks = <DraftForwardedBlock>[];
+    if (rawForwardedBlocks != null) {
+      if (rawForwardedBlocks is! List) {
+        return null;
+      }
+      for (final entry in rawForwardedBlocks) {
+        if (entry is! Map || entry.keys.any((key) => key is! String)) {
+          return null;
+        }
+        final block = DraftForwardedBlock.fromJson(
+          Map<String, dynamic>.from(entry),
+        );
+        if (block == null) {
+          return null;
+        }
+        forwardedBlocks.add(block);
+      }
+    }
+    return DraftDocument(
+      jids: rawRecipients == null && rawJids is List
+          ? rawJids.whereType<String>().toList(growable: false)
+          : const <String>[],
+      recipients: List<DraftRecipientData>.unmodifiable(recipients),
+      body: rawBody as String?,
+      subject: rawSubject as String?,
+      quotingStanzaId: rawQuotingStanzaId as String?,
+      quotingOriginId: rawQuotingOriginId as String?,
+      quotingMucStanzaId: rawQuotingMucStanzaId as String?,
+      attachmentMetadataIds: rawAttachmentIds is List
+          ? rawAttachmentIds.whereType<String>().toList(growable: false)
+          : const <String>[],
+      calendarTaskIcsMessage: calendarTaskIcsMessage,
+      forwardedBlocks: List<DraftForwardedBlock>.unmodifiable(forwardedBlocks),
+    );
+  }
+
+  bool hasSameContent(DraftDocument other) =>
+      jsonEncode(toJson()) == jsonEncode(other.toJson());
+
+  DraftDocument withAttachmentMetadataIds(List<String> metadataIds) {
+    return DraftDocument(
+      recipients: authoritativeRecipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quotingStanzaId,
+      quotingOriginId: quotingOriginId,
+      quotingMucStanzaId: quotingMucStanzaId,
+      attachmentMetadataIds: metadataIds,
+      calendarTaskIcsMessage: calendarTaskIcsMessage,
+      forwardedBlocks: forwardedBlocks,
+    );
+  }
+
+  DraftDocument withRecipients(List<DraftRecipientData> recipients) {
+    return DraftDocument(
+      recipients: recipients,
+      body: body,
+      subject: subject,
+      quotingStanzaId: quotingStanzaId,
+      quotingOriginId: quotingOriginId,
+      quotingMucStanzaId: quotingMucStanzaId,
+      attachmentMetadataIds: attachmentMetadataIds,
+      calendarTaskIcsMessage: calendarTaskIcsMessage,
+      forwardedBlocks: forwardedBlocks,
+    );
+  }
+}
+
+class DraftDocumentConverter extends TypeConverter<DraftDocument, String> {
+  const DraftDocumentConverter();
+
+  @override
+  DraftDocument fromSql(String fromDb) {
+    final decoded = jsonDecode(fromDb);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid draft document.');
+    }
+    return DraftDocument.fromJson(Map<String, dynamic>.from(decoded));
+  }
+
+  @override
+  String toSql(DraftDocument value) => jsonEncode(value.toJson());
 }
 
 @Freezed(toJson: false, fromJson: false)
@@ -806,6 +1673,10 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     required String draftSyncId,
     required DateTime draftUpdatedAt,
     required String draftSourceId,
+    @Default(DraftCausalContext.empty()) DraftCausalContext draftCausalContext,
+    @Default(<String>[]) List<String> draftHeadItemIds,
+    @Default('') String draftConflictSearchText,
+    @Default(false) bool draftConflictHasAttachments,
     @Default(<DraftRecipientData>[]) List<DraftRecipientData> draftRecipients,
     String? body,
     String? subject,
@@ -826,6 +1697,22 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
     sourceId: draftSourceId,
   );
 
+  DraftCausalToken? get causalToken {
+    final draftId = syncMetadata.normalizedId;
+    final headIds = draftHeadItemIds
+        .map((itemId) => itemId.trim())
+        .where((itemId) => itemId.isNotEmpty)
+        .toSet();
+    if (draftId.isEmpty || headIds.isEmpty) {
+      return null;
+    }
+    return DraftCausalToken(
+      draftId: draftId,
+      context: draftCausalContext,
+      headItemIds: headIds,
+    );
+  }
+
   DraftRecipients get recipients =>
       DraftRecipients(jids: jids, storedRecipients: draftRecipients);
 
@@ -840,18 +1727,22 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
 
   bool get hasSyncIdentity => syncMetadata.normalizedId.isNotEmpty;
 
-  bool get hasAttachments => attachmentMetadata.isNotEmpty;
+  bool get hasAttachments =>
+      attachmentMetadata.isNotEmpty || draftConflictHasAttachments;
+
+  bool get hasConflict => draftHeadItemIds.length > 1;
 
   bool get hasCalendarTaskIcs => calendarTaskIcsMessage != null;
 
   bool get hasForwardedBlocks => forwardedBlocks.isNotEmpty;
 
   bool matchesSearchQuery(String lowerQuery) {
-    return recipients.matchesSearchQuery(
-      lowerQuery,
-      body: _searchBody,
-      subject: subject,
-    );
+    return draftConflictSearchText.toLowerCase().contains(lowerQuery) ||
+        recipients.matchesSearchQuery(
+          lowerQuery,
+          body: _searchBody,
+          subject: subject,
+        );
   }
 
   String? get _searchBody {
@@ -896,6 +1787,10 @@ abstract class Draft with _$Draft implements Insertable<Draft> {
       draftSyncId: Value(draftSyncId),
       draftUpdatedAt: Value(draftUpdatedAt),
       draftSourceId: Value(draftSourceId),
+      draftCausalContext: Value(draftCausalContext),
+      draftHeadItemIds: Value(draftHeadItemIds),
+      draftConflictSearchText: Value(draftConflictSearchText),
+      draftConflictHasAttachments: Value(draftConflictHasAttachments),
       draftRecipients: Value(draftRecipients),
       body: nullableValue(body),
       subject: nullableValue(subject),
@@ -922,7 +1817,20 @@ class Drafts extends Table {
       dateTime().withDefault(currentDateAndTime)();
 
   TextColumn get draftSourceId =>
-      text().withDefault(const Constant(DraftDefaults.sourceLegacyId))();
+      text().withDefault(const Constant('legacy'))();
+
+  TextColumn get draftCausalContext => text()
+      .map(const DraftCausalContextConverter())
+      .withDefault(const Constant('{}'))();
+
+  TextColumn get draftHeadItemIds =>
+      text().map(ListConverter<String>()).withDefault(const Constant('[]'))();
+
+  TextColumn get draftConflictSearchText =>
+      text().withDefault(const Constant(''))();
+
+  BoolColumn get draftConflictHasAttachments =>
+      boolean().withDefault(const Constant(false))();
 
   TextColumn get draftRecipients => text()
       .map(const DraftRecipientListConverter())
@@ -955,6 +1863,230 @@ class Drafts extends Table {
       boolean().named('autosave_enabled').withDefault(const Constant(false))();
 }
 
+final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
+  const DraftReplicaValue({
+    required this.itemId,
+    required this.draftSyncId,
+    required this.actorId,
+    required this.counter,
+    required this.causalContext,
+    required this.kind,
+    required this.createdAt,
+    required this.document,
+    required this.attachmentMetadataIds,
+    required this.publicationState,
+    required this.syncIssue,
+  });
+
+  factory DraftReplicaValue.fromLegacy({
+    required String syncId,
+    required String sourceId,
+    required DateTime updatedAt,
+    required DraftDocument document,
+    required String? principalAccountJid,
+  }) {
+    if (syncId.trim().isEmpty || sourceId.trim().isEmpty) {
+      throw const FormatException('Legacy draft identity is missing.');
+    }
+    final metadata = DraftSyncMetadata.secondPrecision(
+      id: syncId,
+      sourceId: sourceId,
+      updatedAt: updatedAt,
+    );
+    final importedDocument = document.withRecipients(<DraftRecipientData>[
+      for (final recipient in document.authoritativeRecipients)
+        recipient.forLegacyImport(principalAccountJid: principalAccountJid),
+    ]);
+    final actorId = const Uuid().v5(
+      Uuid.NAMESPACE_URL,
+      jsonEncode(<String, Object>{
+        'protocol': 'urn:axi:drafts/replica/v1/import',
+        'draftId': metadata.id,
+        'sourceId': metadata.sourceId,
+        'updatedAt': metadata.updatedAt.toIso8601String(),
+        'document': importedDocument.toJson(),
+      }),
+    );
+    return DraftReplicaValue(
+      itemId: itemIdFor(draftSyncId: metadata.id, actorId: actorId),
+      draftSyncId: metadata.id,
+      actorId: actorId,
+      counter: 1,
+      causalContext: const DraftCausalContext.empty(),
+      kind: DraftReplicaKind.content,
+      createdAt: metadata.updatedAt,
+      document: importedDocument,
+      attachmentMetadataIds: importedDocument.attachmentMetadataIds,
+      publicationState: 'pending',
+      syncIssue: null,
+    );
+  }
+
+  final String itemId;
+  final String draftSyncId;
+  final String actorId;
+  final int counter;
+  final DraftCausalContext causalContext;
+  final DraftReplicaKind kind;
+  final DateTime createdAt;
+  final DraftDocument? document;
+  final List<String> attachmentMetadataIds;
+  final String publicationState;
+  final String? syncIssue;
+
+  static String itemIdFor({
+    required String draftSyncId,
+    required String actorId,
+  }) => const Uuid().v5(
+    Uuid.NAMESPACE_URL,
+    jsonEncode(<String, String>{
+      'protocol': 'urn:axi:drafts/replica/v1',
+      'draftId': draftSyncId,
+      'actorId': actorId,
+    }),
+  );
+
+  static String legacyActorId({
+    required String draftSyncId,
+    required String sourceId,
+  }) => const Uuid().v5(
+    Uuid.NAMESPACE_URL,
+    jsonEncode(<String, String>{
+      'protocol': 'urn:axi:drafts/replica/v1/legacy-actor',
+      'draftId': draftSyncId.trim(),
+      'sourceId': sourceId.trim(),
+    }),
+  );
+
+  DraftDot get dot => DraftDot(actorId: actorId, counter: counter);
+
+  DraftCausalContext get fullContext => causalContext.including(dot);
+
+  Draft toDraftSnapshot({required int id, required bool autosaveEnabled}) {
+    final document = this.document;
+    if (!kind.hasDocument || document == null) {
+      throw StateError('A draft snapshot requires a content revision.');
+    }
+    final recipients = document.authoritativeRecipients;
+    return Draft(
+      id: id,
+      jids: recipients
+          .map((recipient) => recipient.displayAddress)
+          .toList(growable: false),
+      draftSyncId: draftSyncId,
+      draftUpdatedAt: createdAt,
+      draftSourceId: actorId,
+      draftCausalContext: fullContext,
+      draftHeadItemIds: <String>[itemId],
+      draftRecipients: recipients,
+      body: document.body,
+      subject: document.subject,
+      quotingStanzaId: document.quotingStanzaId,
+      quotingOriginId: document.quotingOriginId,
+      quotingMucStanzaId: document.quotingMucStanzaId,
+      attachmentMetadataIds: document.attachmentMetadataIds,
+      calendarTaskIcsMessage: document.calendarTaskIcsMessage,
+      forwardedBlocks: document.forwardedBlocks,
+      autosaveEnabled: autosaveEnabled,
+    );
+  }
+
+  bool dominates(DraftReplicaValue other) => fullContext.contains(other.dot);
+
+  bool get isPending => publicationState == 'pending';
+
+  bool get isBlocked => publicationState == 'blocked';
+
+  DraftReplicaValue copyWith({
+    String? itemId,
+    String? draftSyncId,
+    String? actorId,
+    int? counter,
+    DraftCausalContext? causalContext,
+    DraftReplicaKind? kind,
+    DateTime? createdAt,
+    DraftDocument? document,
+    bool clearDocument = false,
+    List<String>? attachmentMetadataIds,
+    String? publicationState,
+    String? syncIssue,
+    bool clearSyncIssue = false,
+  }) {
+    return DraftReplicaValue(
+      itemId: itemId ?? this.itemId,
+      draftSyncId: draftSyncId ?? this.draftSyncId,
+      actorId: actorId ?? this.actorId,
+      counter: counter ?? this.counter,
+      causalContext: causalContext ?? this.causalContext,
+      kind: kind ?? this.kind,
+      createdAt: createdAt ?? this.createdAt,
+      document: clearDocument ? null : document ?? this.document,
+      attachmentMetadataIds:
+          attachmentMetadataIds ?? this.attachmentMetadataIds,
+      publicationState: publicationState ?? this.publicationState,
+      syncIssue: clearSyncIssue ? null : syncIssue ?? this.syncIssue,
+    );
+  }
+
+  @override
+  Map<String, Expression<Object>> toColumns(bool nullToAbsent) {
+    return DraftReplicaValuesCompanion(
+      itemId: Value(itemId),
+      draftSyncId: Value(draftSyncId),
+      actorId: Value(actorId),
+      counter: Value(counter),
+      causalContext: Value(causalContext),
+      kind: Value(kind),
+      createdAt: Value(createdAt.toUtc()),
+      document: document == null && nullToAbsent
+          ? const Value.absent()
+          : Value(document),
+      attachmentMetadataIds: Value(attachmentMetadataIds),
+      publicationState: Value(publicationState),
+      syncIssue: syncIssue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncIssue),
+    ).toColumns(nullToAbsent);
+  }
+}
+
+@UseRowClass(DraftReplicaValue)
+@TableIndex(
+  name: 'idx_draft_replica_values_draft_actor',
+  columns: {#draftSyncId, #actorId},
+  unique: true,
+)
+class DraftReplicaValues extends Table {
+  TextColumn get itemId => text()();
+
+  TextColumn get draftSyncId => text()();
+
+  TextColumn get actorId => text()();
+
+  IntColumn get counter => integer()();
+
+  TextColumn get causalContext =>
+      text().map(const DraftCausalContextConverter())();
+
+  TextColumn get kind => text().map(const DraftReplicaKindConverter())();
+
+  DateTimeColumn get createdAt => dateTime()();
+
+  TextColumn get document =>
+      text().map(const DraftDocumentConverter()).nullable()();
+
+  TextColumn get attachmentMetadataIds =>
+      text().map(ListConverter<String>()).withDefault(const Constant('[]'))();
+
+  TextColumn get publicationState =>
+      text().withDefault(const Constant('pending'))();
+
+  TextColumn get syncIssue => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {itemId};
+}
+
 @DataClassName('DraftAttachmentRef')
 class DraftAttachmentRefs extends Table {
   IntColumn get draftId => integer().references(Drafts, #id)();
@@ -963,4 +2095,14 @@ class DraftAttachmentRefs extends Table {
 
   @override
   Set<Column> get primaryKey => {draftId, fileMetadataId};
+}
+
+@DataClassName('DraftReplicaAttachmentRef')
+class DraftReplicaAttachmentRefs extends Table {
+  TextColumn get itemId => text().references(DraftReplicaValues, #itemId)();
+
+  TextColumn get fileMetadataId => text().references(FileMetadata, #id)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {itemId, fileMetadataId};
 }

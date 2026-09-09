@@ -1138,7 +1138,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   @override
-  ({String senderJid, bool identityVerified})
+  ({String senderJid, bool identityVerified})?
   _resolveInboundReactionSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
@@ -6007,7 +6007,11 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
   }
 
   bool _isSnapshotRoomChat(Chat chat) {
-    if (chat.type != ChatType.groupChat) return false;
+    if (chat.type != ChatType.groupChat ||
+        chat.archived ||
+        chat.isDetachedArchive) {
+      return false;
+    }
     if (chat.deltaChatId != null) return false;
     final roomBare = _normalizeBareJid(chat.peerJid);
     if (roomBare == null || roomBare.isEmpty) return false;
@@ -6205,7 +6209,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   Future<void> resendInvitePseudoMessage(
     Message message, {
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final pseudoMessageType = message.pseudoMessageType;
     if (pseudoMessageType?.isInvite != true) {
@@ -6247,7 +6251,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     String? password,
     String? roomName,
     String? displayBody,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final myBare = _myJid?.toBare().toString();
     if (myBare == null) throw XmppMessageException();
@@ -6282,8 +6286,9 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
             ? 'You have been invited to a group chat\n$reason'
             : 'You have been invited to a group chat',
     };
+    final stanzaId = _connection.generateId();
     final storedMessage = Message(
-      stanzaID: _connection.generateId(),
+      stanzaID: stanzaId,
       senderJid: myBare,
       chatId: inviteeJid,
       body: resolvedDisplayBody,
@@ -6339,7 +6344,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (!sent) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: storedMessage.stanzaID,
+            messageId: storedMessage.stanzaID,
             error: MessageError.unknown,
           ),
         );
@@ -6352,7 +6357,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       if (!failureRecorded) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: storedMessage.stanzaID,
+            messageId: storedMessage.stanzaID,
             error: MessageError.unknown,
           ),
         );

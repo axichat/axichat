@@ -955,6 +955,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSave => 'Guardar borrador';
 
   @override
+  String get draftDuplicate => 'Duplicar borrador';
+
+  @override
+  String get draftDuplicated => 'Borrador duplicado.';
+
+  @override
+  String get draftDuplicateFailed => 'No se pudo duplicar el borrador.';
+
+  @override
   String get draftUnsavedChangesTitle => 'Cambios sin guardar';
 
   @override
@@ -968,7 +977,58 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftDiscarded => 'Borrador descartado.';
 
   @override
+  String get draftDiscardFailed =>
+      'No se pudo descartar el borrador. Inténtalo de nuevo.';
+
+  @override
   String get draftSendFailed => 'No se pudo enviar el borrador.';
+
+  @override
+  String get draftConflictTitle => 'Elige qué borrador conservar';
+
+  @override
+  String get draftConflictDescription =>
+      'Este borrador cambió en varios dispositivos. Elige una versión completa. Las versiones no se combinarán.';
+
+  @override
+  String get draftConflictDiscardedVersion => 'Borrador descartado';
+
+  @override
+  String get draftConflictSentVersion => 'Borrador enviado';
+
+  @override
+  String get draftConflictKeepVersion => 'Conservar esta versión';
+
+  @override
+  String get draftConflictChanged =>
+      'El conflicto cambió. Revisa las versiones más recientes.';
+
+  @override
+  String get draftConflictUnavailable =>
+      'El conflicto del borrador no está disponible. Inténtalo de nuevo.';
+
+  @override
+  String get draftConflictSendBlocked =>
+      'Este borrador cambió en otro dispositivo. Resuelve el conflicto antes de enviarlo.';
+
+  @override
+  String get draftSyncIssueTitle => 'Sin sincronizar';
+
+  @override
+  String get draftSyncPayloadTooLarge =>
+      'Este borrador es demasiado grande para sincronizarse.';
+
+  @override
+  String get draftSyncAttachmentUnavailable =>
+      'Un archivo adjunto no está disponible en este dispositivo, por lo que el borrador no se puede sincronizar.';
+
+  @override
+  String get draftSyncServerRejected =>
+      'El servidor rechazó esta actualización del borrador.';
+
+  @override
+  String get draftSyncRetryFailed =>
+      'No se pudo reintentar la sincronización del borrador.';
 
   @override
   String get draftPartialSendNotice =>
@@ -978,9 +1038,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get draftSent => 'Enviado';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return 'La sincronización de borradores admite hasta $limit borradores. Ya tienes $count.';
-  }
+  String get draftSentClearFailed =>
+      'Se envió, pero no se pudo borrar el borrador guardado. Descártalo antes de seguir escribiendo.';
 
   @override
   String get draftValidationNoContent => 'Agrega un asunto, mensaje o adjunto';
@@ -2047,7 +2106,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get accessibilityDiscardWarning =>
-      'Presiona Escape otra vez para descartar tu mensaje y cerrar este paso.';
+      'Sal de nuevo para descartar los cambios sin guardar.';
 
   @override
   String get accessibilityDraftLoaded =>

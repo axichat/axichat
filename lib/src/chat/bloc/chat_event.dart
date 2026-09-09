@@ -141,12 +141,12 @@ final class _ChatEmailOriginalContentUpdated extends ChatEvent {
 }
 
 final class _ChatEmailFullMessageDownloaded extends ChatEvent {
-  const _ChatEmailFullMessageDownloaded(this.stanzaId);
+  const _ChatEmailFullMessageDownloaded(this.messageId);
 
-  final String stanzaId;
+  final String messageId;
 
   @override
-  List<Object?> get props => [stanzaId];
+  List<Object?> get props => [messageId];
 }
 
 final class ChatRenderedMessagesHydrationRequested extends ChatEvent {
@@ -432,15 +432,18 @@ final class ChatSendOutcome {
     this.resendMayDuplicate = false,
     this.message,
     this.retryContext,
+    this.remainingDraft,
   }) : pendingAttachments = List.unmodifiable(pendingAttachments),
        incompleteRecipients = List.unmodifiable(incompleteRecipients),
        recipientOutcomes = Map.unmodifiable(recipientOutcomes);
 
   factory ChatSendOutcome.completed({
     List<PendingAttachment> pendingAttachments = const <PendingAttachment>[],
+    Draft? remainingDraft,
   }) => ChatSendOutcome._(
     status: ComposerSendOutcomeStatus.completed,
     pendingAttachments: pendingAttachments,
+    remainingDraft: remainingDraft,
   );
 
   factory ChatSendOutcome.blocked({
@@ -460,6 +463,7 @@ final class ChatSendOutcome {
     bool resendMayDuplicate = false,
     ChatMessageKey? message,
     Object? retryContext,
+    Draft? remainingDraft,
   }) => ChatSendOutcome._(
     status: ComposerSendOutcomeStatus.incomplete,
     pendingAttachments: pendingAttachments,
@@ -468,6 +472,7 @@ final class ChatSendOutcome {
     resendMayDuplicate: resendMayDuplicate,
     message: message,
     retryContext: retryContext,
+    remainingDraft: remainingDraft,
   );
 
   final ComposerSendOutcomeStatus status;
@@ -477,10 +482,23 @@ final class ChatSendOutcome {
   final bool resendMayDuplicate;
   final ChatMessageKey? message;
   final Object? retryContext;
+  final Draft? remainingDraft;
 
   bool get completed => status == ComposerSendOutcomeStatus.completed;
   bool get blocked => status == ComposerSendOutcomeStatus.blocked;
   bool get incomplete => status == ComposerSendOutcomeStatus.incomplete;
+
+  ChatSendOutcome withRemainingDraft(Draft? draft, {ChatMessageKey? message}) =>
+      ChatSendOutcome._(
+        status: status,
+        pendingAttachments: pendingAttachments,
+        incompleteRecipients: incompleteRecipients,
+        recipientOutcomes: recipientOutcomes,
+        resendMayDuplicate: resendMayDuplicate,
+        message: message ?? this.message,
+        retryContext: retryContext,
+        remainingDraft: draft,
+      );
 }
 
 final class ChatMessageSent extends ChatEvent {
@@ -494,7 +512,8 @@ final class ChatMessageSent extends ChatEvent {
     this.subject,
     this.quotedDraft,
     this.roomState,
-    this.calendarTaskIcs,
+    this.draftId,
+    this.draftCausalToken,
     this.oneShotTransportOverride,
     this.completer,
   });
@@ -508,7 +527,8 @@ final class ChatMessageSent extends ChatEvent {
   final String? subject;
   final Message? quotedDraft;
   final RoomState? roomState;
-  final CalendarTask? calendarTaskIcs;
+  final int? draftId;
+  final DraftCausalToken? draftCausalToken;
   final MessageTransport? oneShotTransportOverride;
   final Completer<ChatSendOutcome>? completer;
 
@@ -523,7 +543,8 @@ final class ChatMessageSent extends ChatEvent {
     subject,
     quotedDraft,
     roomState,
-    calendarTaskIcs,
+    draftId,
+    draftCausalToken,
     oneShotTransportOverride,
     completer,
   ];
@@ -596,12 +617,12 @@ final class ChatAttachmentAutoDownloadToggled extends ChatEvent {
 }
 
 final class ChatAttachmentAutoDownloadRequested extends ChatEvent {
-  const ChatAttachmentAutoDownloadRequested(this.stanzaId);
+  const ChatAttachmentAutoDownloadRequested(this.messageId);
 
-  final String stanzaId;
+  final String messageId;
 
   @override
-  List<Object?> get props => [stanzaId];
+  List<Object?> get props => [messageId];
 }
 
 final class ChatResponsivityChanged extends ChatEvent {

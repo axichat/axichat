@@ -136,7 +136,7 @@ class EmailEmlExporter {
       );
 
       for (final chat in chats) {
-        final renderedStanzaIds = <String>{};
+        final renderedMessageIds = <String>{};
         final renderedRfcEmailGroupKeys = <String>{};
         await for (final rawPage in _emailExportMessagePages(
           chat: chat,
@@ -148,7 +148,7 @@ class EmailEmlExporter {
             chat: chat,
             messages: rawPage,
             loadRfcEmailGroup: loadRfcEmailGroup,
-            renderedStanzaIds: renderedStanzaIds,
+            renderedMessageIds: renderedMessageIds,
             renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
           );
           if (expandedPage.isEmpty) {
@@ -167,7 +167,7 @@ class EmailEmlExporter {
                 loadMessageAttachmentsForMessages,
             loadMessageAttachmentsForGroup: loadMessageAttachmentsForGroup,
             loadFileMetadataByIds: loadFileMetadataByIds,
-            renderedStanzaIds: renderedStanzaIds,
+            renderedMessageIds: renderedMessageIds,
             renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
           );
           if (jobs.isEmpty) {
@@ -278,7 +278,7 @@ Future<int> _countEmailExportItems({
 }) async {
   var totalItems = 0;
   for (final chat in chats) {
-    final renderedStanzaIds = <String>{};
+    final renderedMessageIds = <String>{};
     final renderedRfcEmailGroupKeys = <String>{};
     await for (final rawPage in _emailExportMessagePages(
       chat: chat,
@@ -290,7 +290,7 @@ Future<int> _countEmailExportItems({
         chat: chat,
         messages: rawPage,
         loadRfcEmailGroup: loadRfcEmailGroup,
-        renderedStanzaIds: renderedStanzaIds,
+        renderedMessageIds: renderedMessageIds,
         renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
       );
       if (expandedPage.isEmpty) {
@@ -299,7 +299,7 @@ Future<int> _countEmailExportItems({
       totalItems += _countEmailExportItemsForMessages(
         chat: chat,
         messages: expandedPage,
-        renderedStanzaIds: renderedStanzaIds,
+        renderedMessageIds: renderedMessageIds,
         renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
       );
     }
@@ -328,16 +328,16 @@ Future<List<Message>> _expandedEmailExportMessages({
   required Chat chat,
   required List<Message> messages,
   required EmailEmlRfcGroupLoader? loadRfcEmailGroup,
-  required Set<String> renderedStanzaIds,
+  required Set<String> renderedMessageIds,
   required Set<String> renderedRfcEmailGroupKeys,
 }) async {
   final filtered = _messagesForEmailExport(chat: chat, messages: messages);
   if (filtered.isEmpty) {
     return const [];
   }
-  final byStanzaId = <String, Message>{};
+  final byMessageId = <String, Message>{};
   for (final message in filtered) {
-    if (renderedStanzaIds.contains(message.stanzaID)) {
+    if (renderedMessageIds.contains(message.stanzaID)) {
       continue;
     }
     final groupKey = message.emailRfcGroupKey;
@@ -345,7 +345,7 @@ Future<List<Message>> _expandedEmailExportMessages({
       continue;
     }
     if (groupKey == null || loadRfcEmailGroup == null) {
-      byStanzaId[message.stanzaID] = message;
+      byMessageId[message.stanzaID] = message;
       continue;
     }
     List<Message> groupMessages;
@@ -361,17 +361,17 @@ Future<List<Message>> _expandedEmailExportMessages({
     var addedGroupMessage = false;
     for (final candidate in exportableGroupMessages) {
       if (candidate.emailRfcGroupKey != groupKey ||
-          renderedStanzaIds.contains(candidate.stanzaID)) {
+          renderedMessageIds.contains(candidate.stanzaID)) {
         continue;
       }
-      byStanzaId[candidate.stanzaID] = candidate;
+      byMessageId[candidate.stanzaID] = candidate;
       addedGroupMessage = true;
     }
     if (!addedGroupMessage) {
-      byStanzaId[message.stanzaID] = message;
+      byMessageId[message.stanzaID] = message;
     }
   }
-  return byStanzaId.values.toList(growable: false);
+  return byMessageId.values.toList(growable: false);
 }
 
 Future<List<_EmailExportJob>> _emailExportJobsForMessages({
@@ -385,7 +385,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   loadMessageAttachmentsForGroup,
   required Future<List<FileMetadataData>> Function(Iterable<String> ids)
   loadFileMetadataByIds,
-  required Set<String> renderedStanzaIds,
+  required Set<String> renderedMessageIds,
   required Set<String> renderedRfcEmailGroupKeys,
 }) async {
   final exportMessages = _messagesForEmailExport(
@@ -398,6 +398,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
 
   final messageIds = exportMessages
       .map((message) => message.stanzaID)
+      .whereType<String>()
       .where((id) => id.trim().isNotEmpty)
       .toList(growable: false);
   final attachmentsByMessage = <String, List<MessageAttachmentData>>{};
@@ -413,7 +414,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
       await loadMessageAttachmentsForMessages(messageIds.sublist(index, end)),
     );
   }
-  final refsByStanzaId = <String, List<_EmailAttachmentRef>>{};
+  final refsByMessageId = <String, List<_EmailAttachmentRef>>{};
   final metadataIds = <String>{};
   final attachmentsByGroup = <String, List<MessageAttachmentData>>{};
   for (final message in exportMessages) {
@@ -432,7 +433,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
       attachments: messageAttachments,
     );
     if (refs.isNotEmpty) {
-      refsByStanzaId[message.stanzaID] = refs;
+      refsByMessageId[message.stanzaID] = refs;
       metadataIds.addAll(refs.map((ref) => ref.fileMetadataId));
     }
   }
@@ -443,8 +444,8 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   };
   final exportItems = _emailExportItemsForMessages(
     messages: exportMessages,
-    refsByStanzaId: refsByStanzaId,
-    renderedStanzaIds: renderedStanzaIds,
+    refsByMessageId: refsByMessageId,
+    renderedMessageIds: renderedMessageIds,
     renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
   );
   final jobs = <_EmailExportJob>[];
@@ -452,7 +453,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
     final itemWarnings = <String>[];
     final attachments = await _attachmentsForExportItem(
       item: item,
-      refsByStanzaId: refsByStanzaId,
+      refsByMessageId: refsByMessageId,
       metadataById: metadataById,
       warnings: itemWarnings,
     );
@@ -471,7 +472,7 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
 int _countEmailExportItemsForMessages({
   required Chat chat,
   required List<Message> messages,
-  required Set<String> renderedStanzaIds,
+  required Set<String> renderedMessageIds,
   required Set<String> renderedRfcEmailGroupKeys,
 }) {
   final exportMessages = _messagesForEmailExport(
@@ -483,8 +484,8 @@ int _countEmailExportItemsForMessages({
   }
   return _emailExportItemsForMessages(
     messages: exportMessages,
-    refsByStanzaId: const <String, List<_EmailAttachmentRef>>{},
-    renderedStanzaIds: renderedStanzaIds,
+    refsByMessageId: const <String, List<_EmailAttachmentRef>>{},
+    renderedMessageIds: renderedMessageIds,
     renderedRfcEmailGroupKeys: renderedRfcEmailGroupKeys,
   ).length;
 }
@@ -646,14 +647,14 @@ List<Message> _messagesForEmailExport({
 
 List<_EmailExportItem> _emailExportItemsForMessages({
   required List<Message> messages,
-  required Map<String, List<_EmailAttachmentRef>> refsByStanzaId,
-  required Set<String> renderedStanzaIds,
+  required Map<String, List<_EmailAttachmentRef>> refsByMessageId,
+  required Set<String> renderedMessageIds,
   required Set<String> renderedRfcEmailGroupKeys,
 }) {
-  final rfcEmailGroupsByStanzaId = buildRfcEmailGroupsByMessageStanzaId(
+  final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
     messages: messages,
     attachmentsForMessage: (message) =>
-        refsByStanzaId[message.stanzaID]
+        refsByMessageId[message.stanzaID]
             ?.map((ref) => ref.fileMetadataId)
             .toList(growable: false) ??
         const <String>[],
@@ -662,22 +663,22 @@ List<_EmailExportItem> _emailExportItemsForMessages({
   );
   final items = <_EmailExportItem>[];
   for (final message in messages) {
-    if (renderedStanzaIds.contains(message.stanzaID)) {
+    if (renderedMessageIds.contains(message.stanzaID)) {
       continue;
     }
-    final rfcEmailGroup = rfcEmailGroupsByStanzaId[message.stanzaID];
+    final rfcEmailGroup = rfcEmailGroupsByMessageId[message.stanzaID];
     final rfcEmailGroupKey = message.emailRfcGroupKey;
     if (rfcEmailGroup != null && rfcEmailGroupKey != null) {
       if (!renderedRfcEmailGroupKeys.add(rfcEmailGroupKey)) {
         continue;
       }
-      renderedStanzaIds.addAll(
+      renderedMessageIds.addAll(
         rfcEmailGroup.messages.map((message) => message.stanzaID),
       );
       items.add(_EmailExportItem(messages: rfcEmailGroup.messages));
       continue;
     }
-    renderedStanzaIds.add(message.stanzaID);
+    renderedMessageIds.add(message.stanzaID);
     items.add(_EmailExportItem(messages: [message]));
   }
   return items;
@@ -714,26 +715,26 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
   required Future<EmailEmlContent> Function(Message message) loadEmailContent,
   required void Function(Message message, String warning) addWarning,
 }) async {
-  final contentByStanzaId = <String, EmailEmlContent>{};
-  final warningsAddedForStanzaId = <String>{};
+  final contentByMessageId = <String, EmailEmlContent>{};
+  final warningsAddedForMessageId = <String>{};
   for (final message in item.messages) {
     final content = await loadEmailContent(message);
-    contentByStanzaId[message.stanzaID] = content;
+    contentByMessageId[message.stanzaID] = content;
     final warning = _emailContentWarning(content);
-    if (warning != null && warningsAddedForStanzaId.add(message.stanzaID)) {
+    if (warning != null && warningsAddedForMessageId.add(message.stanzaID)) {
       addWarning(message, warning);
     }
   }
   final groupedBodySource = _groupedBodySource(
     item: item,
-    contentByStanzaId: contentByStanzaId,
+    contentByMessageId: contentByMessageId,
   );
   if (groupedBodySource != null &&
       _hasCompleteEmailContentForExportItem(
         item: item,
         message: groupedBodySource.message,
         content: groupedBodySource.content,
-        contentByStanzaId: contentByStanzaId,
+        contentByMessageId: contentByMessageId,
         attachments: attachments,
       ) &&
       _hasExportableEmlContent(
@@ -746,7 +747,7 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
   for (final preferBody in const [true, false]) {
     for (final message in item.messages) {
       final content =
-          contentByStanzaId[message.stanzaID] ?? const EmailEmlContent();
+          contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
       final hasResolvedBody = _hasResolvedBodyContent(message, content);
       if (preferBody != hasResolvedBody) {
         continue;
@@ -755,7 +756,7 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
         item: item,
         message: message,
         content: content,
-        contentByStanzaId: contentByStanzaId,
+        contentByMessageId: contentByMessageId,
         attachments: attachments,
       )) {
         continue;
@@ -769,21 +770,21 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
 
   for (final message in item.messages) {
     final content =
-        contentByStanzaId[message.stanzaID] ?? const EmailEmlContent();
+        contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
     final warning = _emailContentWarning(content);
-    if (warning != null && warningsAddedForStanzaId.add(message.stanzaID)) {
+    if (warning != null && warningsAddedForMessageId.add(message.stanzaID)) {
       addWarning(message, warning);
     }
   }
   final warningMessage = item.messages.first;
   if (!item.messages.any((message) {
     final content =
-        contentByStanzaId[message.stanzaID] ?? const EmailEmlContent();
+        contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
     return _hasCompleteEmailContentForExportItem(
       item: item,
       message: message,
       content: content,
-      contentByStanzaId: contentByStanzaId,
+      contentByMessageId: contentByMessageId,
       attachments: attachments,
     );
   })) {
@@ -791,7 +792,7 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
   }
   if (!item.messages.any((message) {
     final content =
-        contentByStanzaId[message.stanzaID] ?? const EmailEmlContent();
+        contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
     return _hasExportableEmlContent(message, content, attachments);
   })) {
     addWarning(warningMessage, 'Email has no exportable content.');
@@ -801,7 +802,7 @@ Future<_EmailExportSource?> _loadEmailContentForExportItem({
 
 _EmailExportSource? _groupedBodySource({
   required _EmailExportItem item,
-  required Map<String, EmailEmlContent> contentByStanzaId,
+  required Map<String, EmailEmlContent> contentByMessageId,
 }) {
   if (item.messages.length < 2) {
     return null;
@@ -809,7 +810,7 @@ _EmailExportSource? _groupedBodySource({
   final bodyParts = <({Message message, EmailEmlContent content})>[];
   for (final message in item.messages) {
     final content =
-        contentByStanzaId[message.stanzaID] ?? const EmailEmlContent();
+        contentByMessageId[message.stanzaID] ?? const EmailEmlContent();
     if (_hasResolvedBodyContent(message, content)) {
       bodyParts.add((message: message, content: content));
     }
@@ -869,7 +870,7 @@ bool _hasCompleteEmailContentForExportItem({
   required _EmailExportItem item,
   required Message message,
   required EmailEmlContent content,
-  required Map<String, EmailEmlContent> contentByStanzaId,
+  required Map<String, EmailEmlContent> contentByMessageId,
   required List<FileMetadataData> attachments,
 }) {
   if (!_hasCompleteEmailContent(message, content, attachments)) {
@@ -883,7 +884,7 @@ bool _hasCompleteEmailContentForExportItem({
       return true;
     }
     final candidateContent =
-        contentByStanzaId[candidate.stanzaID] ?? const EmailEmlContent();
+        contentByMessageId[candidate.stanzaID] ?? const EmailEmlContent();
     return _hasResolvedBodyContent(candidate, candidateContent) ||
         candidate.rfc822BodyContentUnavailable ||
         candidateContent.bodyUnavailable;
@@ -892,14 +893,14 @@ bool _hasCompleteEmailContentForExportItem({
 
 Future<List<FileMetadataData>> _attachmentsForExportItem({
   required _EmailExportItem item,
-  required Map<String, List<_EmailAttachmentRef>> refsByStanzaId,
+  required Map<String, List<_EmailAttachmentRef>> refsByMessageId,
   required Map<String, FileMetadataData> metadataById,
   required List<String> warnings,
 }) async {
   final attachments = <FileMetadataData>[];
   final seenMetadataIds = <String>{};
   for (final message in item.messages) {
-    for (final ref in refsByStanzaId[message.stanzaID] ?? const []) {
+    for (final ref in refsByMessageId[message.stanzaID] ?? const []) {
       if (!seenMetadataIds.add(ref.fileMetadataId)) {
         continue;
       }

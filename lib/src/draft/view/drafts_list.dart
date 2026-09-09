@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/search/search_models.dart';
@@ -8,6 +10,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_launcher.dart';
+import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -27,6 +30,9 @@ class DraftsList extends StatefulWidget {
 
 class _DraftsListState extends State<DraftsList> {
   final Set<int> _openingDraftIds = <int>{};
+  final Set<int> _deletingDraftIds = <int>{};
+  final Set<int> _duplicatingDraftIds = <int>{};
+  final Set<String> _retryingItemIds = <String>{};
 
   void _syncSearchSnapshot(HomeState searchState) {
     final tabState = searchState.stateFor(HomeTab.drafts);
@@ -52,15 +58,22 @@ class _DraftsListState extends State<DraftsList> {
     }
     setState(() => _openingDraftIds.add(draftId));
     try {
-      final draft = await context.read<DraftCubit>().loadDraft(draftId);
+      final result = await prepareResolvedDraftForEditing(context, draftId);
       if (!mounted) {
         return;
       }
-      if (draft == null) {
-        _showDraftUnavailable();
+      if (result is! DraftReadyForEditing) {
+        if (result != DraftNotOpened.cancelled) _showDraftUnavailable();
         return;
       }
-      openComposeDraft(context, seed: ComposeDraftSeed.fromDraft(draft));
+      final composeDraft = result.draft;
+      openComposeDraft(
+        context,
+        seed: ComposeDraftSeed.fromResolvedDraft(
+          composeDraft,
+          causalToken: composeDraft.draft.causalToken,
+        ),
+      );
     } on XmppException {
       if (mounted) {
         _showDraftUnavailable();
@@ -78,12 +91,106 @@ class _DraftsListState extends State<DraftsList> {
     )?.show(FeedbackToast.error(message: context.l10n.chatDraftUnavailable));
   }
 
+  Future<void> _deleteDraft(int draftId) async {
+    if (_openingDraftIds.contains(draftId) ||
+        _deletingDraftIds.contains(draftId)) {
+      return;
+    }
+    if (await confirm(context, text: context.l10n.draftsDeleteConfirm) !=
+            true ||
+        !mounted) {
+      return;
+    }
+    setState(() => _deletingDraftIds.add(draftId));
+    try {
+      await context.read<DraftCubit>().deleteDraft(id: draftId);
+    } on XmppException {
+      if (mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.draftDiscardFailed));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _deletingDraftIds.remove(draftId));
+      }
+    }
+  }
+
+  Future<void> _duplicateDraft(Draft draft) async {
+    final draftId = draft.id;
+    if (_openingDraftIds.contains(draftId) ||
+        _deletingDraftIds.contains(draftId) ||
+        _duplicatingDraftIds.contains(draftId)) {
+      return;
+    }
+    final causalToken = draft.causalToken;
+    if (draft.hasConflict || causalToken == null) {
+      return;
+    }
+    setState(() => _duplicatingDraftIds.add(draftId));
+    try {
+      final duplicated = await context.read<DraftCubit>().duplicateDraft(
+        id: draftId,
+        causalToken: causalToken,
+      );
+      if (!mounted) {
+        return;
+      }
+      ShadToaster.maybeOf(context)?.show(
+        duplicated == null
+            ? FeedbackToast.error(message: context.l10n.draftDuplicateFailed)
+            : FeedbackToast.success(title: context.l10n.draftDuplicated),
+      );
+    } on XmppException {
+      if (mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.draftDuplicateFailed),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _duplicatingDraftIds.remove(draftId));
+      }
+    }
+  }
+
+  Future<void> _retryDraftSync(DraftReplicaValue value) async {
+    if (_retryingItemIds.contains(value.itemId)) {
+      return;
+    }
+    setState(() => _retryingItemIds.add(value.itemId));
+    try {
+      final synchronized = await context
+          .read<DraftCubit>()
+          .retryDraftReplicaSync(value);
+      if (!synchronized && mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.draftSyncRetryFailed),
+        );
+      }
+    } on XmppException {
+      if (mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.draftSyncRetryFailed),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _retryingItemIds.remove(value.itemId));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocListener<HomeBloc, HomeState>(
       listener: (context, searchState) => _syncSearchSnapshot(searchState),
       child: BlocBuilder<DraftCubit, DraftState>(
-        buildWhen: (_, current) => current is DraftsAvailable,
+        buildWhen: (previous, current) =>
+            previous.items != current.items ||
+            previous.visibleItems != current.visibleItems ||
+            previous.syncIssues != current.syncIssues,
         builder: (context, state) {
           final l10n = context.l10n;
           final cachedItems =
@@ -121,7 +228,14 @@ class _DraftsListState extends State<DraftsList> {
                 l10n: l10n,
                 avatarByJid: avatarByJid,
                 openingDraftIds: _openingDraftIds,
+                deletingDraftIds: _deletingDraftIds,
+                duplicatingDraftIds: _duplicatingDraftIds,
+                syncIssues: state.syncIssues,
+                retryingItemIds: _retryingItemIds,
                 onOpenDraft: _openDraft,
+                onDeleteDraft: _deleteDraft,
+                onDuplicateDraft: _duplicateDraft,
+                onRetryDraftSync: _retryDraftSync,
               );
             },
           );
@@ -137,18 +251,32 @@ class _DraftsListBody extends StatelessWidget {
     required this.l10n,
     required this.avatarByJid,
     required this.openingDraftIds,
+    required this.deletingDraftIds,
+    required this.duplicatingDraftIds,
+    required this.syncIssues,
+    required this.retryingItemIds,
     required this.onOpenDraft,
+    required this.onDeleteDraft,
+    required this.onDuplicateDraft,
+    required this.onRetryDraftSync,
   });
 
   final List<Draft> items;
   final AppLocalizations l10n;
   final Map<String, String?> avatarByJid;
   final Set<int> openingDraftIds;
+  final Set<int> deletingDraftIds;
+  final Set<int> duplicatingDraftIds;
+  final List<DraftReplicaValue> syncIssues;
+  final Set<String> retryingItemIds;
   final ValueChanged<int> onOpenDraft;
+  final Future<void> Function(int) onDeleteDraft;
+  final Future<void> Function(Draft) onDuplicateDraft;
+  final Future<void> Function(DraftReplicaValue) onRetryDraftSync;
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) {
+    if (items.isEmpty && syncIssues.isEmpty) {
       return Center(
         child: Text(l10n.draftsEmpty, style: context.textTheme.muted),
       );
@@ -160,10 +288,20 @@ class _DraftsListBody extends StatelessWidget {
       color: context.colorScheme.background,
       child: ListView.builder(
         padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
-        itemCount: items.length,
+        itemCount: items.length + (syncIssues.isEmpty ? 0 : 1),
         itemBuilder: (context, index) {
-          final item = items[index];
-          final opening = openingDraftIds.contains(item.id);
+          if (syncIssues.isNotEmpty && index == 0) {
+            return _DraftSyncIssues(
+              issues: syncIssues,
+              retryingItemIds: retryingItemIds,
+              onRetry: onRetryDraftSync,
+            );
+          }
+          final item = items[index - (syncIssues.isEmpty ? 0 : 1)];
+          final busy =
+              openingDraftIds.contains(item.id) ||
+              deletingDraftIds.contains(item.id) ||
+              duplicatingDraftIds.contains(item.id);
           final recipients = item.jids.length;
           final Widget leadingAvatar;
           if (recipients == 1) {
@@ -173,7 +311,7 @@ class _DraftsListBody extends StatelessWidget {
               avatar: AvatarPresentation.avatar(
                 label: item.jids[0],
                 colorSeed: item.jids[0],
-                avatar: Avatar.tryParseOrNull(
+                avatar: Avatar.tryParse(
                   path: avatarByJid[resolvedKey],
                   hash: null,
                 ),
@@ -192,21 +330,21 @@ class _DraftsListBody extends StatelessWidget {
           return ListItemPadding(
             child: AxiListTile(
               key: Key(item.id.toString()),
-              onTap: opening ? null : () => onOpenDraft(item.id),
-              menuItems: opening
+              onTap: busy ? null : () => onOpenDraft(item.id),
+              menuItems: busy
                   ? null
                   : [
+                      AxiMenuItem(
+                        action: AxiMenuAction(
+                          label: context.l10n.draftDuplicate,
+                          leading: const Icon(LucideIcons.copy),
+                          enabled:
+                              !item.hasConflict && item.causalToken != null,
+                          onPressed: () => unawaited(onDuplicateDraft(item)),
+                        ),
+                      ),
                       AxiDeleteMenuItem(
-                        onPressed: () async {
-                          if (await confirm(
-                                    context,
-                                    text: l10n.draftsDeleteConfirm,
-                                  ) ==
-                                  true &&
-                              context.mounted) {
-                            context.read<DraftCubit>().deleteDraft(id: item.id);
-                          }
-                        },
+                        onPressed: () => unawaited(onDeleteDraft(item.id)),
                       ),
                     ],
               contentPadding: EdgeInsetsDirectional.only(
@@ -220,11 +358,113 @@ class _DraftsListBody extends StatelessWidget {
                   '${_subjectLabel(context, item)} — ${_recipientLabel(context, item)}',
               minTileHeight: sizing.chatTileMinHeight,
               horizontalTitleGap: spacing.s,
-              subtitle: draftListSubtitleLabel(item),
+              subtitle: item.hasConflict
+                  ? context.l10n.draftConflictTitle
+                  : draftListSubtitleLabel(item),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+class _DraftSyncIssues extends StatelessWidget {
+  const _DraftSyncIssues({
+    required this.issues,
+    required this.retryingItemIds,
+    required this.onRetry,
+  });
+
+  final List<DraftReplicaValue> issues;
+  final Set<String> retryingItemIds;
+  final Future<void> Function(DraftReplicaValue) onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return ListItemPadding(
+      child: AxiModalSurface(
+        padding: EdgeInsets.all(spacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiErrorText(context.l10n.draftSyncIssueTitle),
+            SizedBox(height: spacing.s),
+            for (final issue in issues) ...[
+              _DraftSyncIssueRow(
+                value: issue,
+                retrying: retryingItemIds.contains(issue.itemId),
+                onRetry: onRetry,
+              ),
+              if (issue != issues.last) SizedBox(height: spacing.s),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DraftSyncIssueRow extends StatelessWidget {
+  const _DraftSyncIssueRow({
+    required this.value,
+    required this.retrying,
+    required this.onRetry,
+  });
+
+  final DraftReplicaValue value;
+  final bool retrying;
+  final Future<void> Function(DraftReplicaValue) onRetry;
+
+  String _title(BuildContext context) {
+    return switch (value.kind) {
+      DraftReplicaKind.content =>
+        value.document?.subject?.trim().isNotEmpty == true
+            ? value.document!.subject!.trim()
+            : context.l10n.draftNoSubject,
+      DraftReplicaKind.discarded => context.l10n.draftConflictDiscardedVersion,
+      DraftReplicaKind.sent => context.l10n.draftConflictSentVersion,
+    };
+  }
+
+  String _message(BuildContext context) {
+    return switch (DraftSyncIssue.fromStorage(value.syncIssue)) {
+      DraftSyncIssue.payloadTooLarge => context.l10n.draftSyncPayloadTooLarge,
+      DraftSyncIssue.attachmentUnavailable =>
+        context.l10n.draftSyncAttachmentUnavailable,
+      DraftSyncIssue.serverRejected => context.l10n.draftSyncServerRejected,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _title(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.p,
+              ),
+              SizedBox(height: spacing.xxs),
+              AxiErrorText(_message(context)),
+            ],
+          ),
+        ),
+        SizedBox(width: spacing.s),
+        AxiButton.outline(
+          onPressed: retrying ? null : () => onRetry(value),
+          loading: retrying,
+          child: Text(context.l10n.commonRetry),
+        ),
+      ],
     );
   }
 }

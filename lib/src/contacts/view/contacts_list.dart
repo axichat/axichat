@@ -491,7 +491,7 @@ class _ContactListTile extends StatelessWidget {
           avatar: AvatarPresentation.avatar(
             label: address,
             colorSeed: address,
-            avatar: Avatar.tryParseOrNull(path: contact.avatarPath, hash: null),
+            avatar: Avatar.tryParse(path: contact.avatarPath, hash: null),
             loading: false,
           ),
           subscription: contact.subscription ?? Subscription.none,
@@ -928,10 +928,7 @@ class _ContactSummaryCard extends StatelessWidget {
             avatar: AvatarPresentation.avatar(
               label: address,
               colorSeed: address,
-              avatar: Avatar.tryParseOrNull(
-                path: contact.avatarPath,
-                hash: null,
-              ),
+              avatar: Avatar.tryParse(path: contact.avatarPath, hash: null),
               loading: false,
             ),
             subscription: contact.subscription ?? Subscription.none,

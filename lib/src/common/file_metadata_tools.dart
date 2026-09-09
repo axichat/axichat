@@ -17,6 +17,7 @@ class Attachment {
     this.height,
     this.caption,
     this.metadataId,
+    this.sourceMetadata,
   });
 
   final String path;
@@ -28,6 +29,19 @@ class Attachment {
   final String? caption;
   final String? metadataId;
 
+  final FileMetadataData? sourceMetadata;
+
+  Attachment forNewUpload({required String metadataId}) => Attachment(
+    path: path,
+    fileName: fileName,
+    sizeBytes: sizeBytes,
+    mimeType: mimeType,
+    width: width,
+    height: height,
+    caption: caption,
+    metadataId: metadataId,
+  );
+
   Attachment copyWith({
     String? path,
     String? fileName,
@@ -37,6 +51,7 @@ class Attachment {
     int? height,
     String? caption,
     String? metadataId,
+    FileMetadataData? sourceMetadata,
   }) => Attachment(
     path: path ?? this.path,
     fileName: fileName ?? this.fileName,
@@ -45,7 +60,15 @@ class Attachment {
     width: width ?? this.width,
     height: height ?? this.height,
     caption: caption ?? this.caption,
-    metadataId: metadataId ?? this.metadataId,
+    metadataId: switch (metadataId) {
+      final id? => id,
+      null => this.metadataId,
+    },
+    sourceMetadata: switch ((sourceMetadata, metadataId)) {
+      (final metadata?, _) => metadata,
+      (null, final id?) => this.sourceMetadata?.copyWith(id: id),
+      (null, null) => this.sourceMetadata,
+    },
   );
 
   static const Set<String> _imageExtensions = <String>{

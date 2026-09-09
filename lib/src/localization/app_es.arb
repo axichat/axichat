@@ -297,24 +297,31 @@
   "draftSend": "Enviar borrador",
   "draftDiscard": "Descartar",
   "draftSave": "Guardar borrador",
+  "draftDuplicate": "Duplicar borrador",
+  "draftDuplicated": "Borrador duplicado.",
+  "draftDuplicateFailed": "No se pudo duplicar el borrador.",
   "draftUnsavedChangesTitle": "Cambios sin guardar",
   "draftAttachmentInaccessible": "El archivo seleccionado no es accesible.",
   "draftAttachmentFailed": "No se pudo adjuntar el archivo.",
   "draftDiscarded": "Borrador descartado.",
+  "draftDiscardFailed": "No se pudo descartar el borrador. Inténtalo de nuevo.",
   "draftSendFailed": "No se pudo enviar el borrador.",
+  "draftConflictTitle": "Elige qué borrador conservar",
+  "draftConflictDescription": "Este borrador cambió en varios dispositivos. Elige una versión completa. Las versiones no se combinarán.",
+  "draftConflictDiscardedVersion": "Borrador descartado",
+  "draftConflictSentVersion": "Borrador enviado",
+  "draftConflictKeepVersion": "Conservar esta versión",
+  "draftConflictChanged": "El conflicto cambió. Revisa las versiones más recientes.",
+  "draftConflictUnavailable": "El conflicto del borrador no está disponible. Inténtalo de nuevo.",
+  "draftConflictSendBlocked": "Este borrador cambió en otro dispositivo. Resuelve el conflicto antes de enviarlo.",
+  "draftSyncIssueTitle": "Sin sincronizar",
+  "draftSyncPayloadTooLarge": "Este borrador es demasiado grande para sincronizarse.",
+  "draftSyncAttachmentUnavailable": "Un archivo adjunto no está disponible en este dispositivo, por lo que el borrador no se puede sincronizar.",
+  "draftSyncServerRejected": "El servidor rechazó esta actualización del borrador.",
+  "draftSyncRetryFailed": "No se pudo reintentar la sincronización del borrador.",
   "draftPartialSendNotice": "Algunos destinatarios o partes no se enviaron. Reenviar puede duplicar contenido que ya se entregó.",
   "draftSent": "Enviado",
-  "draftLimitWarning": "La sincronización de borradores admite hasta {limit} borradores. Ya tienes {count}.",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "Se envió, pero no se pudo borrar el borrador guardado. Descártalo antes de seguir escribiendo.",
   "draftValidationNoContent": "Agrega un asunto, mensaje o adjunto",
   "draftFileMissing": "El archivo ya no existe en {path}.",
   "draftAttachmentPreview": "Vista previa",
@@ -678,7 +685,7 @@
     }
   },
   "accessibilityMessageSent": "Mensaje enviado.",
-  "accessibilityDiscardWarning": "Presiona Escape otra vez para descartar tu mensaje y cerrar este paso.",
+  "accessibilityDiscardWarning": "Sal de nuevo para descartar los cambios sin guardar.",
   "accessibilityDraftLoaded": "Borrador cargado. Presiona Escape para salir o Guardar para mantener los cambios.",
   "accessibilityDraftLabel": "Borrador {id}",
   "@accessibilityDraftLabel": {

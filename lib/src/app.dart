@@ -149,6 +149,7 @@ class _AxichatState extends State<Axichat> {
               file: await dbFileFor(prefix),
               passphrase: passphrase,
               principalAccountJid: principalAccountJid,
+              legacyChatSettingsImporter: _xmppService.importLegacyChatSettings,
             );
           },
           notificationService: widget._notificationService,

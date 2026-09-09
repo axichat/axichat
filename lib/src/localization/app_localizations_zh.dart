@@ -891,6 +891,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSave => '保存草稿';
 
   @override
+  String get draftDuplicate => '复制草稿';
+
+  @override
+  String get draftDuplicated => '草稿已复制。';
+
+  @override
+  String get draftDuplicateFailed => '无法复制草稿。';
+
+  @override
   String get draftUnsavedChangesTitle => '未保存的更改';
 
   @override
@@ -903,7 +912,49 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftDiscarded => '草稿已丢弃。';
 
   @override
+  String get draftDiscardFailed => '无法丢弃草稿，请重试。';
+
+  @override
   String get draftSendFailed => '草稿发送失败。';
+
+  @override
+  String get draftConflictTitle => '选择要保留的草稿';
+
+  @override
+  String get draftConflictDescription => '此草稿已在多个设备上更改。请选择一个完整版本；各版本不会合并。';
+
+  @override
+  String get draftConflictDiscardedVersion => '已丢弃的草稿';
+
+  @override
+  String get draftConflictSentVersion => '已发送的草稿';
+
+  @override
+  String get draftConflictKeepVersion => '保留此版本';
+
+  @override
+  String get draftConflictChanged => '冲突已发生变化。请查看最新版本。';
+
+  @override
+  String get draftConflictUnavailable => '无法获取草稿冲突。请重试。';
+
+  @override
+  String get draftConflictSendBlocked => '此草稿已在另一台设备上更改。请先解决冲突再发送。';
+
+  @override
+  String get draftSyncIssueTitle => '未同步';
+
+  @override
+  String get draftSyncPayloadTooLarge => '此草稿太大，无法同步。';
+
+  @override
+  String get draftSyncAttachmentUnavailable => '此设备上缺少一个附件，因此无法同步此草稿。';
+
+  @override
+  String get draftSyncServerRejected => '服务器拒绝了此草稿更新。';
+
+  @override
+  String get draftSyncRetryFailed => '无法重试草稿同步。';
 
   @override
   String get draftPartialSendNotice => '部分收件人或内容未发送。重新发送可能会重复已送达的内容。';
@@ -912,9 +963,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get draftSent => '已发送';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return '草稿同步最多保留 $limit 条草稿。你已拥有 $count 条。';
-  }
+  String get draftSentClearFailed => '消息已发送，但无法清除已保存的草稿。请先丢弃该草稿再继续编辑。';
 
   @override
   String get draftValidationNoContent => '请添加主题、消息或附件';
@@ -1918,7 +1967,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accessibilityMessageSent => '消息已发送。';
 
   @override
-  String get accessibilityDiscardWarning => '再次按下 Escape 以放弃消息并关闭此步骤。';
+  String get accessibilityDiscardWarning => '再次离开即可丢弃未保存的更改。';
 
   @override
   String get accessibilityDraftLoaded => '草稿已加载。按 Escape 退出或保存以保留更改。';
@@ -8907,6 +8956,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSave => '儲存草稿';
 
   @override
+  String get draftDuplicate => '複製草稿';
+
+  @override
+  String get draftDuplicated => '草稿已複製。';
+
+  @override
+  String get draftDuplicateFailed => '無法複製草稿。';
+
+  @override
   String get draftUnsavedChangesTitle => '未儲存的變更';
 
   @override
@@ -8919,7 +8977,49 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftDiscarded => '草稿已捨棄。';
 
   @override
+  String get draftDiscardFailed => '無法捨棄草稿，請再試一次。';
+
+  @override
   String get draftSendFailed => '無法傳送草稿。';
+
+  @override
+  String get draftConflictTitle => '選擇要保留的草稿';
+
+  @override
+  String get draftConflictDescription => '此草稿已在多部裝置上更改。請選擇一個完整版本；各版本不會合併。';
+
+  @override
+  String get draftConflictDiscardedVersion => '已捨棄的草稿';
+
+  @override
+  String get draftConflictSentVersion => '已傳送的草稿';
+
+  @override
+  String get draftConflictKeepVersion => '保留此版本';
+
+  @override
+  String get draftConflictChanged => '衝突已發生變化。請查看最新版本。';
+
+  @override
+  String get draftConflictUnavailable => '無法取得草稿衝突。請重試。';
+
+  @override
+  String get draftConflictSendBlocked => '此草稿已在另一部裝置上更改。請先解決衝突再傳送。';
+
+  @override
+  String get draftSyncIssueTitle => '未同步';
+
+  @override
+  String get draftSyncPayloadTooLarge => '此草稿太大，無法同步。';
+
+  @override
+  String get draftSyncAttachmentUnavailable => '此裝置缺少一個附件，因此無法同步此草稿。';
+
+  @override
+  String get draftSyncServerRejected => '伺服器拒絕了此草稿更新。';
+
+  @override
+  String get draftSyncRetryFailed => '無法重試草稿同步。';
 
   @override
   String get draftPartialSendNotice => '部分收件人或內容未傳送。重新傳送可能會重複已送達的內容。';
@@ -8928,9 +9028,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get draftSent => '已傳送';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return '草稿同步最多保留 $limit 個草稿。你已有 $count 個。';
-  }
+  String get draftSentClearFailed => '訊息已傳送，但無法清除已儲存的草稿。請先捨棄該草稿再繼續編輯。';
 
   @override
   String get draftValidationNoContent => '請新增主旨、訊息或附件';
@@ -9935,7 +10033,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get accessibilityMessageSent => '訊息已傳送。';
 
   @override
-  String get accessibilityDiscardWarning => '再次按下 Escape 以捨棄訊息並關閉此步驟。';
+  String get accessibilityDiscardWarning => '再次離開即可捨棄未儲存的變更。';
 
   @override
   String get accessibilityDraftLoaded => '草稿已載入。按 Escape 離開或儲存以保留變更。';

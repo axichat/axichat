@@ -158,6 +158,7 @@ class _CalendarAvailabilityShareScreenState
   final Object _recipientTextInputTapRegionGroup = Object();
   Chat? _lockedChat;
   final String _sendOwnerId = const Uuid().v4();
+  bool _preparingSend = false;
   bool _hasCustomDraft = false;
   _AvailabilityShareStep _step = _AvailabilityShareStep.editor;
   bool _stepReversing = false;
@@ -224,9 +225,9 @@ class _CalendarAvailabilityShareScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
-      _sendOwnerId,
-    );
+    final isSending =
+        _preparingSend ||
+        context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
     final String subtitleText = widget.lockToChat
         ? l10n.calendarAvailabilityShareChatSubtitle
         : l10n.calendarAvailabilityShareSubtitle;
@@ -500,6 +501,15 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<void> _handleSendPressed() async {
+    setState(() => _preparingSend = true);
+    try {
+      await _prepareAndSend();
+    } finally {
+      if (mounted) setState(() => _preparingSend = false);
+    }
+  }
+
+  Future<void> _prepareAndSend() async {
     final DateTime? start = _rangeStart;
     final DateTime? end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
@@ -540,9 +550,8 @@ class _CalendarAvailabilityShareScreenState
       );
       return;
     }
-    final settingsCubit = context.read<SettingsCubit>();
     if (partition.email.isNotEmpty &&
-        !settingsCubit.state.endpointConfig.smtpEnabled) {
+        !context.read<SettingsCubit>().state.endpointConfig.smtpEnabled) {
       FeedbackSystem.showError(
         context,
         context.l10n.calendarAvailabilityShareFailed,
@@ -558,10 +567,7 @@ class _CalendarAvailabilityShareScreenState
       ownerJid,
       tzid,
     );
-    final draftCubit = context.read<DraftCubit>();
-    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
-      return;
-    }
+    final sendDraft = context.read<DraftCubit>().sendDraft;
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
         .releaseIcsAttachment;
@@ -577,14 +583,12 @@ class _CalendarAvailabilityShareScreenState
             overrideOverlay: customOverlay,
           );
     } on CalendarIcsExportFailure catch (failure) {
-      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(context, failure.message(context.l10n));
       }
       return;
     }
     if (attachment == null) {
-      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(
           context,
@@ -595,11 +599,10 @@ class _CalendarAvailabilityShareScreenState
     }
     try {
       if (!mounted) {
-        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
       if (partition.email.isNotEmpty &&
-          settingsCubit.state.emailSendConfirmationEnabled) {
+          context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
         final decision = await confirmEmailSend(
           context,
           recipients: partition.email
@@ -609,13 +612,14 @@ class _CalendarAvailabilityShareScreenState
           attachmentNames: <String>[attachment.fileName],
         );
         if (!mounted || decision == null || !decision.confirmed) {
-          draftCubit.cancelSendPreparation(_sendOwnerId);
           return;
         }
         if (decision.dontShowAgain) {
           unawaited(
             fireAndForget(
-              () => settingsCubit.toggleEmailSendConfirmation(false),
+              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
+                false,
+              ),
               operationName:
                   'CalendarAvailabilityShareSheet.'
                   'disableEmailSendConfirmation',
@@ -625,11 +629,9 @@ class _CalendarAvailabilityShareScreenState
       }
       await _saveRecentPreset(recentOverlay);
       if (!mounted) {
-        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
-      final DraftSendOutcome outcome = await draftCubit.sendDraft(
-        id: null,
+      final DraftSendOutcome outcome = await sendDraft(
         xmppTargets: partition.xmpp,
         emailTargets: partition.email,
         body: '',
@@ -1073,10 +1075,10 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rosterCubit = context.watch<RosterCubit>();
     final rosterItems =
-        rosterCubit.state.items ??
-        (rosterCubit[RosterCubit.itemsCacheKey] as List<RosterItem>?) ??
+        context.watch<RosterCubit>().state.items ??
+        (context.watch<RosterCubit>()[RosterCubit.itemsCacheKey]
+            as List<RosterItem>?) ??
         const <RosterItem>[];
     final chatsSelfJid = locate<ChatsCubit>().selfJid;
     final profileJid = context.watch<ProfileCubit>().state.jid;
@@ -1086,7 +1088,7 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
         : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParseOrNull(
+      avatar: Avatar.tryParse(
         path: context.watch<ProfileCubit>().state.avatarPath,
         hash: null,
       ),

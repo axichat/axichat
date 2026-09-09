@@ -424,7 +424,7 @@ resolveMainChatTimelineMessageAuthor({
 List<ChatTimelineItem> buildMainChatTimelineItems({
   required List<Message> messages,
   required bool loadingMessages,
-  required String? unreadBoundaryStanzaId,
+  required String? unreadBoundaryMessageId,
   required DateTime emptyStateCreatedAt,
   required String unreadDividerItemId,
   required String unreadDividerLabel,
@@ -483,7 +483,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     for (final message in messages)
       if (message.isEmailBackedOpenPgpContent) message.stanzaID,
   };
-  final rfcEmailGroupsByStanzaId = buildRfcEmailGroupsByMessageStanzaId(
+  final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
     messages: messages,
     attachmentsForMessage: attachmentsForMessage,
     bodyTextForMessage: (message) => rfcEmailBodyText(
@@ -499,9 +499,9 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     requireMeaningfulBody: false,
   );
   final visibleUnreadBoundary = _visibleUnreadBoundary(
-    unreadBoundaryStanzaId: unreadBoundaryStanzaId,
+    unreadBoundaryMessageId: unreadBoundaryMessageId,
     messages: messages,
-    rfcEmailGroupsByStanzaId: rfcEmailGroupsByStanzaId,
+    rfcEmailGroupsByMessageId: rfcEmailGroupsByMessageId,
   );
   var unreadDividerInserted = false;
   final renderedRfcEmailGroupKeys = <String>{};
@@ -562,7 +562,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     timelineItems.add(timelineItem);
     if (!unreadDividerInserted &&
         visibleUnreadBoundary.shouldInsert &&
-        timelineItem.id == visibleUnreadBoundary.stanzaId) {
+        timelineItem.id == visibleUnreadBoundary.messageId) {
       unreadDividerInserted = true;
       timelineItems.add(
         ChatTimelineUnreadDividerItem(
@@ -598,7 +598,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
       }
       continue;
     }
-    final rfcEmailGroup = rfcEmailGroupsByStanzaId[message.stanzaID];
+    final rfcEmailGroup = rfcEmailGroupsByMessageId[message.stanzaID];
     final rfcEmailGroupKey = message.emailRfcGroupKey;
     if (rfcEmailGroup != null && rfcEmailGroupKey != null) {
       if (!renderedRfcEmailGroupKeys.add(rfcEmailGroupKey)) {
@@ -632,25 +632,25 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
   return List<ChatTimelineItem>.unmodifiable(timelineItems);
 }
 
-({String? stanzaId, bool shouldInsert}) _visibleUnreadBoundary({
-  required String? unreadBoundaryStanzaId,
+({String? messageId, bool shouldInsert}) _visibleUnreadBoundary({
+  required String? unreadBoundaryMessageId,
   required List<Message> messages,
-  required Map<String, RfcEmailGroup> rfcEmailGroupsByStanzaId,
+  required Map<String, RfcEmailGroup> rfcEmailGroupsByMessageId,
 }) {
-  if (unreadBoundaryStanzaId == null) {
-    return (stanzaId: null, shouldInsert: false);
+  if (unreadBoundaryMessageId == null) {
+    return (messageId: null, shouldInsert: false);
   }
   final boundaryMessage = messages
-      .where((message) => message.stanzaID == unreadBoundaryStanzaId)
+      .where((message) => message.stanzaID == unreadBoundaryMessageId)
       .firstOrNull;
   if (boundaryMessage == null) {
-    return (stanzaId: unreadBoundaryStanzaId, shouldInsert: false);
+    return (messageId: unreadBoundaryMessageId, shouldInsert: false);
   }
-  final group = rfcEmailGroupsByStanzaId[unreadBoundaryStanzaId];
+  final group = rfcEmailGroupsByMessageId[unreadBoundaryMessageId];
   if (group == null) {
-    return (stanzaId: unreadBoundaryStanzaId, shouldInsert: true);
+    return (messageId: unreadBoundaryMessageId, shouldInsert: true);
   }
-  return (stanzaId: group.leader.stanzaID, shouldInsert: true);
+  return (messageId: group.leader.stanzaID, shouldInsert: true);
 }
 
 ChatTimelineSystemStatusItem? buildSystemStatusTimelineItem(
@@ -1386,8 +1386,7 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
     }
     blocks.add(
       ChatTimelineEmailBodyBlock(
-        sourceStanzaId: source.stanzaID,
-        sourceMessageDatabaseId: source.stanzaID,
+        sourceMessageId: source.stanzaID,
         sourceDeltaMsgId: source.deltaMsgId,
         plainText: plainText,
         resolvedHtmlBody: resolvedHtmlBody,

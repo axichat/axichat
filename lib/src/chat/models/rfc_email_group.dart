@@ -10,14 +10,14 @@ final class RfcEmailGroup {
   const RfcEmailGroup({
     required this.messages,
     required this.bodySources,
-    required this.attachmentIdsByStanzaId,
-    required this.duplicateBodyStanzaIds,
+    required this.attachmentIdsByMessageId,
+    required this.duplicateBodyMessageIds,
   });
 
   final List<Message> messages;
   final List<Message> bodySources;
-  final Map<String, List<String>> attachmentIdsByStanzaId;
-  final Set<String> duplicateBodyStanzaIds;
+  final Map<String, List<String>> attachmentIdsByMessageId;
+  final Set<String> duplicateBodyMessageIds;
 
   Message get leader =>
       bodySources.where((message) => !hasAttachments(message)).firstOrNull ??
@@ -39,13 +39,13 @@ final class RfcEmailGroup {
       bodySources.any((item) => item.stanzaID == message.stanzaID);
 
   bool isDuplicateBodyMessage(Message message) =>
-      duplicateBodyStanzaIds.contains(message.stanzaID);
+      duplicateBodyMessageIds.contains(message.stanzaID);
 
   bool hasAttachments(Message message) =>
-      attachmentIdsByStanzaId[message.stanzaID]?.isNotEmpty == true;
+      attachmentIdsByMessageId[message.stanzaID]?.isNotEmpty == true;
 
   bool get hasAnyAttachments =>
-      attachmentIdsByStanzaId.values.any((ids) => ids.isNotEmpty);
+      attachmentIdsByMessageId.values.any((ids) => ids.isNotEmpty);
 
   bool shouldHideTimelineMessage(Message message) =>
       !isLeader(message) &&
@@ -65,7 +65,7 @@ final class RfcEmailGroup {
   }
 }
 
-Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageStanzaId({
+Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageId({
   required List<Message> messages,
   required List<String> Function(Message message) attachmentsForMessage,
   required String Function(Message message) bodyTextForMessage,
@@ -80,7 +80,7 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageStanzaId({
     }
     grouped.putIfAbsent(groupKey, () => <Message>[]).add(message);
   }
-  final byStanzaId = <String, RfcEmailGroup>{};
+  final byMessageId = <String, RfcEmailGroup>{};
   for (final messagesInGroup in grouped.values) {
     if (messagesInGroup.length < 2) {
       continue;
@@ -89,16 +89,16 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageStanzaId({
     if (!_hasCompatibleRfcEmailSubjects(orderedMessages)) {
       continue;
     }
-    final attachmentIdsByStanzaId = <String, List<String>>{};
+    final attachmentIdsByMessageId = <String, List<String>>{};
     for (final message in orderedMessages) {
       final attachmentIds = attachmentsForMessage(message)
           .map((id) => id.trim())
           .where((id) => id.isNotEmpty)
           .toList(growable: false);
-      attachmentIdsByStanzaId[message.stanzaID] = attachmentIds;
+      attachmentIdsByMessageId[message.stanzaID] = attachmentIds;
     }
     final candidates = <_RfcEmailBodyCandidate>[];
-    final duplicateBodyStanzaIds = <String>{};
+    final duplicateBodyMessageIds = <String>{};
     for (final message in orderedMessages) {
       final bodyText = bodyTextForMessage(message);
       final canonicalText = _canonicalRfcEmailBodyText(bodyText);
@@ -121,13 +121,13 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageStanzaId({
     final bodyCanonicalTexts = <String>{};
     for (final candidate in candidates) {
       if (hasAuthoritativeCandidate && !candidate.authoritative) {
-        duplicateBodyStanzaIds.add(candidate.message.stanzaID);
+        duplicateBodyMessageIds.add(candidate.message.stanzaID);
         continue;
       }
       if (bodyCanonicalTexts.add(candidate.canonicalText)) {
         bodySources.add(candidate.message);
       } else {
-        duplicateBodyStanzaIds.add(candidate.message.stanzaID);
+        duplicateBodyMessageIds.add(candidate.message.stanzaID);
       }
     }
     if (requireMeaningfulBody && bodySources.isEmpty) {
@@ -136,16 +136,18 @@ Map<String, RfcEmailGroup> buildRfcEmailGroupsByMessageStanzaId({
     final group = RfcEmailGroup(
       messages: List<Message>.unmodifiable(orderedMessages),
       bodySources: List<Message>.unmodifiable(bodySources),
-      attachmentIdsByStanzaId: Map<String, List<String>>.unmodifiable(
-        attachmentIdsByStanzaId,
+      attachmentIdsByMessageId: Map<String, List<String>>.unmodifiable(
+        attachmentIdsByMessageId,
       ),
-      duplicateBodyStanzaIds: Set<String>.unmodifiable(duplicateBodyStanzaIds),
+      duplicateBodyMessageIds: Set<String>.unmodifiable(
+        duplicateBodyMessageIds,
+      ),
     );
     for (final message in orderedMessages) {
-      byStanzaId[message.stanzaID] = group;
+      byMessageId[message.stanzaID] = group;
     }
   }
-  return Map<String, RfcEmailGroup>.unmodifiable(byStanzaId);
+  return Map<String, RfcEmailGroup>.unmodifiable(byMessageId);
 }
 
 String _canonicalRfcEmailBodyText(String value) {

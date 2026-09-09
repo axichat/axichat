@@ -40,16 +40,16 @@ final class FanOutRecipientTargetSnapshot extends Equatable {
   Chat get syntheticChat => Chat.email(chatId: address, emailAddress: address);
 
   Contact toContact() {
-    final sourceJid = sourceChatId?.trim();
-    if (sourceJid != null && sourceJid.isNotEmpty) {
+    final sourceChatId = this.sourceChatId?.trim();
+    if (sourceChatId != null && sourceChatId.isNotEmpty) {
       final label = displayName.trim();
       final chat =
           Chat.email(
-            chatId: sourceJid,
+            chatId: sourceChatId,
             emailAddress: address,
-            contactJid: sourceJid,
+            contactJid: address,
           ).copyWith(
-            title: label.isNotEmpty ? label : sourceJid,
+            title: label.isNotEmpty ? label : address,
             contactDisplayName: label.isNotEmpty ? label : null,
             emailFromAddress: fromAddress,
           );

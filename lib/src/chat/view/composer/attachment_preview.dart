@@ -352,7 +352,6 @@ class AttachmentMetadataReloadDelegate {
 class ChatAttachmentPreview extends StatefulWidget {
   const ChatAttachmentPreview({
     super.key,
-    required this.stanzaId,
     required this.metadata,
     this.metadataPending = false,
     required this.allowed,
@@ -366,7 +365,6 @@ class ChatAttachmentPreview extends StatefulWidget {
     this.detailOpticalOffsetFactors = const <int, double>{},
   });
 
-  final String stanzaId;
   final FileMetadataData? metadata;
   final bool metadataPending;
   final bool allowed;
@@ -501,7 +499,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
           builder: (context) {
             final l10n = context.l10n;
             final colors = context.colorScheme;
-            final stanzaId = widget.stanzaId;
             final onAllowPressed = widget.onAllowPressed;
             final downloadDelegate = widget.downloadDelegate;
             final allowed = widget.allowed;
@@ -570,7 +567,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                         if (isImage) {
                           preview = _ImageAttachment(
                             metadata: metadata,
-                            stanzaId: stanzaId,
                             hasLocalFile: true,
                             downloadDelegate: downloadDelegate,
                             metadataReloadDelegate:
@@ -584,7 +580,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                         } else if (isVideo) {
                           preview = _VideoAttachment(
                             metadata: metadata,
-                            stanzaId: stanzaId,
                             hasLocalFile: true,
                             downloadDelegate: downloadDelegate,
                             metadataReloadDelegate:
@@ -598,7 +593,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                         } else {
                           preview = _FileAttachment(
                             metadata: metadata,
-                            stanzaId: stanzaId,
                             hasLocalFile: true,
                             downloadDelegate: downloadDelegate,
                             metadataReloadDelegate:
@@ -634,7 +628,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   if (metadata.isImage) {
                     return _ImageAttachment(
                       metadata: metadata,
-                      stanzaId: stanzaId,
                       hasLocalFile: false,
                       downloadDelegate: downloadDelegate,
                       metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -648,7 +641,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   if (metadata.isVideo) {
                     return _VideoAttachment(
                       metadata: metadata,
-                      stanzaId: stanzaId,
                       hasLocalFile: false,
                       downloadDelegate: downloadDelegate,
                       metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -661,7 +653,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
                   }
                   return _FileAttachment(
                     metadata: metadata,
-                    stanzaId: stanzaId,
                     hasLocalFile: false,
                     downloadDelegate: downloadDelegate,
                     metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -686,7 +677,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
             if (metadata.isImage) {
               return _ImageAttachment(
                 metadata: metadata,
-                stanzaId: stanzaId,
                 hasLocalFile: false,
                 downloadDelegate: downloadDelegate,
                 metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -699,7 +689,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
             if (metadata.isVideo) {
               return _VideoAttachment(
                 metadata: metadata,
-                stanzaId: stanzaId,
                 hasLocalFile: false,
                 downloadDelegate: downloadDelegate,
                 metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -711,7 +700,6 @@ class _ChatAttachmentPreviewState extends State<ChatAttachmentPreview> {
             }
             return _FileAttachment(
               metadata: metadata,
-              stanzaId: stanzaId,
               hasLocalFile: false,
               downloadDelegate: downloadDelegate,
               metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -809,7 +797,6 @@ class _BlockedAttachment extends StatelessWidget {
 class _ImageAttachment extends StatefulWidget {
   const _ImageAttachment({
     required this.metadata,
-    required this.stanzaId,
     required this.hasLocalFile,
     this.downloadDelegate,
     this.metadataReloadDelegate,
@@ -820,7 +807,6 @@ class _ImageAttachment extends StatefulWidget {
   });
 
   final FileMetadataData metadata;
-  final String stanzaId;
   final bool hasLocalFile;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
@@ -918,7 +904,6 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
         if (!allowed) {
           return _FileAttachment(
             metadata: metadata,
-            stanzaId: widget.stanzaId,
             hasLocalFile: hasLocalFile,
             downloadDelegate: widget.downloadDelegate,
             metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -1256,7 +1241,6 @@ double _attachmentImageAspectRatio(FileMetadataData metadata) {
 class _VideoAttachment extends StatefulWidget {
   const _VideoAttachment({
     required this.metadata,
-    required this.stanzaId,
     required this.hasLocalFile,
     this.downloadDelegate,
     this.metadataReloadDelegate,
@@ -1267,7 +1251,6 @@ class _VideoAttachment extends StatefulWidget {
   });
 
   final FileMetadataData metadata;
-  final String stanzaId;
   final bool hasLocalFile;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;
@@ -1361,7 +1344,6 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
     if (_initFailed) {
       return _FileAttachment(
         metadata: metadata,
-        stanzaId: widget.stanzaId,
         hasLocalFile: hasLocalFile,
         downloadDelegate: widget.downloadDelegate,
         metadataReloadDelegate: widget.metadataReloadDelegate,
@@ -2262,7 +2244,6 @@ void _rememberAllowedImagePreview(Object key) {
 class _FileAttachment extends StatefulWidget {
   const _FileAttachment({
     required this.metadata,
-    required this.stanzaId,
     required this.hasLocalFile,
     this.downloadDelegate,
     this.metadataReloadDelegate,
@@ -2273,7 +2254,6 @@ class _FileAttachment extends StatefulWidget {
   });
 
   final FileMetadataData metadata;
-  final String stanzaId;
   final bool hasLocalFile;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate? metadataReloadDelegate;

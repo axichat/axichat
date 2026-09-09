@@ -9,6 +9,10 @@ targets:
           - lib/src/storage/**
         options:
           store_date_time_values_as_text: true
+          databases:
+            xmpp: lib/src/storage/database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/storage/database/migrations/
       hive_ce_generator:hive_type_adapter_generator:
         generate_for:
           - lib/**

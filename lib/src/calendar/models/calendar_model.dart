@@ -8,7 +8,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hive_ce/hive.dart';
 
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
-import 'package:axichat/src/common/sync_version.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_collection.dart';
@@ -31,6 +30,8 @@ const int _calendarSequenceDefault = 0;
 @freezed
 @HiveType(typeId: 33)
 abstract class CalendarModel with _$CalendarModel {
+  static const Duration _tombstoneRetention = Duration(days: 30);
+
   const factory CalendarModel({
     @HiveField(0) @Default({}) Map<String, CalendarTask> tasks,
     @HiveField(1) required DateTime lastModified,
@@ -538,7 +539,7 @@ abstract class CalendarModel with _$CalendarModel {
     Map<String, DateTime> tombstones,
     DateTime now,
   ) {
-    final cutoff = now.subtract(syncTombstoneRetention);
+    final cutoff = now.subtract(_tombstoneRetention);
     final result = <String, DateTime>{};
     for (final entry in tombstones.entries) {
       if (entry.value.isAfter(cutoff)) {

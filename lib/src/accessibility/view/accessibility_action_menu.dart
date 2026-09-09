@@ -8,11 +8,15 @@ import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chat/view/composer/attachment_approval_dialog.dart';
 import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart' as axi_ui;
 import 'package:axichat/src/common/ui/ui.dart';
-import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
+import 'package:axichat/src/draft/view/compose_launcher.dart';
+import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
@@ -25,30 +29,8 @@ import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-extension AccessibilityActionStatusL10n on AccessibilityActionStatus {
-  String label(AppLocalizations l10n) => switch (this) {
-    AccessibilityActionStatus.discardWarning =>
-      l10n.accessibilityDiscardWarning,
-    AccessibilityActionStatus.draftLoaded => l10n.accessibilityDraftLoaded,
-    AccessibilityActionStatus.inviteAccepted =>
-      l10n.accessibilityInviteAccepted,
-    AccessibilityActionStatus.inviteDismissed =>
-      l10n.accessibilityInviteDismissed,
-  };
-}
-
-extension AccessibilityActionErrorL10n on AccessibilityActionError {
-  String label(AppLocalizations l10n) => switch (this) {
-    AccessibilityActionError.jidInputInvalid => l10n.jidInputInvalid,
-    AccessibilityActionError.inviteUpdateFailed =>
-      l10n.accessibilityInviteUpdateFailed,
-  };
-}
-
 extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
   String label(AppLocalizations l10n) => switch (this) {
-    AccessibilityChatStatusMessageSent() => l10n.accessibilityMessageSent,
-    AccessibilityChatStatusDraftSaved() => l10n.chatDraftSaved,
     AccessibilityChatStatusIncomingMessage(
       :final senderDisplayName,
       :final isSelf,
@@ -59,25 +41,6 @@ extension AccessibilityChatStatusL10n on AccessibilityChatStatus {
         _formatAccessibilityTimestamp(l10n, timestamp),
       ),
   };
-}
-
-extension AccessibilityChatErrorL10n on AccessibilityChatError {
-  String label(AppLocalizations l10n) => switch (this) {
-    AccessibilityChatErrorMissingContent() => l10n.chatDraftMissingContent,
-    AccessibilityChatErrorSendFailures(:final failureCount, :final failures) =>
-      _fanOutFailureLabel(l10n, failureCount, failures),
-  };
-}
-
-String _fanOutFailureLabel(
-  AppLocalizations l10n,
-  int failureCount,
-  List<String> failures,
-) {
-  if (failureCount <= 0) return '';
-  final recipientLabel = l10n.chatFanOutRecipientLabel(failureCount);
-  final summary = l10n.chatFanOutFailure(failureCount, recipientLabel);
-  return '$summary: ${failures.join(', ')}';
 }
 
 String _formatAccessibilityTimestamp(
@@ -126,15 +89,18 @@ bool _isChatStep(AccessibilityStepEntry entry) {
       entry.kind == AccessibilityStepKind.composer;
 }
 
-String? _activeChatIdFor(AccessibilityStepEntry entry) {
+String? _activeConversationIdFor(AccessibilityStepEntry entry) {
   if (!_isChatStep(entry)) return null;
   if (entry.recipients.isEmpty) return null;
-  return entry.recipients.first.chatId;
+  return entry.recipients.first.recipientKey;
 }
 
-int _unreadCountFor(List<AccessibilityContact> contacts, String chatId) {
+int _unreadCountFor(
+  List<AccessibilityContact> contacts,
+  String conversationId,
+) {
   for (final contact in contacts) {
-    if (contact.chatId == chatId) {
+    if (contact.recipientKey == conversationId) {
       return contact.unreadCount;
     }
   }
@@ -169,11 +135,6 @@ String? _chatStatusLabel(
   BuildContext context,
   AccessibilityChatStatus? status,
 ) => status?.label(context.l10n);
-
-String? _chatErrorLabel(BuildContext context, AccessibilityChatError? error) {
-  final label = error?.label(context.l10n);
-  return label == null || label.isEmpty ? null : label;
-}
 
 List<AccessibilityMenuSection> _sectionsFor(
   BuildContext context,
@@ -274,7 +235,7 @@ List<AccessibilityMenuSection> _rootSectionsFor(
       .where((contact) => contact.source == AccessibilityContactSource.chat)
       .map(
         (contact) => AccessibilityMenuItem(
-          id: 'chat-${contact.address}',
+          id: 'chat-${contact.recipientKey}',
           label: contact.displayName,
           description: _contactSubtitleFor(context, contact),
           kind: AccessibilityMenuItemKind.command,
@@ -369,7 +330,9 @@ String _draftRecipientsLabelFor(
   List<String> jids,
 ) {
   if (jids.isEmpty) return '';
-  final names = jids.map((jid) => _contactForJid(state, jid).displayName);
+  final names = jids.map(
+    (recipientId) => _contactForRecipientId(state, recipientId).displayName,
+  );
   return names.join(', ');
 }
 
@@ -385,7 +348,7 @@ List<AccessibilityMenuSection> _contactSectionsFor(
   final items = state.contacts
       .map(
         (contact) => AccessibilityMenuItem(
-          id: 'contact-${contact.address}',
+          id: 'contact-${contact.recipientKey}',
           label: contact.displayName,
           description: _contactSubtitleFor(context, contact),
           kind: purpose == AccessibilityFlowPurpose.sendMessage
@@ -432,9 +395,9 @@ List<AccessibilityMenuSection> _unreadSectionsFor(
   final items = state.contacts.where((contact) => contact.unreadCount > 0).map((
     contact,
   ) {
-    final dismissId = 'unread-${contact.address}-${contact.unreadCount}';
+    final dismissId = 'unread-${contact.recipientKey}-${contact.unreadCount}';
     return AccessibilityMenuItem(
-      id: 'unread-${contact.address}',
+      id: 'unread-${contact.recipientKey}',
       label: contact.displayName,
       description: _unreadDescriptionFor(context, contact),
       kind: AccessibilityMenuItemKind.command,
@@ -540,13 +503,12 @@ List<AccessibilityMenuSection> _conversationSectionsFor(
   final sections = <AccessibilityMenuSection>[
     _messageSectionFor(context, state, entry, chatState: chatState),
   ];
-  final principalJid = state.myJid?.trim();
+  final principalJid = normalizedBareAddressValue(state.myJid);
   if ((entry.kind == AccessibilityStepKind.chatMessages ||
           entry.kind == AccessibilityStepKind.conversation) &&
       entry.recipients.length == 1 &&
-      entry.recipients.single.isLinkedXmppChat &&
       principalJid != null &&
-      principalJid.isNotEmpty) {
+      entry.recipients.single.isLinkedXmppChat(principalJid)) {
     sections.add(
       AccessibilityMenuSection(
         id: 'linked-history-actions',
@@ -577,10 +539,11 @@ AccessibilityMenuSection _messageSectionFor(
   AccessibilityChatState? chatState,
 }) {
   final l10n = context.l10n;
-  final targetAddress = entry.recipients.isNotEmpty
-      ? entry.recipients.first.address
-      : null;
-  if (targetAddress == null) {
+  final conversationId = _activeConversationIdFor(entry);
+  if (chatState != null && chatState.conversationId != conversationId) {
+    throw StateError('Accessibility chat state has a different identity.');
+  }
+  if (conversationId == null) {
     return AccessibilityMenuSection(
       id: 'chat-messages',
       title: l10n.accessibilityMessagesTitle,
@@ -595,15 +558,16 @@ AccessibilityMenuSection _messageSectionFor(
       ],
     );
   }
-  final contact = _contactFor(state, context, targetAddress);
+  final contact = _contactFor(state, context, conversationId);
   final items = <AccessibilityMenuItem>[];
   var lastSender = '';
   final attachmentIndex = chatState?.attachments ?? const {};
   final messages = chatState?.messages ?? const <Message>[];
   for (final message in messages) {
+    final messageId = _messageId(message);
     final senderLabel = _senderLabelFor(context, state, message);
     final timestampLabel = _formatTimestamp(context, message.timestamp);
-    final attachments = attachmentIndex[_messageId(message)] ?? const [];
+    final attachments = attachmentIndex[messageId] ?? const [];
     final attachment = attachments.isNotEmpty ? attachments.first : null;
     final body = (message.body ?? '').trim();
     final attachmentNote = _attachmentLabelFor(
@@ -620,7 +584,7 @@ AccessibilityMenuSection _messageSectionFor(
         : fullBody;
     items.add(
       AccessibilityMenuItem(
-        id: 'msg-${_messageId(message)}',
+        id: 'msg-$messageId',
         label: label,
         description: showSender ? null : senderLabel,
         kind: AccessibilityMenuItemKind.readOnly,
@@ -692,42 +656,45 @@ String _unreadDescriptionFor(
 AccessibilityContact _contactFor(
   AccessibilityActionState state,
   BuildContext context,
-  String? address,
+  String? recipientId,
 ) {
-  final l10n = context.l10n;
-  final fallbackAddress = address ?? 'unknown';
-  final fallbackName = address ?? l10n.accessibilityUnknownContact;
-  return state.contacts.firstWhere(
-    (contact) => contact.address == fallbackAddress,
-    orElse: () => AccessibilityContact(
-      address: fallbackAddress,
-      displayName: fallbackName,
-      subtitle: fallbackName,
-      source: AccessibilityContactSource.chat,
-      encryptionProtocol: EncryptionProtocol.none,
-      chatType: ChatType.chat,
-      unreadCount: 0,
-      transport: MessageTransport.xmpp,
-    ),
-  );
+  if (recipientId == null) {
+    throw StateError(context.l10n.accessibilityUnknownContact);
+  }
+  for (final contact in <AccessibilityContact>{
+    ...state.contacts,
+    ...state.currentEntry.recipients,
+  }) {
+    if (contact.recipientKey == recipientId) {
+      return contact;
+    }
+  }
+  throw StateError('Accessibility conversation identity is unavailable.');
 }
 
-AccessibilityContact _contactForJid(
+AccessibilityContact _contactForRecipientId(
   AccessibilityActionState state,
-  String address,
+  String recipientId,
 ) {
-  return state.contacts.firstWhere(
-    (contact) => contact.address == address,
-    orElse: () => AccessibilityContact(
-      address: address,
-      displayName: address,
-      subtitle: address,
-      source: AccessibilityContactSource.manual,
-      encryptionProtocol: EncryptionProtocol.none,
-      chatType: ChatType.chat,
-      unreadCount: 0,
-      transport: MessageTransport.xmpp,
+  for (final contact in state.contacts) {
+    if (contact.recipientKey == recipientId) {
+      return contact;
+    }
+  }
+  final address = normalizedAddressValue(recipientId);
+  if (address == null) {
+    throw StateError('Draft recipient identity is unavailable.');
+  }
+  return AccessibilityContact(
+    recipient: ComposerRecipient(
+      target: Contact.address(
+        address: address,
+        transport: MessageTransport.xmpp,
+      ),
     ),
+    subtitle: address,
+    source: AccessibilityContactSource.manual,
+    unreadCount: 0,
   );
 }
 
@@ -737,7 +704,10 @@ String _senderLabelFor(
   Message message,
 ) {
   final l10n = context.l10n;
-  final senderBare = bareAddress(message.senderJid) ?? message.senderJid;
+  final senderBare = bareAddress(message.senderJid);
+  if (senderBare == null) {
+    throw const FormatException('Message sender address is invalid.');
+  }
   final myJid = state.myJid;
   if (myJid != null && sameBareAddress(senderBare, myJid)) {
     return l10n.chatSenderYou;
@@ -745,14 +715,16 @@ String _senderLabelFor(
   final matching = state.contacts.firstWhere(
     (contact) => sameBareAddress(contact.address, senderBare),
     orElse: () => AccessibilityContact(
-      address: senderBare,
-      displayName: senderBare,
+      recipient: ComposerRecipient(
+        target: Contact.address(
+          address: senderBare,
+          displayName: senderBare,
+          transport: MessageTransport.xmpp,
+        ),
+      ),
       subtitle: senderBare,
       source: AccessibilityContactSource.chat,
-      encryptionProtocol: message.encryptionProtocol,
-      chatType: ChatType.chat,
       unreadCount: 0,
-      transport: MessageTransport.xmpp,
     ),
   );
   return matching.displayName;
@@ -1042,14 +1014,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
                   _AccessibilityDismissIntent:
                       CallbackAction<_AccessibilityDismissIntent>(
                         onInvoke: (_) {
-                          final shouldWarn = _shouldWarnOnExit(widget.state);
-                          if (shouldWarn &&
-                              !widget.state.discardWarningActive) {
-                            context.read<AccessibilityActionBloc>().add(
-                              const AccessibilityDiscardWarningRequested(),
-                            );
-                            return null;
-                          }
                           if (widget.state.stack.length > 1) {
                             context.read<AccessibilityActionBloc>().add(
                               const AccessibilityMenuBack(),
@@ -1395,19 +1359,6 @@ class _AccessibilityMenuScaffoldState extends State<_AccessibilityMenuScaffold>
     state,
   ).any((section) => section.id == 'chat-messages');
 
-  bool _shouldWarnOnExit(AccessibilityActionState state) {
-    final entry = state.currentEntry;
-    if (entry.kind == AccessibilityStepKind.composer ||
-        entry.kind == AccessibilityStepKind.chatMessages ||
-        entry.kind == AccessibilityStepKind.conversation) {
-      return state.composerText.trim().isNotEmpty;
-    }
-    if (entry.kind == AccessibilityStepKind.newContact) {
-      return state.newContactInput.trim().isNotEmpty;
-    }
-    return false;
-  }
-
   void _scheduleInitialFocus() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1537,48 +1488,25 @@ class _AccessibilityChatScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entry = state.currentEntry;
-    final chatId = _activeChatIdFor(entry);
-    if (chatId == null) {
+    final conversationId = _activeConversationIdFor(entry);
+    if (conversationId == null) {
       return builder(context, null);
     }
-    final unreadCount = _unreadCountFor(state.contacts, chatId);
+    final unreadCount = _unreadCountFor(state.contacts, conversationId);
     return BlocProvider(
-      key: ValueKey(chatId),
-      create: (context) {
-        final endpointConfig = context
-            .read<SettingsCubit>()
-            .state
-            .endpointConfig;
-        final emailService = endpointConfig.smtpEnabled
-            ? context.read<EmailService>()
-            : null;
-        return AccessibilityChatBloc(
-          chatId: chatId,
-          messageService: context.read<XmppService>(),
-          chatsService: context.read<XmppService>(),
-          emailService: emailService,
-          contacts: state.contacts,
-          myJid: state.myJid,
-          initialUnreadCount: unreadCount,
-          draftId: entry.draftId,
-        );
-      },
-      child: BlocListener<SettingsCubit, SettingsState>(
-        listenWhen: (previous, current) =>
-            previous.endpointConfig != current.endpointConfig,
-        listener: (context, settings) {
-          final emailService = settings.endpointConfig.smtpEnabled
-              ? context.read<EmailService>()
-              : null;
-          context.read<AccessibilityChatBloc>().updateEmailService(
-            emailService,
-          );
-        },
-        child: _AccessibilityChatSync(
-          state: state,
-          unreadCount: unreadCount,
-          builder: builder,
-        ),
+      key: ValueKey(conversationId),
+      create: (context) => AccessibilityChatBloc(
+        conversationId: conversationId,
+        messageService: context.read<XmppService>(),
+        chatsService: context.read<XmppService>(),
+        contacts: state.contacts,
+        myJid: state.myJid,
+        initialUnreadCount: unreadCount,
+      ),
+      child: _AccessibilityChatSync(
+        state: state,
+        unreadCount: unreadCount,
+        builder: builder,
       ),
     );
   }
@@ -1604,7 +1532,6 @@ class _AccessibilityChatSyncState extends State<_AccessibilityChatSync> {
   List<AccessibilityContact>? _contacts;
   String? _myJid;
   int? _unreadCount;
-  int? _draftId;
 
   @override
   void initState() {
@@ -1612,7 +1539,6 @@ class _AccessibilityChatSyncState extends State<_AccessibilityChatSync> {
     _contacts = widget.state.contacts;
     _myJid = widget.state.myJid;
     _unreadCount = widget.unreadCount;
-    _draftId = widget.state.currentEntry.draftId;
   }
 
   @override
@@ -1635,41 +1561,12 @@ class _AccessibilityChatSyncState extends State<_AccessibilityChatSync> {
         AccessibilityChatUnreadUpdated(widget.unreadCount),
       );
     }
-    final draftId = widget.state.currentEntry.draftId;
-    if (_draftId != draftId) {
-      _draftId = draftId;
-      context.read<AccessibilityChatBloc>().add(
-        AccessibilityChatDraftIdUpdated(draftId),
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocListener(
-      listeners: [
-        BlocListener<AccessibilityChatBloc, AccessibilityChatState>(
-          listenWhen: (previous, current) =>
-              previous.sendCount != current.sendCount,
-          listener: (context, state) {
-            context.read<AccessibilityActionBloc>().add(
-              const AccessibilityComposerChanged(''),
-            );
-          },
-        ),
-        BlocListener<AccessibilityChatBloc, AccessibilityChatState>(
-          listenWhen: (previous, current) =>
-              previous.draftSaveCount != current.draftSaveCount,
-          listener: (context, state) {
-            context.read<AccessibilityActionBloc>().add(
-              AccessibilityDraftIdUpdated(state.draftId),
-            );
-          },
-        ),
-      ],
-      child: BlocBuilder<AccessibilityChatBloc, AccessibilityChatState>(
-        builder: (context, chatState) => widget.builder(context, chatState),
-      ),
+    return BlocBuilder<AccessibilityChatBloc, AccessibilityChatState>(
+      builder: (context, chatState) => widget.builder(context, chatState),
     );
   }
 }
@@ -1738,12 +1635,12 @@ class _AccessibilityActionContent extends StatelessWidget {
         ? messageSections.first
         : null;
     int activeUnreadCount(
-      String? activeJid,
+      String? activeConversationId,
       List<AccessibilityContact> recipients,
     ) {
-      if (activeJid == null) return 0;
+      if (activeConversationId == null) return 0;
       for (final recipient in recipients) {
-        if (recipient.chatId == activeJid) {
+        if (recipient.recipientKey == activeConversationId) {
           return recipient.unreadCount;
         }
       }
@@ -1794,18 +1691,17 @@ class _AccessibilityActionContent extends StatelessWidget {
     final chatStatus = isConversation && hasChatState
         ? chatState?.statusMessage
         : null;
-    final chatError = isConversation && hasChatState
-        ? chatState?.errorMessage
-        : null;
-    final bannerStatus =
-        _chatStatusLabel(context, chatStatus) ??
-        _actionStatusLabel(context, actionStatus);
-    final bannerError =
-        _chatErrorLabel(context, chatError) ??
-        _actionErrorLabel(context, actionError);
-    final busy = isConversation && hasChatState
-        ? chatState?.busy ?? false
-        : state.busy;
+    final bannerStatus = actionStatus?.isSuccess == true
+        ? _actionStatusLabel(context, actionStatus)
+        : _chatStatusLabel(context, chatStatus) ??
+              _actionStatusLabel(context, actionStatus);
+    final statusForeground =
+        actionStatus == AccessibilityActionStatus.discardWarning
+        ? context.colorScheme.destructive
+        : actionStatus?.isSuccess == true
+        ? context.colorScheme.green
+        : context.colorScheme.foreground;
+    final bannerError = _actionErrorLabel(context, actionError);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1847,7 +1743,7 @@ class _AccessibilityActionContent extends StatelessWidget {
             child: _AccessibilityBanner(
               message: bannerStatus,
               color: context.colorScheme.card,
-              foreground: context.colorScheme.foreground,
+              foreground: statusForeground,
               icon: Icons.check_circle,
             ),
           ),
@@ -1877,10 +1773,7 @@ class _AccessibilityActionContent extends StatelessWidget {
                 initialIndex: messageInitialIndex(
                   messageSection.items,
                   activeUnreadCount(
-                    chatState?.chatId ??
-                        (currentRecipients.isNotEmpty
-                            ? currentRecipients.first.chatId
-                            : null),
+                    _activeConversationIdFor(state.currentEntry),
                     currentRecipients,
                   ),
                 ),
@@ -1889,53 +1782,17 @@ class _AccessibilityActionContent extends StatelessWidget {
           ),
         if (hasMessages) SizedBox(height: spacing.s),
         if (hasComposer)
-          FocusTraversalOrder(
-            order: composerOrder,
-            child: _AccessibilityGroupMarker(
-              group: composerGroupKey,
-              child: _ComposerSection(
-                state: state,
-                enabled: !busy,
-                focusNode: composerFocusNode,
-                groupKey: composerGroupKey,
-                nextGroupActivator: nextGroupActivator,
-                previousGroupActivator: previousGroupActivator,
-              ),
-            ),
-          ),
-        if (isConversation)
-          FocusTraversalOrder(
-            order: actionsOrder,
-            child: _AccessibilityGroupMarker(
-              group: actionsGroupKey,
-              child: _ActionButtonsGroup(
-                focusNode: actionsFocusNode,
-                groupKey: actionsGroupKey,
-                saveEnabled:
-                    hasChatState && currentRecipients.isNotEmpty && !busy,
-                sendEnabled:
-                    state.composerText.trim().isNotEmpty &&
-                    currentRecipients.isNotEmpty &&
-                    !busy &&
-                    hasChatState,
-                activateShortcut: const SingleActivator(
-                  LogicalKeyboardKey.enter,
-                ),
-                onSave: () => context.read<AccessibilityChatBloc>().add(
-                  AccessibilityChatSaveDraftRequested(
-                    body: state.composerText,
-                    recipients: currentRecipients,
-                    draftId: chatState?.draftId ?? state.currentEntry.draftId,
-                  ),
-                ),
-                onSend: () => context.read<AccessibilityChatBloc>().add(
-                  AccessibilityChatSendRequested(
-                    body: state.composerText,
-                    recipients: currentRecipients,
-                  ),
-                ),
-              ),
-            ),
+          _AccessibilityComposerSurface(
+            state: state,
+            enabled: !state.busy,
+            composerOrder: composerOrder,
+            actionsOrder: actionsOrder,
+            composerFocusNode: composerFocusNode,
+            actionsFocusNode: actionsFocusNode,
+            composerGroupKey: composerGroupKey,
+            actionsGroupKey: actionsGroupKey,
+            nextGroupActivator: nextGroupActivator,
+            previousGroupActivator: previousGroupActivator,
           ),
         if (hasNewContact)
           FocusTraversalOrder(
@@ -2233,7 +2090,12 @@ class _AccessibilityBanner extends StatelessWidget {
                 size: context.sizing.menuItemIconSize,
               ),
               SizedBox(width: spacing.s),
-              Expanded(child: Text(message, style: context.textTheme.small)),
+              Expanded(
+                child: Text(
+                  message,
+                  style: context.textTheme.small.copyWith(color: foreground),
+                ),
+              ),
             ],
           ),
         ),
@@ -2440,6 +2302,345 @@ class _ShortcutLegendEntry extends StatelessWidget {
   }
 }
 
+class _AccessibilityComposerSurface extends StatefulWidget {
+  const _AccessibilityComposerSurface({
+    required this.state,
+    required this.enabled,
+    required this.composerOrder,
+    required this.actionsOrder,
+    required this.composerFocusNode,
+    required this.actionsFocusNode,
+    required this.composerGroupKey,
+    required this.actionsGroupKey,
+    required this.nextGroupActivator,
+    required this.previousGroupActivator,
+  });
+
+  final AccessibilityActionState state;
+  final bool enabled;
+  final FocusOrder composerOrder;
+  final FocusOrder actionsOrder;
+  final FocusNode composerFocusNode;
+  final FocusNode actionsFocusNode;
+  final GlobalKey composerGroupKey;
+  final GlobalKey actionsGroupKey;
+  final ShortcutActivator nextGroupActivator;
+  final ShortcutActivator previousGroupActivator;
+
+  @override
+  State<_AccessibilityComposerSurface> createState() =>
+      _AccessibilityComposerSurfaceState();
+}
+
+class _AccessibilityComposerSurfaceState
+    extends State<_AccessibilityComposerSurface> {
+  late final String _sendOwnerId =
+      'accessibility-composer-${identityHashCode(this)}';
+  bool _saving = false;
+  bool _preparingSend = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return BlocBuilder<DraftCubit, DraftState>(
+      builder: (context, draftState) {
+        final contacts = widget.state.currentEntry.recipients;
+        final recipients = contacts
+            .map((contact) => contact.recipient)
+            .toList(growable: false);
+        final partition = recipients.sendPartition;
+        final sending =
+            _preparingSend || draftState.isSendingOwner(_sendOwnerId);
+        final operationActive = _saving || sending;
+        final draftCanSend = draftState.canSendValue(
+          draftId: widget.state.currentEntry.draftId,
+          causalToken: widget.state.currentEntry.draftCausalToken,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.state.currentEntry.kind ==
+                AccessibilityStepKind.composer) ...[
+              AxiButton.outline(
+                onPressed: widget.enabled && !operationActive
+                    ? () => context.read<AccessibilityActionBloc>().add(
+                        const AccessibilityMenuActionTriggered(
+                          AccessibilityCommandAction(
+                            command: AccessibilityCommand.addRecipient,
+                          ),
+                        ),
+                      )
+                    : null,
+                child: Text(context.l10n.chatMessageAddRecipients),
+              ),
+              SizedBox(height: spacing.s),
+            ],
+            FocusTraversalOrder(
+              order: widget.composerOrder,
+              child: _AccessibilityGroupMarker(
+                group: widget.composerGroupKey,
+                child: _ComposerSection(
+                  state: widget.state,
+                  enabled: widget.enabled && !operationActive,
+                  focusNode: widget.composerFocusNode,
+                  groupKey: widget.composerGroupKey,
+                  nextGroupActivator: widget.nextGroupActivator,
+                  previousGroupActivator: widget.previousGroupActivator,
+                ),
+              ),
+            ),
+            FocusTraversalOrder(
+              order: widget.actionsOrder,
+              child: _AccessibilityGroupMarker(
+                group: widget.actionsGroupKey,
+                child: _ActionButtonsGroup(
+                  focusNode: widget.actionsFocusNode,
+                  groupKey: widget.actionsGroupKey,
+                  sendLoading: sending,
+                  saveEnabled:
+                      widget.enabled &&
+                      !operationActive &&
+                      (recipients.isNotEmpty ||
+                          widget.state.composerText.trim().isNotEmpty),
+                  discardEnabled:
+                      widget.enabled &&
+                      !operationActive &&
+                      (widget.state.currentEntry.draftId != null ||
+                          recipients.isNotEmpty ||
+                          widget.state.composerText.trim().isNotEmpty),
+                  sendEnabled:
+                      widget.enabled &&
+                      !operationActive &&
+                      partition.isSendable &&
+                      draftCanSend &&
+                      widget.state.composerText.trim().isNotEmpty &&
+                      (context
+                              .watch<SettingsCubit>()
+                              .state
+                              .endpointConfig
+                              .smtpEnabled ||
+                          partition.email.isEmpty),
+                  activateShortcut: const SingleActivator(
+                    LogicalKeyboardKey.enter,
+                  ),
+                  onDiscard: _discard,
+                  onSave: _save,
+                  onSend: _send,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<Draft> _persistRecipients({
+    required List<ComposerRecipient> recipients,
+    required String body,
+    required int? draftId,
+    required DraftCausalToken? causalToken,
+  }) {
+    return context.read<DraftCubit>().saveDraft(
+      id: draftId,
+      baseCausalToken: causalToken,
+      recipients: recipients.draftRecipientSelections(
+        authoritativeRecipients:
+            widget.state.currentEntry.authoritativeDraftRecipients,
+      ),
+      body: body,
+    );
+  }
+
+  Future<void> _save() async {
+    if (_saving || context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+      return;
+    }
+    final dispatch = context.read<AccessibilityActionBloc>().add;
+    dispatch(const AccessibilityComposerActivityChanged(true));
+    final entry = widget.state.currentEntry;
+    final causalToken = entry.draftCausalToken;
+    final recipients = entry.recipients
+        .map((contact) => contact.recipient)
+        .toList(growable: false);
+    setState(() => _saving = true);
+    try {
+      final draft = await _persistRecipients(
+        recipients: recipients,
+        body: widget.state.composerText,
+        draftId: entry.draftId,
+        causalToken: causalToken,
+      );
+      if (!mounted) return;
+      dispatch(
+        AccessibilityDraftIdUpdated(
+          draftId: draft.id,
+          causalToken: draft.causalToken!,
+          status: AccessibilityActionStatus.draftSaved,
+        ),
+      );
+    } on DraftMutationException {
+      if (mounted) {
+        dispatch(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftConflict,
+          ),
+        );
+      }
+    } on XmppException {
+      if (mounted) {
+        dispatch(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftSaveFailed,
+          ),
+        );
+      }
+    } finally {
+      dispatch(const AccessibilityComposerActivityChanged(false));
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final dispatchActivity = context.read<AccessibilityActionBloc>().add;
+    dispatchActivity(const AccessibilityComposerActivityChanged(true));
+    setState(() => _preparingSend = true);
+    try {
+      await _performSend();
+    } finally {
+      dispatchActivity(const AccessibilityComposerActivityChanged(false));
+      if (mounted) setState(() => _preparingSend = false);
+    }
+  }
+
+  Future<void> _performSend() async {
+    final dispatch = context.read<AccessibilityActionBloc>().add;
+    final entry = widget.state.currentEntry;
+    final causalToken = entry.draftCausalToken;
+    final settings = context.read<SettingsCubit>().state;
+    final body = widget.state.composerText;
+    final recipients = entry.recipients
+        .map(
+          (contact) => contact.recipient.withShareSignatureDefault(
+            settings.shareTokenSignatureEnabled,
+          ),
+        )
+        .toList(growable: false);
+    final partition = recipients.sendPartition;
+    if (!partition.isSendable) {
+      dispatch(
+        const AccessibilityComposerFeedbackChanged(
+          error: AccessibilityActionError.draftRecipientsUnavailable,
+        ),
+      );
+      return;
+    }
+    if (!settings.endpointConfig.smtpEnabled && partition.email.isNotEmpty) {
+      dispatch(
+        const AccessibilityComposerFeedbackChanged(
+          error: AccessibilityActionError.draftEmailUnavailable,
+        ),
+      );
+      return;
+    }
+    if (partition.email.isNotEmpty && settings.emailSendConfirmationEnabled) {
+      final decision = await confirmEmailSend(
+        context,
+        recipients: recipients.visibleRecipientAddresses,
+        body: body,
+        attachmentNames: const <String>[],
+      );
+      if (!mounted || decision == null || !decision.confirmed) return;
+      if (decision.dontShowAgain) {
+        await context.read<SettingsCubit>().toggleEmailSendConfirmation(false);
+        if (!mounted) return;
+      }
+    }
+    final outcome = await context.read<DraftCubit>().sendComposerDraft(
+      id: entry.draftId,
+      causalToken: causalToken,
+      recipientSelections: recipients.draftRecipientSelectionsByKey(
+        authoritativeRecipients: entry.authoritativeDraftRecipients,
+      ),
+      xmppTargets: partition.xmpp,
+      emailTargets: partition.email,
+      body: body,
+      shareTokenSignatureEnabled: settings.shareTokenSignatureEnabled,
+      ownerId: _sendOwnerId,
+    );
+    if (!mounted) return;
+    if (outcome.succeeded) {
+      dispatch(
+        AccessibilityComposerFinished(
+          status: AccessibilityActionStatus.draftSent,
+          error: outcome.remainingDraft == null
+              ? null
+              : AccessibilityActionError.draftSentClearFailed,
+        ),
+      );
+      return;
+    }
+    final error = outcome.incomplete
+        ? AccessibilityActionError.draftPartialSend
+        : _failureFor(outcome.failureType);
+    final remainingDraft = outcome.remainingDraft;
+    if (remainingDraft != null) {
+      dispatch(
+        AccessibilityDraftIdUpdated(
+          draftId: remainingDraft.id,
+          causalToken: remainingDraft.causalToken!,
+          error: error,
+        ),
+      );
+    } else {
+      dispatch(AccessibilityComposerFeedbackChanged(error: error));
+    }
+  }
+
+  Future<void> _discard() async {
+    if (_saving || context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+      return;
+    }
+    final dispatch = context.read<AccessibilityActionBloc>().add;
+    dispatch(const AccessibilityComposerActivityChanged(true));
+    final entry = widget.state.currentEntry;
+    setState(() => _saving = true);
+    try {
+      final draftId = entry.draftId;
+      if (draftId != null) {
+        await context.read<DraftCubit>().deleteDraft(id: draftId);
+      }
+      if (!mounted) return;
+      dispatch(const AccessibilityComposerFinished());
+      dispatch(const AccessibilityComposerActivityChanged(false));
+      dispatch(const AccessibilityMenuBack());
+    } on XmppException {
+      if (mounted) {
+        dispatch(
+          const AccessibilityComposerFeedbackChanged(
+            error: AccessibilityActionError.draftDiscardFailed,
+          ),
+        );
+      }
+    } finally {
+      dispatch(const AccessibilityComposerActivityChanged(false));
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  AccessibilityActionError _failureFor(DraftSendFailureType? failure) =>
+      switch (failure) {
+        DraftSendFailureType.noRecipients =>
+          AccessibilityActionError.draftNoRecipients,
+        DraftSendFailureType.noContent =>
+          AccessibilityActionError.draftNoContent,
+        DraftSendFailureType.draftConflict =>
+          AccessibilityActionError.draftSendConflict,
+        DraftSendFailureType.sendFailed ||
+        null => AccessibilityActionError.draftSendFailed,
+      };
+}
+
 class _ComposerSection extends StatelessWidget {
   const _ComposerSection({
     required this.state,
@@ -2497,21 +2698,21 @@ class _ComposerSection extends StatelessWidget {
                   runSpacing: spacing.s,
                   children: recipients
                       .map(
-                        (recipient) => Semantics(
-                          label: context.l10n.accessibilityRecipientLabel(
-                            recipient.displayName,
-                          ),
-                          button: true,
-                          hint: context.l10n.accessibilityRecipientRemoveHint,
-                          child: InputChip(
-                            label: Text(recipient.displayName),
-                            onDeleted: () =>
-                                context.read<AccessibilityActionBloc>().add(
-                                  AccessibilityRecipientRemoved(
-                                    recipient.recipientKey,
-                                  ),
-                                ),
-                          ),
+                        (recipient) => AxiListButton(
+                          semanticLabel: context.l10n
+                              .accessibilityRecipientLabel(
+                                recipient.displayName,
+                              ),
+                          trailing: const Icon(Icons.close),
+                          onPressed: enabled
+                              ? () =>
+                                    context.read<AccessibilityActionBloc>().add(
+                                      AccessibilityRecipientRemoved(
+                                        recipient.recipientKey,
+                                      ),
+                                    )
+                              : null,
+                          child: Text(recipient.displayName),
                         ),
                       )
                       .toList(),
@@ -2529,18 +2730,24 @@ class _ActionButtonsGroup extends StatelessWidget {
   const _ActionButtonsGroup({
     required this.focusNode,
     required this.groupKey,
+    required this.sendLoading,
+    required this.discardEnabled,
     required this.saveEnabled,
     required this.sendEnabled,
     required this.activateShortcut,
+    required this.onDiscard,
     required this.onSave,
     required this.onSend,
   });
 
   final FocusNode focusNode;
   final GlobalKey groupKey;
+  final bool sendLoading;
+  final bool discardEnabled;
   final bool saveEnabled;
   final bool sendEnabled;
   final MenuSerializableShortcut activateShortcut;
+  final VoidCallback onDiscard;
   final VoidCallback onSave;
   final VoidCallback onSend;
 
@@ -2558,18 +2765,20 @@ class _ActionButtonsGroup extends StatelessWidget {
             final borderColor = hasFocus
                 ? context.colorScheme.primary
                 : context.colorScheme.border;
-            final borderWidth = hasFocus
-                ? context.sizing.progressIndicatorStrokeWidth * 2
-                : context.sizing.progressIndicatorStrokeWidth;
             final isNarrow =
                 MediaQuery.sizeOf(context).width <
                 context.sizing.dialogMaxWidth;
-            final saveButton = ShadButton.outline(
+            final saveButton = AxiButton.outline(
               onPressed: saveEnabled ? onSave : null,
               child: Text(context.l10n.draftSave),
             );
-            final sendButton = ShadButton(
+            final discardButton = AxiButton.destructive(
+              onPressed: discardEnabled ? onDiscard : null,
+              child: Text(context.l10n.draftDiscard),
+            );
+            final sendButton = AxiButton.primary(
               onPressed: sendEnabled ? onSend : null,
+              loading: sendLoading,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2583,6 +2792,8 @@ class _ActionButtonsGroup extends StatelessWidget {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      discardButton,
+                      SizedBox(height: spacing.s),
                       saveButton,
                       SizedBox(height: spacing.s),
                       sendButton,
@@ -2590,6 +2801,8 @@ class _ActionButtonsGroup extends StatelessWidget {
                   )
                 : Row(
                     children: [
+                      Expanded(child: discardButton),
+                      SizedBox(width: spacing.s),
                       Expanded(child: saveButton),
                       SizedBox(width: spacing.s),
                       Expanded(child: sendButton),
@@ -2605,7 +2818,9 @@ class _ActionButtonsGroup extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: context.colorScheme.card,
                   borderRadius: context.radius,
-                  border: Border.all(color: borderColor, width: borderWidth),
+                  border: Border.fromBorderSide(
+                    context.borderSide.copyWith(color: borderColor),
+                  ),
                 ),
                 child: buttons,
               ),
@@ -2758,9 +2973,74 @@ Future<void> _handleMenuAction(
     await _confirmNewContact(context);
     return;
   }
+  if (action case AccessibilityCommandAction(
+    command: AccessibilityCommand.resumeDraft,
+    draft: final Draft draft,
+  )) {
+    await _resumeDraft(context, draft);
+    return;
+  }
   context.read<AccessibilityActionBloc>().add(
     AccessibilityMenuActionTriggered(action),
   );
+}
+
+Future<void> _resumeDraft(BuildContext context, Draft draft) async {
+  try {
+    final result = await prepareResolvedDraftForEditing(context, draft.id);
+    if (!context.mounted) {
+      return;
+    }
+    if (result == DraftNotOpened.cancelled) return;
+    if (result is! DraftReadyForEditing) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.chatDraftUnavailable));
+      return;
+    }
+    final composeDraft = result.draft;
+    if (composeDraft.draft.hasConflict) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.draftConflictChanged));
+      return;
+    }
+    if (composeDraft.draft.subject?.trim().isNotEmpty != true &&
+        composeDraft.draft.quoteTarget == null &&
+        composeDraft.draft.attachmentMetadata.values.isEmpty &&
+        !composeDraft.draft.hasForwardedBlocks &&
+        !composeDraft.recipients.any(
+          (resolvedRecipient) =>
+              resolvedRecipient.recipient.role.trim().toLowerCase() != 'to',
+        )) {
+      context.read<AccessibilityActionBloc>().add(
+        AccessibilityResolvedDraftOpened(
+          draft: composeDraft,
+          shareSignatureEnabled: context
+              .read<SettingsCubit>()
+              .state
+              .shareTokenSignatureEnabled,
+        ),
+      );
+      return;
+    }
+    context.read<AccessibilityActionBloc>().add(
+      const AccessibilityMenuClosed(),
+    );
+    openComposeDraft(
+      context,
+      seed: ComposeDraftSeed.fromResolvedDraft(
+        composeDraft,
+        causalToken: composeDraft.draft.causalToken,
+      ),
+    );
+  } on XmppException {
+    if (context.mounted) {
+      ShadToaster.maybeOf(
+        context,
+      )?.show(FeedbackToast.error(message: context.l10n.chatDraftUnavailable));
+    }
+  }
 }
 
 class _AccessibilityTextField extends StatefulWidget {
@@ -3177,27 +3457,25 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                       padding: EdgeInsets.only(bottom: spacing.xs),
                       child: Text(rawBody, style: context.textTheme.p),
                     ),
-                  if (attachment != null)
+                  if (attachment != null && currentMessage != null)
                     Semantics(
                       label:
                           attachmentLabel ??
                           context.l10n.accessibilityAttachmentGeneric,
                       child: ChatAttachmentPreview(
-                        stanzaId: currentMessage?.stanzaID ?? '',
                         metadata: attachment,
                         allowed: true,
                         downloadDelegate: AttachmentDownloadDelegate(() async {
-                          final message = currentMessage;
-                          if (message == null) return false;
                           final approved = await _confirmAttachmentDownload(
-                            message: message,
+                            message: currentMessage,
                             senderLabel: senderLabel,
                           );
                           if (!approved || !mounted) return false;
+                          final messageId = _messageId(currentMessage);
                           return locate<AccessibilityChatBloc>()
                               .downloadInboundAttachment(
                                 metadataId: attachment.id,
-                                stanzaId: message.stanzaID,
+                                messageId: messageId,
                               );
                         }),
                         metadataReloadDelegate:

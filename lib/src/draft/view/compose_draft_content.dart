@@ -38,7 +38,7 @@ class ComposeDraftContent extends StatelessWidget {
   final Widget? subjectTrailing;
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
-  final ValueChanged<int>? onDraftSaved;
+  final FutureOr<void> Function(Draft)? onDraftSaved;
   final double? minimumContentHeight;
 
   @override
@@ -77,7 +77,7 @@ class _ComposeDraftFormContent extends StatefulWidget {
   final Widget? subjectTrailing;
   final VoidCallback? onClosed;
   final VoidCallback? onDiscarded;
-  final ValueChanged<int>? onDraftSaved;
+  final FutureOr<void> Function(Draft)? onDraftSaved;
   final double? minimumContentHeight;
 
   @override
@@ -87,18 +87,28 @@ class _ComposeDraftFormContent extends StatefulWidget {
 
 class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   bool _quoteDismissed = false;
-  late List<String> _recipientAddresses;
+  late List<String> _recipientKeys;
+  String? _selectedQuoteChatId;
   String? _quotedMessageLookupId;
+  String? _quotedMessageLookupChatId;
   Message? _quotedMessage;
 
   @override
   void initState() {
     super.initState();
-    _recipientAddresses = _normalizeRecipientAddresses(widget.seed.jids);
+    _recipientKeys = _seedRecipientKeys(widget.seed);
+    _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
     _quotedMessageLookupId = _effectiveQuoteTarget?.referenceId;
+    _quotedMessageLookupChatId = _selectedQuoteChatId;
     final lookupId = _quotedMessageLookupId;
-    if (lookupId != null && lookupId.isNotEmpty) {
-      unawaited(_loadQuotedMessage(lookupId));
+    final lookupChatId = _quotedMessageLookupChatId;
+    if (lookupId != null &&
+        lookupId.isNotEmpty &&
+        lookupChatId != null &&
+        lookupChatId.isNotEmpty) {
+      unawaited(
+        _loadQuotedMessage(referenceId: lookupId, chatId: lookupChatId),
+      );
     }
   }
 
@@ -111,12 +121,18 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
         mapEquals(
           oldWidget.seed.recipientTransportOverrides,
           widget.seed.recipientTransportOverrides,
+        ) &&
+        listEquals(
+          oldWidget.seed.resolvedRecipients,
+          widget.seed.resolvedRecipients,
         )) {
       return;
     }
     _quoteDismissed = false;
-    _recipientAddresses = _normalizeRecipientAddresses(widget.seed.jids);
+    _recipientKeys = _seedRecipientKeys(widget.seed);
+    _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
     _quotedMessageLookupId = null;
+    _quotedMessageLookupChatId = null;
     _quotedMessage = null;
     _syncQuotedMessagePreview();
   }
@@ -134,21 +150,31 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       ...suggestionAddresses.map(_domainFromAddress).whereType<String>(),
     };
     final quoteTarget = widget.showQuoteBanner ? _effectiveQuoteTarget : null;
+    final initial = widget.seed.resolvedRecipients.isEmpty
+        ? (
+            recipients: _initialRecipients(
+              jids: widget.seed.jids,
+              chats: chatsState.items ?? const <Chat>[],
+              shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
+              recipientTransportOverrides:
+                  widget.seed.recipientTransportOverrides,
+            ),
+            draftRecipients: const <ComposerRecipientKey, DraftRecipientData>{},
+          )
+        : _initialResolvedRecipients(
+            recipients: widget.seed.resolvedRecipients,
+            shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
+          );
     return DraftForm(
       key: widget.draftFormKey,
       id: widget.seed.id,
-      jids: widget.seed.jids,
-      initialRecipients: _initialRecipients(
-        jids: widget.seed.jids,
-        chats: chatsState.items ?? const <Chat>[],
-        shareSignatureEnabled: settingsState.shareTokenSignatureEnabled,
-        recipientTransportOverrides: widget.seed.recipientTransportOverrides,
-      ),
+      causalToken: widget.seed.causalToken,
+      initialRecipients: initial.recipients,
+      initialDraftRecipients: initial.draftRecipients,
       body: widget.seed.body,
       subject: widget.seed.subject,
       quoteTarget: _effectiveQuoteTarget,
       attachmentMetadataIds: widget.seed.attachmentMetadataIds,
-      calendarTaskIcsMessage: widget.seed.calendarTaskIcsMessage,
       forwardedBlocks: widget.seed.forwardedBlocks,
       forwardedSourceAttachmentMetadataIds:
           widget.seed.forwardedSourceAttachmentMetadataIds,
@@ -164,7 +190,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
               selfJid: myJid,
               onClear: _handleQuoteCleared,
             ),
-      onRecipientAddressesChanged: _handleRecipientAddressesChanged,
+      onRecipientSelectionChanged: _handleRecipientSelectionChanged,
       onClosed: widget.onClosed,
       onDiscarded: widget.onDiscarded,
       onDraftSaved: widget.onDraftSaved,
@@ -176,41 +202,57 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     setState(() {
       _quoteDismissed = true;
       _quotedMessageLookupId = null;
+      _quotedMessageLookupChatId = null;
       _quotedMessage = null;
     });
   }
 
-  void _handleRecipientAddressesChanged(List<String> recipients) {
-    final normalized = _normalizeRecipientAddresses(recipients);
-    if (listEquals(normalized, _recipientAddresses)) {
+  void _handleRecipientSelectionChanged(
+    ({String? chatId, List<String> recipientKeys}) selection,
+  ) {
+    final recipientKeys = _normalizeRecipientKeys(selection.recipientKeys);
+    if (listEquals(recipientKeys, _recipientKeys) &&
+        selection.chatId == _selectedQuoteChatId) {
       return;
     }
     setState(() {
-      _recipientAddresses = normalized;
+      _recipientKeys = recipientKeys;
+      _selectedQuoteChatId = selection.chatId;
     });
     _syncQuotedMessagePreview();
   }
 
   void _syncQuotedMessagePreview() {
     final lookupId = _effectiveQuoteTarget?.referenceId;
-    if (_quotedMessageLookupId == lookupId) {
+    final lookupChatId = _selectedQuoteChatId;
+    if (_quotedMessageLookupId == lookupId &&
+        _quotedMessageLookupChatId == lookupChatId) {
       return;
     }
     setState(() {
       _quotedMessageLookupId = lookupId;
+      _quotedMessageLookupChatId = lookupChatId;
       _quotedMessage = null;
     });
-    if (lookupId == null || lookupId.isEmpty) {
+    if (lookupId == null ||
+        lookupId.isEmpty ||
+        lookupChatId == null ||
+        lookupChatId.isEmpty) {
       return;
     }
-    unawaited(_loadQuotedMessage(lookupId));
+    unawaited(_loadQuotedMessage(referenceId: lookupId, chatId: lookupChatId));
   }
 
-  Future<void> _loadQuotedMessage(String referenceId) async {
-    final message = await context.read<DraftCubit>().loadMessageByReferenceId(
-      referenceId,
-    );
-    if (!mounted || _quotedMessageLookupId != referenceId) {
+  Future<void> _loadQuotedMessage({
+    required String referenceId,
+    required String chatId,
+  }) async {
+    final message = await context
+        .read<DraftCubit>()
+        .loadMessageByProtocolReferenceId(referenceId, chatId: chatId);
+    if (!mounted ||
+        _quotedMessageLookupId != referenceId ||
+        _quotedMessageLookupChatId != chatId) {
       return;
     }
     setState(() {
@@ -226,10 +268,8 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     if (quoteTarget == null) {
       return null;
     }
-    final initialRecipients = _normalizeRecipientAddresses(
-      widget.seed.jids,
-    ).toSet();
-    final currentRecipients = _recipientAddresses.toSet();
+    final initialRecipients = _seedRecipientKeys(widget.seed).toSet();
+    final currentRecipients = _recipientKeys.toSet();
     if (initialRecipients.length != currentRecipients.length) {
       return null;
     }
@@ -239,14 +279,46 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     return quoteTarget;
   }
 
-  static List<String> _normalizeRecipientAddresses(Iterable<String> values) {
+  static List<String> _normalizeRecipientKeys(Iterable<String> values) {
     return values
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
-        .where((value) => !isAxiImServerAnnouncementJid(value))
         .toList(growable: false);
   }
+
+  static List<String> _seedRecipientKeys(ComposeDraftSeed seed) {
+    if (seed.resolvedRecipients.isNotEmpty) {
+      return _normalizeRecipientKeys(
+        seed.resolvedRecipients.map(
+          (resolved) => resolved.composerRecipientKey.value,
+        ),
+      );
+    }
+    return _normalizeRecipientKeys(seed.jids);
+  }
+
+  static String? _seedQuoteLookupChatId(ComposeDraftSeed seed) {
+    if (seed.resolvedRecipients.length != 1) {
+      return null;
+    }
+    final chatId = seed.resolvedRecipients.single.chat?.chatId.trim();
+    if (chatId == null || chatId.isEmpty) {
+      return null;
+    }
+    return chatId;
+  }
 }
+
+({
+  List<ComposerRecipient> recipients,
+  Map<ComposerRecipientKey, DraftRecipientData> draftRecipients,
+})
+_initialResolvedRecipients({
+  required Iterable<ResolvedDraftRecipient> recipients,
+  required bool shareSignatureEnabled,
+}) => recipients.toComposerRecipientSnapshot(
+  shareSignatureEnabled: shareSignatureEnabled,
+);
 
 List<ComposerRecipient> _initialRecipients({
   required Iterable<String> jids,
@@ -333,7 +405,7 @@ class _DraftQuoteBanner extends StatelessWidget {
         ? null
         : senderJid.normalizedJidKey == normalizedSelfJid
         ? context.l10n.chatSenderYou
-        : (displaySafeAddress(senderJid) ?? senderJid);
+        : displaySafeAddress(senderJid);
     return ComposerQuoteBanner(
       senderLabel: senderLabel,
       previewText: _previewText(context),

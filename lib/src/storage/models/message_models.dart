@@ -902,7 +902,8 @@ abstract class Message with _$Message implements Insertable<Message> {
 }
 
 extension MessageContent on Message {
-  bool get isEmailBacked => deltaChatId != null || deltaMsgId != null;
+  bool get isEmailBacked =>
+      deltaAccountId > 0 || deltaChatId != null || deltaMsgId != null;
 
   String? get emailRfcGroupKey {
     if (!isEmailBacked) {
@@ -1173,14 +1174,22 @@ extension MessageReferenceIds on Message {
   }
 
   bool countsTowardUnread({
-    required String? selfJid,
+    required String accountJid,
+    required String peerJid,
     required bool isGroupChat,
     required String? myOccupantJid,
   }) {
-    if (!hasUnreadContent) {
+    if (accountJid.trim().isEmpty) {
+      throw StateError('Unread classification requires an account JID.');
+    }
+    if (!hasUnreadContent ||
+        isHiddenMultiDeviceSyncMessage(
+          peerJid: peerJid,
+          accountJid: accountJid,
+        )) {
       return false;
     }
-    final conversationAccountJid = selfJid;
+    final conversationAccountJid = accountJid;
     final realJid = effectiveSenderRealJid;
     if (realJid != null &&
         sameNormalizedAddressValue(realJid, conversationAccountJid)) {
@@ -1881,8 +1890,7 @@ class Messages extends Table {
 
   IntColumn get deltaMsgId => integer().nullable()();
 
-  IntColumn get deltaAccountId =>
-      integer().withDefault(const Constant(DeltaAccountDefaults.legacyId))();
+  IntColumn get deltaAccountId => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column<Object>>? get primaryKey => {stanzaID};
@@ -1969,8 +1977,7 @@ class MessageCopies extends Table {
 
   IntColumn get dcChatId => integer()();
 
-  IntColumn get dcAccountId =>
-      integer().withDefault(const Constant(DeltaAccountDefaults.legacyId))();
+  IntColumn get dcAccountId => integer().withDefault(const Constant(0))();
 
   @override
   List<String> get customConstraints => const [

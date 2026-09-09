@@ -117,7 +117,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
     required Message message,
     required String metadataId,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required Chat? chat,
     required bool isEmailChat,
     required bool isSelf,
@@ -160,7 +160,7 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
         autoDownloadValue: decision.autoDownloadValue,
         updateAutoDownloadValue: decision.updateAutoDownloadValue,
         isEmailChat: isEmailChat,
-        stanzaId: stanzaId,
+        messageId: messageId,
       ),
     );
     return true;
@@ -492,7 +492,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
     required Message message,
     required String metadataId,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required Chat? chat,
     required bool isEmailChat,
     required bool isSelf,
@@ -538,7 +538,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
                   message: message,
                   metadataId: initialMetadata.id,
                   senderJid: message.senderJid,
-                  stanzaId: message.stanzaID,
+                  messageId: message.stanzaID,
                   chat: chat,
                   isEmailChat: isEmailChat,
                   isSelf: entry.isSelf,
@@ -558,7 +558,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
                   message: message,
                   metadataId: initialMetadata.id,
                   senderJid: message.senderJid,
-                  stanzaId: message.stanzaID,
+                  messageId: message.stanzaID,
                   chat: chat,
                   isEmailChat: isEmailChat,
                   isSelf: entry.isSelf,
@@ -567,7 +567,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
                 return locate<AttachmentGalleryBloc>()
                     .downloadInboundAttachment(
                       metadataId: initialMetadata.id,
-                      stanzaId: message.stanzaID,
+                      messageId: message.stanzaID,
                     );
               });
         final allowPressed = allowAttachment
@@ -576,7 +576,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
                 message: message,
                 metadataId: initialMetadata.id,
                 senderJid: message.senderJid,
-                stanzaId: message.stanzaID,
+                messageId: message.stanzaID,
                 chat: chat,
                 isEmailChat: isEmailChat,
                 isSelf: entry.isSelf,
@@ -596,7 +596,6 @@ class AttachmentGalleryEntry extends StatelessWidget {
         return AttachmentGalleryTile(
           metadata: metadata,
           metadataPending: metadataPending,
-          stanzaId: message.stanzaID,
           allowed: allowAttachment,
           downloadDelegate: downloadDelegate,
           metadataReloadDelegate: metadataReloadDelegate,
@@ -613,7 +612,6 @@ class AttachmentGalleryTile extends StatelessWidget {
     super.key,
     required this.metadata,
     required this.metadataPending,
-    required this.stanzaId,
     required this.allowed,
     required this.downloadDelegate,
     required this.metadataReloadDelegate,
@@ -623,7 +621,6 @@ class AttachmentGalleryTile extends StatelessWidget {
 
   final FileMetadataData? metadata;
   final bool metadataPending;
-  final String stanzaId;
   final bool allowed;
   final AttachmentDownloadDelegate? downloadDelegate;
   final AttachmentMetadataReloadDelegate metadataReloadDelegate;
@@ -647,7 +644,6 @@ class AttachmentGalleryTile extends StatelessWidget {
       );
     }
     final preview = ChatAttachmentPreview(
-      stanzaId: stanzaId,
       metadata: metadata,
       metadataPending: metadataPending,
       allowed: allowed,

@@ -162,6 +162,55 @@ Future<ComposerAttachmentStage> stageComposerAttachment({
   }
 }
 
+Future<ComposerAttachmentStage> stageExistingComposerAttachment({
+  required Attachment attachment,
+  required String sessionId,
+  required String fallbackId,
+}) async {
+  final Directory directory;
+  final File destination;
+  try {
+    directory = await appOwnedTemporaryDirectory(
+      composerAttachmentStagingDirectoryName,
+      childDirectoryName: sessionId,
+    );
+    await directory.create(recursive: true);
+    destination = await _uniqueAttachmentFile(
+      directory: directory,
+      fileName: _prefixedComposerAttachmentFileName(
+        prefix: fallbackId,
+        fileName: _composerAttachmentFileName(
+          fileName: attachment.fileName,
+          path: attachment.path,
+          fallback: fallbackId,
+        ),
+      ),
+    );
+  } on FileSystemException catch (error) {
+    throw ComposerAttachmentStagingException(error);
+  } on MissingPluginException catch (error) {
+    throw ComposerAttachmentStagingException(error);
+  } on PlatformException catch (error) {
+    throw ComposerAttachmentStagingException(error);
+  }
+  try {
+    await _copyFile(source: File(attachment.path), destination: destination);
+    return ComposerAttachmentStage(
+      attachment: attachment.copyWith(path: destination.path),
+      staged: ComposerStagedAttachment(
+        sessionId: sessionId,
+        path: destination.path,
+      ),
+    );
+  } on ComposerAttachmentStagingException {
+    await _deleteFileIfChild(file: destination, directory: directory);
+    rethrow;
+  } on FileSystemException catch (error) {
+    await _deleteFileIfChild(file: destination, directory: directory);
+    throw ComposerAttachmentStagingException(error);
+  }
+}
+
 Future<ComposerAttachmentCommit> commitComposerStagedAttachment({
   required Attachment attachment,
   required String metadataId,
@@ -178,6 +227,13 @@ Future<ComposerAttachmentCommit> commitComposerStagedAttachment({
     throw ComposerAttachmentStagingException(error);
   }
   if (!isStaged) {
+    try {
+      if (!await File(attachment.path).exists()) {
+        throw const ComposerAttachmentStagingException();
+      }
+    } on FileSystemException catch (error) {
+      throw ComposerAttachmentStagingException(error);
+    }
     return ComposerAttachmentCommit(
       attachment: attachment.copyWith(metadataId: metadataId),
       committedDirectoryPath: null,

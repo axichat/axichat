@@ -146,6 +146,10 @@ class ChatSearchCubit extends Cubit<ChatSearchState> {
   }
 
   Future<void> updateEmailService(EmailService? emailService) async {
+    if (!allowRemoteSearch) {
+      _emailService = null;
+      return;
+    }
     if (identical(_emailService, emailService)) {
       return;
     }

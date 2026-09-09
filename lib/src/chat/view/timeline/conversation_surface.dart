@@ -387,7 +387,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final VoidCallback onClosePinnedMessages;
   final FileMetadataData? Function(String metadataId) metadataFor;
   final bool Function(String metadataId) metadataPendingFor;
-  final bool Function(String stanzaId) isOneTimeAttachmentAllowed;
+  final bool Function(String messageId) isOneTimeAttachmentAllowed;
   final bool Function({
     required bool isSelf,
     required chat_models.Chat? chat,
@@ -404,7 +404,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   final Future<void> Function({
     required Message message,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required bool isSelf,
     required bool isEmailChat,
     String? senderEmail,
@@ -969,7 +969,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   final FileMetadataData? Function(String metadataId) metadataFor;
   final bool Function(String metadataId) metadataPendingFor;
   final bool attachmentsBlocked;
-  final bool Function(String stanzaId) isOneTimeAttachmentAllowed;
+  final bool Function(String messageId) isOneTimeAttachmentAllowed;
   final bool Function({
     required bool isSelf,
     required chat_models.Chat? chat,
@@ -986,7 +986,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   final Future<void> Function({
     required Message message,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required bool isSelf,
     required bool isEmailChat,
     String? senderEmail,

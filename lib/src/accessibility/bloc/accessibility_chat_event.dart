@@ -32,52 +32,15 @@ class AccessibilityChatUnreadUpdated extends AccessibilityChatEvent {
   List<Object?> get props => [unreadCount];
 }
 
-class AccessibilityChatDraftIdUpdated extends AccessibilityChatEvent {
-  const AccessibilityChatDraftIdUpdated(this.draftId);
-
-  final int? draftId;
-
-  @override
-  List<Object?> get props => [draftId];
-}
-
 class AccessibilityChatMessagesUpdated extends AccessibilityChatEvent {
   const AccessibilityChatMessagesUpdated({
-    required this.chatId,
+    required this.conversationId,
     required this.messages,
   });
 
-  final String chatId;
+  final String conversationId;
   final List<Message> messages;
 
   @override
-  List<Object?> get props => [chatId, messages];
-}
-
-class AccessibilityChatSendRequested extends AccessibilityChatEvent {
-  const AccessibilityChatSendRequested({
-    required this.body,
-    required this.recipients,
-  });
-
-  final String body;
-  final List<AccessibilityContact> recipients;
-
-  @override
-  List<Object?> get props => [body, recipients];
-}
-
-class AccessibilityChatSaveDraftRequested extends AccessibilityChatEvent {
-  const AccessibilityChatSaveDraftRequested({
-    required this.body,
-    required this.recipients,
-    required this.draftId,
-  });
-
-  final String body;
-  final List<AccessibilityContact> recipients;
-  final int? draftId;
-
-  @override
-  List<Object?> get props => [body, recipients, draftId];
+  List<Object?> get props => [conversationId, messages];
 }

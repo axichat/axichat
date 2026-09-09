@@ -83,8 +83,10 @@ class DraftComposerView extends StatelessWidget {
     this.onAutosaveChanged,
     required this.canDiscard,
     required this.canSave,
+    this.canDuplicate = false,
     required this.onDiscardPressed,
     required this.onSavePressed,
+    this.onDuplicatePressed,
     this.visibilityLabel,
     this.tapRegionGroup,
     this.banner,
@@ -154,8 +156,10 @@ class DraftComposerView extends StatelessWidget {
   final ValueChanged<bool>? onAutosaveChanged;
   final bool canDiscard;
   final bool canSave;
+  final bool canDuplicate;
   final VoidCallback? onDiscardPressed;
   final VoidCallback? onSavePressed;
+  final VoidCallback? onDuplicatePressed;
   final ValueChanged<CalendarDragPayload>? onTaskDropped;
   final AxiDroppedAttachmentsCallback? onAttachmentsDropped;
   final DraftComposerPresentation presentation;
@@ -222,6 +226,7 @@ class DraftComposerView extends StatelessWidget {
                       : spacing.m,
                   visibilityLabel: visibilityLabel,
                   tapRegionGroup: tapRegionGroup,
+                  readOnly: !enabled,
                 ),
                 if (showValidationMessages && field.hasError)
                   Padding(
@@ -404,13 +409,19 @@ class DraftComposerView extends StatelessWidget {
                     onChanged: onAutosaveChanged,
                   ),
                 ),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: spacing.s,
+                runSpacing: spacing.s,
                 children: [
                   AxiButton.destructive(
                     onPressed: canDiscard ? onDiscardPressed : null,
                     child: Text(l10n.draftDiscard),
                   ),
-                  const Spacer(),
+                  AxiButton.outline(
+                    onPressed: canDuplicate ? onDuplicatePressed : null,
+                    child: Text(l10n.draftDuplicate),
+                  ),
                   AxiButton.outline(
                     onPressed: canSave ? onSavePressed : null,
                     child: Text(l10n.draftSave),
@@ -816,6 +827,9 @@ class _ActiveDraftTaskDropRegionState
     final borderRadius = context.radius;
     final borderWidth = context.borderSide.width;
     final hoverAlpha = context.motion.tapHoverAlpha;
+    final animationDuration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
     return DragTarget<CalendarDragPayload>(
       hitTestBehavior: HitTestBehavior.translucent,
       onWillAcceptWithDetails: (details) {
@@ -832,7 +846,7 @@ class _ActiveDraftTaskDropRegionState
         final RenderBox? box = _box;
         final Size? regionSize = box?.size;
         final Widget highlight = AnimatedContainer(
-          duration: baseAnimationDuration,
+          duration: animationDuration,
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             border: Border.all(
@@ -1072,7 +1086,7 @@ class _DraftSendIconButton extends StatelessWidget {
       child: _DraftComposerIconButton(
         tooltip: tooltip,
         icon: LucideIcons.send,
-        onPressed: onPressed != null && !sending ? onPressed : null,
+        onPressed: readyToSend && !sending ? onPressed : null,
         loading: sending,
         iconColorOverride: iconColor,
         borderColorOverride: borderColor,
@@ -1116,6 +1130,12 @@ class _DraftAttachmentsSection extends StatelessWidget {
 
     List<AxiMenuAction> defaultMenuActions(PendingAttachment pending) {
       return <AxiMenuAction>[
+        if (pending.status == PendingAttachmentStatus.failed)
+          AxiMenuAction(
+            label: l10n.chatAttachmentRetry,
+            icon: LucideIcons.refreshCcw,
+            onPressed: () => onRetry(pending),
+          ),
         AxiMenuAction(
           label: l10n.draftAttachmentPreview,
           icon: LucideIcons.eye,
@@ -1161,15 +1181,15 @@ class _DraftAttachmentsSection extends StatelessWidget {
             SizedBox(width: context.spacing.xs),
             Text(
               '${l10n.commonBulletSymbol}$attachmentCount',
-              style: context.textTheme.p.copyWith(
-                color: context.colorScheme.mutedForeground,
-              ),
+              style: context.textTheme.muted,
             ),
             const Spacer(),
             _DraftComposerIconButton(
               tooltip: l10n.draftAddAttachment,
               icon: LucideIcons.paperclip,
-              onPressed: enabled && !addingAttachment ? onAddAttachment : null,
+              onPressed: enabled && !loading && !addingAttachment
+                  ? onAddAttachment
+                  : null,
             ),
           ],
         ),

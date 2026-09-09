@@ -405,7 +405,7 @@ class _RoomAvatarSection extends StatelessWidget {
             avatar: AvatarPresentation.avatar(
               label: roomJid,
               colorSeed: roomJid,
-              avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+              avatar: Avatar.tryParse(path: avatarPath, hash: null),
               loading: false,
             ),
             size: avatarSize,
@@ -783,7 +783,7 @@ class _MemberTileState extends State<_MemberTile> {
       avatar: AvatarPresentation.avatar(
         label: avatarKey,
         colorSeed: avatarKey,
-        avatar: Avatar.tryParseOrNull(path: widget.avatarPath, hash: null),
+        avatar: Avatar.tryParse(path: widget.avatarPath, hash: null),
         loading: false,
       ),
       size: sizing.iconButtonSize,

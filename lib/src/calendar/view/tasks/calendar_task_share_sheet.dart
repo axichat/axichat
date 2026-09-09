@@ -87,6 +87,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   final TextEditingController _bodyController = TextEditingController();
   final Object _recipientTextInputTapRegionGroup = Object();
   final String _sendOwnerId = const Uuid().v4();
+  bool _preparingSend = false;
 
   @override
   void dispose() {
@@ -97,9 +98,9 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final isSending = context.watch<DraftCubit>().state.isSendingOwner(
-      _sendOwnerId,
-    );
+    final isSending =
+        _preparingSend ||
+        context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
     final rosterItems =
         context.read<RosterCubit>().state.items ??
         (context.read<RosterCubit>()[RosterCubit.itemsCacheKey]
@@ -113,7 +114,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         : null;
     final selfIdentity = SelfAvatar(
       jid: selfJid,
-      avatar: Avatar.tryParseOrNull(
+      avatar: Avatar.tryParse(
         path: context.watch<ProfileCubit>().state.avatarPath,
         hash: null,
       ),
@@ -206,6 +207,15 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
   }
 
   Future<void> _handleSharePressed() async {
+    setState(() => _preparingSend = true);
+    try {
+      await _prepareAndSend();
+    } finally {
+      if (mounted) setState(() => _preparingSend = false);
+    }
+  }
+
+  Future<void> _prepareAndSend() async {
     final List<ComposerRecipient> includedRecipients = _recipients
         .where((recipient) => recipient.included)
         .toList(growable: false);
@@ -231,9 +241,8 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       );
       return;
     }
-    final settingsCubit = context.read<SettingsCubit>();
     if (partition.email.isNotEmpty &&
-        !settingsCubit.state.endpointConfig.smtpEnabled) {
+        !context.read<SettingsCubit>().state.endpointConfig.smtpEnabled) {
       FeedbackSystem.showInfo(
         context,
         context.l10n.calendarTaskShareServiceUnavailable,
@@ -241,10 +250,7 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
       return;
     }
     final String body = _bodyController.text.trim();
-    final draftCubit = context.read<DraftCubit>();
-    if (!draftCubit.beginSendPreparation(_sendOwnerId)) {
-      return;
-    }
+    final sendDraft = context.read<DraftCubit>().sendDraft;
     final releaseIcsAttachment = context
         .read<CalendarBloc>()
         .releaseIcsAttachment;
@@ -252,7 +258,6 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
         .read<CalendarBloc>()
         .exportTaskIcsAttachment(widget.task);
     if (attachment == null) {
-      draftCubit.cancelSendPreparation(_sendOwnerId);
       if (mounted) {
         FeedbackSystem.showError(
           context,
@@ -263,11 +268,10 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
     }
     try {
       if (!mounted) {
-        draftCubit.cancelSendPreparation(_sendOwnerId);
         return;
       }
       if (partition.email.isNotEmpty &&
-          settingsCubit.state.emailSendConfirmationEnabled) {
+          context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
         final decision = await confirmEmailSend(
           context,
           recipients: partition.email
@@ -277,21 +281,21 @@ class _CalendarTaskShareSheetState extends State<CalendarTaskShareSheet> {
           attachmentNames: <String>[attachment.fileName],
         );
         if (!mounted || decision == null || !decision.confirmed) {
-          draftCubit.cancelSendPreparation(_sendOwnerId);
           return;
         }
         if (decision.dontShowAgain) {
           unawaited(
             fireAndForget(
-              () => settingsCubit.toggleEmailSendConfirmation(false),
+              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
+                false,
+              ),
               operationName:
                   'CalendarTaskShareSheet.disableEmailSendConfirmation',
             ),
           );
         }
       }
-      final DraftSendOutcome outcome = await draftCubit.sendDraft(
-        id: null,
+      final DraftSendOutcome outcome = await sendDraft(
         xmppTargets: partition.xmpp,
         emailTargets: partition.email,
         body: body,

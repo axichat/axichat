@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 enum AccessibilityStepKind {
@@ -39,23 +43,61 @@ enum AccessibilityActionStatus {
   draftLoaded,
   inviteAccepted,
   inviteDismissed,
+  draftSaved,
+  draftSent;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    discardWarning => l10n.accessibilityDiscardWarning,
+    draftLoaded => l10n.accessibilityDraftLoaded,
+    inviteAccepted => l10n.accessibilityInviteAccepted,
+    inviteDismissed => l10n.accessibilityInviteDismissed,
+    draftSaved => l10n.draftSaved,
+    draftSent => l10n.draftSent,
+  };
+
+  bool get isSuccess => switch (this) {
+    inviteAccepted || inviteDismissed || draftSaved || draftSent => true,
+    discardWarning || draftLoaded => false,
+  };
 }
 
-enum AccessibilityActionError { jidInputInvalid, inviteUpdateFailed }
+enum AccessibilityActionError {
+  jidInputInvalid,
+  inviteUpdateFailed,
+  draftNoRecipients,
+  draftNoContent,
+  draftRecipientsUnavailable,
+  draftEmailUnavailable,
+  draftSaveFailed,
+  draftConflict,
+  draftSendConflict,
+  draftSendFailed,
+  draftDiscardFailed,
+  draftSentClearFailed,
+  draftPartialSend;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    jidInputInvalid => l10n.jidInputInvalid,
+    inviteUpdateFailed => l10n.accessibilityInviteUpdateFailed,
+    draftNoRecipients => l10n.draftNoRecipients,
+    draftNoContent => l10n.draftValidationNoContent,
+    draftRecipientsUnavailable => l10n.chatComposerDraftRecipientsUnavailable,
+    draftEmailUnavailable => l10n.chatComposerEmailRecipientUnavailable,
+    draftSaveFailed => l10n.chatDraftSaveFailed,
+    draftConflict => l10n.draftConflictChanged,
+    draftSendConflict => l10n.draftConflictSendBlocked,
+    draftSendFailed => l10n.draftSendFailed,
+    draftDiscardFailed => l10n.draftDiscardFailed,
+    draftSentClearFailed => l10n.draftSentClearFailed,
+    draftPartialSend => l10n.draftPartialSendNotice,
+  };
+}
 
 sealed class AccessibilityChatStatus extends Equatable {
   const AccessibilityChatStatus();
 
   @override
   List<Object?> get props => const [];
-}
-
-class AccessibilityChatStatusMessageSent extends AccessibilityChatStatus {
-  const AccessibilityChatStatusMessageSent();
-}
-
-class AccessibilityChatStatusDraftSaved extends AccessibilityChatStatus {
-  const AccessibilityChatStatusDraftSaved();
 }
 
 class AccessibilityChatStatusIncomingMessage extends AccessibilityChatStatus {
@@ -73,30 +115,6 @@ class AccessibilityChatStatusIncomingMessage extends AccessibilityChatStatus {
 
   @override
   List<Object?> get props => [senderJid, senderDisplayName, isSelf, timestamp];
-}
-
-sealed class AccessibilityChatError extends Equatable {
-  const AccessibilityChatError();
-
-  @override
-  List<Object?> get props => const [];
-}
-
-class AccessibilityChatErrorMissingContent extends AccessibilityChatError {
-  const AccessibilityChatErrorMissingContent();
-}
-
-class AccessibilityChatErrorSendFailures extends AccessibilityChatError {
-  const AccessibilityChatErrorSendFailures({
-    required this.failureCount,
-    required this.failures,
-  });
-
-  final int failureCount;
-  final List<String> failures;
-
-  @override
-  List<Object?> get props => [failureCount, failures];
 }
 
 class AccessibilityMenuSection extends Equatable {
@@ -268,12 +286,19 @@ class AccessibilityNoopAction extends AccessibilityMenuAction {
 }
 
 class AccessibilityStepEntry extends Equatable {
+  static const Object _unset = Object();
+
   const AccessibilityStepEntry({
     required this.kind,
     this.purpose,
     this.recipients = const <AccessibilityContact>[],
     this.addingRecipient = false,
     this.draftId,
+    this.draftCausalToken,
+    this.authoritativeDraftRecipients =
+        const <ComposerRecipientKey, DraftRecipientData>{},
+    this.savedComposerText = '',
+    this.savedRecipientKeys = const <String>[],
   });
 
   final AccessibilityStepKind kind;
@@ -281,19 +306,45 @@ class AccessibilityStepEntry extends Equatable {
   final List<AccessibilityContact> recipients;
   final bool addingRecipient;
   final int? draftId;
+  final DraftCausalToken? draftCausalToken;
+  final Map<ComposerRecipientKey, DraftRecipientData>
+  authoritativeDraftRecipients;
+  final String savedComposerText;
+  final List<String> savedRecipientKeys;
+
+  bool hasComposerChanges(String composerText) {
+    return composerText != savedComposerText ||
+        !listEquals(
+          recipients
+              .map((recipient) => recipient.recipientKey)
+              .toList(growable: false),
+          savedRecipientKeys,
+        );
+  }
 
   AccessibilityStepEntry copyWith({
     AccessibilityStepKind? kind,
     AccessibilityFlowPurpose? purpose,
     List<AccessibilityContact>? recipients,
     bool? addingRecipient,
-    int? draftId,
+    Object? draftId = _unset,
+    Object? draftCausalToken = _unset,
+    Map<ComposerRecipientKey, DraftRecipientData>? authoritativeDraftRecipients,
+    String? savedComposerText,
+    List<String>? savedRecipientKeys,
   }) => AccessibilityStepEntry(
     kind: kind ?? this.kind,
     purpose: purpose ?? this.purpose,
     recipients: recipients ?? this.recipients,
     addingRecipient: addingRecipient ?? this.addingRecipient,
-    draftId: draftId ?? this.draftId,
+    draftId: draftId == _unset ? this.draftId : draftId as int?,
+    draftCausalToken: draftCausalToken == _unset
+        ? this.draftCausalToken
+        : draftCausalToken as DraftCausalToken?,
+    authoritativeDraftRecipients:
+        authoritativeDraftRecipients ?? this.authoritativeDraftRecipients,
+    savedComposerText: savedComposerText ?? this.savedComposerText,
+    savedRecipientKeys: savedRecipientKeys ?? this.savedRecipientKeys,
   );
 
   @override
@@ -303,6 +354,10 @@ class AccessibilityStepEntry extends Equatable {
     recipients,
     addingRecipient,
     draftId,
+    draftCausalToken,
+    authoritativeDraftRecipients,
+    savedComposerText,
+    savedRecipientKeys,
   ];
 }
 
@@ -310,81 +365,76 @@ enum AccessibilityContactSource { chat, roster, manual }
 
 class AccessibilityContact extends Equatable {
   const AccessibilityContact({
-    required this.address,
-    required this.displayName,
+    required this.recipient,
     required this.subtitle,
     required this.source,
-    required this.encryptionProtocol,
-    required this.chatType,
     required this.unreadCount,
-    required this.transport,
-    this.chatId,
-    this.isGroup = false,
-    this.isLinkedXmppChat = false,
   });
 
-  final String address;
-  final String? chatId;
-  final String displayName;
+  final ComposerRecipient recipient;
   final String? subtitle;
   final AccessibilityContactSource source;
-  final EncryptionProtocol encryptionProtocol;
-  final ChatType chatType;
   final int unreadCount;
-  final MessageTransport transport;
-  final bool isGroup;
-  final bool isLinkedXmppChat;
 
-  String get recipientKey {
-    final selectedChatId = chatId;
-    if (selectedChatId != null) {
-      return selectedChatId;
+  Contact get target => recipient.target;
+
+  String get address {
+    final chat = target.chat;
+    if (chat != null) {
+      if (chat.defaultTransport.isXmpp) {
+        final peerJid = validatedBareAddress(chat.peerJid);
+        if (peerJid == null) {
+          throw StateError('XMPP chat ${chat.chatId} has no peer JID.');
+        }
+        return peerJid;
+      }
+      return chat.antiAbuseTargetAddress;
+    }
+    final address = target.normalizedOrResolvedAddress;
+    if (address == null || address.isEmpty) {
+      throw StateError('Accessibility recipient has no protocol address.');
     }
     return address;
   }
 
+  String? get chatId => target.chatId;
+
+  String get displayName => target.displayName;
+
+  EncryptionProtocol get encryptionProtocol => target.encryptionProtocol;
+
+  ChatType get chatType => target.chatType;
+
+  MessageTransport? get transport => target.configuredTransport;
+
+  bool get isGroup => target.chatType == ChatType.groupChat;
+
+  String get recipientKey => recipient.recipientKey.value;
+
   bool get hasUnread => unreadCount > 0;
 
   bool get sendsViaXmpp =>
-      chatType != ChatType.chat || transport == MessageTransport.xmpp;
+      chatType != ChatType.chat || transport?.isXmpp == true;
+
+  bool isLinkedXmppChat(String principalJid) {
+    final chat = target.chat;
+    return chat != null &&
+        chat.defaultTransport.isXmpp &&
+        !chat.ownsXmppAccount(principalJid);
+  }
 
   AccessibilityContact copyWith({
-    String? chatId,
-    String? displayName,
+    ComposerRecipient? recipient,
     String? subtitle,
     AccessibilityContactSource? source,
-    EncryptionProtocol? encryptionProtocol,
-    ChatType? chatType,
     int? unreadCount,
-    bool? isGroup,
-    bool? isLinkedXmppChat,
-    MessageTransport? transport,
   }) => AccessibilityContact(
-    address: address,
-    chatId: chatId ?? this.chatId,
-    displayName: displayName ?? this.displayName,
+    recipient: recipient ?? this.recipient,
     subtitle: subtitle ?? this.subtitle,
     source: source ?? this.source,
-    encryptionProtocol: encryptionProtocol ?? this.encryptionProtocol,
-    chatType: chatType ?? this.chatType,
     unreadCount: unreadCount ?? this.unreadCount,
-    transport: transport ?? this.transport,
-    isGroup: isGroup ?? this.isGroup,
-    isLinkedXmppChat: isLinkedXmppChat ?? this.isLinkedXmppChat,
   );
 
   @override
-  List<Object?> get props => [
-    address,
-    chatId,
-    displayName,
-    subtitle,
-    source,
-    encryptionProtocol,
-    chatType,
-    unreadCount,
-    transport,
-    isGroup,
-    isLinkedXmppChat,
-  ];
+  List<Object?> get props => [recipient, subtitle, source, unreadCount];
 }

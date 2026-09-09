@@ -181,7 +181,7 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
           final bool isImage =
               resolvedReport.isDetectedImage ||
               (useDeclaredFallback && resolvedReport.isDeclaredImage);
-          if (isImage) {
+          if (isImage && pending.attachment.path.trim().isNotEmpty) {
             return _PendingImageAttachment(
               pending: pending,
               onRetry: widget.onRetry,

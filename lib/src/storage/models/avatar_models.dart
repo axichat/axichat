@@ -6,7 +6,7 @@ import 'package:equatable/equatable.dart';
 final class Avatar extends Equatable {
   const Avatar({required this.path, this.hash});
 
-  factory Avatar.tryParse({String? path, String? hash}) {
+  factory Avatar.parse({String? path, String? hash}) {
     final resolvedPath = path?.trim();
     if (resolvedPath == null || resolvedPath.isEmpty) {
       throw const FormatException('Avatar path is required.');
@@ -17,7 +17,7 @@ final class Avatar extends Equatable {
     );
   }
 
-  static Avatar? tryParseOrNull({String? path, String? hash}) {
+  static Avatar? tryParse({String? path, String? hash}) {
     final resolvedPath = path?.trim();
     if (resolvedPath == null || resolvedPath.isEmpty) {
       return null;

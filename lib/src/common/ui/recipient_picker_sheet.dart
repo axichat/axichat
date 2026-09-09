@@ -116,7 +116,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
     final profileJid = profile.jid.trim();
     final selfIdentity = SelfAvatar(
       jid: profileJid.isEmpty ? null : profileJid,
-      avatar: Avatar.tryParseOrNull(path: profile.avatarPath, hash: null),
+      avatar: Avatar.tryParse(path: profile.avatarPath, hash: null),
       hydrating: profile.avatarHydrating,
     );
     final submitEnabled =

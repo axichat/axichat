@@ -960,6 +960,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSave => 'Entwurf speichern';
 
   @override
+  String get draftDuplicate => 'Entwurf duplizieren';
+
+  @override
+  String get draftDuplicated => 'Entwurf dupliziert.';
+
+  @override
+  String get draftDuplicateFailed => 'Entwurf konnte nicht dupliziert werden.';
+
+  @override
   String get draftUnsavedChangesTitle => 'Ungespeicherte Änderungen';
 
   @override
@@ -973,7 +982,58 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftDiscarded => 'Entwurf verworfen.';
 
   @override
+  String get draftDiscardFailed =>
+      'Entwurf konnte nicht verworfen werden. Versuche es erneut.';
+
+  @override
   String get draftSendFailed => 'Entwurf konnte nicht gesendet werden.';
+
+  @override
+  String get draftConflictTitle => 'Entwurfsversion auswählen';
+
+  @override
+  String get draftConflictDescription =>
+      'Dieser Entwurf wurde auf mehreren Geräten geändert. Wähle eine vollständige Version. Die Versionen werden nicht zusammengeführt.';
+
+  @override
+  String get draftConflictDiscardedVersion => 'Verworfener Entwurf';
+
+  @override
+  String get draftConflictSentVersion => 'Gesendeter Entwurf';
+
+  @override
+  String get draftConflictKeepVersion => 'Diese Version behalten';
+
+  @override
+  String get draftConflictChanged =>
+      'Der Konflikt hat sich geändert. Prüfe die neuesten Versionen.';
+
+  @override
+  String get draftConflictUnavailable =>
+      'Der Entwurfskonflikt ist nicht verfügbar. Versuche es erneut.';
+
+  @override
+  String get draftConflictSendBlocked =>
+      'Dieser Entwurf wurde auf einem anderen Gerät geändert. Löse den Konflikt vor dem Senden.';
+
+  @override
+  String get draftSyncIssueTitle => 'Nicht synchronisiert';
+
+  @override
+  String get draftSyncPayloadTooLarge =>
+      'Dieser Entwurf ist zu groß für die Synchronisierung.';
+
+  @override
+  String get draftSyncAttachmentUnavailable =>
+      'Ein Anhang ist auf diesem Gerät nicht verfügbar, daher kann dieser Entwurf nicht synchronisiert werden.';
+
+  @override
+  String get draftSyncServerRejected =>
+      'Der Server hat diese Entwurfsaktualisierung abgelehnt.';
+
+  @override
+  String get draftSyncRetryFailed =>
+      'Die Entwurfssynchronisierung konnte nicht erneut versucht werden.';
 
   @override
   String get draftPartialSendNotice =>
@@ -983,9 +1043,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get draftSent => 'Gesendet';
 
   @override
-  String draftLimitWarning(int limit, int count) {
-    return 'Die Entwurfssynchronisierung behält bis zu $limit Entwürfe. Du hast $count.';
-  }
+  String get draftSentClearFailed =>
+      'Gesendet, aber der gespeicherte Entwurf konnte nicht entfernt werden. Verwirf ihn, bevor du weiterschreibst.';
 
   @override
   String get draftValidationNoContent =>
@@ -2059,7 +2118,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get accessibilityDiscardWarning =>
-      'Drücke erneut Escape, um deine Nachricht zu verwerfen und diesen Schritt zu schließen.';
+      'Verlasse den Schritt erneut, um deine ungespeicherten Änderungen zu verwerfen.';
 
   @override
   String get accessibilityDraftLoaded =>

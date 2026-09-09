@@ -13,6 +13,7 @@ import 'package:axichat/src/draft/view/compose_draft_content.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
+import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/foundation.dart';
@@ -74,6 +75,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
     } on ComposerAttachmentStagingException {
       _showMinimizeFailure();
     } on FileSystemException {
+      _showMinimizeFailure();
+    } on DraftMutationException {
       _showMinimizeFailure();
     } finally {
       if (mounted) {
@@ -137,7 +140,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
                             AxiIconButton.ghost(
                               iconData: Icons.minimize,
                               tooltip: l10n.draftMinimize,
-                              loading: _minimizing,
                               onPressed: _minimizing ? null : _minimize,
                             ),
                           ],

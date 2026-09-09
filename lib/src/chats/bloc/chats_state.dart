@@ -52,7 +52,12 @@ abstract class ChatsState with _$ChatsState {
   int get pendingOpenMessageRequestId => navigation.pendingOpenMessageRequestId;
 
   List<Chat> get recipientChats => (items ?? const <Chat>[])
-      .where((chat) => chat.type != ChatType.note)
+      .where(
+        (chat) =>
+            chat.type != ChatType.note &&
+            !chat.archived &&
+            !chat.isDetachedArchive,
+      )
       .toList(growable: false);
 }
 

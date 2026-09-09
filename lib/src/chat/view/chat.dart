@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:async/async.dart';
@@ -26,7 +27,6 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/calendar_task_ics_message.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_manager.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
@@ -206,15 +206,7 @@ String _emailOriginalContentKeyForBlock(ChatTimelineEmailBodyBlock block) {
   if (deltaMessageId != null) {
     return 'delta:$deltaMessageId';
   }
-  final localId = block.sourceMessageDatabaseId?.trim();
-  if (localId != null && localId.isNotEmpty) {
-    return 'id:$localId';
-  }
-  final stanzaId = block.sourceStanzaId.trim();
-  if (stanzaId.isNotEmpty) {
-    return 'stanza:$stanzaId';
-  }
-  return 'content:${Object.hash(block.plainText, block.resolvedHtmlBody)}';
+  return 'id:${block.sourceMessageId}';
 }
 
 List<BoxShadow> _selectedBubbleShadows(Color color) => [
@@ -734,7 +726,7 @@ final class _RenderedHydrationSnapshot {
 
 final class _RenderedMessageHydrationSnapshot {
   const _RenderedMessageHydrationSnapshot({
-    required this.stanzaId,
+    required this.messageId,
     required this.deltaMessageId,
     required this.displayed,
     required this.rfc822BodyStatus,
@@ -746,7 +738,7 @@ final class _RenderedMessageHydrationSnapshot {
 
   factory _RenderedMessageHydrationSnapshot.fromMessage(Message message) {
     return _RenderedMessageHydrationSnapshot(
-      stanzaId: message.stanzaID,
+      messageId: message.stanzaID,
       deltaMessageId: message.deltaMsgId,
       displayed: message.displayed,
       rfc822BodyStatus: message.rfc822BodyStatus,
@@ -757,7 +749,7 @@ final class _RenderedMessageHydrationSnapshot {
     );
   }
 
-  final String stanzaId;
+  final String messageId;
   final int? deltaMessageId;
   final bool displayed;
   final EmailRfc822BodyStatus rfc822BodyStatus;
@@ -769,7 +761,7 @@ final class _RenderedMessageHydrationSnapshot {
   @override
   bool operator ==(Object other) {
     return other is _RenderedMessageHydrationSnapshot &&
-        other.stanzaId == stanzaId &&
+        other.messageId == messageId &&
         other.deltaMessageId == deltaMessageId &&
         other.displayed == displayed &&
         other.rfc822BodyStatus == rfc822BodyStatus &&
@@ -781,7 +773,7 @@ final class _RenderedMessageHydrationSnapshot {
 
   @override
   int get hashCode => Object.hash(
-    stanzaId,
+    messageId,
     deltaMessageId,
     displayed,
     rfc822BodyStatus,
@@ -810,10 +802,7 @@ class _ChatState extends State<Chat> {
   late ScrollController _scrollController;
   bool _composerHasText = false;
 
-  bool get _composerHasContent =>
-      _composerHasText ||
-      _quotedDraft != null ||
-      _pendingCalendarTaskIcs != null;
+  bool get _composerHasContent => _composerHasText || _quotedDraft != null;
   String _lastSubjectValue = '';
   bool _subjectChangeSuppressed = false;
   bool _collapseLongEmailMessages = false;
@@ -821,10 +810,11 @@ class _ChatState extends State<Chat> {
   String? _recipientsChatId;
   bool _composerExpanded = false;
   int? _inlineComposerDraftId;
+  DraftCausalToken? _inlineComposerDraftCausalToken;
   List<Object?>? _lastSavedInlineDraftSignature;
   bool _savingInlineDraft = false;
   bool _discardingInlineDraft = false;
-  final _oneTimeAllowedAttachmentStanzaIds = <String>{};
+  final _oneTimeAllowedAttachmentMessageIds = <String>{};
   final _loadedEmailImageMessageIds = <String>{};
   final _originalEmailContentKeys = <String>{};
   final _animatedMessageIds = <String>{};
@@ -866,7 +856,7 @@ class _ChatState extends State<Chat> {
   var _chatTimelineLoadingTimedOut = false;
   var _initialEmailViewportWarmupStatus =
       _InitialEmailViewportWarmupStatus.pending;
-  Set<String> _initialEmailViewportStanzaIds = const <String>{};
+  Set<String> _initialEmailViewportMessageIds = const <String>{};
   var _initialEmailViewportWarmupRequestId = 0;
   _RenderedHydrationSnapshot? _lastRenderedHydrationSnapshot;
   List<RosterItem>? _cachedRosterItems;
@@ -914,12 +904,10 @@ class _ChatState extends State<Chat> {
       StreamController<void>();
   late final StreamSubscription<void> _composerSeedConsumptionSubscription;
   RequestStatus _shareRequestStatus = RequestStatus.none;
-  CalendarTask? _pendingCalendarTaskIcs;
   Completer<Object?>? _pendingCalendarImportCompleter;
   Message? _quotedDraft;
   var _replyResolveRequestId = 0;
   List<PendingAttachment> _pendingAttachments = const [];
-  MessageTransport? _inlineRetryTransportOverride;
   var _handledPendingOpenMessageRequestId = 0;
 
   bool get _multiSelectActive => false;
@@ -1064,9 +1052,7 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  void _clearInlineRetryTransportOverride() {
-    _inlineRetryTransportOverride = null;
-  }
+  void _clearInlineRetryTransportOverride() {}
 
   void _handleComposerTextChanged(String text) {
     final hasText = text.isNotEmpty;
@@ -1864,13 +1850,13 @@ class _ChatState extends State<Chat> {
   }
 
   Set<int> _trackedUnreadDividerEmailDeltaIds(ChatState state) {
-    final unreadBoundaryStanzaId = state.unreadBoundaryStanzaId;
-    if (unreadBoundaryStanzaId == null) {
+    final unreadBoundaryMessageId = state.unreadBoundaryMessageId;
+    if (unreadBoundaryMessageId == null) {
       return const <int>{};
     }
     int? boundaryIndex;
     for (var index = 0; index < state.items.length; index += 1) {
-      if (state.items[index].stanzaID == unreadBoundaryStanzaId) {
+      if (state.items[index].stanzaID == unreadBoundaryMessageId) {
         boundaryIndex = index;
         break;
       }
@@ -1879,7 +1865,7 @@ class _ChatState extends State<Chat> {
       return const <int>{};
     }
     String messageKey(Message message) => message.stanzaID;
-    final rfcEmailGroupsByStanzaId = buildRfcEmailGroupsByMessageStanzaId(
+    final rfcEmailGroupsByMessageId = buildRfcEmailGroupsByMessageId(
       messages: state.items,
       attachmentsForMessage: (message) =>
           state.attachmentMetadataIdsByMessageId[messageKey(message)] ??
@@ -1898,7 +1884,7 @@ class _ChatState extends State<Chat> {
     );
     final trackedMessageIds = <String>{};
     final groupLeaderIds = <String>{};
-    final rfcGroupLeaderStanzaIds = <String>{};
+    final rfcGroupLeaderMessageIds = <String>{};
     void addTrackedMessage(Message message) {
       trackedMessageIds.add(message.stanzaID);
       final leaderId =
@@ -1906,25 +1892,25 @@ class _ChatState extends State<Chat> {
       if (leaderId != null) {
         groupLeaderIds.add(leaderId);
       }
-      final group = rfcEmailGroupsByStanzaId[message.stanzaID];
-      final groupLeaderStanzaId = group?.leader.stanzaID.trim();
-      if (groupLeaderStanzaId != null && groupLeaderStanzaId.isNotEmpty) {
-        rfcGroupLeaderStanzaIds.add(groupLeaderStanzaId);
+      final group = rfcEmailGroupsByMessageId[message.stanzaID];
+      final groupLeaderMessageId = group?.leader.stanzaID;
+      if (groupLeaderMessageId != null && groupLeaderMessageId.isNotEmpty) {
+        rfcGroupLeaderMessageIds.add(groupLeaderMessageId);
       }
     }
 
     for (var index = 0; index <= boundaryIndex; index += 1) {
       addTrackedMessage(state.items[index]);
     }
-    if (groupLeaderIds.isNotEmpty || rfcGroupLeaderStanzaIds.isNotEmpty) {
+    if (groupLeaderIds.isNotEmpty || rfcGroupLeaderMessageIds.isNotEmpty) {
       for (final message in state.items) {
         final leaderId =
             state.attachmentGroupLeaderByMessageId[messageKey(message)];
-        final group = rfcEmailGroupsByStanzaId[message.stanzaID];
-        final groupLeaderStanzaId = group?.leader.stanzaID.trim();
+        final group = rfcEmailGroupsByMessageId[message.stanzaID];
+        final groupLeaderMessageId = group?.leader.stanzaID;
         if ((leaderId != null && groupLeaderIds.contains(leaderId)) ||
-            (groupLeaderStanzaId != null &&
-                rfcGroupLeaderStanzaIds.contains(groupLeaderStanzaId))) {
+            (groupLeaderMessageId != null &&
+                rfcGroupLeaderMessageIds.contains(groupLeaderMessageId))) {
           addTrackedMessage(message);
         }
       }
@@ -2020,14 +2006,13 @@ class _ChatState extends State<Chat> {
   void _resetInitialTimelineReadiness() {
     _initialEmailViewportWarmupStatus =
         _InitialEmailViewportWarmupStatus.pending;
-    _initialEmailViewportStanzaIds = const <String>{};
+    _initialEmailViewportMessageIds = const <String>{};
     _lastRenderedHydrationSnapshot = null;
     _initialEmailViewportWarmupRequestId += 1;
   }
 
   bool _timelineMessageItemMounted(ChatTimelineMessageItem item) {
-    return _mountedTimelineItemIds.contains(item.id) ||
-        _mountedTimelineItemIds.contains(item.messageModel.stanzaID);
+    return _mountedTimelineItemIds.contains(item.id);
   }
 
   bool _emailHtmlDerivationCached(String? html) {
@@ -2057,7 +2042,7 @@ class _ChatState extends State<Chat> {
 
   bool _timelineEmailItemHtmlDerivationsCached({
     required ChatTimelineMessageItem item,
-    required Map<String, Message> messagesByStanzaId,
+    required Map<String, Message> messagesByMessageId,
   }) {
     if (item.isEmailFullMessageLoading) {
       return false;
@@ -2065,7 +2050,7 @@ class _ChatState extends State<Chat> {
     if (item.emailBodyBlocks.isNotEmpty) {
       for (final block in item.emailBodyBlocks) {
         if (!_emailMessageHtmlDerivationsCached(
-          message: messagesByStanzaId[block.sourceStanzaId],
+          message: messagesByMessageId[block.sourceMessageId],
           resolvedHtmlBody: block.resolvedHtmlBody,
         )) {
           return false;
@@ -2088,7 +2073,7 @@ class _ChatState extends State<Chat> {
     }
     var hasMessageItems = false;
     var hasMountedMessageItems = false;
-    final messagesByStanzaId = <String, Message>{
+    final messagesByMessageId = <String, Message>{
       for (final message in state.items) message.stanzaID: message,
     };
     for (final item in _cachedTimelineItems) {
@@ -2105,7 +2090,7 @@ class _ChatState extends State<Chat> {
       }
       if (!_timelineEmailItemHtmlDerivationsCached(
         item: item,
-        messagesByStanzaId: messagesByStanzaId,
+        messagesByMessageId: messagesByMessageId,
       )) {
         return false;
       }
@@ -2137,7 +2122,7 @@ class _ChatState extends State<Chat> {
     _scheduleReadThresholdSync();
   }
 
-  Set<String> _visibleEmailStanzaIdsForInitialReadiness(
+  Set<String> _visibleEmailMessageIdsForInitialReadiness(
     List<Message> renderedMessages,
   ) {
     final ids = <String>{};
@@ -2153,7 +2138,7 @@ class _ChatState extends State<Chat> {
     List<Message> renderedMessages,
     ChatState state,
   ) {
-    final messagesByStanzaId = <String, Message>{
+    final messagesByMessageId = <String, Message>{
       for (final message in state.items) message.stanzaID: message,
     };
     final messagesById = <String, Message>{};
@@ -2161,11 +2146,7 @@ class _ChatState extends State<Chat> {
       if (message == null) {
         return;
       }
-      final key = message.stanzaID.trim();
-      if (key.isEmpty) {
-        return;
-      }
-      messagesById[key] = message;
+      messagesById[message.stanzaID] = message;
     }
 
     for (final message in renderedMessages) {
@@ -2178,7 +2159,7 @@ class _ChatState extends State<Chat> {
       }
       addMessage(item.messageModel);
       for (final block in item.emailBodyBlocks) {
-        addMessage(messagesByStanzaId[block.sourceStanzaId]);
+        addMessage(messagesByMessageId[block.sourceMessageId]);
       }
     }
     return List<Message>.unmodifiable(messagesById.values);
@@ -2222,19 +2203,19 @@ class _ChatState extends State<Chat> {
     if (!_initialEmailViewportWarmupApplies(chatState)) {
       return;
     }
-    final visibleEmailStanzaIds = _visibleEmailStanzaIdsForInitialReadiness(
+    final visibleEmailMessageIds = _visibleEmailMessageIdsForInitialReadiness(
       hydrationMessages,
     );
     if (_initialEmailViewportWarmupStatus ==
             _InitialEmailViewportWarmupStatus.warming &&
-        setEquals(visibleEmailStanzaIds, _initialEmailViewportStanzaIds)) {
+        setEquals(visibleEmailMessageIds, _initialEmailViewportMessageIds)) {
       return;
     }
     final requestId = _initialEmailViewportWarmupRequestId + 1;
     _initialEmailViewportWarmupRequestId = requestId;
     _initialEmailViewportWarmupStatus =
         _InitialEmailViewportWarmupStatus.warming;
-    _initialEmailViewportStanzaIds = visibleEmailStanzaIds;
+    _initialEmailViewportMessageIds = visibleEmailMessageIds;
     unawaited(_completeInitialEmailViewportWarmup(requestId));
   }
 
@@ -2601,7 +2582,7 @@ class _ChatState extends State<Chat> {
     required bool isSelfBubble,
     required bool isEmailChat,
     required bool attachmentsBlockedForChat,
-    required bool meetingSourceAlreadyRendered,
+    required String? renderedMeetingAttachmentId,
     required String sourceText,
     required Message messageModel,
     required ChatState state,
@@ -2615,22 +2596,13 @@ class _ChatState extends State<Chat> {
         ? false
         : _isOneTimeAttachmentAllowed(messageModel.stanzaID);
     final locate = context.read;
-    String? meetingAttachmentId;
-    for (final attachmentId in attachmentIds) {
-      if (_metadataFor(
-            state: state,
-            metadataId: attachmentId,
-          )?.hasDeclaredMimeType('text/calendar') ==
-          true) {
-        meetingAttachmentId = attachmentId;
-        break;
-      }
-    }
-    final visibleAttachmentIds = meetingSourceAlreadyRendered
+    final visibleAttachmentIds = renderedMeetingAttachmentId == null
         ? attachmentIds
-              .where((attachmentId) => attachmentId != meetingAttachmentId)
-              .toList(growable: false)
-        : attachmentIds;
+        : attachmentIds
+              .where(
+                (attachmentId) => attachmentId != renderedMeetingAttachmentId,
+              )
+              .toList(growable: false);
     for (var index = 0; index < visibleAttachmentIds.length; index += 1) {
       final attachmentId = visibleAttachmentIds[index];
       final downloadResolution = resolveAttachmentDownloadResolution(
@@ -2671,7 +2643,7 @@ class _ChatState extends State<Chat> {
               if (!approved || !mounted) return false;
               return locate<ChatBloc>().downloadInboundAttachment(
                 metadataId: attachmentId,
-                stanzaId: messageModel.stanzaID,
+                messageId: messageModel.stanzaID,
               );
             });
       final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
@@ -2679,7 +2651,7 @@ class _ChatState extends State<Chat> {
       );
       final hasAttachmentAbove =
           index > 0 ||
-          meetingSourceAlreadyRendered ||
+          renderedMeetingAttachmentId != null ||
           hasBubbleAnchor ||
           chainsFromPreviousMessage;
       final hasAttachmentBelow =
@@ -2695,7 +2667,6 @@ class _ChatState extends State<Chat> {
         key: ValueKey<String>(
           '$bubbleContentKey-attachment-preview-$attachmentId',
         ),
-        stanzaId: messageModel.stanzaID,
         metadata: metadata,
         metadataPending: _metadataPending(
           state: state,
@@ -2711,7 +2682,7 @@ class _ChatState extends State<Chat> {
             : () => _approveAttachment(
                 message: messageModel,
                 senderJid: messageModel.senderJid,
-                stanzaId: messageModel.stanzaID,
+                messageId: messageModel.stanzaID,
                 isSelf: isSelfBubble,
                 isEmailChat: isEmailChat,
                 senderEmail: state.chat?.emailAddress,
@@ -2720,11 +2691,12 @@ class _ChatState extends State<Chat> {
         messageDetails: surfaceDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
       );
+      final String meetingSourceMessageId = messageModel.stanzaID;
       addExtra(
-        attachmentId == meetingAttachmentId
+        metadata?.hasDeclaredMimeType('text/calendar') == true
             ? MeetingSourceMessageCard(
                 deltaAccountId: messageModel.deltaAccountId,
-                sourceMessageId: messageModel.stanzaID,
+                sourceMessageId: meetingSourceMessageId,
                 attachmentId: attachmentId,
                 actionsEnabled: !widget.readOnly,
                 sourceText: sourceText,
@@ -2849,8 +2821,8 @@ class _ChatState extends State<Chat> {
     required String? normalizedHtmlText,
     required EmailHtmlDerivation emailDerivation,
     required String preparedHtmlBody,
-    required String messageStanzaId,
-    required String? messageDatabaseId,
+    required String timelineMessageId,
+    required String? sourceMessageId,
     required String originalContentKey,
     required Object bubbleContentKey,
     required TextStyle baseTextStyle,
@@ -2863,8 +2835,8 @@ class _ChatState extends State<Chat> {
   }) {
     final shouldLoadImagesInWebView =
         autoLoadEmailImages ||
-        (messageDatabaseId != null &&
-            _loadedEmailImageMessageIds.contains(messageDatabaseId));
+        (sourceMessageId != null &&
+            _loadedEmailImageMessageIds.contains(sourceMessageId));
     final originalContentApproved = _originalEmailContentKeys.contains(
       originalContentKey,
     );
@@ -2872,17 +2844,18 @@ class _ChatState extends State<Chat> {
         emailDerivation.containsBlockedWebViewContent && originalContentApproved
         ? EmailHtmlContentMode.originalPassive
         : EmailHtmlContentMode.safe;
-    final onLoadRequested = messageDatabaseId == null
+    final loadMessageId = sourceMessageId;
+    final onLoadRequested = loadMessageId == null
         ? null
         : () {
             _clearMultiSelection();
             _recordAndArmWebViewAutoScrollTarget(
-              messageStanzaId,
+              timelineMessageId,
               previousMessageId: _selectedMessageId,
             );
-            _handleEmailImagesApproved(messageDatabaseId);
-            if (_selectedMessageId != messageStanzaId) {
-              unawaited(_selectMessage(messageStanzaId));
+            _handleEmailImagesApproved(loadMessageId);
+            if (_selectedMessageId != timelineMessageId) {
+              unawaited(_selectMessage(timelineMessageId));
             }
           };
     final emailFallbackText = normalizedHtmlText?.isNotEmpty == true
@@ -2939,7 +2912,7 @@ class _ChatState extends State<Chat> {
         ? () => _handleOriginalEmailContentRequested(
             context,
             originalContentKey,
-            messageId: messageStanzaId,
+            messageId: timelineMessageId,
           )
         : null;
 
@@ -3003,11 +2976,12 @@ class _ChatState extends State<Chat> {
                 onLinkTap: _handleLinkTap,
                 onContentHeightChanged: (height) => _updateEmailWebViewHeight(
                   contentKey: webViewHeightCacheKey,
-                  messageId: messageStanzaId,
+                  messageId: timelineMessageId,
                   height: height,
                 ),
                 paintContent:
-                    _selectedInlineEmailWebViewExitMessageId != messageStanzaId,
+                    _selectedInlineEmailWebViewExitMessageId !=
+                    timelineMessageId,
               )
             : _MessageHtmlBody(
                 key: ValueKey<Object>(bubbleContentKey),
@@ -3039,7 +3013,7 @@ class _ChatState extends State<Chat> {
     required bool isSelfBubble,
     required bool isSingleSelection,
     required bool autoLoadEmailImages,
-    required String messageStanzaId,
+    required String timelineMessageId,
     required Object bubbleContentKey,
     required TextStyle baseTextStyle,
     required TextStyle linkStyle,
@@ -3100,11 +3074,11 @@ class _ChatState extends State<Chat> {
           normalizedHtmlText: visibleSanitizedHtmlText,
           emailDerivation: emailDerivation,
           preparedHtmlBody: emailDerivation.preparedFlutterHtml,
-          messageStanzaId: messageStanzaId,
-          messageDatabaseId: block.sourceMessageDatabaseId,
+          timelineMessageId: timelineMessageId,
+          sourceMessageId: block.sourceMessageId,
           originalContentKey: blockOriginalContentKey,
           bubbleContentKey:
-              '${bubbleContentKey}_email_block_${block.sourceStanzaId}',
+              '${bubbleContentKey}_email_block_${block.sourceMessageId}',
           baseTextStyle: baseTextStyle,
           linkStyle: linkStyle,
           bubbleColor: bubbleColor,
@@ -3118,7 +3092,7 @@ class _ChatState extends State<Chat> {
       _appendTextBodyBubbleContent(
         context: context,
         bubbleContentKey:
-            '${bubbleContentKey}_email_block_${block.sourceStanzaId}',
+            '${bubbleContentKey}_email_block_${block.sourceMessageId}',
         displayMessageText: renderedText,
         trimmedDisplayMessageText: renderedText.trim(),
         baseTextStyle: baseTextStyle,
@@ -3534,7 +3508,7 @@ class _ChatState extends State<Chat> {
         isSelfBubble: isSelfBubble,
         isSingleSelection: isSingleSelection,
         autoLoadEmailImages: autoLoadEmailImages,
-        messageStanzaId: messageModel.stanzaID,
+        timelineMessageId: messageModel.stanzaID,
         bubbleContentKey: bubbleContentKey,
         baseTextStyle: baseTextStyle,
         linkStyle: linkStyle,
@@ -3570,8 +3544,8 @@ class _ChatState extends State<Chat> {
           normalizedHtmlText: visibleSanitizedHtmlText,
           emailDerivation: inlineEmailDerivation,
           preparedHtmlBody: inlineEmailDerivation.preparedFlutterHtml,
-          messageStanzaId: messageModel.stanzaID,
-          messageDatabaseId: messageModel.stanzaID,
+          timelineMessageId: messageModel.stanzaID,
+          sourceMessageId: messageModel.stanzaID,
           originalContentKey: originalEmailContentKey,
           bubbleContentKey: bubbleContentKey,
           baseTextStyle: baseTextStyle,
@@ -4076,9 +4050,11 @@ class _ChatState extends State<Chat> {
         isSelfBubble: self,
         isEmailChat: isEmailChat,
         attachmentsBlockedForChat: attachmentsBlockedForChat,
-        meetingSourceAlreadyRendered:
+        renderedMeetingAttachmentId:
             timelineMessageItem.calendarTaskIcs != null ||
-            timelineMessageItem.calendarFragment != null,
+                timelineMessageItem.calendarFragment != null
+            ? messageModel.fileMetadataID
+            : null,
         sourceText:
             (isEmailMessage
                     ? ChatSubjectCodec.previewBodyText(messageText)
@@ -4255,13 +4231,12 @@ class _ChatState extends State<Chat> {
       shouldLoadImages: _loadedEmailImageMessageIds.contains(messageDatabaseId),
     );
     for (final block in timelineItem?.emailBodyBlocks ?? const []) {
-      final sourceMessageDatabaseId = block.sourceMessageDatabaseId;
       addStages(
-        prefix: 'email-block-${block.sourceStanzaId}',
+        prefix: 'email-block-${block.sourceMessageId}',
         html: block.resolvedHtmlBody,
-        shouldLoadImages:
-            sourceMessageDatabaseId != null &&
-            _loadedEmailImageMessageIds.contains(sourceMessageDatabaseId),
+        shouldLoadImages: _loadedEmailImageMessageIds.contains(
+          block.sourceMessageId,
+        ),
       );
     }
     if (stages.isEmpty) {
@@ -4270,7 +4245,6 @@ class _ChatState extends State<Chat> {
     logEmailHtmlStages(
       contentKey: (
         source: 'bubble-tap',
-        stanzaId: message.stanzaID,
         messageId: message.stanzaID,
         deltaMsgId: message.deltaMsgId,
       ),
@@ -4933,10 +4907,10 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  bool _isOneTimeAttachmentAllowed(String stanzaId) {
-    final trimmed = stanzaId.trim();
+  bool _isOneTimeAttachmentAllowed(String messageId) {
+    final trimmed = messageId.trim();
     if (trimmed.isEmpty) return false;
-    return _oneTimeAllowedAttachmentStanzaIds.contains(trimmed);
+    return _oneTimeAllowedAttachmentMessageIds.contains(trimmed);
   }
 
   Future<bool> _confirmManualAttachmentDownload({
@@ -5002,7 +4976,7 @@ class _ChatState extends State<Chat> {
   Future<void> _approveAttachment({
     required Message message,
     required String senderJid,
-    required String stanzaId,
+    required String messageId,
     required bool isSelf,
     required bool isEmailChat,
     String? senderEmail,
@@ -5027,10 +5001,10 @@ class _ChatState extends State<Chat> {
         }
       }
       setState(() {
-        _oneTimeAllowedAttachmentStanzaIds.add(stanzaId.trim());
+        _oneTimeAllowedAttachmentMessageIds.add(messageId.trim());
       });
       context.read<ChatBloc>().add(
-        ChatAttachmentAutoDownloadRequested(stanzaId.trim()),
+        ChatAttachmentAutoDownloadRequested(messageId.trim()),
       );
     }
   }
@@ -5086,11 +5060,7 @@ class _ChatState extends State<Chat> {
     if (operation == null) {
       return;
     }
-    try {
-      await operation;
-    } on Exception {
-      // Best-effort wait before saving or closing the inline composer.
-    }
+    await operation;
   }
 
   void _cancelInlineAttachmentPreparation() {
@@ -5221,15 +5191,13 @@ class _ChatState extends State<Chat> {
         .toList();
     final hasQueuedAttachments = queuedAttachments.isNotEmpty;
     final bool hasSubject = _inlineComposerController.subject.trim().isNotEmpty;
-    final bool hasCalendarTask = _pendingCalendarTaskIcs != null;
     final bool hasQuotedDraft = _quotedDraft != null;
     final canSend =
         !hasPreparingAttachments &&
         (resolvedText.isNotEmpty ||
             hasQueuedAttachments ||
             hasSubject ||
-            hasQuotedDraft ||
-            hasCalendarTask);
+            hasQuotedDraft);
     if (!canSend) return;
     final chat = chatState.chat;
     if (chat == null) {
@@ -5238,10 +5206,8 @@ class _ChatState extends State<Chat> {
     if (chatState.composerSendStatus.isLoading) {
       return;
     }
-    final retryTransportOverride =
-        oneShotTransportOverride ?? _inlineRetryTransportOverride;
     final resolvedTransportOverride =
-        retryTransportOverride ??
+        oneShotTransportOverride ??
         (chatState.usesSavedEmailTransportOverride
             ? MessageTransport.email
             : null);
@@ -5258,6 +5224,8 @@ class _ChatState extends State<Chat> {
       );
       return;
     }
+    final submittedSubject = _inlineComposerController.subject;
+    final submittedQuote = _quotedDraft;
     final shouldSend = await _confirmEmailSendIfNeeded(
       chatState: chatState,
       chat: chat,
@@ -5271,6 +5239,8 @@ class _ChatState extends State<Chat> {
     if (!shouldSend || !mounted) {
       return;
     }
+    final inlineComposerDraftId = _inlineComposerDraftId;
+    final inlineComposerDraftCausalToken = _inlineComposerDraftCausalToken;
     final chatId = chat.chatId;
     final sendRevision = _inlineComposerRevision;
     _markInlineAttachmentsSubmittedForSend(pendingAttachments);
@@ -5283,10 +5253,11 @@ class _ChatState extends State<Chat> {
         pendingAttachments: pendingAttachments,
         settings: settingsSnapshot,
         attachmentFallbackLabel: l10n.chatAttachmentFallbackLabel,
-        subject: _inlineComposerController.subject,
-        quotedDraft: _quotedDraft,
+        subject: submittedSubject,
+        quotedDraft: submittedQuote,
         roomState: chatState.roomState,
-        calendarTaskIcs: _pendingCalendarTaskIcs,
+        draftId: inlineComposerDraftId,
+        draftCausalToken: inlineComposerDraftCausalToken,
         oneShotTransportOverride: resolvedTransportOverride,
         completer: completer,
       ),
@@ -5305,20 +5276,28 @@ class _ChatState extends State<Chat> {
     }
     setState(() {
       _pendingAttachments = outcome.pendingAttachments;
-      if (outcome.incomplete) {
-        _inlineRetryTransportOverride = retryTransportOverride;
-      }
     });
     if (outcome.completed) {
-      _inlineRetryTransportOverride = null;
+      if (outcome.remainingDraft != null) {
+        _showSnackbar(context.l10n.draftSentClearFailed);
+      }
       await _handleInlineComposerSendComplete(
         preserveTextInputFocus: composerHadInputFocus,
         restoreComposerExpanded: restoreComposerExpanded,
       );
       return;
     }
-    if (outcome.incomplete) {
-      _applyIncompleteInlineSendOutcome(outcome, chatState: chatState);
+    if (!outcome.completed) {
+      final remainingDraft = outcome.remainingDraft;
+      if (remainingDraft != null) {
+        _inlineComposerDraftId = remainingDraft.id;
+        _inlineComposerDraftCausalToken = remainingDraft.causalToken!;
+      }
+      if (remainingDraft != null) {
+        _lastSavedInlineDraftSignature = _currentInlineDraftSignature(
+          chatState,
+        );
+      }
     }
   }
 
@@ -5337,17 +5316,18 @@ class _ChatState extends State<Chat> {
     )) {
       return true;
     }
-    final settingsCubit = context.read<SettingsCubit>();
-    final sendConfirmationEnabled =
-        chat.emailSendConfirmationEnabled ??
-        settingsCubit.state.emailSendConfirmationEnabled;
-    if (!sendConfirmationEnabled) {
+    if (chat.emailSendConfirmationEnabled case final bool enabled) {
+      if (!enabled) {
+        return true;
+      }
+    } else if (!context
+        .read<SettingsCubit>()
+        .state
+        .emailSendConfirmationEnabled) {
       return true;
     }
-    final draftRecipients = _resolveDraftRecipients(
-      chat: chat,
-      recipients: recipients,
-    );
+    final draftRecipients =
+        recipients.includedRecipients.visibleRecipientAddresses;
     final decision = await confirmEmailSend(
       context,
       recipients: draftRecipients,
@@ -5386,9 +5366,6 @@ class _ChatState extends State<Chat> {
     final pendingAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
-    final attachmentIds = pendingAttachments
-        .map((pending) => pending.id)
-        .toList(growable: false);
     final attachments = pendingAttachments
         .map((pending) => pending.attachment)
         .toList();
@@ -5409,16 +5386,14 @@ class _ChatState extends State<Chat> {
             originId: _quotedDraft?.trimmedOriginId,
             mucStanzaId: null,
           );
-    final recipients = _resolveDraftRecipients(
-      chat: chat,
-      recipients: _recipients,
-    );
+    final recipients = _recipients.includedRecipients.recipientKeys;
+    final draftRecipients = _recipients.includedRecipients
+        .draftRecipientSelections();
     final allowRecipientOnlyDraft = recipients.length - 1 > 0;
     if (body.trim().isEmpty &&
         trimmedSubject.isEmpty &&
         attachments.isEmpty &&
-        quoteTarget == null &&
-        _pendingCalendarTaskIcs == null) {
+        quoteTarget == null) {
       if (!allowRecipientOnlyDraft) {
         _showSnackbar(l10n.chatDraftMissingContent);
         return false;
@@ -5428,48 +5403,21 @@ class _ChatState extends State<Chat> {
     try {
       final draft = await context.read<DraftCubit>().saveDraft(
         id: _inlineComposerDraftId,
-        jids: recipients,
-        recipientTransports: _recipients.includedRecipients.recipientTransports(
-          fallbackAddress: chat.chatId,
-          fallbackTransport: chat.defaultTransport,
-        ),
+        baseCausalToken: _inlineComposerDraftCausalToken,
+        recipients: draftRecipients,
         body: body,
         subject: trimmedSubject.isEmpty ? null : subject,
         quoteTarget: quoteTarget,
         attachments: attachments,
-        calendarTaskIcsMessage: _pendingCalendarTaskIcs == null
-            ? null
-            : CalendarTaskIcsMessage(task: _pendingCalendarTaskIcs!),
       );
+      _inlineComposerDraftId = draft.id;
+      _inlineComposerDraftCausalToken = draft.causalToken!;
       if (!mounted) {
         return false;
       }
-      final reconciled = await _inlineAttachmentsWithSavedMetadata(
-        metadataIds: draft.attachmentMetadata.values,
-        expectedAttachmentIds: attachmentIds,
-      );
-      if (!mounted) {
-        return false;
-      }
-      final currentChatState = context.read<ChatBloc>().state;
-      final signatureStillCurrent =
-          _currentInlineDraftSignature(currentChatState) == attemptedSignature;
-      final savedSignature = signatureStillCurrent
-          ? _currentInlineDraftSignature(
-              currentChatState,
-              pendingAttachments: reconciled.attachments,
-            )
-          : null;
       setState(() {
-        _inlineComposerDraftId = draft.id;
-        _pendingAttachments = reconciled.attachments;
-        if (savedSignature != null) {
-          _lastSavedInlineDraftSignature = savedSignature;
-        }
+        _lastSavedInlineDraftSignature = attemptedSignature;
       });
-      for (final staged in reconciled.stagedAttachmentsToDelete) {
-        await deleteComposerStagedAttachment(staged);
-      }
       if (!mounted) {
         return false;
       }
@@ -5477,11 +5425,29 @@ class _ChatState extends State<Chat> {
         context,
       )?.show(FeedbackToast.success(title: l10n.draftSaved));
       return true;
-    } on Exception {
+    } on XmppException {
       if (!mounted) {
         return false;
       }
       _showSnackbar(l10n.chatDraftSaveFailed);
+      return false;
+    } on ComposerAttachmentStagingException {
+      if (!mounted) {
+        return false;
+      }
+      _showSnackbar(l10n.chatDraftSaveFailed);
+      return false;
+    } on FileSystemException {
+      if (!mounted) {
+        return false;
+      }
+      _showSnackbar(l10n.chatDraftSaveFailed);
+      return false;
+    } on DraftMutationException {
+      if (!mounted) {
+        return false;
+      }
+      _showSnackbar(l10n.draftConflictChanged);
       return false;
     }
   }
@@ -5513,6 +5479,10 @@ class _ChatState extends State<Chat> {
     });
     try {
       await _discardInlineComposer();
+    } on XmppException {
+      if (mounted) {
+        _showSnackbar(context.l10n.draftDiscardFailed);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -5561,13 +5531,12 @@ class _ChatState extends State<Chat> {
     _composerHasText = false;
     _clearQuotedDraftAndInvalidateReplyResolution();
     _pendingAttachments = const [];
-    _inlineRetryTransportOverride = null;
-    _pendingCalendarTaskIcs = null;
     _composerExpanded = composerExpandedAfterClear;
     _savingInlineDraft = false;
     _discardingInlineDraft = false;
     if (clearInlineComposerDraftId) {
       _inlineComposerDraftId = null;
+      _inlineComposerDraftCausalToken = null;
       _lastSavedInlineDraftSignature = null;
     }
   }
@@ -5594,32 +5563,16 @@ class _ChatState extends State<Chat> {
     }
   }
 
-  List<String> _resolveDraftRecipients({
-    required chat_models.Chat chat,
-    required List<ComposerRecipient> recipients,
-  }) => recipients.recipientIds(fallbackJid: chat.chatId);
-
-  List<Object?> _currentInlineDraftSignature(
-    ChatState chatState, {
-    List<PendingAttachment>? pendingAttachments,
-  }) {
+  List<Object?> _currentInlineDraftSignature(ChatState chatState) {
     final chat = chatState.chat;
     final resolvedRecipients = chat == null
         ? const <String>[]
-        : _resolveDraftRecipients(chat: chat, recipients: _recipients);
+        : _recipients.includedRecipients.recipientKeys;
     final visibleRecipients = _recipients.includedRecipients
         .map((recipient) => recipient.target.key)
         .toList(growable: false);
-    final recipientTransports =
-        _recipients.includedRecipients
-            .recipientTransports(
-              fallbackAddress: chat?.chatId,
-              fallbackTransport: chat?.defaultTransport,
-            )
-            .entries
-            .toList(growable: false)
-          ..sort((a, b) => a.key.compareTo(b.key));
-    final attachments = pendingAttachments ?? _pendingAttachments;
+    final recipientTransportSignatures =
+        _recipients.includedRecipients.recipientTransportSignatures;
     String? quotedDraftIdentity;
     if (chat?.type == ChatType.groupChat) {
       quotedDraftIdentity = _quotedDraft?.trimmedMucStanzaId;
@@ -5639,14 +5592,14 @@ class _ChatState extends State<Chat> {
       _inlineComposerController.subject,
       quotedDraftIdentity,
       ...visibleRecipients,
-      ...recipientTransports.map(
-        (entry) => '${entry.key}:${entry.value.wireValue}',
-      ),
+      ...recipientTransportSignatures,
       ...resolvedRecipients,
-      ...attachments.map(_inlineAttachmentSignature),
-      _pendingCalendarTaskIcs,
+      ..._pendingAttachments.map(_inlineAttachmentSignature),
     ]);
   }
+
+  bool _sameInlineDraftSignature(List<Object?> first, List<Object?> second) =>
+      listEquals(first, second);
 
   Object _inlineAttachmentSignature(PendingAttachment pending) {
     final attachment = pending.attachment;
@@ -5654,65 +5607,11 @@ class _ChatState extends State<Chat> {
     if (metadataId != null && metadataId.isNotEmpty) {
       return metadataId;
     }
-    return Object.hash(
-      attachment.path,
-      attachment.fileName,
-      attachment.sizeBytes,
-      attachment.mimeType,
-    );
-  }
-
-  Future<
-    ({
-      List<PendingAttachment> attachments,
-      List<ComposerStagedAttachment> stagedAttachmentsToDelete,
-    })
-  >
-  _inlineAttachmentsWithSavedMetadata({
-    required List<String> metadataIds,
-    required List<String> expectedAttachmentIds,
-  }) async {
-    if (metadataIds.isEmpty ||
-        metadataIds.length != expectedAttachmentIds.length) {
-      return (
-        attachments: _pendingAttachments,
-        stagedAttachmentsToDelete: const <ComposerStagedAttachment>[],
-      );
-    }
-    final savedAttachments = await context
-        .read<DraftCubit>()
-        .loadDraftAttachments(metadataIds);
-    if (!mounted || savedAttachments.length != expectedAttachmentIds.length) {
-      return (
-        attachments: _pendingAttachments,
-        stagedAttachmentsToDelete: const <ComposerStagedAttachment>[],
-      );
-    }
-    final idToAttachment = <String, Attachment>{};
-    for (var index = 0; index < expectedAttachmentIds.length; index += 1) {
-      idToAttachment[expectedAttachmentIds[index]] = savedAttachments[index];
-    }
-    var changed = false;
-    final updated = <PendingAttachment>[];
-    final stagedAttachmentsToDelete = <ComposerStagedAttachment>[];
-    for (final pending in _pendingAttachments) {
-      final attachment = idToAttachment[pending.id];
-      if (attachment == null) {
-        updated.add(pending);
-        continue;
-      }
-      changed = true;
-      final staged = pending.stagedAttachment;
-      if (staged != null) {
-        stagedAttachmentsToDelete.add(staged);
-      }
-      updated.add(
-        pending.copyWith(attachment: attachment, clearStagedAttachment: true),
-      );
-    }
     return (
-      attachments: changed ? updated : _pendingAttachments,
-      stagedAttachmentsToDelete: stagedAttachmentsToDelete,
+      path: attachment.path,
+      fileName: attachment.fileName,
+      sizeBytes: attachment.sizeBytes,
+      mimeType: attachment.mimeType,
     );
   }
 
@@ -5727,15 +5626,12 @@ class _ChatState extends State<Chat> {
     );
     final subject = _inlineComposerController.subject.trim();
     final allowRecipientOnlyDraft =
-        _resolveDraftRecipients(chat: chat, recipients: _recipients).length -
-            1 >
-        0;
+        _recipients.includedRecipients.length - 1 > 0;
     return allowRecipientOnlyDraft ||
         body.trim().isNotEmpty ||
         subject.isNotEmpty ||
         _quotedDraft != null ||
-        _pendingAttachments.isNotEmpty ||
-        _pendingCalendarTaskIcs != null;
+        _pendingAttachments.isNotEmpty;
   }
 
   String? _inlineComposerSendBlocker({
@@ -5776,8 +5672,7 @@ class _ChatState extends State<Chat> {
     if (body.trim().isEmpty &&
         subject.isEmpty &&
         !hasQueuedAttachments &&
-        _quotedDraft == null &&
-        _pendingCalendarTaskIcs == null) {
+        _quotedDraft == null) {
       return context.l10n.draftValidationNoContent;
     }
     return null;
@@ -5850,7 +5745,10 @@ class _ChatState extends State<Chat> {
   Future<bool> _handleInlineComposerCloseRequest(ChatState chatState) async {
     final savedSignature = _lastSavedInlineDraftSignature;
     if (savedSignature != null &&
-        savedSignature == _currentInlineDraftSignature(chatState)) {
+        _sameInlineDraftSignature(
+          savedSignature,
+          _currentInlineDraftSignature(chatState),
+        )) {
       _resetInlineComposer(clearInlineComposerDraftId: true);
       return true;
     }
@@ -5876,22 +5774,16 @@ class _ChatState extends State<Chat> {
 
   Future<void> _discardInlineComposer() async {
     final draftId = _inlineComposerDraftId;
-    _resetInlineComposer(clearInlineComposerDraftId: true);
-    if (draftId == null) {
-      return;
-    }
-    try {
+    if (draftId != null) {
       await context.read<DraftCubit>().deleteDraft(id: draftId);
-    } on Exception {
-      // Best-effort after local reset; the composer should stay cleared.
     }
+    _resetInlineComposer(clearInlineComposerDraftId: true);
   }
 
   Future<void> _handleInlineComposerSendComplete({
     required bool preserveTextInputFocus,
     required bool restoreComposerExpanded,
   }) async {
-    final draftId = _inlineComposerDraftId;
     if (preserveTextInputFocus) {
       _resetInlineComposer(
         clearInlineComposerDraftId: true,
@@ -5911,24 +5803,6 @@ class _ChatState extends State<Chat> {
         forceInsert: true,
       );
     }
-    if (draftId == null) {
-      return;
-    }
-    try {
-      await context.read<DraftCubit>().deleteDraft(id: draftId);
-    } on Exception {
-      // Best-effort after local reset; the composer should stay cleared.
-    }
-  }
-
-  void _applyIncompleteInlineSendOutcome(
-    ChatSendOutcome outcome, {
-    required ChatState chatState,
-  }) {
-    setState(() {
-      _recipients = List<ComposerRecipient>.from(outcome.incompleteRecipients);
-    });
-    _syncEmailComposerWatermark(chatState: chatState);
   }
 
   Future<bool> _prepareChatExit({
@@ -6084,7 +5958,7 @@ class _ChatState extends State<Chat> {
                       icon: LucideIcons.save,
                       onPressed: () async {
                         _inlineComposerController.requestTextFocus();
-                        await _saveComposerAsDraft();
+                        await _handleInlineComposerSavePressed();
                       },
                     ),
                     if (canSend && chatState.canOfferEmailOutboundOverride)
@@ -6160,9 +6034,6 @@ class _ChatState extends State<Chat> {
       if (!added && mounted && !cancellation.isCanceled) {
         _showSnackbar(context.l10n.chatAttachmentFailed);
       }
-    } on Exception {
-      if (!mounted || cancellation.isCanceled) return;
-      _showSnackbar(context.l10n.chatAttachmentFailed);
     } finally {
       if (_inlineAttachmentPreparationOperation == operation) {
         _inlineAttachmentPreparationOperation = null;
@@ -6233,8 +6104,6 @@ class _ChatState extends State<Chat> {
       );
     } on PlatformException catch (error) {
       _showSnackbar(error.message ?? l10n.chatAttachmentFailed);
-    } on Exception {
-      _showSnackbar(l10n.chatAttachmentFailed);
     } finally {
       if (mounted) {
         setState(() {
@@ -7317,11 +7186,11 @@ class _ChatState extends State<Chat> {
       }
       addContentKey(
         bubbleContentKey:
-            '${timelineItem.id}_email_block_${block.sourceStanzaId}',
+            '${timelineItem.id}_email_block_${block.sourceMessageId}',
         normalizedHtmlBody: normalizedHtmlBody,
         emailDerivation: emailDerivation,
         originalContentKey: _emailOriginalContentKeyForBlock(block),
-        messageDatabaseId: block.sourceMessageDatabaseId,
+        messageDatabaseId: block.sourceMessageId,
       );
     }
     if (contentKeys.isNotEmpty) {
@@ -8023,7 +7892,7 @@ class _ChatState extends State<Chat> {
               : null;
           final selfIdentity = SelfAvatar(
             jid: selfJid,
-            avatar: Avatar.tryParseOrNull(
+            avatar: Avatar.tryParse(
               path: context.watch<ProfileCubit>().state.avatarPath,
               hash: null,
             ),
@@ -8246,8 +8115,8 @@ class _ChatState extends State<Chat> {
                                   previous.messagesLoaded !=
                                       current.messagesLoaded ||
                                   previous.items != current.items ||
-                                  previous.unreadBoundaryStanzaId !=
-                                      current.unreadBoundaryStanzaId ||
+                                  previous.unreadBoundaryMessageId !=
+                                      current.unreadBoundaryMessageId ||
                                   previous.emailFullMessageLoading !=
                                       current.emailFullMessageLoading ||
                                   previous.emailContentPreparationRevision !=
@@ -8413,9 +8282,6 @@ class _ChatState extends State<Chat> {
                     _isEmailComposerWatermarkOnly(text: text, chatState: state)
                     ? false
                     : text.trim().isNotEmpty;
-                final calendarTaskIcsMessage =
-                    state.composerHydrationCalendarTaskIcsMessage;
-                _pendingCalendarTaskIcs = calendarTaskIcsMessage?.task;
                 _syncEmailComposerWatermark(
                   chatState: state,
                   forceInsert: true,
@@ -8525,6 +8391,12 @@ class _ChatState extends State<Chat> {
                 final settingsState = context.watch<SettingsCubit>().state;
                 final settingsSnapshot = _settingsSnapshotFromState(
                   settingsState,
+                );
+                final draftRevisionCurrent = context.select<DraftCubit, bool>(
+                  (cubit) => cubit.state.canSendValue(
+                    draftId: _inlineComposerDraftId,
+                    causalToken: _inlineComposerDraftCausalToken,
+                  ),
                 );
                 final composerSendOnEnter = _resolveComposerSendOnEnter(
                   recipients: recipients,
@@ -8782,6 +8654,7 @@ class _ChatState extends State<Chat> {
                   settingsState: settingsState,
                   settingsSnapshot: settingsSnapshot,
                   composerSendOnEnter: composerSendOnEnter,
+                  draftRevisionCurrent: draftRevisionCurrent,
                   attachmentsEnabled: attachmentsEnabled,
                   canTogglePins: canTogglePins,
                   roomBootstrapInProgress: roomBootstrapInProgress,
@@ -8858,10 +8731,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _reconcilePendingReactionPreviews(Iterable<Message> messages) {
-    final availableIds = messages
-        .map((message) => message.stanzaID)
-        .where((id) => id.isNotEmpty)
-        .toSet();
+    final availableIds = messages.map((message) => message.stanzaID).toSet();
     _pendingReactionPreviewsByMessageId.removeWhere((id, pending) {
       if (!availableIds.contains(id)) {
         return true;

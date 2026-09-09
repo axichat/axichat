@@ -2866,11 +2866,11 @@ mixin AvatarService on XmppBase, BaseStreamService {
     if (encoded != null) {
       final path = encoded[_storedAvatarPathField] as String?;
       final hash = encoded[_storedAvatarHashField] as String?;
-      return Avatar.tryParseOrNull(path: path, hash: hash);
+      return Avatar.tryParse(path: path, hash: hash);
     }
     final path = store.read(key: selfAvatarPathKey) as String?;
     final hash = store.read(key: selfAvatarHashKey) as String?;
-    return Avatar.tryParseOrNull(path: path, hash: hash);
+    return Avatar.tryParse(path: path, hash: hash);
   }
 
   Future<void> _persistStoredSelfAvatar(Avatar? avatar) async {

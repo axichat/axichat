@@ -63,6 +63,17 @@ class XmppTransportChatMarkerEvent extends mox.XmppEvent {
 class TransportChatMarkerManager extends mox.XmppManagerBase {
   TransportChatMarkerManager() : super('axi.transport.chat_markers');
 
+  String? _recipientForMarkerStanza(mox.Stanza stanza) {
+    final toAttr = stanza.attributes['to'];
+    if (toAttr == null) {
+      return getAttributes().getConnectionSettings().jid.toString();
+    }
+    if (toAttr is! String || !mox.JID.isValidJID(toAttr)) {
+      return null;
+    }
+    return toAttr;
+  }
+
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [
     mox.StanzaHandler(
@@ -89,11 +100,9 @@ class TransportChatMarkerManager extends mox.XmppManagerBase {
     if (fromAttr == null) {
       return state;
     }
-    final toAttr =
-        stanza.attributes['to'] as String? ??
-        getAttributes().getConnectionSettings().jid.toString();
+    final toAttr = _recipientForMarkerStanza(stanza);
     final idAttr = element.attributes['id'] as String?;
-    if (idAttr == null || idAttr.trim().isEmpty) {
+    if (toAttr == null || idAttr == null || idAttr.trim().isEmpty) {
       return state;
     }
     final marker = switch (element.tag) {
@@ -223,14 +232,33 @@ final class _PendingInboundAcknowledgement {
   }
 
   _PendingInboundAcknowledgement merge(_PendingInboundAcknowledgement pending) {
+    final mergedChatId = _mergedChatId(pending.chatId);
     return _PendingInboundAcknowledgement(
       accountJid: accountJid,
       target: target,
-      chatId: chatId ?? pending.chatId,
+      chatId: mergedChatId,
       stanzaId: stanzaId,
       chatMarker: chatMarker || pending.chatMarker,
       deliveryReceipt: deliveryReceipt || pending.deliveryReceipt,
     );
+  }
+
+  String? _mergedChatId(String? otherChatId) {
+    final currentChatId = chatId?.trim();
+    final pendingChatId = otherChatId?.trim();
+    if (currentChatId != null && currentChatId.isEmpty ||
+        pendingChatId != null && pendingChatId.isEmpty) {
+      throw StateError('Pending acknowledgement contains an empty chat ID.');
+    }
+    if (currentChatId != null &&
+        pendingChatId != null &&
+        currentChatId != pendingChatId) {
+      throw StateError('Pending acknowledgement chat IDs disagree.');
+    }
+    if (currentChatId != null) {
+      return currentChatId;
+    }
+    return pendingChatId;
   }
 }
 
@@ -247,8 +275,6 @@ const String _attachmentUploadCompleteLog = 'Upload complete for attachment.';
 const String _attachmentUploadFailedLog = 'Failed to upload attachment.';
 const String _pinSyncFlushOperationName =
     'MessageService.flushPendingPinSyncOnNegotiations';
-const String _httpUploadBootstrapOperationName =
-    'MessageService.refreshHttpUploadSupportOnNegotiations';
 const String _mamGlobalBootstrapOperationName =
     'MessageService.bootstrapGlobalMamOnNegotiations';
 const String _uploadSlotRequestLog = 'Requesting HTTP upload slot.';
@@ -392,12 +418,7 @@ final _draftSyncPendingPublishesKey = XmppStateStore.registerKey(
 final _draftSyncPendingRetractionsKey = XmppStateStore.registerKey(
   _draftSyncPendingRetractionsKeyName,
 );
-final _draftSyncSnapshotAtKey = XmppStateStore.registerKey(
-  _draftSyncSnapshotAtKeyName,
-);
-final _draftSyncSnapshotIdsKey = XmppStateStore.registerKey(
-  _draftSyncSnapshotIdsKeyName,
-);
+
 const int _tlsRequirementNegotiatorPriority = 95;
 const bool _tlsRequirementSendStreamHeader = false;
 const bool _tlsRequirementErrorRecoverable = false;
@@ -412,13 +433,7 @@ const String _draftSyncSourceKeyName = 'draft_sync_source_id';
 const String _draftSyncPendingPublishesKeyName = 'draft_sync_pending_publishes';
 const String _draftSyncPendingRetractionsKeyName =
     'draft_sync_pending_retractions';
-const String _draftSyncSnapshotAtKeyName = 'draft_sync_last_snapshot_at';
-const String _draftSyncSnapshotIdsKeyName = 'draft_sync_last_snapshot_ids';
-const String _draftAttachmentUploadStanzaId = 'draft-attachment-upload';
-const int _draftsSnapshotStart = 0;
-const int _draftsSnapshotEnd = 0;
-const String _draftSyncFlushPendingOperationName =
-    'MessageService.flushPendingDraftSyncOnResume';
+
 const String _draftSyncSnapshotBootstrapOperationName =
     'MessageService.bootstrapDraftSnapshotOnNegotiations';
 
@@ -568,13 +583,13 @@ final class _OutboundPinMutation {
 final class _OutboundReactionMutation {
   const _OutboundReactionMutation({
     required this.chatId,
-    required this.messageStanzaId,
+    required this.messageId,
     required this.senderJid,
     required this.previousEmojis,
   });
 
   final String chatId;
-  final String messageStanzaId;
+  final String messageId;
   final String senderJid;
   final List<String> previousEmojis;
 }
@@ -658,6 +673,14 @@ String? _normalizeMucRoomJidCandidate(String? jid) {
   } on Exception {
     return null;
   }
+}
+
+String? _validatedNormalizedBareJid(String? jid) {
+  final bareJid = validatedBareAddress(jid);
+  if (bareJid == null) {
+    return null;
+  }
+  return normalizedBareAddressValue(bareJid);
 }
 
 bool _hasInvalidArchiveOrigin(mox.MessageEvent event, String? accountJid) {
@@ -1330,8 +1353,6 @@ class XmppUploadHeader {
 
 enum _MessageCollectionSyncDecision { applyRemote, publishLocal, skip }
 
-enum _DraftSyncDecision { applyRemote, publishLocal, skip }
-
 enum _LinkMediaProbeMethod { head, get }
 
 final class _LinkMediaProbeResponse {
@@ -1416,6 +1437,15 @@ final class _XmppChatSendContext {
   }
 }
 
+enum _DraftReplicaPreparationStatus {
+  ready,
+  retryable,
+  attachmentUnavailable,
+  invalidPayload,
+}
+
+enum _DraftSaveBasePolicy { merge, requireCurrent }
+
 mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   static const int _maxLinkedXmppPendingMutationsPerAccount = 256;
 
@@ -1431,14 +1461,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> _isPersonalCalendarPubSubMigrationComplete();
 
-  bool _draftSnapshotInFlight = false;
   String? _draftSourceId;
-  bool _pendingDraftSyncLoaded = false;
-  final Set<String> _pendingDraftPublishes = <String>{};
-  final Set<String> _pendingDraftRetractions = <String>{};
-  bool _draftSnapshotMetaLoaded = false;
-  DateTime? _draftLastSnapshotAt;
-  final Set<String> _draftLastSnapshotIds = <String>{};
+  AsyncQueue _draftSyncOperations = AsyncQueue();
+  Set<String> _scheduledDraftSyncIds = <String>{};
   bool _messageCollectionSnapshotInFlight = false;
   String? _messageCollectionSourceId;
   bool _pendingMessageCollectionSyncLoaded = false;
@@ -1465,12 +1490,426 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     getFunction: (db) => db.getDrafts(start: start, end: end),
   );
 
-  Future<int> countDrafts() async {
-    return _dbOpReturning<XmppDatabase, int>((db) => db.countDrafts());
-  }
+  Stream<List<DraftReplicaValue>> draftSyncIssuesStream() =>
+      createSingleItemStream<List<DraftReplicaValue>, XmppDatabase>(
+        watchFunction: (db) async {
+          final initial = await db.getDraftReplicaSyncIssues();
+          return db.watchDraftReplicaSyncIssues().startWith(initial);
+        },
+      );
 
   Future<Draft?> loadDraft(int id) async {
-    return _dbOpReturning<XmppDatabase, Draft?>((db) => db.getDraft(id));
+    final draft = await _dbOpReturning<XmppDatabase, Draft?>(
+      (db) => db.getDraft(id),
+    );
+    return draft == null ? null : _ensureDraftReplicaValue(draft);
+  }
+
+  Future<ResolvedDraft?> loadResolvedDraft(int id) async {
+    final draft = await loadDraft(id);
+    if (draft == null) {
+      return null;
+    }
+    return resolveDraft(draft);
+  }
+
+  Future<ResolvedDraft?> prepareDraftForEditing(int id) async {
+    var draft = await loadDraft(id);
+    if (draft == null) {
+      return null;
+    }
+    if (draft.calendarTaskIcsMessage != null && !draft.hasConflict) {
+      draft = await _normalizeCalendarTaskDraft(draft) ?? await loadDraft(id);
+      if (draft == null) {
+        return null;
+      }
+    }
+    return resolveDraft(draft);
+  }
+
+  Future<ResolvedDraft> resolveDraft(Draft draft) async {
+    final recipients =
+        await _dbOpReturning<XmppDatabase, List<ResolvedDraftRecipient>>(
+          (db) => _resolveDraftRecipientsInDb(db, draft.recipients.values),
+        );
+    final chats = <Chat>[];
+    for (final recipient in recipients) {
+      final chat = recipient.chat;
+      if (chat != null) {
+        chats.add(chat);
+      }
+    }
+    final projectedChats = await applyStoredChatSettingsToList(chats);
+    var projectedChatIndex = 0;
+    final projectedRecipients = <ResolvedDraftRecipient>[];
+    for (final recipient in recipients) {
+      if (recipient.chat == null) {
+        projectedRecipients.add(recipient);
+        continue;
+      }
+      projectedRecipients.add(
+        ResolvedDraftRecipient(
+          recipient: recipient.recipient,
+          chat: projectedChats[projectedChatIndex],
+          availability: recipient.availability,
+        ),
+      );
+      projectedChatIndex++;
+    }
+    return ResolvedDraft(
+      draft: draft,
+      recipients: List<ResolvedDraftRecipient>.unmodifiable(
+        projectedRecipients,
+      ),
+    );
+  }
+
+  Future<List<ResolvedDraftRecipient>> _resolveDraftRecipientsInDb(
+    XmppDatabase db,
+    Iterable<DraftRecipientData> recipients,
+  ) async {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) {
+      throw const FormatException('The principal XMPP account is unavailable.');
+    }
+    final chats = await db.getAllChats();
+    final resolved = <ResolvedDraftRecipient>[];
+    for (final recipient in recipients) {
+      switch (recipient.kind) {
+        case DraftRecipientKind.address:
+          final address = recipient.address;
+          if (address == null || address.trim().isEmpty) {
+            throw const FormatException('Invalid draft address recipient.');
+          }
+          resolved.add(
+            ResolvedDraftRecipient(
+              recipient: DraftRecipientData.address(
+                address: address.trim(),
+                role: recipient.role,
+                transport: recipient.transport,
+              ),
+              chat: null,
+              availability: DraftRecipientAvailability.available,
+            ),
+          );
+        case DraftRecipientKind.xmpp:
+          final accountJid = normalizedBareAddressValue(recipient.accountJid);
+          final peerJid = normalizedBareAddressValue(recipient.peerJid);
+          final transport = recipient.transport;
+          if (accountJid == null ||
+              peerJid == null ||
+              transport == null ||
+              !transport.isXmpp) {
+            throw const FormatException('Invalid XMPP draft recipient.');
+          }
+          var accountAvailable = accountJid == principalJid;
+          if (!accountAvailable) {
+            final linkedAccount = await db.getLinkedXmppAccount(
+              principalJid: principalJid,
+              accountJid: accountJid,
+            );
+            accountAvailable = linkedAccount?.enabled == true;
+          }
+          final chat = accountAvailable
+              ? await db.getXmppChat(accountJid: accountJid, peerJid: peerJid)
+              : null;
+          final exactChat =
+              chat != null &&
+                  normalizedBareAddressValue(chat.accountJid) == accountJid &&
+                  normalizedBareAddressValue(chat.peerJid) == peerJid &&
+                  chat.defaultTransport.isXmpp
+              ? chat
+              : null;
+          resolved.add(
+            ResolvedDraftRecipient(
+              recipient: DraftRecipientData.xmpp(
+                accountJid: accountJid,
+                peerJid: peerJid,
+                role: recipient.role,
+                transport: transport,
+              ),
+              chat: exactChat,
+              availability: exactChat == null
+                  ? DraftRecipientAvailability.unavailable
+                  : DraftRecipientAvailability.available,
+            ),
+          );
+        case DraftRecipientKind.email:
+          final accountAddress = normalizedAddressValue(
+            recipient.accountAddress,
+          );
+          final peerAddress = normalizedAddressValue(recipient.peerAddress);
+          final transport = recipient.transport;
+          if (accountAddress == null ||
+              peerAddress == null ||
+              transport == null ||
+              !transport.isEmail) {
+            throw const FormatException('Invalid email draft recipient.');
+          }
+          final chat = chats
+              .where(
+                (candidate) =>
+                    candidate.defaultTransport.isEmail &&
+                    normalizedAddressValue(candidate.emailFromAddress) ==
+                        accountAddress &&
+                    normalizedAddressValue(candidate.emailAddress) ==
+                        peerAddress,
+              )
+              .firstOrNull;
+          resolved.add(
+            ResolvedDraftRecipient(
+              recipient: DraftRecipientData.email(
+                accountAddress: accountAddress,
+                peerAddress: peerAddress,
+                role: recipient.role,
+                transport: transport,
+              ),
+              chat: chat,
+              availability: chat == null
+                  ? DraftRecipientAvailability.unavailable
+                  : DraftRecipientAvailability.available,
+            ),
+          );
+        case DraftRecipientKind.legacy:
+          resolved.add(
+            await _resolveLegacyDraftRecipientInDb(
+              db,
+              recipient,
+              principalJid: principalJid,
+            ),
+          );
+      }
+    }
+    return List<ResolvedDraftRecipient>.unmodifiable(resolved);
+  }
+
+  Future<ResolvedDraftRecipient> _resolveLegacyDraftRecipientInDb(
+    XmppDatabase db,
+    DraftRecipientData recipient, {
+    required String principalJid,
+  }) async {
+    final legacyJid = recipient.legacyJid;
+    if (legacyJid == null || legacyJid.trim().isEmpty) {
+      throw const FormatException('Invalid legacy draft recipient.');
+    }
+    final peerJid = normalizedBareAddressValue(legacyJid);
+    if (peerJid != null && recipient.transport?.isEmail != true) {
+      final chat = await db.getXmppChat(
+        accountJid: principalJid,
+        peerJid: peerJid,
+      );
+      if (chat != null &&
+          normalizedBareAddressValue(chat.accountJid) == principalJid &&
+          normalizedBareAddressValue(chat.peerJid) == peerJid &&
+          chat.defaultTransport.isXmpp) {
+        return ResolvedDraftRecipient(
+          recipient: DraftRecipientData.xmpp(
+            accountJid: principalJid,
+            peerJid: peerJid,
+            role: recipient.role,
+            transport: chat.defaultTransport,
+          ),
+          chat: chat,
+          availability: DraftRecipientAvailability.available,
+        );
+      }
+    }
+    final address = legacyJid.trim();
+    return ResolvedDraftRecipient(
+      recipient: DraftRecipientData.address(
+        address: address,
+        role: recipient.role,
+        transport: recipient.transport,
+      ),
+      chat: null,
+      availability: DraftRecipientAvailability.available,
+    );
+  }
+
+  Future<List<DraftRecipientData>> _portableDraftRecipientsInDb(
+    XmppDatabase db,
+    Iterable<DraftRecipientSelection> selections,
+  ) async {
+    final recipients = <DraftRecipientData>[];
+    for (final selection in selections) {
+      switch (selection.kind) {
+        case DraftRecipientSelectionKind.chat:
+          final chatId = selection.chatId;
+          final role = selection.role;
+          if (chatId == null || chatId.trim().isEmpty || role == null) {
+            throw const FormatException('Invalid selected draft chat.');
+          }
+          final chat = await db.getChat(chatId.trim());
+          if (chat == null) {
+            throw const FormatException('Selected draft chat is unavailable.');
+          }
+          if (chat.defaultTransport.isXmpp) {
+            final accountJid = normalizedBareAddressValue(chat.accountJid);
+            final peerJid = normalizedBareAddressValue(chat.peerJid);
+            if (accountJid == null || peerJid == null) {
+              throw const FormatException(
+                'Selected XMPP chat has no portable identity.',
+              );
+            }
+            recipients.add(
+              DraftRecipientData.xmpp(
+                accountJid: accountJid,
+                peerJid: peerJid,
+                role: role,
+                transport: chat.defaultTransport,
+              ),
+            );
+            continue;
+          }
+          final accountAddress = normalizedAddressValue(chat.emailFromAddress);
+          final peerAddress = normalizedAddressValue(chat.emailAddress);
+          if (accountAddress == null || peerAddress == null) {
+            throw const FormatException(
+              'Selected email chat has no portable account identity.',
+            );
+          }
+          recipients.add(
+            DraftRecipientData.email(
+              accountAddress: accountAddress,
+              peerAddress: peerAddress,
+              role: role,
+              transport: chat.defaultTransport,
+            ),
+          );
+        case DraftRecipientSelectionKind.portable:
+          final recipient = selection.portableRecipient;
+          if (recipient == null ||
+              recipient.kind == DraftRecipientKind.legacy) {
+            throw const FormatException('Invalid portable draft recipient.');
+          }
+          final parsed = DraftRecipientData.fromJson(recipient.toJson());
+          if (parsed == null || parsed.kind == DraftRecipientKind.legacy) {
+            throw const FormatException('Invalid portable draft recipient.');
+          }
+          recipients.add(parsed);
+      }
+    }
+    return DraftRecipients(
+      jids: const <String>[],
+      storedRecipients: recipients,
+    ).values;
+  }
+
+  Future<DraftDocument> _portableDraftDocumentInDb(
+    XmppDatabase db,
+    Draft draft,
+  ) async {
+    final portableRecipients = <DraftRecipientData>[];
+    for (final recipient in draft.recipients.values) {
+      if (recipient.kind != DraftRecipientKind.legacy) {
+        final parsed = DraftRecipientData.fromJson(recipient.toJson());
+        if (parsed == null || parsed.kind == DraftRecipientKind.legacy) {
+          throw const FormatException('Invalid portable draft recipient.');
+        }
+        portableRecipients.add(parsed);
+        continue;
+      }
+      final legacyJid = recipient.legacyJid;
+      if (legacyJid == null || legacyJid.trim().isEmpty) {
+        throw const FormatException('Invalid legacy draft recipient.');
+      }
+      final localChat = await db.getChat(legacyJid.trim());
+      if (localChat != null) {
+        portableRecipients.addAll(
+          await _portableDraftRecipientsInDb(db, <DraftRecipientSelection>[
+            DraftRecipientSelection.chat(
+              chatId: localChat.chatId,
+              role: recipient.role,
+            ),
+          ]),
+        );
+        continue;
+      }
+      final resolved = await _resolveDraftRecipientsInDb(
+        db,
+        <DraftRecipientData>[recipient],
+      );
+      portableRecipients.add(resolved.single.recipient);
+    }
+    return DraftDocument(
+      recipients: DraftRecipients(
+        jids: const <String>[],
+        storedRecipients: portableRecipients,
+      ).values,
+      body: draft.body,
+      subject: draft.subject,
+      quotingStanzaId: draft.quotingStanzaId,
+      quotingOriginId: draft.quotingOriginId,
+      quotingMucStanzaId: draft.quotingMucStanzaId,
+      attachmentMetadataIds: draft.attachmentMetadata.values,
+      calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
+      forwardedBlocks: draft.forwardedBlocks,
+    );
+  }
+
+  Future<Draft> _ensureDraftReplicaValue(Draft draft) async {
+    final sourceId = await _ensureDraftSourceId();
+    return _dbOpReturning<XmppDatabase, Draft>(
+      (db) =>
+          db.transaction(() => _importLocalDraftInDb(db, draft.id, sourceId)),
+    );
+  }
+
+  Future<Draft> _importLocalDraftInDb(
+    XmppDatabase db,
+    int draftId,
+    String localSourceId,
+  ) async {
+    var draft = await db.getDraft(draftId);
+    if (draft == null) {
+      throw DraftMutationException.staleEditor;
+    }
+    if (draft.causalToken != null) return draft;
+    if (draft.syncMetadata.normalizedId.isEmpty) {
+      final metadata = DraftSyncMetadata(
+        id: uuid.v4(),
+        sourceId: localSourceId,
+        updatedAt: draft.draftUpdatedAt,
+      );
+      await db.updateDraftSyncMetadata(
+        id: draft.id,
+        draftSyncId: metadata.id,
+        draftUpdatedAt: metadata.updatedAt,
+        draftSourceId: metadata.sourceId,
+      );
+      draft = draft.copyWithSyncMetadata(metadata);
+    }
+    final document = DraftDocument.fromDraft(draft);
+    final metadata = await db.getFileMetadataForIds(
+      document.attachmentMetadataIds,
+    );
+    final metadataById = <String, FileMetadataData>{
+      for (final entry in metadata) entry.id: entry,
+    };
+    if (document.attachmentMetadataIds.any(
+      (id) => !metadataById.containsKey(id),
+    )) {
+      throw const FormatException(
+        'Legacy draft attachment metadata is missing.',
+      );
+    }
+    await db.applyDraftReplicaValue(
+      value: DraftReplicaValue.fromLegacy(
+        syncId: draft.draftSyncId,
+        sourceId: draft.draftSourceId,
+        updatedAt: draft.draftUpdatedAt,
+        document: document,
+        principalAccountJid: myJid,
+      ),
+      attachmentMetadata: <FileMetadataData>[
+        for (final id in document.attachmentMetadataIds) metadataById[id]!,
+      ],
+    );
+    final imported = await db.getDraft(draft.id);
+    if (imported == null) {
+      throw StateError('A preserved local draft must remain available.');
+    }
+    return imported;
   }
 
   Future<Chat?> loadChat(String jid) async {
@@ -1535,7 +1974,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<int> countChatMessagesThrough(
     String jid, {
     required DateTime throughTimestamp,
-    required String throughStanzaId,
+    required String throughMessageId,
     int? throughDeltaMsgId,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
   }) async {
@@ -1543,7 +1982,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.countChatMessagesThrough(
         jid,
         throughTimestamp: throughTimestamp,
-        throughStanzaId: throughStanzaId,
+        throughMessageId: throughMessageId,
         throughDeltaMsgId: throughDeltaMsgId,
         filter: filter,
       ),
@@ -1600,174 +2039,539 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final clonedIds = <String>[];
     await _dbOp<XmppDatabase>((db) async {
-      for (final sourceId in sourceIds) {
-        final source = await db.getFileMetadata(sourceId);
-        if (source == null) {
-          continue;
+      await db.transaction(() async {
+        for (final sourceId in sourceIds) {
+          final source = await db.getFileMetadata(sourceId);
+          if (source == null) {
+            continue;
+          }
+          final clone = source.copyWith(id: uuid.v4());
+          await db.saveFileMetadata(clone);
+          clonedIds.add(clone.id);
         }
-        final clone = source.copyWith(id: uuid.v4());
-        await db.saveFileMetadata(clone);
-        clonedIds.add(clone.id);
-      }
+      });
     });
     return List<String>.unmodifiable(clonedIds);
   }
 
-  Future<Draft> saveDraft({
-    int? id,
-    required List<String> jids,
-    Map<String, MessageTransport> recipientTransports = const {},
+  Future<ResolvedDraft?> duplicateDraft({
+    required int id,
+    required DraftCausalToken causalToken,
+  }) async {
+    final actorId = await _ensureDraftSourceId();
+    final draftSyncId = uuid.v4();
+    final duplicated = await _dbOpReturning<XmppDatabase, Draft?>(
+      (db) => db.transaction(() async {
+        final current = await db.getDraft(id);
+        if (current == null ||
+            current.hasConflict ||
+            current.syncMetadata.normalizedId != causalToken.draftId ||
+            !await db.draftCausalTokenIsCurrent(id: id, token: causalToken)) {
+          return null;
+        }
+        final clonedMetadata = <FileMetadataData>[];
+        for (final metadataId in current.attachmentMetadata.values) {
+          final metadata = await db.getFileMetadata(metadataId);
+          if (metadata == null) {
+            throw StateError('Cannot duplicate incomplete draft attachments.');
+          }
+          clonedMetadata.add(metadata.copyWith(id: uuid.v4()));
+        }
+        final clonedMetadataIds = clonedMetadata
+            .map((metadata) => metadata.id)
+            .toList(growable: false);
+        final document = (await _portableDraftDocumentInDb(
+          db,
+          current,
+        )).withAttachmentMetadataIds(clonedMetadataIds);
+        final result = await db.saveDraftReplicaValue(
+          id: null,
+          draftSyncId: draftSyncId,
+          itemId: DraftReplicaValue.itemIdFor(
+            draftSyncId: draftSyncId,
+            actorId: actorId,
+          ),
+          actorId: actorId,
+          observedToken: null,
+          createdAt: DateTime.timestamp().toUtc(),
+          document: document,
+          attachmentMetadata: clonedMetadata,
+          autosaveEnabled: current.autosaveEnabled,
+        );
+        return result.draft;
+      }),
+    );
+    if (duplicated == null) {
+      return null;
+    }
+    _scheduleDraftSync(duplicated.syncMetadata.normalizedId);
+    return loadResolvedDraft(duplicated.id);
+  }
+
+  Future<ResolvedDraft> duplicateDraftSnapshot({
+    required int? sourceDraftId,
+    required DraftCausalToken? sourceCausalToken,
+    required List<DraftRecipientSelection> recipients,
     required String body,
     String? subject,
     String? quotingStanzaId,
     String? quotingOriginId,
     String? quotingMucStanzaId,
     List<Attachment> attachments = const <Attachment>[],
-    CalendarTaskIcsMessage? calendarTaskIcsMessage,
+    List<FileMetadataData> preservedAttachmentMetadata =
+        const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autosaveEnabled = false,
+  }) async {
+    final actorId = await _ensureDraftSourceId();
+    final draftSyncId = uuid.v4();
+    final committedAttachments = <ComposerAttachmentCommit>[];
+    var draftPersisted = false;
+    try {
+      final duplicated = await _dbOpReturning<XmppDatabase, Draft>(
+        (db) => db.transaction(() async {
+          if ((sourceDraftId == null) != (sourceCausalToken == null)) {
+            throw const FormatException(
+              'A duplicate source requires both its draft and causal token.',
+            );
+          }
+          if (sourceDraftId != null) {
+            final source = await db.getDraft(sourceDraftId);
+            if (source == null ||
+                source.hasConflict ||
+                source.syncMetadata.normalizedId !=
+                    sourceCausalToken!.draftId ||
+                !await db.draftCausalTokenIsCurrent(
+                  id: sourceDraftId,
+                  token: sourceCausalToken,
+                )) {
+              throw DraftMutationException.staleEditor;
+            }
+          }
+          final draftRecipients = await _portableDraftRecipientsInDb(
+            db,
+            recipients,
+          );
+          final clonedMetadata = <FileMetadataData>[];
+          for (final metadata in preservedAttachmentMetadata) {
+            final stored = await db.getFileMetadata(metadata.id);
+            clonedMetadata.add(
+              (stored ?? metadata.copyWith(path: null)).copyWith(id: uuid.v4()),
+            );
+          }
+          for (final attachment in attachments) {
+            final sourceMetadataId = attachment.metadataId?.trim();
+            final sourceMetadata =
+                sourceMetadataId == null || sourceMetadataId.isEmpty
+                ? null
+                : await db.getFileMetadata(sourceMetadataId);
+            clonedMetadata.add(
+              await _attachmentMetadataForPersistenceInDb(
+                db,
+                attachment
+                    .copyWith(sourceMetadata: sourceMetadata)
+                    .copyWith(metadataId: uuid.v4()),
+                committedAttachments: committedAttachments,
+              ),
+            );
+          }
+          final quoteTarget = DraftQuoteTarget.fromDraft(
+            stanzaId: quotingStanzaId,
+            originId: quotingOriginId,
+            mucStanzaId: quotingMucStanzaId,
+          );
+          final document = DraftDocument(
+            recipients: draftRecipients,
+            body: body,
+            subject: subject,
+            quotingStanzaId: quoteTarget?.stanzaId,
+            quotingOriginId: quoteTarget?.originId,
+            quotingMucStanzaId: quoteTarget?.mucStanzaId,
+            attachmentMetadataIds: clonedMetadata
+                .map((metadata) => metadata.id)
+                .toList(growable: false),
+            forwardedBlocks: forwardedBlocks,
+          );
+          final result = await db.saveDraftReplicaValue(
+            id: null,
+            draftSyncId: draftSyncId,
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: draftSyncId,
+              actorId: actorId,
+            ),
+            actorId: actorId,
+            observedToken: null,
+            createdAt: DateTime.timestamp().toUtc(),
+            document: document,
+            attachmentMetadata: clonedMetadata,
+            autosaveEnabled: autosaveEnabled,
+          );
+          return result.draft;
+        }),
+      );
+      draftPersisted = true;
+      _scheduleDraftSync(duplicated.syncMetadata.normalizedId);
+      return resolveDraft(duplicated);
+    } on XmppException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on ComposerAttachmentStagingException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    } on FileSystemException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on FormatException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on DraftMutationException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    }
+  }
+
+  Future<Draft> saveDraft({
+    int? id,
+    DraftCausalToken? baseCausalToken,
+    required List<DraftRecipientSelection> recipients,
+    required String body,
+    String? subject,
+    String? quotingStanzaId,
+    String? quotingOriginId,
+    String? quotingMucStanzaId,
+    List<Attachment> attachments = const <Attachment>[],
+    List<FileMetadataData> preservedAttachmentMetadata =
+        const <FileMetadataData>[],
+    bool preserveBaseAttachments = false,
+    bool preserveBaseDocumentFields = false,
+    List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
+    bool autosaveEnabled = false,
+  }) => _saveDraft(
+    basePolicy: _DraftSaveBasePolicy.merge,
+    id: id,
+    baseCausalToken: baseCausalToken,
+    recipients: recipients,
+    body: body,
+    subject: subject,
+    quotingStanzaId: quotingStanzaId,
+    quotingOriginId: quotingOriginId,
+    quotingMucStanzaId: quotingMucStanzaId,
+    attachments: attachments,
+    preservedAttachmentMetadata: preservedAttachmentMetadata,
+    preserveBaseAttachments: preserveBaseAttachments,
+    preserveBaseDocumentFields: preserveBaseDocumentFields,
+    forwardedBlocks: forwardedBlocks,
+    autosaveEnabled: autosaveEnabled,
+  );
+
+  Future<Draft> prepareDraftForSend({
+    int? id,
+    DraftCausalToken? baseCausalToken,
+    required List<DraftRecipientSelection> recipients,
+    required String body,
+    String? subject,
+    String? quotingStanzaId,
+    String? quotingOriginId,
+    String? quotingMucStanzaId,
+    List<Attachment> attachments = const <Attachment>[],
+    List<FileMetadataData> preservedAttachmentMetadata =
+        const <FileMetadataData>[],
+    List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
+    bool autosaveEnabled = false,
+  }) => _saveDraft(
+    basePolicy: _DraftSaveBasePolicy.requireCurrent,
+    id: id,
+    baseCausalToken: baseCausalToken,
+    recipients: recipients,
+    body: body,
+    subject: subject,
+    quotingStanzaId: quotingStanzaId,
+    quotingOriginId: quotingOriginId,
+    quotingMucStanzaId: quotingMucStanzaId,
+    attachments: attachments,
+    preservedAttachmentMetadata: preservedAttachmentMetadata,
+    forwardedBlocks: forwardedBlocks,
+    autosaveEnabled: autosaveEnabled,
+  );
+
+  Future<Draft> _saveDraft({
+    required _DraftSaveBasePolicy basePolicy,
+    required int? id,
+    required DraftCausalToken? baseCausalToken,
+    required List<DraftRecipientSelection> recipients,
+    required String? body,
+    required String? subject,
+    required String? quotingStanzaId,
+    required String? quotingOriginId,
+    required String? quotingMucStanzaId,
+    required List<Attachment> attachments,
+    required List<FileMetadataData> preservedAttachmentMetadata,
+    bool preserveBaseAttachments = false,
+    bool preserveBaseDocumentFields = false,
+    required List<DraftForwardedBlock> forwardedBlocks,
+    required bool autosaveEnabled,
   }) async {
     emitXmppOperation(_draftSaveStartEvent);
     var draftSaveSucceeded = false;
     try {
-      final Draft? existingDraft = id == null
+      var existingDraft = id == null
           ? null
           : await _dbOpReturning<XmppDatabase, Draft?>((db) => db.getDraft(id));
-      final draftUpdatedAt = DateTime.timestamp().toUtc();
-      final draftSyncMetadata =
-          (existingDraft?.syncMetadata ??
-                  DraftSyncMetadata(
-                    id: '',
-                    updatedAt: draftUpdatedAt,
-                    sourceId: '',
-                  ))
-              .resolved(
-                updatedAt: draftUpdatedAt,
-                sourceId: await _ensureDraftSourceId(),
-                createId: uuid.v4,
-              );
-      final resolvedDraftRecipients = DraftRecipients(
-        jids: jids,
-        storedRecipients:
-            existingDraft?.recipients.storedRecipients ??
-            const <DraftRecipientData>[],
-      ).resolvedStoredRecipients();
-      final draftRecipients = resolvedDraftRecipients
-          .map((recipient) {
-            final key = normalizedAddressKey(recipient.jid);
-            return recipient.withTransport(
-              key == null ? null : recipientTransports[key],
-            );
-          })
-          .toList(growable: false);
+      if (existingDraft != null) {
+        existingDraft = await _ensureDraftReplicaValue(existingDraft);
+      }
+      if (baseCausalToken != null &&
+          (baseCausalToken.draftId.trim().isEmpty ||
+              baseCausalToken.headItemIds.isEmpty)) {
+        throw const FormatException('Invalid draft causal token.');
+      }
+      if (existingDraft != null && baseCausalToken == null) {
+        throw const FormatException(
+          'Existing draft save requires its causal token.',
+        );
+      }
+      final actorId = await _ensureDraftSourceId();
+      final draftSyncId = switch ((baseCausalToken, existingDraft)) {
+        (final token?, _) => token.draftId.trim(),
+        (null, null) => uuid.v4(),
+        (null, Draft()) => throw const FormatException(
+          'Existing draft save requires its causal token.',
+        ),
+      };
+      if (existingDraft != null &&
+          existingDraft.syncMetadata.normalizedId != draftSyncId) {
+        throw const FormatException(
+          'Draft causal token belongs to another draft.',
+        );
+      }
       final quoteTarget = DraftQuoteTarget.fromDraft(
         stanzaId: quotingStanzaId,
         originId: quotingOriginId,
         mucStanzaId: quotingMucStanzaId,
       );
       final committedAttachments = <ComposerAttachmentCommit>[];
-      final ({DraftAttachmentMetadataIds attachmentMetadata, int savedId})
+      late final ({
+        DraftAttachmentMetadataIds attachmentMetadata,
+        bool createdRevision,
+        Set<String> retiredMetadataIds,
+        Draft draft,
+      })
       draftSave;
-      var draftPersisted = false;
       try {
         draftSave =
             await _dbOpReturning<
               XmppDatabase,
-              ({DraftAttachmentMetadataIds attachmentMetadata, int savedId})
-            >((db) async {
-              final attachmentMetadataRows = <FileMetadataData>[];
-              for (final attachment in attachments) {
-                final metadata = await _draftAttachmentMetadataDataInDb(
+              ({
+                DraftAttachmentMetadataIds attachmentMetadata,
+                bool createdRevision,
+                Set<String> retiredMetadataIds,
+                Draft draft,
+              })
+            >(
+              (db) => db.transaction(() async {
+                final draftRecipients = await _portableDraftRecipientsInDb(
                   db,
-                  attachment,
-                  committedAttachments: committedAttachments,
+                  recipients,
                 );
-                attachmentMetadataRows.add(metadata);
-              }
-              final attachmentMetadata = DraftAttachmentMetadataIds(
-                attachmentMetadataRows.map((metadata) => metadata.id).toList(),
-              );
-              final savedId = await db.saveDraft(
-                id: id,
-                jids: jids,
-                body: body,
-                draftSyncId: draftSyncMetadata.id,
-                draftUpdatedAt: draftSyncMetadata.updatedAt,
-                draftSourceId: draftSyncMetadata.sourceId,
-                draftRecipients: draftRecipients,
-                subject: subject,
-                quotingStanzaId: quoteTarget?.stanzaId,
-                quotingOriginId: quoteTarget?.originId,
-                quotingMucStanzaId: quoteTarget?.mucStanzaId,
-                attachmentMetadataIds: attachmentMetadata.values,
-                attachmentMetadata: attachmentMetadataRows,
-                calendarTaskIcsMessage: calendarTaskIcsMessage,
-                forwardedBlocks: forwardedBlocks,
-                autosaveEnabled: autosaveEnabled,
-              );
-              draftPersisted = true;
-              return (attachmentMetadata: attachmentMetadata, savedId: savedId);
-            });
+                final baseDocument = existingDraft == null
+                    ? null
+                    : DraftDocument.fromDraft(existingDraft);
+                final preservedMetadataIds = DraftAttachmentMetadataIds(
+                  preserveBaseAttachments && baseDocument != null
+                      ? baseDocument.attachmentMetadataIds
+                      : preservedAttachmentMetadata
+                            .map((metadata) => metadata.id)
+                            .toList(growable: false),
+                ).values;
+                final baseAttachmentMetadataIds =
+                    baseDocument?.attachmentMetadataIds ?? const <String>[];
+                final preservedMetadata = await db.getFileMetadataForIds(
+                  preservedMetadataIds,
+                );
+                final attachmentMetadataById = <String, FileMetadataData>{
+                  for (final metadata in preservedAttachmentMetadata)
+                    metadata.id: metadata.copyWith(path: null),
+                  for (final metadata in preservedMetadata)
+                    metadata.id: metadata,
+                };
+                if (preservedMetadataIds.any(
+                  (metadataId) =>
+                      !attachmentMetadataById.containsKey(metadataId),
+                )) {
+                  throw const FormatException(
+                    'Preserved draft attachment metadata is missing.',
+                  );
+                }
+                final providedMetadataIds = <String>[];
+                for (final attachment in attachments) {
+                  final metadata = await _attachmentMetadataForPersistenceInDb(
+                    db,
+                    attachment,
+                    committedAttachments: committedAttachments,
+                  );
+                  attachmentMetadataById[metadata.id] = metadata;
+                  if (!providedMetadataIds.contains(metadata.id)) {
+                    providedMetadataIds.add(metadata.id);
+                  }
+                }
+                final includedMetadataIds = <String>{
+                  ...preservedMetadataIds,
+                  ...providedMetadataIds,
+                };
+                final orderedMetadataIds = <String>[];
+                for (final metadataId in baseAttachmentMetadataIds) {
+                  if (includedMetadataIds.contains(metadataId)) {
+                    orderedMetadataIds.add(metadataId);
+                  }
+                }
+                for (final metadataId in <String>[
+                  ...preservedMetadataIds,
+                  ...providedMetadataIds,
+                ]) {
+                  if (!orderedMetadataIds.contains(metadataId)) {
+                    orderedMetadataIds.add(metadataId);
+                  }
+                }
+                final attachmentMetadataRows = orderedMetadataIds
+                    .map((metadataId) => attachmentMetadataById[metadataId]!)
+                    .toList(growable: false);
+                final attachmentMetadata = DraftAttachmentMetadataIds(
+                  orderedMetadataIds,
+                );
+                final document = DraftDocument(
+                  recipients: draftRecipients,
+                  body: body,
+                  subject: preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.subject
+                      : subject,
+                  quotingStanzaId:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quotingStanzaId
+                      : quoteTarget?.stanzaId,
+                  quotingOriginId:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quotingOriginId
+                      : quoteTarget?.originId,
+                  quotingMucStanzaId:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quotingMucStanzaId
+                      : quoteTarget?.mucStanzaId,
+                  attachmentMetadataIds: attachmentMetadata.values,
+                  forwardedBlocks:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.forwardedBlocks
+                      : forwardedBlocks,
+                );
+                final current = id == null ? null : await db.getDraft(id);
+                if (basePolicy == _DraftSaveBasePolicy.requireCurrent) {
+                  if ((id == null) != (baseCausalToken == null) ||
+                      (id != null &&
+                          !await db.draftCausalTokenIsCurrent(
+                            id: id,
+                            token: baseCausalToken!,
+                          ))) {
+                    throw DraftMutationException.staleEditor;
+                  }
+                }
+                if (current != null &&
+                    DraftDocument.fromDraft(current).hasSameContent(document)) {
+                  final revision = await db.getDraftReplicaValue(
+                    DraftReplicaValue.itemIdFor(
+                      draftSyncId: current.draftSyncId,
+                      actorId: current.draftSourceId,
+                    ),
+                  );
+                  final savedDocument = revision?.document;
+                  if (revision == null ||
+                      savedDocument == null ||
+                      !savedDocument.hasSameContent(document)) {
+                    throw StateError(
+                      'Draft projection has no matching revision.',
+                    );
+                  }
+                  for (final metadata in attachmentMetadataRows) {
+                    await db.saveFileMetadata(metadata);
+                  }
+                  return (
+                    attachmentMetadata: attachmentMetadata,
+                    createdRevision: false,
+                    retiredMetadataIds: const <String>{},
+                    draft: revision.toDraftSnapshot(
+                      id: current.id,
+                      autosaveEnabled: current.autosaveEnabled,
+                    ),
+                  );
+                }
+                final retiredMetadataIds = await _draftReplicaAttachmentIds(
+                  db,
+                  draftSyncId,
+                );
+                final result = await db.saveDraftReplicaValue(
+                  id: id,
+                  draftSyncId: draftSyncId,
+                  itemId: DraftReplicaValue.itemIdFor(
+                    draftSyncId: draftSyncId,
+                    actorId: actorId,
+                  ),
+                  actorId: actorId,
+                  observedToken: baseCausalToken,
+                  createdAt: DateTime.timestamp().toUtc(),
+                  document: document,
+                  attachmentMetadata: attachmentMetadataRows,
+                  autosaveEnabled: autosaveEnabled,
+                );
+                return (
+                  attachmentMetadata: attachmentMetadata,
+                  createdRevision: true,
+                  retiredMetadataIds: retiredMetadataIds,
+                  draft: result.value.toDraftSnapshot(
+                    id: result.draft.id,
+                    autosaveEnabled: result.draft.autosaveEnabled,
+                  ),
+                );
+              }),
+            );
       } on XmppException {
-        if (!draftPersisted) {
-          await _deleteCommittedComposerAttachments(committedAttachments);
-        }
+        await _deleteCommittedComposerAttachments(committedAttachments);
         rethrow;
       } on ComposerAttachmentStagingException {
         await _deleteCommittedComposerAttachments(committedAttachments);
         rethrow;
       } on FileSystemException {
-        if (!draftPersisted) {
-          await _deleteCommittedComposerAttachments(committedAttachments);
-        }
+        await _deleteCommittedComposerAttachments(committedAttachments);
+        rethrow;
+      } on FormatException {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+        rethrow;
+      } on DraftMutationException {
+        await _deleteCommittedComposerAttachments(committedAttachments);
         rethrow;
       }
-      final savedId = draftSave.savedId;
       final attachmentMetadata = draftSave.attachmentMetadata;
-      final staleMetadataIds =
-          (existingDraft?.attachmentMetadata ??
-                  DraftAttachmentMetadataIds(const <String>[]))
-              .staleComparedTo(attachmentMetadata.values);
-      final savedDraft = await _dbOpReturning<XmppDatabase, Draft?>(
-        (db) => savedId > 0
-            ? db.getDraft(savedId)
-            : db.getDraftBySyncId(draftSyncMetadata.id),
-      );
-      final int resolvedDraftId = savedDraft?.id ?? savedId;
-      final resolvedDraft =
-          savedDraft ??
-          Draft(
-            id: resolvedDraftId,
-            jids: jids,
-            draftSyncId: draftSyncMetadata.id,
-            draftUpdatedAt: draftSyncMetadata.updatedAt,
-            draftSourceId: draftSyncMetadata.sourceId,
-            draftRecipients: draftRecipients,
-            body: body,
-            subject: subject,
-            quotingStanzaId: quoteTarget?.stanzaId,
-            quotingOriginId: quoteTarget?.originId,
-            quotingMucStanzaId: quoteTarget?.mucStanzaId,
-            attachmentMetadataIds: attachmentMetadata.values,
-            calendarTaskIcsMessage: calendarTaskIcsMessage,
-            forwardedBlocks: forwardedBlocks,
-            autosaveEnabled: autosaveEnabled,
-          );
-      if (savedDraft != null) {
-        await publishDraftSync(savedDraft);
-      }
-      if (staleMetadataIds.isNotEmpty) {
-        await _deleteDraftAttachmentMetadata(staleMetadataIds);
-      }
-      await _deleteCommittedComposerStaging(committedAttachments);
+      final staleMetadataIds = draftSave.createdRevision
+          ? (existingDraft?.attachmentMetadata ??
+                    DraftAttachmentMetadataIds(const <String>[]))
+                .staleComparedTo(attachmentMetadata.values)
+          : const <String>[];
       draftSaveSucceeded = true;
-      if (savedDraft == null) {
-        return resolvedDraft;
+      if (draftSave.createdRevision) {
+        _scheduleDraftSync(draftSave.draft.syncMetadata.normalizedId);
       }
-      return await _dbOpReturning<XmppDatabase, Draft?>(
-            (db) => db.getDraft(savedDraft.id),
-          ) ??
-          resolvedDraft;
+      _scheduleDraftCleanup(
+        metadataIds: <String>{
+          ...staleMetadataIds,
+          ...draftSave.retiredMetadataIds,
+        },
+      );
+      return draftSave.draft;
     } finally {
       emitXmppOperation(
         draftSaveSucceeded ? _draftSaveSuccessEvent : _draftSaveFailureEvent,
@@ -1775,8 +2579,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
+  Future<void> markDraftSent(Draft preparedDraft) async {
+    final causalToken = preparedDraft.causalToken;
+    if (causalToken == null) {
+      throw const FormatException('Prepared draft has no causal token.');
+    }
+    try {
+      await deleteDraft(
+        id: preparedDraft.id,
+        kind: DraftReplicaKind.sent,
+        baseCausalToken: causalToken,
+      );
+    } on DraftMutationException {}
+  }
+
   Future<Draft?> appendDraftAttachment({
     required int draftId,
+    required DraftCausalToken causalToken,
     required Attachment attachment,
   }) async {
     emitXmppOperation(_draftSaveStartEvent);
@@ -1784,33 +2603,84 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     var draftPersisted = false;
     var operationSucceeded = false;
     try {
+      final base = await _dbOpReturning<XmppDatabase, Draft?>((db) async {
+        final current = await db.getDraft(draftId);
+        if (current == null ||
+            current.syncMetadata.normalizedId != causalToken.draftId ||
+            !await db.draftCausalTokenIsCurrent(
+              id: draftId,
+              token: causalToken,
+            )) {
+          return null;
+        }
+        return current;
+      });
+      if (base == null) {
+        return null;
+      }
       final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData>(
-        (db) => _draftAttachmentMetadataDataInDb(
+        (db) => _attachmentMetadataForPersistenceInDb(
           db,
           attachment,
           committedAttachments: committedAttachments,
         ),
       );
-      final draftUpdatedAt = DateTime.timestamp().toUtc();
-      final draftSourceId = await _ensureDraftSourceId();
-      final draft = await _dbOpReturning<XmppDatabase, Draft?>((db) async {
-        final updated = await db.appendDraftAttachmentMetadata(
-          id: draftId,
-          attachmentMetadata: metadata,
-          draftSyncId: uuid.v4(),
-          draftUpdatedAt: draftUpdatedAt,
-          draftSourceId: draftSourceId,
-        );
-        draftPersisted = updated != null;
-        return updated;
-      });
-      if (draft == null) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-        return null;
-      }
-      await _deleteCommittedComposerStaging(committedAttachments);
-      await publishDraftSync(draft);
+      final sourceId = await _ensureDraftSourceId();
+      final draft = await _dbOpReturning<XmppDatabase, Draft>(
+        (db) => db.transaction(() async {
+          if (!await db.draftCausalTokenIsCurrent(
+            id: draftId,
+            token: causalToken,
+          )) {
+            throw DraftMutationException.staleEditor;
+          }
+          final attachmentMetadataIds = <String>[
+            ...base.attachmentMetadataIds,
+            metadata.id,
+          ];
+          final existingMetadata = await db.getFileMetadataForIds(
+            base.attachmentMetadataIds,
+          );
+          final existingMetadataById = <String, FileMetadataData>{
+            for (final item in existingMetadata) item.id: item,
+          };
+          final attachmentMetadata = <FileMetadataData>[];
+          for (final metadataId in attachmentMetadataIds) {
+            if (metadataId == metadata.id) {
+              attachmentMetadata.add(metadata);
+              continue;
+            }
+            final existing = existingMetadataById[metadataId];
+            if (existing == null) {
+              throw const FormatException(
+                'Draft attachment metadata is missing.',
+              );
+            }
+            attachmentMetadata.add(existing);
+          }
+          final document = DraftDocument.fromDraft(
+            base,
+          ).withAttachmentMetadataIds(attachmentMetadataIds);
+          final updated = await db.saveDraftReplicaValue(
+            id: base.id,
+            draftSyncId: causalToken.draftId,
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: causalToken.draftId,
+              actorId: sourceId,
+            ),
+            actorId: sourceId,
+            observedToken: causalToken,
+            createdAt: DateTime.timestamp().toUtc(),
+            document: document,
+            attachmentMetadata: attachmentMetadata,
+            autosaveEnabled: base.autosaveEnabled,
+          );
+          return updated.draft;
+        }),
+      );
+      draftPersisted = true;
       operationSucceeded = true;
+      _scheduleDraftSync(draft.syncMetadata.normalizedId);
       return draft;
     } on XmppException {
       if (!draftPersisted) {
@@ -1821,6 +2691,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _deleteCommittedComposerAttachments(committedAttachments);
       rethrow;
     } on FileSystemException {
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      rethrow;
+    } on DraftMutationException {
       if (!draftPersisted) {
         await _deleteCommittedComposerAttachments(committedAttachments);
       }
@@ -1857,74 +2732,209 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (metadata == null) {
         continue;
       }
-      var path = metadata.path;
-      if (path == null || path.trim().isEmpty) {
-        try {
+      try {
+        var path = metadata.path;
+        if (path == null || path.trim().isEmpty) {
           path = await downloadInboundAttachment(metadataId: metadata.id);
-        } on Exception {
+        }
+        if (path == null || path.trim().isEmpty) {
           continue;
         }
-      }
-      if (path == null || path.trim().isEmpty) {
-        continue;
-      }
-      final file = File(path);
-      if (!await file.exists()) {
-        try {
+        final file = File(path);
+        if (!await file.exists()) {
           final downloaded = await downloadInboundAttachment(
             metadataId: metadata.id,
           );
           if (downloaded != null && downloaded.trim().isNotEmpty) {
             path = downloaded;
           }
-        } on Exception {
+        }
+        final sourceFile = File(path);
+        if (!await sourceFile.exists()) {
           continue;
         }
-      }
-      final sourceFile = File(path);
-      if (!await sourceFile.exists()) {
+        final size = metadata.sizeBytes ?? await sourceFile.length();
+        attachments.add(
+          Attachment(
+            path: path,
+            fileName: metadata.filename,
+            sizeBytes: size,
+            mimeType: metadata.mimeType,
+            width: metadata.width,
+            height: metadata.height,
+            metadataId: metadata.id,
+            sourceMetadata: metadata,
+          ),
+        );
+      } on XmppException {
+        continue;
+      } on FileSystemException {
         continue;
       }
-      final size = metadata.sizeBytes ?? await sourceFile.length();
-      attachments.add(
-        Attachment(
-          path: path,
-          fileName: metadata.filename,
-          sizeBytes: size,
-          mimeType: metadata.mimeType,
-          width: metadata.width,
-          height: metadata.height,
-          metadataId: metadata.id,
-        ),
-      );
     }
     return attachments;
   }
 
-  Future<Draft?> deleteDraft({required int id}) async {
-    final draft = await _dbOpReturning<XmppDatabase, Draft?>(
-      (db) => db.removeDraft(id),
+  Future<Draft?> deleteDraft({
+    required int id,
+    DraftReplicaKind kind = DraftReplicaKind.discarded,
+    DraftCausalToken? baseCausalToken,
+  }) async {
+    final draft = await loadDraft(id);
+    if (draft == null) {
+      return null;
+    }
+    if (baseCausalToken != null &&
+        baseCausalToken.draftId != draft.syncMetadata.normalizedId) {
+      throw const FormatException(
+        'Draft causal token belongs to another draft.',
+      );
+    }
+    if (kind == DraftReplicaKind.sent && baseCausalToken == null) {
+      throw const FormatException('Sent draft value requires its base.');
+    }
+    final actorId = await _ensureDraftSourceId();
+    final result =
+        await _withDraftReplicaCleanup<
+          ({Draft? draft, DraftReplicaValue value})?
+        >(
+          syncId: draft.syncMetadata.normalizedId,
+          operation: (db) => db.removeDraftWithReplicaValue(
+            id: id,
+            draftSyncId: draft.syncMetadata.normalizedId,
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: draft.syncMetadata.normalizedId,
+              actorId: actorId,
+            ),
+            actorId: actorId,
+            createdAt: DateTime.timestamp().toUtc(),
+            kind: kind,
+            observedToken: baseCausalToken,
+          ),
+        );
+    if (result == null) {
+      return null;
+    }
+    final removed = result.draft == null ? draft : null;
+    if (removed != null) {
+      _scheduleDraftCleanup(metadataIds: removed.attachmentMetadata.values);
+    }
+    _scheduleDraftSync(result.value.draftSyncId);
+    return removed;
+  }
+
+  Future<bool> canSendDraft({
+    required int id,
+    required DraftCausalToken causalToken,
+  }) async {
+    return await _dbOpReturning<XmppDatabase, bool>(
+      (db) => db.draftCausalTokenIsCurrent(id: id, token: causalToken),
     );
-    final metadataIds = draft?.attachmentMetadata.values ?? const <String>[];
-    final syncId = draft?.syncMetadata.normalizedId ?? '';
-    if (metadataIds.isNotEmpty) {
-      await _deleteDraftAttachmentMetadata(metadataIds);
+  }
+
+  Future<List<DraftReplicaValue>> loadDraftConflictHeads(int id) async {
+    final draft = await loadDraft(id);
+    if (draft == null) {
+      return const <DraftReplicaValue>[];
     }
-    if (syncId.trim().isNotEmpty) {
-      await retractDraftSync(syncId);
+    return _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
+      (db) => db.getDraftReplicaValues(draft.syncMetadata.normalizedId),
+    );
+  }
+
+  Future<({bool resolved, Draft? draft})> resolveDraftConflict({
+    required int id,
+    required String selectedItemId,
+    required Map<String, int> expectedHeads,
+  }) async {
+    final actorId = await _ensureDraftSourceId();
+    final draft = await loadDraft(id);
+    if (draft == null) {
+      return (resolved: false, draft: null);
     }
-    return draft;
+    final result =
+        await _withDraftReplicaCleanup<
+          ({Draft? draft, DraftReplicaValue value})?
+        >(
+          syncId: draft.syncMetadata.normalizedId,
+          operation: (db) => db.resolveDraftConflict(
+            id: id,
+            selectedItemId: selectedItemId,
+            expectedHeads: expectedHeads,
+            localItemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: draft.syncMetadata.normalizedId,
+              actorId: actorId,
+            ),
+            createdAt: DateTime.timestamp().toUtc(),
+            actorId: actorId,
+          ),
+        );
+    if (result == null) {
+      return (resolved: false, draft: null);
+    }
+    _scheduleDraftSync(result.value.draftSyncId);
+    return (resolved: true, draft: result.draft);
+  }
+
+  Future<bool> retryDraftReplicaSync(DraftReplicaValue value) async {
+    if (!protocolActionsReady) {
+      return false;
+    }
+    final previousIssue = value.syncIssue;
+    await _dbOp<XmppDatabase>(
+      (db) => db.markDraftReplicaSyncIssue(
+        itemId: value.itemId,
+        counter: value.counter,
+        issue: null,
+      ),
+    );
+    final synchronized = await syncDraftsSnapshot();
+    final stored = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
+      (db) => db.getDraftReplicaValue(value.itemId),
+    );
+    if (stored == null || stored.counter != value.counter) {
+      return true;
+    }
+    if (stored.publicationState == 'published') {
+      return true;
+    }
+    if (stored.publicationState == 'pending' && previousIssue != null) {
+      await _dbOp<XmppDatabase>(
+        (db) => db.markDraftReplicaSyncIssue(
+          itemId: value.itemId,
+          counter: value.counter,
+          issue: previousIssue,
+        ),
+      );
+    }
+    return synchronized && stored.publicationState == 'published';
   }
 
   Future<bool> syncDraftsSnapshot() async {
-    if (_draftSnapshotInFlight) {
-      return true;
+    final operations = _draftSyncOperations;
+    final operationEpoch = lifecycleEpoch;
+    return operations.run(() => _syncDraftsSnapshotPass(operationEpoch));
+  }
+
+  void _requireDraftSession(int operationEpoch) {
+    if (operationEpoch != lifecycleEpoch || myJid == null) {
+      throw XmppAbortedException();
     }
-    _draftSnapshotInFlight = true;
+  }
+
+  Future<bool> _syncDraftsSnapshotPass(int operationEpoch) async {
     try {
-      await database;
-      await _ensurePendingDraftSyncLoaded();
+      _requireDraftSession(operationEpoch);
+      await _importLegacyDraftSyncState(operationEpoch);
+      _requireDraftSession(operationEpoch);
+      if (!_connection.hasConnectionSettings) {
+        return true;
+      }
+      if (!protocolActionsReady) {
+        return false;
+      }
       final support = await refreshPubSubSupport();
+      _requireDraftSession(operationEpoch);
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
         featureLabel: 'draft sync',
@@ -1936,107 +2946,70 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (manager == null) {
         return true;
       }
-      await manager.ensureNode();
-      await manager.subscribe();
-      final snapshot = await manager.fetchAllWithStatus();
+      await manager.ensureNode(emitOperationEvents: false);
+      _requireDraftSession(operationEpoch);
+      await manager.subscribe(emitOperationEvents: false);
+      _requireDraftSession(operationEpoch);
+      final snapshot = await manager.fetchAllWithStatus(
+        emitOperationEvents: false,
+      );
+      _requireDraftSession(operationEpoch);
       if (!snapshot.isSuccess) {
         return false;
       }
-      await _ensureDraftSnapshotMetaLoaded();
-      final snapshotTimestamp = DateTime.timestamp().toUtc();
-      final isSnapshotComplete = snapshot.isComplete;
-      final remoteItems = snapshot.items;
-      final remoteById = <String, DraftSyncPayload>{};
-      for (final item in remoteItems) {
-        final normalized = item.syncId.trim();
-        if (normalized.isEmpty) {
-          continue;
+      final remoteReplicas =
+          snapshot.items.whereType<DraftReplicaSyncPayload>().toList()
+            ..sort((first, second) {
+              final byCounter = first.counter.compareTo(second.counter);
+              return byCounter == 0
+                  ? first.itemId.compareTo(second.itemId)
+                  : byCounter;
+            });
+      final acceptedRemoteCounters = <String, int>{};
+      for (final replica in remoteReplicas) {
+        try {
+          await _applyRemoteDraftReplica(replica);
+          acceptedRemoteCounters[replica.itemId] = replica.counter;
+        } on FormatException {
+        } on XmppUnknownException catch (error) {
+          if (error.wrapped is! FormatException) {
+            rethrow;
+          }
         }
-        remoteById[normalized] = item;
       }
-      final remoteIds = remoteById.keys.toSet();
-      final localDrafts = await _dbOpReturning<XmppDatabase, List<Draft>>(
-        (db) =>
-            db.getDrafts(start: _draftsSnapshotStart, end: _draftsSnapshotEnd),
+      final legacyItems = snapshot.items.whereType<DraftSyncPayload>();
+      for (final legacy in legacyItems) {
+        try {
+          await _applyLegacyDraftContent(legacy);
+        } on FormatException {
+        } on XmppUnknownException catch (error) {
+          if (error.wrapped is! FormatException) {
+            rethrow;
+          }
+        }
+      }
+      if (snapshot.isComplete) {
+        await _markMissingPublishedDraftReplicasPending(
+          remoteCounters: acceptedRemoteCounters,
+        );
+      }
+      await _publishPendingDraftReplicas(
+        manager: manager,
+        operationEpoch: operationEpoch,
       );
-      final localById = <String, Draft>{};
-      for (final draft in localDrafts) {
-        final syncId = draft.syncMetadata.normalizedId;
-        if (syncId.isEmpty) {
-          continue;
-        }
-        localById[syncId] = draft;
-      }
-      final localSourceId = await _ensureDraftSourceId();
-      final previousSnapshotAt = _draftLastSnapshotAt;
-      final previousSnapshotIds = Set<String>.of(_draftLastSnapshotIds);
-
-      for (final entry in remoteById.entries) {
-        final remoteSyncId = entry.key;
-        final remote = entry.value;
-        if (_pendingDraftRetractions.contains(remoteSyncId)) {
-          await retractDraftSync(remoteSyncId);
-          continue;
-        }
-        final local = localById[remoteSyncId];
-        if (local == null) {
-          await _saveDraftFromSync(remote);
-          continue;
-        }
-        final decision = _resolveDraftSyncDecision(
-          local: local,
-          remote: remote,
-          localSourceId: localSourceId,
-        );
-        switch (decision) {
-          case _DraftSyncDecision.applyRemote:
-            await _saveDraftFromSync(remote, existing: local);
-          case _DraftSyncDecision.publishLocal:
-            await publishDraftSync(local);
-          case _DraftSyncDecision.skip:
-            continue;
-        }
-      }
-
-      for (final entry in localById.entries) {
-        final syncId = entry.key;
-        final draft = entry.value;
-        if (remoteById.containsKey(syncId)) {
-          continue;
-        }
-        if (_shouldApplyMissingDraftDeletion(
-          syncId: syncId,
-          localUpdatedAt: draft.syncMetadata.updatedAt,
-          entrySourceId: draft.syncMetadata.sourceId,
-          localSourceId: localSourceId,
-          lastSnapshotAt: previousSnapshotAt,
-          previousSnapshotIds: previousSnapshotIds,
-          isSnapshotComplete: isSnapshotComplete,
-        )) {
-          await _applyDraftSyncRetraction(syncId);
-          continue;
-        }
-        await publishDraftSync(draft);
-      }
-      for (final draft in localDrafts) {
-        if (draft.hasSyncIdentity) {
-          continue;
-        }
-        await publishDraftSync(draft);
-      }
-      if (isSnapshotComplete) {
-        await _persistDraftSnapshotMeta(
-          snapshotAt: snapshotTimestamp,
-          remoteIds: remoteIds,
-        );
-      }
-
-      await _flushPendingDraftSync();
       return true;
     } on XmppAbortedException {
       return false;
-    } finally {
-      _draftSnapshotInFlight = false;
+    } on XmppException {
+      return false;
+    } on ComposerAttachmentStagingException {
+      return false;
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    } on DraftMutationException {
+      return false;
     }
   }
 
@@ -2234,341 +3207,448 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> publishDraftSync(Draft draft) async {
-    final sourceId = await _ensureDraftSourceId();
-    var resolvedDraft = await _ensureDraftSyncIdentity(
-      draft: draft,
-      sourceId: sourceId,
-    );
-    var syncId = resolvedDraft.syncMetadata.normalizedId;
-    if (syncId.isEmpty) {
-      return;
-    }
-    try {
-      if (resolvedDraft.calendarTaskIcsMessage != null) {
-        final normalizedDraft = await _normalizeLegacyCalendarDraft(
-          draft: resolvedDraft,
-          sourceId: sourceId,
-        );
-        if (normalizedDraft == null) {
-          await _queueDraftPublish(syncId);
-          return;
-        }
-        resolvedDraft = normalizedDraft;
-        syncId = normalizedDraft.syncMetadata.normalizedId;
-      }
-      if (!_connection.hasConnectionSettings) {
-        return;
-      }
-      final support = await refreshPubSubSupport();
-      final decision = decidePubSubSupport(
-        supported: support.canUsePepNodes,
-        featureLabel: 'draft sync',
+    final operations = _draftSyncOperations;
+    final operationEpoch = lifecycleEpoch;
+    await operations.run(() async {
+      _requireDraftSession(operationEpoch);
+      final resolvedDraft = await _ensureDraftReplicaValue(draft);
+      _requireDraftSession(operationEpoch);
+      await _syncDraftItemFromStorage(
+        resolvedDraft.syncMetadata.normalizedId,
+        operationEpoch,
       );
-      if (!decision.isAllowed) {
-        return;
-      }
-      final manager = _draftsManager;
-      if (manager == null) {
-        await _queueDraftPublish(syncId);
-        return;
-      }
-      final payload = await _buildDraftPayload(resolvedDraft);
-      if (payload == null) {
-        await _queueDraftPublish(syncId);
-        return;
-      }
-      await manager.ensureNode();
-      final published = await manager.publishDraft(payload);
-      if (published) {
-        await _clearPendingDraftPublish(syncId);
-      } else {
-        await _queueDraftPublish(syncId);
-      }
-    } on XmppException {
-      await _queueDraftPublish(syncId);
-    } on ComposerAttachmentStagingException {
-      await _queueDraftPublish(syncId);
-    } on FileSystemException {
-      await _queueDraftPublish(syncId);
-    }
+    });
   }
 
-  Future<void> retractDraftSync(String syncId) async {
+  void _scheduleDraftSync(String syncId) {
     final normalized = syncId.trim();
     if (normalized.isEmpty) {
       return;
     }
-    if (!_connection.hasConnectionSettings) {
+    final scheduled = _scheduledDraftSyncIds;
+    if (!scheduled.add(normalized)) {
       return;
     }
+    final operations = _draftSyncOperations;
+    final operationEpoch = lifecycleEpoch;
+    unawaited(
+      fireAndForget(
+        () => operations.run(() async {
+          scheduled.remove(normalized);
+          await _syncDraftItemFromStorage(normalized, operationEpoch);
+        }),
+        operationName: 'MessageService.syncDraftFromLocalMutation',
+      ),
+    );
+  }
+
+  Future<bool> _syncDraftItemFromStorage(
+    String syncId,
+    int operationEpoch,
+  ) async {
+    final normalized = syncId.trim();
+    if (normalized.isEmpty) {
+      return true;
+    }
     try {
+      _requireDraftSession(operationEpoch);
+      await _importLegacyDraftSyncState(operationEpoch);
+      _requireDraftSession(operationEpoch);
+      if (!_connection.hasConnectionSettings) {
+        return false;
+      }
+      if (!protocolActionsReady) {
+        return false;
+      }
       final support = await refreshPubSubSupport();
+      _requireDraftSession(operationEpoch);
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
         featureLabel: 'draft sync',
       );
       if (!decision.isAllowed) {
-        return;
+        return false;
       }
       final manager = _draftsManager;
       if (manager == null) {
-        await _queueDraftRetraction(normalized);
-        return;
+        return false;
       }
-      final retracted = await manager.retractDraft(normalized);
-      if (retracted) {
-        await _clearPendingDraftRetraction(normalized);
-      } else {
-        await _queueDraftRetraction(normalized);
-      }
+      await manager.ensureNode(emitOperationEvents: false);
+      _requireDraftSession(operationEpoch);
+      return await _publishPendingDraftReplicas(
+        manager: manager,
+        syncId: normalized,
+        operationEpoch: operationEpoch,
+      );
     } on XmppException {
-      await _queueDraftRetraction(normalized);
+      return false;
+    } on ComposerAttachmentStagingException {
+      return false;
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    } on DraftMutationException {
+      return false;
     }
   }
 
-  Future<void> _applyDraftSyncUpdate(DraftSyncPayload payload) async {
+  Future<bool> _applyRemoteDraftReplica(DraftReplicaSyncPayload payload) async {
+    return await _withDraftReplicaCleanup<bool>(
+      syncId: payload.syncId,
+      introducedMetadataIds: payload.attachmentMetadataIds,
+      operation: (db) => db.applyDraftReplicaValue(
+        value: _draftReplicaValueFromPayload(
+          payload,
+          publicationState: 'published',
+        ),
+        attachmentMetadata: payload.attachmentMetadata,
+      ),
+    );
+  }
+
+  DraftReplicaValue _draftReplicaValueFromPayload(
+    DraftReplicaSyncPayload payload, {
+    required String publicationState,
+  }) {
+    return DraftReplicaValue(
+      itemId: payload.itemId,
+      draftSyncId: payload.syncId,
+      actorId: payload.actorId,
+      counter: payload.counter,
+      causalContext: payload.causalContext,
+      kind: payload.kind,
+      createdAt: payload.createdAt.toUtc(),
+      document: payload.document,
+      attachmentMetadataIds: payload.attachmentMetadataIds,
+      publicationState: publicationState,
+      syncIssue: null,
+    );
+  }
+
+  Future<void> _markMissingPublishedDraftReplicasPending({
+    required Map<String, int> remoteCounters,
+  }) async {
+    await _dbOp<XmppDatabase>((db) async {
+      final values = await db.getAllDraftReplicaValues();
+      for (final value in values) {
+        if (value.publicationState == 'published' &&
+            remoteCounters[value.itemId] != value.counter) {
+          await db.markDraftReplicaSyncIssue(
+            itemId: value.itemId,
+            counter: value.counter,
+            issue: null,
+          );
+        }
+      }
+    });
+  }
+
+  Future<bool> _publishPendingDraftReplicas({
+    required DraftsPubSubManager manager,
+    required int operationEpoch,
+    String? syncId,
+  }) async {
+    _requireDraftSession(operationEpoch);
+    final values = syncId == null
+        ? await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
+            (db) => db.getDraftReplicaValuesNeedingPublication(),
+          )
+        : (await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
+            (db) => db.getDraftReplicaValues(syncId),
+          )).where((value) => value.publicationState == 'pending');
+    var transientWorkCompleted = true;
+    for (final value in values) {
+      final stored = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
+        (db) => db.getDraftReplicaValue(value.itemId),
+      );
+      if (stored == null || stored.counter != value.counter) {
+        continue;
+      }
+      final preparation = await _prepareDraftReplicaPayload(
+        value,
+        operationEpoch,
+      );
+      _requireDraftSession(operationEpoch);
+      switch (preparation.status) {
+        case _DraftReplicaPreparationStatus.retryable:
+          transientWorkCompleted = false;
+          continue;
+        case _DraftReplicaPreparationStatus.attachmentUnavailable:
+          await _markDraftReplicaSyncIssue(
+            value,
+            DraftSyncIssue.attachmentUnavailable,
+          );
+          continue;
+        case _DraftReplicaPreparationStatus.invalidPayload:
+          await _markDraftReplicaSyncIssue(
+            value,
+            DraftSyncIssue.serverRejected,
+          );
+          continue;
+        case _DraftReplicaPreparationStatus.ready:
+          break;
+      }
+      final status = await manager.publishDraftReplica(
+        preparation.payload!,
+        emitOperationEvents: false,
+      );
+      _requireDraftSession(operationEpoch);
+      switch (status) {
+        case DraftReplicaPublishStatus.retryable:
+          transientWorkCompleted = false;
+          continue;
+        case DraftReplicaPublishStatus.payloadTooLarge:
+          await _markDraftReplicaSyncIssue(
+            value,
+            DraftSyncIssue.payloadTooLarge,
+          );
+          continue;
+        case DraftReplicaPublishStatus.serverRejected:
+          await _markDraftReplicaSyncIssue(
+            value,
+            DraftSyncIssue.serverRejected,
+          );
+          continue;
+        case DraftReplicaPublishStatus.published:
+          await _dbOp<XmppDatabase>(
+            (db) =>
+                db.markDraftReplicaValuePublished(value.itemId, value.counter),
+          );
+      }
+    }
+    return transientWorkCompleted;
+  }
+
+  Future<
+    ({_DraftReplicaPreparationStatus status, DraftReplicaSyncPayload? payload})
+  >
+  _prepareDraftReplicaPayload(
+    DraftReplicaValue value,
+    int operationEpoch,
+  ) async {
+    _requireDraftSession(operationEpoch);
+    if (value.kind.isDeletion) {
+      final payload = DraftReplicaSyncPayload(
+        draftSyncId: value.draftSyncId,
+        replicaItemId: value.itemId,
+        actorId: value.actorId,
+        counter: value.counter,
+        causalContext: value.causalContext,
+        kind: value.kind,
+        createdAt: value.createdAt,
+        document: null,
+        attachmentMetadata: const <FileMetadataData>[],
+      );
+      return (
+        status: payload.isValid
+            ? _DraftReplicaPreparationStatus.ready
+            : _DraftReplicaPreparationStatus.invalidPayload,
+        payload: payload.isValid ? payload : null,
+      );
+    }
+    final attachmentMetadata = <FileMetadataData>[];
+    for (final metadataId in value.attachmentMetadataIds) {
+      final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData?>(
+        (db) => db.getFileMetadata(metadataId),
+      );
+      if (metadata == null) {
+        return (
+          status: _DraftReplicaPreparationStatus.attachmentUnavailable,
+          payload: null,
+        );
+      }
+      final resolution = await _resolveDraftReplicaAttachment(
+        value: value,
+        metadata: metadata,
+        operationEpoch: operationEpoch,
+      );
+      _requireDraftSession(operationEpoch);
+      if (resolution.status != _DraftReplicaPreparationStatus.ready) {
+        return (status: resolution.status, payload: null);
+      }
+      attachmentMetadata.add(resolution.metadata!);
+    }
+    final payload = DraftReplicaSyncPayload(
+      draftSyncId: value.draftSyncId,
+      replicaItemId: value.itemId,
+      actorId: value.actorId,
+      counter: value.counter,
+      causalContext: value.causalContext,
+      kind: value.kind,
+      createdAt: value.createdAt,
+      document: value.document,
+      attachmentMetadata: attachmentMetadata,
+    );
+    return (
+      status: payload.isValid
+          ? _DraftReplicaPreparationStatus.ready
+          : _DraftReplicaPreparationStatus.invalidPayload,
+      payload: payload.isValid ? payload : null,
+    );
+  }
+
+  Future<({_DraftReplicaPreparationStatus status, FileMetadataData? metadata})>
+  _resolveDraftReplicaAttachment({
+    required DraftReplicaValue value,
+    required FileMetadataData metadata,
+    required int operationEpoch,
+  }) async {
+    _requireDraftSession(operationEpoch);
+    if (_hasAttachmentUrl(metadata)) {
+      return (status: _DraftReplicaPreparationStatus.ready, metadata: metadata);
+    }
+    final path = metadata.path?.trim();
+    if (path == null || path.isEmpty || !await File(path).exists()) {
+      return (
+        status: _DraftReplicaPreparationStatus.attachmentUnavailable,
+        metadata: null,
+      );
+    }
+    final attachment = Attachment(
+      path: path,
+      fileName: metadata.filename,
+      sizeBytes: metadata.sizeBytes ?? await File(path).length(),
+      mimeType: metadata.mimeType,
+      width: metadata.width,
+      height: metadata.height,
+      metadataId: metadata.id,
+    );
+    try {
+      _requireDraftSession(operationEpoch);
+      final upload = await _uploadDraftAttachment(attachment);
+      _requireDraftSession(operationEpoch);
+      await _uploadDraftAttachmentFile(
+        upload: upload,
+        metadata: upload.metadata,
+        messageId: null,
+        shouldStore: false,
+      );
+      _requireDraftSession(operationEpoch);
+      if (!_hasAttachmentUrl(upload.metadata)) {
+        return (
+          status: _DraftReplicaPreparationStatus.retryable,
+          metadata: null,
+        );
+      }
+      final saved = await _dbOpReturning<XmppDatabase, bool>(
+        (db) => db.saveDraftReplicaFileMetadata(
+          itemId: value.itemId,
+          counter: value.counter,
+          metadata: upload.metadata,
+        ),
+      );
+      return saved
+          ? (
+              status: _DraftReplicaPreparationStatus.ready,
+              metadata: upload.metadata,
+            )
+          : (status: _DraftReplicaPreparationStatus.retryable, metadata: null);
+    } on XmppException {
+      return (status: _DraftReplicaPreparationStatus.retryable, metadata: null);
+    } on FileSystemException {
+      return (
+        status: _DraftReplicaPreparationStatus.attachmentUnavailable,
+        metadata: null,
+      );
+    }
+  }
+
+  Future<void> _markDraftReplicaSyncIssue(
+    DraftReplicaValue value,
+    DraftSyncIssue issue,
+  ) {
+    return _dbOp<XmppDatabase>(
+      (db) => db.markDraftReplicaSyncIssue(
+        itemId: value.itemId,
+        counter: value.counter,
+        issue: issue.name,
+      ),
+    );
+  }
+
+  Future<bool> _applyLegacyDraftContent(DraftSyncPayload payload) async {
+    return _withDraftReplicaCleanup<bool>(
+      syncId: payload.syncId,
+      introducedMetadataIds: payload.attachmentMetadataIds,
+      operation: (db) => db.transaction(() async {
+        final metadata = await _draftAttachmentMetadataFromSyncInDb(
+          db,
+          payload.attachments,
+        );
+        return db.applyDraftReplicaValue(
+          value: DraftReplicaValue.fromLegacy(
+            syncId: payload.syncId,
+            sourceId: payload.sourceId,
+            updatedAt: payload.updatedAt,
+            document: _draftDocumentFromLegacyPayload(payload),
+            principalAccountJid: myJid,
+          ),
+          attachmentMetadata: metadata,
+        );
+      }),
+    );
+  }
+
+  DraftDocument _draftDocumentFromLegacyPayload(DraftSyncPayload payload) {
+    return DraftDocument(
+      recipients: DraftRecipients(
+        jids: payload.recipientJids,
+        storedRecipients: <DraftRecipientData>[
+          for (final recipient in payload.recipients)
+            DraftRecipientData(
+              jid: recipient.jid,
+              role: recipient.role,
+              transport: recipient.transport,
+            ),
+        ],
+      ).values,
+      body: payload.body,
+      subject: payload.subject,
+      quotingStanzaId: payload.quotingStanzaId,
+      quotingOriginId: payload.quotingOriginId,
+      quotingMucStanzaId: payload.quotingMucStanzaId,
+      attachmentMetadataIds: payload.attachmentMetadataIds,
+      calendarTaskIcsMessage: payload.calendarTaskIcsMessage,
+      forwardedBlocks: payload.forwardedBlocks,
+    );
+  }
+
+  Future<void> _applyDraftSyncUpdate(DraftSyncItem payload) async {
     final normalizedSyncId = payload.syncId.trim();
     if (normalizedSyncId.isEmpty) {
       return;
     }
-    await _ensurePendingDraftSyncLoaded();
-    if (_pendingDraftRetractions.contains(normalizedSyncId)) {
-      await retractDraftSync(normalizedSyncId);
-      return;
-    }
-    final localSourceId = await _ensureDraftSourceId();
-    final existing = await _dbOpReturning<XmppDatabase, Draft?>(
-      (db) => db.getDraftBySyncId(normalizedSyncId),
-    );
-    if (existing == null) {
-      await _saveDraftFromSync(payload);
-      return;
-    }
-    final decision = _resolveDraftSyncDecision(
-      local: existing,
-      remote: payload,
-      localSourceId: localSourceId,
-    );
-    switch (decision) {
-      case _DraftSyncDecision.applyRemote:
-        await _saveDraftFromSync(payload, existing: existing);
-      case _DraftSyncDecision.publishLocal:
-        await publishDraftSync(existing);
-      case _DraftSyncDecision.skip:
+    final operations = _draftSyncOperations;
+    final operationEpoch = lifecycleEpoch;
+    await operations.run(() async {
+      _requireDraftSession(operationEpoch);
+      await _importLegacyDraftSyncState(operationEpoch);
+      _requireDraftSession(operationEpoch);
+      try {
+        switch (payload) {
+          case DraftReplicaSyncPayload():
+            await _applyRemoteDraftReplica(payload);
+          case DraftSyncPayload():
+            await _applyLegacyDraftContent(payload);
+        }
+      } on FormatException {
         return;
-    }
-  }
-
-  Future<void> _applyDraftSyncRetraction(String syncId) async {
-    final normalized = syncId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingDraftSyncLoaded();
-    await _clearPendingDraftPublish(normalized);
-    await _clearPendingDraftRetraction(normalized);
-    final existing = await _dbOpReturning<XmppDatabase, Draft?>(
-      (db) => db.getDraftBySyncId(normalized),
-    );
-    if (existing == null) {
-      return;
-    }
-    final removed = await _dbOpReturning<XmppDatabase, Draft?>(
-      (db) => db.removeDraft(existing.id),
-    );
-    if (removed != null) {
-      await _deleteDraftAttachmentMetadata(removed.attachmentMetadata.values);
-    }
-  }
-
-  _DraftSyncDecision _resolveDraftSyncDecision({
-    required Draft local,
-    required DraftSyncPayload remote,
-    required String localSourceId,
-  }) {
-    final localSyncMetadata = local.syncMetadata;
-    final localUpdatedAt = localSyncMetadata.updatedAt.toUtc();
-    final remoteUpdatedAt = remote.updatedAt.toUtc();
-    if (remoteUpdatedAt.isAfter(localUpdatedAt)) {
-      return _DraftSyncDecision.applyRemote;
-    }
-    if (remoteUpdatedAt.isBefore(localUpdatedAt)) {
-      return _DraftSyncDecision.publishLocal;
-    }
-
-    final remoteSource = remote.sourceId.trim();
-    final localSource = localSyncMetadata.normalizedSourceId;
-    if (remoteSource == localSourceId) {
-      return _DraftSyncDecision.skip;
-    }
-    if (remoteSource.compareTo(localSource) > 0) {
-      return _DraftSyncDecision.applyRemote;
-    }
-    if (remoteSource.compareTo(localSource) < 0) {
-      return _DraftSyncDecision.publishLocal;
-    }
-    return _DraftSyncDecision.skip;
-  }
-
-  Future<void> _saveDraftFromSync(
-    DraftSyncPayload payload, {
-    Draft? existing,
-  }) async {
-    final resolvedExisting =
-        existing ??
-        await _dbOpReturning<XmppDatabase, Draft?>(
-          (db) => db.getDraftBySyncId(payload.syncId),
+      } on XmppUnknownException catch (error) {
+        if (error.wrapped is FormatException) {
+          return;
+        }
+        rethrow;
+      }
+      final manager = _draftsManager;
+      if (manager != null) {
+        await _publishPendingDraftReplicas(
+          manager: manager,
+          syncId: normalizedSyncId,
+          operationEpoch: operationEpoch,
         );
-    final existingMetadata =
-        resolvedExisting?.attachmentMetadata ??
-        DraftAttachmentMetadataIds(const <String>[]);
-    final recipientRecords = DraftRecipients(
-      jids: payload.recipientJids,
-      storedRecipients: _mapDraftRecipientRecords(payload.recipients),
-    ).resolvedStoredRecipients();
-    final attachmentMetadata = DraftAttachmentMetadataIds(
-      payload.attachmentMetadataIds,
-    );
-    await _dbOp<XmppDatabase>((db) async {
-      final attachmentMetadataRows = await _draftAttachmentMetadataFromSyncInDb(
-        db,
-        payload.attachments,
-      );
-      await db.upsertDraftFromSync(
-        draftSyncId: payload.syncId,
-        jids: payload.recipientJids,
-        body: payload.body,
-        subject: payload.subject,
-        quotingStanzaId: payload.quotingStanzaId,
-        quotingOriginId: payload.quotingOriginId,
-        quotingMucStanzaId: payload.quotingMucStanzaId,
-        attachmentMetadataIds: attachmentMetadata.values,
-        attachmentMetadata: attachmentMetadataRows,
-        calendarTaskIcsMessage: payload.calendarTaskIcsMessage,
-        forwardedBlocks: payload.forwardedBlocks,
-        draftUpdatedAt: payload.updatedAt.toUtc(),
-        draftSourceId: payload.sourceId,
-        draftRecipients: recipientRecords,
-      );
+      }
     });
-    await _clearPendingDraftPublish(payload.syncId);
-    final staleMetadataIds = existingMetadata.staleComparedTo(
-      attachmentMetadata.values,
-    );
-    await _deleteDraftAttachmentMetadata(staleMetadataIds);
-    if (payload.calendarTaskIcsMessage != null) {
-      final saved = await _dbOpReturning<XmppDatabase, Draft?>(
-        (db) => db.getDraftBySyncId(payload.syncId),
-      );
-      if (saved != null) {
-        await publishDraftSync(saved);
-      }
-    }
-  }
-
-  Future<DraftSyncPayload?> _buildDraftPayload(Draft draft) async {
-    final syncMetadata = draft.syncMetadata;
-    final syncId = syncMetadata.normalizedId;
-    if (syncId.isEmpty) return null;
-    final recipients = await _resolveDraftRecipients(draft);
-    final attachments = await _resolveDraftAttachments(draft);
-    if (attachments == null) {
-      return null;
-    }
-    return DraftSyncPayload(
-      syncId: syncId,
-      updatedAt: syncMetadata.updatedAt.toUtc(),
-      sourceId: syncMetadata.sourceId,
-      recipients: recipients,
-      subject: draft.subject,
-      body: draft.body,
-      quotingStanzaId: _wireDraftQuoteReference(draft.quoteTarget?.stanzaId),
-      quotingOriginId: _wireDraftQuoteReference(draft.quoteTarget?.originId),
-      quotingMucStanzaId: _wireDraftQuoteReference(
-        draft.quoteTarget?.mucStanzaId,
-      ),
-      attachments: attachments,
-      forwardedBlocks: draft.forwardedBlocks,
-    );
-  }
-
-  Future<List<DraftRecipient>> _resolveDraftRecipients(Draft draft) async {
-    final storedRecipients = draft.recipients.storedRecipients;
-    if (storedRecipients.isNotEmpty) {
-      return _mapSyncRecipients(storedRecipients);
-    }
-    return _mapSyncRecipients(draft.recipients.resolvedStoredRecipients());
-  }
-
-  List<DraftRecipientData> _mapDraftRecipientRecords(
-    List<DraftRecipient> recipients,
-  ) {
-    if (recipients.isEmpty) return const <DraftRecipientData>[];
-    final mapped = recipients
-        .map(
-          (recipient) => DraftRecipientData(
-            jid: recipient.jid,
-            role: recipient.role,
-            transport: recipient.transport,
-          ),
-        )
-        .toList(growable: false);
-    return List<DraftRecipientData>.unmodifiable(mapped);
-  }
-
-  List<DraftRecipient> _mapSyncRecipients(List<DraftRecipientData> recipients) {
-    if (recipients.isEmpty) return const <DraftRecipient>[];
-    final mapped = recipients
-        .map(
-          (recipient) => DraftRecipient(
-            jid: recipient.jid,
-            role: recipient.role,
-            transport: recipient.transport,
-          ),
-        )
-        .toList(growable: false);
-    return List<DraftRecipient>.unmodifiable(mapped);
-  }
-
-  Future<List<DraftAttachmentRef>?> _resolveDraftAttachments(
-    Draft draft,
-  ) async {
-    final metadataIds = draft.attachmentMetadata.limited(
-      maxCount: draftSyncMaxAttachments,
-    );
-    if (metadataIds.isEmpty) return const <DraftAttachmentRef>[];
-    final db = await database;
-    final attachments = <DraftAttachmentRef>[];
-    for (final metadataId in metadataIds) {
-      final normalized = metadataId.trim();
-      if (isLinkMediaFileMetadata(normalized)) {
-        continue;
-      }
-      if (normalized.isEmpty) {
-        return null;
-      }
-      final metadata = await db.getFileMetadata(normalized);
-      if (metadata == null) {
-        return null;
-      }
-      final resolved = await _ensureDraftAttachmentUpload(metadata);
-      final url = _firstAttachmentUrl(resolved);
-      if (url == null) {
-        return null;
-      }
-      attachments.add(
-        DraftAttachmentRef(
-          id: resolved.id,
-          url: url,
-          filename: resolved.filename,
-          mimeType: resolved.mimeType,
-          sizeBytes: resolved.sizeBytes,
-          width: resolved.width,
-          height: resolved.height,
-        ),
-      );
-    }
-    return List<DraftAttachmentRef>.unmodifiable(attachments);
   }
 
   Future<List<FileMetadataData>> _draftAttachmentMetadataFromSyncInDb(
@@ -2622,47 +3702,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       thumbnailType: existing?.thumbnailType,
       thumbnailData: existing?.thumbnailData,
     );
-  }
-
-  Future<FileMetadataData> _ensureDraftAttachmentUpload(
-    FileMetadataData metadata,
-  ) async {
-    if (_hasAttachmentUrl(metadata)) {
-      return metadata;
-    }
-    final path = metadata.path?.trim();
-    if (path == null || path.isEmpty) {
-      return metadata;
-    }
-    final file = File(path);
-    if (!await file.exists()) {
-      return metadata;
-    }
-    final sizeBytes = metadata.sizeBytes ?? await file.length();
-    final attachment = Attachment(
-      path: path,
-      fileName: metadata.filename,
-      sizeBytes: sizeBytes,
-      mimeType: metadata.mimeType,
-      width: metadata.width,
-      height: metadata.height,
-      metadataId: metadata.id,
-    );
-    try {
-      final upload = await _uploadDraftAttachment(attachment);
-      await _uploadDraftAttachmentFile(
-        upload: upload,
-        metadata: upload.metadata,
-        stanzaId: _draftAttachmentUploadStanzaId,
-        shouldStore: false,
-      );
-      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(upload.metadata));
-      return upload.metadata;
-    } on XmppException catch (_) {
-      return metadata;
-    } on Exception {
-      return metadata;
-    }
   }
 
   bool _hasAttachmentUrl(FileMetadataData metadata) =>
@@ -2732,326 +3771,188 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return uri.toString();
   }
 
-  Future<void> _ensurePendingDraftSyncLoaded() async {
-    if (_pendingDraftSyncLoaded) {
-      return;
-    }
-    await _dbOp<XmppStateStore>((ss) async {
-      final rawPublishes =
-          (ss.read(key: _draftSyncPendingPublishesKey) as List?)
-              ?.cast<Object?>();
-      final rawRetractions =
-          (ss.read(key: _draftSyncPendingRetractionsKey) as List?)
-              ?.cast<Object?>();
-      _pendingDraftPublishes
-        ..clear()
-        ..addAll(_normalizeDraftSyncIds(rawPublishes));
-      _pendingDraftRetractions
-        ..clear()
-        ..addAll(_normalizeDraftSyncIds(rawRetractions));
-    }, awaitDatabase: true);
-    _pendingDraftSyncLoaded = true;
+  Future<void> _importLegacyDraftSyncState(int operationEpoch) async {
+    _requireDraftSession(operationEpoch);
+    final sourceId = await _ensureDraftSourceId();
+    _requireDraftSession(operationEpoch);
+    final retractions = await _dbOpReturning<XmppStateStore, List<String>>(
+      (ss) => _normalizeLegacyDraftSyncIds(
+        (ss.read(key: _draftSyncPendingRetractionsKey) as List?)
+            ?.cast<Object?>(),
+      ).toList(growable: false),
+    );
+    await _dbOpReturning<XmppDatabase, void>(
+      (db) => db.transaction(() async {
+        final drafts = await db.getDrafts(start: 0, end: 0);
+        for (final draft in drafts) {
+          if (draft.causalToken == null) {
+            await _importLocalDraftInDb(db, draft.id, sourceId);
+          }
+        }
+        for (final syncId in retractions) {
+          final current = await db.getDraftReplicaValues(syncId);
+          if (current.isNotEmpty &&
+              current.every((value) => value.kind.isDeletion)) {
+            continue;
+          }
+          var context = const DraftCausalContext.empty();
+          for (final value in current) {
+            context = context.mergedWith(value.fullContext);
+          }
+          await db.applyDraftReplicaValue(
+            value: DraftReplicaValue(
+              itemId: DraftReplicaValue.itemIdFor(
+                draftSyncId: syncId,
+                actorId: sourceId,
+              ),
+              draftSyncId: syncId,
+              actorId: sourceId,
+              counter: context.nextCounter(sourceId),
+              causalContext: context,
+              kind: DraftReplicaKind.discarded,
+              createdAt: DateTime.timestamp(),
+              document: null,
+              attachmentMetadataIds: const <String>[],
+              publicationState: 'pending',
+              syncIssue: null,
+            ),
+            attachmentMetadata: const <FileMetadataData>[],
+          );
+        }
+      }),
+    );
+    _requireDraftSession(operationEpoch);
+    await _dbOpReturning<XmppStateStore, void>((ss) async {
+      await ss.writeAll(
+        data: {
+          _draftSyncPendingPublishesKey: const <String>[],
+          _draftSyncPendingRetractionsKey: const <String>[],
+        },
+      );
+    });
   }
 
-  Future<void> _ensureDraftSnapshotMetaLoaded() async {
-    if (_draftSnapshotMetaLoaded) {
-      return;
-    }
-    await _dbOp<XmppStateStore>((ss) async {
-      final rawTimestamp = ss.read(key: _draftSyncSnapshotAtKey);
-      final rawIds = (ss.read(key: _draftSyncSnapshotIdsKey) as List?)
-          ?.cast<Object?>();
-      _draftLastSnapshotAt = _parseDraftSnapshotAt(rawTimestamp);
-      _draftLastSnapshotIds
-        ..clear()
-        ..addAll(_normalizeDraftSyncIds(rawIds));
-    }, awaitDatabase: true);
-    _draftSnapshotMetaLoaded = true;
-  }
-
-  DateTime? _parseDraftSnapshotAt(Object? raw) {
-    final value = raw?.toString().trim();
-    if (value == null || value.isEmpty) {
-      return null;
-    }
-    return DateTime.tryParse(value);
-  }
-
-  Iterable<String> _normalizeDraftSyncIds(List<Object?>? raw) sync* {
-    if (raw == null || raw.isEmpty) {
+  Iterable<String> _normalizeLegacyDraftSyncIds(Iterable<Object?>? raw) sync* {
+    if (raw == null) {
       return;
     }
     for (final entry in raw) {
       final normalized = entry?.toString().trim();
-      if (normalized == null || normalized.isEmpty) {
-        continue;
-      }
-      yield normalized;
-    }
-  }
-
-  Future<void> _persistDraftSnapshotMeta({
-    required DateTime snapshotAt,
-    required Set<String> remoteIds,
-  }) async {
-    _draftLastSnapshotAt = snapshotAt;
-    _draftLastSnapshotIds
-      ..clear()
-      ..addAll(remoteIds);
-    await _dbOp<XmppStateStore>(
-      (ss) async => ss.writeAll(
-        data: {
-          _draftSyncSnapshotAtKey: snapshotAt.toIso8601String(),
-          _draftSyncSnapshotIdsKey: remoteIds.toList(growable: false),
-        },
-      ),
-      awaitDatabase: true,
-    );
-  }
-
-  bool _shouldApplyMissingDraftDeletion({
-    required String syncId,
-    required DateTime localUpdatedAt,
-    required String entrySourceId,
-    required String localSourceId,
-    required DateTime? lastSnapshotAt,
-    required Set<String> previousSnapshotIds,
-    required bool isSnapshotComplete,
-  }) {
-    if (!isSnapshotComplete) {
-      return false;
-    }
-    if (!previousSnapshotIds.contains(syncId)) {
-      return false;
-    }
-    if (_pendingDraftPublishes.contains(syncId)) {
-      return false;
-    }
-    final normalizedSource = entrySourceId.trim();
-    if (normalizedSource != localSourceId) {
-      return true;
-    }
-    if (lastSnapshotAt == null) {
-      return false;
-    }
-    return !localUpdatedAt.toUtc().isAfter(lastSnapshotAt);
-  }
-
-  Future<void> _persistPendingDraftSync() async {
-    if (!_pendingDraftSyncLoaded) {
-      return;
-    }
-    await _dbOp<XmppStateStore>(
-      (ss) async => ss.writeAll(
-        data: {
-          _draftSyncPendingPublishesKey: _pendingDraftPublishes.toList(
-            growable: false,
-          ),
-          _draftSyncPendingRetractionsKey: _pendingDraftRetractions.toList(
-            growable: false,
-          ),
-        },
-      ),
-      awaitDatabase: true,
-    );
-  }
-
-  Future<void> _queueDraftPublish(String syncId) async {
-    final normalized = syncId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingDraftSyncLoaded();
-    _pendingDraftRetractions.remove(normalized);
-    _pendingDraftPublishes.add(normalized);
-    await _persistPendingDraftSync();
-  }
-
-  Future<void> _queueDraftRetraction(String syncId) async {
-    final normalized = syncId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingDraftSyncLoaded();
-    _pendingDraftPublishes.remove(normalized);
-    _pendingDraftRetractions.add(normalized);
-    await _persistPendingDraftSync();
-  }
-
-  Future<void> _clearPendingDraftPublish(String syncId) async {
-    final normalized = syncId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingDraftSyncLoaded();
-    final removed = _pendingDraftPublishes.remove(normalized);
-    if (!removed) {
-      return;
-    }
-    await _persistPendingDraftSync();
-  }
-
-  Future<void> _clearPendingDraftRetraction(String syncId) async {
-    final normalized = syncId.trim();
-    if (normalized.isEmpty) {
-      return;
-    }
-    await _ensurePendingDraftSyncLoaded();
-    final removed = _pendingDraftRetractions.remove(normalized);
-    if (!removed) {
-      return;
-    }
-    await _persistPendingDraftSync();
-  }
-
-  Future<void> _flushPendingDraftSync() async {
-    await _ensurePendingDraftSyncLoaded();
-    if (_pendingDraftPublishes.isEmpty && _pendingDraftRetractions.isEmpty) {
-      return;
-    }
-    final support = await refreshPubSubSupport();
-    final decision = decidePubSubSupport(
-      supported: support.canUsePepNodes,
-      featureLabel: 'draft sync',
-    );
-    if (!decision.isAllowed) {
-      return;
-    }
-    final manager = _draftsManager;
-    if (manager == null) {
-      return;
-    }
-    await manager.ensureNode();
-    final pendingRetractions = _pendingDraftRetractions.toList(growable: false);
-    for (final syncId in pendingRetractions) {
-      final retracted = await manager.retractDraft(syncId);
-      if (retracted) {
-        _pendingDraftRetractions.remove(syncId);
+      if (normalized != null && normalized.isNotEmpty) {
+        yield normalized;
       }
     }
-    final pendingPublishes = _pendingDraftPublishes.toList(growable: false);
-    for (final syncId in pendingPublishes) {
-      final draft = await _dbOpReturning<XmppDatabase, Draft?>(
-        (db) => db.getDraftBySyncId(syncId),
-      );
-      if (draft == null) {
-        _pendingDraftPublishes.remove(syncId);
-        continue;
-      }
-      await publishDraftSync(draft);
-    }
-    await _persistPendingDraftSync();
   }
 
-  Future<Draft?> _normalizeLegacyCalendarDraft({
-    required Draft draft,
-    required String sourceId,
-  }) async {
+  Future<Draft?> _normalizeCalendarTaskDraft(Draft draft) async {
     final calendarTaskIcsMessage = draft.calendarTaskIcsMessage;
     if (calendarTaskIcsMessage == null) {
       return draft;
     }
-    if (draft.attachmentMetadata.values.length >= draftSyncMaxAttachments) {
+    final causalToken = draft.causalToken;
+    if (causalToken == null ||
+        draft.hasConflict ||
+        draft.attachmentMetadata.values.length >= draftSyncMaxAttachments) {
       return null;
     }
-    final stagingDirectory = await appOwnedTemporaryDirectory(
-      composerAttachmentStagingDirectoryName,
-      childDirectoryName: uuid.v4(),
+    final isCurrent = await _dbOpReturning<XmppDatabase, bool>(
+      (db) => db.draftCausalTokenIsCurrent(id: draft.id, token: causalToken),
     );
-    await stagingDirectory.create(recursive: true);
-    final transferService = CalendarTransferService(
-      tempDirectoryProvider: () async => stagingDirectory,
-    );
-    final file = await transferService.exportTaskIcs(
-      task: calendarTaskIcsMessage.task,
-    );
-    final attachment = Attachment(
-      path: file.path,
-      fileName: p.basename(file.path),
-      sizeBytes: await file.length(),
-      mimeType: 'text/calendar',
+    if (!isCurrent) {
+      return null;
+    }
+    final actorId = await _ensureDraftSourceId();
+    final stage = await stageComposerAttachment(
+      source: CalendarTaskAttachmentImportSource(
+        task: calendarTaskIcsMessage.task,
+      ),
+      sessionId: uuid.v4(),
+      fallbackId: uuid.v4(),
     );
     final committedAttachments = <ComposerAttachmentCommit>[];
     var draftPersisted = false;
     try {
       final normalized = await _dbOpReturning<XmppDatabase, Draft?>((db) async {
-        final metadata = await _draftAttachmentMetadataDataInDb(
+        if (!await db.draftCausalTokenIsCurrent(
+          id: draft.id,
+          token: causalToken,
+        )) {
+          return null;
+        }
+        final metadata = await _attachmentMetadataForPersistenceInDb(
           db,
-          attachment,
+          stage.attachment,
           committedAttachments: committedAttachments,
         );
-        final syncMetadata = draft.syncMetadata.resolved(
-          updatedAt: DateTime.timestamp().toUtc(),
-          sourceId: sourceId,
-          createId: uuid.v4,
+        final existingMetadata = await db.getFileMetadataForIds(
+          draft.attachmentMetadata.values,
         );
-        await db.upsertDraftFromSync(
-          draftSyncId: syncMetadata.id,
-          jids: draft.jids,
-          draftUpdatedAt: syncMetadata.updatedAt,
-          draftSourceId: syncMetadata.sourceId,
-          draftRecipients: draft.recipients.resolvedStoredRecipients(),
-          body: draft.body,
-          subject: draft.subject,
-          quotingStanzaId: draft.quotingStanzaId,
-          quotingOriginId: draft.quotingOriginId,
-          quotingMucStanzaId: draft.quotingMucStanzaId,
+        final existingMetadataById = <String, FileMetadataData>{
+          for (final entry in existingMetadata) entry.id: entry,
+        };
+        if (draft.attachmentMetadata.values.any(
+          (metadataId) => !existingMetadataById.containsKey(metadataId),
+        )) {
+          throw const FormatException('Draft attachment metadata is missing.');
+        }
+        final baseDocument = DraftDocument.fromDraft(draft);
+        final document = DraftDocument(
+          recipients: baseDocument.recipients,
+          body: baseDocument.body,
+          subject: baseDocument.subject,
+          quotingStanzaId: baseDocument.quotingStanzaId,
+          quotingOriginId: baseDocument.quotingOriginId,
+          quotingMucStanzaId: baseDocument.quotingMucStanzaId,
           attachmentMetadataIds: <String>[
-            ...draft.attachmentMetadata.values,
+            ...baseDocument.attachmentMetadataIds,
             metadata.id,
           ],
-          attachmentMetadata: <FileMetadataData>[metadata],
           calendarTaskIcsMessage: null,
-          forwardedBlocks: draft.forwardedBlocks,
+          forwardedBlocks: baseDocument.forwardedBlocks,
         );
-        draftPersisted = true;
-        return db.getDraftBySyncId(syncMetadata.id);
+        return db.transaction(() async {
+          if (!await db.draftCausalTokenIsCurrent(
+            id: draft.id,
+            token: causalToken,
+          )) {
+            return null;
+          }
+          final result = await db.saveDraftReplicaValue(
+            id: draft.id,
+            draftSyncId: causalToken.draftId,
+            itemId: DraftReplicaValue.itemIdFor(
+              draftSyncId: causalToken.draftId,
+              actorId: actorId,
+            ),
+            actorId: actorId,
+            observedToken: causalToken,
+            createdAt: DateTime.timestamp().toUtc(),
+            document: document,
+            attachmentMetadata: <FileMetadataData>[
+              for (final metadataId in draft.attachmentMetadata.values)
+                existingMetadataById[metadataId]!,
+              metadata,
+            ],
+            autosaveEnabled: draft.autosaveEnabled,
+          );
+          return result.draft;
+        });
       });
+      draftPersisted = normalized != null;
+      if (normalized != null) {
+        _scheduleDraftSync(normalized.syncMetadata.normalizedId);
+      }
       return normalized;
-    } on XmppException {
-      if (!draftPersisted) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-      }
-      rethrow;
-    } on ComposerAttachmentStagingException {
-      await _deleteCommittedComposerAttachments(committedAttachments);
-      rethrow;
-    } on FileSystemException {
-      if (!draftPersisted) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-      }
-      rethrow;
     } finally {
-      await deleteComposerStagedAttachmentPath(file.path);
+      if (!draftPersisted) {
+        await _deleteCommittedComposerAttachments(committedAttachments);
+      }
+      await deleteComposerStagedAttachmentPath(stage.staged.path);
     }
-  }
-
-  Future<Draft> _ensureDraftSyncIdentity({
-    required Draft draft,
-    required String sourceId,
-  }) async {
-    final currentSyncMetadata = draft.syncMetadata;
-    final resolvedSyncMetadata = currentSyncMetadata.resolved(
-      updatedAt: currentSyncMetadata.updatedAt,
-      sourceId: sourceId,
-      createId: uuid.v4,
-    );
-    if (resolvedSyncMetadata.id == currentSyncMetadata.id &&
-        resolvedSyncMetadata.sourceId == currentSyncMetadata.sourceId) {
-      return draft;
-    }
-    await _dbOp<XmppDatabase>(
-      (db) async => db.updateDraftSyncMetadata(
-        id: draft.id,
-        draftSyncId: resolvedSyncMetadata.id,
-        draftUpdatedAt: resolvedSyncMetadata.updatedAt.toUtc(),
-        draftSourceId: resolvedSyncMetadata.sourceId,
-      ),
-    );
-    return draft.copyWithSyncMetadata(resolvedSyncMetadata);
   }
 
   Future<String> _ensureDraftSourceId() async {
+    final operationEpoch = lifecycleEpoch;
     final cached = _draftSourceId;
     if (cached != null && cached.trim().isNotEmpty) {
       return cached;
@@ -3059,6 +3960,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final stored = await _dbOpReturning<XmppStateStore, String?>(
       (ss) async => ss.read(key: _draftSyncSourceKey) as String?,
     );
+    _requireDraftSession(operationEpoch);
     final trimmed = stored?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
       _draftSourceId = trimmed;
@@ -3068,6 +3970,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _dbOp<XmppStateStore>(
       (ss) async => ss.write(key: _draftSyncSourceKey, value: generated),
     );
+    _requireDraftSession(operationEpoch);
     _draftSourceId = generated;
     return generated;
   }
@@ -3078,62 +3981,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<List<Attachment>> commitComposerAttachmentsForSend(
-    List<Attachment> attachments,
-  ) async {
-    if (attachments.isEmpty) {
-      return const <Attachment>[];
-    }
-    final committedAttachments = <ComposerAttachmentCommit>[];
-    final List<Attachment> committed;
-    var metadataPersisted = false;
-    try {
-      committed = await _dbOpReturning<XmppDatabase, List<Attachment>>((
-        db,
-      ) async {
-        return db.transaction(() async {
-          final entries =
-              <({Attachment attachment, FileMetadataData metadata})>[];
-          for (final attachment in attachments) {
-            final metadata = await _draftAttachmentMetadataDataInDb(
-              db,
-              attachment,
-              committedAttachments: committedAttachments,
-            );
-            entries.add((attachment: attachment, metadata: metadata));
-            await db.saveFileMetadata(metadata);
-          }
-          return [
-            for (final entry in entries)
-              _attachmentForMetadata(entry.attachment, entry.metadata),
-          ];
-        });
-      });
-      metadataPersisted = true;
-    } on XmppException {
-      if (!metadataPersisted) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-      }
-      throw XmppMessageException();
-    } on ComposerAttachmentStagingException {
-      await _deleteCommittedComposerAttachments(committedAttachments);
-      throw XmppMessageException();
-    } on FileSystemException {
-      if (!metadataPersisted) {
-        await _deleteCommittedComposerAttachments(committedAttachments);
-      }
-      throw XmppMessageException();
-    }
-    await _deleteCommittedComposerStaging(committedAttachments);
-    return committed;
-  }
-
   Future<String> _persistDraftAttachmentMetadataInDb(
     XmppDatabase db,
     Attachment attachment,
   ) async {
     final committedAttachments = <ComposerAttachmentCommit>[];
-    final metadata = await _draftAttachmentMetadataDataInDb(
+    final metadata = await _attachmentMetadataForPersistenceInDb(
       db,
       attachment,
       committedAttachments: committedAttachments,
@@ -3151,17 +4004,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _deleteCommittedComposerAttachments(committedAttachments);
       rethrow;
     }
-    await _deleteCommittedComposerStaging(committedAttachments);
     return metadata.id;
   }
 
-  Future<FileMetadataData> _draftAttachmentMetadataDataInDb(
+  Future<FileMetadataData> _attachmentMetadataForPersistenceInDb(
     XmppDatabase db,
     Attachment attachment, {
     List<ComposerAttachmentCommit>? committedAttachments,
   }) async {
     final metadataId = _resolvedFileMetadataId(attachment.metadataId);
-    final existing = await db.getFileMetadata(metadataId);
+    final stored = await db.getFileMetadata(metadataId);
+    if (stored?.path case final path?) {
+      if (await File(path).exists()) {
+        return stored!;
+      }
+    }
+    final existing = stored ?? attachment.sourceMetadata;
+    if (existing != null && existing.id != metadataId) {
+      throw const FormatException(
+        'Attachment metadata identity does not match.',
+      );
+    }
     final committed = await commitComposerStagedAttachment(
       attachment: attachment,
       metadataId: metadataId,
@@ -3200,18 +4063,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ) async {
     for (final commit in commits) {
       await deleteCommittedComposerAttachment(commit);
-    }
-  }
-
-  Future<void> _deleteCommittedComposerStaging(
-    Iterable<ComposerAttachmentCommit> commits,
-  ) async {
-    for (final commit in commits) {
-      final stagedPath = commit.stagedPath;
-      if (stagedPath == null || stagedPath.trim().isEmpty) {
-        continue;
-      }
-      await deleteComposerStagedAttachmentPath(stagedPath);
     }
   }
 
@@ -3289,10 +4140,47 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
-  HttpUploadSupport get httpUploadSupport => _httpUploadSupport;
+  Future<Set<String>> _draftReplicaAttachmentIds(
+    XmppDatabase db,
+    String syncId,
+  ) async => <String>{
+    for (final value in await db.getDraftReplicaValues(syncId))
+      ...value.attachmentMetadataIds,
+  };
 
-  Stream<HttpUploadSupport> get httpUploadSupportStream =>
-      _httpUploadSupportController.stream;
+  Future<T> _withDraftReplicaCleanup<T>({
+    required String syncId,
+    required Future<T> Function(XmppDatabase db) operation,
+    Iterable<String> introducedMetadataIds = const <String>[],
+  }) async {
+    final retiredMetadataIds = <String>{...introducedMetadataIds};
+    final result = await _dbOpReturning<XmppDatabase, T>(
+      (db) => db.transaction(() async {
+        retiredMetadataIds.addAll(await _draftReplicaAttachmentIds(db, syncId));
+        return operation(db);
+      }),
+    );
+    _scheduleDraftCleanup(metadataIds: retiredMetadataIds);
+    return result;
+  }
+
+  void _scheduleDraftCleanup({
+    Iterable<String> metadataIds = const <String>[],
+  }) {
+    final resolvedMetadataIds = metadataIds.toList(growable: false);
+    if (resolvedMetadataIds.isEmpty) {
+      return;
+    }
+    final operationEpoch = lifecycleEpoch;
+    unawaited(
+      fireAndForget(() async {
+        for (final metadataId in resolvedMetadataIds) {
+          _requireDraftSession(operationEpoch);
+          await _deleteDraftAttachmentMetadata(<String>[metadataId]);
+        }
+      }, operationName: 'MessageService.cleanDraftAttachments'),
+    );
+  }
 
   String? get _databasePrefix;
 
@@ -3411,7 +4299,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<List<Message>> loadChatMessagesBefore({
     required String jid,
     required DateTime beforeTimestamp,
-    required String beforeStanzaId,
+    required String beforeMessageId,
     int? beforeDeltaMsgId,
     required int limit,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
@@ -3420,7 +4308,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final messages = await db.getChatMessagesBefore(
         jid,
         beforeTimestamp: beforeTimestamp,
-        beforeStanzaId: beforeStanzaId,
+        beforeMessageId: beforeMessageId,
         beforeDeltaMsgId: beforeDeltaMsgId,
         limit: limit,
         filter: filter,
@@ -3559,24 +4447,24 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     if (event is mox.StanzaSendingCancelledEvent) {
       final stanzaId = event.data.stanza.id?.trim();
-      if (stanzaId == null || stanzaId.isEmpty) return;
-      final message = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByReferenceId(
+      final peerJid = normalizedBareAddressValue(event.data.stanza.to);
+      if (stanzaId == null || stanzaId.isEmpty || peerJid == null) return;
+      final message = await _dbOpReturning<XmppDatabase, Message?>((db) async {
+        final chat = await db.getXmppChat(
+          accountJid: normalizedAccountJid,
+          peerJid: peerJid,
+        );
+        if (chat == null) return null;
+        return db.getMessageByProtocolReferenceId(
           stanzaId,
+          chatId: chat.chatId,
           senderJid: normalizedAccountJid,
-        ),
-      );
+        );
+      });
       if (message == null) return;
-      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-        (db) => db.getChat(message.chatId),
-      );
-      if (chat == null ||
-          !sameBareAddress(chat.accountJid, normalizedAccountJid)) {
-        return;
-      }
       final omemoError = MessageError.fromOmemo(event.data.cancelReason);
       await _handleMessageSendFailure(
-        stanzaId,
+        message.stanzaID,
         error: omemoError.isNone ? MessageError.unknown : omemoError,
       );
       return;
@@ -3614,13 +4502,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             peerJid: peerJid!,
           );
           if (chat == null) return null;
-          final target = await db.getMessageByReferenceId(
+          final target = await db.getMessageByProtocolReferenceId(
             referenceId!,
             chatId: chat.chatId,
           );
           if (target == null || !target.isFromAccount(peerJid)) return null;
           await db.markMessagesStatusThrough(
-            messageId: referenceId,
+            messageId: target.stanzaID,
             chatId: chat.chatId,
             senderJid: peerJid,
             displayed: true,
@@ -3727,6 +4615,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return LinkedXmppIngestionOutcome.protocolOnly;
     }
     final peerJid = _peerJidForEvent(event, accountJid: accountJid);
+    if (peerJid == null) {
+      return LinkedXmppIngestionOutcome.protocolOnly;
+    }
     final chat = await _ensureInboundXmppChat(
       accountJid: accountJid,
       peerJid: peerJid,
@@ -3836,7 +4727,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           !message.noStore &&
           message.pseudoMessageType == null) {
         _scheduleStoredLinkMediaResolution(
-          stanzaId: duplicateStanzaId,
+          messageId: duplicateStanzaId,
           chatId: message.chatId,
           body: message.body,
           rateLimit: true,
@@ -3856,7 +4747,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _rememberStableKey(stableScope, stableKey);
     }
 
-    await _handleChatState(event, message.chatId);
+    await _handleChatState(
+      event,
+      chatId: message.chatId,
+      accountJid: accountJid,
+    );
 
     final correctionDisposition = await _handleCorrection(
       event,
@@ -3957,7 +4852,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !message.noStore &&
         message.pseudoMessageType == null) {
       _scheduleStoredLinkMediaResolution(
-        stanzaId: message.stanzaID,
+        messageId: message.stanzaID,
         chatId: message.chatId,
         body: message.body,
         rateLimit: true,
@@ -3991,10 +4886,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : LinkedXmppIngestionOutcome.durableMessage;
   }
 
-  Future<void> _storeMessage(Message message) async {
-    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(message.chatId),
-    );
+  Future<FileMetadataData?> _storeMessage(
+    Message message, {
+    Attachment? attachment,
+    FileMetadataData? uploadedMetadata,
+  }) async {
+    final chat = await loadChat(message.chatId);
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
     if (chat == null || accountJid == null) {
       throw XmppMessageException();
@@ -4012,28 +4909,67 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           final chat = await db.getChat(message.chatId);
           return chat != null;
         });
-    await _dbOp<XmppDatabase>((db) async {
-      await db.transaction(() async {
-        if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
-          await db.markDirectChatXmppCapable(message.chatId);
-        }
-        await db.saveMessage(
-          message,
-          chatType: resolvedChatType,
-          selfJid: accountJid,
-          newDirectXmppChatEncryptionProtocol: resolvedChatType == ChatType.chat
-              ? EncryptionProtocol.defaultDirectXmpp
-              : null,
-        );
-        if (!isPrincipalAccount) {
-          await _applyPendingXmppMutations(
-            db: db,
-            message: message,
-            accountJid: accountJid,
+    final committedAttachments = <ComposerAttachmentCommit>[];
+    FileMetadataData? attachmentMetadata;
+    try {
+      await _dbOp<XmppDatabase>((db) async {
+        await db.transaction(() async {
+          if (attachment != null) {
+            if (attachment.metadataId != message.fileMetadataID) {
+              throw const FormatException(
+                'Message attachment identity does not match.',
+              );
+            }
+            FileMetadataData metadata;
+            try {
+              metadata = await _attachmentMetadataForPersistenceInDb(
+                db,
+                attachment,
+                committedAttachments: committedAttachments,
+              );
+            } on ComposerAttachmentStagingException catch (error) {
+              throw XmppMessageException(error);
+            }
+            if (uploadedMetadata != null) {
+              metadata = _mergeUploadMetadataIntoCommitted(
+                committed: metadata,
+                upload: uploadedMetadata,
+              );
+            }
+            await db.saveFileMetadata(metadata);
+            attachmentMetadata = metadata;
+          }
+          if (_messageProvesDirectXmppCapability(message, resolvedChatType)) {
+            await db.markDirectChatXmppCapable(message.chatId);
+          }
+          await db.saveMessage(
+            message,
+            chatType: resolvedChatType,
+            selfJid: accountJid,
+            newDirectXmppChatEncryptionProtocol:
+                resolvedChatType == ChatType.chat
+                ? EncryptionProtocol.defaultDirectXmpp
+                : null,
           );
-        }
+          if (!isPrincipalAccount) {
+            await _applyPendingXmppMutations(
+              db: db,
+              message: message,
+              accountJid: accountJid,
+            );
+          }
+        });
       });
-    });
+    } on XmppException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    } on FileSystemException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    } on ComposerAttachmentStagingException {
+      await _deleteCommittedComposerAttachments(committedAttachments);
+      rethrow;
+    }
     await _applyMucInviteLifecycleToRoomState(message);
     if (shouldSeedConversationIndex) {
       await _seedConversationIndexForDirectChatCreation(message.chatId);
@@ -4045,6 +4981,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       await _applyPendingInboundReactionsForMessage(message);
       await _applyPendingInboundPinMutationsForMessage(message);
     }
+    return attachmentMetadata;
   }
 
   Future<void> _applyPendingXmppMutations({
@@ -4074,7 +5011,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               ) &&
               message.authorizedForMutation(from: sender, actorRealJid: null)) {
             await db.saveMessageEdit(
-              stanzaID: message.stanzaID,
+              messageId: message.stanzaID,
               body: mutation.body,
               encryptionProtocol: mutation.omemoFingerprint == null
                   ? EncryptionProtocol.none
@@ -4170,7 +5107,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (updateStoredMessage) {
       await _dbOp<XmppDatabase>(
         (db) => db.replacePendingOutboundMucIdentity(
-          stanzaID: message.stanzaID,
+          messageId: message.stanzaID,
           senderJid: senderIdentity.senderJid,
           senderRealJid: senderIdentity.senderRealJid,
           occupantID: senderIdentity.occupantId,
@@ -4209,7 +5146,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return await resolveMamSupport();
   }
 
-  String _peerJidForEvent(
+  String? _peerJidForEvent(
     mox.MessageEvent event, {
     required String accountJid,
   }) {
@@ -4223,7 +5160,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         peerJid = event.from.toBare().toString();
       }
     }
-    return normalizedBareAddressValue(peerJid) ?? peerJid;
+    return normalizedBareAddressValue(peerJid);
+  }
+
+  Future<String?> _inboundChatIdForAccountPeer({
+    required String? chatId,
+    required String accountJid,
+    required String peerJid,
+  }) async {
+    return _dbOpReturning<XmppDatabase, String?>((db) async {
+      if (chatId != null) {
+        final normalizedChatId = chatId.trim();
+        if (normalizedChatId.isEmpty) {
+          return null;
+        }
+        final chat = await db.getChat(normalizedChatId);
+        if (chat == null ||
+            !sameNormalizedAddressValue(chat.accountJid, accountJid) ||
+            !sameNormalizedAddressValue(chat.peerJid, peerJid)) {
+          return null;
+        }
+        return chat.chatId;
+      }
+      final chat = await db.getXmppChat(
+        accountJid: accountJid,
+        peerJid: peerJid,
+      );
+      return chat?.chatId;
+    });
   }
 
   Future<String?> _principalChatIdForPeer(String peerJid) async {
@@ -4271,7 +5235,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return false;
   }
 
-  ({String senderJid, bool identityVerified})
+  ({String senderJid, bool identityVerified})?
   _resolveInboundReactionSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
@@ -4280,15 +5244,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required bool isArchived,
   }) {
     if (!isGroupChat) {
-      return (
-        senderJid: bareAddress(senderJid) ?? senderJid,
-        identityVerified: true,
-      );
+      final normalizedSenderJid = validatedBareAddress(senderJid);
+      if (normalizedSenderJid == null) {
+        return null;
+      }
+      return (senderJid: normalizedSenderJid, identityVerified: true);
     }
     return (senderJid: senderJid, identityVerified: false);
   }
 
-  ({String pinnerJid, bool identityVerified}) _resolveInboundPinSenderIdentity({
+  ({String pinnerJid, bool identityVerified})?
+  _resolveInboundPinSenderIdentity({
     required String senderJid,
     required String? senderRealJid,
     required String chatId,
@@ -4302,6 +5268,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       isGroupChat: isGroupChat,
       isArchived: isArchived,
     );
+    if (senderIdentity == null) {
+      return null;
+    }
     return (
       pinnerJid: senderIdentity.senderJid,
       identityVerified: senderIdentity.identityVerified,
@@ -4757,7 +5726,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return existing;
       }
     }
-    return db.getMessageByStanzaID(message.stanzaID);
+    final stanzaId = message.trimmedStanzaId;
+    if (stanzaId == null) {
+      return null;
+    }
+    return db.getMessageByStanzaId(
+      chatId: message.chatId,
+      stanzaId: stanzaId,
+      senderJid: message.senderJid,
+    );
   }
 
   Future<String?> _hydrateDuplicatePayload({
@@ -4786,11 +5763,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             (incoming.received || shouldUpdateDisplayed) &&
             !existing.received;
         final chat = await db.getChat(incoming.chatId);
-        final accountJid = chat?.accountJid;
+        final chatAccountJid = chat?.accountJid;
         final shouldAckExistingArchivedSelfMessage =
             isArchivedDuplicate &&
-            accountJid != null &&
-            existing.isFromAccount(accountJid);
+            chatAccountJid != null &&
+            existing.isFromAccount(chatAccountJid);
         final shouldUpdateAcked =
             (incoming.acked ||
                 shouldUpdateReceived ||
@@ -4846,28 +5823,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
 
         await db.updateMessageAttachment(
-          stanzaID: existing.stanzaID,
+          messageId: existing.stanzaID,
           metadata: needsMetadata ? metadata : null,
           body: needsBody ? body : null,
         );
         if (shouldUpdateMucStanzaId) {
           updatedMessageId = existing.stanzaID;
           await db.saveMessageMucStanzaId(
-            stanzaID: existing.stanzaID,
+            messageId: existing.stanzaID,
             mucStanzaId: incomingMucStanzaId,
           );
         }
         if (shouldUpdateServerStanzaId || shouldUpdateServerStanzaBy) {
           updatedMessageId = existing.stanzaID;
           await db.saveMessageServerStanzaId(
-            stanzaID: existing.stanzaID,
+            messageId: existing.stanzaID,
             serverStanzaId: incomingServerStanzaId,
             serverStanzaBy: incomingServerStanzaBy,
           );
         }
         if (shouldUpdateSenderRealJid || shouldUpdateOccupantID) {
           await db.hydrateMessageMucIdentity(
-            stanzaID: existing.stanzaID,
+            messageId: existing.stanzaID,
             senderRealJid: shouldUpdateSenderRealJid
                 ? incomingSenderRealJid
                 : null,
@@ -4877,19 +5854,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
         if (shouldUpdateDisplayed) {
           updatedDisplayed = true;
-          await db.markMessageDisplayed(
-            existing.stanzaID,
-            chatId: existing.chatId,
-          );
+          await db.markMessageDisplayed(existing.stanzaID);
         }
         if (shouldUpdateReceived) {
-          await db.markMessageReceived(
-            existing.stanzaID,
-            chatId: existing.chatId,
-          );
+          await db.markMessageReceived(existing.stanzaID);
         }
         if (shouldUpdateAcked) {
-          await db.markMessageAcked(existing.stanzaID, chatId: existing.chatId);
+          await db.markMessageAcked(existing.stanzaID);
         }
         if (updatedMessageId != null) {
           final updatedMessage = await db.getMessageByStanzaID(
@@ -4938,13 +5909,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? body,
     bool isArchivedDuplicate = false,
     bool preserveReadState = false,
-  }) => _hydrateDuplicatePayload(
-    incoming: incoming,
-    metadata: metadata,
-    body: body,
-    isArchivedDuplicate: isArchivedDuplicate,
-    preserveReadState: preserveReadState,
-  );
+  }) {
+    return _hydrateDuplicatePayload(
+      incoming: incoming,
+      metadata: metadata,
+      body: body,
+      isArchivedDuplicate: isArchivedDuplicate,
+      preserveReadState: preserveReadState,
+    );
+  }
 
   Future<void> _hydrateInboundGroupchatMucStanzaId(
     InboundGroupchatMucStanzaIdEvent event,
@@ -4958,7 +5931,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     String? updatedMessageId;
     await _dbOp<XmppDatabase>((db) async {
-      final existing = await db.getMessageByStanzaID(stanzaId);
+      final existing = await db.getMessageByStanzaId(
+        chatId: roomJid,
+        stanzaId: stanzaId,
+      );
       if (existing == null) return;
       if (!sameNormalizedAddressValue(existing.chatId, roomJid)) return;
       final existingMucStanzaId = existing.trimmedMucStanzaId;
@@ -4967,7 +5943,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       updatedMessageId = existing.stanzaID;
       await db.saveMessageMucStanzaId(
-        stanzaID: existing.stanzaID,
+        messageId: existing.stanzaID,
         mucStanzaId: mucStanzaId,
       );
     });
@@ -5087,7 +6063,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   RegisteredStateKey _pinArchiveBootstrapKeyFor(String chatId) {
-    final normalizedChat = _normalizedChatId(chatId) ?? chatId.trim();
+    final normalizedChat = _normalizedChatId(chatId);
+    if (normalizedChat == null) {
+      throw StateError('Pin archive bootstrap requires a chat ID.');
+    }
     return _pinArchiveBootstrapKeyCache.putIfAbsent(
       normalizedChat,
       () => XmppStateStore.registerKey(
@@ -5097,7 +6076,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   RegisteredStateKey _pinBannerLastSeenKeyFor(String chatId) {
-    final normalizedChat = _normalizedChatId(chatId) ?? chatId.trim();
+    final normalizedChat = _normalizedChatId(chatId);
+    if (normalizedChat == null) {
+      throw StateError('Pin banner state requires a chat ID.');
+    }
     return _pinBannerLastSeenKeyCache.putIfAbsent(
       normalizedChat,
       () => XmppStateStore.registerKey(
@@ -5696,19 +6678,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   _PinChatSyncSession _pinSyncSession(String chatId) =>
       _pinChatSyncSessions.putIfAbsent(chatId, _PinChatSyncSession.new);
 
-  _PinChatSyncSession? _pinSyncSessionOrNull(String chatId) =>
+  _PinChatSyncSession? _existingPinSyncSession(String chatId) =>
       _pinChatSyncSessions[chatId];
 
   String? _selfBareJid() {
-    final selfJid = myJid?.trim();
-    if (selfJid == null || selfJid.isEmpty) {
-      return null;
-    }
-    try {
-      return mox.JID.fromString(selfJid).toBare().toString();
-    } on Exception {
-      return selfJid;
-    }
+    return validatedBareAddress(myJid);
   }
 
   String? _selfPinnerJid() {
@@ -5716,7 +6690,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (selfBare == null || selfBare.isEmpty) {
       return null;
     }
-    return normalizedAddressKey(selfBare) ?? selfBare;
+    return normalizedBareAddressValue(selfBare);
   }
 
   Future<void> _ensureLegacyPinnedMessagesMigrated(String selfPinnerJid) async {
@@ -5748,7 +6722,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final principalJid = normalizedBareAddressValue(myJid);
-    if (chat.isAxichatWelcomeThread ||
+    if (chat.archived ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread ||
         chat.isAxiImServerAnnouncementThread ||
         principalJid == null ||
         !chat.ownsXmppAccount(principalJid)) {
@@ -5767,12 +6743,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String chatId,
     required Message message,
   }) async {
-    final stanzaId = message.trimmedStanzaId;
-    if (stanzaId == null) {
-      return null;
-    }
     final stored = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(stanzaId),
+      (db) => db.getMessageByStanzaID(message.stanzaID),
     );
     final chat = await _loadPinChat(chatId);
     final principalJid = normalizedBareAddressValue(myJid);
@@ -6010,7 +6982,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     final chat = await _loadPinChat(normalizedChat);
-    final chatType = chat?.type ?? ChatType.chat;
+    if (chat == null || chat.archived || chat.isDetachedArchive) {
+      return;
+    }
+    final chatType = chat.type;
     if (!await _canPinInChat(chatId: normalizedChat, chatType: chatType)) {
       return;
     }
@@ -6048,8 +7023,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   final _log = Logger('MessageService');
-  StreamController<HttpUploadSupport> _httpUploadSupportController =
-      StreamController<HttpUploadSupport>.broadcast();
   StreamController<Message> _messageStream =
       StreamController<Message>.broadcast();
   StreamController<CalendarSyncDispatch> _calendarSyncDispatchController =
@@ -6123,11 +7096,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   final Map<String, _PeerCapabilities> _capabilityCache = {};
   final Map<String, Future<_PeerCapabilities>> _capabilityRequests = {};
   var _capabilityCacheLoaded = false;
-  var _httpUploadSupport = const HttpUploadSupport(supported: false);
   final Map<
     ({
       String metadataId,
-      String? stanzaId,
+      String? messageId,
       bool? allowHttpOverride,
       bool? allowInsecureHostsOverride,
       int? maxBytesOverride,
@@ -6169,82 +7141,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   _pendingInboundReactionsByChatAndReference = {};
   final Map<String, Map<String, List<_PendingInboundPinMutation>>>
   _pendingInboundPinMutationsByChatAndReference = {};
-
-  bool _hasHttpUploadIdentity(mox.DiscoInfo info) {
-    final hasIdentity = info.identities.any(
-      (identity) => identity.category == 'store' && identity.type == 'file',
-    );
-    return hasIdentity && info.features.contains(mox.httpFileUploadXmlns);
-  }
-
-  int? _httpUploadMaxFileSize(mox.DiscoInfo info) {
-    for (final form in info.extendedInfo) {
-      for (final field in form.fields) {
-        if (field.varAttr == 'max-file-size') {
-          return int.tryParse(field.values.first);
-        }
-      }
-    }
-    return null;
-  }
-
-  void _updateHttpUploadSupport(HttpUploadSupport support) {
-    if (_httpUploadSupport == support) return;
-    _httpUploadSupport = support;
-    if (_httpUploadSupportController.isClosed) return;
-    _httpUploadSupportController.add(support);
-  }
-
-  Future<HttpUploadSupport> refreshHttpUploadSupport() async {
-    if (demoOfflineMode) {
-      const demoMaxUploadSize = 1024 * 1024 * 1024;
-      _updateHttpUploadSupport(
-        const HttpUploadSupport(
-          supported: true,
-          maxFileSizeBytes: demoMaxUploadSize,
-        ),
-      );
-      return _httpUploadSupport;
-    }
-    final uploadManager = _connection.getManager<mox.HttpFileUploadManager>();
-    final discoManager = _connection.getManager<mox.DiscoManager>();
-    if (uploadManager == null || discoManager == null) {
-      _log.fine(
-        'HTTP upload discovery skipped: manager missing (upload=$uploadManager, disco=$discoManager).',
-      );
-      _updateHttpUploadSupport(const HttpUploadSupport(supported: false));
-      return _httpUploadSupport;
-    }
-    try {
-      final supported = await uploadManager.isSupported();
-      String? entityJid;
-      int? maxSize;
-      final discoResult = await discoManager.performDiscoSweep();
-      if (discoResult.isType<List<mox.DiscoInfo>>()) {
-        final infos = discoResult.get<List<mox.DiscoInfo>>();
-        for (final info in infos) {
-          if (_hasHttpUploadIdentity(info)) {
-            entityJid = info.jid.toString();
-            maxSize = _httpUploadMaxFileSize(info);
-            break;
-          }
-        }
-      }
-      final resolvedSupport = HttpUploadSupport(
-        supported: supported && entityJid != null,
-        entityJid: entityJid,
-        maxFileSizeBytes: maxSize,
-      );
-      _log.fine(
-        'HTTP upload supported=${resolvedSupport.supported} entity=${entityJid ?? 'none'} maxSize=${maxSize ?? -1}B',
-      );
-      _updateHttpUploadSupport(resolvedSupport);
-    } catch (error, stackTrace) {
-      _log.fine('Failed to refresh HTTP upload support.', error, stackTrace);
-      _updateHttpUploadSupport(const HttpUploadSupport(supported: false));
-    }
-    return _httpUploadSupport;
-  }
 
   Future<void> _publishMessageCollectionSyncEntry(
     MessageCollectionMembershipEntry entry, {
@@ -6443,7 +7339,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         isInternalArchiveStorageJid(peerJid)) {
       return null;
     }
-    final messages = await db.getMessagesByReferenceIds(payload.aliases);
+    final direct = await db.getXmppChat(
+      accountJid: accountJid,
+      peerJid: peerJid,
+    );
+    if (direct == null) {
+      return null;
+    }
+    final messages = await db.getMessagesByProtocolReferenceIds(
+      payload.aliases,
+      chatId: direct.chatId,
+    );
     final candidates = <Chat>[];
     final seenChatIds = <String>{};
     for (final message in messages) {
@@ -6467,11 +7373,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       });
       return candidates.first.chatId;
     }
-    final direct = await db.getXmppChat(
-      accountJid: accountJid,
-      peerJid: peerJid,
-    );
-    if (direct != null && !direct.archived) {
+    if (!direct.archived) {
       return direct.chatId;
     }
     return null;
@@ -6591,16 +7493,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       active: entry.active,
       sourceId: await _ensureMessageCollectionSyncSourceId(),
     );
-  }
-
-  String? _wireDraftQuoteReference(String? value) {
-    final normalized = value?.trim();
-    if (normalized == null ||
-        normalized.isEmpty ||
-        isLegacyWireMessageReferenceValue(normalized)) {
-      return null;
-    }
-    return normalized;
   }
 
   String? _wireMessageCollectionReferenceForEntry(
@@ -6848,24 +7740,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
+          XmppBootstrapTrigger.resumedNegotiation,
           XmppBootstrapTrigger.manualRefresh,
         },
         operationName: _draftSyncSnapshotBootstrapOperationName,
         run: () async {
           await syncDraftsSnapshot();
-        },
-      ),
-    );
-    registerBootstrapOperation(
-      XmppBootstrapOperation(
-        key: _draftSyncFlushPendingOperationName,
-        priority: 2,
-        triggers: const <XmppBootstrapTrigger>{
-          XmppBootstrapTrigger.resumedNegotiation,
-        },
-        operationName: _draftSyncFlushPendingOperationName,
-        run: () async {
-          await _flushPendingDraftSync();
         },
       ),
     );
@@ -6908,19 +7788,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         operationName: _mdsDisplayedSyncSnapshotBootstrapOperationName,
         run: () async {
           await syncMdsDisplayedSnapshot();
-        },
-      ),
-    );
-    registerBootstrapOperation(
-      XmppBootstrapOperation(
-        key: _httpUploadBootstrapOperationName,
-        priority: 0,
-        triggers: const <XmppBootstrapTrigger>{
-          XmppBootstrapTrigger.fullNegotiation,
-        },
-        operationName: _httpUploadBootstrapOperationName,
-        run: () async {
-          await refreshHttpUploadSupport();
         },
       ),
     );
@@ -6985,9 +7852,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ..registerHandler<DraftSyncUpdatedEvent>((event) async {
         await _applyDraftSyncUpdate(event.payload);
       })
-      ..registerHandler<DraftSyncRetractedEvent>((event) async {
-        await _applyDraftSyncRetraction(event.syncId);
-      })
       ..registerHandler<MessageCollectionSyncUpdatedEvent>((event) async {
         final payload = event.payload;
         switch (payload) {
@@ -7002,10 +7866,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       })
       ..registerHandler<MdsDisplayedRetractedEvent>((event) async {
         _pendingMdsDisplayedByChat.remove(event.chatId.trim());
-      })
-      ..registerHandler<mox.ConnectionStateChangedEvent>((event) async {
-        if (event.state == ConnectionState.connected) return;
-        _updateHttpUploadSupport(const HttpUploadSupport(supported: false));
       })
       ..registerHandler<InboundGroupchatMucStanzaIdEvent>((event) async {
         await _hydrateInboundGroupchatMucStanzaId(event);
@@ -7552,6 +8412,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return (stanzaId: stanzaId, originId: null, mucStanzaId: null);
   }
 
+  String? _outboundAttachmentGroupReplyId({
+    required String? groupQuotedStanzaId,
+    required String? transportGroupId,
+    required Message? quotedMessage,
+  }) {
+    final explicitReference = _normalizedOutboundQuotedStanzaId(
+      groupQuotedStanzaId,
+    );
+    if (explicitReference != null) {
+      return explicitReference;
+    }
+    if (transportGroupId == null || quotedMessage == null) {
+      return null;
+    }
+    return quotedMessage.storedReplyId;
+  }
+
   Future<Message> _resolveInboundReplyIds(
     Message message, {
     required ChatType chatType,
@@ -7570,7 +8447,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     final target = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(referenceId, chatId: message.chatId),
+      (db) => db.getMessageByProtocolReferenceId(
+        referenceId,
+        chatId: message.chatId,
+      ),
     );
     if (target?.trimmedOriginId == referenceId) {
       return message.copyWith(
@@ -7607,7 +8487,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String? preferredSenderJid,
     bool allowUniqueFallback = true,
   }) async {
-    final candidates = await db.getMessagesByReferenceIds(<String>[
+    final candidates = await db.getMessagesByProtocolReferenceIds(<String>[
       referenceId,
     ], chatId: chatId);
     final normalizedPreferredSenderJid = normalizedBareAddressValue(
@@ -7648,7 +8528,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return trimmedMessageId;
     }
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(trimmedMessageId, chatId: chatId),
+      (db) =>
+          db.getMessageByProtocolReferenceId(trimmedMessageId, chatId: chatId),
     );
     if (message == null) {
       return null;
@@ -7699,7 +8580,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _trackOutboundReactionMutation(
       stanzaId: stanzaId,
       chatId: message.chatId,
-      messageStanzaId: message.stanzaID,
+      messageId: message.stanzaID,
       senderJid: sender,
       previousEmojis: previousEmojis,
     );
@@ -7837,13 +8718,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   void _trackOutboundReactionMutation({
     required String stanzaId,
     required String chatId,
-    required String messageStanzaId,
+    required String messageId,
     required String senderJid,
     required List<String> previousEmojis,
   }) {
     final trimmedStanzaId = stanzaId.trim();
     final normalizedChat = _normalizedChatId(chatId);
-    final trimmedMessageId = messageStanzaId.trim();
+    final trimmedMessageId = messageId.trim();
     final normalizedSender = senderJid.trim();
     if (trimmedStanzaId.isEmpty ||
         normalizedChat == null ||
@@ -7854,7 +8735,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _outboundReactionMutationsByStanzaId[trimmedStanzaId] =
         _OutboundReactionMutation(
           chatId: normalizedChat,
-          messageStanzaId: trimmedMessageId,
+          messageId: trimmedMessageId,
           senderJid: normalizedSender,
           previousEmojis: List<String>.unmodifiable(previousEmojis),
         );
@@ -7951,15 +8832,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String chatId,
   ) async {
     final chat = await _requireWritableXmppChat(chatId);
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
+    final accountJid = _validatedNormalizedBareJid(chat.accountJid);
+    final peerJid = _validatedNormalizedBareJid(chat.peerJid);
     if (accountJid == null ||
         peerJid == null ||
         chat.accountJid != accountJid ||
         chat.peerJid != peerJid) {
       throw XmppMessageException();
     }
-    final principalJid = normalizedBareAddressValue(myJid);
+    final principalJid = _validatedNormalizedBareJid(myJid);
     if (principalJid == null) {
       throw XmppMessageException();
     }
@@ -7974,8 +8855,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   XmppConnection? _connectionForAccount(String accountJid) {
-    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
-    final principalJid = normalizedBareAddressValue(myJid);
+    final normalizedAccountJid = _validatedNormalizedBareJid(accountJid);
+    final principalJid = _validatedNormalizedBareJid(myJid);
     if (normalizedAccountJid == null || principalJid == null) {
       return null;
     }
@@ -8012,7 +8893,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     PseudoMessageType? pseudoMessageType,
     Map<String, dynamic>? pseudoMessageData,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final context = await _resolveXmppChatSendContext(chatId);
     final accountJid = context.accountJid;
@@ -8060,8 +8941,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       encryptionProtocol,
       manager: context.connection.getManager<LegacyOmemoManager>(),
     );
+    final stanzaId = context.connection.generateId();
     var message = Message(
-      stanzaID: context.connection.generateId(),
+      stanzaID: stanzaId,
       senderJid: senderIdentity.senderJid,
       senderRealJid: senderIdentity.senderRealJid,
       chatId: context.chatId,
@@ -8096,7 +8978,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     onLocalMessageStored?.call(message.stanzaID);
     if (pseudoMessageType == null && message.fileMetadataID == null) {
       _scheduleStoredLinkMediaResolution(
-        stanzaId: message.stanzaID,
+        messageId: message.stanzaID,
         chatId: message.chatId,
         body: message.body,
         rateLimit: false,
@@ -8116,7 +8998,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) {
     return _sendOutboundMessage(
       chatId: chatId,
@@ -8146,8 +9028,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chat.isDetachedArchive ||
         !chat.defaultTransport.isXmpp ||
         chat.type == ChatType.note ||
-        normalizedBareAddressValue(chat.accountJid) == null ||
-        normalizedBareAddressValue(chat.peerJid) == null) {
+        _validatedNormalizedBareJid(chat.accountJid) == null ||
+        _validatedNormalizedBareJid(chat.peerJid) == null) {
       throw XmppMessageException();
     }
     return chat;
@@ -8165,7 +9047,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final context = await _resolveXmppChatSendContext(chatId);
     await _sendOutboundMessageWithContext(
@@ -8196,7 +9078,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool? storeLocally,
     bool noStore = false,
     List<mox.StanzaHandlerExtension> extraExtensions = const [],
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final accountJid = context.accountJid;
     final connection = context.connection;
@@ -8281,7 +9163,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       onLocalMessageStored?.call(message.stanzaID);
       if (message.fileMetadataID == null) {
         _scheduleStoredLinkMediaResolution(
-          stanzaId: message.stanzaID,
+          messageId: message.stanzaID,
           chatId: message.chatId,
           body: message.body,
           rateLimit: false,
@@ -8394,7 +9276,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
     XmppAttachmentUpload? upload,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) {
     return _sendAttachmentInternal(
       chatId: chatId,
@@ -8427,7 +9309,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
     XmppAttachmentUpload? upload,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) {
     return _sendAttachmentInternal(
       chatId: chatId,
@@ -8461,7 +9343,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
     XmppAttachmentUpload? upload,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final context = await _resolveXmppChatSendContext(chatId);
     return _sendAttachmentWithContext(
@@ -8496,7 +9378,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotedStanzaId,
     String? groupQuotedStanzaId,
     XmppAttachmentUpload? upload,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final accountJid = context.accountJid;
     final connection = context.connection;
@@ -8539,43 +9421,36 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       accountJid: accountJid,
       chatType: resolvedChatType,
     );
-    var metadataId = _resolvedFileMetadataId(
-      compatibleUpload?.metadata.id ??
-          (upload == null ? attachment.metadataId : null),
-    );
-    var attachmentWithMetadataId = attachment.metadataId == metadataId
-        ? attachment
-        : attachment.copyWith(metadataId: metadataId);
-    late FileMetadataData metadata;
-    if (compatibleUpload == null) {
-      metadata = await _seedAttachmentMetadata(attachmentWithMetadataId);
-      final metadataIsEncrypted = _fileMetadataIsEncrypted(metadata);
-      if (!localOnly &&
-          !demoOfflineMode &&
-          metadataIsEncrypted != encryptUploadForLegacyOmemo &&
-          (metadataIsEncrypted || _hasAttachmentUrl(metadata))) {
-        metadataId = _resolvedFileMetadataId(null);
-        attachmentWithMetadataId = attachment.copyWith(metadataId: metadataId);
-        metadata = await _seedAttachmentMetadata(attachmentWithMetadataId);
-      }
-    } else {
-      final existingUploadMetadata =
-          await _dbOpReturning<XmppDatabase, FileMetadataData?>(
-            (db) => db.getFileMetadata(metadataId),
-          );
-      metadata = _mergeUploadMetadataIntoCommitted(
-        committed:
-            existingUploadMetadata ??
-            _normalizedFileMetadataData(compatibleUpload.metadata),
-        upload: compatibleUpload.metadata,
+    var metadataId = switch ((compatibleUpload, upload)) {
+      (final reusable?, _) => reusable.metadata.id,
+      (null, null) => _resolvedFileMetadataId(attachment.metadataId),
+      (null, XmppAttachmentUpload()) => uuid.v4(),
+    };
+    var attachmentWithMetadataId = attachment.copyWith(metadataId: metadataId);
+    final existingMetadata =
+        await _dbOpReturning<XmppDatabase, FileMetadataData?>(
+          (db) => db.getFileMetadata(metadataId),
+        );
+    final sourceMetadata =
+        existingMetadata ?? attachmentWithMetadataId.sourceMetadata;
+    if (compatibleUpload == null &&
+        !localOnly &&
+        !demoOfflineMode &&
+        sourceMetadata != null &&
+        _fileMetadataIsEncrypted(sourceMetadata) !=
+            encryptUploadForLegacyOmemo &&
+        (_fileMetadataIsEncrypted(sourceMetadata) ||
+            _hasAttachmentUrl(sourceMetadata))) {
+      metadataId = uuid.v4();
+      attachmentWithMetadataId = attachment.forNewUpload(
+        metadataId: metadataId,
       );
-      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(metadata));
+    } else if (upload != null && compatibleUpload == null) {
+      attachmentWithMetadataId = attachment.forNewUpload(
+        metadataId: metadataId,
+      );
     }
-    final attachmentForSend = _attachmentForMetadata(
-      attachmentWithMetadataId,
-      metadata,
-    );
-    final captionText = attachmentForSend.caption?.trim() ?? '';
+    final captionText = attachment.caption?.trim() ?? '';
     final caption = captionText.isNotEmpty
         ? captionText
         : (normalizedHtmlCaption == null
@@ -8587,9 +9462,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final DateTime timestamp = demoOfflineMode
         ? await _resolveDemoTimestampForChat(chatId, demoNow())
         : DateTime.timestamp();
-    final resolvedGroupQuotedStanzaId =
-        _normalizedOutboundQuotedStanzaId(groupQuotedStanzaId) ??
-        (transportGroupId == null ? null : quotedMessage?.storedReplyId);
+    final resolvedGroupQuotedStanzaId = _outboundAttachmentGroupReplyId(
+      groupQuotedStanzaId: groupQuotedStanzaId,
+      transportGroupId: transportGroupId,
+      quotedMessage: quotedMessage,
+    );
     final omemoFingerprint = _outboundOmemoFingerprint(
       resolvedEncryptionProtocol,
       manager: connection.getManager<LegacyOmemoManager>(),
@@ -8606,7 +9483,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       encryptionProtocol: resolvedEncryptionProtocol,
       omemoFingerprint: omemoFingerprint,
       timestamp: timestamp,
-      fileMetadataID: metadata.id,
+      fileMetadataID: metadataId,
       replyStanzaId: resolvedReplyIds.stanzaId,
       replyOriginId: resolvedReplyIds.originId,
       replyMucStanzaId: resolvedReplyIds.mucStanzaId,
@@ -8626,7 +9503,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : null,
     );
     const shouldStore = true;
-    await _storeMessage(message);
+    final metadata = (await _storeMessage(
+      message,
+      attachment: attachmentWithMetadataId,
+      uploadedMetadata: compatibleUpload?.metadata,
+    ))!;
+    final attachmentForSend = _attachmentForMetadata(
+      attachmentWithMetadataId,
+      metadata,
+    );
     onLocalMessageStored?.call(message.stanzaID);
     if (!localOnly &&
         !demoOfflineMode &&
@@ -8746,7 +9631,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (shouldStore) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: message.stanzaID,
+            messageId: message.stanzaID,
             error: MessageError.fileUploadFailure,
           ),
         );
@@ -8756,7 +9641,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (shouldStore) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: message.stanzaID,
+            messageId: message.stanzaID,
             error: MessageError.fileUploadFailure,
           ),
         );
@@ -8773,7 +9658,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _uploadAttachmentFile(
           upload: resolvedUpload,
           metadata: updatedMetadata,
-          stanzaId: message.stanzaID,
+          messageId: message.stanzaID,
           shouldStore: shouldStore,
         );
       }
@@ -8811,7 +9696,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         if (shouldStore) {
           await _dbOp<XmppDatabase>(
             (db) => db.saveMessageError(
-              stanzaID: message.stanzaID,
+              messageId: message.stanzaID,
               error: MessageError.fileUploadFailure,
             ),
           );
@@ -8832,7 +9717,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (shouldStore) {
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: message.stanzaID,
+            messageId: message.stanzaID,
             error: MessageError.fileUploadFailure,
           ),
         );
@@ -8859,12 +9744,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _uploadDraftAttachmentFile({
     required XmppAttachmentUpload upload,
     required FileMetadataData metadata,
-    required String stanzaId,
+    required String? messageId,
     required bool shouldStore,
   }) => _uploadAttachmentFile(
     upload: upload,
     metadata: metadata,
-    stanzaId: stanzaId,
+    messageId: messageId,
     shouldStore: shouldStore,
   );
 
@@ -9070,7 +9955,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<void> _uploadAttachmentFile({
     required XmppAttachmentUpload upload,
     required FileMetadataData metadata,
-    required String stanzaId,
+    required String? messageId,
     required bool shouldStore,
   }) async {
     _log.fine(_attachmentUploadStartLog);
@@ -9095,9 +9980,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } catch (error, stackTrace) {
       _log.warning(_attachmentUploadFailedLog, error, stackTrace);
       if (shouldStore) {
+        final persistedMessageId = messageId?.trim();
+        if (persistedMessageId == null || persistedMessageId.isEmpty) {
+          throw StateError('Stored uploads require a local message ID.');
+        }
         await _dbOp<XmppDatabase>(
           (db) => db.saveMessageError(
-            stanzaID: stanzaId,
+            messageId: persistedMessageId,
             error: MessageError.fileUploadFailure,
           ),
         );
@@ -9307,56 +10196,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  // ignore: unused_element
-  Future<void> _logHttpUploadServiceError({
-    required String filename,
-    required int sizeBytes,
-    required String contentType,
-  }) async {
-    final target = httpUploadSupport.entityJid;
-    if (target == null) {
-      _log.warning('Cannot log HTTP upload IQ error: no upload entity known.');
-      return;
-    }
-    try {
-      final response = await _connection.sendStanza(
-        mox.StanzaDetails(
-          mox.Stanza.iq(
-            to: target,
-            type: 'get',
-            children: [
-              mox.XMLNode.xmlns(
-                tag: 'request',
-                xmlns: mox.httpFileUploadXmlns,
-                attributes: {
-                  'filename': filename,
-                  'size': sizeBytes.toString(),
-                  'content-type': contentType,
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-      if (response == null || response.attributes['type'] != 'error') {
-        return;
-      }
-      final error = response.firstTag('error');
-      final stanzaCondition =
-          error?.firstTagByXmlns(mox.fullStanzaXmlns)?.tag ?? 'unknown';
-      final text = error?.firstTag('text')?.innerText() ?? '';
-      final from = response.attributes['from']?.toString();
-      _log.warning(
-        'HTTP upload slot request error from=${from ?? 'unknown'} '
-        'condition=$stanzaCondition text=${text.isEmpty ? 'none' : text}',
-      );
-    } catch (error, stackTrace) {
-      _log.fine('Failed to log HTTP upload IQ error.', error, stackTrace);
-    }
-  }
-
   Future<bool> reactToMessageLocally({
-    required String stanzaID,
+    required String messageId,
     required String emoji,
   }) async {
     final normalizedEmoji = emoji.trim();
@@ -9370,7 +10211,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final sender = myJid;
     if (sender == null) return false;
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(stanzaID),
+      (db) => db.getMessageByStanzaID(messageId),
     );
     if (message == null) return false;
     final existing = await _dbOpReturning<XmppDatabase, List<Reaction>>(
@@ -9400,7 +10241,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> reactToMessage({
     required String chatId,
-    required String stanzaID,
+    required String messageId,
     required String emoji,
   }) async {
     final normalizedEmoji = emoji.trim();
@@ -9412,10 +10253,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return false;
     }
     final context = await _resolveXmppChatSendContext(chatId);
-    final message = await _dbOpReturning<XmppDatabase, Message?>((db) {
-      return db.getMessageByReferenceId(stanzaID, chatId: context.chatId);
-    });
-    if (message == null || message.isEmailBacked) {
+    final message = await _dbOpReturning<XmppDatabase, Message?>(
+      (db) => db.getMessageByStanzaID(messageId),
+    );
+    if (message == null ||
+        message.chatId != context.chatId ||
+        message.isEmailBacked) {
       return false;
     }
     final resolvedChatType = context.chat.type;
@@ -9448,18 +10291,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return true;
   }
 
-  Future<Message?> loadMessageByStanzaId(String stanzaID) async {
+  Future<Message?> loadMessageByStanzaId(String stanzaId) async {
     return await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByStanzaID(stanzaID),
+      (db) => db.getMessageByStanzaID(stanzaId),
     );
   }
 
-  Future<Message?> loadMessageByReferenceId(
+  Future<Message?> loadMessageByProtocolReferenceId(
     String messageId, {
-    String? chatId,
+    required String chatId,
   }) async {
     return await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(messageId, chatId: chatId),
+      (db) => db.getMessageByProtocolReferenceId(messageId, chatId: chatId),
     );
   }
 
@@ -9472,12 +10315,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     );
   }
 
-  Future<List<Message>> loadMessagesByReferenceIds(
+  Future<List<Message>> loadMessagesByProtocolReferenceIds(
     Iterable<String> messageIds, {
-    String? chatId,
+    required String chatId,
   }) async {
     return _dbOpReturning<XmppDatabase, List<Message>>(
-      (db) => db.getMessagesByReferenceIds(messageIds, chatId: chatId),
+      (db) => db.getMessagesByProtocolReferenceIds(messageIds, chatId: chatId),
     );
   }
 
@@ -9554,19 +10397,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return 0;
     }
     final messageList = messages.toList(growable: false);
-    final stanzaIds = messageList
+    final messageIds = messageList
         .map((message) => message.stanzaID)
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList(growable: false);
-    if (stanzaIds.isEmpty) {
+    if (messageIds.isEmpty) {
       SafeLogging.profileTrace(
         'chat.displayedMark',
         'skip',
         fields: <String, Object?>{
           'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
           'candidateCount': messageList.length,
-          'reason': 'emptyStanzaIds',
+          'reason': 'emptyMessageIds',
         },
       );
       return 0;
@@ -9579,8 +10422,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       fields: <String, Object?>{
         'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
         'candidateCount': messageList.length,
-        'stanzaCount': stanzaIds.length,
-        'candidateHash': SafeLogging.profileFingerprint(jsonEncode(stanzaIds)),
+        'messageCount': messageIds.length,
+        'candidateHash': SafeLogging.profileFingerprint(jsonEncode(messageIds)),
       },
     );
     var updatedRows = 0;
@@ -9592,7 +10435,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ..where(
             (tbl) =>
                 tbl.chatId.equals(normalizedChatId) &
-                (tbl.stanzaID.isIn(stanzaIds) | tbl.originID.isIn(stanzaIds)) &
+                tbl.stanzaID.isIn(messageIds) &
                 tbl.displayed.equals(false),
           );
         if (!includeEmailBacked) {
@@ -9606,8 +10449,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       } else {
         path = 'database';
         updatedRows = messageList.any((message) => !message.displayed) ? 1 : 0;
-        for (final id in stanzaIds) {
-          await db.markMessageDisplayed(id, chatId: normalizedChatId);
+        for (final id in messageIds) {
+          await db.markMessageDisplayed(id);
         }
       }
       repairRequested = true;
@@ -9624,7 +10467,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'chatHash': SafeLogging.profileFingerprint(normalizedChatId),
         'path': path,
         'candidateCount': messageList.length,
-        'stanzaCount': stanzaIds.length,
+        'messageCount': messageIds.length,
         'updatedRows': updatedRows,
         'repairRequested': repairRequested,
         'elapsedMs': stopwatch.elapsedMilliseconds,
@@ -9653,7 +10496,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.getChat(normalizedChatId),
     );
     final accountJid = normalizedBareAddressValue(chat?.accountJid);
-    if (accountJid == null) {
+    final peerJid = normalizedBareAddressValue(chat?.peerJid);
+    if (accountJid == null || peerJid == null) {
       return const XmppDisplayedThroughResult(
         anchorId: null,
         updatedRows: 0,
@@ -9668,6 +10512,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           chatId: normalizedChatId,
           chatType: chatType,
           accountJid: accountJid,
+          peerJid: peerJid,
           myOccupantJid: myOccupantJid,
         ),
         chatId: normalizedChatId,
@@ -9697,6 +10542,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: normalizedChatId,
       chatType: chatType,
       accountJid: accountJid,
+      peerJid: peerJid,
       myOccupantJid: myOccupantJid,
     );
     if (anchor == null) {
@@ -9706,7 +10552,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         markerStatus: XmppReadMarkerSyncStatus.skipped,
       );
     }
-    final anchorId = anchor.stanzaID.trim();
+    final anchorId = anchor.stanzaID;
     final markerId = anchor.markerId(isGroupChat: false);
     if (markerPolicy == XmppDisplayedMarkerPolicy.defer) {
       SafeLogging.profileTrace(
@@ -9781,11 +10627,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required Map<String, MdsDisplayedPayload> remoteByChat,
     required MdsDisplayedPubSubManager manager,
   }) async {
+    final accountJid = myJid;
+    if (accountJid == null) {
+      return;
+    }
     final chats = await _dbOpReturning<XmppDatabase, List<Chat>>(
       (db) => db.getAllChats(),
     );
     for (final chat in chats) {
-      if (chat.type != ChatType.chat) {
+      if (chat.archived ||
+          chat.isDetachedArchive ||
+          chat.type != ChatType.chat ||
+          !chat.ownsXmppAccount(accountJid)) {
         continue;
       }
       final local =
@@ -9821,7 +10674,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (published) {
         await _saveMdsDisplayedCursor(
           payload: local.payload,
-          messageStanzaId: local.message.stanzaID,
+          messageId: local.message.stanzaID,
         );
       }
     }
@@ -9845,6 +10698,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             XmppDatabase,
             ({MdsDisplayedPayload payload, Message message})?
           >((db) async {
+            final chat = await db.getChat(normalizedChatId);
+            if (chat == null ||
+                chat.archived ||
+                chat.isDetachedArchive ||
+                chat.type != ChatType.chat ||
+                !chat.ownsXmppAccount(accountJid)) {
+              return null;
+            }
             final frontier = await _localMdsPublishFrontierForChat(
               db,
               normalizedChatId,
@@ -9883,7 +10744,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       await _saveMdsDisplayedCursor(
         payload: local.payload,
-        messageStanzaId: local.message.stanzaID,
+        messageId: local.message.stanzaID,
       );
     } on XmppAbortedException {
       return;
@@ -9936,8 +10797,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           if (local != null) {
             final comparison = await db.compareChatMessageTimelineOrder(
               chatId: normalized.chatId,
-              leftStanzaId: target.stanzaID,
-              rightStanzaId: local.message.stanzaID,
+              leftMessageId: target.stanzaID,
+              rightMessageId: local.message.stanzaID,
             );
             if (comparison == null || comparison <= 0) {
               return (resolved: true, updatedRows: 0);
@@ -10006,8 +10867,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       final comparison = await db.compareChatMessageTimelineOrder(
         chatId: normalizedRemote.chatId,
-        leftStanzaId: local.message.stanzaID,
-        rightStanzaId: remoteTarget.stanzaID,
+        leftMessageId: local.message.stanzaID,
+        rightMessageId: remoteTarget.stanzaID,
       );
       return comparison == 1;
     });
@@ -10016,7 +10877,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _saveMdsDisplayedCursor({
     required MdsDisplayedPayload payload,
-    required String messageStanzaId,
+    required String messageId,
   }) async {
     final normalized = _normalizedMdsDisplayedPayload(payload);
     if (normalized == null) {
@@ -10027,7 +10888,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: normalized.chatId,
         serverStanzaId: normalized.serverStanzaId,
         serverStanzaBy: normalized.serverStanzaBy,
-        messageStanzaId: messageStanzaId,
+        messageStanzaId: messageId,
       ),
     );
   }
@@ -10062,8 +10923,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     return db.compareChatMessageTimelineOrder(
       chatId: local.payload.chatId,
-      leftStanzaId: stored.message.stanzaID,
-      rightStanzaId: local.message.stanzaID,
+      leftMessageId: stored.message.stanzaID,
+      rightMessageId: local.message.stanzaID,
     );
   }
 
@@ -10114,8 +10975,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (stored != null && storedPayload != null && inbound != null) {
       final comparison = await db.compareChatMessageTimelineOrder(
         chatId: normalizedChatId,
-        leftStanzaId: stored.message.stanzaID,
-        rightStanzaId: inbound.message.stanzaID,
+        leftMessageId: stored.message.stanzaID,
+        rightMessageId: inbound.message.stanzaID,
       );
       if (comparison == null || comparison >= 0) {
         return (payload: storedPayload, message: stored.message);
@@ -10171,15 +11032,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (isInternalArchiveStorageJid(payload.chatId)) {
       return null;
     }
-    final normalizedChatId =
-        normalizedBareAddressValue(payload.chatId) ?? payload.chatId.trim();
-    final serverStanzaBy =
-        normalizedBareAddressValue(payload.serverStanzaBy) ??
-        payload.serverStanzaBy.trim();
+    final normalizedChatId = normalizedBareAddressValue(payload.chatId);
+    final serverStanzaBy = normalizedBareAddressValue(payload.serverStanzaBy);
     final serverStanzaId = payload.serverStanzaId.trim();
-    if (normalizedChatId.isEmpty ||
+    if (normalizedChatId == null ||
         serverStanzaId.isEmpty ||
-        serverStanzaBy.isEmpty ||
+        serverStanzaBy == null ||
         !sameNormalizedAddressValue(serverStanzaBy, accountJid)) {
       return null;
     }
@@ -10195,6 +11053,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String chatId,
     required ChatType chatType,
     required String accountJid,
+    required String peerJid,
     required String? myOccupantJid,
   }) async {
     final candidates = _visibleIncomingXmppMessages(
@@ -10202,6 +11061,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: chatId,
       chatType: chatType,
       accountJid: accountJid,
+      peerJid: peerJid,
       myOccupantJid: myOccupantJid,
     ).toList(growable: false);
     if (candidates.isEmpty) {
@@ -10221,15 +11081,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String chatId,
     required ChatType chatType,
     required String accountJid,
+    required String peerJid,
     required String? myOccupantJid,
   }) sync* {
     for (final message in messages) {
-      final stanzaId = message.stanzaID.trim();
-      if (stanzaId.isEmpty ||
+      if (message.trimmedStanzaId == null ||
           message.isEmailBacked ||
           message.chatId != chatId ||
           !message.countsTowardUnread(
-            selfJid: accountJid,
+            accountJid: accountJid,
+            peerJid: peerJid,
             isGroupChat: chatType == ChatType.groupChat,
             myOccupantJid: myOccupantJid,
           )) {
@@ -10240,40 +11101,40 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> markMessageManualSendAgain({
-    required String stanzaID,
-    required String sendAgainStanzaID,
+    required String stanzaId,
+    required String sendAgainStanzaId,
   }) async {
-    final normalizedStanzaId = stanzaID.trim();
-    final normalizedSendAgainStanzaId = sendAgainStanzaID.trim();
+    final normalizedStanzaId = stanzaId.trim();
+    final normalizedSendAgainStanzaId = sendAgainStanzaId.trim();
     if (normalizedStanzaId.isEmpty || normalizedSendAgainStanzaId.isEmpty) {
       return;
     }
     await _dbOp<XmppDatabase>(
       (db) => db.markMessageManualSendAgain(
-        stanzaID: normalizedStanzaId,
-        sendAgainStanzaID: normalizedSendAgainStanzaId,
+        stanzaId: normalizedStanzaId,
+        sendAgainStanzaId: normalizedSendAgainStanzaId,
       ),
     );
   }
 
   Future<bool> resendMessage(
-    String stanzaID, {
+    String messageId, {
     required String chatId,
-    void Function(String stanzaId)? onLocalMessageStored,
+    void Function(String messageId)? onLocalMessageStored,
   }) async {
     final chat = await _requireWritableXmppChat(chatId);
-    final message = await _dbOpReturning<XmppDatabase, Message?>((db) {
-      return db.getMessageByReferenceId(stanzaID, chatId: chat.chatId);
-    });
+    final message = await _dbOpReturning<XmppDatabase, Message?>(
+      (db) => db.getMessageByStanzaID(messageId),
+    );
     final normalizedHtml = message?.normalizedHtmlBody;
     final messageBody = message?.plainText ?? '';
-    if (message == null) {
+    if (message == null || message.chatId != chat.chatId) {
       return false;
     }
     Message? quoted;
     final storedReplyId = message.storedReplyId;
     if (storedReplyId != null) {
-      quoted = await loadMessageByReferenceId(
+      quoted = await loadMessageByProtocolReferenceId(
         storedReplyId,
         chatId: message.chatId,
       );
@@ -10740,7 +11601,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     DateTime newest = oldest;
     final candidateIds = <String>{};
     for (final message in candidateMessages) {
-      candidateIds.add(message.stanzaID);
+      final stanzaId = message.trimmedStanzaId;
+      if (stanzaId != null) {
+        candidateIds.add(stanzaId);
+      }
       final timestamp = message.timestamp!.toUtc();
       if (timestamp.isBefore(oldest)) {
         oldest = timestamp;
@@ -10786,7 +11650,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     Set<String> candidateIds, {
     required String chatId,
   }) async {
-    final messages = await loadMessagesByReferenceIds(
+    final messages = await loadMessagesByProtocolReferenceIds(
       candidateIds,
       chatId: chatId,
     );
@@ -10795,11 +11659,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final resolvedCandidateIds = <String>{};
     for (final message in messages) {
-      if (!candidateIds.contains(message.stanzaID)) {
+      final stanzaId = message.trimmedStanzaId;
+      if (stanzaId == null || !candidateIds.contains(stanzaId)) {
         continue;
       }
       if (message.acked || message.received || message.displayed) {
-        resolvedCandidateIds.add(message.stanzaID);
+        resolvedCandidateIds.add(stanzaId);
       }
     }
     return resolvedCandidateIds.length == candidateIds.length;
@@ -10991,7 +11856,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String? fallbackBeforeId,
     int pageSize = 50,
   }) async {
-    var target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
+    var target = await loadMessageByProtocolReferenceId(
+      messageId,
+      chatId: chat.chatId,
+    );
     if (target != null) {
       return target;
     }
@@ -11008,7 +11876,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         visibleWindowEmpty: visibleWindowEmpty,
         pageSize: pageSize,
       );
-      target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
+      target = await loadMessageByProtocolReferenceId(
+        messageId,
+        chatId: chat.chatId,
+      );
       if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
@@ -11031,7 +11902,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         filter: filter,
         pageSize: pageSize,
       );
-      target = await loadMessageByReferenceId(messageId, chatId: chat.chatId);
+      target = await loadMessageByProtocolReferenceId(
+        messageId,
+        chatId: chat.chatId,
+      );
       if (!_chatMamSessionIsCurrent(sessionId, session)) return target;
       if (target != null) {
         return target;
@@ -11270,71 +12144,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _handleMessageSendFailure(
-    String stanzaID, {
+    String messageId, {
     MessageError error = MessageError.unknown,
   }) async {
     await _dbOp<XmppDatabase>(
-      (db) => db.saveMessageError(error: error, stanzaID: stanzaID),
+      (db) => db.saveMessageError(error: error, messageId: messageId),
     );
-  }
-
-  Future<FileMetadataData> _seedAttachmentMetadata(
-    Attachment attachment,
-  ) async {
-    final metadataId = _resolvedFileMetadataId(attachment.metadataId);
-    final existing = await _dbOpReturning<XmppDatabase, FileMetadataData?>(
-      (db) => db.getFileMetadata(metadataId),
-    );
-    final ComposerAttachmentCommit committed;
-    try {
-      committed = await commitComposerStagedAttachment(
-        attachment: attachment,
-        metadataId: metadataId,
-        committedDirectory: await _composerAttachmentCommitDirectory(),
-      );
-    } on ComposerAttachmentStagingException catch (error, stackTrace) {
-      _log.warning(_attachmentUploadFailedLog, error, stackTrace);
-      throw XmppMessageException();
-    }
-    final committedAttachment = committed.attachment;
-    final fileName = committedAttachment.fileName.isNotEmpty
-        ? committedAttachment.fileName
-        : existing?.filename ?? p.basename(committedAttachment.path);
-    final fileSizeBytes = committedAttachment.sizeBytes > 0
-        ? committedAttachment.sizeBytes
-        : existing?.sizeBytes;
-    final mimeType = committedAttachment.mimeType?.trim().isNotEmpty == true
-        ? committedAttachment.mimeType
-        : existing?.mimeType;
-    final metadata = FileMetadataData(
-      id: metadataId,
-      filename: fileName,
-      path: committedAttachment.path,
-      sourceUrls: existing?.sourceUrls,
-      mimeType: mimeType,
-      sizeBytes: fileSizeBytes,
-      width: committedAttachment.width ?? existing?.width,
-      height: committedAttachment.height ?? existing?.height,
-      encryptionKey: existing?.encryptionKey,
-      encryptionIV: existing?.encryptionIV,
-      encryptionScheme: existing?.encryptionScheme,
-      cipherTextHashes: existing?.cipherTextHashes,
-      plainTextHashes: existing?.plainTextHashes,
-      thumbnailType: existing?.thumbnailType,
-      thumbnailData: existing?.thumbnailData,
-    );
-    var metadataPersisted = false;
-    try {
-      await _dbOp<XmppDatabase>((db) => db.saveFileMetadata(metadata));
-      metadataPersisted = true;
-    } on XmppException {
-      if (!metadataPersisted) {
-        await deleteCommittedComposerAttachment(committed);
-      }
-      rethrow;
-    }
-    await _deleteCommittedComposerStaging([committed]);
-    return metadata;
   }
 
   Future<void> _ensureCapabilityCacheLoaded() async {
@@ -11845,7 +12660,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
     final mucChats = chats
         .where(
-          (chat) => chat.type == ChatType.groupChat && chat.peerJid != null,
+          (chat) =>
+              chat.type == ChatType.groupChat &&
+              !chat.archived &&
+              !chat.isDetachedArchive &&
+              chat.peerJid != null,
         )
         .toList();
     if (mucChats.isEmpty) return;
@@ -11951,7 +12770,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       chatId: chatId,
     )) {
       final message = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByReferenceId(referenceId, chatId: chatId),
+        (db) => db.getMessageByProtocolReferenceId(referenceId, chatId: chatId),
       );
       if (message != null) {
         return message;
@@ -11975,8 +12794,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool supportsMarkers = false,
     bool supportsReceipts = false,
   }) async {
-    final normalizedJid = normalizedBareAddressValue(jid) ?? jid.trim();
-    if (normalizedJid.isEmpty || !supportsMarkers && !supportsReceipts) {
+    final normalizedJid = normalizedBareAddressValue(jid);
+    if (normalizedJid == null || !supportsMarkers && !supportsReceipts) {
       return;
     }
     await _ensureCapabilityCacheLoaded();
@@ -12091,7 +12910,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final chat = await db.getChat(normalizedChatId);
       final accountJid = normalizedBareAddressValue(chat?.accountJid);
       if (accountJid == null) return false;
-      final target = await db.getMessageByReferenceId(
+      final target = await db.getMessageByProtocolReferenceId(
         normalizedId,
         chatId: normalizedChatId,
       );
@@ -12234,7 +13053,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     final resolved = await _dbOpReturning<XmppDatabase, bool>((db) async {
-      final target = await db.getMessageByReferenceId(
+      final target = await db.getMessageByProtocolReferenceId(
         referenceId,
         chatId: chatId,
       );
@@ -12243,7 +13062,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return false;
       }
       await db.markMessagesStatusThrough(
-        messageId: referenceId,
+        messageId: target.stanzaID,
         chatId: chatId,
         senderJid: peerJid,
         displayed: true,
@@ -12315,32 +13134,26 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return (acked: false, received: false);
     }
     final peerJid = _peerJidForEvent(event, accountJid: accountJid);
-    final localChatId =
-        chatId ??
-        await _dbOpReturning<XmppDatabase, String?>(
-          (db) async => (await db.getXmppChat(
-            accountJid: accountJid,
-            peerJid: peerJid,
-          ))?.chatId,
-        );
+    if (peerJid == null) {
+      return (acked: false, received: false);
+    }
+    final localChatId = await _inboundChatIdForAccountPeer(
+      chatId: chatId,
+      accountJid: accountJid,
+      peerJid: peerJid,
+    );
     final isMuc = event.type == 'groupchat';
     final trackedMessage = isMuc && localChatId != null
         ? await _resolveIncomingReferencedMessage(event, chatId: localChatId)
         : null;
     if (isMuc) {
-      final localReferenceId =
-          trackedMessage?.stanzaID ??
-          _trimmedIncomingMessageStanzaId(event) ??
-          _trimmedIncomingMessageOriginId(event);
-      if (localReferenceId == null) {
+      if (trackedMessage == null) {
         return (acked: false, received: false);
       }
-      if (localChatId != null) {
-        await _markIncomingMessageAcknowledged(
-          stanzaId: localReferenceId,
-          chatId: localChatId,
-        );
-      }
+      await _dbOp<XmppDatabase>((db) async {
+        await db.markMessageReceived(trackedMessage.stanzaID);
+        await db.markMessageAcked(trackedMessage.stanzaID);
+      });
       return (acked: true, received: true);
     }
     final directStanzaId = _trimmedIncomingMessageStanzaId(event);
@@ -12385,8 +13198,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _PendingInboundAcknowledgement pending, {
     XmppConnection? connection,
   }) async {
-    final resolvedConnection =
-        connection ?? _connectionForAccount(pending.accountJid);
+    final XmppConnection? resolvedConnection;
+    if (connection != null) {
+      resolvedConnection = connection;
+    } else {
+      resolvedConnection = _connectionForAccount(pending.accountJid);
+    }
     if (resolvedConnection == null ||
         !_connectionBelongsToAccount(resolvedConnection, pending.accountJid)) {
       return (chatMarker: false, deliveryReceipt: false);
@@ -12423,10 +13240,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _PendingInboundAcknowledgement pending,
   ) {
     if (!pending.hasWork) return;
-    final targetKey =
-        normalizedBareAddressValue(pending.target) ?? pending.target;
-    final normalizedTargetKey = targetKey.trim();
-    if (normalizedTargetKey.isEmpty || pending.stanzaId.trim().isEmpty) {
+    final normalizedTargetKey = normalizedBareAddressValue(pending.target);
+    if (normalizedTargetKey == null || pending.stanzaId.trim().isEmpty) {
       return;
     }
     final routeKey = '${pending.accountJid}\u0000$normalizedTargetKey';
@@ -12489,8 +13304,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String chatId,
   }) async {
     await _dbOp<XmppDatabase>((db) async {
-      await db.markMessageReceived(stanzaId, chatId: chatId);
-      await db.markMessageAcked(stanzaId, chatId: chatId);
+      final message = await db.getMessageByProtocolReferenceId(
+        stanzaId,
+        chatId: chatId,
+      );
+      if (message == null) return;
+      await db.markMessageReceived(message.stanzaID);
+      await db.markMessageAcked(message.stanzaID);
     });
   }
 
@@ -12529,13 +13349,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         !normalizedAcked && !normalizedReceived && !normalizedDisplayed) {
       return;
     }
+    if (normalizedChatId == null || normalizedChatId.isEmpty) {
+      return;
+    }
+    final target = await db.getMessageByProtocolReferenceId(
+      normalizedId,
+      chatId: normalizedChatId,
+      senderJid: accountJid,
+    );
+    if (target == null) {
+      return;
+    }
     final normalizedAccountJid = accountJid.trim();
-    if (applyThrough &&
-        normalizedAccountJid.isNotEmpty &&
-        normalizedChatId != null &&
-        normalizedChatId.isNotEmpty) {
+    if (applyThrough && normalizedAccountJid.isNotEmpty) {
       await db.markMessagesStatusThrough(
-        messageId: normalizedId,
+        messageId: target.stanzaID,
         chatId: normalizedChatId,
         senderJid: normalizedAccountJid,
         acked: normalizedAcked,
@@ -12544,13 +13372,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     }
     if (normalizedDisplayed) {
-      await db.markMessageDisplayed(normalizedId, chatId: normalizedChatId);
+      await db.markMessageDisplayed(target.stanzaID);
     }
     if (normalizedReceived) {
-      await db.markMessageReceived(normalizedId, chatId: normalizedChatId);
+      await db.markMessageReceived(target.stanzaID);
     }
     if (normalizedAcked) {
-      await db.markMessageAcked(normalizedId, chatId: normalizedChatId);
+      await db.markMessageAcked(target.stanzaID);
     }
   }
 
@@ -12560,7 +13388,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final abortStackTrace = StackTrace.current;
     await _abortCalendarSyncQueue(abort, abortStackTrace);
     _abortPendingCalendarSyncDispatches(abort, abortStackTrace);
-    _updateHttpUploadSupport(const HttpUploadSupport(supported: false));
+    _draftSourceId = null;
+    _draftSyncOperations = AsyncQueue();
+    _scheduledDraftSyncIds = <String>{};
     await super._reset();
 
     await _resetMessageStreams();
@@ -12582,7 +13412,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     _pendingSelfDisplayedMarkersByChat.clear();
     _pendingReadMarkersByChat.clear();
     _pendingInboundAcknowledgementsByTarget.clear();
-    _httpUploadSupport = const HttpUploadSupport(supported: false);
     _outboundPinMutationsByStanzaId.clear();
     _inboundAttachmentDownloads.clear();
     _inboundAttachmentAutoDownloadGlobalLimiter.reset();
@@ -12601,10 +13430,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _resetMessageStreams() async {
-    if (_httpUploadSupportController.isClosed) {
-      _httpUploadSupportController =
-          StreamController<HttpUploadSupport>.broadcast();
-    }
     if (_messageStream.isClosed) {
       _messageStream = StreamController<Message>.broadcast();
     }
@@ -12620,65 +13445,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _mamSupportController = StreamController<bool>.broadcast();
     }
   }
-
-  // Future<void> _handleMessage(mox.MessageEvent event) async {
-  //   if (await _handleError(event)) throw EventHandlerAbortedException();
-  //
-  //   final get = event.extensions.get;
-  //   final isCarbon = get<mox.CarbonsData>()?.isCarbon ?? false;
-  //   final to = event.to.toBare().toString();
-  //   final from = event.from.toBare().toString();
-  //
-  //
-  //   if (await _handleCorrection(event, from)) {
-  //     throw EventHandlerAbortedException();
-  //   }
-  //   if (await _handleRetraction(event, from)) {
-  //     throw EventHandlerAbortedException();
-  //   }
-  //
-  //   // TODO: Include InvalidKeyExchangeSignatureError for OMEMO.
-  //   if (!event.displayable && event.encryptionError == null) {
-  //     throw EventHandlerAbortedException();
-  //   }
-  //   if (get<mox.FileUploadNotificationData>() case final data?) {
-  //     if (data.metadata.name == null) throw EventHandlerAbortedException();
-  //   }
-  //
-  //   await _handleFile(event, from);
-  //
-  //   final metadata = _extractFileMetadata(event);
-  //   if (metadata != null) {
-  //     await _dbOp<XmppDatabase>((db) async {
-  //       await db.saveFileMetadata(metadata);
-  //     });
-  //   }
-  //
-  //   final body = get<mox.ReplyData>()?.withoutFallback ??
-  //       get<mox.MessageBodyData>()?.body ??
-  //       '';
-  //
-  //   final message = Message(
-  //     stanzaID: event.id ?? _connection.generateId(),
-  //     senderJid: from,
-  //     body: body,
-  //     timestamp: get<mox.DelayedDeliveryData>()?.timestamp,
-  //     fileMetadataID: metadata?.id,
-  //     noStore: get<mox.MessageProcessingHintData>()
-  //             ?.hints
-  //             .contains(mox.MessageProcessingHint.noStore) ??
-  //         false,
-  //     originID: get<mox.StableIdData>()?.originId,
-  //     occupantID: get<mox.OccupantIdData>()?.id,
-  //     encryptionProtocol:
-  //         event.encrypted ? EncryptionProtocol.omemo : EncryptionProtocol.none,
-  //     acked: true,
-  //     received: true,
-  //   );
-  //   await _dbOp<XmppDatabase>((db) async {
-  //     await db.saveMessage(message);
-  //   });
-  // }
 
   MessageError _resolveMessageError(mox.StanzaError? stanzaError) {
     return switch (stanzaError) {
@@ -12736,13 +13502,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       persistedMessage = await _dbOpReturning<XmppDatabase, Message?>((
         db,
       ) async {
-        final message = summary?.chatId == null
-            ? await db.getMessageByStanzaID(stanzaId)
-            : await db.getMessageByReferenceId(
-                stanzaId,
-                chatId: summary!.chatId,
-                senderJid: expectedAccountJid,
-              );
+        final chatId = summary?.chatId;
+        if (chatId == null) return null;
+        final message = await db.getMessageByProtocolReferenceId(
+          stanzaId,
+          chatId: chatId,
+          senderJid: expectedAccountJid,
+        );
         if (message == null) return null;
         final chat = await db.getChat(message.chatId);
         return sameBareAddress(chat?.accountJid, expectedAccountJid)
@@ -12760,7 +13526,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (outboundReaction != null) {
       await _dbOp<XmppDatabase>(
         (db) => db.replaceReactions(
-          messageId: outboundReaction.messageStanzaId,
+          messageId: outboundReaction.messageId,
           senderJid: outboundReaction.senderJid,
           emojis: outboundReaction.previousEmojis,
           updatedAt: DateTime.timestamp().toUtc(),
@@ -12770,9 +13536,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     if (shouldPersistError) {
-      final persistedStanzaId = persistedMessage.stanzaID;
       await _dbOp<XmppDatabase>(
-        (db) => db.saveMessageError(stanzaID: persistedStanzaId, error: error),
+        (db) => db.saveMessageError(
+          messageId: persistedMessage!.stanzaID,
+          error: error,
+        ),
       );
     }
     if (!sameBareAddress(expectedAccountJid, myJid) &&
@@ -12810,8 +13578,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     return true;
   }
 
-  Future<void> _handleChatState(mox.MessageEvent event, String jid) async {
+  Future<void> _handleChatState(
+    mox.MessageEvent event, {
+    required String chatId,
+    required String accountJid,
+  }) async {
     if (_isArchivedOrOfflineMessage(event)) {
+      return;
+    }
+    if (event.type != _messageTypeGroupchat &&
+        sameBareAddress(event.from.toString(), accountJid)) {
       return;
     }
     if (event.extensions.get<mox.ChatState>() case final state?) {
@@ -12820,13 +13596,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           : event.from.toBare().toString();
       await _eventManager.executeHandlers(
         InboundChatStateEvent(
-          chatId: jid,
+          chatId: chatId,
           participantId: participantId,
           state: state,
         ),
       );
       await _dbOp<XmppDatabase>(
-        (db) => db.updateChatState(chatId: jid, state: state),
+        (db) => db.updateChatState(chatId: chatId, state: state),
       );
     }
   }
@@ -12984,7 +13760,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   : _InboundMutationDisposition.permanentlyRejected;
             }
             await db.saveMessageEdit(
-              stanzaID: message.stanzaID,
+              messageId: message.stanzaID,
               body: correctedBody,
               encryptionProtocol: event.encrypted
                   ? EncryptionProtocol.omemo
@@ -13048,7 +13824,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final metadata = _linkMediaFileMetadata(body);
     if (metadata == null) {
       _scheduleStoredLinkMediaResolution(
-        stanzaId: message.stanzaID,
+        messageId: message.stanzaID,
         chatId: message.chatId,
         body: body,
         rateLimit: true,
@@ -13056,7 +13832,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     await db.updateMessageAttachment(
-      stanzaID: message.stanzaID,
+      messageId: message.stanzaID,
       metadata: metadata,
     );
   }
@@ -13134,10 +13910,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final peerJid = _peerJidForEvent(event, accountJid: accountJid);
+    if (peerJid == null) {
+      return true;
+    }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.getXmppChat(accountJid: accountJid, peerJid: peerJid),
     );
-    final normalizedChat = _normalizedChatId(chat?.chatId ?? '');
+    if (chat == null) {
+      return true;
+    }
+    final normalizedChat = _normalizedChatId(chat.chatId);
     if (normalizedChat == null) {
       return true;
     }
@@ -13156,7 +13938,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       isGroupChat: isGroupChat,
       isArchived: _isArchivedOrOfflineMessage(event),
     );
-    if (pinnerIdentity.pinnerJid.trim().isEmpty) {
+    if (pinnerIdentity == null || pinnerIdentity.pinnerJid.trim().isEmpty) {
       return true;
     }
     if (mutation.scope == PinMessageMutationScope.all) {
@@ -13213,7 +13995,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     var message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(reference, chatId: normalizedChat),
+      (db) =>
+          db.getMessageByProtocolReferenceId(reference, chatId: normalizedChat),
     );
     if (message == null) {
       _queuePendingInboundPinMutation(
@@ -13418,7 +14201,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
     }
     await _dbOp<XmppDatabase>((db) async {
-      final referencedMessage = await db.getMessageByReferenceId(
+      final referencedMessage = await db.getMessageByProtocolReferenceId(
         mutation.messageReferenceId,
         chatId: chatId,
       );
@@ -13649,6 +14432,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       isGroupChat: isGroupChat,
       isArchived: isArchived,
     );
+    if (senderIdentity == null) {
+      _log.warning('Rejected direct reaction with invalid sender identity');
+      return;
+    }
     final chat = isGroupChat
         ? null
         : await _dbOpReturning<XmppDatabase, Chat?>(
@@ -14107,11 +14894,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   bool _mailPushHintMatchesAccount(MailPushHintData hint, String accountJid) {
-    final fromDomain = addressDomainPart(
-      bareAddress(hint.fromJid) ?? hint.fromJid,
-    )?.toLowerCase();
+    final fromJid = bareAddress(hint.fromJid);
+    final normalizedAccountJid = bareAddress(accountJid);
+    if (fromJid == null || normalizedAccountJid == null) {
+      return false;
+    }
+    final fromDomain = addressDomainPart(fromJid)?.toLowerCase();
     final accountDomain = addressDomainPart(
-      bareAddress(accountJid) ?? accountJid,
+      normalizedAccountJid,
     )?.toLowerCase();
     if (accountDomain == null || fromDomain != accountDomain) {
       return false;
@@ -14825,16 +15615,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   _CalendarMamSession _calendarMamSessionFor(String chatId) {
-    final normalizedJid = bareAddress(chatId) ?? chatId.trim();
+    final normalizedJid = bareAddress(chatId);
+    if (normalizedJid == null) {
+      throw StateError('Calendar MAM requires a valid chat JID.');
+    }
     final scope = 'personal:$normalizedJid';
     return _calendarMamSessions.putIfAbsent(scope, _CalendarMamSession.new);
   }
 
   String _calendarSyncChatJid(mox.MessageEvent event, String? accountJid) {
     final isGroupChat = event.type == 'groupchat';
-    final to = bareAddress(event.to.toString()) ?? event.to.toBare().toString();
-    final from =
-        bareAddress(event.from.toString()) ?? event.from.toBare().toString();
+    final to = event.to.toBare().toString();
+    final from = event.from.toBare().toString();
     if (isGroupChat) {
       return from;
     }
@@ -15199,7 +15991,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     var currentReactions = initialReactions;
     var currentMessageIds = initialMessages
         .map((message) => message.stanzaID)
-        .where((id) => id.isNotEmpty)
         .toSet();
     var reactionReset = Future.value();
     var reactionGeneration = 0;
@@ -15263,10 +16054,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       }
       messageSubscription = messageStream.listen((messages) {
         currentMessages = messages;
-        final nextIds = messages
-            .map((message) => message.stanzaID)
-            .where((id) => id.isNotEmpty)
-            .toSet();
+        final nextIds = messages.map((message) => message.stanzaID).toSet();
         if (!matchesIds(nextIds)) {
           currentMessageIds = nextIds;
           reactionReset = queueReactionReset(nextIds);
@@ -15333,6 +16121,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chatId: message.chatId,
         isGroupChat: chatType == ChatType.groupChat,
       );
+      if (canonicalSenderJid == null) {
+        continue;
+      }
       final buckets = grouped.putIfAbsent(
         reaction.messageID,
         () => <String, _ReactionBucket>{},
@@ -15365,7 +16156,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }).toList();
   }
 
-  String _canonicalReactionSenderJid({
+  String? _canonicalReactionSenderJid({
     required String senderJid,
     required String chatId,
     required bool isGroupChat,
@@ -15375,7 +16166,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     chatId: chatId,
     isGroupChat: isGroupChat,
     isArchived: true,
-  ).senderJid;
+  )?.senderJid;
 
   bool _isDirectReactionSenderAuthorized({
     required String senderJid,
@@ -15725,34 +16516,34 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   @visibleForTesting
   bool scheduleStoredLinkMediaResolutionForTest({
-    required String stanzaId,
+    required String messageId,
     required String chatId,
     required String? body,
     required bool rateLimit,
   }) => _scheduleStoredLinkMediaResolution(
-    stanzaId: stanzaId,
+    messageId: messageId,
     chatId: chatId,
     body: body,
     rateLimit: rateLimit,
   );
 
   bool _scheduleStoredLinkMediaResolution({
-    required String stanzaId,
+    required String messageId,
     required String chatId,
     required String? body,
     required bool rateLimit,
   }) {
-    final normalizedStanzaId = stanzaId.trim();
-    if (normalizedStanzaId.isEmpty || _linkMediaFileMetadata(body) != null) {
+    final normalizedMessageId = messageId.trim();
+    if (normalizedMessageId.isEmpty || _linkMediaFileMetadata(body) != null) {
       return false;
     }
     if (safeHttpsMessageLinksInText(body).isEmpty) return false;
-    final key = '$normalizedStanzaId\n${body ?? ''}';
+    final key = '$normalizedMessageId\n${body ?? ''}';
     if (!_pendingLinkMediaResolutionKeys.add(key)) return false;
     fireAndForget(() async {
       try {
         await _resolveAndAttachStoredLinkMedia(
-          stanzaId: normalizedStanzaId,
+          messageId: normalizedMessageId,
           chatId: chatId,
           body: body,
           rateLimit: rateLimit,
@@ -15765,7 +16556,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<void> _resolveAndAttachStoredLinkMedia({
-    required String stanzaId,
+    required String messageId,
     required String chatId,
     required String? body,
     required bool rateLimit,
@@ -15773,7 +16564,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final storedMessage = await _dbOpReturning<XmppDatabase, Message?>((
       db,
     ) async {
-      final current = await db.getMessageByStanzaID(stanzaId);
+      final current = await db.getMessageByStanzaID(messageId);
       if (current == null ||
           current.body != body ||
           current.pseudoMessageType != null) {
@@ -15792,7 +16583,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (metadata == null) return;
     var attached = false;
     await _dbOp<XmppDatabase>((db) async {
-      final current = await db.getMessageByStanzaID(stanzaId);
+      final current = await db.getMessageByStanzaID(messageId);
       if (current == null ||
           current.body != body ||
           current.pseudoMessageType != null) {
@@ -15802,7 +16593,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (existingMetadataId != null && existingMetadataId.isNotEmpty) {
         return;
       }
-      await db.updateMessageAttachment(stanzaID: stanzaId, metadata: metadata);
+      await db.updateMessageAttachment(
+        messageId: messageId,
+        metadata: metadata,
+      );
       attached = true;
     });
     if (!attached) return;
@@ -15819,6 +16613,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> _allowRemoteLinkMediaResolution(Message message) async {
     final chat = await loadChat(message.chatId);
+    if (chat?.archived == true || chat?.isDetachedArchive == true) {
+      return false;
+    }
     if (chat == null || chat.spam) {
       return false;
     }
@@ -16381,14 +17178,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<String?> downloadInboundAttachment({
     required String metadataId,
-    String? stanzaId,
+    String? messageId,
     bool? allowHttpOverride,
     bool? allowInsecureHostsOverride,
     int? maxBytesOverride,
   }) async {
     final key = (
       metadataId: metadataId,
-      stanzaId: stanzaId,
+      messageId: messageId,
       allowHttpOverride: allowHttpOverride,
       allowInsecureHostsOverride: allowInsecureHostsOverride,
       maxBytesOverride: maxBytesOverride,
@@ -16397,7 +17194,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (existing != null) return await existing;
     final future = _downloadInboundAttachment(
       metadataId: metadataId,
-      stanzaId: stanzaId,
+      messageId: messageId,
       allowHttpOverride: allowHttpOverride,
       allowInsecureHostsOverride: allowInsecureHostsOverride,
       maxBytesOverride: maxBytesOverride,
@@ -16414,7 +17211,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<String?> _downloadInboundAttachment({
     required String metadataId,
-    String? stanzaId,
+    String? messageId,
     bool? allowHttpOverride,
     bool? allowInsecureHostsOverride,
     int? maxBytesOverride,
@@ -16476,8 +17273,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final safeFileName = _attachmentFileName(metadata);
       final finalFile = File(p.join(directory.path, safeFileName));
       tmpFile = File(p.join(directory.path, '.${metadata.id}.download'));
-      final maxBytes =
-          maxBytesOverride ?? _attachmentDownloadLimitBytes(metadata);
+      final maxBytes = maxBytesOverride ?? maxAttachmentAutoDownloadBytes;
       final expectedSize = metadata.sizeBytes;
       if (expectedSize != null && expectedSize > 0 && expectedSize > maxBytes) {
         throw XmppFileTooBigException(maxBytes);
@@ -16563,13 +17359,13 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } on XmppException catch (_) {
       await _saveInboundAttachmentDownloadFailure(
         metadataId: metadataId,
-        stanzaId: stanzaId,
+        messageId: messageId,
       );
       rethrow;
     } on Exception {
       await _saveInboundAttachmentDownloadFailure(
         metadataId: metadataId,
-        stanzaId: stanzaId,
+        messageId: messageId,
       );
       throw XmppMessageException();
     } finally {
@@ -16588,27 +17384,21 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<void> _saveInboundAttachmentDownloadFailure({
     required String metadataId,
-    required String? stanzaId,
+    required String? messageId,
   }) async {
-    final normalizedStanzaId = stanzaId?.trim();
-    if (normalizedStanzaId == null ||
-        normalizedStanzaId.isEmpty ||
+    final normalizedMessageId = messageId?.trim();
+    if (normalizedMessageId == null ||
+        normalizedMessageId.isEmpty ||
         isLinkMediaFileMetadata(metadataId)) {
       return;
     }
     await _dbOp<XmppDatabase>(
       (db) => db.saveMessageError(
-        stanzaID: normalizedStanzaId,
+        messageId: normalizedMessageId,
         error: MessageError.fileDownloadFailure,
       ),
       awaitDatabase: true,
     );
-  }
-
-  int _attachmentDownloadLimitBytes(FileMetadataData metadata) {
-    final limit = httpUploadSupport.maxFileSizeBytes;
-    if (limit != null && limit > 0) return limit;
-    return maxAttachmentAutoDownloadBytes;
   }
 
   String _resolveAttachmentCachePrefix() {
@@ -17544,7 +18334,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (trimmed.isEmpty) {
       return;
     }
-    final session = _pinSyncSessionOrNull(chatId);
+    final session = _existingPinSyncSession(chatId);
     final changed = scope == PinMessageMutationScope.all
         ? session?.removePendingClearAllRetraction(trimmed) == true
         : session?.removePendingMutation(
@@ -17626,7 +18416,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return null;
     }
     final referencedMessage = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(rawValue, chatId: chatId),
+      (db) => db.getMessageByProtocolReferenceId(rawValue, chatId: chatId),
     );
     if (referencedMessage != null &&
         !_pinReferenceMatchesMessage(
@@ -17656,13 +18446,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<({String canonicalId, Set<String> aliases})>
-  _pinReferenceIdentityForMessageId(String messageId, {String? chatId}) async {
+  _pinReferenceIdentityForMessageId(
+    String messageId, {
+    required String chatId,
+  }) async {
     final trimmed = messageId.trim();
     if (trimmed.isEmpty) {
       return (canonicalId: '', aliases: const <String>{});
     }
     final message = await _dbOpReturning<XmppDatabase, Message?>(
-      (db) => db.getMessageByReferenceId(trimmed, chatId: chatId),
+      (db) => db.getMessageByProtocolReferenceId(trimmed, chatId: chatId),
     );
     if (message == null) {
       return (canonicalId: trimmed, aliases: <String>{trimmed});
@@ -17847,15 +18640,15 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) async {
     final trimmedMetadataId = metadataId.trim();
     if (trimmedMetadataId.isEmpty) return;
-    final stanzaId = message.stanzaID.trim();
-    if (stanzaId.isEmpty) return;
+    final messageId = message.stanzaID.trim();
+    if (messageId.isEmpty) return;
     try {
       final metadata = await _dbOpReturning<XmppDatabase, FileMetadataData?>(
         (db) => db.getFileMetadata(trimmedMetadataId),
       );
       if (metadata == null) return;
       final chat = await loadChat(message.chatId);
-      if (chat == null) return;
+      if (chat == null || chat.archived || chat.isDetachedArchive) return;
       final accountJid = chat.accountJid;
       final peerJid = chat.peerJid;
       if (accountJid == null ||
@@ -17879,7 +18672,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (!allowed) return;
       await downloadInboundAttachment(
         metadataId: trimmedMetadataId,
-        stanzaId: stanzaId,
+        messageId: messageId,
         maxBytesOverride: maxAttachmentAutoDownloadBytes,
       );
     } on Exception {

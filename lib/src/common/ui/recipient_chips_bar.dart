@@ -1245,7 +1245,7 @@ class _RecipientChipAvatar extends StatelessWidget {
         ? (() {
             final avatarData = chat.avatarPresentation(
               selfAvatar: selfIdentity,
-              avatarOverride: Avatar.tryParseOrNull(
+              avatarOverride: Avatar.tryParse(
                 path: _avatarPathForChat(chat),
                 hash: null,
               ),
@@ -1263,7 +1263,7 @@ class _RecipientChipAvatar extends StatelessWidget {
             avatar: AvatarPresentation.avatar(
               label: target.recipientId ?? '',
               colorSeed: target.recipientId ?? '',
-              avatar: Avatar.tryParseOrNull(
+              avatar: Avatar.tryParse(
                 path: _avatarPathForContact(target),
                 hash: null,
               ),
@@ -2753,7 +2753,7 @@ class _RecipientHeaderAvatar extends StatelessWidget {
         avatar: AvatarPresentation.avatar(
           label: jid,
           colorSeed: jid,
-          avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+          avatar: Avatar.tryParse(path: avatarPath, hash: null),
           loading: false,
         ),
         size: recipientAvatarSize - (borderWidth * 2),
@@ -2804,7 +2804,7 @@ class _SuggestionAvatar extends StatelessWidget {
       avatar: AvatarPresentation.avatar(
         label: jid,
         colorSeed: jid,
-        avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+        avatar: Avatar.tryParse(path: avatarPath, hash: null),
         loading: false,
       ),
       size: 32,

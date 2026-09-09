@@ -1222,24 +1222,36 @@ class EmailService {
     );
   }
 
-  Stream<List<int>> watchConfiguredDeltaAccountIds() async* {
-    List<int> accountIds = const <int>[];
-    try {
-      accountIds = await configuredDeltaAccountIds();
-    } on EmailServiceException {
-    } on EmailProvisioningException {
+  Future<bool> isAccountAddressAvailable(String address) async {
+    await _ensureReady();
+    final normalizedAddress = normalizedAddressValue(address);
+    if (normalizedAddress == null) {
+      return false;
     }
-    yield accountIds;
-    await for (final _ in readyTransitionStream) {
-      try {
-        accountIds = await configuredDeltaAccountIds();
-      } on EmailServiceException {
-        continue;
-      } on EmailProvisioningException {
-        continue;
-      }
-      yield accountIds;
-    }
+    return await _deltaAccountIdForExactAddress(normalizedAddress) != null;
+  }
+
+  Stream<List<int>> watchConfiguredDeltaAccountIds() {
+    final refreshes = Stream<void>.multi((events) {
+      final subscription = readyTransitionStream.listen(
+        events.add,
+        onError: events.addError,
+        onDone: events.close,
+      );
+      events
+        ..onCancel = subscription.cancel
+        ..onPause = subscription.pause
+        ..onResume = subscription.resume
+        ..add(null);
+    });
+    return refreshes
+        .asyncMap((_) async => await configuredDeltaAccountIds())
+        .handleError(
+          (Object error, StackTrace stackTrace) {},
+          test: (Object? error) =>
+              error is EmailServiceException ||
+              error is EmailProvisioningException,
+        );
   }
 
   late final EmailBlockingService blocking;
@@ -4638,10 +4650,36 @@ class EmailService {
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
   }) async {
+    Message? quotedMessage;
+    if (quotedDraft != null) {
+      if (quotedStanzaId != null && quotedStanzaId != quotedDraft.stanzaID) {
+        throw const DeltaInternalException(
+          operation: 'send attachment',
+          message: 'Inconsistent quote reference.',
+        );
+      }
+      quotedMessage = quotedDraft;
+    } else if (quotedStanzaId != null) {
+      final db = await _databaseBuilder();
+      quotedMessage = await db.getMessageByStanzaID(quotedStanzaId);
+      if (quotedMessage == null) {
+        throw const DeltaInternalException(
+          operation: 'send attachment',
+          message: 'Quoted message is unavailable.',
+        );
+      }
+    }
+    final binding = kEnableDemoChats ? null : await _bindEmailChat(chat);
+    final int? quotedMessageId =
+        quotedMessage != null &&
+            binding != null &&
+            quotedMessage.deltaAccountId == binding.deltaAccountId
+        ? quotedMessage.deltaMsgId
+        : null;
     final syntheticReply = syntheticEmailReplyEnvelope(
       body: attachment.caption?.trim() ?? '',
       subject: subject,
-      quotedDraft: quotedDraft,
+      quotedDraft: quotedMessageId == null ? quotedDraft : null,
     );
     final effectiveSubject = syntheticReply?.subject ?? subject;
     final effectiveHtmlCaption = syntheticReply?.htmlBody ?? htmlCaption;
@@ -4650,8 +4688,7 @@ class EmailService {
         : attachment.copyWith(
             caption: syntheticReply.body.isEmpty ? null : syntheticReply.body,
           );
-    final effectiveQuotedStanzaId =
-        syntheticReply?.quotedStanzaId ?? quotedStanzaId;
+    final effectiveQuotedStanzaId = quotedMessage?.stanzaID;
     if (kEnableDemoChats) {
       return _sendDemoEmailAttachment(
         chat: chat,
@@ -4664,8 +4701,7 @@ class EmailService {
         quotedStanzaId: effectiveQuotedStanzaId,
       );
     }
-    final binding = await _bindEmailChat(chat);
-    final chatId = binding.deltaChatId;
+    final chatId = binding!.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     await _ensureReady();
     final normalizedSubject = _normalizeSubject(effectiveSubject);
@@ -4713,6 +4749,7 @@ class EmailService {
         captionOverride: payload.displayText,
         htmlCaption: payload.htmlBody,
         quotingStanzaId: effectiveQuotedStanzaId,
+        quotedMessageId: quotedMessageId,
         accountId: binding.deltaAccountId,
         forcePlaintext: mode.forcePlaintext,
         skipAutocrypt: mode.skipAutocrypt,
@@ -4802,24 +4839,16 @@ class EmailService {
       if (senderDeltaAccountId == null) {
         throw ArgumentError.notNull('senderDeltaAccountId');
       }
-      final List<String> normalizedSenderAddresses = targets
-          .map((target) => normalizedAddressKey(target.fromAddress))
-          .whereType<String>()
-          .where((address) => address.isNotEmpty)
-          .toList(growable: false);
-      if (normalizedSenderAddresses.length != targets.length ||
-          normalizedSenderAddresses.toSet().length != 1) {
-        throw ArgumentError.value(
-          targets,
-          'targets',
-          'Calendar recipients must use one visible sender account',
-        );
-      }
+    }
+    if (senderDeltaAccountId != null) {
       final senderAddress = normalizedAddressKey(
         addressForDeltaAccount(senderDeltaAccountId),
       );
       if (senderAddress == null ||
-          senderAddress != normalizedSenderAddresses.single) {
+          targets.any(
+            (target) =>
+                normalizedAddressKey(target.fromAddress) != senderAddress,
+          )) {
         throw ArgumentError.value(
           senderDeltaAccountId,
           'senderDeltaAccountId',
@@ -4840,7 +4869,6 @@ class EmailService {
     if (!hasBody && !hasAttachment && !hasSubject) {
       throw const FanOutEmptyMessageException();
     }
-    await _ensureReady();
     final resolution = await _resolveFanOutTargets(
       targets,
       deltaAccountId: senderDeltaAccountId,
@@ -5297,16 +5325,24 @@ class EmailService {
 
   Chat _demoChatForTarget(EmailRecipientIntent target) {
     final address = target.address.trim();
-    final String selectedAddress =
-        target.sourceChatId ?? (address.isNotEmpty ? address : kDemoSelfJid);
+    if (address.isEmpty) {
+      throw StateError('Email recipient address is unavailable.');
+    }
+    final String selectedAddress;
+    final sourceChatId = target.sourceChatId;
+    if (sourceChatId != null && sourceChatId.isNotEmpty) {
+      selectedAddress = sourceChatId;
+    } else {
+      selectedAddress = address;
+    }
     final displayName = target.displayName.trim();
     final String resolvedTitle = displayName.isNotEmpty
         ? displayName
         : selectedAddress;
     return Chat.email(
       chatId: selectedAddress,
-      emailAddress: address.isNotEmpty ? address : selectedAddress,
-      contactJid: selectedAddress,
+      emailAddress: address,
+      contactJid: address,
     ).copyWith(title: resolvedTitle, lastChangeTimestamp: demoNow());
   }
 
@@ -7392,7 +7428,7 @@ class EmailService {
   Future<List<Message>> loadChatMessagesBefore({
     required String jid,
     required DateTime beforeTimestamp,
-    required String beforeStanzaId,
+    required String beforeMessageId,
     int? beforeDeltaMsgId,
     required int limit,
     MessageTimelineFilter filter = MessageTimelineFilter.directOnly,
@@ -7401,7 +7437,7 @@ class EmailService {
     return db.getChatMessagesBefore(
       jid,
       beforeTimestamp: beforeTimestamp,
-      beforeStanzaId: beforeStanzaId,
+      beforeMessageId: beforeMessageId,
       beforeDeltaMsgId: beforeDeltaMsgId,
       limit: limit,
       filter: filter,
@@ -10504,19 +10540,24 @@ class EmailService {
     final chatByJid = <String, Chat>{};
     final targetsByChatJid = <String, List<_ResolvedFanOutTarget>>{};
     final unresolved = <_ResolvedFanOutTarget>[];
-    final pending = <ComposerRecipientKey, Future<Chat?>>{};
+    final pending = <ComposerRecipientKey, EmailRecipientIntent>{};
     for (final target in targets) {
-      pending.putIfAbsent(
-        target.recipientKey,
-        () => _resolveFanOutIntent(target, deltaAccountId: deltaAccountId),
-      );
+      pending.putIfAbsent(target.recipientKey, () => target);
     }
     final entries = pending.entries.toList(growable: false);
     final chatsByKey = <ComposerRecipientKey, Chat?>{};
     for (var index = 0; index < entries.length; index += _fanOutConcurrentOps) {
       final chunk = entries.skip(index).take(_fanOutConcurrentOps).toList();
       final results = await Future.wait(
-        chunk.map((entry) async => MapEntry(entry.key, await entry.value)),
+        chunk.map(
+          (entry) async => MapEntry(
+            entry.key,
+            await _resolveFanOutIntent(
+              entry.value,
+              deltaAccountId: deltaAccountId,
+            ),
+          ),
+        ),
       );
       for (final result in results) {
         chatsByKey[result.key] = result.value;
@@ -10548,19 +10589,29 @@ class EmailService {
   }) async {
     final sourceChatId = target.sourceChatId;
     final normalizedTarget = normalizedAddressValue(target.address);
-    if (sourceChatId != null && sourceChatId.isNotEmpty) {
+    if (normalizedTarget == null || normalizedTarget.isEmpty) {
+      return null;
+    }
+    if (sourceChatId != null) {
       final db = await _databaseBuilder();
       final stored = await db.getChat(sourceChatId);
-      if (stored != null &&
-          (normalizedTarget == null ||
-              stored.normalizedIdentityKeys.contains(normalizedTarget))) {
-        final binding = await _bindEmailChat(
-          stored,
-          deltaAccountId: deltaAccountId,
-        );
-        final db = await _databaseBuilder();
-        return await db.getChat(binding.chat.chatId) ?? binding.chat;
+      if (stored == null ||
+          (!stored.defaultTransport.isEmail &&
+              !stored.supportsEmailOutboundOverrideForDomain(
+                _endpointConfig.domain,
+              )) ||
+          !stored.normalizedIdentityKeys.contains(normalizedTarget)) {
+        return null;
       }
+      final requestedFromAddress = normalizedAddressValue(target.fromAddress);
+      if (deltaAccountId == null &&
+          target.fromAddress != null &&
+          (requestedFromAddress == null ||
+              normalizedAddressValue(stored.emailFromAddress) !=
+                  requestedFromAddress)) {
+        return null;
+      }
+      return stored;
     }
     final chat = await ensureChatForAddress(
       address: target.address,
@@ -10568,8 +10619,7 @@ class EmailService {
       fromAddress: target.fromAddress,
       deltaAccountId: deltaAccountId,
     );
-    if (normalizedTarget != null &&
-        !chat.normalizedIdentityKeys.contains(normalizedTarget)) {
+    if (!chat.normalizedIdentityKeys.contains(normalizedTarget)) {
       return null;
     }
     return chat;
@@ -11167,6 +11217,15 @@ class EmailService {
     int? deltaAccountId,
   }) async {
     var normalizedAddress = _normalizeLinkedAccountAddress(fromAddress ?? '');
+    if (fromAddress != null && normalizedAddress.isEmpty) {
+      throw const EmailProvisioningMissingAddressException();
+    }
+    if (fromAddress != null && deltaAccountId == null) {
+      deltaAccountId = await _deltaAccountIdForExactAddress(normalizedAddress);
+      if (deltaAccountId == null) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+    }
     if (deltaAccountId != null) {
       await _guardDeltaOperation(
         operation: 'select email account',
@@ -11210,6 +11269,33 @@ class EmailService {
       address: normalizedAddress,
       deltaAccountId: resolvedDeltaAccountId,
     );
+  }
+
+  Future<int?> _deltaAccountIdForExactAddress(String normalizedAddress) async {
+    final accountIds = _usableDeltaAccountIds(
+      await _guardDeltaOperation(
+        operation: 'resolve exact email account',
+        body: _transport.accountIds,
+      ),
+    );
+    int? match;
+    for (final accountId in accountIds) {
+      await _guardDeltaOperation(
+        operation: 'inspect exact email account',
+        body: () => _transport.ensureAccountSession(accountId),
+      );
+      final accountAddress = normalizedAddressValue(
+        _transport.selfJidForAccount(accountId),
+      );
+      if (accountAddress != normalizedAddress) {
+        continue;
+      }
+      if (match != null) {
+        return null;
+      }
+      match = accountId;
+    }
+    return match;
   }
 
   Future<_EmailAccountBinding> _accountBindingForChat(
@@ -12607,7 +12693,7 @@ class EmailService {
       await _transport.accountIds(),
     ).toSet();
     final idsByAccount = <int, LinkedHashSet<int>>{};
-    final stanzaIdsByAccount = <int, Map<int, String>>{};
+    final localMessageIdsByAccount = <int, Map<int, String>>{};
     var unresolved = false;
     for (final message in deltaMessages) {
       final deltaId = message.deltaMsgId;
@@ -12627,18 +12713,18 @@ class EmailService {
         continue;
       }
       idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);
-      final stanzaId = message.stanzaID.trim();
-      if (stanzaId.isNotEmpty) {
-        stanzaIdsByAccount
+      final localMessageId = message.stanzaID.trim();
+      if (localMessageId.isNotEmpty) {
+        localMessageIdsByAccount
             .putIfAbsent(accountId, () => <int, String>{})
-            .putIfAbsent(deltaId, () => stanzaId);
+            .putIfAbsent(deltaId, () => localMessageId);
       }
     }
     if (idsByAccount.isEmpty) {
       return false;
     }
     var success = !unresolved;
-    final deletedStanzaIds = <String>{};
+    final deletedMessageIds = <String>{};
     for (final entry in idsByAccount.entries) {
       final messageIds = entry.value.toList(growable: false);
       final result = await _transport.deleteMessages(
@@ -12649,20 +12735,20 @@ class EmailService {
         success = false;
         continue;
       }
-      final stanzaIds = stanzaIdsByAccount[entry.key];
-      if (stanzaIds == null) {
+      final localMessageIds = localMessageIdsByAccount[entry.key];
+      if (localMessageIds == null) {
         continue;
       }
       for (final messageId in messageIds) {
-        final stanzaId = stanzaIds[messageId];
-        if (stanzaId != null) {
-          deletedStanzaIds.add(stanzaId);
+        final localMessageId = localMessageIds[messageId];
+        if (localMessageId != null) {
+          deletedMessageIds.add(localMessageId);
         }
       }
     }
-    if (deletedStanzaIds.isNotEmpty) {
+    if (deletedMessageIds.isNotEmpty) {
       final db = await _databaseBuilder();
-      await db.deleteMessagesByStanzaIds(deletedStanzaIds);
+      await db.deleteMessagesByStanzaIds(deletedMessageIds);
     }
     return success;
   }
@@ -13860,7 +13946,7 @@ class EmailService {
 
   String _emailContentRetryFingerprint(Message message) {
     return jsonEncode(<String, Object?>{
-      'stanzaID': message.stanzaID,
+      'messageId': message.stanzaID,
       'deltaAccountId': message.deltaAccountId,
       'deltaChatId': message.deltaChatId,
       'deltaMsgId': message.deltaMsgId,
@@ -14923,7 +15009,7 @@ class EmailService {
           return;
         }
         await db.repairMessageDeltaAccountIdIfUnclaimed(
-          stanzaID: message.stanzaID,
+          messageId: message.stanzaID,
           deltaAccountId: deltaAccountId,
         );
       }),

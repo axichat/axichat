@@ -302,6 +302,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     String? captionOverride,
     String? htmlCaption,
     String? quotingStanzaId,
+    int? quotedMessageId,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2417,6 +2418,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     String? captionOverride,
     String? htmlCaption,
     String? quotingStanzaId,
+    int? quotedMessageId,
     int? accountId,
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
@@ -2428,6 +2430,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     captionOverride: captionOverride,
     htmlCaption: htmlCaption,
     quotingStanzaId: quotingStanzaId,
+    quotedMessageId: quotedMessageId,
     accountId: accountId,
     forcePlaintext: forcePlaintext,
     skipAutocrypt: skipAutocrypt,
@@ -2599,20 +2602,18 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       accountId: accountId,
       context: context,
     );
-    String senderJid = _resolveOutgoingSenderJid(
+    String? senderJid = _validatedOutgoingSenderJid(
       chat: chat,
       accountId: accountId,
     );
-    String normalizedSender = senderJid.trim();
-    if (normalizedSender.isEmpty || normalizedSender.isDeltaPlaceholderJid) {
+    if (senderJid == null) {
       await _hydrateAccountAddressFromCore(
         context: context,
         accountId: accountId,
       );
-      senderJid = _resolveOutgoingSenderJid(chat: chat, accountId: accountId);
-      normalizedSender = senderJid.trim();
+      senderJid = _validatedOutgoingSenderJid(chat: chat, accountId: accountId);
     }
-    if (normalizedSender.isEmpty || normalizedSender.isDeltaPlaceholderJid) {
+    if (senderJid == null) {
       throw StateError(_emailAccountNotReadyError);
     }
     return chat;
@@ -2663,23 +2664,21 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     await db.updateMessage(row.copyWith(replyStanzaId: quotingStanzaId));
   }
 
-  String _resolveOutgoingSenderJid({
+  String? _validatedOutgoingSenderJid({
     required Chat chat,
     required int accountId,
   }) {
-    final chatSender = chat.emailFromAddress?.trim();
-    if (chatSender != null &&
-        chatSender.isNotEmpty &&
-        !chatSender.isDeltaPlaceholderJid) {
-      return chatSender;
+    final String? accountSender = normalizedAddressValue(
+      _selfJidForAccount(accountId),
+    );
+    if (accountSender == null || accountSender.isDeltaPlaceholderJid) {
+      return null;
     }
-    final accountSender = _selfJidForAccount(accountId);
-    if (accountSender != null &&
-        accountSender.isNotEmpty &&
-        !accountSender.isDeltaPlaceholderJid) {
-      return accountSender;
+    final String? chatSender = normalizedAddressValue(chat.emailFromAddress);
+    if (chatSender != null && chatSender != accountSender) {
+      throw StateError('Email chat sender does not match its account');
     }
-    return _selfJidForAddress(null);
+    return accountSender;
   }
 
   Future<Chat> _ensureChat(

@@ -3,11 +3,10 @@
 
 import 'package:axichat/src/common/message_content_limits.dart';
 
-const int draftSyncMaxItems = 50;
-const int draftSyncWarningThreshold = 40;
 const int draftSyncMaxRecipients = 20;
 const int draftSyncMaxRecipientBytes = 512;
 const int draftSyncMaxAttachments = 50;
+const int draftSyncMaxCausalActors = 64;
 const int draftSyncMaxIdBytes = 64;
 const int draftSyncMaxAttachmentNameBytes = 120;
 const int draftSyncMaxAttachmentMimeBytes = 128;

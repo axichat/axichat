@@ -199,13 +199,12 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Chat _applyStoredChatSettingsFrom(
     Chat chat,
-    Map<String, ChatSettingsSyncState> states, {
-    required String principalJid,
-  }) {
-    final identity = chat.chatSettingsSyncIdentity(principalJid: principalJid);
-    if (identity == null) return chat;
-    final stored = states[identity.itemId];
-    if (stored == null) return chat;
+    Map<String, ChatSettingsSyncState> states,
+  ) {
+    final resolution = _storedChatSettingsResolutionForChat(chat, states);
+    if (resolution == null) return chat;
+    final identity = resolution.identity;
+    final stored = resolution.state;
     if (stored.accountJid != identity.accountJid ||
         stored.addressKey != identity.addressKey) {
       throw StateError('Stored chat settings identity changed.');
@@ -224,47 +223,49 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
+  ({ChatSettingsSyncIdentity identity, ChatSettingsSyncState state})?
+  _storedChatSettingsResolutionForChat(
+    Chat chat,
+    Map<String, ChatSettingsSyncState> states,
+  ) {
+    final identity = chat.chatSettingsSyncIdentity;
+    if (identity == null) return null;
+    final exact = states[identity.itemId];
+    if (exact != null) {
+      return (identity: identity, state: exact);
+    }
+    if (identity.accountJid == null ||
+        !sameBareAddress(identity.accountJid, myJid)) {
+      return null;
+    }
+    final legacyIdentity = ChatSettingsSyncIdentity(
+      accountJid: null,
+      addressKey: identity.addressKey,
+    );
+    final legacy = states[legacyIdentity.itemId];
+    if (legacy == null) return null;
+    return (identity: legacyIdentity, state: legacy);
+  }
+
   List<Chat> _applyStoredChatSettingsToList(
     List<Chat> chats,
-    Map<String, ChatSettingsSyncState> states, {
-    required String principalJid,
-  }) => List<Chat>.unmodifiable(
-    chats.map(
-      (chat) => _applyStoredChatSettingsFrom(
-        chat,
-        states,
-        principalJid: principalJid,
-      ),
-    ),
+    Map<String, ChatSettingsSyncState> states,
+  ) => List<Chat>.unmodifiable(
+    chats.map((chat) => _applyStoredChatSettingsFrom(chat, states)),
   );
 
-  Stream<List<Chat>> _withStoredChatSettings(Stream<List<Chat>> chats) {
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) return const Stream<List<Chat>>.empty();
-    return chats.combineLatest(
-      _chatSettingsStatesStream(),
-      (items, states) => _applyStoredChatSettingsToList(
-        items,
-        states,
-        principalJid: principalJid,
-      ),
-    );
-  }
+  Stream<List<Chat>> _withStoredChatSettings(Stream<List<Chat>> chats) =>
+      chats.combineLatest(
+        _chatSettingsStatesStream(),
+        _applyStoredChatSettingsToList,
+      );
 
-  Stream<Chat?> _withStoredChatSetting(Stream<Chat?> chats) {
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) return const Stream<Chat?>.empty();
-    return chats.combineLatest(
-      _chatSettingsStatesStream(),
-      (chat, states) => chat == null
-          ? null
-          : _applyStoredChatSettingsFrom(
-              chat,
-              states,
-              principalJid: principalJid,
-            ),
-    );
-  }
+  Stream<Chat?> _withStoredChatSetting(Stream<Chat?> chats) =>
+      chats.combineLatest(
+        _chatSettingsStatesStream(),
+        (chat, states) =>
+            chat == null ? null : _applyStoredChatSettingsFrom(chat, states),
+      );
 
   Stream<List<AttachmentGalleryItem>> attachmentGalleryStream({
     String? chatId,
@@ -286,10 +287,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (!includeChat) {
       return items;
     }
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) {
-      return const Stream<List<AttachmentGalleryItem>>.empty();
-    }
     return items.combineLatest(
       _chatSettingsStatesStream(),
       (galleryItems, states) => List<AttachmentGalleryItem>.unmodifiable(
@@ -299,11 +296,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
               : AttachmentGalleryItem(
                   message: item.message,
                   metadata: item.metadata,
-                  chat: _applyStoredChatSettingsFrom(
-                    item.chat!,
-                    states,
-                    principalJid: principalJid,
-                  ),
+                  chat: _applyStoredChatSettingsFrom(item.chat!, states),
                 ),
         ),
       ),
@@ -313,23 +306,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   @override
   Future<Chat?> applyStoredChatSettings(Chat? chat) async {
     if (chat == null) return null;
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) return chat;
-    return _applyStoredChatSettingsFrom(
-      chat,
-      await _loadChatSettingsStates(),
-      principalJid: principalJid,
-    );
+    return _applyStoredChatSettingsFrom(chat, await _loadChatSettingsStates());
   }
 
   @override
   Future<List<Chat>> applyStoredChatSettingsToList(List<Chat> chats) async {
-    final principalJid = normalizedBareAddressValue(myJid);
-    if (principalJid == null) return chats;
     return _applyStoredChatSettingsToList(
       chats,
       await _loadChatSettingsStates(),
-      principalJid: principalJid,
     );
   }
 
@@ -441,6 +425,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (existingChat.title != title ||
           existingChat.contactDisplayName != title ||
           existingChat.contactJid != _signupWelcomeChatJid ||
+          existingChat.encryptionProtocol != EncryptionProtocol.none ||
           (shouldSyncLastMessage &&
               existingChat.lastMessage != lastMessagePreview)) {
         await db.updateChat(
@@ -451,6 +436,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 : existingChat.lastMessage,
             contactDisplayName: title,
             contactJid: _signupWelcomeChatJid,
+            encryptionProtocol: EncryptionProtocol.none,
           ),
         );
       }
@@ -495,7 +481,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     registerBootstrapOperation(
       XmppBootstrapOperation(
         key: _chatSettingsBootstrapOperationName,
-        priority: 1,
+        priority: 0,
         lane: 'chatSettings',
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
@@ -523,6 +509,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         await _applyConversationIndexRetraction(event.peerBare);
       })
       ..registerHandler<ChatSettingsSyncUpdatedEvent>((event) async {
+        if (event.payload.accountJid == null) {
+          await _refreshChatSettingsSnapshotAfterServerEvent();
+          return;
+        }
         await _chatSettingsSyncOperations.run(() async {
           final manager = _chatSettingsManager;
           if (manager == null) return;
@@ -538,15 +528,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           );
         });
       })
-      ..registerHandler<ChatSettingsSyncRetractedEvent>((event) async {
-        await _chatSettingsSyncOperations.run(() async {
-          final manager = _chatSettingsManager;
-          if (manager == null) return;
-          await _applyChatSettingsSyncRetraction(
-            event.itemId,
-            manager: manager,
-          );
-        });
+      ..registerHandler<ChatSettingsSyncRetractedEvent>((_) async {
+        await _refreshChatSettingsSnapshotAfterServerEvent();
       });
   }
 
@@ -658,6 +641,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         _chatSettingsLoginSync = null;
         _chatSettingsLoginSyncEpoch = null;
       }
+    });
+  }
+
+  Future<void> _refreshChatSettingsSnapshotAfterServerEvent() async {
+    final syncEpoch = _bootstrapOperationEpoch;
+    await _chatSettingsSyncOperations.run(() async {
+      await _syncChatSettingsSnapshot(syncEpoch);
     });
   }
 
@@ -778,6 +768,34 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
+  Future<void> importLegacyChatSettings(
+    List<ChatSettingsSyncState> legacyStates,
+  ) => _chatSettingsSyncOperations.run(() async {
+    if (legacyStates.isEmpty) return;
+    await _dbOpReturning<XmppStateStore, void>((store) async {
+      if (!store.initialized) {
+        throw StateError('Legacy chat settings storage is unavailable.');
+      }
+      final states = _chatSettingsStatesFromStored(
+        store.read(key: _chatSettingsSyncStatesKey),
+      );
+      var changed = false;
+      for (final state in legacyStates) {
+        if (states.containsKey(state.itemId)) continue;
+        states[state.itemId] = state;
+        changed = true;
+      }
+      if (!changed) return;
+      final written = await store.write(
+        key: _chatSettingsSyncStatesKey,
+        value: _storedChatSettingsStates(states),
+      );
+      if (!written) {
+        throw StateError('Legacy chat settings were not persisted.');
+      }
+    });
+  });
+
   Future<List<ChatSettingsSyncPayload>> _syncChatSettingsSnapshot(
     int syncEpoch,
   ) async {
@@ -836,22 +854,55 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<List<ChatSettingsSyncState>> _reconcileStoredChatSettingsSnapshot(
     List<ChatSettingsSyncPayload> items, {
     required bool isComplete,
-  }) async => await _dbOpReturning<XmppStateStore, List<ChatSettingsSyncState>>(
-    (store) async {
+  }) async {
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) {
+      throw XmppAbortedException();
+    }
+    return _dbOpReturning<XmppStateStore, List<ChatSettingsSyncState>>((
+      store,
+    ) async {
       final states = _chatSettingsStatesFromStored(
         store.read(key: _chatSettingsSyncStatesKey),
       );
       final remoteItemIds = <String>{};
+      final exactRemoteItemIds = <String>{};
+      final legacyServerSettingsByAddress = <String, Map<String, dynamic>>{};
       for (final payload in items) {
         final identity = _chatSettingsIdentityForPayload(payload);
         remoteItemIds.add(identity.itemId);
+        final serverSettings = ChatSettingsSyncPayload.completeSettingsData(
+          payload.settings,
+        );
+        if (identity.accountJid == null) {
+          legacyServerSettingsByAddress[identity.addressKey] = serverSettings;
+        } else {
+          exactRemoteItemIds.add(identity.itemId);
+        }
         states[identity.itemId] = _reconciledChatSettingsState(
           existing: states[identity.itemId],
           identity: identity,
-          server: ChatSettingsSyncPayload.completeSettingsData(
-            payload.settings,
-          ),
+          server: serverSettings,
         );
+      }
+      for (final existing in states.values.toList(growable: false)) {
+        if (existing.accountJid == null ||
+            !sameBareAddress(existing.accountJid, principalJid) ||
+            exactRemoteItemIds.contains(existing.itemId)) {
+          continue;
+        }
+        final legacyServer = legacyServerSettingsByAddress[existing.addressKey];
+        if (legacyServer == null) continue;
+        final identity = ChatSettingsSyncIdentity(
+          accountJid: existing.accountJid,
+          addressKey: existing.addressKey,
+        );
+        states[existing.itemId] = _reconciledChatSettingsState(
+          existing: existing,
+          identity: identity,
+          server: legacyServer,
+        );
+        remoteItemIds.add(existing.itemId);
       }
       if (isComplete) {
         final emptyServerSettings =
@@ -878,8 +929,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return List<ChatSettingsSyncState>.unmodifiable(
         states.values.where((state) => state.settings.hasPendingPatch),
       );
-    },
-  );
+    });
+  }
 
   RegisteredStateKey _transportKeyFor(String jid) => _transportKeys.putIfAbsent(
     jid,
@@ -1210,7 +1261,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required Chat? chat,
     required mox.ChatState state,
   }) async {
-    if (chat == null || chat.defaultTransport.isEmail) {
+    if (chat == null ||
+        chat.archived ||
+        chat.isDetachedArchive ||
+        chat.defaultTransport.isEmail) {
       return;
     }
     await sendChatState(chatId: chat.chatId, state: state);
@@ -1412,10 +1466,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return _chatSettingsSyncOperations.run(() async {
       var localApplied = false;
       try {
-        final principalJid = myJid;
-        if (principalJid == null) {
-          return (localApplied: false, published: false);
-        }
         final targetChatIds = chatIds
             .map((chatId) => chatId.trim())
             .where((chatId) => chatId.isNotEmpty)
@@ -1426,7 +1476,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           ),
         );
         final targets = existing.where((chat) {
-          if (chat.archived || chat.isDetachedArchive) return false;
           if (targetChatIds.isNotEmpty &&
               !targetChatIds.contains(chat.chatId)) {
             return false;
@@ -1438,9 +1487,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         });
         final updates = <({String chatId, ChatSettingsSyncState syncState})>[];
         for (final chat in targets) {
-          final identity = chat.chatSettingsSyncIdentity(
-            principalJid: principalJid,
-          );
+          final identity = chat.chatSettingsSyncIdentity;
           if (identity == null) continue;
           updates.add((
             chatId: chat.chatId,
@@ -1479,23 +1526,13 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       try {
         final normalizedJid = jid.trim();
         if (normalizedJid.isEmpty) return false;
-        final principalJid = myJid;
-        if (principalJid == null) {
-          return false;
-        }
         final existing = await applyStoredChatSettings(
           await _dbOpReturning<XmppDatabase, Chat?>(
             (db) => db.getChat(normalizedJid),
           ),
         );
-        if (existing == null ||
-            existing.archived ||
-            existing.isDetachedArchive) {
-          return false;
-        }
-        final identity = existing.chatSettingsSyncIdentity(
-          principalJid: principalJid,
-        );
+        if (existing == null) return false;
+        final identity = existing.chatSettingsSyncIdentity;
         if (identity == null) return false;
         final updatedState = await _applyChatSettingsPatch(
           identity: identity,
@@ -1682,52 +1719,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     return identity;
   }
 
-  Future<void> _applyChatSettingsSyncRetraction(
-    String itemId, {
-    required ChatSettingsPubSubManager manager,
-  }) async {
-    final normalizedItemId = itemId.trim();
-    if (normalizedItemId.isEmpty) return;
-    final state = await _dbOpReturning<XmppStateStore, ChatSettingsSyncState?>((
-      store,
-    ) async {
-      final states = _chatSettingsStatesFromStored(
-        store.read(key: _chatSettingsSyncStatesKey),
-      );
-      final existing = states[normalizedItemId];
-      if (existing == null) return null;
-      final identity = ChatSettingsSyncIdentity(
-        accountJid: existing.accountJid,
-        addressKey: existing.addressKey,
-      );
-      if (identity.itemId != normalizedItemId) {
-        throw StateError('Stored chat settings identity changed.');
-      }
-      final reconciled = _reconciledChatSettingsState(
-        existing: existing,
-        identity: identity,
-        server: ChatSettingsSyncPayload.completeSettingsData(
-          const <String, dynamic>{},
-        ),
-      );
-      states[normalizedItemId] = reconciled;
-      await store.write(
-        key: _chatSettingsSyncStatesKey,
-        value: _storedChatSettingsStates(states),
-      );
-      return reconciled;
-    });
-    if (state == null) return;
-    scheduleForegroundNotificationSnapshotPublish();
-    if (state.settings.hasPendingPatch) {
-      await _publishChatSettingsState(
-        state,
-        managerOverride: manager,
-        managerReady: true,
-      );
-    }
-  }
-
   Future<void> toggleChatFavorited({
     required String jid,
     required bool favorited,
@@ -1742,19 +1733,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required String jid,
     required bool archived,
   }) async {
-    final previous = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getChat(jid),
-    );
-    await _dbOp<XmppDatabase>(
+    final stored = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.markChatArchived(jid: jid, archived: archived),
     );
-    if (previous == null) {
-      await _syncConversationIndexMeta(jid: jid);
-      return;
-    }
-    await _syncConversationIndexMetaForChat(
-      previous.copyWith(archived: archived),
-    );
+    if (stored == null) return;
+    await _syncConversationIndexMetaForChat(stored);
   }
 
   Future<void> toggleChatHidden({
@@ -1967,11 +1950,14 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
         var target = existing;
         if (target.archived != item.archived) {
-          await db.markChatArchived(
+          final moved = await db.markChatArchived(
             jid: target.chatId,
             archived: item.archived,
           );
-          target = target.copyWith(archived: item.archived);
+          if (moved == null) {
+            continue;
+          }
+          target = moved;
         }
 
         final effectiveLastChange = isSelfChat
@@ -1983,7 +1969,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
         final shouldUpdateMuted = target.muted != muted;
         final shouldUpdatePinned = target.favorited != item.pinned;
-        final shouldUpdateArchived = target.archived != item.archived;
         final shouldUpdateHidden =
             item.hidden != null && target.hidden != item.hidden;
         final shouldUpdateTimestamp =
@@ -1997,7 +1982,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
         if (!shouldUpdateMuted &&
             !shouldUpdatePinned &&
-            !shouldUpdateArchived &&
             !shouldUpdateHidden &&
             !shouldUpdateTimestamp &&
             !shouldUpdateContactJid &&
@@ -2032,7 +2016,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           lastChangeTimestamp: effectiveLastChange,
           muted: muted,
           favorited: item.pinned,
-          archived: item.archived,
           hidden: item.hidden,
           contactJid: desiredContactJid,
           markDirectXmppCapable: item.isDirect,
@@ -2105,7 +2088,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     required Set<ConvItemKind> kinds,
   }) async {
     final knownItemIds = items.map((item) => item.itemId).toSet();
-    final selfJid = myJid;
     final localMissingItemIds = await _dbOpReturning<XmppDatabase, Set<String>>(
       (db) async {
         final chats = await db.getAllChats();
@@ -2113,7 +2095,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         for (final chat in chats) {
           final item = _conversationIndexItemForLocalChat(
             chat,
-            selfJid: selfJid,
             excludeSelf: false,
           );
           if (item == null) continue;
@@ -2145,13 +2126,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           .map(_normalizeBareChatJid)
           .whereType<String>(),
     );
-    final selfJid = myJid;
     await _dbOp<XmppDatabase>((db) async {
       final chats = await db.getAllChats();
       for (final chat in chats) {
         final identity = _conversationIndexIdentityForLocalChat(
           chat,
-          selfJid: selfJid,
           excludeSelf: true,
         );
         if (identity == null || identity.kind != ConvItemKind.direct) continue;
@@ -2201,11 +2180,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     final principalJid = normalizedBareAddressValue(myJid);
     if (principalJid == null) return;
     final item = _conversationIndexItemForLocalChat(
-      _applyStoredChatSettingsFrom(
-        chat,
-        await _loadChatSettingsStates(),
-        principalJid: principalJid,
-      ),
+      _applyStoredChatSettingsFrom(chat, await _loadChatSettingsStates()),
     );
     if (item == null) return;
     final manager = item.isDirect
@@ -2343,27 +2318,41 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   ) async {
     final peer = _conversationIndexPeerForItem(item);
     if (peer == null || peer.isEmpty) return null;
+    final principalJid = normalizedBareAddressValue(myJid);
+    if (principalJid == null) return null;
     if (item.isLinked) {
       final accountJid = normalizedBareAddressValue(item.accountJid);
       if (accountJid == null) return null;
       return db.getXmppChat(accountJid: accountJid, peerJid: peer);
     }
     if (item.isDirect) {
-      final existing = await db.getChat(peer);
-      if (existing != null && existing.type == ChatType.chat) {
+      final existing = await db.getXmppChat(
+        accountJid: principalJid,
+        peerJid: peer,
+      );
+      if (existing != null &&
+          existing.type == ChatType.chat &&
+          !existing.archived &&
+          !existing.isDetachedArchive) {
         return existing;
       }
     }
 
     final chats = await db.getAllChats();
+    final candidates = <Chat>[];
     for (final chat in chats) {
       final identity = _conversationIndexIdentityForLocalChat(chat);
       if (identity == null) continue;
       if (identity.kind != item.kind) continue;
       if (identity.peer != peer) continue;
-      return chat;
+      candidates.add(chat);
     }
-    return null;
+    if (candidates.isEmpty) return null;
+    candidates.sort(compareChatsByLastChangeTimestamp);
+    return candidates.firstWhere(
+      (chat) => !chat.archived && !chat.isDetachedArchive,
+      orElse: () => candidates.first,
+    );
   }
 
   Future<Chat?> _findLocalConversationIndexChatByItemId(
@@ -2392,12 +2381,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   ConvItem? _conversationIndexItemForLocalChat(
     Chat chat, {
-    String? selfJid,
     bool excludeSelf = false,
   }) {
     final identity = _conversationIndexIdentityForLocalChat(
       chat,
-      selfJid: selfJid,
       excludeSelf: excludeSelf,
     );
     if (identity == null) return null;
@@ -2448,7 +2435,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   ({ConvItemKind kind, String peer, String? accountJid})?
   _conversationIndexIdentityForLocalChat(
     Chat chat, {
-    String? selfJid,
     bool excludeSelf = false,
   }) {
     if (chat.type == ChatType.note) return null;
@@ -2459,13 +2445,15 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     }
     if (chat.type == ChatType.chat) {
       if (!chat.defaultTransport.isXmpp) return null;
-      final normalized = _normalizeBareChatJid(chat.peerJid ?? '');
+      final peerJid = chat.peerJid;
+      if (peerJid == null) return null;
+      final normalized = _normalizeBareChatJid(peerJid);
       if (normalized == null || normalized.isEmpty) return null;
-      if (excludeSelf && normalized == selfJid) return null;
       if (_isConversationIndexLocalOnlyChatJid(normalized)) return null;
       final accountJid = normalizedBareAddressValue(chat.accountJid);
-      final principalJid = normalizedBareAddressValue(selfJid ?? myJid);
+      final principalJid = normalizedBareAddressValue(myJid);
       if (accountJid == null || principalJid == null) return null;
+      if (excludeSelf && normalized == principalJid) return null;
       if (!sameBareAddress(accountJid, principalJid)) {
         return (
           kind: ConvItemKind.linked,
@@ -2476,7 +2464,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return (kind: ConvItemKind.direct, peer: normalized, accountJid: null);
     }
     if (chat.type == ChatType.groupChat) {
-      final normalized = _normalizeBareChatJid(chat.peerJid ?? '');
+      final peerJid = chat.peerJid;
+      if (peerJid == null) return null;
+      final normalized = _normalizeBareChatJid(peerJid);
       if (normalized == null || normalized.isEmpty) return null;
       if (_isConversationIndexLocalOnlyChatJid(normalized)) return null;
       return (kind: ConvItemKind.group, peer: normalized, accountJid: null);
@@ -2511,6 +2501,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   bool _isLocalOnlyChatJid(String jid) =>
+      isInternalArchiveStorageJid(jid) ||
       sameNormalizedAddressValue(jid, _signupWelcomeChatJid);
 
   bool _isConversationIndexLocalOnlyChatJid(String jid) =>

@@ -386,24 +386,31 @@
   "emailSendConfirmDontShowAgain": "Don't show this again",
   "draftDiscard": "Discard",
   "draftSave": "Save draft",
+  "draftDuplicate": "Duplicate draft",
+  "draftDuplicated": "Draft duplicated.",
+  "draftDuplicateFailed": "Failed to duplicate draft.",
   "draftUnsavedChangesTitle": "Unsaved changes",
   "draftAttachmentInaccessible": "Selected file is not accessible.",
   "draftAttachmentFailed": "Unable to attach file.",
   "draftDiscarded": "Draft discarded.",
+  "draftDiscardFailed": "Failed to discard draft. Try again.",
   "draftSendFailed": "Failed to send draft.",
+  "draftConflictTitle": "Choose which draft to keep",
+  "draftConflictDescription": "This draft changed on more than one device. Choose one complete version. Versions will not be merged.",
+  "draftConflictDiscardedVersion": "Discarded draft",
+  "draftConflictSentVersion": "Sent draft",
+  "draftConflictKeepVersion": "Keep this version",
+  "draftConflictChanged": "The conflict changed. Review the latest versions.",
+  "draftConflictUnavailable": "The draft conflict is unavailable. Try again.",
+  "draftConflictSendBlocked": "This draft changed on another device. Resolve the conflict before sending.",
+  "draftSyncIssueTitle": "Not synced",
+  "draftSyncPayloadTooLarge": "This draft is too large to sync.",
+  "draftSyncAttachmentUnavailable": "An attachment is unavailable on this device, so this draft cannot sync.",
+  "draftSyncServerRejected": "The server rejected this draft update.",
+  "draftSyncRetryFailed": "Draft sync could not be retried.",
   "draftPartialSendNotice": "Some recipients or parts were not sent. Resending may duplicate content that was already delivered.",
   "draftSent": "Sent",
-  "draftLimitWarning": "Draft sync keeps up to {limit} drafts. You're at {count}.",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "Sent, but the saved draft could not be cleared. Discard it before composing again.",
   "draftValidationNoContent": "Add a subject, message, or attachment",
   "draftFileMissing": "File no longer exists at {path}.",
   "@draftFileMissing": {
@@ -799,7 +806,7 @@
     }
   },
   "accessibilityMessageSent": "Message sent.",
-  "accessibilityDiscardWarning": "Press Escape again to discard your message and close this step.",
+  "accessibilityDiscardWarning": "Leave again to discard your unsaved changes.",
   "accessibilityDraftLoaded": "Draft loaded. Press Escape to exit or Save to keep edits.",
   "accessibilityDraftLabel": "Draft {id}",
   "@accessibilityDraftLabel": {

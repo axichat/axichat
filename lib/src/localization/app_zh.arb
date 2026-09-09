@@ -296,24 +296,31 @@
   "draftSend": "发送草稿",
   "draftDiscard": "丢弃",
   "draftSave": "保存草稿",
+  "draftDuplicate": "复制草稿",
+  "draftDuplicated": "草稿已复制。",
+  "draftDuplicateFailed": "无法复制草稿。",
   "draftUnsavedChangesTitle": "未保存的更改",
   "draftAttachmentInaccessible": "所选文件不可访问。",
   "draftAttachmentFailed": "无法添加附件。",
   "draftDiscarded": "草稿已丢弃。",
+  "draftDiscardFailed": "无法丢弃草稿，请重试。",
   "draftSendFailed": "草稿发送失败。",
+  "draftConflictTitle": "选择要保留的草稿",
+  "draftConflictDescription": "此草稿已在多个设备上更改。请选择一个完整版本；各版本不会合并。",
+  "draftConflictDiscardedVersion": "已丢弃的草稿",
+  "draftConflictSentVersion": "已发送的草稿",
+  "draftConflictKeepVersion": "保留此版本",
+  "draftConflictChanged": "冲突已发生变化。请查看最新版本。",
+  "draftConflictUnavailable": "无法获取草稿冲突。请重试。",
+  "draftConflictSendBlocked": "此草稿已在另一台设备上更改。请先解决冲突再发送。",
+  "draftSyncIssueTitle": "未同步",
+  "draftSyncPayloadTooLarge": "此草稿太大，无法同步。",
+  "draftSyncAttachmentUnavailable": "此设备上缺少一个附件，因此无法同步此草稿。",
+  "draftSyncServerRejected": "服务器拒绝了此草稿更新。",
+  "draftSyncRetryFailed": "无法重试草稿同步。",
   "draftPartialSendNotice": "部分收件人或内容未发送。重新发送可能会重复已送达的内容。",
   "draftSent": "已发送",
-  "draftLimitWarning": "草稿同步最多保留 {limit} 条草稿。你已拥有 {count} 条。",
-  "@draftLimitWarning": {
-    "placeholders": {
-      "limit": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "draftSentClearFailed": "消息已发送，但无法清除已保存的草稿。请先丢弃该草稿再继续编辑。",
   "draftValidationNoContent": "请添加主题、消息或附件",
   "draftFileMissing": "文件在 {path} 不存在。",
   "draftAttachmentPreview": "预览",
@@ -682,7 +689,7 @@
     }
   },
   "accessibilityMessageSent": "消息已发送。",
-  "accessibilityDiscardWarning": "再次按下 Escape 以放弃消息并关闭此步骤。",
+  "accessibilityDiscardWarning": "再次离开即可丢弃未保存的更改。",
   "accessibilityDraftLoaded": "草稿已加载。按 Escape 退出或保存以保留更改。",
   "accessibilityDraftLabel": "草稿 {id}",
   "@accessibilityDraftLabel": {

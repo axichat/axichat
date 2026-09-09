@@ -2,14 +2,20 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/composer_attachment_staging.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
+import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
+import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/storage/models.dart';
+import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -19,38 +25,50 @@ class ComposeWindowOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
-      builder: (context, state) {
-        if (state.windows.isEmpty) return const SizedBox.shrink();
-        final mediaQuery = MediaQuery.of(context);
-        final mediaSize = mediaQuery.size;
-        final viewPadding = mediaQuery.viewPadding;
-        final viewInsets = mediaQuery.viewInsets;
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final boundedSize = constraints.biggest;
-            final viewportSize = Size(
-              boundedSize.width.isFinite ? boundedSize.width : mediaSize.width,
-              boundedSize.height.isFinite
-                  ? boundedSize.height
-                  : mediaSize.height,
-            );
-            return Stack(
-              children: [
-                for (var index = 0; index < state.windows.length; index++)
-                  _ComposeWindowShell(
-                    key: ValueKey(state.windows[index].id),
-                    entry: state.windows[index],
-                    index: index,
-                    viewportSize: viewportSize,
-                    viewPadding: viewPadding,
-                    viewInsets: viewInsets,
-                  ),
-              ],
-            );
-          },
-        );
+    return BlocListener<DraftCubit, DraftState>(
+      listenWhen: (previous, current) => previous.items != current.items,
+      listener: (context, state) {
+        final drafts = state.items;
+        if (drafts == null) return;
+        context.read<ComposeWindowCubit>().closeMissingMinimizedDrafts({
+          for (final draft in drafts) draft.id,
+        });
       },
+      child: BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
+        builder: (context, state) {
+          if (state.windows.isEmpty) return const SizedBox.shrink();
+          final mediaQuery = MediaQuery.of(context);
+          final mediaSize = mediaQuery.size;
+          final viewPadding = mediaQuery.viewPadding;
+          final viewInsets = mediaQuery.viewInsets;
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final boundedSize = constraints.biggest;
+              final viewportSize = Size(
+                boundedSize.width.isFinite
+                    ? boundedSize.width
+                    : mediaSize.width,
+                boundedSize.height.isFinite
+                    ? boundedSize.height
+                    : mediaSize.height,
+              );
+              return Stack(
+                children: [
+                  for (var index = 0; index < state.windows.length; index++)
+                    _ComposeWindowShell(
+                      key: ValueKey(state.windows[index].id),
+                      entry: state.windows[index],
+                      index: index,
+                      viewportSize: viewportSize,
+                      viewPadding: viewPadding,
+                      viewInsets: viewInsets,
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -73,8 +91,8 @@ class _ComposeWindowHeader extends StatelessWidget {
   final ComposeDraftSeed seed;
   final bool minimized;
   final bool expanded;
-  final VoidCallback onMinimize;
-  final VoidCallback onToggleExpanded;
+  final VoidCallback? onMinimize;
+  final VoidCallback? onToggleExpanded;
   final VoidCallback onClose;
   final GestureDragStartCallback onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
@@ -183,7 +201,7 @@ class _ComposeHeaderButton extends StatelessWidget {
 
   final String tooltip;
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final bool destructive;
 
   @override
@@ -233,8 +251,14 @@ class _ComposeWindowBody extends StatelessWidget {
         draftFormKey: draftFormKey,
         onClosed: () => context.read<ComposeWindowCubit>().closeWindow(id),
         onDiscarded: () => context.read<ComposeWindowCubit>().closeWindow(id),
-        onDraftSaved: (draftId) =>
-            context.read<ComposeWindowCubit>().recordDraftId(id, draftId),
+        onDraftSaved: (draft) async {
+          final resolvedDraft = await context.read<DraftCubit>().resolveDraft(
+            draft,
+          );
+          if (context.mounted) {
+            context.read<ComposeWindowCubit>().recordDraft(id, resolvedDraft);
+          }
+        },
       ),
     );
   }
@@ -261,10 +285,25 @@ class _ComposeWindowShell extends StatefulWidget {
 }
 
 class _ComposeWindowShellState extends State<_ComposeWindowShell> {
-  final GlobalKey<DraftFormState> _draftFormKey = GlobalKey<DraftFormState>();
+  late GlobalKey<DraftFormState> _draftFormKey;
   Offset? _dragStartPosition;
   Offset? _pointerStart;
   bool _isDragging = false;
+  bool _minimizing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _draftFormKey = GlobalKey<DraftFormState>();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ComposeWindowShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.session != widget.entry.session) {
+      _draftFormKey = GlobalKey<DraftFormState>();
+    }
+  }
 
   Future<void> _requestClose() async {
     final draftFormState = _draftFormKey.currentState;
@@ -278,6 +317,91 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     await draftFormState.handleCloseRequest();
   }
 
+  Future<void> _requestMinimize() async {
+    if (_minimizing) {
+      return;
+    }
+    if (widget.entry.isMinimized) {
+      await _restoreMinimizedDraft();
+      return;
+    }
+    final draftFormState = _draftFormKey.currentState;
+    if (draftFormState == null) {
+      return;
+    }
+    setState(() => _minimizing = true);
+    try {
+      final draftId = await draftFormState.persistForMinimize();
+      if (draftId != null && mounted) {
+        context.read<ComposeWindowCubit>().minimize(widget.entry.id);
+      }
+    } on XmppException {
+      _showMinimizeFailure();
+    } on DraftAttachmentHydrationException {
+      _showMinimizeFailure();
+    } on ComposerAttachmentStagingException {
+      _showMinimizeFailure();
+    } on FileSystemException {
+      _showMinimizeFailure();
+    } on DraftMutationException {
+      _showMinimizeFailure();
+    } finally {
+      if (mounted) {
+        setState(() => _minimizing = false);
+      }
+    }
+  }
+
+  Future<void> _restoreMinimizedDraft() async {
+    final draftId = widget.entry.seed.id;
+    if (draftId == null) {
+      _showMinimizeFailure();
+      return;
+    }
+    setState(() => _minimizing = true);
+    try {
+      final result = await prepareResolvedDraftForEditing(context, draftId);
+      if (!mounted || !widget.entry.isMinimized) return;
+      if (result is! DraftReadyForEditing) {
+        if (result == DraftNotOpened.deleted) {
+          context.read<ComposeWindowCubit>().closeWindow(widget.entry.id);
+        }
+        if (result != DraftNotOpened.cancelled) _showRestoreFailure();
+        return;
+      }
+      final composeDraft = result.draft;
+      context.read<ComposeWindowCubit>().restoreDraft(
+        windowId: widget.entry.id,
+        seed: ComposeDraftSeed.fromResolvedDraft(
+          composeDraft,
+          causalToken: composeDraft.draft.causalToken,
+        ),
+      );
+    } on XmppException {
+      _showRestoreFailure();
+    } finally {
+      if (mounted) {
+        setState(() => _minimizing = false);
+      }
+    }
+  }
+
+  void _showRestoreFailure() {
+    if (!mounted) return;
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.chatDraftUnavailable));
+  }
+
+  void _showMinimizeFailure() {
+    if (!mounted) {
+      return;
+    }
+    ShadToaster.maybeOf(
+      context,
+    )?.show(FeedbackToast.error(message: context.l10n.chatDraftSaveFailed));
+  }
+
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
@@ -286,6 +410,9 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     final sizing = context.sizing;
     final isMinimized = entry.isMinimized;
     final isExpanded = entry.isExpanded;
+    final animationDuration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : baseAnimationDuration;
 
     final windowPadding = sizing.composeWindowPadding;
     final headerHeight = sizing.buttonHeightLg;
@@ -341,7 +468,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     );
 
     return AnimatedPositioned(
-      duration: _isDragging ? Duration.zero : baseAnimationDuration,
+      duration: _isDragging ? Duration.zero : animationDuration,
       curve: Curves.easeOutCubic,
       left: resolvedOffset.dx,
       top: resolvedOffset.dy + collapseOffset,
@@ -361,11 +488,14 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                 seed: entry.seed,
                 minimized: isMinimized,
                 expanded: isExpanded,
-                onMinimize: () => isMinimized
-                    ? context.read<ComposeWindowCubit>().restore(entry.id)
-                    : context.read<ComposeWindowCubit>().minimize(entry.id),
-                onToggleExpanded: () =>
-                    context.read<ComposeWindowCubit>().toggleExpanded(entry.id),
+                onMinimize: _minimizing
+                    ? null
+                    : () => unawaited(_requestMinimize()),
+                onToggleExpanded: isMinimized || _minimizing
+                    ? null
+                    : () => context.read<ComposeWindowCubit>().toggleExpanded(
+                        entry.id,
+                      ),
                 onClose: () => unawaited(_requestClose()),
                 onDragStart: (details) =>
                     _handleDragStart(details, resolvedOffset),
@@ -382,7 +512,7 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                   offstage: isMinimized,
                   child: AnimatedOpacity(
                     opacity: isMinimized ? 0 : 1,
-                    duration: baseAnimationDuration,
+                    duration: animationDuration,
                     curve: Curves.easeInOut,
                     child: _ComposeWindowBody(
                       key: ValueKey(entry.session),
@@ -445,15 +575,6 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
       targetHeight: targetHeight,
       windowPadding: windowPadding,
     );
-    if (entry.offset == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        context.read<ComposeWindowCubit>().initializeOffset(
-          entry.id,
-          clampedOffset,
-        );
-      });
-    }
     return clampedOffset;
   }
 

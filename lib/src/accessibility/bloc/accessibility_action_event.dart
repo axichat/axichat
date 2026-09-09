@@ -54,12 +54,32 @@ class AccessibilityComposerChanged extends AccessibilityActionEvent {
 }
 
 class AccessibilityRecipientRemoved extends AccessibilityActionEvent {
-  const AccessibilityRecipientRemoved(this.jid);
+  const AccessibilityRecipientRemoved(this.recipientKey);
 
-  final String jid;
+  final String recipientKey;
 
   @override
-  List<Object?> get props => [jid];
+  List<Object?> get props => [recipientKey];
+}
+
+class AccessibilityComposerFinished extends AccessibilityActionEvent {
+  const AccessibilityComposerFinished({this.status, this.error});
+
+  final AccessibilityActionStatus? status;
+  final AccessibilityActionError? error;
+
+  @override
+  List<Object?> get props => [status, error];
+}
+
+class AccessibilityComposerFeedbackChanged extends AccessibilityActionEvent {
+  const AccessibilityComposerFeedbackChanged({this.status, this.error});
+
+  final AccessibilityActionStatus? status;
+  final AccessibilityActionError? error;
+
+  @override
+  List<Object?> get props => [status, error];
 }
 
 class AccessibilityNewContactChanged extends AccessibilityActionEvent {
@@ -97,11 +117,41 @@ class AccessibilityDataUpdated extends AccessibilityActionEvent {
   List<Object?> get props => [chats, roster, invites, drafts];
 }
 
-class AccessibilityDraftIdUpdated extends AccessibilityActionEvent {
-  const AccessibilityDraftIdUpdated(this.draftId);
+class AccessibilityComposerActivityChanged extends AccessibilityActionEvent {
+  const AccessibilityComposerActivityChanged(this.busy);
 
-  final int? draftId;
+  final bool busy;
 
   @override
-  List<Object?> get props => [draftId];
+  List<Object?> get props => [busy];
+}
+
+class AccessibilityDraftIdUpdated extends AccessibilityActionEvent {
+  const AccessibilityDraftIdUpdated({
+    required this.draftId,
+    this.causalToken,
+    this.status,
+    this.error,
+  });
+
+  final int? draftId;
+  final DraftCausalToken? causalToken;
+  final AccessibilityActionStatus? status;
+  final AccessibilityActionError? error;
+
+  @override
+  List<Object?> get props => [draftId, causalToken, status, error];
+}
+
+class AccessibilityResolvedDraftOpened extends AccessibilityActionEvent {
+  const AccessibilityResolvedDraftOpened({
+    required this.draft,
+    required this.shareSignatureEnabled,
+  });
+
+  final ResolvedDraft draft;
+  final bool shareSignatureEnabled;
+
+  @override
+  List<Object?> get props => [draft, shareSignatureEnabled];
 }

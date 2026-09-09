@@ -901,7 +901,7 @@ class _MessageAvatar extends StatelessWidget {
       avatar: AvatarPresentation.avatar(
         label: jid,
         colorSeed: jid,
-        avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+        avatar: Avatar.tryParse(path: avatarPath, hash: null),
         loading: false,
       ),
       size: size,
@@ -1138,7 +1138,7 @@ class _RecipientAvatarBadge extends StatelessWidget {
             avatar: AvatarPresentation.avatar(
               label: chat.avatarLabel,
               colorSeed: chat.avatarColorSeed,
-              avatar: Avatar.tryParseOrNull(path: avatarImagePath, hash: null),
+              avatar: Avatar.tryParse(path: avatarImagePath, hash: null),
               loading: false,
             ),
             size: recipientAvatarSize - (borderWidth * 2),
@@ -1311,7 +1311,7 @@ class _TypingAvatar extends StatelessWidget {
         avatar: AvatarPresentation.avatar(
           label: jid,
           colorSeed: jid,
-          avatar: Avatar.tryParseOrNull(path: avatarPath, hash: null),
+          avatar: Avatar.tryParse(path: avatarPath, hash: null),
           loading: false,
         ),
         size: recipientAvatarSize - (borderWidth * 2),

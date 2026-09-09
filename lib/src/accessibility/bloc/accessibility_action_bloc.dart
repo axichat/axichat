@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/accessibility/accessibility_flow.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -31,13 +32,29 @@ class AccessibilityActionBloc
     on<AccessibilityMenuBack>(_onMenuBack);
     on<AccessibilityMenuActionTriggered>(_onMenuActionTriggered);
     on<AccessibilityComposerChanged>(_onComposerChanged);
+    on<AccessibilityComposerActivityChanged>((event, emit) {
+      emit(
+        state.copyWith(
+          busy: event.busy,
+          statusMessage: event.busy ? null : state.statusMessage,
+          errorMessage: event.busy ? null : state.errorMessage,
+        ),
+      );
+    });
     on<AccessibilityRecipientRemoved>(_onRecipientRemoved);
+    on<AccessibilityComposerFinished>(_onComposerFinished);
+    on<AccessibilityComposerFeedbackChanged>((event, emit) {
+      emit(
+        state.copyWith(statusMessage: event.status, errorMessage: event.error),
+      );
+    });
     on<AccessibilityNewContactChanged>(_onNewContactChanged);
     on<AccessibilityConfirmNewContact>(_onConfirmNewContact);
     on<AccessibilityDiscardWarningRequested>(_onDiscardWarningRequested);
     on<AccessibilityMenuJumpedTo>(_onMenuJumpedTo);
     on<AccessibilityDataUpdated>(_onDataUpdated);
     on<AccessibilityDraftIdUpdated>(_onDraftIdUpdated);
+    on<AccessibilityResolvedDraftOpened>(_onResolvedDraftOpened);
 
     _chatSubscription = _chatsService.allChatsStream().listen(
       (items) => add(AccessibilityDataUpdated(chats: items)),
@@ -97,6 +114,9 @@ class AccessibilityActionBloc
     AccessibilityMenuClosed event,
     Emitter<AccessibilityActionState> emit,
   ) {
+    if (_blockUnsafeExit(emit, targetIndex: -1)) {
+      return;
+    }
     final nextState = state.copyWith(
       visible: false,
       stack: const [AccessibilityStepEntry(kind: AccessibilityStepKind.root)],
@@ -113,6 +133,9 @@ class AccessibilityActionBloc
     AccessibilityMenuBack event,
     Emitter<AccessibilityActionState> emit,
   ) {
+    if (_blockUnsafeExit(emit, targetIndex: state.stack.length - 2)) {
+      return;
+    }
     if (state.stack.length <= 1) {
       emit(
         state.copyWith(
@@ -128,11 +151,19 @@ class AccessibilityActionBloc
     }
     final nextStack = List<AccessibilityStepEntry>.of(state.stack)
       ..removeLast();
+    if (state.currentEntry.kind == AccessibilityStepKind.contactPicker &&
+        nextStack.last.kind == AccessibilityStepKind.composer) {
+      nextStack[nextStack.length - 1] = nextStack.last.copyWith(
+        addingRecipient: false,
+      );
+    }
     final nextState = state.copyWith(
       stack: nextStack,
       statusMessage: null,
       errorMessage: null,
-      composerText: '',
+      composerText: _composerEntryIndex(nextStack) == -1
+          ? ''
+          : state.composerText,
       newContactInput: '',
       discardWarningActive: false,
     );
@@ -143,7 +174,8 @@ class AccessibilityActionBloc
     AccessibilityDiscardWarningRequested event,
     Emitter<AccessibilityActionState> emit,
   ) {
-    if (!_hasUnsavedInput(state) || state.discardWarningActive) {
+    if (!_hasUnsavedInput(state, targetIndex: -1) ||
+        state.discardWarningActive) {
       return;
     }
     emit(
@@ -160,10 +192,26 @@ class AccessibilityActionBloc
     Emitter<AccessibilityActionState> emit,
   ) {
     if (event.index < 0 || event.index >= state.stack.length) return;
+    if (event.index < state.stack.length - 1 &&
+        _blockUnsafeExit(emit, targetIndex: event.index)) {
+      return;
+    }
     final nextStack = state.stack.take(event.index + 1).toList();
+    if (state.currentEntry.kind == AccessibilityStepKind.contactPicker &&
+        nextStack.last.kind == AccessibilityStepKind.composer) {
+      nextStack[nextStack.length - 1] = nextStack.last.copyWith(
+        addingRecipient: false,
+      );
+    }
     emit(
       state.copyWith(
         stack: nextStack,
+        composerText: _composerEntryIndex(nextStack) == -1
+            ? ''
+            : state.composerText,
+        newContactInput: nextStack.last.kind == AccessibilityStepKind.newContact
+            ? state.newContactInput
+            : '',
         statusMessage: null,
         errorMessage: null,
         discardWarningActive: false,
@@ -176,6 +224,7 @@ class AccessibilityActionBloc
     Emitter<AccessibilityActionState> emit,
   ) async {
     final action = event.action;
+    if (state.busy) return;
     if (action is AccessibilityNoopAction) {
       return;
     }
@@ -204,8 +253,15 @@ class AccessibilityActionBloc
     AccessibilityComposerChanged event,
     Emitter<AccessibilityActionState> emit,
   ) {
-    final nextState = state.copyWith(composerText: event.value);
-    emit(nextState.copyWith(discardWarningActive: false));
+    if (event.value == state.composerText) return;
+    emit(
+      state.copyWith(
+        composerText: event.value,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
   }
 
   void _onRecipientRemoved(
@@ -223,13 +279,54 @@ class AccessibilityActionBloc
     if (index == -1) return;
     final entry = nextStack[index];
     final filtered = entry.recipients
-        .where((recipient) => recipient.address != event.jid)
+        .where((recipient) => recipient.recipientKey != event.recipientKey)
         .toList();
     nextStack[index] = entry.copyWith(recipients: filtered);
     emit(
       state.copyWith(
         stack: nextStack,
-        statusMessage: filtered.isEmpty ? null : state.statusMessage,
+        statusMessage: null,
+        errorMessage: null,
+        discardWarningActive: false,
+      ),
+    );
+  }
+
+  void _onComposerFinished(
+    AccessibilityComposerFinished event,
+    Emitter<AccessibilityActionState> emit,
+  ) {
+    if (state.stack.length <= 1) return;
+    final nextStack = List<AccessibilityStepEntry>.of(state.stack);
+    final index = nextStack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+    if (index == -1) return;
+    final entry = nextStack[index];
+    final recipients = entry.kind == AccessibilityStepKind.composer
+        ? const <AccessibilityContact>[]
+        : entry.recipients;
+    nextStack[index] = entry.copyWith(
+      recipients: recipients,
+      draftId: null,
+      draftCausalToken: null,
+      authoritativeDraftRecipients:
+          const <ComposerRecipientKey, DraftRecipientData>{},
+      savedComposerText: '',
+      savedRecipientKeys: recipients
+          .map((recipient) => recipient.recipientKey)
+          .toList(growable: false),
+    );
+    emit(
+      state.copyWith(
+        stack: nextStack,
+        composerText: '',
+        statusMessage: event.status,
+        errorMessage: event.error,
+        discardWarningActive: false,
       ),
     );
   }
@@ -259,16 +356,12 @@ class AccessibilityActionBloc
       return;
     }
     final contact = AccessibilityContact(
-      address: trimmed,
-      displayName: trimmed,
+      recipient: ComposerRecipient(
+        target: Contact.address(address: trimmed, transport: event.transport),
+      ),
       subtitle: null,
       source: AccessibilityContactSource.manual,
-      encryptionProtocol: event.transport.isXmpp
-          ? EncryptionProtocol.defaultDirectXmpp
-          : EncryptionProtocol.none,
-      chatType: ChatType.chat,
       unreadCount: 0,
-      transport: event.transport,
     );
     await _handleContactSelection(contact, emit);
   }
@@ -285,9 +378,23 @@ class AccessibilityActionBloc
           entry.kind == AccessibilityStepKind.conversation,
     );
     if (index == -1) return;
-    if (nextStack[index].draftId == event.draftId) return;
-    nextStack[index] = nextStack[index].copyWith(draftId: event.draftId);
-    emit(state.copyWith(stack: nextStack));
+    final entry = nextStack[index];
+    final recipientKeys = entry.recipients
+        .map((recipient) => recipient.recipientKey)
+        .toList(growable: false);
+    nextStack[index] = entry.copyWith(
+      draftId: event.draftId,
+      draftCausalToken: event.causalToken,
+      savedComposerText: state.composerText,
+      savedRecipientKeys: recipientKeys,
+    );
+    emit(
+      state.copyWith(
+        stack: nextStack,
+        statusMessage: event.status,
+        errorMessage: event.error,
+      ),
+    );
   }
 
   Future<void> _onDataUpdated(
@@ -351,14 +458,16 @@ class AccessibilityActionBloc
       if (rosterKey != null && principalPeerKeys.contains(rosterKey)) continue;
       rosterOnly.add(
         AccessibilityContact(
-          address: item.jid,
-          displayName: item.contactDisplayName ?? item.title,
+          recipient: ComposerRecipient(
+            target: Contact.address(
+              address: item.jid,
+              displayName: item.contactDisplayName ?? item.title,
+              transport: MessageTransport.xmpp,
+            ),
+          ),
           subtitle: item.jid,
           source: AccessibilityContactSource.roster,
-          encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
-          chatType: ChatType.chat,
           unreadCount: 0,
-          transport: MessageTransport.xmpp,
         ),
       );
     }
@@ -379,9 +488,14 @@ class AccessibilityActionBloc
         refreshed.add(entry);
         continue;
       }
-      final updatedRecipients = entry.recipients
-          .map((recipient) => _contactForJid(recipient.address))
-          .toList();
+      final updatedRecipients = entry.recipients.map((recipient) {
+        for (final contact in _contacts) {
+          if (contact.recipientKey == recipient.recipientKey) {
+            return contact;
+          }
+        }
+        return recipient;
+      }).toList();
       if (_sameRecipients(entry.recipients, updatedRecipients)) {
         refreshed.add(entry);
         continue;
@@ -421,17 +535,47 @@ class AccessibilityActionBloc
     return pruned;
   }
 
-  bool _hasUnsavedInput(AccessibilityActionState state) {
-    final entry = state.currentEntry;
-    if (entry.kind == AccessibilityStepKind.composer ||
-        entry.kind == AccessibilityStepKind.chatMessages ||
-        entry.kind == AccessibilityStepKind.conversation) {
-      return state.composerText.trim().isNotEmpty;
+  int _composerEntryIndex(List<AccessibilityStepEntry> stack) {
+    return stack.lastIndexWhere(
+      (entry) =>
+          entry.kind == AccessibilityStepKind.composer ||
+          entry.kind == AccessibilityStepKind.chatMessages ||
+          entry.kind == AccessibilityStepKind.conversation,
+    );
+  }
+
+  bool _hasUnsavedInput(
+    AccessibilityActionState state, {
+    required int targetIndex,
+  }) {
+    final composerIndex = _composerEntryIndex(state.stack);
+    if (composerIndex != -1 && targetIndex < composerIndex) {
+      return state.stack[composerIndex].hasComposerChanges(state.composerText);
     }
-    if (entry.kind == AccessibilityStepKind.newContact) {
+    if (state.currentEntry.kind == AccessibilityStepKind.newContact &&
+        targetIndex < state.stack.length - 1) {
       return state.newContactInput.trim().isNotEmpty;
     }
     return false;
+  }
+
+  bool _blockUnsafeExit(
+    Emitter<AccessibilityActionState> emit, {
+    required int targetIndex,
+  }) {
+    if (state.busy) return true;
+    if (!_hasUnsavedInput(state, targetIndex: targetIndex) ||
+        state.discardWarningActive) {
+      return false;
+    }
+    emit(
+      state.copyWith(
+        discardWarningActive: true,
+        statusMessage: AccessibilityActionStatus.discardWarning,
+        errorMessage: null,
+      ),
+    );
+    return true;
   }
 
   Set<String> _unreadDigest() {
@@ -450,6 +594,10 @@ class AccessibilityActionBloc
       kind: action.step,
       purpose: action.purpose,
       recipients: state.stack.last.recipients,
+      savedComposerText: state.composerText,
+      savedRecipientKeys: state.stack.last.recipients
+          .map((recipient) => recipient.recipientKey)
+          .toList(growable: false),
     );
     final nextStack = List<AccessibilityStepEntry>.of(state.stack)
       ..add(nextEntry);
@@ -478,7 +626,12 @@ class AccessibilityActionBloc
         break;
       case AccessibilityCommand.continueLinkedChat:
         final contact = action.contact;
-        if (contact == null || !contact.isLinkedXmppChat) return;
+        final principalJid = normalizedBareAddressValue(_chatsService.myJid);
+        if (contact == null ||
+            principalJid == null ||
+            !contact.isLinkedXmppChat(principalJid)) {
+          return;
+        }
         await _continueLinkedChatAsPrincipal(contact, emit);
         break;
       case AccessibilityCommand.addRecipient:
@@ -496,15 +649,33 @@ class AccessibilityActionBloc
         add(AccessibilityConfirmNewContact(transport: transport));
         break;
       case AccessibilityCommand.resumeDraft:
-        final draft = action.draft;
-        if (draft == null) return;
-        _openDraftComposer(draft, emit);
         break;
     }
   }
 
-  void _openDraftComposer(Draft draft, Emitter<AccessibilityActionState> emit) {
-    final recipients = draft.jids.map(_contactForJid).toList();
+  void _onResolvedDraftOpened(
+    AccessibilityResolvedDraftOpened event,
+    Emitter<AccessibilityActionState> emit,
+  ) {
+    final draft = event.draft.draft;
+    final snapshot = event.draft.recipients.toComposerRecipientSnapshot(
+      shareSignatureEnabled: event.shareSignatureEnabled,
+    );
+    final recipients = <AccessibilityContact>[];
+    for (var index = 0; index < event.draft.recipients.length; index += 1) {
+      final resolved = event.draft.recipients[index];
+      final composerRecipient = snapshot.recipients[index];
+      recipients.add(
+        AccessibilityContact(
+          recipient: composerRecipient,
+          subtitle: resolved.recipient.displayAddress,
+          source: resolved.chat == null
+              ? AccessibilityContactSource.manual
+              : AccessibilityContactSource.chat,
+          unreadCount: resolved.chat?.unreadCount ?? 0,
+        ),
+      );
+    }
     final nextStack = List<AccessibilityStepEntry>.of(state.stack)
       ..add(
         AccessibilityStepEntry(
@@ -512,6 +683,12 @@ class AccessibilityActionBloc
           purpose: AccessibilityFlowPurpose.sendMessage,
           recipients: recipients,
           draftId: draft.id,
+          draftCausalToken: draft.causalToken,
+          authoritativeDraftRecipients: snapshot.draftRecipients,
+          savedComposerText: draft.body ?? '',
+          savedRecipientKeys: recipients
+              .map((recipient) => recipient.recipientKey)
+              .toList(growable: false),
         ),
       );
     final nextState = state.copyWith(
@@ -582,6 +759,10 @@ class AccessibilityActionBloc
               kind: AccessibilityStepKind.composer,
               purpose: AccessibilityFlowPurpose.sendMessage,
               recipients: recipients,
+              savedComposerText: state.composerText,
+              savedRecipientKeys: entry.recipients
+                  .map((recipient) => recipient.recipientKey)
+                  .toList(growable: false),
             ),
           );
         }
@@ -597,21 +778,41 @@ class AccessibilityActionBloc
         return;
       }
       if (entry.purpose == AccessibilityFlowPurpose.openChat) {
-        await _openChatMessages(contact, emit);
+        await _openChatMessages(selectedContact, emit);
         return;
       }
     }
     if (stack.last.kind == AccessibilityStepKind.newContact) {
-      final recipients = _mergeRecipients(stack.last.recipients, contact);
-      final nextStack = stack
-        ..removeLast()
-        ..add(
-          AccessibilityStepEntry(
-            kind: AccessibilityStepKind.composer,
-            purpose: AccessibilityFlowPurpose.sendMessage,
-            recipients: recipients,
-          ),
+      final savedRecipientKeys = stack.last.recipients
+          .map((recipient) => recipient.recipientKey)
+          .toList(growable: false);
+      final recipients = _mergeRecipients(
+        stack.last.recipients,
+        selectedContact,
+      );
+      final composerIndex = stack.lastIndexWhere(
+        (entry) => entry.kind == AccessibilityStepKind.composer,
+      );
+      final List<AccessibilityStepEntry> nextStack;
+      if (composerIndex >= 0) {
+        nextStack = stack.take(composerIndex + 1).toList();
+        nextStack[composerIndex] = nextStack[composerIndex].copyWith(
+          recipients: recipients,
+          addingRecipient: false,
         );
+      } else {
+        nextStack = stack
+          ..removeLast()
+          ..add(
+            AccessibilityStepEntry(
+              kind: AccessibilityStepKind.composer,
+              purpose: AccessibilityFlowPurpose.sendMessage,
+              recipients: recipients,
+              savedComposerText: state.composerText,
+              savedRecipientKeys: savedRecipientKeys,
+            ),
+          );
+      }
       emit(
         state.copyWith(
           stack: nextStack,
@@ -629,34 +830,13 @@ class AccessibilityActionBloc
     AccessibilityContact next,
   ) {
     final existing = Map<String, AccessibilityContact>.fromEntries(
-      recipients.map((entry) => MapEntry(entry.address, entry)),
+      recipients.map((entry) => MapEntry(entry.recipientKey, entry)),
     );
-    existing[next.address] = next;
+    existing[next.recipientKey] = next;
     return existing.values.toList();
   }
 
-  AccessibilityContact _contactForJid(String jid) {
-    return _contacts.firstWhere(
-      (contact) => contact.address == jid,
-      orElse: () => AccessibilityContact(
-        address: jid,
-        displayName: jid,
-        subtitle: jid,
-        source: AccessibilityContactSource.manual,
-        encryptionProtocol: EncryptionProtocol.defaultDirectXmpp,
-        chatType: ChatType.chat,
-        unreadCount: 0,
-        transport: MessageTransport.xmpp,
-      ),
-    );
-  }
-
   AccessibilityContact _accessibilityContactForChat(Chat chat) {
-    final principalJid = normalizedBareAddressValue(_chatsService.myJid);
-    if (principalJid == null) {
-      throw StateError('Principal XMPP account is unavailable.');
-    }
-    final isLinkedXmppChat = chat.isLinkedXmppChat(principalJid);
     final String address;
     if (chat.defaultTransport.isXmpp) {
       final peerJid = normalizedBareAddressValue(chat.peerJid);
@@ -668,19 +848,12 @@ class AccessibilityActionBloc
       address = chat.antiAbuseTargetAddress;
     }
     return AccessibilityContact(
-      address: address,
-      chatId: chat.chatId,
-      displayName: _displayNameForChat(chat),
+      recipient: ComposerRecipient(
+        target: Contact.chat(chat: chat, shareSignatureEnabled: false),
+      ),
       subtitle: address,
       source: AccessibilityContactSource.chat,
-      encryptionProtocol: chat.encryptionProtocol,
-      chatType: chat.type,
       unreadCount: chat.unreadCount,
-      isGroup: chat.type == ChatType.groupChat,
-      isLinkedXmppChat: isLinkedXmppChat,
-      transport: isLinkedXmppChat
-          ? MessageTransport.xmpp
-          : chat.defaultTransport,
     );
   }
 
@@ -774,6 +947,8 @@ class AccessibilityActionBloc
       kind: AccessibilityStepKind.conversation,
       purpose: AccessibilityFlowPurpose.openChat,
       recipients: [selectedContact],
+      savedComposerText: state.composerText,
+      savedRecipientKeys: <String>[selectedContact.recipientKey],
     );
     if (nextStack.isNotEmpty &&
         (nextStack.last.kind == AccessibilityStepKind.chatMessages ||
@@ -781,6 +956,8 @@ class AccessibilityActionBloc
             nextStack.last.kind == AccessibilityStepKind.composer)) {
       nextStack[nextStack.length - 1] = nextStack.last.copyWith(
         recipients: [selectedContact],
+        savedComposerText: state.composerText,
+        savedRecipientKeys: <String>[selectedContact.recipientKey],
       );
     } else {
       nextStack.add(newEntry);
@@ -793,14 +970,5 @@ class AccessibilityActionBloc
       discardWarningActive: false,
     );
     emit(nextState);
-  }
-
-  String _displayNameForChat(Chat chat) {
-    final preferred = chat.contactDisplayName?.trim();
-    if (preferred != null && preferred.isNotEmpty) {
-      return preferred;
-    }
-    final title = chat.title.trim();
-    return title.isEmpty ? chat.chatId : chat.title;
   }
 }

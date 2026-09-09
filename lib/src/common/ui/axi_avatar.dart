@@ -371,7 +371,7 @@ class _ResolvedSelfAxiAvatarState extends State<_ResolvedSelfAxiAvatar> {
       avatar: AvatarPresentation.avatar(
         label: widget.jid,
         colorSeed: widget.jid,
-        avatar: Avatar.tryParseOrNull(
+        avatar: Avatar.tryParse(
           path: widget.avatarPath,
           hash: widget.avatarHash,
         ),

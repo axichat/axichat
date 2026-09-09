@@ -56,6 +56,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   void emitUpdatePayload(TPayload payload);
   void emitRetractionId(String itemId);
 
+  void emitRetraction(String itemId, {TPayload? previous}) {
+    emitRetractionId(itemId);
+  }
+
   TPayload? mergeIncomingNotification(TPayload incoming, {TPayload? cached}) =>
       incoming;
 
@@ -303,7 +307,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
 
     final fetchLimit = _resolveFetchLimit();
-    if (fetchLimit <= 0) {
+    if (fetchLimit != null && fetchLimit <= 0) {
       return (items: <TPayload>[], isSuccess: true, isComplete: true);
     }
 
@@ -362,11 +366,19 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
   Future<bool> publishItem(
     TPayload payload, {
     bool emitOperationEvents = true,
+  }) async => (await publishItemWithStatus(
+    payload,
+    emitOperationEvents: emitOperationEvents,
+  )).isSuccess;
+
+  Future<({bool isSuccess, mox.PubSubError? error})> publishItemWithStatus(
+    TPayload payload, {
+    bool emitOperationEvents = true,
   }) async {
     final pubsub = _pubSub();
     final host = _selfPepHost();
     if (pubsub == null || host == null) {
-      return false;
+      return (isSuccess: false, error: null);
     }
     final itemId = itemIdOf(payload);
     final payloadXml = payloadToXml(payload);
@@ -386,7 +398,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       final error = result.get<mox.PubSubError>();
       if (sendLastPublishedItemValue == null ||
           error is! mox.PreconditionsNotMetError) {
-        return false;
+        return (isSuccess: false, error: error);
       }
       final strippedResult = await pubsub.publish(
         host,
@@ -401,12 +413,12 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         emitOperationEvents: emitOperationEvents,
       );
       if (strippedResult.isType<mox.PubSubError>()) {
-        return false;
+        return (isSuccess: false, error: strippedResult.get<mox.PubSubError>());
       }
     }
     cache[itemId] = payload;
     emitUpdatePayload(payload);
-    return true;
+    return (isSuccess: true, error: null);
   }
 
   Future<bool> retractItem(String itemId) async {
@@ -428,8 +440,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     if (result.isType<mox.PubSubError>()) {
       return false;
     }
-    cache.remove(normalized);
-    emitRetractionId(normalized);
+    final previous = cache.remove(normalized);
+    emitRetraction(normalized, previous: previous);
     return true;
   }
 
@@ -548,11 +560,21 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     return int.tryParse(normalized);
   }
 
-  int _resolveFetchLimit() =>
-      _parseMaxItems(maxItemsValue) ?? int.parse(defaultMaxItemsValue);
+  int? _resolveFetchLimit() {
+    for (final value in <String>[maxItemsValue, defaultMaxItemsValue]) {
+      if (value.trim().toLowerCase() == 'max') {
+        return null;
+      }
+      final parsed = _parseMaxItems(value);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    return null;
+  }
 
-  bool _isSnapshotComplete({required int itemsCount, required int maxItems}) =>
-      itemsCount < maxItems;
+  bool _isSnapshotComplete({required int itemsCount, required int? maxItems}) =>
+      maxItems == null || itemsCount < maxItems;
 
   void _setAccessModel(mox.AccessModel accessModel) {
     this.accessModel = accessModel;
@@ -615,7 +637,9 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
     }
     final itemId = itemIdOf(merged);
     final maxItems = _resolveFetchLimit();
-    if (cache.length >= maxItems && !cache.containsKey(itemId)) {
+    if (maxItems != null &&
+        cache.length >= maxItems &&
+        !cache.containsKey(itemId)) {
       await _refreshFromServer();
       return;
     }
@@ -643,8 +667,8 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       if (normalized.isEmpty) {
         continue;
       }
-      cache.remove(normalized);
-      emitRetractionId(normalized);
+      final previous = cache.remove(normalized);
+      emitRetraction(normalized, previous: previous);
     }
   }
 
@@ -749,7 +773,7 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
         .where((itemId) => !freshIds.contains(itemId))
         .toList(growable: false);
     for (final itemId in removedIds) {
-      emitRetractionId(itemId);
+      emitRetraction(itemId, previous: previousCache[itemId]);
     }
   }
 
@@ -761,10 +785,10 @@ abstract class PepItemPubSubNodeManager<TPayload> extends mox.XmppManagerBase
       cache.clear();
       return;
     }
-    final itemIds = cache.keys.toList(growable: false);
+    final previousCache = Map<String, TPayload>.from(cache);
     cache.clear();
-    for (final itemId in itemIds) {
-      emitRetractionId(itemId);
+    for (final entry in previousCache.entries) {
+      emitRetraction(entry.key, previous: entry.value);
     }
   }
 
