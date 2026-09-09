@@ -7,12 +7,15 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/reminders/reminder_service.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
@@ -128,6 +131,22 @@ abstract class CalendarState with _$CalendarState {
     String? lastCriticalPathTaskAddedTaskId,
     @Default(<MeetingDetails>[]) List<MeetingDetails> meetings,
     @Default(<MeetingOccurrence>[]) List<MeetingOccurrence> meetingOccurrences,
+    String? reminderAccountAddress,
+    @Default(<ReminderTarget, ReminderRule>{})
+    Map<ReminderTarget, ReminderRule> reminderRules,
+    @Default(<String, int>{}) Map<String, int> pendingReminderSaves,
+    @Default(
+      <
+        String,
+        ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})
+      >{},
+    )
+    Map<
+      String,
+      ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})
+    >
+    failedReminderEdits,
+    @Default(false) bool reminderPermissionNeeded,
   }) = _CalendarState;
 
   factory CalendarState.initial() =>
@@ -135,36 +154,242 @@ abstract class CalendarState with _$CalendarState {
 }
 
 extension CalendarStateExtensions on CalendarState {
-  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) => model
-      .alertBadgeCounts(now, acknowledgedKeys: acknowledgedCalendarAlertKeys);
+  ({
+    ReminderPreferences preferences,
+    List<CalendarAlarm> alarms,
+    DateTime? start,
+    DateTime? deadline,
+    bool saving,
+    ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})? failed,
+  })?
+  reminderPresentationFor(ReminderKind kind, String itemId) {
+    final task = model.tasks[itemId];
+    final event = model.dayEvents[itemId];
+    final ReminderPreferences preferences;
+    final List<CalendarAlarm> alarms;
+    final DateTime? start;
+    final DateTime? deadline;
+    switch (kind) {
+      case ReminderKind.task:
+        if (task == null) return null;
+        final effective = taskWithReminders(task);
+        preferences = effective.effectiveReminders;
+        alarms = effective.icsMeta?.alarms ?? const [];
+        start = effective.scheduledTime;
+        deadline = effective.deadline;
+      case ReminderKind.dayEvent:
+        if (event == null) return null;
+        final effective = dayEventWithReminders(event);
+        preferences = effective.effectiveReminders;
+        alarms = effective.icsMeta?.alarms ?? const [];
+        start = effective.normalizedStart;
+        deadline = null;
+      case ReminderKind.meeting:
+        throw StateError('Meeting reminders belong to the meeting feature.');
+    }
+    final actionKey = '${kind.name}:$itemId';
+    return (
+      preferences: preferences,
+      alarms: ReminderPreferences.splitAlarms(alarms).advancedAlarms,
+      start: start,
+      deadline: deadline,
+      saving: pendingReminderSaves.containsKey(actionKey),
+      failed: failedReminderEdits[actionKey],
+    );
+  }
+
+  ReminderRule? reminderRuleFor(ReminderKind kind, String itemId) {
+    final account = reminderAccountAddress;
+    if (account == null) return null;
+    return reminderRules[ReminderTarget(
+      kind: kind,
+      accountAddress: account,
+      itemId: itemId,
+    )];
+  }
+
+  CalendarTask taskWithReminders(CalendarTask task) {
+    final rule = reminderRuleFor(ReminderKind.task, task.baseId);
+    if (rule == null) return task;
+    if (rule.preferences == null && rule.alarms == null) return task;
+    final value = (rule.preferences ?? task.effectiveReminders)
+        .normalizedWithAlarms(
+          rule.alarms ??
+              ReminderPreferences.splitAlarms(
+                task.icsMeta?.alarms ?? const [],
+              ).advancedAlarms,
+        );
+    return task.copyWith(
+      reminders: value.reminders,
+      icsMeta: (task.icsMeta ?? const CalendarIcsMeta()).copyWith(
+        alarms: value.reminders.mergeWithAdvancedAlarms(value.advancedAlarms),
+      ),
+    );
+  }
+
+  DayEvent dayEventWithReminders(DayEvent event) {
+    final rule = reminderRuleFor(ReminderKind.dayEvent, event.id);
+    if (rule == null) return event;
+    if (rule.preferences == null && rule.alarms == null) return event;
+    final value = (rule.preferences ?? event.effectiveReminders)
+        .normalizedWithAlarms(
+          rule.alarms ??
+              ReminderPreferences.splitAlarms(
+                event.icsMeta?.alarms ?? const [],
+              ).advancedAlarms,
+        );
+    return event.copyWith(
+      reminders: value.reminders,
+      icsMeta: (event.icsMeta ?? const CalendarIcsMeta()).copyWith(
+        alarms: value.reminders.mergeWithAdvancedAlarms(value.advancedAlarms),
+      ),
+    );
+  }
+
+  CalendarModel get calendarWithReminderPreferences => model.copyWith(
+    tasks: {
+      for (final task in model.tasks.values) task.id: taskWithReminders(task),
+    },
+    dayEvents: {
+      for (final event in model.dayEvents.values)
+        event.id: dayEventWithReminders(event),
+    },
+  );
+
+  CalendarAlertBadgeCounts alertBadgeCounts(DateTime now) =>
+      calendarWithReminderPreferences.alertBadgeCounts(
+        now,
+        acknowledgedKeys: acknowledgedCalendarAlertKeys,
+      );
 
   Set<String> dueCalendarAlertKeys({
     required CalendarAlertBadgeBucket bucket,
     required DateTime now,
-  }) => model.dueCalendarAlertKeys(
+  }) => calendarWithReminderPreferences.dueCalendarAlertKeys(
     now: now,
     bucket: bucket,
     acknowledgedKeys: acknowledgedCalendarAlertKeys,
   );
 
-  Set<String> retainedCalendarAlertAcknowledgmentKeys(DateTime now) =>
-      model.retainedCalendarAlertAcknowledgmentKeys(
-        now,
-        acknowledgedCalendarAlertKeys,
-      );
+  Set<String> retainedCalendarAlertAcknowledgmentKeys(
+    DateTime now, {
+    Set<String>? keys,
+  }) => calendarWithReminderPreferences.retainedCalendarAlertAcknowledgmentKeys(
+    now,
+    keys ?? acknowledgedCalendarAlertKeys,
+  );
 
-  List<CalendarTask> get unscheduledTasks =>
-      model.tasks.values.where((task) => task.isUnscheduled).toList();
+  CalendarTask? taskForId(String itemId) {
+    final direct = model.tasks[itemId];
+    if (direct != null) return taskWithReminders(direct);
+    final series = model.tasks[baseTaskIdFrom(itemId)];
+    return series == null
+        ? null
+        : taskWithReminders(series).occurrenceForId(itemId);
+  }
 
-  List<CalendarTask> get reminderTasks =>
-      model.tasks.values.where((task) => task.isReminder).toList();
+  List<CalendarTask> get selectedTasks {
+    final tasks = selectedTaskIds
+        .map(taskForId)
+        .whereType<CalendarTask>()
+        .toList();
+    tasks.sort((a, b) {
+      final aTime = a.scheduledTime;
+      final bTime = b.scheduledTime;
+      if (aTime == null && bTime == null) return a.title.compareTo(b.title);
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+      final comparison = aTime.compareTo(bTime);
+      return comparison != 0 ? comparison : a.title.compareTo(b.title);
+    });
+    return tasks;
+  }
 
-  List<CalendarTask> get scheduledTasks =>
-      model.tasks.values.where((task) => task.isScheduled).toList();
+  ({
+    ReminderPreferences preferences,
+    Set<ReminderAnchor> mixedAnchors,
+    bool mixed,
+  })
+  get selectedReminderPresentation =>
+      reminderSelectionForTaskIds(selectedTasks.map((task) => task.id));
+
+  ({
+    ReminderPreferences preferences,
+    Set<ReminderAnchor> mixedAnchors,
+    bool mixed,
+  })
+  reminderSelectionForTaskIds(Iterable<String> taskIds) {
+    final tasks = taskIds.map(taskForId).whereType<CalendarTask>().toList();
+    final first =
+        tasks.firstOrNull?.effectiveReminders ?? ReminderPreferences.defaults();
+    final mixedAnchors = <ReminderAnchor>{
+      for (final anchor in ReminderAnchor.values)
+        if (tasks
+            .skip(1)
+            .any(
+              (task) =>
+                  task.effectiveReminders.alignedTo(anchor) !=
+                  first.alignedTo(anchor),
+            ))
+          anchor,
+    };
+    return (
+      preferences: first,
+      mixedAnchors: mixedAnchors,
+      mixed: mixedAnchors.isNotEmpty,
+    );
+  }
+
+  ({
+    bool saving,
+    List<
+      ({
+        String itemId,
+        String title,
+        ReminderPreferences preferences,
+        List<CalendarAlarm>? alarms,
+      })
+    >
+    failures,
+  })
+  reminderEditsForTaskIds(Iterable<String> taskIds) {
+    final ids = taskIds.map(baseTaskIdFrom).toSet();
+    return (
+      saving: ids.any((id) => pendingReminderSaves.containsKey('task:$id')),
+      failures: [
+        for (final id in ids)
+          if (failedReminderEdits['task:$id'] case final failed?)
+            (
+              itemId: id,
+              title: model.tasks[id]?.title ?? id,
+              preferences: failed.preferences,
+              alarms: failed.alarms,
+            ),
+      ],
+    );
+  }
+
+  List<CalendarTask> get unscheduledTasks => model.tasks.values
+      .where((task) => task.isUnscheduled)
+      .map(taskWithReminders)
+      .toList();
+
+  List<CalendarTask> get reminderTasks => model.tasks.values
+      .where((task) => task.isReminder)
+      .map(taskWithReminders)
+      .toList();
+
+  List<CalendarTask> get scheduledTasks => model.tasks.values
+      .where((task) => task.isScheduled)
+      .map(taskWithReminders)
+      .toList();
 
   List<CalendarCriticalPath> get criticalPaths => model.activeCriticalPaths;
 
-  CalendarModel get modelForExport => model;
+  CalendarModel get modelForExport {
+    final exported = calendarWithReminderPreferences;
+    return exported.copyWith(checksum: exported.calculateChecksum());
+  }
 
   MeetingOccurrence? meetingOccurrenceForId(String occurrenceId) =>
       meetingOccurrences
@@ -261,6 +486,7 @@ extension CalendarStateExtensions on CalendarState {
     );
 
     final results = model.tasks.values
+        .map(taskWithReminders)
         .expand(
           (task) =>
               task.occurrencesIntersecting(normalizedStart, normalizedEnd),
@@ -297,6 +523,7 @@ extension CalendarStateExtensions on CalendarState {
     );
 
     final List<DayEvent> events = model.dayEvents.values
+        .map(dayEventWithReminders)
         .expand(
           (DayEvent event) =>
               event.occurrencesIntersecting(normalizedStart, normalizedEnd),
@@ -467,7 +694,9 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
 
     final Duration maxOffset = _maxReminderOffset(task.effectiveReminders);
     final DateTime rangeStart = now.subtract(const Duration(days: 366));
-    final DateTime rangeEnd = now.add(maxOffset);
+    final DateTime rangeEnd = now
+        .add(maxOffset)
+        .add(const Duration(microseconds: 1));
     for (final CalendarTask candidate in task.occurrencesIntersecting(
       rangeStart,
       rangeEnd,
@@ -494,7 +723,7 @@ extension CalendarAlertBadgeModelExtensions on CalendarModel {
       );
     }
 
-    final ReminderPreferences reminders = task.effectiveReminders;
+    final ReminderPreferences reminders = task.activeReminderPreferences;
     if (!reminders.isEnabled) {
       return;
     }

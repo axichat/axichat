@@ -349,22 +349,26 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                           ),
                         ),
                         if (showVisibilityBadge) ...[
-                          Container(
-                            padding: chipsBarBadgePadding,
-                            decoration: BoxDecoration(
-                              color: colors.card,
-                              borderRadius: BorderRadius.circular(
-                                chipsBarHeaderBadgeRadius,
+                          Flexible(
+                            child: Container(
+                              padding: chipsBarBadgePadding,
+                              decoration: BoxDecoration(
+                                color: colors.card,
+                                borderRadius: BorderRadius.circular(
+                                  chipsBarHeaderBadgeRadius,
+                                ),
+                                border: Border.all(
+                                  color: context.colorScheme.border,
+                                ),
                               ),
-                              border: Border.all(
-                                color: context.colorScheme.border,
-                              ),
-                            ),
-                            child: Text(
-                              normalizedVisibilityLabel,
-                              style: headerStyle.copyWith(
-                                fontSize: chipsBarHeaderBadgeFontSize,
-                                fontWeight: FontWeight.w700,
+                              child: Text(
+                                normalizedVisibilityLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: headerStyle.copyWith(
+                                  fontSize: chipsBarHeaderBadgeFontSize,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),

@@ -506,7 +506,8 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
   }
 
   List<CalendarTask> _search(CalendarState state, String queryText) {
-    final Map<String, CalendarTask> tasks = state.model.tasks;
+    final Map<String, CalendarTask> tasks =
+        state.calendarWithReminderPreferences.tasks;
     final CalendarCriticalPath? targetPath = widget.targetPath;
     final _ParsedQuery query = _ParsedQuery.parse(
       queryText,

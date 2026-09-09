@@ -17,6 +17,9 @@ import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/models/calendar_fragment.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/reminders/reminder_service.dart';
 import 'package:axichat/src/calendar/models/calendar_sync_message.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
@@ -85,6 +88,7 @@ import 'package:axichat/src/xmpp/pubsub/pubsub_hub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/pubsub_support.dart';
 import 'package:axichat/src/xmpp/pubsub/settings_pubsub_manager.dart';
+import 'package:axichat/src/xmpp/pubsub/reminders_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/pubsub/spam_pubsub_manager.dart';
 import 'package:axichat/src/xmpp/xmpp_operation_events.dart';
 import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
@@ -120,6 +124,7 @@ part 'blocking/blocking_service.dart';
 part 'pubsub/pubsub_service.dart';
 
 part 'settings/settings_sync_service.dart';
+part 'settings/reminder_sync_service.dart';
 
 part 'chats/chats_service.dart';
 
@@ -844,6 +849,7 @@ class XmppService extends XmppBase
         AvatarService,
         PubSubService,
         SettingsSyncService,
+        ReminderSyncService,
         BlockingService,
         MessageService,
         PersonalCalendarPubSubService,

@@ -2,10 +2,14 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:axichat/src/calendar/models/calendar_participant.dart';
+import 'package:axichat/src/calendar/models/calendar_scheduling.dart';
+import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/scheduling/meeting_scheduling_service.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/event_transform.dart';
 import 'package:bloc/bloc.dart';
@@ -40,6 +44,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     );
     on<_MeetingClassificationBoundaryReached>(_onClassificationBoundaryReached);
     on<MeetingActionAcknowledged>(_onActionAcknowledged);
+    on<MeetingOrganizerReviewRequested>(_onOrganizerReviewRequested);
+    on<MeetingReminderPreferencesChanged>(_saveReminderPreferences);
     on<MeetingSendRequested>(
       _onSendRequested,
       transformer: dedupeConcurrentBy(
@@ -53,6 +59,7 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   final Timer Function(Duration duration, void Function() callback)
   _classificationTimerBuilder;
   Timer? _classificationTimer;
+  final AsyncQueue _reminderWrites = AsyncQueue();
 
   void _onConfigurationChanged(
     MeetingConfigurationChanged event,
@@ -91,40 +98,62 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     _MeetingsSubscriptionRequested event,
     Emitter<MeetingState> emit,
   ) async {
-    await emit.forEach<List<MeetingDetails>>(
-      _schedulingService.meetingDetailsStream,
-      onData: (meetings) {
-        final List<MeetingDetails> visibleMeetings = meetings
-            .where((meeting) => meeting.lifecycle != MeetingLifecycle.invalid)
-            .toList(growable: false);
-        return _meetingPageState(
-          visibleMeetings,
-        ).copyWith(allMeetings: List<MeetingDetails>.unmodifiable(meetings));
-      },
+    final reminderSaves = emit.onEach(
+      stream
+          .map(
+            (state) => (
+              meetings: state.allMeetings,
+              preferences: state.pendingReminderPreferences,
+            ),
+          )
+          .distinct()
+          .asyncMap((_) => _saveAvailableReminderPreferences(emit)),
+      onData: (_) {},
     );
+    await Future.wait([
+      reminderSaves,
+      emit.onEach<List<MeetingDetails>>(
+        _schedulingService.meetingDetailsStream,
+        onData: (meetings) => _emitMeetingPage(meetings, emit),
+      ),
+    ], eagerError: true);
   }
 
   void _onClassificationBoundaryReached(
     _MeetingClassificationBoundaryReached event,
     Emitter<MeetingState> emit,
   ) {
-    emit(
-      _meetingPageState(<MeetingDetails>[
-        ...state.requests,
-        ...state.upcoming,
-        ...state.history,
-      ]),
-    );
+    _emitMeetingPage(state.allMeetings, emit);
   }
 
-  MeetingState _meetingPageState(List<MeetingDetails> meetingPage) {
+  void _emitMeetingPage(
+    List<MeetingDetails> meetings,
+    Emitter<MeetingState> emit,
+  ) {
+    final now = _now();
+    final page = _meetingPageState(meetings, now);
+    _classificationTimer?.cancel();
+    final nextBoundary = page.nextBoundary;
+    _classificationTimer = nextBoundary == null
+        ? null
+        : _classificationTimerBuilder(
+            nextBoundary.difference(now),
+            () => add(const _MeetingClassificationBoundaryReached()),
+          );
+    emit(page.state);
+  }
+
+  ({MeetingState state, DateTime? nextBoundary}) _meetingPageState(
+    List<MeetingDetails> meetingPage,
+    DateTime now,
+  ) {
     final requests = <MeetingDetails>[];
     final upcoming = <MeetingDetails>[];
     final history = <MeetingDetails>[];
     final presentationStarts = <String, DateTime>{};
-    final now = _now();
     DateTime? nextBoundary;
     for (final meeting in meetingPage) {
+      if (meeting.lifecycle == MeetingLifecycle.invalid) continue;
       final bool isHistory = _isMeetingHistory(meeting, now);
       if (isHistory) {
         history.add(meeting);
@@ -176,21 +205,18 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       (first, second) =>
           -_compareMeetingStartAscending(first, second, presentationStarts),
     );
-    _classificationTimer?.cancel();
-    _classificationTimer = nextBoundary == null
-        ? null
-        : _classificationTimerBuilder(
-            nextBoundary.difference(now),
-            () => add(const _MeetingClassificationBoundaryReached()),
-          );
-    return state.copyWith(
-      startup: MeetingStartup.ready,
-      requests: List<MeetingDetails>.unmodifiable(requests),
-      upcoming: List<MeetingDetails>.unmodifiable(upcoming),
-      history: List<MeetingDetails>.unmodifiable(history),
-      presentationStarts: Map<String, DateTime>.unmodifiable(
-        presentationStarts,
+    return (
+      state: state.copyWith(
+        startup: MeetingStartup.ready,
+        allMeetings: List<MeetingDetails>.unmodifiable(meetingPage),
+        requests: List<MeetingDetails>.unmodifiable(requests),
+        upcoming: List<MeetingDetails>.unmodifiable(upcoming),
+        history: List<MeetingDetails>.unmodifiable(history),
+        presentationStarts: Map<String, DateTime>.unmodifiable(
+          presentationStarts,
+        ),
       ),
+      nextBoundary: nextBoundary,
     );
   }
 
@@ -246,11 +272,30 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       _emitFailure(emit, event, MeetingFailure.sendFailed);
       return;
     }
+    if (event is MeetingInvitationSendRequested ||
+        event is MeetingUpdateSendRequested) {
+      final current = event.targetMeetingKey == null
+          ? null
+          : state.meetingForKey(event.targetMeetingKey!)?.scheduling;
+      final reviewed = event.reviewedRequest;
+      if (current?.sequence != reviewed?.sequence ||
+          current?.dtStamp != reviewed?.dtStamp) {
+        _emitFailure(emit, event, MeetingFailure.reviewOutdated);
+        return;
+      }
+    }
     final int? deltaAccountId = _deltaAccountIdForSend(event);
     if (deltaAccountId != null && !state.canSendFromAccount(deltaAccountId)) {
       _emitFailure(emit, event, MeetingFailure.sendFailed);
       return;
     }
+    final ReminderPreferences? initialReminders = switch (event) {
+      MeetingInvitationSendRequested(:final draft, :final existingMeetingKey)
+          when existingMeetingKey == null ||
+              state.meetingForKey(existingMeetingKey) == null =>
+        draft.reminders,
+      _ => null,
+    };
     _emitAction(
       emit,
       event.actionKey,
@@ -264,7 +309,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
     );
     try {
       final result = await _performSend(event);
-      _emitResult(emit, event, result);
+      if (emit.isDone) return;
+      _emitResult(emit, event, result, initialReminders: initialReminders);
     } on MeetingSchedulingNotFoundException {
       _emitFailure(emit, event, MeetingFailure.notFound);
     } on MeetingSchedulingInvalidRecipientsException {
@@ -301,6 +347,8 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
         sendRecipients: event.sendRecipients,
         subject: event.subject,
         body: event.body,
+        removedGuestSubject: event.removedGuestSubject,
+        removedGuestBody: event.removedGuestBody,
         currentMeeting: event.existingMeetingKey == null
             ? null
             : state.meetingForKey(event.existingMeetingKey!),
@@ -364,8 +412,9 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       String meetingKey,
       Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes,
     })
-    result,
-  ) {
+    result, {
+    required ReminderPreferences? initialReminders,
+  }) {
     final ComposerSendProgress sendProgress = ComposerSendProgress(
       event.selectedRecipients.map((recipient) => recipient.recipientKey),
     );
@@ -381,6 +430,20 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           ...sendProgress.outcomes,
         };
     final bool hasFailures = !sendProgress.allCompleted;
+    if (initialReminders != null &&
+        (state.meetingForKey(result.meetingKey) != null ||
+            sendProgress.outcomes.values.any(
+              (outcome) => outcome != SendRecipientOutcome.notAttempted,
+            ))) {
+      emit(
+        state.copyWith(
+          pendingReminderPreferences: Map.unmodifiable({
+            ...state.pendingReminderPreferences,
+            result.meetingKey: initialReminders,
+          }),
+        ),
+      );
+    }
     final MeetingActionState action = MeetingActionState(
       kind: event.actionKind,
       status: hasFailures
@@ -392,6 +455,138 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
       recipientOutcomes: recipientOutcomes,
     );
     _emitAction(emit, event.actionKey, action);
+  }
+
+  void _onOrganizerReviewRequested(
+    MeetingOrganizerReviewRequested event,
+    Emitter<MeetingState> emit,
+  ) {
+    final submission = event.submission;
+    final (draft, guests) = switch (submission) {
+      MeetingInvitationSendRequested(:final draft, :final visibleGuests) ||
+      MeetingUpdateSendRequested(
+        :final draft,
+        :final visibleGuests,
+      ) => (draft, visibleGuests),
+      _ => throw ArgumentError('Only organizer edits require this review'),
+    };
+    try {
+      final String? meetingKey = submission.targetMeetingKey;
+      final previous = state.actionFor(submission.actionKey);
+      final outcomes =
+          previous?.recipientOutcomes ??
+          const <ComposerRecipientKey, SendRecipientOutcome>{};
+      final review = _schedulingService.reviewOrganizerRequest(
+        draft: draft,
+        visibleGuests: guests,
+        meeting: submission is MeetingInvitationSendRequested
+            ? meetingKey == null
+                  ? null
+                  : state.meetingForKey(meetingKey)
+            : _meetingForSend(meetingKey!),
+        previousOutcomes: outcomes,
+      );
+      _emitAction(
+        emit,
+        submission.actionKey,
+        MeetingActionState(
+          kind: submission.actionKind,
+          status: MeetingActionStatus.reviewed,
+          meetingKey: meetingKey,
+          recipientOutcomes: outcomes,
+          review: review,
+        ),
+      );
+    } on MeetingSchedulingNotFoundException {
+      _emitFailure(emit, submission, MeetingFailure.notFound);
+    } on MeetingSchedulingInvalidRecipientsException {
+      _emitFailure(emit, submission, MeetingFailure.invalidRecipients);
+    } on MeetingSchedulingInvalidModelException {
+      _emitFailure(emit, submission, MeetingFailure.invalidMeeting);
+    }
+  }
+
+  Future<void> _saveAvailableReminderPreferences(
+    Emitter<MeetingState> emit,
+  ) async {
+    final pending = Map<String, ReminderPreferences>.from(
+      state.pendingReminderPreferences,
+    );
+    final edits = <MeetingReminderPreferencesChanged>[];
+    for (final entry in state.pendingReminderPreferences.entries) {
+      if (state.meetingForKey(entry.key) == null) continue;
+      pending.remove(entry.key);
+      edits.add(
+        MeetingReminderPreferencesChanged(
+          meetingKey: entry.key,
+          reminders: entry.value,
+        ),
+      );
+    }
+    if (edits.isEmpty) return;
+    emit(state.copyWith(pendingReminderPreferences: Map.unmodifiable(pending)));
+    await Future.wait([
+      for (final edit in edits) _saveReminderPreferences(edit, emit),
+    ]);
+  }
+
+  Future<void> _saveReminderPreferences(
+    MeetingReminderPreferencesChanged event,
+    Emitter<MeetingState> emit,
+  ) async {
+    emit(
+      state.copyWith(
+        pendingReminderSaves: {
+          ...state.pendingReminderSaves,
+          event.actionKey:
+              (state.pendingReminderSaves[event.actionKey] ?? 0) + 1,
+        },
+        actionsByKey: {
+          ...state.actionsByKey,
+          event.actionKey: MeetingActionState(
+            kind: MeetingActionKind.reminders,
+            status: MeetingActionStatus.sending,
+            meetingKey: event.meetingKey,
+            reminders: event.reminders,
+          ),
+        },
+      ),
+    );
+    var status = MeetingActionStatus.failure;
+    try {
+      await _reminderWrites.run(() async {
+        await _schedulingService.setReminderPreferences(
+          meeting: _meetingForSend(event.meetingKey),
+          reminders: event.reminders,
+        );
+      });
+      status = MeetingActionStatus.success;
+    } on FileSystemException {
+    } finally {
+      final remaining = state.pendingReminderSaves[event.actionKey]! - 1;
+      emit(
+        state.copyWith(
+          pendingReminderSaves: {
+            for (final entry in state.pendingReminderSaves.entries)
+              if (entry.key != event.actionKey) entry.key: entry.value,
+            if (remaining > 0) event.actionKey: remaining,
+          },
+          actionsByKey: {
+            ...state.actionsByKey,
+            if (remaining == 0)
+              event.actionKey: MeetingActionState(
+                kind: MeetingActionKind.reminders,
+                status: status,
+                meetingKey: event.meetingKey,
+                reminders: event.reminders,
+                failure: status.isFailure
+                    ? MeetingFailure.reminderSaveFailed
+                    : null,
+              ),
+          },
+        ),
+      );
+    }
   }
 
   void _emitFailure(
@@ -425,7 +620,10 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
           ..._retainedRecipientOutcomes(event),
         };
     for (final EmailRecipientIntent recipient in event.selectedRecipients) {
-      outcomes[recipient.recipientKey] = SendRecipientOutcome.notAttempted;
+      outcomes.putIfAbsent(
+        recipient.recipientKey,
+        () => SendRecipientOutcome.notAttempted,
+      );
     }
     return Map<ComposerRecipientKey, SendRecipientOutcome>.unmodifiable(
       outcomes,
@@ -472,6 +670,11 @@ final class MeetingBloc extends Bloc<MeetingEvent, MeetingState> {
   @override
   Future<void> close() async {
     _classificationTimer?.cancel();
-    return super.close();
+    try {
+      await super.close();
+      await _reminderWrites.pending;
+    } finally {
+      _classificationTimer?.cancel();
+    }
   }
 }

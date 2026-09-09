@@ -2,25 +2,114 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
+import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
-import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_alarms_field.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+class CalendarItemReminderField<B extends BaseCalendarBloc>
+    extends StatelessWidget {
+  const CalendarItemReminderField({
+    super.key,
+    required this.kind,
+    required this.itemId,
+  });
+
+  final ReminderKind kind;
+  final String itemId;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<
+        B,
+        CalendarState,
+        ({
+          ReminderPreferences preferences,
+          List<CalendarAlarm> alarms,
+          DateTime? start,
+          DateTime? deadline,
+          bool saving,
+          ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})?
+          failed,
+        })?
+      >(
+        key: ValueKey((kind, itemId)),
+        selector: (state) => state.reminderPresentationFor(kind, itemId),
+        builder: (context, presentation) {
+          if (presentation == null) return const SizedBox.shrink();
+          final preferences =
+              presentation.failed?.preferences ?? presentation.preferences;
+          final alarms = presentation.failed?.alarms ?? presentation.alarms;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ReminderPreferencesField(
+                value: preferences,
+                enabled: !presentation.saving,
+                referenceStart: presentation.start,
+                startAvailable: presentation.start != null,
+                deadlineAvailable: presentation.deadline != null,
+                anchor:
+                    presentation.start == null && presentation.deadline != null
+                    ? ReminderAnchor.deadline
+                    : ReminderAnchor.start,
+                showBothAnchors:
+                    presentation.start != null && presentation.deadline != null,
+                advancedAlarms: alarms,
+                showAdvancedAlarms: true,
+                onPermissionRequested: () => context.read<B>().add(
+                  const CalendarEvent.reminderPermissionsRequested(),
+                ),
+                onChanged: (value, alarms) => context.read<B>().add(
+                  CalendarItemRemindersChanged(
+                    kind: kind,
+                    itemId: itemId,
+                    preferences: value,
+                    alarms: alarms,
+                  ),
+                ),
+              ),
+              if (presentation.failed != null) ...[
+                SizedBox(height: context.spacing.s),
+                Text(
+                  context.l10n.meetingReminderSaveFailed,
+                  style: context.textTheme.small.copyWith(
+                    color: context.colorScheme.destructive,
+                  ),
+                ),
+                AxiButton.ghost(
+                  onPressed: presentation.saving
+                      ? null
+                      : () => context.read<B>().add(
+                          CalendarItemRemindersChanged(
+                            kind: kind,
+                            itemId: itemId,
+                            preferences: preferences,
+                            alarms: alarms,
+                          ),
+                        ),
+                  child: Text(context.l10n.commonRetry),
+                ),
+              ],
+            ],
+          );
+        },
+      );
+}
 
 /// Declarative reminder selector that exposes start/deadline offsets as a set
 /// of toggleable chips. Designed to be reused by quick add, sidebar, and
 /// day-event composers.
-const double _reminderAdvancedBadgeOpacity = 0.16;
-const double _reminderAdvancedBadgeRadius = 10;
-const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
-
 class ReminderPreferencesField extends StatefulWidget {
   const ReminderPreferencesField({
     super.key,
@@ -36,14 +125,17 @@ class ReminderPreferencesField extends StatefulWidget {
     this.startOptions = calendarReminderStartOptions,
     this.deadlineOptions = calendarReminderDeadlineOptions,
     this.advancedAlarms,
-    this.onAdvancedAlarmsChanged,
     this.referenceStart,
     this.showAdvancedAlarms = false,
     this.enabled = true,
+    this.startAvailable = true,
+    this.deadlineAvailable = true,
+    this.mixedAnchors = const {},
+    this.onOffsetsChanged,
   });
 
   final ReminderPreferences value;
-  final ValueChanged<ReminderPreferences> onChanged;
+  final void Function(ReminderPreferences, List<CalendarAlarm>) onChanged;
   final VoidCallback? onPermissionRequested;
   final String? title;
   final TaskSectionLabelSize headerSize;
@@ -54,10 +146,13 @@ class ReminderPreferencesField extends StatefulWidget {
   final List<Duration> startOptions;
   final List<Duration> deadlineOptions;
   final List<CalendarAlarm>? advancedAlarms;
-  final ValueChanged<List<CalendarAlarm>>? onAdvancedAlarmsChanged;
   final DateTime? referenceStart;
   final bool showAdvancedAlarms;
   final bool enabled;
+  final bool startAvailable;
+  final bool deadlineAvailable;
+  final Set<ReminderAnchor> mixedAnchors;
+  final void Function(ReminderAnchor, List<Duration>)? onOffsetsChanged;
 
   @override
   State<ReminderPreferencesField> createState() =>
@@ -66,6 +161,7 @@ class ReminderPreferencesField extends StatefulWidget {
 
 class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   late bool _advancedExpanded;
+  List<CalendarAlarm>? _advancedDraft;
 
   @override
   void initState() {
@@ -76,7 +172,9 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   @override
   void didUpdateWidget(covariant ReminderPreferencesField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_advancedExpanded && _shouldStartExpanded(widget)) {
+    if (!_advancedExpanded &&
+        !_shouldStartExpanded(oldWidget) &&
+        _shouldStartExpanded(widget)) {
       setState(() => _advancedExpanded = true);
     }
   }
@@ -92,18 +190,22 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final bool enabled = widget.enabled;
-    final ReminderPreferences resolvedValue = widget.showBothAnchors
-        ? widget.value.normalized()
-        : widget.value.alignedTo(widget.anchor);
-    if (enabled && resolvedValue != widget.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        widget.onChanged(resolvedValue);
-      });
+    final ReminderPreferences resolvedValue = widget.value.normalized();
+    void onChanged(ReminderPreferences preferences, ReminderAnchor anchor) {
+      if (enabled) {
+        if (widget.onOffsetsChanged case final onOffsetsChanged?) {
+          onOffsetsChanged(
+            anchor,
+            anchor.isDeadline
+                ? preferences.deadlineOffsets
+                : preferences.startOffsets,
+          );
+        } else {
+          widget.onChanged(preferences, widget.advancedAlarms ?? const []);
+        }
+      }
     }
 
-    final ValueChanged<ReminderPreferences> onChanged = enabled
-        ? widget.onChanged
-        : (_) {};
     final bool usesDeadline = widget.anchor.isDeadline;
     final List<Duration> options = usesDeadline
         ? widget.deadlineOptions
@@ -118,19 +220,10 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
         ? l10n.calendarReminderAtDeadlineLabel
         : l10n.calendarReminderAtStartLabel;
     final List<CalendarAlarm>? advancedAlarms = widget.advancedAlarms;
-    final ValueChanged<List<CalendarAlarm>>? baseAdvancedChanged =
-        widget.onAdvancedAlarmsChanged;
-    final ValueChanged<List<CalendarAlarm>>? onAdvancedChanged = enabled
-        ? baseAdvancedChanged
-        : baseAdvancedChanged == null
-        ? null
-        : (_) {};
     final bool allowAdvanced =
-        widget.showAdvancedAlarms &&
-        advancedAlarms != null &&
-        onAdvancedChanged != null;
+        widget.showAdvancedAlarms && advancedAlarms != null;
     final List<CalendarAlarm> resolvedAdvancedAlarms =
-        advancedAlarms ?? _emptyAdvancedAlarms;
+        advancedAlarms ?? const <CalendarAlarm>[];
     final bool hasAdvancedData =
         allowAdvanced && resolvedAdvancedAlarms.isNotEmpty;
 
@@ -144,7 +237,10 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           ),
           SizedBox(height: context.spacing.s),
         ],
-        if (!widget.showBothAnchors)
+        if (!widget.showBothAnchors &&
+            !(widget.anchor.isDeadline
+                ? resolvedValue.startOffsets.isNotEmpty
+                : resolvedValue.deadlineOffsets.isNotEmpty))
           _ReminderSection(
             label: sectionLabel,
             options: options,
@@ -152,15 +248,19 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             onPermissionRequested: widget.onPermissionRequested,
             onOptionToggled: (Duration offset) {
               onChanged(
-                _toggled(
-                  resolvedValue,
-                  offset,
-                  anchor: widget.anchor,
-                  preserveOtherAnchors: false,
-                ),
+                _toggled(resolvedValue, offset, anchor: widget.anchor),
+                widget.anchor,
               );
             },
-            mixed: widget.mixed,
+            mixed: widget.mixed || widget.mixedAnchors.contains(widget.anchor),
+            inactiveLabel:
+                (usesDeadline
+                    ? widget.deadlineAvailable
+                    : widget.startAvailable)
+                ? null
+                : usesDeadline
+                ? l10n.calendarReminderInactiveDeadline
+                : l10n.calendarReminderInactiveStart,
             zeroLabel: zeroLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -175,15 +275,16 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             onPermissionRequested: widget.onPermissionRequested,
             onOptionToggled: (Duration offset) {
               onChanged(
-                _toggled(
-                  resolvedValue,
-                  offset,
-                  anchor: ReminderAnchor.start,
-                  preserveOtherAnchors: true,
-                ),
+                _toggled(resolvedValue, offset, anchor: ReminderAnchor.start),
+                ReminderAnchor.start,
               );
             },
-            mixed: widget.mixed,
+            mixed:
+                widget.mixed ||
+                widget.mixedAnchors.contains(ReminderAnchor.start),
+            inactiveLabel: widget.startAvailable
+                ? null
+                : l10n.calendarReminderInactiveStart,
             zeroLabel: l10n.calendarReminderAtStartLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -202,11 +303,16 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                   resolvedValue,
                   offset,
                   anchor: ReminderAnchor.deadline,
-                  preserveOtherAnchors: true,
                 ),
+                ReminderAnchor.deadline,
               );
             },
-            mixed: widget.mixed,
+            mixed:
+                widget.mixed ||
+                widget.mixedAnchors.contains(ReminderAnchor.deadline),
+            inactiveLabel: widget.deadlineAvailable
+                ? null
+                : l10n.calendarReminderInactiveDeadline,
             zeroLabel: l10n.calendarReminderAtDeadlineLabel,
             chipPadding: EdgeInsets.symmetric(
               horizontal: context.spacing.m,
@@ -220,9 +326,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
             title: l10n.calendarReminderAdvancedAlarms,
             isExpanded: _advancedExpanded,
             onToggle: () => setState(() {
-              if (!_advancedExpanded) {
-                widget.onPermissionRequested?.call();
-              }
               _advancedExpanded = !_advancedExpanded;
             }),
             badge: hasAdvancedData
@@ -235,34 +338,38 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
                   )
                 : null,
             enabled: enabled,
-            child: CalendarAlarmsField(
-              alarms: resolvedAdvancedAlarms,
-              title: l10n.calendarReminderAdvancedAlarms,
+            child: _AdvancedReminderEditor(
+              alarms: _advancedDraft ?? resolvedAdvancedAlarms,
+              hasDraft: _advancedDraft != null,
+              onChanged: (alarms) => setState(() => _advancedDraft = alarms),
+              onCancelled: () => setState(() => _advancedDraft = null),
               referenceStart: widget.referenceStart,
-              showReminderNote: false,
-              showHeader: false,
-              onChanged: (value) {
+              onApplied: (value) {
+                final normalized = widget.value.normalizedWithAlarms(value);
+                setState(() => _advancedDraft = null);
                 if (value.isNotEmpty) {
                   widget.onPermissionRequested?.call();
                 }
-                onAdvancedChanged(value);
+                widget.onChanged(
+                  normalized.reminders,
+                  normalized.advancedAlarms,
+                );
               },
             ),
           ),
         ],
       ],
     );
-    if (enabled) {
-      return content;
-    }
-    return IgnorePointer(child: content);
+    return ExcludeFocus(
+      excluding: !enabled,
+      child: IgnorePointer(ignoring: !enabled, child: content),
+    );
   }
 
   ReminderPreferences _toggled(
     ReminderPreferences prefs,
     Duration offset, {
     required ReminderAnchor anchor,
-    required bool preserveOtherAnchors,
   }) {
     final List<Duration> nextStart = List<Duration>.from(prefs.startOffsets);
     final List<Duration> nextDeadline = List<Duration>.from(
@@ -278,14 +385,6 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
       targetOffsets.add(offset);
     }
 
-    if (!preserveOtherAnchors) {
-      if (anchor.isDeadline) {
-        nextStart.clear();
-      } else {
-        nextDeadline.clear();
-      }
-    }
-
     return prefs
         .copyWith(
           enabled: true,
@@ -293,6 +392,56 @@ class _ReminderPreferencesFieldState extends State<ReminderPreferencesField> {
           deadlineOffsets: nextDeadline,
         )
         .normalized(forceEnabled: true);
+  }
+}
+
+class _AdvancedReminderEditor extends StatelessWidget {
+  const _AdvancedReminderEditor({
+    required this.alarms,
+    required this.onApplied,
+    required this.hasDraft,
+    required this.onChanged,
+    required this.onCancelled,
+    this.referenceStart,
+  });
+  final List<CalendarAlarm> alarms;
+  final DateTime? referenceStart;
+  final ValueChanged<List<CalendarAlarm>> onApplied;
+  final bool hasDraft;
+  final ValueChanged<List<CalendarAlarm>> onChanged;
+  final VoidCallback onCancelled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CalendarAlarmsField(
+          alarms: alarms,
+          referenceStart: referenceStart,
+          showReminderNote: false,
+          showHeader: false,
+          onChanged: onChanged,
+        ),
+        if (hasDraft) ...[
+          SizedBox(height: context.spacing.s),
+          Wrap(
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              AxiButton.outline(
+                onPressed: onCancelled,
+                child: Text(context.l10n.commonCancel),
+              ),
+              AxiButton.primary(
+                onPressed: () => onApplied(alarms),
+                child: Text(context.l10n.calendarApplyChanges),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -308,8 +457,8 @@ class _ReminderAdvancedActiveBadge extends StatelessWidget {
         vertical: context.spacing.xxs,
       ),
       decoration: BoxDecoration(
-        color: colors.muted.withValues(alpha: _reminderAdvancedBadgeOpacity),
-        borderRadius: BorderRadius.circular(_reminderAdvancedBadgeRadius),
+        color: colors.subtleBadgeBackground,
+        borderRadius: BorderRadius.circular(context.radii.badge),
       ),
       child: Text(
         context.l10n.calendarReminderAdvancedAlarmsActive,
@@ -327,6 +476,7 @@ class _ReminderSection extends StatelessWidget {
     required this.options,
     required this.selected,
     this.onPermissionRequested,
+    this.inactiveLabel,
     required this.onOptionToggled,
     required this.zeroLabel,
     this.mixed = false,
@@ -340,6 +490,7 @@ class _ReminderSection extends StatelessWidget {
   final ValueChanged<Duration> onOptionToggled;
   final bool mixed;
   final String zeroLabel;
+  final String? inactiveLabel;
   final EdgeInsets? chipPadding;
 
   @override
@@ -352,18 +503,20 @@ class _ReminderSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: spacing.s,
+          runSpacing: spacing.xs,
           children: [
             Text(label.toUpperCase(), style: labelStyle),
             if (mixed)
               Container(
-                margin: EdgeInsets.only(left: spacing.s),
                 padding: EdgeInsets.symmetric(
                   horizontal: spacing.s,
                   vertical: spacing.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: colors.muted.withValues(alpha: 0.16),
+                  color: colors.subtleBadgeBackground,
                   borderRadius: BorderRadius.circular(context.radii.container),
                 ),
                 child: Text(
@@ -376,10 +529,14 @@ class _ReminderSection extends StatelessWidget {
           ],
         ),
         SizedBox(height: spacing.xs),
+        if (inactiveLabel != null) ...[
+          Text(inactiveLabel!, style: context.textTheme.muted),
+          SizedBox(height: spacing.xs),
+        ],
         Wrap(
           spacing: spacing.s,
           runSpacing: spacing.s,
-          children: options
+          children: <Duration>{...options, ...selected}
               .map((Duration option) {
                 final bool optionSelected = selected.contains(option);
                 return _ReminderChip(
@@ -403,18 +560,16 @@ class _ReminderSection extends StatelessWidget {
     if (offset == Duration.zero) {
       return zeroLabel;
     }
-    if (offset.inDays >= 1) {
-      final int days = offset.inDays;
-      return '${days}d';
+    if (offset.inMicroseconds % Duration.microsecondsPerDay == 0) {
+      return l10n.commonDurationDays(offset.inDays);
     }
-    if (offset.inHours >= 1) {
-      final int hours = offset.inHours;
-      return '${hours}h';
+    if (offset.inMicroseconds % Duration.microsecondsPerHour == 0) {
+      return l10n.commonDurationHoursShort(offset.inHours);
     }
-    if (offset.inMinutes >= 1) {
-      return '${offset.inMinutes}m';
+    if (offset.inMicroseconds % Duration.microsecondsPerMinute == 0) {
+      return l10n.commonDurationMinutesShort(offset.inMinutes);
     }
-    return TimeFormatter.formatDuration(l10n, offset);
+    return offset.toString();
   }
 }
 

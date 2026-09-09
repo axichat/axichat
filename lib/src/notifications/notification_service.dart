@@ -247,9 +247,13 @@ class NotificationService {
   bool notificationPreviewsEnabled = false;
   NotificationStrings? _strings;
 
-  bool get needsPermissions => Platform.isAndroid;
+  bool get needsPermissions =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   bool get _supportsPlatformScheduling =>
-      Platform.isAndroid || Platform.isWindows;
+      Platform.isAndroid ||
+      Platform.isIOS ||
+      Platform.isMacOS ||
+      Platform.isWindows;
   AndroidFlutterLocalNotificationsPlugin? get _androidNotificationsPlugin =>
       _plugin
           .resolvePlatformSpecificImplementation<
@@ -314,7 +318,11 @@ class NotificationService {
       const AndroidInitializationSettings initializationSettingsAndroid =
           AndroidInitializationSettings(_androidIconPath);
       const DarwinInitializationSettings initializationSettingsDarwin =
-          DarwinInitializationSettings();
+          DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestSoundPermission: false,
+            requestBadgePermission: false,
+          );
       final LinuxInitializationSettings initializationSettingsLinux =
           LinuxInitializationSettings(defaultActionName: _l10n.openAction);
       final WindowsInitializationSettings initializationSettingsWindows =
@@ -361,6 +369,22 @@ class NotificationService {
     if (!needsPermissions) return true;
 
     try {
+      if (Platform.isIOS || Platform.isMacOS) {
+        await _ensureInitialized();
+        final NotificationsEnabledOptions? permissions = Platform.isIOS
+            ? await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    IOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.checkPermissions()
+            : await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    MacOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.checkPermissions();
+        return permissions?.isEnabled == true ||
+            permissions?.isProvisionalEnabled == true;
+      }
       if (!await Permission.notification.isGranted) {
         return false;
       }
@@ -406,6 +430,29 @@ class NotificationService {
     }
 
     try {
+      if (Platform.isIOS || Platform.isMacOS) {
+        if (await hasNotificationDisplayPermission()) {
+          return NotificationPermissionRequestResult.granted;
+        }
+        final bool? granted = Platform.isIOS
+            ? await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    IOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.requestPermissions(alert: true, badge: true, sound: true)
+            : await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    MacOSFlutterLocalNotificationsPlugin
+                  >()
+                  ?.requestPermissions(alert: true, badge: true, sound: true);
+        if (granted == true) return NotificationPermissionRequestResult.granted;
+        if (openSettingsIfRequired) {
+          await _openNotificationSettings();
+          return NotificationPermissionRequestResult
+              .awaitingNotificationSettings;
+        }
+        return NotificationPermissionRequestResult.denied;
+      }
       final PermissionStatus status = await Permission.notification.status;
       if (status.isGranted) {
         return NotificationPermissionRequestResult.granted;
@@ -507,7 +554,7 @@ class NotificationService {
         case NotificationPermissionRequestResult.denied:
           return false;
         case NotificationPermissionRequestResult.awaitingNotificationSettings:
-          return await Permission.notification.isGranted;
+          return await hasNotificationDisplayPermission();
         case NotificationPermissionRequestResult
             .awaitingBatteryOptimizationSettings:
           if (!Platform.isAndroid) return true;
@@ -540,6 +587,21 @@ class NotificationService {
 
   Future<void> openNotificationSettings() {
     return _openNotificationSettings();
+  }
+
+  Future<NotificationPermissionRequestResult>
+  requestReminderPermissions() async {
+    final display = await requestNotificationDisplayPermission(
+      openSettingsIfRequired: true,
+    );
+    if (!await hasPermissionResolvedFor(display)) return display;
+    if (await hasReminderSchedulingPermission()) {
+      return NotificationPermissionRequestResult.granted;
+    }
+    await requestReminderSchedulingPermission(openSettingsFallback: true);
+    return await hasReminderSchedulingPermission()
+        ? NotificationPermissionRequestResult.granted
+        : NotificationPermissionRequestResult.denied;
   }
 
   Future<bool> hasReminderSchedulingPermission() async {

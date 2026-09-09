@@ -35,8 +35,28 @@ final class MeetingActionAcknowledged extends MeetingEvent {
   final String actionKey;
 }
 
+final class MeetingOrganizerReviewRequested extends MeetingEvent {
+  const MeetingOrganizerReviewRequested(this.submission);
+
+  final MeetingSendRequested submission;
+}
+
+final class MeetingReminderPreferencesChanged extends MeetingEvent {
+  const MeetingReminderPreferencesChanged({
+    required this.meetingKey,
+    required this.reminders,
+  });
+
+  final String meetingKey;
+  final ReminderPreferences reminders;
+
+  String get actionKey => 'reminder:$meetingKey';
+}
+
 sealed class MeetingSendRequested extends MeetingEvent {
   const MeetingSendRequested();
+
+  CalendarSchedulingMessage? get reviewedRequest => null;
 
   String get actionKey => switch (this) {
     MeetingInvitationSendRequested(:final draft) => 'new:${draft.componentId}',
@@ -84,8 +104,11 @@ final class MeetingInvitationSendRequested extends MeetingSendRequested {
     required this.sendRecipients,
     required this.subject,
     required this.body,
+    required this.removedGuestSubject,
+    required this.removedGuestBody,
     this.existingMeetingKey,
     this.htmlBody,
+    this.reviewedRequest,
   });
 
   final MeetingDraft draft;
@@ -93,8 +116,12 @@ final class MeetingInvitationSendRequested extends MeetingSendRequested {
   final List<EmailRecipientIntent> sendRecipients;
   final String subject;
   final String body;
+  final String removedGuestSubject;
+  final String removedGuestBody;
   final String? existingMeetingKey;
   final String? htmlBody;
+  @override
+  final CalendarSchedulingMessage? reviewedRequest;
 }
 
 final class MeetingUpdateSendRequested extends MeetingSendRequested {
@@ -108,6 +135,7 @@ final class MeetingUpdateSendRequested extends MeetingSendRequested {
     required this.removedGuestSubject,
     required this.removedGuestBody,
     this.htmlBody,
+    this.reviewedRequest,
   });
 
   final String meetingKey;
@@ -119,6 +147,8 @@ final class MeetingUpdateSendRequested extends MeetingSendRequested {
   final String removedGuestSubject;
   final String removedGuestBody;
   final String? htmlBody;
+  @override
+  final CalendarSchedulingMessage? reviewedRequest;
 }
 
 final class MeetingRescheduleSendRequested extends MeetingSendRequested {

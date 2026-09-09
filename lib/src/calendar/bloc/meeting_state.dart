@@ -6,6 +6,7 @@ part of 'meeting_bloc.dart';
 enum MeetingStartup { initial, loading, ready }
 
 enum MeetingActionStatus {
+  reviewed,
   sending,
   success,
   failure;
@@ -17,6 +18,7 @@ enum MeetingActionStatus {
 }
 
 enum MeetingActionKind {
+  reminders,
   invitation,
   update,
   reschedule,
@@ -25,6 +27,8 @@ enum MeetingActionKind {
 }
 
 enum MeetingFailure {
+  reviewOutdated,
+  reminderSaveFailed,
   notFound,
   invalidMeeting,
   invalidRecipients,
@@ -39,6 +43,8 @@ final class MeetingActionState extends Equatable {
     this.meetingKey,
     this.responseStatus,
     this.failure,
+    this.review,
+    this.reminders,
     Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes =
         const <ComposerRecipientKey, SendRecipientOutcome>{},
   }) : recipientOutcomes =
@@ -51,6 +57,8 @@ final class MeetingActionState extends Equatable {
   final String? meetingKey;
   final CalendarParticipantStatus? responseStatus;
   final MeetingFailure? failure;
+  final MeetingOrganizerReview? review;
+  final ReminderPreferences? reminders;
   final Map<ComposerRecipientKey, SendRecipientOutcome> recipientOutcomes;
 
   Set<ComposerRecipientKey> get incompleteRecipientKeys =>
@@ -77,6 +85,8 @@ final class MeetingActionState extends Equatable {
     meetingKey,
     responseStatus,
     failure,
+    review,
+    reminders,
     recipientOutcomes,
   ];
 }
@@ -92,6 +102,8 @@ final class MeetingState extends Equatable {
     this.allMeetings = const <MeetingDetails>[],
     this.presentationStarts = const <String, DateTime>{},
     this.actionsByKey = const <String, MeetingActionState>{},
+    this.pendingReminderPreferences = const <String, ReminderPreferences>{},
+    this.pendingReminderSaves = const <String, int>{},
   });
 
   final bool schedulingEnabled;
@@ -103,6 +115,8 @@ final class MeetingState extends Equatable {
   final List<MeetingDetails> allMeetings;
   final Map<String, DateTime> presentationStarts;
   final Map<String, MeetingActionState> actionsByKey;
+  final Map<String, ReminderPreferences> pendingReminderPreferences;
+  final Map<String, int> pendingReminderSaves;
 
   bool get hasConfiguredAccount => accounts.isNotEmpty;
 
@@ -169,6 +183,8 @@ final class MeetingState extends Equatable {
     List<MeetingDetails>? allMeetings,
     Map<String, DateTime>? presentationStarts,
     Map<String, MeetingActionState>? actionsByKey,
+    Map<String, ReminderPreferences>? pendingReminderPreferences,
+    Map<String, int>? pendingReminderSaves,
   }) {
     return MeetingState(
       schedulingEnabled: schedulingEnabled ?? this.schedulingEnabled,
@@ -180,6 +196,9 @@ final class MeetingState extends Equatable {
       allMeetings: allMeetings ?? this.allMeetings,
       presentationStarts: presentationStarts ?? this.presentationStarts,
       actionsByKey: actionsByKey ?? this.actionsByKey,
+      pendingReminderPreferences:
+          pendingReminderPreferences ?? this.pendingReminderPreferences,
+      pendingReminderSaves: pendingReminderSaves ?? this.pendingReminderSaves,
     );
   }
 
@@ -194,5 +213,7 @@ final class MeetingState extends Equatable {
     allMeetings,
     presentationStarts,
     actionsByKey,
+    pendingReminderPreferences,
+    pendingReminderSaves,
   ];
 }

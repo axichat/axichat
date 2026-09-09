@@ -19,6 +19,7 @@ class FeedbackToast extends ShadToast {
     VoidCallback? onTap,
     String? actionLabel,
     VoidCallback? onAction,
+    Widget? action,
     this.onDismiss,
     Alignment? alignment,
     bool showCloseIconOnlyWhenHovered = false,
@@ -36,7 +37,7 @@ class FeedbackToast extends ShadToast {
                    overflow: TextOverflow.ellipsis,
                  ),
                ),
-         action: _actionWidget(actionLabel, onAction, onDismiss),
+         action: action ?? _actionWidget(actionLabel, onAction, onDismiss),
          alignment: alignment ?? _defaultAlignment,
          duration: duration ?? _defaultDurationForTone(tone),
          showCloseIconOnlyWhenHovered: showCloseIconOnlyWhenHovered,
@@ -428,10 +429,6 @@ class _FeedbackToastState extends State<FeedbackToast> {
                   ? double.infinity
                   : context.sizing.dialogMaxWidth,
               minHeight: context.sizing.menuItemHeight,
-              maxHeight: compactWidth
-                  ? context.sizing.attachmentPreviewExtent +
-                        context.sizing.inputSuffixButtonSize
-                  : context.sizing.attachmentPreviewExtent,
             ),
             child: DecoratedBox(
               decoration: BoxDecoration(

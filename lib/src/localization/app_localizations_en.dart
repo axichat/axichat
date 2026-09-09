@@ -9,6 +9,42 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get calendarReminderInactiveStart =>
+      'Inactive until a start time is set.';
+
+  @override
+  String get calendarReminderInactiveDeadline =>
+      'Inactive until a deadline is set.';
+
+  @override
+  String get calendarReminderSelectionInactive =>
+      'Reminders stay inactive on tasks without the corresponding start or deadline.';
+
+  @override
+  String get meetingLocalRemindersTitle => 'Your reminders';
+
+  @override
+  String get meetingReminderSaveFailed =>
+      'Could not save your reminder preferences. Try again.';
+
+  @override
+  String get meetingReviewOutdated =>
+      'The meeting changed while you were reviewing it. Review it again before sending.';
+
+  @override
+  String get meetingPreviousSendCompleted => 'Previous send: sent';
+
+  @override
+  String get meetingPreviousSendFailed => 'Previous send: failed';
+
+  @override
+  String get meetingPreviousSendNotAttempted => 'Previous send: not attempted';
+
+  @override
+  String get meetingFloatingTimeZoneHint =>
+      'Leave blank for floating time (no time zone).';
+
+  @override
   String get appTitle => 'Axichat';
 
   @override
@@ -7827,7 +7863,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingTypeMeeting => 'Meeting';
 
   @override
-  String get meetingConvertAction => 'Convert to meeting';
+  String get meetingConvertAction => 'Create meeting from this item';
 
   @override
   String get meetingEditAction => 'Edit meeting';

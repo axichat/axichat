@@ -10,6 +10,8 @@ const axiYellow = Color(0xFFFBBF24);
 const axiRed = Color(0xFFF43F5E);
 
 extension AxiStatusColors on ShadColorScheme {
+  Color get subtleBadgeBackground => muted.withValues(alpha: 0.16);
+
   Color get green => axiGreen;
 
   Color get warning => axiWarning;

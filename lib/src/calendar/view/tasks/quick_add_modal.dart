@@ -149,7 +149,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
         onUrgentChanged: _onUserUrgentChanged,
         onRemindersChanged: _onRemindersChanged,
         onReminderPermissionsRequested: _requestReminderPermissions,
-        onAdvancedAlarmsChanged: _onAdvancedAlarmsChanged,
         onCategoriesChanged: _onCategoriesChanged,
         onUrlChanged: _onUrlChanged,
         onGeoChanged: _onGeoChanged,
@@ -216,8 +215,11 @@ class _QuickAddModalState extends State<QuickAddModal> {
     _formController.setUrgent(value);
   }
 
-  void _onRemindersChanged(ReminderPreferences value) {
-    _formController.setReminders(value);
+  void _onRemindersChanged(
+    ReminderPreferences value,
+    List<CalendarAlarm> alarms,
+  ) {
+    _formController.setReminders(value, alarms: alarms);
   }
 
   void _requestReminderPermissions() {
@@ -226,10 +228,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
         const CalendarEvent.reminderPermissionsRequested(),
       );
     }
-  }
-
-  void _onAdvancedAlarmsChanged(List<CalendarAlarm> value) {
-    _formController.setAdvancedAlarms(value);
   }
 
   void _onCategoriesChanged(List<String> value) {
@@ -595,7 +593,6 @@ class _QuickAddModalContent extends StatelessWidget {
     required this.onUrgentChanged,
     required this.onRemindersChanged,
     required this.onReminderPermissionsRequested,
-    required this.onAdvancedAlarmsChanged,
     required this.onCategoriesChanged,
     required this.onUrlChanged,
     required this.onGeoChanged,
@@ -631,9 +628,9 @@ class _QuickAddModalContent extends StatelessWidget {
   final ValueChanged<RecurrenceFormValue> onRecurrenceChanged;
   final ValueChanged<bool> onImportantChanged;
   final ValueChanged<bool> onUrgentChanged;
-  final ValueChanged<ReminderPreferences> onRemindersChanged;
+  final void Function(ReminderPreferences, List<CalendarAlarm>)
+  onRemindersChanged;
   final VoidCallback onReminderPermissionsRequested;
-  final ValueChanged<List<CalendarAlarm>> onAdvancedAlarmsChanged;
   final ValueChanged<List<String>> onCategoriesChanged;
   final ValueChanged<String?> onUrlChanged;
   final ValueChanged<CalendarGeo?> onGeoChanged;
@@ -784,8 +781,9 @@ class _QuickAddModalContent extends StatelessWidget {
                   onChanged: onRemindersChanged,
                   onPermissionRequested: onReminderPermissionsRequested,
                   advancedAlarms: formController.advancedAlarms,
-                  onAdvancedAlarmsChanged: onAdvancedAlarmsChanged,
                   referenceStart: formController.startTime,
+                  startAvailable: formController.startTime != null,
+                  deadlineAvailable: formController.deadline != null,
                   title: context.l10n.calendarRemindersSection,
                   anchor: formController.reminderAnchor,
                   showBothAnchors: formController.showBothReminderAnchors,

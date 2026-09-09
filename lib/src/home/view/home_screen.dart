@@ -23,6 +23,7 @@ import 'package:axichat/src/calendar/view/shell/calendar_drag_cancel_bucket.dart
 import 'package:axichat/src/calendar/view/shell/calendar_task_off_grid_drag_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_widget.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
+import 'package:axichat/src/calendar/view/shell/calendar_sync_warning_feedback.dart';
 import 'package:axichat/src/chat/view/chat.dart';
 import 'package:axichat/src/chat/view/chat_session_providers.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -55,7 +56,6 @@ import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/notifications/view/xmpp_operation_overlay.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/roster/bloc/roster_cubit.dart';
@@ -1108,6 +1108,7 @@ class HomeRouteHost extends StatelessWidget {
       create: (context) => MeetingSchedulingService(
         databaseBuilder: () => locate<XmppService>().database,
         emailService: locate<EmailService>(),
+        reminderService: locate<XmppService>(),
         localStorage: storage,
       ),
       dispose: (service) => service.close(),
@@ -1156,26 +1157,7 @@ class HomeRouteHost extends StatelessWidget {
                           .meetingDetailsStream,
                     )..add(const CalendarEvent.started());
                   },
-                  child: MultiBlocListener(
-                    listeners: [
-                      BlocListener<
-                        NotificationRequestCubit,
-                        NotificationRequestState
-                      >(
-                        listenWhen: (previous, current) =>
-                            (previous.hasNotificationDisplayPermission ==
-                                    false &&
-                                current.hasNotificationDisplayPermission ==
-                                    true) ||
-                            (previous.hasReminderSchedulingPermission ==
-                                    false &&
-                                current.hasReminderSchedulingPermission ==
-                                    true),
-                        listener: (context, state) => context
-                            .read<CalendarBloc>()
-                            .add(const CalendarEvent.dataChanged()),
-                      ),
-                    ],
+                  child: CalendarReminderPermissionFeedback<CalendarBloc>(
                     child: shell,
                   ),
                 );

@@ -9,6 +9,42 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get calendarReminderInactiveStart =>
+      'Inactif tant qu’aucune heure de début n’est définie.';
+
+  @override
+  String get calendarReminderInactiveDeadline =>
+      'Inactif tant qu’aucune échéance n’est définie.';
+
+  @override
+  String get calendarReminderSelectionInactive =>
+      'Les rappels restent inactifs pour les tâches sans heure de début ou échéance correspondante.';
+
+  @override
+  String get meetingLocalRemindersTitle => 'Vos rappels';
+
+  @override
+  String get meetingReminderSaveFailed =>
+      'Impossible d’enregistrer vos rappels. Réessayez.';
+
+  @override
+  String get meetingReviewOutdated =>
+      'La réunion a changé pendant la vérification. Vérifiez-la à nouveau avant l’envoi.';
+
+  @override
+  String get meetingPreviousSendCompleted => 'Envoi précédent : envoyé';
+
+  @override
+  String get meetingPreviousSendFailed => 'Envoi précédent : échec';
+
+  @override
+  String get meetingPreviousSendNotAttempted => 'Envoi précédent : non tenté';
+
+  @override
+  String get meetingFloatingTimeZoneHint =>
+      'Laissez vide pour une heure sans fuseau horaire.';
+
+  @override
   String get appTitle => 'Axichat';
 
   @override
@@ -8008,7 +8044,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meetingTypeMeeting => 'Réunion';
 
   @override
-  String get meetingConvertAction => 'Convertir en réunion';
+  String get meetingConvertAction =>
+      'Créer une réunion à partir de cet élément';
 
   @override
   String get meetingEditAction => 'Modifier la réunion';

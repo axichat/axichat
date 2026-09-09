@@ -53,7 +53,11 @@ class CalendarBloc extends BaseCalendarBloc {
   }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
        _meetingStream = meetingStream,
-       super(storagePrefix: authStoragePrefix) {
+       super(
+         storagePrefix: authStoragePrefix,
+         reminderService: xmppService,
+         reminderAccountAddress: xmppService.myJid,
+       ) {
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
@@ -657,12 +661,12 @@ class CalendarBloc extends BaseCalendarBloc {
       );
       final File file = criticalPath == null
           ? await transferService.exportTasksIcs(
-              tasks: tasks,
+              tasks: tasks.map(state.taskWithReminders),
               fileNamePrefix: 'calendar_tasks',
             )
           : await transferService.exportCriticalPathIcs(
               path: criticalPath,
-              tasks: tasks,
+              tasks: tasks.map(state.taskWithReminders),
             );
       final int sizeBytes = await file.length();
       const String calendarIcsMimeType = 'text/calendar';

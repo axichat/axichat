@@ -4,6 +4,87 @@
 part of 'calendar_ics_codec.dart';
 
 extension CalendarIcsSchedulingCodec on CalendarIcsCodec {
+  CalendarDateTime? schedulingTaskStart(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) => _currentSchedulingDate(
+    task.scheduledTime,
+    _rawProperty(task.icsMeta, _icsPropertyDtStart),
+    collection?.timeZone,
+  );
+
+  CalendarDateTime? schedulingTaskEnd(
+    CalendarTask task,
+    CalendarCollection? collection,
+  ) => _currentSchedulingDate(
+    task.effectiveEndDate,
+    _rawProperty(task.icsMeta, _icsPropertyDtEnd),
+    collection?.timeZone,
+  );
+
+  CalendarDateTime? _currentSchedulingDate(
+    DateTime? value,
+    CalendarRawProperty? raw,
+    String? defaultTimeZone,
+  ) {
+    if (value == null) return null;
+    final semantics = raw == null ? null : _parseDateTime(raw);
+    if (semantics != null) {
+      return semantics.copyWith(
+        value: semantics.value.isUtc ? value.toUtc() : value,
+      );
+    }
+    return CalendarDateTime(
+      value: value,
+      tzid: value.isUtc ? null : defaultTimeZone,
+      isFloating:
+          !value.isUtc && (defaultTimeZone == null || defaultTimeZone.isEmpty),
+    );
+  }
+
+  CalendarIcsMeta withSchedulingDates({
+    required CalendarIcsMeta meta,
+    required CalendarDateTime start,
+    required CalendarDateTime end,
+  }) {
+    CalendarRawProperty property(String name, CalendarDateTime date) {
+      final raw = _rawProperty(meta, name);
+      if (raw != null && _parseDateTime(raw) == date) return raw;
+      return CalendarRawProperty(
+        name: name,
+        value: date.isAllDay
+            ? _formatDate(date.value)
+            : _formatDateTime(
+                date.value,
+                isUtc:
+                    !date.isFloating && date.tzid == null && date.value.isUtc,
+              ),
+        parameters: [
+          ...?raw?.parameters.where(
+            (parameter) =>
+                parameter.name != 'TZID' && parameter.name != 'VALUE',
+          ),
+          if (date.isAllDay)
+            const CalendarPropertyParameter(name: 'VALUE', values: ['DATE'])
+          else if (date.tzid != null && date.tzid!.isNotEmpty)
+            CalendarPropertyParameter(name: 'TZID', values: [date.tzid!]),
+        ],
+      );
+    }
+
+    final replacements = <String, CalendarRawProperty>{
+      _icsPropertyDtStart: property(_icsPropertyDtStart, start),
+      _icsPropertyDtEnd: property(_icsPropertyDtEnd, end),
+    };
+    return meta.copyWith(
+      rawProperties: [
+        for (final raw in meta.rawProperties)
+          replacements.remove(raw.name) ?? raw,
+        ...replacements.values,
+      ],
+    );
+  }
+
   CalendarDateTime schedulingWallTime({
     required DateTime localInstant,
     required String timeZone,

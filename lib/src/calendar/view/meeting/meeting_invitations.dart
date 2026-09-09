@@ -13,10 +13,12 @@ import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
+import 'package:axichat/src/calendar/view/tasks/reminder_preferences_field.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/material.dart';
@@ -270,7 +272,83 @@ class _MeetingDetailsContent extends StatelessWidget {
               ],
             ),
           ),
+        if (details.lifecycle != MeetingLifecycle.invalid &&
+            (details.role.canManage || details.role.canRespond))
+          _MeetingSection(
+            title: context.l10n.meetingLocalRemindersTitle,
+            child: MeetingLocalReminders(
+              key: ValueKey(details.key.value),
+              meetingKey: details.key.value,
+            ),
+          ),
       ],
+    );
+  }
+}
+
+class MeetingLocalReminders extends StatelessWidget {
+  const MeetingLocalReminders({super.key, required this.meetingKey});
+
+  final String meetingKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<
+      MeetingBloc,
+      MeetingState,
+      ({MeetingDetails? meeting, MeetingActionState? action})
+    >(
+      selector: (state) => (
+        meeting: state.meetingForKey(meetingKey),
+        action: state.actionFor('reminder:$meetingKey'),
+      ),
+      builder: (context, presentation) {
+        final meeting = presentation.meeting;
+        if (meeting == null) return const SizedBox.shrink();
+        final preferences = presentation.action?.status.isFailure == true
+            ? presentation.action!.reminders ?? meeting.effectiveReminders
+            : meeting.effectiveReminders;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ReminderPreferencesField(
+              value: preferences,
+              showHeader: false,
+              referenceStart: meeting.start,
+              startAvailable: meeting.start != null,
+              deadlineAvailable: false,
+              enabled: presentation.action?.status.isSending != true,
+              onPermissionRequested: () => context
+                  .read<NotificationRequestCubit>()
+                  .requestReminderPermissions(),
+              onChanged: (value, _) => context.read<MeetingBloc>().add(
+                MeetingReminderPreferencesChanged(
+                  meetingKey: meeting.key.value,
+                  reminders: value,
+                ),
+              ),
+            ),
+            if (presentation.action?.status.isFailure == true) ...[
+              SizedBox(height: context.spacing.s),
+              Text(
+                context.l10n.meetingReminderSaveFailed,
+                style: context.textTheme.small.copyWith(
+                  color: context.colorScheme.destructive,
+                ),
+              ),
+              AxiButton.ghost(
+                onPressed: () => context.read<MeetingBloc>().add(
+                  MeetingReminderPreferencesChanged(
+                    meetingKey: meeting.key.value,
+                    reminders: preferences,
+                  ),
+                ),
+                child: Text(context.l10n.commonRetry),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -1136,6 +1214,7 @@ class _MeetingCancellationSheet extends StatefulWidget {
 
 class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
   final TextEditingController _bodyController = TextEditingController();
+  String? _submittedBody;
   late final List<EmailRecipientIntent> _visibleRecipients;
   late Set<ComposerRecipientKey> _selectedRecipientKeys;
 
@@ -1251,6 +1330,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
                     AxiSheetSection(
                       child: TaskDescriptionField(
                         controller: _bodyController,
+                        onChanged: _bodyChanged,
                         labelText: context.l10n.meetingEmailMessageLabel,
                         hintText: _defaultBody(context),
                         enabled: !sending,
@@ -1294,6 +1374,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
     final title = _meetingTitle(context, widget.details, widget.requestModel);
     final enteredBody = _bodyController.text.trim();
     final body = enteredBody.isEmpty ? _defaultBody(context) : enteredBody;
+    _submittedBody = body;
     context.read<MeetingBloc>().add(
       MeetingCancellationSendRequested(
         meetingKey: widget.details.key.value,
@@ -1310,6 +1391,22 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
       if (!_selectedRecipientKeys.remove(recipientKey)) {
         _selectedRecipientKeys.add(recipientKey);
       }
+    });
+  }
+
+  void _bodyChanged(String value) {
+    final action = _matchingAction(context.read<MeetingBloc>().state);
+    if (action?.status.isFailure != true) return;
+    final body = value.trim().isEmpty ? _defaultBody(context) : value.trim();
+    setState(() {
+      _selectedRecipientKeys = _visibleRecipients
+          .map((recipient) => recipient.recipientKey)
+          .where(
+            (key) =>
+                body != _submittedBody ||
+                action!.incompleteRecipientKeys.contains(key),
+          )
+          .toSet();
     });
   }
 
@@ -1498,6 +1595,23 @@ class MeetingRecipientSelectionList extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.textTheme.small,
+                  ),
+                if (recipientOutcomes[recipient.recipientKey]
+                    case final outcome?)
+                  Text(
+                    switch (outcome) {
+                      SendRecipientOutcome.completed =>
+                        context.l10n.meetingPreviousSendCompleted,
+                      SendRecipientOutcome.failed =>
+                        context.l10n.meetingPreviousSendFailed,
+                      SendRecipientOutcome.notAttempted =>
+                        context.l10n.meetingPreviousSendNotAttempted,
+                    },
+                    style: context.textTheme.small.copyWith(
+                      color: outcome == SendRecipientOutcome.failed
+                          ? context.colorScheme.destructive
+                          : context.colorScheme.mutedForeground,
+                    ),
                   ),
               ],
             ),
@@ -1877,9 +1991,12 @@ String _meetingResponseBody(
 }
 
 String _meetingFailureLabel(BuildContext context, MeetingFailure? failure) {
-  return failure == MeetingFailure.invalidMeeting
-      ? context.l10n.meetingScheduleRequired
-      : context.l10n.meetingSendFailed;
+  return switch (failure) {
+    MeetingFailure.invalidMeeting => context.l10n.meetingScheduleRequired,
+    MeetingFailure.reviewOutdated => context.l10n.meetingReviewOutdated,
+    MeetingFailure.reminderSaveFailed => context.l10n.meetingReminderSaveFailed,
+    _ => context.l10n.meetingSendFailed,
+  };
 }
 
 String _meetingStatusLabel(BuildContext context, MeetingLifecycle lifecycle) {

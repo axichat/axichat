@@ -2451,7 +2451,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     bool forcePlaintext = false,
     bool skipAutocrypt = false,
   }) {
-    if (!method.isRequest && !method.isReply && !method.isCancel) {
+    if (!method.isMeetingSchedulingMethod) {
       throw ArgumentError.value(method, 'method', 'Unsupported iTIP method');
     }
     return _sendAttachment(

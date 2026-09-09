@@ -11,6 +11,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
     required this.squircleSm,
     required this.avatarSquircleRadiusFraction,
     required this.pill,
+    this.badge = 10,
   });
 
   final double container;
@@ -19,6 +20,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
   final double squircleSm;
   final double avatarSquircleRadiusFraction;
   final double pill;
+  final double badge;
 
   @override
   AxiRadii copyWith({
@@ -28,6 +30,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
     double? squircleSm,
     double? avatarSquircleRadiusFraction,
     double? pill,
+    double? badge,
   }) {
     return AxiRadii(
       container: container ?? this.container,
@@ -37,6 +40,7 @@ class AxiRadii extends ThemeExtension<AxiRadii> {
       avatarSquircleRadiusFraction:
           avatarSquircleRadiusFraction ?? this.avatarSquircleRadiusFraction,
       pill: pill ?? this.pill,
+      badge: badge ?? this.badge,
     );
   }
 

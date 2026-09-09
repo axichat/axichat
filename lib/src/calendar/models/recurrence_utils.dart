@@ -669,8 +669,7 @@ extension CalendarTaskInstanceX on CalendarTask {
       }
       return;
     }
-    final ReminderPreferences preferences = effectiveReminders
-        .forSelectionAnchors(scheduledTime: scheduledTime, deadline: deadline);
+    final ReminderPreferences preferences = activeReminderPreferences;
     if (preferences.maxRecurringInstances == 0) {
       return;
     }
@@ -1116,8 +1115,7 @@ extension DayEventRecurrenceX on DayEvent {
       }
       return;
     }
-    final ReminderPreferences preferences = effectiveReminders
-        .forSelectionAnchors(scheduledTime: normalizedStart, deadline: null);
+    final ReminderPreferences preferences = activeReminderPreferences;
     if (preferences.maxRecurringInstances == 0) {
       return;
     }

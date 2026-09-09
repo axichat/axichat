@@ -5,12 +5,15 @@ import 'dart:async';
 
 import 'package:async/async.dart';
 import 'package:axichat/main.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 part 'notification_request_state.dart';
+
+enum _PermissionRequestScope { messaging, reminders }
 
 enum NotificationBackgroundMessagingPhase {
   idle,
@@ -91,7 +94,12 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   final AppLifecycleState? Function() _lifecycleStateProvider;
   CancelableOperation<({bool all, bool display, bool reminderScheduling})>?
   _refreshPermissionsOperation;
-  Future<NotificationPermissionRequestResult>? _requestPermissionsFuture;
+  final AsyncQueue _permissionRequests = AsyncQueue();
+  final Map<
+    _PermissionRequestScope,
+    Future<NotificationPermissionRequestResult>
+  >
+  _pendingPermissionRequests = {};
   CancelableOperation<ForegroundActivationResult>? _enableForegroundOperation;
   CancelableOperation<bool>? _disableForegroundOperation;
   CancelableOperation<NotificationBackgroundMessagingResult>?
@@ -439,45 +447,47 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
     }
   }
 
-  Future<NotificationPermissionRequestResult> requestPermissions() async {
-    final existing = _requestPermissionsFuture;
+  Future<NotificationPermissionRequestResult> requestPermissions() =>
+      _requestPermissions(_PermissionRequestScope.messaging);
+
+  Future<NotificationPermissionRequestResult> requestReminderPermissions() =>
+      _requestPermissions(_PermissionRequestScope.reminders);
+
+  Future<NotificationPermissionRequestResult> _requestPermissions(
+    _PermissionRequestScope scope,
+  ) async {
+    final existing = _pendingPermissionRequests[scope];
     if (existing != null) {
-      return existing;
+      return await existing;
     }
-    _refreshPermissionsOperation?.cancel();
-    _refreshPermissionsOperation = null;
-    emit(
-      state.copyWith(
-        isCheckingPermissions: false,
-        isRequestingPermissions: true,
-      ),
-    );
-    NotificationPermissionRequestResult? requestResult;
-    final requestFuture = _notificationService
-        .requestAllNotificationPermissions();
-    _requestPermissionsFuture = requestFuture;
-    try {
-      requestResult = await requestFuture;
-    } finally {
-      if (_requestPermissionsFuture == requestFuture) {
-        _requestPermissionsFuture = null;
-        emit(
-          state.copyWith(
-            hasPermissions: switch (requestResult) {
-              NotificationPermissionRequestResult.granted => true,
-              NotificationPermissionRequestResult.denied => false,
-              NotificationPermissionRequestResult
-                  .awaitingNotificationSettings ||
-              NotificationPermissionRequestResult
-                  .awaitingBatteryOptimizationSettings => state.hasPermissions,
-              null => state.hasPermissions,
-            },
-            isRequestingPermissions: false,
-          ),
-        );
+    final request = _permissionRequests.run(() async {
+      await _refreshPermissionsOperation?.cancel();
+      _refreshPermissionsOperation = null;
+      emit(
+        state.copyWith(
+          isCheckingPermissions: false,
+          isRequestingPermissions: true,
+        ),
+      );
+      try {
+        final result = switch (scope) {
+          _PermissionRequestScope.messaging =>
+            await _notificationService.requestAllNotificationPermissions(),
+          _PermissionRequestScope.reminders =>
+            await _notificationService.requestReminderPermissions(),
+        };
+        await refreshPermissions();
+        return result;
+      } finally {
+        emit(state.copyWith(isRequestingPermissions: false));
       }
+    });
+    _pendingPermissionRequests[scope] = request;
+    try {
+      return await request;
+    } finally {
+      _pendingPermissionRequests.remove(scope);
     }
-    return requestResult;
   }
 
   Future<bool> hasPermissionResolvedFor(
@@ -608,7 +618,6 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
     _completePendingBackgroundMessagingEnable(
       NotificationBackgroundMessagingResult.unchanged,
     );
-    final requestPermissionsFuture = _requestPermissionsFuture;
     final operations = <CancelableOperation<Object?>?>[
       _refreshPermissionsOperation,
       _enableForegroundOperation,
@@ -620,11 +629,11 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
         ...operations.whereType<CancelableOperation<Object?>>().map(
           (operation) => operation.valueOrCancellation(),
         ),
-        ?requestPermissionsFuture,
+        ..._pendingPermissionRequests.values,
       ]);
     } finally {
       _refreshPermissionsOperation = null;
-      _requestPermissionsFuture = null;
+      _pendingPermissionRequests.clear();
       _enableForegroundOperation = null;
       _disableForegroundOperation = null;
       _backgroundMessagingOperation = null;

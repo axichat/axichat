@@ -3459,6 +3459,8 @@ void _writeTaskComponent(
   final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: task.reminders,
+    scheduledTime: task.scheduledTime,
+    endTime: isEventComponent ? task.effectiveEndDate : task.deadline,
   );
   for (final CalendarAlarm alarm in alarms) {
     _writeAlarm(writer, alarm);
@@ -3675,16 +3677,14 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
     isAllDay: true,
   );
 
-  if (event.normalizedEnd.isAfter(event.normalizedStart)) {
-    final DateTime dtEnd = event.normalizedEnd.addCalendarDays(1);
-    _writeDateTimeProperty(
-      writer,
-      _icsPropertyDtEnd,
-      dtEnd,
-      rawProperty: _rawProperty(meta, _icsPropertyDtEnd),
-      isAllDay: true,
-    );
-  }
+  final DateTime dtEnd = event.normalizedEnd.addCalendarDays(1);
+  _writeDateTimeProperty(
+    writer,
+    _icsPropertyDtEnd,
+    dtEnd,
+    rawProperty: _rawProperty(meta, _icsPropertyDtEnd),
+    isAllDay: true,
+  );
 
   final RecurrenceRule recurrence = event.recurrence ?? RecurrenceRule.none;
   if (!recurrence.isNone) {
@@ -3700,6 +3700,8 @@ void _writeDayEventComponent(_IcsWriter writer, DayEvent event) {
   final List<CalendarAlarm> alarms = ReminderPreferences.resolveAlarmsForExport(
     alarms: meta?.alarms ?? const <CalendarAlarm>[],
     reminders: event.reminders,
+    scheduledTime: event.normalizedStart,
+    endTime: dtEnd,
   );
   for (final CalendarAlarm alarm in alarms) {
     _writeAlarm(writer, alarm);
@@ -4808,6 +4810,7 @@ const Set<String> _eventRawPropertySkips = <String>{
   _icsPropertyDescription,
   _icsPropertyDtStart,
   _icsPropertyDtEnd,
+  _icsPropertyDuration,
   _icsPropertyRecurrenceId,
   _axiTaskIdProperty,
 };

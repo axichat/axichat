@@ -9,6 +9,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get calendarReminderInactiveStart => '设置开始时间后才会生效。';
+
+  @override
+  String get calendarReminderInactiveDeadline => '设置截止时间后才会生效。';
+
+  @override
+  String get calendarReminderSelectionInactive => '未设置相应开始时间或截止时间的任务，其提醒暂不生效。';
+
+  @override
+  String get meetingLocalRemindersTitle => '你的提醒';
+
+  @override
+  String get meetingReminderSaveFailed => '无法保存提醒设置。请重试。';
+
+  @override
+  String get meetingReviewOutdated => '会议在你确认期间发生了变化。发送前请重新确认。';
+
+  @override
+  String get meetingPreviousSendCompleted => '上次发送：已发送';
+
+  @override
+  String get meetingPreviousSendFailed => '上次发送：失败';
+
+  @override
+  String get meetingPreviousSendNotAttempted => '上次发送：未尝试';
+
+  @override
+  String get meetingFloatingTimeZoneHint => '留空表示浮动时间（无时区）。';
+
+  @override
   String get appTitle => 'Axichat';
 
   @override
@@ -7444,7 +7474,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingTypeMeeting => '会议';
 
   @override
-  String get meetingConvertAction => '转换为会议';
+  String get meetingConvertAction => '从此项目创建会议';
 
   @override
   String get meetingEditAction => '编辑会议';
@@ -8072,6 +8102,36 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get calendarReminderInactiveStart => '設定開始時間後才會生效。';
+
+  @override
+  String get calendarReminderInactiveDeadline => '設定截止時間後才會生效。';
+
+  @override
+  String get calendarReminderSelectionInactive => '未設定相應開始時間或截止時間的任務，其提醒暫不生效。';
+
+  @override
+  String get meetingLocalRemindersTitle => '你的提醒';
+
+  @override
+  String get meetingReminderSaveFailed => '無法儲存提醒設定。請重試。';
+
+  @override
+  String get meetingReviewOutdated => '會議在你確認期間發生了變更。傳送前請重新確認。';
+
+  @override
+  String get meetingPreviousSendCompleted => '上次傳送：已傳送';
+
+  @override
+  String get meetingPreviousSendFailed => '上次傳送：失敗';
+
+  @override
+  String get meetingPreviousSendNotAttempted => '上次傳送：未嘗試';
+
+  @override
+  String get meetingFloatingTimeZoneHint => '留空表示浮動時間（無時區）。';
 
   @override
   String get appTitle => 'Axichat';
@@ -15511,7 +15571,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingTypeMeeting => '會議';
 
   @override
-  String get meetingConvertAction => '轉換為會議';
+  String get meetingConvertAction => '從此項目建立會議';
 
   @override
   String get meetingEditAction => '編輯會議';

@@ -9,6 +9,43 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get calendarReminderInactiveStart =>
+      'Inaktiv, bis eine Startzeit festgelegt ist.';
+
+  @override
+  String get calendarReminderInactiveDeadline =>
+      'Inaktiv, bis eine Frist festgelegt ist.';
+
+  @override
+  String get calendarReminderSelectionInactive =>
+      'Erinnerungen bleiben bei Aufgaben ohne die entsprechende Startzeit oder Frist inaktiv.';
+
+  @override
+  String get meetingLocalRemindersTitle => 'Deine Erinnerungen';
+
+  @override
+  String get meetingReminderSaveFailed =>
+      'Deine Erinnerungen konnten nicht gespeichert werden. Versuche es erneut.';
+
+  @override
+  String get meetingReviewOutdated =>
+      'Die Besprechung wurde während der Prüfung geändert. Prüfe sie vor dem Senden erneut.';
+
+  @override
+  String get meetingPreviousSendCompleted => 'Vorheriger Versand: gesendet';
+
+  @override
+  String get meetingPreviousSendFailed => 'Vorheriger Versand: fehlgeschlagen';
+
+  @override
+  String get meetingPreviousSendNotAttempted =>
+      'Vorheriger Versand: nicht versucht';
+
+  @override
+  String get meetingFloatingTimeZoneHint =>
+      'Für eine Uhrzeit ohne Zeitzone leer lassen.';
+
+  @override
   String get appTitle => 'Axichat';
 
   @override
@@ -7986,7 +8023,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meetingTypeMeeting => 'Besprechung';
 
   @override
-  String get meetingConvertAction => 'In Besprechung umwandeln';
+  String get meetingConvertAction => 'Besprechung aus diesem Eintrag erstellen';
 
   @override
   String get meetingEditAction => 'Besprechung bearbeiten';

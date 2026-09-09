@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:flutter/material.dart';
+import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -10,7 +11,7 @@ import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
 
-class CalendarMonthHost extends StatelessWidget {
+class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
   const CalendarMonthHost({
     super.key,
     required this.state,
@@ -58,7 +59,7 @@ class CalendarMonthHost extends StatelessWidget {
     final DayEvent? persistedEvent = existing == null
         ? null
         : state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
-    final DayEventEditorResult? result = await showDayEventEditor(
+    final DayEventEditorResult? result = await showDayEventEditor<B>(
       context: context,
       initialDate: initialDate,
       existing: persistedEvent,

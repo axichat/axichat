@@ -3,14 +3,19 @@
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:uuid/uuid.dart';
+import 'package:axichat/src/common/async_queue.dart';
 
 import 'package:axichat/src/calendar/constants.dart';
+import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/models/calendar_exceptions.dart';
+import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -19,11 +24,22 @@ import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/reminders/calendar_reminder_controller.dart';
+import 'package:axichat/src/calendar/reminders/reminder_service.dart';
 import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
 import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
+
+final class _CalendarReminderRulesSubscriptionRequested
+    implements CalendarEvent {
+  const _CalendarReminderRulesSubscriptionRequested();
+}
+
+final class _CalendarReminderSourcesSubscriptionRequested
+    implements CalendarEvent {
+  const _CalendarReminderSourcesSubscriptionRequested();
+}
 
 class _CalendarUndoSnapshot {
   const _CalendarUndoSnapshot({
@@ -46,8 +62,14 @@ abstract class BaseCalendarBloc
     required String storagePrefix,
     String storageId = '',
     CalendarReminderController? reminderController,
+    ReminderService? reminderService,
+    CalendarTransferService transferService = const CalendarTransferService(),
+    String? reminderAccountAddress,
     DateTime Function()? now,
   }) : _reminderController = reminderController,
+       _reminderService = reminderService,
+       _transferService = transferService,
+       _reminderAccountAddress = reminderAccountAddress,
        _now = now ?? DateTime.now,
        _storagePrefix = storagePrefix,
        _storageId = storageId,
@@ -57,9 +79,21 @@ abstract class BaseCalendarBloc
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
     on<CalendarReminderPermissionsRequested>(_onReminderPermissionsRequested);
+    on<CalendarItemRemindersChanged>(_onItemRemindersChanged);
+    on<_CalendarReminderRulesSubscriptionRequested>(
+      _onReminderRulesSubscriptionRequested,
+      transformer: restartable(),
+    );
+    if (reminderService != null) {
+      add(const _CalendarReminderRulesSubscriptionRequested());
+    }
     on<CalendarReminderSourcesChanged>(
       _onReminderSourcesChanged,
       transformer: sequential(),
+    );
+    on<_CalendarReminderSourcesSubscriptionRequested>(
+      _onReminderSourcesSubscriptionRequested,
+      transformer: restartable(),
     );
     on<CalendarTaskAdded>(_onTaskAdded);
     on<CalendarTaskUpdated>(_onTaskUpdated);
@@ -117,38 +151,58 @@ abstract class BaseCalendarBloc
     on<CalendarCriticalPathFocused>(_onCriticalPathFocused);
     on<CalendarCriticalPathUnfocused>(_onCriticalPathUnfocused);
     on<CalendarCriticalPathReordered>(_onCriticalPathReordered);
-    _reminderStateSubscription = stream
-        .map(
-          (CalendarState state) =>
-              (model: state.model, meetings: state.meetings),
-        )
-        .distinct()
-        .listen(
-          (sources) => add(
-            CalendarReminderSourcesChanged(
-              model: sources.model,
-              meetings: sources.meetings,
-            ),
-          ),
-        );
-    add(
-      CalendarReminderSourcesChanged(
-        model: state.model,
-        meetings: state.meetings,
+    add(const _CalendarReminderSourcesSubscriptionRequested());
+  }
+
+  final CalendarReminderController? _reminderController;
+  final ReminderService? _reminderService;
+  final CalendarTransferService _transferService;
+
+  Future<File> exportSavedTasksIcs({
+    required Iterable<String> taskIds,
+    String? fileNamePrefix,
+  }) {
+    final tasks = taskIds
+        .map((id) {
+          final task = state.taskForId(id);
+          if (task == null) throw CalendarTaskNotFoundException(id);
+          return task;
+        })
+        .toList(growable: false);
+    return _transferService.exportTasksIcs(
+      tasks: tasks,
+      fileNamePrefix: fileNamePrefix,
+    );
+  }
+
+  DayEvent dayEventForAction(DayEvent draft, {required bool isNew}) {
+    if (isNew) return draft;
+    final saved = state.model.dayEvents[draft.id];
+    if (saved == null) throw CalendarTaskNotFoundException(draft.id);
+    final effective = state.dayEventWithReminders(saved);
+    return draft.copyWith(
+      reminders: effective.reminders,
+      icsMeta: (draft.icsMeta ?? const CalendarIcsMeta()).copyWith(
+        alarms:
+            effective.icsMeta?.alarms ??
+            effective.effectiveReminders.toAlarms(),
       ),
     );
   }
 
-  final CalendarReminderController? _reminderController;
+  Future<File> exportDayEventIcs({
+    required DayEvent event,
+    required bool isNew,
+  }) => _transferService.exportDayEventIcs(
+    event: dayEventForAction(event, isNew: isNew),
+  );
+  final String? _reminderAccountAddress;
   final DateTime Function() _now;
   final String _storagePrefix;
   final String _storageId;
   final Storage _storage;
   Timer? _reminderRefreshTimer;
-  late final StreamSubscription<
-    ({CalendarModel model, List<MeetingDetails> meetings})
-  >
-  _reminderStateSubscription;
+  final AsyncQueue _reminderWrites = AsyncQueue();
   static const int _undoHistoryLimit = 50;
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
       ListQueue<_CalendarUndoSnapshot>();
@@ -373,12 +427,7 @@ abstract class BaseCalendarBloc
     // When hydration restores or an explicit refresh is requested, recompute
     // reminder snapshots without mutating the model.
     emitModel(state.model, emit, selectedDate: state.selectedDate);
-    add(
-      CalendarReminderSourcesChanged(
-        model: state.model,
-        meetings: state.meetings,
-      ),
-    );
+    await _synchronizeReminders(emit);
   }
 
   Future<void> _onReminderPermissionsRequested(
@@ -386,56 +435,235 @@ abstract class BaseCalendarBloc
     Emitter<CalendarState> emit,
   ) async {
     if (await _reminderController?.requestReminderPermissions() == true) {
-      emit(state.copyWith(syncWarning: null));
-      add(
-        CalendarReminderSourcesChanged(
-          model: state.model,
-          meetings: state.meetings,
+      await _synchronizeReminders(emit);
+    }
+  }
+
+  Future<void> _onReminderRulesSubscriptionRequested(
+    _CalendarReminderRulesSubscriptionRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final service = _reminderService;
+    if (service == null) return;
+    if (_reminderAccountAddress == null) {
+      throw StateError(
+        'A synchronized calendar requires its reminder account.',
+      );
+    }
+    await emit.forEach(
+      service.watchReminderRules(),
+      onData: (rules) {
+        final updated = state.copyWith(
+          reminderAccountAddress: _reminderAccountAddress,
+          reminderRules: rules,
+        );
+        return updated.copyWith(
+          dueReminders: _getDueReminders(
+            updated.calendarWithReminderPreferences,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _onItemRemindersChanged(
+    CalendarItemRemindersChanged event,
+    Emitter<CalendarState> emit,
+  ) => _saveReminderEdits({event.actionKey}, () => [event], emit);
+
+  Future<void> _saveReminderEdits(
+    Set<String> actionKeys,
+    List<CalendarItemRemindersChanged> Function() prepareEdits,
+    Emitter<CalendarState> emit,
+  ) async {
+    if (actionKeys.isEmpty) return;
+    emit(
+      state.copyWith(
+        pendingReminderSaves: {
+          ...state.pendingReminderSaves,
+          for (final key in actionKeys)
+            key: (state.pendingReminderSaves[key] ?? 0) + 1,
+        },
+      ),
+    );
+    try {
+      await _reminderWrites.run(() async {
+        emit(
+          state.copyWith(
+            failedReminderEdits: {...state.failedReminderEdits}
+              ..removeWhere((key, _) => actionKeys.contains(key)),
+          ),
+        );
+        for (final edit in prepareEdits()) {
+          await _saveItemReminder(edit, emit);
+        }
+      });
+    } finally {
+      emit(
+        state.copyWith(
+          pendingReminderSaves: {
+            for (final entry in state.pendingReminderSaves.entries)
+              if (!actionKeys.contains(entry.key))
+                entry.key: entry.value
+              else if (entry.value > 1)
+                entry.key: entry.value - 1,
+          },
         ),
       );
+    }
+  }
+
+  void _emitReminderFailure(
+    CalendarItemRemindersChanged event,
+    Emitter<CalendarState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        failedReminderEdits: {
+          ...state.failedReminderEdits,
+          event.actionKey: (
+            preferences: event.preferences,
+            alarms: event.alarms,
+          ),
+        },
+      ),
+    );
+  }
+
+  Future<void> _saveItemReminder(
+    CalendarItemRemindersChanged event,
+    Emitter<CalendarState> emit,
+  ) async {
+    try {
+      if (event.kind == ReminderKind.meeting) {
+        throw StateError('Meeting reminders are not private calendar items.');
+      }
+      if (event.kind == ReminderKind.task
+          ? !state.model.tasks.containsKey(event.itemId)
+          : !state.model.dayEvents.containsKey(event.itemId)) {
+        throw CalendarTaskNotFoundException(event.itemId);
+      }
+      final service = _reminderService;
+      final value = event.preferences.normalizedWithAlarms(
+        event.alarms ?? const [],
+      );
+      if (service != null) {
+        final account = _reminderAccountAddress;
+        if (account == null) throw StateError('Missing reminder account.');
+        await service.setReminderRule(
+          target: ReminderTarget(
+            kind: event.kind,
+            accountAddress: account,
+            itemId: event.itemId,
+          ),
+          preferences: value.reminders,
+          alarms: event.alarms == null ? null : value.advancedAlarms,
+        );
+      } else {
+        switch (event.kind) {
+          case ReminderKind.task:
+            final task = state.model.tasks[event.itemId];
+            if (task == null) throw CalendarTaskNotFoundException(event.itemId);
+            final updated = task.copyWith(
+              reminders: value.reminders,
+              icsMeta: (task.icsMeta ?? const CalendarIcsMeta()).copyWith(
+                alarms: value.reminders.mergeWithAdvancedAlarms(
+                  event.alarms == null
+                      ? ReminderPreferences.splitAlarms(
+                          task.icsMeta?.alarms ?? const [],
+                        ).advancedAlarms
+                      : value.advancedAlarms,
+                ),
+              ),
+            );
+            emitModel(state.model.updateTask(updated), emit);
+            await onTaskUpdated(updated);
+          case ReminderKind.dayEvent:
+            final dayEvent = state.model.dayEvents[event.itemId];
+            if (dayEvent == null) {
+              throw CalendarTaskNotFoundException(event.itemId);
+            }
+            final updated = dayEvent.copyWith(
+              reminders: value.reminders,
+              icsMeta: (dayEvent.icsMeta ?? const CalendarIcsMeta()).copyWith(
+                alarms: value.reminders.mergeWithAdvancedAlarms(
+                  event.alarms == null
+                      ? ReminderPreferences.splitAlarms(
+                          dayEvent.icsMeta?.alarms ?? const [],
+                        ).advancedAlarms
+                      : value.advancedAlarms,
+                ),
+              ),
+            );
+            emitModel(state.model.updateDayEvent(updated), emit);
+            await onDayEventUpdated(updated);
+          case ReminderKind.meeting:
+            throw StateError(
+              'Meeting reminders are not private calendar items.',
+            );
+        }
+      }
+    } on CalendarTaskNotFoundException {
+      _emitReminderFailure(event, emit);
+    } on FileSystemException {
+      _emitReminderFailure(event, emit);
     }
   }
 
   Future<void> _onReminderSourcesChanged(
     CalendarReminderSourcesChanged event,
     Emitter<CalendarState> emit,
+  ) => _synchronizeReminders(emit);
+
+  Future<void> _synchronizeReminders(Emitter<CalendarState> emit) async {
+    try {
+      final DateTime now = _now();
+      final ({bool permissionNeeded, DateTime? refreshAt})? result =
+          await _reminderController?.syncSource(
+            sourceId: _reminderSourceId,
+            reminders: <Reminder>[
+              ...state.calendarWithReminderPreferences.remindersAfter(now),
+              ...state.meetings.remindersAfter(now),
+            ],
+          );
+      if (emit.isDone) return;
+      _reminderRefreshTimer?.cancel();
+      final DateTime? refreshAt = result?.refreshAt;
+      if (refreshAt != null) {
+        _reminderRefreshTimer = Timer(refreshAt.difference(_now()), () {
+          add(const CalendarReminderSourcesChanged());
+        });
+      } else {
+        _reminderRefreshTimer = null;
+      }
+      final bool permissionNeeded = result?.permissionNeeded ?? false;
+      if (state.reminderPermissionNeeded != permissionNeeded) {
+        emit(state.copyWith(reminderPermissionNeeded: permissionNeeded));
+      }
+    } on PlatformException catch (error) {
+      logError('Failed to schedule calendar reminders', error);
+    }
+  }
+
+  Future<void> _onReminderSourcesSubscriptionRequested(
+    _CalendarReminderSourcesSubscriptionRequested event,
+    Emitter<CalendarState> emit,
   ) async {
-    final DateTime now = _now();
-    final ({bool permissionNeeded, DateTime? refreshAt})? result =
-        await _reminderController?.syncSource(
-          sourceId: _reminderSourceId,
-          reminders: <Reminder>[
-            ...event.model.remindersAfter(now),
-            ...event.meetings.remindersAfter(now),
-          ],
-        );
-    _reminderRefreshTimer?.cancel();
-    final DateTime? refreshAt = result?.refreshAt;
-    if (refreshAt != null) {
-      _reminderRefreshTimer = Timer(refreshAt.difference(_now()), () {
-        add(
-          CalendarReminderSourcesChanged(
-            model: state.model,
-            meetings: state.meetings,
-          ),
-        );
-      });
-    } else {
-      _reminderRefreshTimer = null;
-    }
-    final bool permissionNeeded = result?.permissionNeeded ?? false;
-    if (permissionNeeded) {
-      emit(
-        state.copyWith(
-          syncWarning: const CalendarSyncWarning(
-            type: CalendarSyncWarningType.reminderNotificationsDisabled,
-          ),
-        ),
-      );
-    } else if (state.syncWarning?.type ==
-        CalendarSyncWarningType.reminderNotificationsDisabled) {
-      emit(state.copyWith(syncWarning: null));
-    }
+    final updates = emit.onEach(
+      stream
+          .map(
+            (state) => (
+              model: state.model,
+              rules: state.reminderRules,
+              meetings: state.meetings,
+            ),
+          )
+          .distinct()
+          .asyncMap((_) => _synchronizeReminders(emit)),
+      onData: (_) {},
+    );
+    await _synchronizeReminders(emit);
+    await updates;
   }
 
   Future<void> _onTaskAdded(
@@ -485,10 +713,6 @@ abstract class BaseCalendarBloc
       final ReminderPreferences parsedReminders = _normalizeReminders(
         event.reminders,
       );
-      final ReminderPreferences resolvedReminders = parsedReminders.forAnchors(
-        scheduledTime: scheduledTime,
-        deadline: deadline,
-      );
       final DateTime? computedEndDate =
           event.endDate ??
           (scheduledTime != null && duration != null
@@ -510,7 +734,7 @@ abstract class BaseCalendarBloc
         priority: event.priority,
         recurrence: recurrence,
         checklist: checklist,
-        reminders: resolvedReminders,
+        reminders: parsedReminders,
         icsMeta: event.icsMeta,
       ).copyWith(modifiedAt: now);
 
@@ -542,6 +766,16 @@ abstract class BaseCalendarBloc
       );
       taskAddAttempted = true;
       await onTaskAdded(task);
+      if (_reminderService != null && event.reminders != null) {
+        await _onItemRemindersChanged(
+          CalendarItemRemindersChanged(
+            kind: ReminderKind.task,
+            itemId: task.id,
+            preferences: parsedReminders,
+          ),
+          emit,
+        );
+      }
       await _syncCriticalPathUpdates(updatedPaths);
     } catch (error) {
       if (createdTask == null) {
@@ -597,13 +831,6 @@ abstract class BaseCalendarBloc
         event.task.recurrence,
       );
       final TaskPriority? priority = _normalizePriority(event.task.priority);
-      final ReminderPreferences parsedReminders = _normalizeReminders(
-        event.task.reminders,
-      );
-      final ReminderPreferences reminders = parsedReminders.forAnchors(
-        scheduledTime: scheduledTime,
-        deadline: deadline,
-      );
       final DateTime? computedEndDate =
           event.task.endDate ??
           (scheduledTime != null && duration != null
@@ -622,7 +849,10 @@ abstract class BaseCalendarBloc
         location: location,
         recurrence: recurrence,
         priority: priority,
-        reminders: reminders,
+        reminders: existingTask.reminders,
+        icsMeta: (event.task.icsMeta ?? existingTask.icsMeta)?.copyWith(
+          alarms: existingTask.icsMeta?.alarms ?? const [],
+        ),
       );
       final updatedModel = state.model.updateTask(updatedTask);
       emitModel(updatedModel, emit, isLoading: false);
@@ -661,11 +891,10 @@ abstract class BaseCalendarBloc
       bucket: event.bucket,
       now: event.now,
     );
-    final Set<String> nextKeys = state.model
-        .retainedCalendarAlertAcknowledgmentKeys(event.now, {
-          ...state.acknowledgedCalendarAlertKeys,
-          ...dueKeys,
-        });
+    final Set<String> nextKeys = state.retainedCalendarAlertAcknowledgmentKeys(
+      event.now,
+      keys: {...state.acknowledgedCalendarAlertKeys, ...dueKeys},
+    );
     if (nextKeys.length == state.acknowledgedCalendarAlertKeys.length &&
         state.acknowledgedCalendarAlertKeys.containsAll(nextKeys)) {
       return;
@@ -1270,6 +1499,16 @@ abstract class BaseCalendarBloc
       final CalendarModel updatedModel = state.model.addDayEvent(dayEvent);
       emitModel(updatedModel, emit, isLoading: false);
       await onDayEventAdded(dayEvent);
+      if (_reminderService != null && event.reminders != null) {
+        await _onItemRemindersChanged(
+          CalendarItemRemindersChanged(
+            kind: ReminderKind.dayEvent,
+            itemId: dayEvent.id,
+            preferences: dayEvent.effectiveReminders,
+          ),
+          emit,
+        );
+      }
     } catch (error) {
       if (snapshotRecorded) {
         await _restoreLastUndoSnapshot(emit);
@@ -1307,7 +1546,13 @@ abstract class BaseCalendarBloc
       }
 
       final DateTime now = _now();
-      final DayEvent normalized = event.event.normalizedCopy(modifiedAt: now);
+      final DayEvent normalized = event.event.normalizedCopy(
+        modifiedAt: now,
+        reminders: existing.reminders,
+        icsMeta: (event.event.icsMeta ?? existing.icsMeta)?.copyWith(
+          alarms: existing.icsMeta?.alarms ?? const [],
+        ),
+      );
       final CalendarModel updatedModel = state.model.updateDayEvent(normalized);
       emitModel(updatedModel, emit, isLoading: false);
       await onDayEventUpdated(normalized);
@@ -1478,7 +1723,7 @@ abstract class BaseCalendarBloc
       final now = _now();
       final ReminderPreferences resolvedReminders = _normalizeReminders(
         event.reminders,
-      ).forAnchors(scheduledTime: null, deadline: event.deadline);
+      );
       final task = CalendarTask.create(
         title: event.text.trim(),
         description: _normalizeOptionalText(event.description),
@@ -1516,6 +1761,16 @@ abstract class BaseCalendarBloc
       );
       taskAddAttempted = true;
       await onTaskAdded(task);
+      if (_reminderService != null && event.reminders != null) {
+        await _onItemRemindersChanged(
+          CalendarItemRemindersChanged(
+            kind: ReminderKind.task,
+            itemId: task.id,
+            preferences: resolvedReminders,
+          ),
+          emit,
+        );
+      }
       await _syncCriticalPathUpdates(updatedPaths);
     } catch (error) {
       if (createdTask == null) {
@@ -2116,56 +2371,23 @@ abstract class BaseCalendarBloc
   Future<void> _onSelectionRemindersChanged(
     CalendarSelectionRemindersChanged event,
     Emitter<CalendarState> emit,
-  ) async {
-    if (state.selectedTaskIds.isEmpty) {
-      return;
-    }
-    final ReminderPreferences normalized = event.reminders.normalized();
-    final DateTime now = _now();
-    final Set<String> baseIds = state.selectedTaskIds
-        .map(baseTaskIdFrom)
-        .where(state.model.tasks.containsKey)
-        .toSet();
-    if (baseIds.isEmpty) {
-      return;
-    }
-
-    final Map<String, CalendarTask> updates = <String, CalendarTask>{};
-    for (final String id in baseIds) {
-      final CalendarTask? task = state.model.tasks[id];
-      if (task == null) {
-        continue;
-      }
-      if (!ReminderPreferences.supportsAnchors(
-        scheduledTime: task.scheduledTime,
-        deadline: task.deadline,
-      )) {
-        continue;
-      }
-      final ReminderPreferences taskReminders = normalized.forSelectionAnchors(
-        scheduledTime: task.scheduledTime,
-        deadline: task.deadline,
-      );
-      if (task.effectiveReminders == taskReminders) {
-        continue;
-      }
-      updates[id] = task.copyWith(reminders: taskReminders, modifiedAt: now);
-    }
-    if (updates.isEmpty) {
-      return;
-    }
-    _recordUndoSnapshot();
-    final CalendarModel updatedModel = state.model.replaceTasks(updates);
-    emitModel(
-      updatedModel,
+  ) {
+    final taskIds = event.taskIds.map(baseTaskIdFrom).toSet();
+    return _saveReminderEdits(
+      {for (final id in taskIds) 'task:$id'},
+      () => [
+        for (final id in taskIds)
+          CalendarItemRemindersChanged(
+            kind: ReminderKind.task,
+            itemId: id,
+            preferences:
+                (state.taskForId(id)?.effectiveReminders ??
+                        ReminderPreferences.defaults())
+                    .withOffsets(event.offsets),
+          ),
+      ],
       emit,
-      isSelectionMode: state.isSelectionMode,
-      selectedTaskIds: state.selectedTaskIds,
     );
-
-    for (final task in updates.values) {
-      await onTaskUpdated(task);
-    }
   }
 
   Set<String> _selectionGroupFor(String id) => <String>{id};
@@ -2437,7 +2659,7 @@ abstract class BaseCalendarBloc
         if (next.id.isEmpty || existingIds.contains(next.id)) {
           next = next.copyWith(id: const Uuid().v4());
         }
-        additions[next.id] = _taskWithNormalizedReminderAnchors(
+        additions[next.id] = _taskWithNormalizedReminders(
           next,
         ).copyWith(modifiedAt: now);
         existingIds.add(next.id);
@@ -3217,16 +3439,15 @@ abstract class BaseCalendarBloc
   }
 
   CalendarState _stateWithDerived(CalendarState state) {
-    final dueReminders = _getDueReminders(state.model);
+    final dueReminders = _getDueReminders(
+      state.calendarWithReminderPreferences,
+    );
     final nextTask = _getNextTask(state.model);
     return state.copyWith(
       dueReminders: dueReminders,
       nextTask: nextTask,
-      acknowledgedCalendarAlertKeys: state.model
-          .retainedCalendarAlertAcknowledgmentKeys(
-            _now(),
-            state.acknowledgedCalendarAlertKeys,
-          ),
+      acknowledgedCalendarAlertKeys: state
+          .retainedCalendarAlertAcknowledgmentKeys(_now()),
       meetingOccurrences: _meetingOccurrencesForState(state),
     );
   }
@@ -3271,11 +3492,8 @@ abstract class BaseCalendarBloc
     return state.meetings.occurrencesIntersecting(rangeStart, rangeEnd);
   }
 
-  CalendarTask _taskWithNormalizedReminderAnchors(CalendarTask task) {
-    final ReminderPreferences normalized = task.effectiveReminders.forAnchors(
-      scheduledTime: task.scheduledTime,
-      deadline: task.deadline,
-    );
+  CalendarTask _taskWithNormalizedReminders(CalendarTask task) {
+    final ReminderPreferences normalized = task.effectiveReminders;
     if (task.reminders == null &&
         normalized == ReminderPreferences.defaults()) {
       return task;
@@ -3290,9 +3508,7 @@ abstract class BaseCalendarBloc
     var changed = false;
     final Map<String, CalendarTask> normalizedTasks = <String, CalendarTask>{};
     for (final MapEntry<String, CalendarTask> entry in model.tasks.entries) {
-      final CalendarTask normalized = _taskWithNormalizedReminderAnchors(
-        entry.value,
-      );
+      final CalendarTask normalized = _taskWithNormalizedReminders(entry.value);
       normalizedTasks[entry.key] = normalized;
       if (normalized != entry.value) {
         changed = true;
@@ -3359,7 +3575,10 @@ abstract class BaseCalendarBloc
     final bool resolvedSelectionMode =
         (isSelectionMode ?? state.isSelectionMode) &&
         filteredSelection.isNotEmpty;
-    final Set<String> acknowledgedCalendarAlertKeys = model
+    final reminderModel = state
+        .copyWith(model: model)
+        .calendarWithReminderPreferences;
+    final Set<String> acknowledgedCalendarAlertKeys = reminderModel
         .retainedCalendarAlertAcknowledgmentKeys(
           _now(),
           state.acknowledgedCalendarAlertKeys,
@@ -3367,7 +3586,7 @@ abstract class BaseCalendarBloc
 
     final nextState = state.copyWith(
       model: model,
-      dueReminders: _getDueReminders(model),
+      dueReminders: _getDueReminders(reminderModel),
       nextTask: _getNextTask(model),
       selectedDate: selectedDate ?? state.selectedDate,
       error: error ?? state.error,
@@ -3649,8 +3868,9 @@ abstract class BaseCalendarBloc
   @override
   Future<void> close() async {
     _reminderRefreshTimer?.cancel();
-    await _reminderStateSubscription.cancel();
-    return super.close();
+    await super.close();
+    await _reminderWrites.pending;
+    _reminderRefreshTimer?.cancel();
   }
 
   /// Called when any critical path changes. Override for bulk sync fallback.

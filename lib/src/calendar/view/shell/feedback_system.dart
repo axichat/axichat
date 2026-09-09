@@ -249,7 +249,7 @@ class FeedbackSystem {
 
     entry = OverlayEntry(
       builder: (context) =>
-          _PersistentFeedbackEntry(feedback: feedback, onDismiss: dismiss),
+          PersistentFeedback(feedback: feedback, onDismiss: dismiss),
     );
     _persistentFeedbackEntries[id] = entry;
     overlay.insert(entry);
@@ -343,14 +343,17 @@ class FeedbackSystem {
   }
 }
 
-class _PersistentFeedbackEntry extends StatelessWidget {
-  const _PersistentFeedbackEntry({
+class PersistentFeedback extends StatelessWidget {
+  const PersistentFeedback({
+    super.key,
     required this.feedback,
     required this.onDismiss,
+    this.action,
   });
 
   final FeedbackMessage feedback;
   final VoidCallback onDismiss;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -371,6 +374,7 @@ class _PersistentFeedbackEntry extends StatelessWidget {
               onTap: feedback.onTap,
               actionLabel: feedback.actionLabel,
               onAction: feedback.onAction,
+              action: action,
               onDismiss: onDismiss,
               alignment: alignment,
               showCloseIconOnlyWhenHovered: false,

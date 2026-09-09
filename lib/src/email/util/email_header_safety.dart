@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:path/path.dart' as p;
@@ -90,17 +93,33 @@ String sanitizeEmailAttachmentFilename(
 }
 
 String? sanitizeEmailMimeType(String? value) {
-  final sanitized = sanitizeEmailHeaderValue(value);
-  if (sanitized == null) return null;
-  final trimmed = sanitized.trim().toLowerCase();
+  if (value == null || value.runes.any((rune) => rune < 0x20 || rune == 0x7f)) {
+    return null;
+  }
+  final trimmed = value.trim();
   if (trimmed.isEmpty) return null;
-  if (trimmed.length > _emailMimeTypeMaxBytes) {
+  if (utf8.encode(trimmed).length > _emailMimeTypeMaxBytes) {
     return null;
   }
-  if (!_emailMimeTypePattern.hasMatch(trimmed)) {
+  final ContentType contentType;
+  try {
+    contentType = ContentType.parse(trimmed);
+  } on FormatException {
+    return null;
+  } on HttpException {
     return null;
   }
-  return trimmed;
+  if (!_emailMimeTypePattern.hasMatch(contentType.mimeType)) {
+    return null;
+  }
+  final String normalized = ContentType(
+    contentType.primaryType.toLowerCase(),
+    contentType.subType.toLowerCase(),
+    parameters: contentType.parameters,
+  ).toString();
+  return utf8.encode(normalized).length <= _emailMimeTypeMaxBytes
+      ? normalized
+      : null;
 }
 
 String? sanitizeRawEmailHeaders(String? value) {

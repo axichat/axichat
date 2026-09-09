@@ -19,7 +19,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -198,8 +197,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   static const int _resizeStepMinutes = 15;
   List<CalendarZoomLevel> get _zoomLevels =>
       calendarZoomLevelsFromContext(context);
-  final CalendarTransferService _transferService =
-      const CalendarTransferService();
 
   ValueListenable<bool> get _cancelBucketHoverNotifier =>
       widget.cancelBucketHoverNotifier ?? _defaultCancelBucketHoverNotifier;
@@ -1150,7 +1147,9 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   Future<void> _exportTaskIcs(CalendarTask task) async {
     final l10n = context.l10n;
     try {
-      final file = await _transferService.exportTaskIcs(task: task);
+      final file = await context.read<T>().exportSavedTasksIcs(
+        taskIds: [task.id],
+      );
       if (!mounted) {
         return;
       }
@@ -3492,7 +3491,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final DayEvent? persistedEvent = existing == null
         ? null
         : widget.state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
-    final DayEventEditorResult? result = await showDayEventEditor(
+    final DayEventEditorResult? result = await showDayEventEditor<T>(
       context: context,
       initialDate: date,
       existing: persistedEvent,

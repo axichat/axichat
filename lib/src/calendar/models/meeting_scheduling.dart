@@ -49,6 +49,17 @@ class MeetingGuestIntent {
 }
 
 @immutable
+class MeetingOrganizerReview {
+  const MeetingOrganizerReview({
+    required this.request,
+    required this.recipientKeys,
+  });
+
+  final CalendarSchedulingMessage? request;
+  final Set<ComposerRecipientKey> recipientKeys;
+}
+
+@immutable
 class MeetingKey {
   const MeetingKey({
     required this.value,
@@ -1156,11 +1167,13 @@ extension MeetingDetailsCollection on Iterable<MeetingDetails> {
 
   Iterable<Reminder> remindersAfter(DateTime now) sync* {
     for (final MeetingDetails meeting in this) {
-      final int limit = meeting.effectiveReminders.maxRecurringInstances;
+      final ReminderPreferences preferences = meeting.effectiveReminders
+          .forAnchors(scheduledTime: meeting.start, deadline: null);
+      final int limit = preferences.maxRecurringInstances;
       if (limit == 0) {
         continue;
       }
-      var cursor = now.subtract(meeting.effectiveReminders.maxOffset);
+      var cursor = now.subtract(preferences.maxOffset);
       var emitted = 0;
       while (emitted < limit) {
         final MeetingOccurrence? occurrence = meeting

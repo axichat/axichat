@@ -75,7 +75,6 @@ class _GuestCalendarWidgetState
 
   @override
   void dispose() {
-    CalendarSyncWarningFeedback.dismissSyncedReminderNotice();
     _hoverTitleController.dispose();
     super.dispose();
   }
@@ -296,7 +295,9 @@ class _GuestCalendarWidgetState
         return CalendarTaskFeedbackObserver<GuestCalendarBloc>(
           initialTasks: initialTasks,
           onEvent: (event) => locate<GuestCalendarBloc>().add(event),
-          child: child,
+          child: CalendarReminderPermissionFeedback<GuestCalendarBloc>(
+            child: child,
+          ),
         );
       },
     );
@@ -374,13 +375,7 @@ class _GuestCalendarWidgetState
     }
     final warning = state.syncWarning;
     if (warning != null && mounted) {
-      CalendarSyncWarningFeedback.show(
-        context,
-        warning: warning,
-        onReminderPermissionsRequested: () => calendarBloc.add(
-          const CalendarEvent.reminderPermissionsRequested(),
-        ),
-      );
+      CalendarSyncWarningFeedback.show(context, warning: warning);
       calendarBloc.add(const CalendarEvent.syncWarningCleared());
     }
   }

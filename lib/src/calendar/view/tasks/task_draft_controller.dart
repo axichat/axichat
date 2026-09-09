@@ -38,19 +38,13 @@ class TaskDraftController extends ChangeNotifier {
        _isImportant = initialImportant,
        _isUrgent = initialUrgent,
        _reminders = (initialReminders ?? ReminderPreferences.defaults())
-           .forAnchors(scheduledTime: initialStart, deadline: initialDeadline),
+           .normalized(),
        _status = initialStatus,
        _transparency = initialTransparency,
        _categories = _normalizeCategories(initialCategories),
        _url = _normalizeUrl(initialUrl),
        _geo = initialGeo,
-       _advancedAlarms =
-           ReminderPreferences.supportsAnchors(
-             scheduledTime: initialStart,
-             deadline: initialDeadline,
-           )
-           ? List<CalendarAlarm>.from(initialAdvancedAlarms)
-           : _emptyAdvancedAlarms;
+       _advancedAlarms = List<CalendarAlarm>.from(initialAdvancedAlarms);
 
   bool _isImportant;
   bool _isUrgent;
@@ -73,10 +67,13 @@ class TaskDraftController extends ChangeNotifier {
   DateTime? get deadline => _deadline;
   RecurrenceFormValue get recurrence => _recurrence;
   ReminderPreferences get reminders => _reminders;
-  bool get canHaveReminders => ReminderPreferences.supportsAnchors(
-    scheduledTime: _startTime,
-    deadline: _deadline,
-  );
+  bool get canHaveReminders =>
+      _reminders.isEnabled ||
+      _advancedAlarms.isNotEmpty ||
+      ReminderPreferences.supportsAnchors(
+        scheduledTime: _startTime,
+        deadline: _deadline,
+      );
   bool get showBothReminderAnchors => ReminderPreferences.showsBothAnchors(
     scheduledTime: _startTime,
     deadline: _deadline,
@@ -119,8 +116,6 @@ class TaskDraftController extends ChangeNotifier {
       nextStart: value,
     );
 
-    final bool remindersChanged = _normalizeRemindersForAnchors();
-
     if (value != null &&
         _recurrence.frequency == RecurrenceFrequency.weekly &&
         (_recurrence.weekdays.isEmpty || _recurrence.weekdays.length == 1)) {
@@ -129,11 +124,6 @@ class TaskDraftController extends ChangeNotifier {
 
     if (value != null && _recurrence.isActive) {
       _recurrence = _recurrence.normalizeLimitFields();
-    }
-
-    if (remindersChanged) {
-      notifyListeners();
-      return;
     }
 
     notifyListeners();
@@ -152,21 +142,16 @@ class TaskDraftController extends ChangeNotifier {
     final bool scheduleChanged = _startTime != null || _endTime != null;
     _startTime = null;
     _endTime = null;
-    final bool remindersChanged = _normalizeRemindersForAnchors();
-    if (scheduleChanged || remindersChanged) {
+    if (scheduleChanged) {
       notifyListeners();
     }
   }
 
   void setDeadline(DateTime? value) {
     if (_deadline == value) {
-      if (_normalizeRemindersForAnchors()) {
-        notifyListeners();
-      }
       return;
     }
     _deadline = value;
-    _normalizeRemindersForAnchors();
     notifyListeners();
   }
 
@@ -177,15 +162,14 @@ class TaskDraftController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setReminders(ReminderPreferences value) {
-    final ReminderPreferences normalized = value.forAnchors(
-      scheduledTime: _startTime,
-      deadline: _deadline,
-    );
-    if (_reminders == normalized) {
+  void setReminders(ReminderPreferences value, {List<CalendarAlarm>? alarms}) {
+    final ReminderPreferences normalized = value.normalized();
+    if (_reminders == normalized &&
+        (alarms == null || listEquals(_advancedAlarms, alarms))) {
       return;
     }
     _reminders = normalized;
+    if (alarms != null) _advancedAlarms = List.of(alarms);
     notifyListeners();
   }
 
@@ -228,17 +212,6 @@ class TaskDraftController extends ChangeNotifier {
       return;
     }
     _geo = value;
-    notifyListeners();
-  }
-
-  void setAdvancedAlarms(List<CalendarAlarm> value) {
-    final List<CalendarAlarm> normalized = canHaveReminders
-        ? List<CalendarAlarm>.from(value)
-        : _emptyAdvancedAlarms;
-    if (listEquals(_advancedAlarms, normalized)) {
-      return;
-    }
-    _advancedAlarms = normalized;
     notifyListeners();
   }
 
@@ -305,23 +278,6 @@ class TaskDraftController extends ChangeNotifier {
 
     if (didChange) {
       notifyListeners();
-    }
-    return didChange;
-  }
-
-  bool _normalizeRemindersForAnchors() {
-    bool didChange = false;
-    final ReminderPreferences normalized = _reminders.forAnchors(
-      scheduledTime: _startTime,
-      deadline: _deadline,
-    );
-    if (_reminders != normalized) {
-      _reminders = normalized;
-      didChange = true;
-    }
-    if (!canHaveReminders && _advancedAlarms.isNotEmpty) {
-      _advancedAlarms = _emptyAdvancedAlarms;
-      didChange = true;
     }
     return didChange;
   }

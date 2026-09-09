@@ -130,7 +130,6 @@ class _CalendarWidgetState
 
   @override
   void dispose() {
-    CalendarSyncWarningFeedback.dismissSyncedReminderNotice();
     _clearHomeBottomDragState();
     mobileTabController.removeListener(_handleMobileTabIndexChanged);
     _hoverTitleController.dispose();
@@ -189,13 +188,7 @@ class _CalendarWidgetState
     }
     final warning = state.syncWarning;
     if (warning != null && mounted) {
-      CalendarSyncWarningFeedback.show(
-        context,
-        warning: warning,
-        onReminderPermissionsRequested: () => calendarBloc.add(
-          const CalendarEvent.reminderPermissionsRequested(),
-        ),
-      );
+      CalendarSyncWarningFeedback.show(context, warning: warning);
       calendarBloc.add(const CalendarEvent.syncWarningCleared());
     }
   }

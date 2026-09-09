@@ -14,9 +14,9 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/reminders/reminder_service.dart';
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
-import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
@@ -64,6 +64,7 @@ final class MeetingSchedulingService {
   MeetingSchedulingService({
     required Future<XmppDatabase> Function() databaseBuilder,
     required EmailService emailService,
+    required ReminderService reminderService,
     Storage? localStorage,
     CalendarIcsCodec codec = const CalendarIcsCodec(),
     DateTime Function()? now,
@@ -72,6 +73,7 @@ final class MeetingSchedulingService {
     Logger? logger,
   }) : _databaseBuilder = databaseBuilder,
        _emailService = emailService,
+       _reminderService = reminderService,
        _localStorage = localStorage,
        _codec = codec,
        _now = now ?? DateTime.timestamp,
@@ -82,7 +84,6 @@ final class MeetingSchedulingService {
              childDirectoryName: temporaryDirectoryId,
            )),
        _log = logger ?? Logger('MeetingSchedulingService') {
-    _localReminderPreferences.addAll(_readLocalReminderPreferences());
     _meetingDetailsController =
         StreamController<List<MeetingDetails>>.broadcast(
           sync: true,
@@ -93,18 +94,13 @@ final class MeetingSchedulingService {
 
   final Future<XmppDatabase> Function() _databaseBuilder;
   final EmailService _emailService;
+  final ReminderService _reminderService;
   final Storage? _localStorage;
   final CalendarIcsCodec _codec;
   final DateTime Function() _now;
   final Future<Directory> Function(String temporaryDirectoryId)
   _tempDirectoryBuilder;
   final Logger _log;
-  final Map<String, ReminderPreferences> _localReminderPreferences =
-      <String, ReminderPreferences>{};
-  final AsyncQueue _localReminderPreferenceWrites = AsyncQueue();
-  final StreamController<Map<String, ReminderPreferences>>
-  _localReminderPreferencesController =
-      StreamController<Map<String, ReminderPreferences>>.broadcast(sync: true);
   late final StreamController<List<MeetingDetails>> _meetingDetailsController;
   StreamSubscription<List<MeetingDetails>>? _meetingDetailsSubscription;
 
@@ -126,7 +122,7 @@ final class MeetingSchedulingService {
                 _readMeetingMessages(snapshot.records, snapshot.accounts),
           )
           .combineLatest(
-            _watchLocalReminderPreferences(),
+            _reminderService.watchReminderRules(),
             _meetingsFromMessages,
           );
 
@@ -297,6 +293,8 @@ final class MeetingSchedulingService {
       contentType = ContentType.parse(rawMimeType);
     } on FormatException {
       return null;
+    } on HttpException {
+      return null;
     }
     if (contentType.mimeType.toLowerCase() != 'text/calendar') {
       return null;
@@ -358,35 +356,17 @@ final class MeetingSchedulingService {
     }
   }
 
-  Future<void> setLocalReminderPreferences({
-    required String meetingKey,
+  Future<void> setReminderPreferences({
+    required MeetingDetails meeting,
     required ReminderPreferences reminders,
-  }) async {
-    if (meetingKey.trim().isEmpty) {
-      throw ArgumentError.value(
-        meetingKey,
-        'meetingKey',
-        'Meeting key must not be empty',
-      );
-    }
-    await _localReminderPreferenceWrites.run(() async {
-      _localReminderPreferences[meetingKey] = reminders.normalized();
-      final Storage? storage = _localStorage;
-      if (storage != null) {
-        await storage
-            .write(_localReminderPreferencesStorageKey, <String, Object?>{
-              for (final MapEntry<String, ReminderPreferences> entry
-                  in _localReminderPreferences.entries)
-                entry.key: entry.value.toJson(),
-            });
-      }
-      _localReminderPreferencesController.add(
-        Map<String, ReminderPreferences>.unmodifiable(
-          _localReminderPreferences,
-        ),
-      );
-    });
-  }
+  }) => _reminderService.setReminderRule(
+    target: ReminderTarget(
+      kind: ReminderKind.meeting,
+      accountAddress: meeting.localAccountAddress,
+      itemId: meeting.key.uid,
+    ),
+    preferences: reminders,
+  );
 
   Map<String, ReminderPreferences> _readLocalReminderPreferences() {
     final Object? raw = _localStorage?.read(
@@ -408,17 +388,9 @@ final class MeetingSchedulingService {
     return preferences;
   }
 
-  Stream<Map<String, ReminderPreferences>>
-  _watchLocalReminderPreferences() async* {
-    yield Map<String, ReminderPreferences>.unmodifiable(
-      _localReminderPreferences,
-    );
-    yield* _localReminderPreferencesController.stream;
-  }
-
   List<MeetingDetails> _meetingsFromMessages(
     List<MeetingMessage> messages,
-    Map<String, ReminderPreferences> reminderPreferences,
+    Map<ReminderTarget, ReminderRule> reminderRules,
   ) {
     final Map<String, List<MeetingMessage>> histories =
         <String, List<MeetingMessage>>{};
@@ -427,22 +399,29 @@ final class MeetingSchedulingService {
           .putIfAbsent(message.key.value, () => <MeetingMessage>[])
           .add(message);
     }
+    final legacyPreferences = _readLocalReminderPreferences();
     return List<MeetingDetails>.unmodifiable(
-      histories.values.map(
-        (history) => MeetingDetails.fromMessages(
+      histories.values.map((history) {
+        final source = history.first;
+        final rule =
+            reminderRules[ReminderTarget(
+              kind: ReminderKind.meeting,
+              accountAddress: source.localAccountAddress,
+              itemId: source.key.uid,
+            )];
+        return MeetingDetails.fromMessages(
           messages: history,
-          localReminderPreferences:
-              reminderPreferences[history.first.key.value],
-        ),
-      ),
+          localReminderPreferences: rule == null
+              ? legacyPreferences[source.key.value]
+              : rule.preferences,
+        );
+      }),
     );
   }
 
   Future<void> close() async {
     await _meetingDetailsSubscription?.cancel();
-    await _localReminderPreferenceWrites.pending;
     await _meetingDetailsController.close();
-    await _localReminderPreferencesController.close();
   }
 
   Future<
@@ -457,6 +436,8 @@ final class MeetingSchedulingService {
     required List<EmailRecipientIntent> sendRecipients,
     required String subject,
     required String body,
+    required String removedGuestSubject,
+    required String removedGuestBody,
     MeetingDetails? currentMeeting,
     String? existingMeetingKey,
     String? htmlBody,
@@ -481,9 +462,8 @@ final class MeetingSchedulingService {
       existingMeetingKey: existingMeetingKey,
       subject: subject,
       body: body,
-      removedGuestSubject: subject,
-      removedGuestBody: body,
-      localReminderPreferences: draft.reminders,
+      removedGuestSubject: removedGuestSubject,
+      removedGuestBody: removedGuestBody,
       htmlBody: htmlBody,
     );
   }
@@ -527,7 +507,6 @@ final class MeetingSchedulingService {
       body: body,
       removedGuestSubject: removedGuestSubject,
       removedGuestBody: removedGuestBody,
-      localReminderPreferences: draft.reminders,
       htmlBody: htmlBody,
     );
   }
@@ -656,7 +635,6 @@ final class MeetingSchedulingService {
       body: body,
       removedGuestSubject: subject,
       removedGuestBody: body,
-      localReminderPreferences: null,
     );
   }
 
@@ -676,7 +654,6 @@ final class MeetingSchedulingService {
     required String body,
     required String removedGuestSubject,
     required String removedGuestBody,
-    required ReminderPreferences? localReminderPreferences,
     String? htmlBody,
   }) async {
     _validateMeetingModel(model);
@@ -695,7 +672,6 @@ final class MeetingSchedulingService {
       body: body,
       removedGuestSubject: removedGuestSubject,
       removedGuestBody: removedGuestBody,
-      localReminderPreferences: localReminderPreferences,
       htmlBody: htmlBody,
     );
   }
@@ -716,7 +692,6 @@ final class MeetingSchedulingService {
     required String body,
     required String removedGuestSubject,
     required String removedGuestBody,
-    required ReminderPreferences? localReminderPreferences,
     MeetingDetails? currentMeeting,
     String? existingMeetingKey,
     String? htmlBody,
@@ -795,24 +770,46 @@ final class MeetingSchedulingService {
           );
       sendProgress.applyOutcomes(requestOutcomes);
     }
-    if (localReminderPreferences != null &&
-        sendProgress.outcomes.values.any(
-          (outcome) => outcome != SendRecipientOutcome.notAttempted,
-        )) {
-      await setLocalReminderPreferences(
-        meetingKey: revision.key.value,
-        reminders: localReminderPreferences,
-      );
-    }
     return (
       meetingKey: revision.key.value,
       recipientOutcomes: sendProgress.outcomes,
     );
   }
 
+  MeetingOrganizerReview reviewOrganizerRequest({
+    required MeetingDraft draft,
+    required List<MeetingGuestIntent> visibleGuests,
+    required MeetingDetails? meeting,
+    required Map<ComposerRecipientKey, SendRecipientOutcome> previousOutcomes,
+  }) {
+    final revision = _prepareOrganizerRevision(
+      deltaAccountId: draft.deltaAccountId,
+      model: _calendarModelFromDraft(draft),
+      visibleGuests: visibleGuests,
+      requestResponses: draft.requestResponses,
+      currentMeeting: meeting,
+      existingMeetingKey: meeting?.key.value,
+    );
+    final bool changed =
+        meeting == null ||
+        revision.request.sequence != meeting.sequence ||
+        !_codec.hasSameSchedulingContent(meeting.scheduling, revision.request);
+    return MeetingOrganizerReview(
+      request: meeting?.scheduling,
+      recipientKeys: Set<ComposerRecipientKey>.unmodifiable(
+        visibleGuests
+            .map((guest) => guest.recipient.recipientKey)
+            .where(
+              (key) =>
+                  changed ||
+                  previousOutcomes[key] != SendRecipientOutcome.completed,
+            ),
+      ),
+    );
+  }
+
   CalendarModel _calendarModelFromDraft(MeetingDraft draft) {
     if (draft.title.trim().isEmpty ||
-        draft.timeZone.trim().isEmpty ||
         (draft.allDay
             ? draft.end.value.isBefore(draft.start.value)
             : !draft.end.value.isAfter(draft.start.value))) {
@@ -822,8 +819,13 @@ final class MeetingSchedulingService {
     final String title = draft.title.trim();
     final String? description = _nonEmpty(draft.description);
     final String? location = _nonEmpty(draft.location);
-    final CalendarIcsMeta meta = (draft.icsMeta ?? const CalendarIcsMeta())
-        .copyWith(url: _nonEmpty(draft.url));
+    final CalendarIcsMeta meta = _codec.withSchedulingDates(
+      meta: (draft.icsMeta ?? const CalendarIcsMeta()).copyWith(
+        url: _nonEmpty(draft.url),
+      ),
+      start: draft.start,
+      end: draft.end,
+    );
     final CalendarCollection collection = _calendarCollectionForDraft(
       draft: draft,
       title: title,
@@ -880,13 +882,13 @@ final class MeetingSchedulingService {
       return CalendarCollection(
         id: collectionId,
         name: title,
-        timeZone: draft.timeZone.trim(),
+        timeZone: _nonEmpty(draft.timeZone),
       );
     }
     return sourceCollection.copyWith(
       id: collectionId,
       name: title,
-      timeZone: draft.timeZone.trim(),
+      timeZone: _nonEmpty(draft.timeZone),
     );
   }
 
@@ -899,7 +901,6 @@ final class MeetingSchedulingService {
     MeetingKey key,
     CalendarSchedulingMessage request,
     CalendarSchedulingMessage? previousRequest,
-    List<CalendarAttendee> previousParticipants,
   })
   _prepareOrganizerRevision({
     required int deltaAccountId,
@@ -1059,14 +1060,7 @@ final class MeetingSchedulingService {
     final CalendarSchedulingMessage request = _codec.decodeScheduling(
       canonicalIcs,
     );
-    return (
-      key: key,
-      request: request,
-      previousRequest: previousRequest,
-      previousParticipants: List<CalendarAttendee>.unmodifiable(
-        previousParticipants,
-      ),
-    );
+    return (key: key, request: request, previousRequest: previousRequest);
   }
 
   String _organizerRevisionUid({

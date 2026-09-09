@@ -105,6 +105,26 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  String get calendarReminderInactiveStart;
+
+  String get calendarReminderInactiveDeadline;
+
+  String get calendarReminderSelectionInactive;
+
+  String get meetingLocalRemindersTitle;
+
+  String get meetingReminderSaveFailed;
+
+  String get meetingReviewOutdated;
+
+  String get meetingPreviousSendCompleted;
+
+  String get meetingPreviousSendFailed;
+
+  String get meetingPreviousSendNotAttempted;
+
+  String get meetingFloatingTimeZoneHint;
+
   /// The title of the application
   ///
   /// In en, this message translates to:
@@ -7178,27 +7198,22 @@ abstract class AppLocalizations {
   /// **'Failed to share critical path.'**
   String get calendarCriticalPathShareFailed;
 
-  ///
-  /// In en, this message translates to:
   String get calendarCriticalPathShareRequiresTwoTasks;
 
+  /// No description provided for @calendarCriticalPathShareSuccess.
   ///
   /// In en, this message translates to:
+  /// **'Critical path shared.'**
   String get calendarCriticalPathShareSuccess;
 
-  /// Summary of completed tasks in a critical path.
   ///
   /// In en, this message translates to:
-  /// **'{total, plural, one {{completed} of {total} task completed in order} other {{completed} of {total} tasks completed in order}}'**
   String calendarCriticalPathProgressSummary(int completed, int total);
 
-  /// No description provided for @calendarCriticalPathProgressHint.
   ///
   /// In en, this message translates to:
-  /// **'Complete tasks in the listed order to advance'**
   String get calendarCriticalPathProgressHint;
 
-  /// No description provided for @calendarCriticalPathProgressLabel.
   ///
   /// In en, this message translates to:
   /// **'Progress'**
@@ -9959,18 +9974,25 @@ abstract class AppLocalizations {
   /// **'Share with'**
   String get calendarTaskShareTarget;
 
+  /// No description provided for @calendarTaskShareMissingChats.
   ///
   /// In en, this message translates to:
+  /// **'No chats available.'**
   String get calendarTaskShareMissingChats;
 
+  /// No description provided for @calendarTaskShareMissingRecipient.
   ///
   /// In en, this message translates to:
+  /// **'Select a chat to share with.'**
   String get calendarTaskShareMissingRecipient;
 
+  /// No description provided for @calendarTaskShareServiceUnavailable.
   ///
   /// In en, this message translates to:
+  /// **'Calendar sharing is unavailable.'**
   String get calendarTaskShareServiceUnavailable;
 
+  /// No description provided for @calendarTaskShareSendFailed.
   ///
   /// In en, this message translates to:
   /// **'Failed to share task.'**
@@ -13018,36 +13040,20 @@ abstract class AppLocalizations {
   /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
-  ///
-  /// In en, this message translates to:
   String get meetingRequestsTitle;
 
-  ///
-  /// In en, this message translates to:
   String get meetingRequestsEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsTitle;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsEmpty;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsNewAction;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsRequestsTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsUpcomingTab;
 
-  ///
-  /// In en, this message translates to:
   String get meetingsHistoryTab;
 
   String get meetingsUpcomingEmpty;
@@ -13192,22 +13198,54 @@ abstract class AppLocalizations {
 
   String get meetingScheduleRequired;
 
+  ///
+  /// In en, this message translates to:
+  /// **'Publish'**
   String get calendarMethodPublish;
 
+  /// No description provided for @calendarMethodRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
   String get calendarMethodRequest;
 
+  /// No description provided for @calendarMethodReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
   String get calendarMethodReply;
 
+  /// No description provided for @calendarMethodCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
   String get calendarMethodCancel;
 
+  /// No description provided for @calendarMethodAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
   String get calendarMethodAdd;
 
+  /// No description provided for @calendarMethodRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
   String get calendarMethodRefresh;
 
+  /// No description provided for @calendarMethodCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Counter'**
   String get calendarMethodCounter;
 
+  /// No description provided for @calendarMethodDeclineCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline counter'**
   String get calendarMethodDeclineCounter;
 
+  /// No description provided for @calendarIcsDiagnosticsTitle.
   ///
   /// In en, this message translates to:
   /// **'ICS diagnostics'**

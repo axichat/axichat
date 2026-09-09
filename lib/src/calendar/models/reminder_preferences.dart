@@ -180,15 +180,14 @@ mixin Reminder {
 
   bool get reminderActive;
 
+  ReminderPreferences get activeReminderPreferences => reminderPreferences
+      .forAnchors(scheduledTime: reminderStart, deadline: reminderDeadline);
+
   List<ScheduledReminder> scheduledRemindersAfter(DateTime now) {
     if (!reminderActive) {
       return const <ScheduledReminder>[];
     }
-    final ReminderPreferences preferences = reminderPreferences
-        .forSelectionAnchors(
-          scheduledTime: reminderStart,
-          deadline: reminderDeadline,
-        );
+    final ReminderPreferences preferences = activeReminderPreferences;
     if (!preferences.isEnabled) {
       return const <ScheduledReminder>[];
     }
@@ -270,8 +269,8 @@ abstract class ReminderPreferences with _$ReminderPreferences {
 
   ReminderPreferences alignedTo(ReminderAnchor anchor) {
     final List<Duration> activeOffsets = anchor.isDeadline
-        ? (deadlineOffsets.isNotEmpty ? deadlineOffsets : startOffsets)
-        : (startOffsets.isNotEmpty ? startOffsets : deadlineOffsets);
+        ? deadlineOffsets
+        : startOffsets;
     final List<Duration> normalizedActive = _normalizeOffsets(activeOffsets);
 
     return copyWith(
@@ -298,6 +297,15 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     );
   }
 
+  ReminderPreferences withOffsets(
+    Map<ReminderAnchor, List<Duration>> offsets,
+  ) => offsets.isEmpty
+      ? this
+      : copyWith(
+          startOffsets: offsets[ReminderAnchor.start] ?? startOffsets,
+          deadlineOffsets: offsets[ReminderAnchor.deadline] ?? deadlineOffsets,
+        ).normalized(forceEnabled: true);
+
   bool get isEnabled =>
       enabled && (startOffsets.isNotEmpty || deadlineOffsets.isNotEmpty);
 
@@ -321,36 +329,10 @@ abstract class ReminderPreferences with _$ReminderPreferences {
   ReminderPreferences forAnchors({
     required DateTime? scheduledTime,
     required DateTime? deadline,
-  }) {
-    if (!supportsAnchors(scheduledTime: scheduledTime, deadline: deadline)) {
-      return ReminderPreferences.defaults();
-    }
-    if (showsBothAnchors(scheduledTime: scheduledTime, deadline: deadline)) {
-      return normalized();
-    }
-    return normalized().alignedTo(
-      anchorFor(scheduledTime: scheduledTime, deadline: deadline),
-    );
-  }
-
-  ReminderPreferences forSelectionAnchors({
-    required DateTime? scheduledTime,
-    required DateTime? deadline,
-  }) {
-    if (!supportsAnchors(scheduledTime: scheduledTime, deadline: deadline)) {
-      return ReminderPreferences.defaults();
-    }
-    final ReminderPreferences resolved = normalized();
-    if (showsBothAnchors(scheduledTime: scheduledTime, deadline: deadline)) {
-      return resolved;
-    }
-    final List<Duration> offsets = resolved.combinedOffsets;
-    return ReminderPreferences(
-      enabled: resolved.enabled,
-      startOffsets: scheduledTime == null ? const <Duration>[] : offsets,
-      deadlineOffsets: deadline == null ? const <Duration>[] : offsets,
-    ).normalized();
-  }
+  }) => copyWith(
+    startOffsets: scheduledTime == null ? const <Duration>[] : startOffsets,
+    deadlineOffsets: deadline == null ? const <Duration>[] : deadlineOffsets,
+  ).normalized();
 
   List<Duration> get combinedOffsets {
     final Set<int> seen = <int>{};
@@ -470,12 +452,21 @@ abstract class ReminderPreferences with _$ReminderPreferences {
     return List<CalendarAlarm>.unmodifiable(merged);
   }
 
+  ({ReminderPreferences reminders, List<CalendarAlarm> advancedAlarms})
+  normalizedWithAlarms(List<CalendarAlarm> alarms) =>
+      splitAlarms(mergeWithAdvancedAlarms(alarms), fallback: normalized());
+
   static List<CalendarAlarm> resolveAlarmsForExport({
     required List<CalendarAlarm> alarms,
     required ReminderPreferences? reminders,
-  }) => alarms.isNotEmpty
-      ? alarms
-      : (reminders ?? ReminderPreferences.defaults()).toAlarms();
+    required DateTime? scheduledTime,
+    required DateTime? endTime,
+  }) {
+    final value = splitAlarms(alarms, fallback: reminders);
+    return value.reminders
+        .forAnchors(scheduledTime: scheduledTime, deadline: endTime)
+        .mergeWithAdvancedAlarms(value.advancedAlarms);
+  }
 
   factory ReminderPreferences.fromJson(Map<String, dynamic> json) =>
       _$ReminderPreferencesFromJson(json);

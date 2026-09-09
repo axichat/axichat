@@ -4,6 +4,7 @@
 import 'dart:ui';
 
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 
@@ -16,6 +17,7 @@ class CalendarReminderController {
 
   final NotificationService _notificationService;
   final DateTime Function() _now;
+  final AsyncQueue _reconciliation = AsyncQueue();
   AppLocalizations? _localizations;
 
   AppLocalizations get _l10n =>
@@ -26,26 +28,17 @@ class CalendarReminderController {
   }
 
   Future<bool> requestReminderPermissions() async {
-    final NotificationPermissionRequestResult displayResult =
-        await _notificationService.requestNotificationDisplayPermission(
-          openSettingsIfRequired: true,
-        );
-    if (!await _notificationService.hasPermissionResolvedFor(displayResult)) {
-      return false;
-    }
-    if (await _notificationService.hasReminderSchedulingPermission()) {
-      return true;
-    }
-    final ReminderSchedulingPermissionRequestResult schedulingResult =
-        await _notificationService.requestReminderSchedulingPermission(
-          openSettingsFallback: true,
-        );
-    return schedulingResult ==
-            ReminderSchedulingPermissionRequestResult.granted ||
-        await _notificationService.hasReminderSchedulingPermission();
+    return (await _notificationService.requestReminderPermissions()).isGranted;
   }
 
   Future<({bool permissionNeeded, DateTime? refreshAt})> syncSource({
+    required String sourceId,
+    required Iterable<Reminder> reminders,
+  }) => _reconciliation.run(
+    () => _syncSource(sourceId: sourceId, reminders: reminders),
+  );
+
+  Future<({bool permissionNeeded, DateTime? refreshAt})> _syncSource({
     required String sourceId,
     required Iterable<Reminder> reminders,
   }) async {
@@ -53,14 +46,24 @@ class CalendarReminderController {
     await _notificationService.refreshTimeZone();
 
     final DateTime now = _now();
-    final Map<int, ScheduledReminder> desired = <int, ScheduledReminder>{};
-    for (final Reminder reminder in reminders) {
-      for (final ScheduledReminder schedule in reminder.scheduledRemindersAfter(
-        now,
-      )) {
-        desired[schedule.notificationIdFor(sourceId)] = schedule;
-      }
-    }
+    final schedules =
+        reminders
+            .expand((reminder) => reminder.scheduledRemindersAfter(now))
+            .toList()
+          ..sort((first, second) {
+            final time = first.time.compareTo(second.time);
+            return time != 0
+                ? time
+                : first
+                      .notificationIdFor(sourceId)
+                      .compareTo(second.notificationIdFor(sourceId));
+          });
+    final Map<int, ScheduledReminder> desired = {
+      for (final schedule in schedules.take(
+        ReminderPreferences.maxScheduledNotifications,
+      ))
+        schedule.notificationIdFor(sourceId): schedule,
+    };
 
     final List<PendingNotificationReference> pending =
         await _notificationService.pendingNotificationRequests();

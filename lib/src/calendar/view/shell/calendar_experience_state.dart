@@ -221,7 +221,7 @@ abstract class CalendarExperienceState<
         );
         final bool isMonthView = state.viewMode == CalendarView.month;
         final Widget calendarSurface = isMonthView
-            ? CalendarMonthHost(
+            ? CalendarMonthHost<B>(
                 state: state,
                 compactGrid: usesCompactMonthGrid,
                 meetingSchedulingEnabled: meetingSchedulingEnabled,

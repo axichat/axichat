@@ -10,8 +10,8 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
-import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
+import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 
 part 'calendar_event.freezed.dart';
@@ -232,7 +232,8 @@ abstract class CalendarEvent with _$CalendarEvent {
   }) = CalendarSelectionTimeShifted;
 
   const factory CalendarEvent.selectionRemindersChanged({
-    required ReminderPreferences reminders,
+    required Set<String> taskIds,
+    required Map<ReminderAnchor, List<Duration>> offsets,
   }) = CalendarSelectionRemindersChanged;
 
   const factory CalendarEvent.selectionIdsAdded({
@@ -289,13 +290,22 @@ abstract class CalendarEvent with _$CalendarEvent {
 }
 
 final class CalendarReminderSourcesChanged implements CalendarEvent {
-  const CalendarReminderSourcesChanged({
-    required this.model,
-    required this.meetings,
-  });
+  const CalendarReminderSourcesChanged();
+}
 
-  final CalendarModel model;
-  final List<MeetingDetails> meetings;
+final class CalendarItemRemindersChanged implements CalendarEvent {
+  const CalendarItemRemindersChanged({
+    required this.kind,
+    required this.itemId,
+    required this.preferences,
+    this.alarms,
+  });
+  final ReminderKind kind;
+  final String itemId;
+  final ReminderPreferences preferences;
+  final List<CalendarAlarm>? alarms;
+
+  String get actionKey => '${kind.name}:$itemId';
 }
 
 enum CalendarView { week, day, month }

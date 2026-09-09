@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/models/calendar_attachment.dart';
@@ -11,7 +12,6 @@ import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_attachments_field.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_categories_field.dart';
@@ -26,13 +26,13 @@ import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 const List<String> _emptyCategories = <String>[];
 const List<CalendarAttachment> _emptyAttachments = <CalendarAttachment>[];
-const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
 const List<CalendarRawProperty> _emptyRawProperties = <CalendarRawProperty>[];
 
 class DayEventDraft {
@@ -49,7 +49,7 @@ class DayEventDraft {
   final DateTime startDate;
   final DateTime endDate;
   final String? description;
-  final ReminderPreferences reminders;
+  final ReminderPreferences? reminders;
   final CalendarIcsMeta? icsMeta;
 }
 
@@ -62,7 +62,7 @@ class DayEventEditorResult {
   final bool deleted;
 }
 
-Future<DayEventEditorResult?> showDayEventEditor({
+Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
   required BuildContext context,
   required DateTime initialDate,
   DayEvent? existing,
@@ -84,18 +84,21 @@ Future<DayEventEditorResult?> showDayEventEditor({
     surfacePadding: EdgeInsets.zero,
     showCloseButton: false,
     builder: (BuildContext sheetContext) {
-      return _DayEventEditorForm(
-        initialDate: normalized,
-        existing: existing,
-        meetingSchedulingEnabled: meetingSchedulingEnabled,
-        calendarCollection: calendarState?.model.collection,
-        locate: locate,
+      return BlocProvider<B>.value(
+        value: locate<B>(),
+        child: _DayEventEditorForm<B>(
+          initialDate: normalized,
+          existing: existing,
+          meetingSchedulingEnabled: meetingSchedulingEnabled,
+          calendarCollection: calendarState?.model.collection,
+          locate: locate,
+        ),
       );
     },
   );
 }
 
-class _DayEventEditorForm extends StatefulWidget {
+class _DayEventEditorForm<B extends BaseCalendarBloc> extends StatefulWidget {
   const _DayEventEditorForm({
     required this.initialDate,
     required this.locate,
@@ -111,27 +114,27 @@ class _DayEventEditorForm extends StatefulWidget {
   final T Function<T>() locate;
 
   @override
-  State<_DayEventEditorForm> createState() => _DayEventEditorFormState();
+  State<_DayEventEditorForm<B>> createState() => _DayEventEditorFormState<B>();
 }
 
-class _DayEventEditorFormState extends State<_DayEventEditorForm> {
+class _DayEventEditorFormState<B extends BaseCalendarBloc>
+    extends State<_DayEventEditorForm<B>> {
   final GlobalKey<ShadFormState> _formKey = GlobalKey<ShadFormState>();
-  final CalendarTransferService _transferService =
-      const CalendarTransferService();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
   final FocusNode _titleFocusNode = FocusNode();
   late final DayEvent _eventIdentity;
   late DateTime _startDate;
   late DateTime _endDate;
-  late ReminderPreferences _reminders;
+  ReminderPreferences? _draftReminders;
+  bool _exporting = false;
   CalendarIcsStatus? _status;
   CalendarTransparency? _transparency;
   List<String> _categories = _emptyCategories;
   String? _url;
   CalendarGeo? _geo;
   List<CalendarAttachment> _attachments = _emptyAttachments;
-  List<CalendarAlarm> _advancedAlarms = _emptyAdvancedAlarms;
+  List<CalendarAlarm>? _draftAlarms;
 
   @override
   void initState() {
@@ -141,18 +144,10 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
     _eventIdentity =
         widget.existing ??
         DayEvent.create(title: '', startDate: _startDate, endDate: _endDate);
-    final ReminderPreferences fallbackReminders =
-        widget.existing?.effectiveReminders ?? ReminderPreferences.defaults();
-    final List<CalendarAlarm> existingAlarms = List<CalendarAlarm>.from(
-      widget.existing?.icsMeta?.alarms ?? _emptyAdvancedAlarms,
-    );
-    final ({ReminderPreferences reminders, List<CalendarAlarm> advancedAlarms})
-    split = ReminderPreferences.splitAlarms(
-      existingAlarms,
-      fallback: fallbackReminders,
-    );
-    _reminders = split.reminders;
-    _advancedAlarms = split.advancedAlarms;
+    if (widget.existing == null) {
+      _draftReminders = ReminderPreferences.defaults();
+      _draftAlarms = const [];
+    }
     _status = widget.existing?.icsMeta?.status;
     _transparency = widget.existing?.icsMeta?.transparency;
     _categories = List<String>.from(
@@ -212,7 +207,7 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
             TaskSecondaryButton(
               label: context.l10n.calendarExportFormatIcsTitle,
               icon: Icons.file_download_outlined,
-              onPressed: canSubmit ? _exportIcs : null,
+              onPressed: canSubmit && !_exporting ? _exportIcs : null,
             ),
             TaskSecondaryButton(
               label: context.l10n.commonCancel,
@@ -327,20 +322,28 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
               ),
             ),
             AxiSheetSection(
-              child: ReminderPreferencesField(
-                value: _reminders,
-                onChanged: (ReminderPreferences next) {
-                  setState(() {
-                    _reminders = next;
-                  });
-                },
-                advancedAlarms: _advancedAlarms,
-                onAdvancedAlarmsChanged: (value) =>
-                    setState(() => _advancedAlarms = value),
-                referenceStart: _startDate,
-                title: l10n.calendarReminderLabel,
-                anchor: ReminderAnchor.start,
-              ),
+              child: widget.existing != null
+                  ? CalendarItemReminderField<B>(
+                      kind: ReminderKind.dayEvent,
+                      itemId: widget.existing!.id,
+                    )
+                  : ReminderPreferencesField(
+                      value: _draftReminders!,
+                      onPermissionRequested: () => widget
+                          .locate<NotificationRequestCubit>()
+                          .requestReminderPermissions(),
+                      onChanged: (next, alarms) {
+                        setState(() {
+                          _draftReminders = next;
+                          _draftAlarms = alarms;
+                        });
+                      },
+                      advancedAlarms: _draftAlarms,
+                      referenceStart: _startDate,
+                      deadlineAvailable: false,
+                      title: l10n.calendarReminderLabel,
+                      anchor: ReminderAnchor.start,
+                    ),
             ),
             AxiSheetSection(
               child: CalendarCategoriesField(
@@ -399,13 +402,14 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       base: widget.existing?.icsMeta,
       categories: _categories,
     );
-    final List<CalendarAlarm> mergedAlarms = _reminders.mergeWithAdvancedAlarms(
-      _advancedAlarms,
-    );
-    final List<CalendarAlarm>? alarms = resolveAlarmOverride(
-      base: widget.existing?.icsMeta,
-      alarms: mergedAlarms,
-    );
+    final List<CalendarAlarm>? mergedAlarms = _draftReminders
+        ?.mergeWithAdvancedAlarms(_draftAlarms!);
+    final List<CalendarAlarm>? alarms = mergedAlarms == null
+        ? null
+        : resolveAlarmOverride(
+            base: widget.existing?.icsMeta,
+            alarms: mergedAlarms,
+          );
     final CalendarIcsMeta? icsMeta = applyIcsMetaOverrides(
       base: widget.existing?.icsMeta,
       status: _status,
@@ -423,7 +427,7 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
           : _descriptionController.text.trim(),
       startDate: normalizedStart,
       endDate: normalizedEnd,
-      reminders: _reminders.normalized(),
+      reminders: _draftReminders?.normalized(),
       icsMeta: icsMeta,
     );
   }
@@ -439,14 +443,17 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
 
   DayEvent _currentEvent() {
     final draft = _currentDraft();
-    return _eventIdentity.normalizedCopy(
-      title: draft.title,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-      description: draft.description,
-      reminders: draft.reminders,
-      icsMeta: draft.icsMeta,
-      modifiedAt: DateTime.now(),
+    return context.read<B>().dayEventForAction(
+      _eventIdentity.normalizedCopy(
+        title: draft.title,
+        startDate: draft.startDate,
+        endDate: draft.endDate,
+        description: draft.description,
+        reminders: draft.reminders,
+        icsMeta: draft.icsMeta,
+        modifiedAt: DateTime.now(),
+      ),
+      isNew: widget.existing == null,
     );
   }
 
@@ -455,10 +462,13 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
       _titleFocusNode.requestFocus();
       return;
     }
-    final event = _currentEvent();
     final l10n = context.l10n;
+    setState(() => _exporting = true);
     try {
-      final file = await _transferService.exportDayEventIcs(event: event);
+      final file = await context.read<B>().exportDayEventIcs(
+        event: _currentEvent(),
+        isNew: widget.existing == null,
+      );
       if (!mounted) return;
       final savePath = await saveCalendarExport(file: file);
       if (savePath == null || savePath.trim().isEmpty) return;
@@ -467,6 +477,8 @@ class _DayEventEditorFormState extends State<_DayEventEditorForm> {
     } catch (error) {
       if (!mounted) return;
       FeedbackSystem.showError(context, l10n.calendarExportFailed('$error'));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 }
