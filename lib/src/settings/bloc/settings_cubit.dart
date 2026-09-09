@@ -435,10 +435,14 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
       _settingsSyncSubscription = service.settingsSyncUpdateStream
           .asyncMap(_handleRemoteSettingsSync)
           .listen(null);
-      await service.seedSettingsSyncSnapshot(
-        latestAccountState.syncedSettingsJson,
-        pendingPatch: latestAccountState.settingsSyncPendingPatch,
-      );
+      try {
+        await service.seedSettingsSyncSnapshot(
+          latestAccountState.syncedSettingsJson,
+          pendingPatch: latestAccountState.settingsSyncPendingPatch,
+        );
+      } on XmppAbortedException {
+        return;
+      }
     }
   }
 

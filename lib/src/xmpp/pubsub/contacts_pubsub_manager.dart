@@ -16,8 +16,6 @@ import 'package:moxxmpp/moxxmpp.dart' as mox;
 
 const String contactsPubSubNode = 'urn:axi:contacts';
 const String contactsNotifyFeature = 'urn:axi:contacts+notify';
-const int contactsSyncMaxItems = 1000;
-
 const String _contactTag = 'contact';
 const String _fieldTag = 'field';
 const String _addressKeyAttr = 'address_key';
@@ -38,7 +36,7 @@ const String _fieldKindAttr = 'kind';
 const String _fieldLabelAttr = 'label';
 const String _fieldValueAttr = 'value';
 const String _fieldSortOrderAttr = 'sort_order';
-const String _defaultMaxItems = '$contactsSyncMaxItems';
+const String _defaultMaxItems = 'max';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'ContactsPubSubManager.bootstrapOnNegotiations';

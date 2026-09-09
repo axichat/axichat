@@ -19,7 +19,6 @@ const String _stanzaIdTag = 'stanza-id';
 const String _idAttr = 'id';
 const String _byAttr = 'by';
 const String _defaultMaxItems = 'max';
-const int _fetchLimitFallback = 1000;
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bootstrapOperationName =
     'MdsDisplayedPubSubManager.bootstrapOnNegotiations';
@@ -133,7 +132,7 @@ final class MdsDisplayedPubSubManager
   String get maxItemsValue => _maxItems;
 
   @override
-  String get defaultMaxItemsValue => '$_fetchLimitFallback';
+  String get defaultMaxItemsValue => _defaultMaxItems;
 
   @override
   String get sendLastPublishedItemValue =>

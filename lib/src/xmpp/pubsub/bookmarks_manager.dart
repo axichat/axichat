@@ -19,7 +19,6 @@ const _extensionsTag = 'extensions';
 const _nickTag = 'nick';
 const _passwordTag = 'password';
 const _defaultMaxItems = 'max';
-const int _bookmarksFetchLimitFallback = 1000;
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _bookmarksBootstrapOperationName =
     'BookmarksManager.bootstrapOnNegotiations';
@@ -238,7 +237,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
   String get maxItemsValue => _maxItems;
 
   @override
-  String get defaultMaxItemsValue => '$_bookmarksFetchLimitFallback';
+  String get defaultMaxItemsValue => _defaultMaxItems;
 
   @override
   Duration get ensureNodeBackoff => _ensureNodeBackoff;
@@ -302,12 +301,12 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
     await retractItem(roomBareJid.toBare().toString());
   }
 
-  int _resolveFetchLimit() {
+  int? _resolveFetchLimit() {
     final normalized = _maxItems.trim();
-    if (normalized.isEmpty) {
-      return _bookmarksFetchLimitFallback;
+    if (normalized.toLowerCase() == _defaultMaxItems) {
+      return null;
     }
-    return int.tryParse(normalized) ?? _bookmarksFetchLimitFallback;
+    return int.tryParse(normalized);
   }
 
   MucBookmark _mergeBookmarks({
@@ -397,7 +396,7 @@ final class BookmarksManager extends PepItemPubSubNodeManager<MucBookmark>
     return (
       items: List<MucBookmark>.unmodifiable(parsed),
       isSuccess: true,
-      isComplete: parsed.length < fetchLimit,
+      isComplete: fetchLimit == null || parsed.length < fetchLimit,
     );
   }
 

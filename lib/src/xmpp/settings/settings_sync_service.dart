@@ -30,6 +30,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
   String? _settingsDeviceSourceId;
   String? _settingsSyncAccountJid;
   SettingsSyncState? _settingsSyncState;
+  bool _settingsSyncServerSnapshotWasEmpty = false;
   AsyncQueue _settingsSyncOperations = AsyncQueue();
   StreamController<
     ({
@@ -70,12 +71,22 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       final existing = _settingsSyncAccountJid == accountJid
           ? _settingsSyncState
           : null;
-      _settingsSyncAccountJid = accountJid;
-      _settingsSyncState = existing == null
+      var state = existing == null
           ? seeded
           : seeded.reconcile(existing.current);
+      if (existing != null && _settingsSyncServerSnapshotWasEmpty) {
+        state = SettingsSyncState(
+          current: seeded.current,
+          pendingPatch: seeded.current,
+        );
+      }
+      _settingsSyncAccountJid = accountJid;
+      _settingsSyncState = state;
       await _deleteLegacySettingsSnapshots();
       _emitSettingsSyncState();
+      if (existing != null && state.hasPendingPatch) {
+        await _publishCurrentSettingsState(accountJid: accountJid);
+      }
     });
   }
 
@@ -159,19 +170,25 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     if (snapshot.items.isEmpty && !snapshot.isComplete) {
       return true;
     }
-    final serverSettings = snapshot.items.isEmpty
+    final serverSnapshotWasEmpty = snapshot.items.isEmpty;
+    final serverSettings = serverSnapshotWasEmpty
         ? const <String, dynamic>{}
         : snapshot.items.last.settings;
     final existing = _settingsSyncAccountJid == accountJid
         ? _settingsSyncState
         : null;
-    final state =
-        (existing ??
-                const SettingsSyncState(
-                  current: <String, dynamic>{},
-                  pendingPatch: <String, dynamic>{},
-                ))
-            .reconcile(serverSettings);
+    final state = serverSnapshotWasEmpty
+        ? SettingsSyncState(
+            current: existing?.current ?? const <String, dynamic>{},
+            pendingPatch: existing?.current ?? const <String, dynamic>{},
+          )
+        : (existing ??
+                  const SettingsSyncState(
+                    current: <String, dynamic>{},
+                    pendingPatch: <String, dynamic>{},
+                  ))
+              .reconcile(serverSettings);
+    _settingsSyncServerSnapshotWasEmpty = serverSnapshotWasEmpty;
     _settingsSyncAccountJid = accountJid;
     _settingsSyncState = state;
     _emitSettingsSyncState();
@@ -228,6 +245,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       if (!published || !sameBareAddress(myJid, accountJid)) {
         return false;
       }
+      _settingsSyncServerSnapshotWasEmpty = false;
       final latest = _settingsSyncState;
       if (latest == null || _settingsSyncAccountJid != accountJid) {
         return false;
@@ -355,6 +373,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
     _settingsDeviceSourceId = null;
     _settingsSyncAccountJid = null;
     _settingsSyncState = null;
+    _settingsSyncServerSnapshotWasEmpty = false;
     await _settingsSyncUpdateController.close();
     _settingsSyncUpdateController = StreamController.broadcast();
     _settingsSyncOperations = AsyncQueue();

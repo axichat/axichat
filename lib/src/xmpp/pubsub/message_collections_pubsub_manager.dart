@@ -19,8 +19,6 @@ const String messageCollectionsPubSubNode = 'urn:axi:message-collections';
 const String messageCollectionsNotifyFeature =
     'urn:axi:message-collections+notify';
 
-const int messageCollectionSyncMaxItems = 1000;
-
 const String _entryTag = 'entry';
 const String _collectionTag = 'collection';
 const String _collectionIdAttr = 'collection_id';
@@ -32,7 +30,7 @@ const String _messageMucStanzaIdAttr = 'message_muc_stanza_id';
 const String _updatedAtAttr = 'updated_at';
 const String _activeAttr = 'active';
 const String _sourceIdAttr = 'source_id';
-const String _defaultMaxItems = '$messageCollectionSyncMaxItems';
+const String _defaultMaxItems = 'max';
 const Duration _ensureNodeBackoff = Duration(minutes: 5);
 const String _messageCollectionsBootstrapOperationName =
     'MessageCollectionsPubSubManager.bootstrapOnNegotiations';
