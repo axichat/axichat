@@ -89,7 +89,8 @@ extension ChatAvatarPresentation on Chat {
     if (contact?.isNotEmpty == true) {
       return contact!;
     }
-    return peerJid ?? chatId;
+    final peer = peerJid?.trim();
+    return peer == null || peer.isEmpty ? '' : peer;
   }
 
   String get avatarColorSeed {

@@ -260,8 +260,9 @@ mixin DemoScriptService on XmppBase, MessageService {
       demoNow(),
     );
     final fileMetadataId = attachments.isEmpty ? null : attachments.first.id;
+    final stanzaId = _connection.generateId();
     final message = Message(
-      stanzaID: _connection.generateId(),
+      stanzaID: stanzaId,
       senderJid: DemoChats.contact1Jid,
       chatId: DemoChats.contact1Jid,
       body: body,

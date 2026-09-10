@@ -8,18 +8,18 @@ String syntheticReplySubject({
   required String? quotedSubject,
   required String? quotedSenderLabel,
 }) {
-  final normalizedSubject = _trimmedOrNull(subject);
+  final normalizedSubject = _trimmedText(subject);
   if (normalizedSubject != null) {
     return normalizedSubject;
   }
-  final normalizedQuotedSubject = _trimmedOrNull(quotedSubject);
+  final normalizedQuotedSubject = _trimmedText(quotedSubject);
   if (normalizedQuotedSubject != null) {
     if (normalizedQuotedSubject.toLowerCase().startsWith('re:')) {
       return normalizedQuotedSubject;
     }
     return '$syntheticReplySubjectPrefix $normalizedQuotedSubject';
   }
-  final normalizedQuotedSenderLabel = _trimmedOrNull(quotedSenderLabel);
+  final normalizedQuotedSenderLabel = _trimmedText(quotedSenderLabel);
   if (normalizedQuotedSenderLabel != null) {
     return '$syntheticReplySubjectPrefix $normalizedQuotedSenderLabel';
   }
@@ -30,7 +30,7 @@ String syntheticReplyQuotedText({
   required String? quotedSubject,
   required String quotedBody,
 }) {
-  final normalizedQuotedSubject = _trimmedOrNull(quotedSubject);
+  final normalizedQuotedSubject = _trimmedText(quotedSubject);
   final normalizedQuotedBody = quotedBody.trim();
   if (normalizedQuotedSubject != null && normalizedQuotedBody.isNotEmpty) {
     return '$normalizedQuotedSubject\n\n$normalizedQuotedBody';
@@ -82,7 +82,7 @@ String composeSyntheticReplyBody({
   );
 }
 
-String? _trimmedOrNull(String? value) {
+String? _trimmedText(String? value) {
   final trimmed = value?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }

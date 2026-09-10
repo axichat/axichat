@@ -971,7 +971,7 @@ class DeltaEventConsumer {
       final stored = await _lookupStoredDeltaMessage(db, messageId);
       final existing = stored?.chatId == updated.chatId ? stored : null;
       if (existing != null) {
-        if (!_isHiddenStoredMultiDeviceSyncMessage(existing, chat: updated)) {
+        if (!_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
           lastTimestamp = existing.timestamp;
           lastPreview = await _previewTextForStoredMessage(
             db: db,
@@ -1162,10 +1162,7 @@ class DeltaEventConsumer {
           final stored = await _lookupStoredDeltaMessage(db, messageId);
           final existing = stored?.chatId == updated.chatId ? stored : null;
           if (existing != null) {
-            if (!_isHiddenStoredMultiDeviceSyncMessage(
-              existing,
-              chat: updated,
-            )) {
+            if (!_isHiddenStoredMultiDeviceSyncMessage(existing, updated)) {
               lastTimestamp = existing.timestamp;
               lastPreview = await _previewTextForStoredMessage(
                 db: db,
@@ -1193,10 +1190,7 @@ class DeltaEventConsumer {
                   ? storedAfterIngest
                   : null;
               if (persisted != null &&
-                  !_isHiddenStoredMultiDeviceSyncMessage(
-                    persisted,
-                    chat: updated,
-                  )) {
+                  !_isHiddenStoredMultiDeviceSyncMessage(persisted, updated)) {
                 lastTimestamp = persisted.timestamp;
                 lastPreview = await _previewTextForStoredMessage(
                   db: db,
@@ -2278,7 +2272,7 @@ class DeltaEventConsumer {
         _log.fine(
           'Re-homing Delta message to its current core chat. '
           'msgId=${msg.id} chatId=$chatId accountId=$deltaAccountId '
-          'existingStanza=${existingByDeltaId.stanzaID} '
+          'existingMessage=${existingByDeltaId.stanzaID} '
           'existingChat=${existingByDeltaId.chatId} '
           'existingDeltaChat=${existingByDeltaId.deltaChatId}.',
         );
@@ -2980,17 +2974,10 @@ class DeltaEventConsumer {
     return isMultiDeviceSyncMessage(subject: msg.subject, body: inferredBody);
   }
 
-  bool _isHiddenStoredMultiDeviceSyncMessage(
-    Message message, {
-    required Chat chat,
-  }) {
-    final peerJid = normalizedAddressValue(chat.emailAddress);
-    final accountJid = normalizedAddressValue(_selfJid);
-    if (peerJid == null || accountJid == null) return false;
-    return message.isHiddenMultiDeviceSyncMessage(
-      peerJid: peerJid,
-      accountJid: accountJid,
-    );
+  bool _isHiddenStoredMultiDeviceSyncMessage(Message message, Chat chat) {
+    return !message.received &&
+        _isSelfEmailChat(chat) &&
+        isMultiDeviceSyncMessage(subject: message.subject, body: message.body);
   }
 
   MessageError _messageErrorForDelta(DeltaMessage msg) {
@@ -3977,8 +3964,7 @@ class DeltaEventConsumer {
     required Message message,
   }) async {
     final chat = await db.getChat(message.chatId);
-    if (chat != null &&
-        _isHiddenStoredMultiDeviceSyncMessage(message, chat: chat)) {
+    if (chat != null && _isHiddenStoredMultiDeviceSyncMessage(message, chat)) {
       return null;
     }
     final preview = ChatSubjectCodec.previewEmailText(

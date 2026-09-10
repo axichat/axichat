@@ -18,7 +18,7 @@ int? deltaMsgIdFromDeviceLocalStanzaId(String stanzaId) {
   const separator = _deltaMessageStanzaSeparator;
   final messagePrefix = '$_deltaMessageStanzaPrefix$separator';
   if (normalized.startsWith(messagePrefix)) {
-    return _positiveIntOrNull(normalized.substring(messagePrefix.length));
+    return _parsePositiveInt(normalized.substring(messagePrefix.length));
   }
   final scopedPrefix = '$_deltaScopedMessageStoragePrefix$separator';
   if (!normalized.startsWith(scopedPrefix)) {
@@ -31,10 +31,10 @@ int? deltaMsgIdFromDeviceLocalStanzaId(String stanzaId) {
   if (int.tryParse(parts[0]) == null || int.tryParse(parts[1]) == null) {
     return null;
   }
-  return _positiveIntOrNull(parts[2]);
+  return _parsePositiveInt(parts[2]);
 }
 
-int? _positiveIntOrNull(String value) {
+int? _parsePositiveInt(String value) {
   final parsed = int.tryParse(value);
   if (parsed == null || parsed <= 0) {
     return null;

@@ -59,23 +59,23 @@ class ContactDirectoryEntry extends Equatable {
   }
 
   String? preferredDisplayName([MessageTransport? transport]) {
-    final override = _trimmedOrNull(displayNameOverride);
+    final override = _trimmedText(displayNameOverride);
     if (override != null) {
       return override;
     }
     if (transport == null) {
-      return _trimmedOrNull(xmppTitle) ?? _trimmedOrNull(emailDisplayName);
+      return _trimmedText(xmppTitle) ?? _trimmedText(emailDisplayName);
     }
     final primary = switch (transport) {
-      MessageTransport.email => _trimmedOrNull(emailDisplayName),
-      _ => _trimmedOrNull(xmppTitle),
+      MessageTransport.email => _trimmedText(emailDisplayName),
+      _ => _trimmedText(xmppTitle),
     };
     if (primary != null) {
       return primary;
     }
     return switch (transport) {
-      MessageTransport.email => _trimmedOrNull(xmppTitle),
-      _ => _trimmedOrNull(emailDisplayName),
+      MessageTransport.email => _trimmedText(xmppTitle),
+      _ => _trimmedText(emailDisplayName),
     };
   }
 
@@ -261,7 +261,7 @@ class PrivateContactDetailFields extends Table {
   Set<Column<Object>>? get primaryKey => {addressKey, fieldId};
 }
 
-String? _trimmedOrNull(String? value) {
+String? _trimmedText(String? value) {
   final trimmed = value?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;

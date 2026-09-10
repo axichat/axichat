@@ -1402,6 +1402,7 @@ mixin AvatarService on XmppBase, BaseStreamService {
     }
     final directJids = <String>{};
     for (final chat in chats) {
+      if (chat.archived || chat.isDetachedArchive) continue;
       if (!chat.transport.isXmpp) continue;
       if (chat.type != ChatType.chat) continue;
       final jid = chat.peerJid?.trim();

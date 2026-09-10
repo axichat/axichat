@@ -85,7 +85,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     );
     if (state.isContactAddressLoading(normalized)) return;
     emit(state.markContactActionLoading(loading));
-    final title = _trimmedOrNull(displayName);
+    final title = _trimmedText(displayName);
     if (transport.isXmpp) {
       try {
         await _xmppService.addToRoster(jid: normalized, title: title);
@@ -1140,7 +1140,7 @@ class ContactsCubit extends Cubit<ContactsState> {
   }
 }
 
-String? _trimmedOrNull(String? value) {
+String? _trimmedText(String? value) {
   final trimmed = value?.trim();
   if (trimmed == null || trimmed.isEmpty) {
     return null;

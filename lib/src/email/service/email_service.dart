@@ -984,10 +984,6 @@ class EmailService {
   static const int _deltaEventMessageUnset = 0;
   static const String _securityModeSsl = 'ssl';
   static const String _securityModeStartTls = 'starttls';
-  static const String _emailAddressSeparator = '@';
-  static const int _emailAddressSeparatorMissingIndex = -1;
-  static const int _emailLocalPartStartIndex = 0;
-  static const int _emailLocalPartMinLength = 1;
   static const String _unknownEmailPassword = '';
   static const String _emailBootstrapKeyPrefix = 'email_bootstrap_v1';
   static const String _connectionOverrideKeyPrefix =
@@ -11078,19 +11074,6 @@ class EmailService {
     return _isSyntheticEmailChatAddress(requestedAddress);
   }
 
-  String? _normalizedLocalPartFromAddress(String address) {
-    final String normalized = normalizeEmailAddress(address);
-    if (normalized.isEmpty) {
-      return null;
-    }
-    final int separatorIndex = normalized.indexOf(_emailAddressSeparator);
-    if (separatorIndex == _emailAddressSeparatorMissingIndex ||
-        separatorIndex < _emailLocalPartMinLength) {
-      return null;
-    }
-    return normalized.substring(_emailLocalPartStartIndex, separatorIndex);
-  }
-
   String? _normalizeDisplayName(String? displayName) {
     if (displayName == null) {
       return null;
@@ -11107,7 +11090,7 @@ class EmailService {
     if (normalizedDisplayName != null) {
       return normalizedDisplayName;
     }
-    final String? localPart = _normalizedLocalPartFromAddress(address);
+    final String? localPart = addressLocalPart(normalizeEmailAddress(address));
     if (localPart != null) {
       return localPart;
     }
@@ -15779,7 +15762,7 @@ final class _EmailCredentialRuntimeSession {
     );
   }
 
-  _EmailCredentialScopeState? scopeStateOrNull(String? scope) {
+  _EmailCredentialScopeState? existingScopeState(String? scope) {
     if (scope == null) {
       return null;
     }
@@ -15787,7 +15770,7 @@ final class _EmailCredentialRuntimeSession {
   }
 
   _EmailCredentialScopeState? get activeScopeState =>
-      scopeStateOrNull(activeCredentialScope);
+      existingScopeState(activeCredentialScope);
 
   EmailAccount? get activeAccount => activeScopeState?.activeAccount;
 

@@ -172,10 +172,12 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
 
   @override
   XmppConnection? connectionForAccount(String accountJid) {
-    final normalizedAccountJid = normalizedBareAddressValue(accountJid);
-    return normalizedAccountJid == null
-        ? null
-        : _sessions[normalizedAccountJid]?.outboundConnection;
+    try {
+      final normalizedAccountJid = _normalizeLinkedAccountJid(accountJid);
+      return _sessions[normalizedAccountJid]?.outboundConnection;
+    } on LinkedXmppAccountException {
+      return null;
+    }
   }
 
   Future<T> _withOmemoManager<T>({

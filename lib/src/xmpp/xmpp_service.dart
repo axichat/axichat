@@ -3283,12 +3283,10 @@ class XmppService extends XmppBase
           if (metadata != null) {
             await db.saveFileMetadata(metadata);
           }
-          final messageWithAttachment = script.messages.firstWhere(
-            (message) => message.fileMetadataID == attachment.id,
-            orElse: () =>
-                const Message(stanzaID: '', senderJid: '', chatId: ''),
-          );
-          if (messageWithAttachment.stanzaID.isEmpty) continue;
+          final messageWithAttachment = script.messages
+              .where((message) => message.fileMetadataID == attachment.id)
+              .firstOrNull;
+          if (messageWithAttachment == null) continue;
           final existing = await db.getMessageByStanzaID(
             messageWithAttachment.stanzaID,
           );

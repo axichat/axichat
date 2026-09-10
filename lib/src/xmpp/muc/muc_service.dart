@@ -996,7 +996,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     if (!hasPresence) {
       return;
     }
-    final messageManager = _connection.getManager<mox.MessageManager>();
+    final messageManager = context.connection.getManager<mox.MessageManager>();
     if (messageManager == null) {
       return;
     }
@@ -1764,10 +1764,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   String? _resolveGroupChatRoomJid({
     required mox.MessageEvent event,
-    required String? summaryChatJid,
+    required String? summaryChatId,
   }) {
     final String? normalizedSummaryJid = _normalizeMucRoomJidCandidate(
-      summaryChatJid,
+      summaryChatId,
     );
     if (normalizedSummaryJid != null) return normalizedSummaryJid;
     final String? fromBare = _normalizeMucRoomJidCandidate(
@@ -1871,7 +1871,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       event: event.stanzaEvent,
       stanzaId: event.stanzaId,
       summaryIsGroupChat: summaryIsGroupChat,
-      summaryChatJid: event.summaryChatId,
+      summaryChatId: event.summaryChatId,
       mappedRoomJid: mappedRoomJid,
       shouldPersistError: event.shouldPersistError,
       errorCondition: event.errorCondition,
@@ -1882,13 +1882,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     required mox.MessageEvent event,
     required String stanzaId,
     required bool summaryIsGroupChat,
-    required String? summaryChatJid,
+    required String? summaryChatId,
     required String? mappedRoomJid,
     required bool shouldPersistError,
     required StanzaErrorConditionData? errorCondition,
   }) async {
     String? roomJid = summaryIsGroupChat
-        ? _resolveGroupChatRoomJid(event: event, summaryChatJid: summaryChatJid)
+        ? _resolveGroupChatRoomJid(event: event, summaryChatId: summaryChatId)
         : _resolveGroupChatRoomJidFromEvent(event);
     roomJid ??= mappedRoomJid;
     roomJid ??= await _resolveGroupChatRoomJidFromDb(stanzaId);

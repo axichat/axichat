@@ -474,13 +474,20 @@ final class _LinkedXmppSession {
     final mam = event.extensions.get<mox.MAMContextData>();
     final queryId = mam?.queryId?.trim();
     final LinkedXmppMessageDelivery delivery;
+    final String? mamId;
     if (mam?.isFromMAM == true) {
       final archivePurpose = _mamQueries[queryId];
       if (archivePurpose == null) {
         return;
       }
+      final archiveMamId = mam?.mamId?.trim();
+      if (archiveMamId == null || archiveMamId.isEmpty) {
+        return;
+      }
+      mamId = archiveMamId;
       delivery = archivePurpose.delivery;
     } else {
+      mamId = null;
       delivery = LinkedXmppMessageDelivery.live;
     }
     final outcome = await messageService.ingestLinkedXmppMessage(
@@ -489,7 +496,6 @@ final class _LinkedXmppSession {
       delivery: delivery,
     );
 
-    final mamId = mam?.mamId;
     if (queryId != null &&
         queryId.isNotEmpty &&
         _mamQueries.containsKey(queryId) &&
