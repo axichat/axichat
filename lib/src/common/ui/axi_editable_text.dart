@@ -4300,7 +4300,7 @@ class EditableTextState extends State<EditableText>
   }
 
   Rect? _selectionBoundsForViewportVisibility() {
-    final AxiRenderEditable? renderEditable = _renderEditableOrNull;
+    final AxiRenderEditable? renderEditable = _availableRenderEditable;
     if (renderEditable == null || !renderEditable.hasSize) {
       return null;
     }
@@ -4867,7 +4867,7 @@ class EditableTextState extends State<EditableText>
       ? widget.controller as TypingTextEditingController
       : null;
 
-  AxiRenderEditable? get _typingRenderEditable => _renderEditableOrNull;
+  AxiRenderEditable? get _typingRenderEditable => _availableRenderEditable;
 
   void _handleTypingCursorVisibilityChanged() {
     _typingCaretPainter?.showCaret =
@@ -5828,7 +5828,7 @@ class EditableTextState extends State<EditableText>
     if (!_hasInputConnection || !mounted) {
       return;
     }
-    final renderEditable = _renderEditableOrNull;
+    final renderEditable = _availableRenderEditable;
     if (renderEditable == null || !renderEditable.attached) {
       return;
     }
@@ -5839,7 +5839,7 @@ class EditableTextState extends State<EditableText>
   // Must be called after layout.
   // See https://github.com/flutter/flutter/issues/126312
   void _updateSizeAndTransform([AxiRenderEditable? renderEditable]) {
-    final resolvedRenderEditable = renderEditable ?? _renderEditableOrNull;
+    final resolvedRenderEditable = renderEditable ?? _availableRenderEditable;
     if (resolvedRenderEditable == null || !_canUpdateTextInputGeometry) {
       return;
     }
@@ -5864,7 +5864,7 @@ class EditableTextState extends State<EditableText>
   _ScribbleCacheKey? _scribbleCacheKey;
 
   bool get _canUpdateTextInputGeometry {
-    final renderEditable = _renderEditableOrNull;
+    final renderEditable = _availableRenderEditable;
     return mounted &&
         _hasInputConnection &&
         renderEditable != null &&
@@ -6025,7 +6025,7 @@ class EditableTextState extends State<EditableText>
   late final AxiRenderEditable renderEditable =
       _editableKey.currentContext!.findRenderObject()! as AxiRenderEditable;
 
-  AxiRenderEditable? get _renderEditableOrNull {
+  AxiRenderEditable? get _availableRenderEditable {
     final editableContext = _editableKey.currentContext;
     if (editableContext is! RenderObjectElement) {
       return null;

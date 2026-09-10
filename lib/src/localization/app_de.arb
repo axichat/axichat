@@ -3731,12 +3731,12 @@
   "chatComposerEncryptedMessageHint": "Verschlüsselte Nachricht senden",
   "chatComposerPlaintextMessageHint": "Klartextnachricht senden",
   "chatReceivedThroughLabel": "Empfangen über {address}",
+  "chatSendingFromLabel": "Senden von {address}",
+  "chatMessageDetailsReceivedThroughLabel": "Empfangen über",
+  "chatMessageDetailsSendingFromLabel": "Gesendet von",
   "chatLinkedContinueAs": "Weiter als {address}",
   "chatLinkedRelatedHistory": "Zugehöriger verknüpfter Verlauf",
   "chatLinkedViewHistory": "Verknüpften Verlauf anzeigen",
   "chatLinkedUnread": "{count, plural, =1{1 ungelesene verknüpfte Nachricht} other{{count} ungelesene verknüpfte Nachrichten}}",
-  "omemoFallbackBody": "Ich habe dir eine OMEMO-verschlüsselte Nachricht gesendet, aber dein Client unterstützt sie nicht.",
-  "chatSendingFromLabel": "Senden von {address}",
-  "chatMessageDetailsReceivedThroughLabel": "Empfangen über",
-  "chatMessageDetailsSendingFromLabel": "Gesendet von"
+  "omemoFallbackBody": "Ich habe dir eine OMEMO-verschlüsselte Nachricht gesendet, aber dein Client unterstützt sie nicht."
 }

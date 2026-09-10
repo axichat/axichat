@@ -8672,6 +8672,17 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String chatSendingFromLabel(String address) {
+    return 'Envoi depuis $address';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => 'Reçu via';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => 'Envoyé depuis';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return 'Continuer en tant que $address';
   }
@@ -8696,15 +8707,4 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'Je vous ai envoyé un message chiffré avec OMEMO, mais votre client ne le prend pas en charge.';
-
-  @override
-  String chatSendingFromLabel(String address) {
-    return 'Envoi depuis $address';
-  }
-
-  @override
-  String get chatMessageDetailsReceivedThroughLabel => 'Reçu via';
-
-  @override
-  String get chatMessageDetailsSendingFromLabel => 'Envoyé depuis';
 }

@@ -8484,6 +8484,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String chatSendingFromLabel(String address) {
+    return 'Sending from $address';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => 'Received through';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => 'Sending from';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return 'Continue as $address';
   }
@@ -8508,15 +8519,4 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'I sent you an OMEMO-encrypted message, but your client does not support it.';
-
-  @override
-  String chatSendingFromLabel(String address) {
-    return 'Sending from $address';
-  }
-
-  @override
-  String get chatMessageDetailsReceivedThroughLabel => 'Received through';
-
-  @override
-  String get chatMessageDetailsSendingFromLabel => 'Sending from';
 }

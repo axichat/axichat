@@ -1253,7 +1253,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return false;
     }
     final stored = await _credentialStore.read(key: passwordSkippedStorageKey);
-    final parsed = _parseBoolOrNull(stored);
+    final parsed = _parseBool(stored);
     final resolved = parsed ?? false;
     _passwordWasSkipped = resolved;
     return resolved;
@@ -1384,7 +1384,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return true;
     }
     final stored = await _credentialStore.read(key: rememberMeChoiceKey);
-    final parsed = _parseBoolOrNull(stored);
+    final parsed = _parseBool(stored);
     return parsed ?? true;
   }
 
@@ -1463,7 +1463,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   Future<_StoredLoginCredentials> _readStoredLoginCredentials() async {
     final storedJid = await _credentialStore.read(key: jidStorageKey);
     final storedPassword = await _credentialStore.read(key: passwordStorageKey);
-    final storedPasswordPreHashed = _parseBoolOrNull(
+    final storedPasswordPreHashed = _parseBool(
       await _credentialStore.read(key: passwordPreHashedStorageKey),
     );
     return _StoredLoginCredentials(
@@ -2162,7 +2162,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     await _persistAuthTransaction(updated);
   }
 
-  bool? _parseBoolOrNull(String? raw) {
+  bool? _parseBool(String? raw) {
     if (raw == null) {
       return null;
     }

@@ -99,7 +99,7 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   if (rememberMeResult is CredentialReadFailure) {
     return unavailable();
   }
-  final rememberMe = _parseBoolOrNull(_valueOrNull(rememberMeResult)) ?? true;
+  final rememberMe = _parseBool(_credentialValue(rememberMeResult)) ?? true;
   if (!rememberMe) {
     return available(shouldAttemptStoredLogin: false);
   }
@@ -114,18 +114,18 @@ Future<AuthBootstrap> resolveAuthBootstrap(
   if (storedResults.any((result) => result is CredentialReadFailure)) {
     return unavailable();
   }
-  final storedPasswordPreHashed = _parseBoolOrNull(
-    _valueOrNull(storedResults[2]),
+  final storedPasswordPreHashed = _parseBool(
+    _credentialValue(storedResults[2]),
   );
   return available(
     shouldAttemptStoredLogin:
-        _valueOrNull(storedResults[0]) != null &&
-        _valueOrNull(storedResults[1]) != null &&
+        _credentialValue(storedResults[0]) != null &&
+        _credentialValue(storedResults[1]) != null &&
         storedPasswordPreHashed != null,
   );
 }
 
-String? _valueOrNull(CredentialReadResult result) => switch (result) {
+String? _credentialValue(CredentialReadResult result) => switch (result) {
   CredentialReadValue(:final value) => value,
   CredentialReadAbsent() => null,
   CredentialReadFailure() => throw StateError(
@@ -133,7 +133,7 @@ String? _valueOrNull(CredentialReadResult result) => switch (result) {
   ),
 };
 
-bool? _parseBoolOrNull(String? raw) {
+bool? _parseBool(String? raw) {
   if (raw == null) return null;
   final normalized = raw.toLowerCase().trim();
   if (normalized == 'true') return true;

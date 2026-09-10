@@ -3731,12 +3731,12 @@
   "chatComposerEncryptedMessageHint": "发送加密消息",
   "chatComposerPlaintextMessageHint": "发送明文消息",
   "chatReceivedThroughLabel": "通过 {address} 接收",
+  "chatSendingFromLabel": "从 {address} 发送",
+  "chatMessageDetailsReceivedThroughLabel": "接收自",
+  "chatMessageDetailsSendingFromLabel": "发送自",
   "chatLinkedContinueAs": "以 {address} 继续",
   "chatLinkedRelatedHistory": "相关的已关联历史记录",
   "chatLinkedViewHistory": "查看已关联历史记录",
   "chatLinkedUnread": "{count} 条未读的已关联消息",
-  "omemoFallbackBody": "我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。",
-  "chatSendingFromLabel": "从 {address} 发送",
-  "chatMessageDetailsReceivedThroughLabel": "接收自",
-  "chatMessageDetailsSendingFromLabel": "发送自"
+  "omemoFallbackBody": "我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。"
 }

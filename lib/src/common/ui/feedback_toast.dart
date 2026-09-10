@@ -25,7 +25,7 @@ class FeedbackToast extends ShadToast {
     bool showCloseIconOnlyWhenHovered = false,
   }) : super.raw(
          variant: _variantForTone(tone),
-         title: _textOrNull(_titleForTone(tone, title, message)),
+         title: _resolvedText(_titleForTone(tone, title, message)),
          description: message == null
              ? null
              : GestureDetector(
@@ -168,7 +168,7 @@ class FeedbackToast extends ShadToast {
     );
   }
 
-  static Text? _textOrNull(String? value, {int? maxLines}) {
+  static Text? _resolvedText(String? value, {int? maxLines}) {
     if (value == null) {
       return null;
     }

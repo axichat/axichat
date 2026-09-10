@@ -1379,9 +1379,9 @@ class _SignupProgressMeter extends StatelessWidget {
           label: context.l10n.signupProgressLabel,
           value: context.l10n.signupProgressValue(
             currentStepNumber,
-            totalSteps,
             currentStepLabel,
             clampedPercent.round(),
+            totalSteps,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

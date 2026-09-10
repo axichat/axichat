@@ -3884,15 +3884,15 @@
   "chatComposerPlaintextMessageHint": "Send plaintext message",
   "chatReceivedThroughLabel": "Received through {address}",
   "@chatReceivedThroughLabel": {"placeholders": {"address": {"type": "String"}}},
+  "chatSendingFromLabel": "Sending from {address}",
+  "@chatSendingFromLabel": {"placeholders": {"address": {"type": "String"}}},
+  "chatMessageDetailsReceivedThroughLabel": "Received through",
+  "chatMessageDetailsSendingFromLabel": "Sending from",
   "chatLinkedContinueAs": "Continue as {address}",
   "@chatLinkedContinueAs": {"placeholders": {"address": {"type": "String"}}},
   "chatLinkedRelatedHistory": "Related linked history",
   "chatLinkedViewHistory": "View linked history",
   "chatLinkedUnread": "{count, plural, =1{1 unread linked message} other{{count} unread linked messages}}",
   "@chatLinkedUnread": {"placeholders": {"count": {"type": "int"}}},
-  "omemoFallbackBody": "I sent you an OMEMO-encrypted message, but your client does not support it.",
-  "chatSendingFromLabel": "Sending from {address}",
-  "@chatSendingFromLabel": {"placeholders": {"address": {"type": "String"}}},
-  "chatMessageDetailsReceivedThroughLabel": "Received through",
-  "chatMessageDetailsSendingFromLabel": "Sending from"
+  "omemoFallbackBody": "I sent you an OMEMO-encrypted message, but your client does not support it."
 }

@@ -535,8 +535,8 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
   Widget build(BuildContext context) {
     return BlocListener<AuthenticationCubit, AuthenticationState>(
       listenWhen: (previous, current) =>
-          current is AuthenticationComplete &&
-          previous is! AuthenticationComplete,
+          current.allowsAuthenticatedOperations &&
+          !previous.allowsAuthenticatedOperations,
       listener: (context, state) => _scheduleWelcomeDialog(),
       child: widget.child,
     );
@@ -562,7 +562,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     }
     final authenticationCubit = context.read<AuthenticationCubit>();
     final authState = authenticationCubit.state;
-    if (!_debugAlwaysShowWelcome && authState is! AuthenticationComplete) {
+    if (!_debugAlwaysShowWelcome && !authState.allowsAuthenticatedOperations) {
       return;
     }
     final accountJid = _resolveForwardingAddress(context.read<XmppService>());

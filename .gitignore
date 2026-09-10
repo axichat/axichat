@@ -33,6 +33,7 @@ migrate_working_dir/
 .pub/
 /build/
 /test/
+/packages/delta_ffi/test/
 /integration_test/
 *.g.dart
 *.freezed.dart

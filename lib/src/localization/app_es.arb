@@ -3731,12 +3731,12 @@
   "chatComposerEncryptedMessageHint": "Enviar mensaje cifrado",
   "chatComposerPlaintextMessageHint": "Enviar mensaje sin cifrar",
   "chatReceivedThroughLabel": "Recibido mediante {address}",
+  "chatSendingFromLabel": "Enviando desde {address}",
+  "chatMessageDetailsReceivedThroughLabel": "Recibido mediante",
+  "chatMessageDetailsSendingFromLabel": "Enviado desde",
   "chatLinkedContinueAs": "Continuar como {address}",
   "chatLinkedRelatedHistory": "Historial vinculado relacionado",
   "chatLinkedViewHistory": "Ver historial vinculado",
   "chatLinkedUnread": "{count, plural, =1{1 mensaje vinculado sin leer} other{{count} mensajes vinculados sin leer}}",
-  "omemoFallbackBody": "Te envié un mensaje cifrado con OMEMO, pero tu cliente no lo admite.",
-  "chatSendingFromLabel": "Enviando desde {address}",
-  "chatMessageDetailsReceivedThroughLabel": "Recibido mediante",
-  "chatMessageDetailsSendingFromLabel": "Enviado desde"
+  "omemoFallbackBody": "Te envié un mensaje cifrado con OMEMO, pero tu cliente no lo admite."
 }

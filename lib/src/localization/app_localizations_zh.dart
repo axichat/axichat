@@ -8069,6 +8069,17 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String chatSendingFromLabel(String address) {
+    return '从 $address 发送';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => '接收自';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => '发送自';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return '以 $address 继续';
   }
@@ -8086,17 +8097,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omemoFallbackBody => '我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。';
-
-  @override
-  String chatSendingFromLabel(String address) {
-    return '从 $address 发送';
-  }
-
-  @override
-  String get chatMessageDetailsReceivedThroughLabel => '接收自';
-
-  @override
-  String get chatMessageDetailsSendingFromLabel => '发送自';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -16166,6 +16166,17 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   }
 
   @override
+  String chatSendingFromLabel(String address) {
+    return '從 $address 傳送';
+  }
+
+  @override
+  String get chatMessageDetailsReceivedThroughLabel => '接收自';
+
+  @override
+  String get chatMessageDetailsSendingFromLabel => '傳送自';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return '以 $address 繼續';
   }
@@ -16183,15 +16194,4 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get omemoFallbackBody => '我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。';
-
-  @override
-  String chatSendingFromLabel(String address) {
-    return '從 $address 傳送';
-  }
-
-  @override
-  String get chatMessageDetailsReceivedThroughLabel => '接收自';
-
-  @override
-  String get chatMessageDetailsSendingFromLabel => '傳送自';
 }

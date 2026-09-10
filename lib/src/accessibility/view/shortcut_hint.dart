@@ -88,23 +88,6 @@ MenuSerializableShortcut findActionShortcut(TargetPlatform platform) {
   );
 }
 
-List<ShortcutActivator> findActionActivators(TargetPlatform platform) {
-  final isApple =
-      platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
-  return <ShortcutActivator>[
-    SingleActivator(LogicalKeyboardKey.keyK, meta: isApple, control: !isApple),
-    const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
-    const SingleActivator(LogicalKeyboardKey.keyK, control: true),
-    LogicalKeySet(
-      isApple ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
-      LogicalKeyboardKey.keyK,
-    ),
-    // Allow either modifier set in case the platform reports both.
-    LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK),
-    LogicalKeySet(LogicalKeyboardKey.control, LogicalKeyboardKey.keyK),
-  ];
-}
-
 String _modifierLabel(
   LogicalKeyboardKey modifier,
   MaterialLocalizations localizations,

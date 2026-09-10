@@ -13746,6 +13746,24 @@ abstract class AppLocalizations {
 
   String chatReceivedThroughLabel(String address);
 
+  /// No description provided for @chatSendingFromLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from {address}'**
+  String chatSendingFromLabel(String address);
+
+  /// No description provided for @chatMessageDetailsReceivedThroughLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Received through'**
+  String get chatMessageDetailsReceivedThroughLabel;
+
+  /// No description provided for @chatMessageDetailsSendingFromLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from'**
+  String get chatMessageDetailsSendingFromLabel;
+
   String chatLinkedContinueAs(String address);
 
   String get chatLinkedRelatedHistory;
@@ -13755,12 +13773,6 @@ abstract class AppLocalizations {
   String chatLinkedUnread(int count);
 
   String get omemoFallbackBody;
-
-  String chatSendingFromLabel(String address);
-
-  String get chatMessageDetailsReceivedThroughLabel;
-
-  String get chatMessageDetailsSendingFromLabel;
 }
 
 class _AppLocalizationsDelegate

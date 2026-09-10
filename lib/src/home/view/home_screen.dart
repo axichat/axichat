@@ -2310,14 +2310,14 @@ class _HomeContentState extends State<_HomeContent> {
     final navPlacement = env.navPlacement;
     final Storage? calendarStorage = storageManager.authStorage;
     final bool hasCalendarBloc = storageManager.isAuthStorageReady;
-    final String? openChatId = context.select<ChatsCubit, String?>(
+    final String? openJid = context.select<ChatsCubit, String?>(
       (cubit) => cubit.state.openJid,
     );
     final chatItems = context.select<ChatsCubit, List<m.Chat>>(
       (cubit) => cubit.state.items ?? const <m.Chat>[],
     );
     final pane = resolveHomeSecondaryPane(
-      openChatId: openChatId,
+      openChatId: openJid,
       navPlacement: navPlacement,
       items: chatItems,
     );
@@ -2463,7 +2463,7 @@ class _HomeContentState extends State<_HomeContent> {
                       ? (selectedBottomIndex == 2 ? 1 : 0)
                       : null;
                   final bool showChatCalendar =
-                      openChatId != null && chatRoute.isCalendar;
+                      openJid != null && chatRoute.isCalendar;
                   final Widget body;
                   if (!hasCalendarBloc) {
                     body = chatLayout(
