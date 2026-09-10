@@ -9849,37 +9849,50 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }) async {
     final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
     final normalizedPeerJid = _normalizeXmppAccountJid(peerJid);
-    final existing = await getXmppChat(
-      accountJid: normalizedAccountJid,
-      peerJid: normalizedPeerJid,
-    );
-    if (existing != null) {
-      return existing;
-    }
+    return transaction(() async {
+      final existing = await getXmppChat(
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+      );
+      if (existing != null) {
+        return existing;
+      }
 
-    final chat = Chat(
-      chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
-          ? normalizedPeerJid
-          : const Uuid().v4(),
-      title:
-          addressDisplayLabel(normalizedPeerJid) ??
-          mox.JID.fromString(normalizedPeerJid).local,
-      type: ChatType.chat,
-      lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
-      transport: MessageTransport.xmpp,
-      contactJid: normalizedPeerJid,
-      accountJid: normalizedAccountJid,
-      peerJid: normalizedPeerJid,
-    );
-    await createChat(chat);
-    final persisted = await getXmppChat(
-      accountJid: normalizedAccountJid,
-      peerJid: normalizedPeerJid,
-    );
-    if (persisted == null) {
-      throw StateError('Failed to persist the canonical XMPP chat identity.');
-    }
-    return persisted;
+      if (normalizedAccountJid == principalAccountJid) {
+        await _markDirectChatsXmppCapable([normalizedPeerJid]);
+        final promoted = await getXmppChat(
+          accountJid: normalizedAccountJid,
+          peerJid: normalizedPeerJid,
+        );
+        if (promoted != null) {
+          return promoted;
+        }
+      }
+
+      final chat = Chat(
+        chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
+            ? normalizedPeerJid
+            : const Uuid().v4(),
+        title:
+            addressDisplayLabel(normalizedPeerJid) ??
+            mox.JID.fromString(normalizedPeerJid).local,
+        type: ChatType.chat,
+        lastChangeTimestamp: lastChangeTimestamp ?? DateTime.timestamp(),
+        transport: MessageTransport.xmpp,
+        contactJid: normalizedPeerJid,
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+      );
+      await createChat(chat);
+      final persisted = await getXmppChat(
+        accountJid: normalizedAccountJid,
+        peerJid: normalizedPeerJid,
+      );
+      if (persisted == null) {
+        throw StateError('Failed to persist the canonical XMPP chat identity.');
+      }
+      return persisted;
+    });
   }
 
   Chat _canonicalChatIdentity(Chat chat) {
