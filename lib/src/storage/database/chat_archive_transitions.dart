@@ -120,7 +120,35 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
         throw StateError('Archive restore target is another detached archive.');
       }
       if (liveChat.accountJid != null) {
-        throw StateError('Archive restore target is an XMPP chat.');
+        final target = _canonicalChatIdentity(liveChat);
+        if (!archivedChat.transport.isEmail ||
+            archivedChat.type != ChatType.chat ||
+            !target.transport.isXmpp ||
+            target.type != ChatType.chat ||
+            target.accountJid != principalAccountJid) {
+          throw StateError(
+            'Archive restore target is not a principal direct chat.',
+          );
+        }
+        if (!target.isEmailBacked &&
+            await countEmailChatAccounts(target.chatId) == 0) {
+          await (update(
+            chats,
+          )..where((row) => row.chatId.equals(target.chatId))).write(
+            ChatsCompanion(
+              deltaChatId: Value(archivedChat.deltaChatId),
+              emailAddress: Value(archivedChat.emailAddress),
+              emailFromAddress: Value(archivedChat.emailFromAddress),
+            ),
+          );
+        } else if (target.emailAddress == null &&
+            archivedChat.emailAddress != null) {
+          await (update(
+            chats,
+          )..where((row) => row.chatId.equals(target.chatId))).write(
+            ChatsCompanion(emailAddress: Value(archivedChat.emailAddress)),
+          );
+        }
       }
     }
 
