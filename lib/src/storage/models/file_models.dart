@@ -1322,6 +1322,8 @@ final class DraftDocument {
     this.quotingStanzaId,
     this.quotingOriginId,
     this.quotingMucStanzaId,
+    this.quotingEmailMessageId,
+    this.quotingEmailAccountJid,
     this.calendarTaskIcsMessage,
   }) : _legacyJids = jids;
 
@@ -1332,6 +1334,8 @@ final class DraftDocument {
   static const String _quotingStanzaIdKey = 'quotingStanzaId';
   static const String _quotingOriginIdKey = 'quotingOriginId';
   static const String _quotingMucStanzaIdKey = 'quotingMucStanzaId';
+  static const String _quotingEmailMessageIdKey = 'quotingEmailMessageId';
+  static const String _quotingEmailAccountJidKey = 'quotingEmailAccountJid';
   static const String _attachmentMetadataIdsKey = 'attachmentMetadataIds';
   static const String _calendarTaskIcsMessageKey = 'calendarTaskIcsMessage';
   static const String _forwardedBlocksKey = 'forwardedBlocks';
@@ -1344,6 +1348,8 @@ final class DraftDocument {
       quotingStanzaId: draft.quotingStanzaId,
       quotingOriginId: draft.quotingOriginId,
       quotingMucStanzaId: draft.quotingMucStanzaId,
+      quotingEmailMessageId: draft.quotingEmailMessageId,
+      quotingEmailAccountJid: draft.quotingEmailAccountJid,
       attachmentMetadataIds: draft.attachmentMetadata.values,
       calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
@@ -1357,6 +1363,8 @@ final class DraftDocument {
   final String? quotingStanzaId;
   final String? quotingOriginId;
   final String? quotingMucStanzaId;
+  final String? quotingEmailMessageId;
+  final String? quotingEmailAccountJid;
   final List<String> attachmentMetadataIds;
   final CalendarTaskIcsMessage? calendarTaskIcsMessage;
   final List<DraftForwardedBlock> forwardedBlocks;
@@ -1399,6 +1407,10 @@ final class DraftDocument {
     if (quotingStanzaId != null) _quotingStanzaIdKey: quotingStanzaId,
     if (quotingOriginId != null) _quotingOriginIdKey: quotingOriginId,
     if (quotingMucStanzaId != null) _quotingMucStanzaIdKey: quotingMucStanzaId,
+    if (quotingEmailMessageId != null)
+      _quotingEmailMessageIdKey: quotingEmailMessageId,
+    if (quotingEmailAccountJid != null)
+      _quotingEmailAccountJidKey: quotingEmailAccountJid,
     _attachmentMetadataIdsKey: attachmentMetadataIds,
     if (calendarTaskIcsMessage != null)
       _calendarTaskIcsMessageKey: calendarTaskIcsMessage!.toJson(),
@@ -1426,6 +1438,8 @@ final class DraftDocument {
     final rawQuotingStanzaId = json[_quotingStanzaIdKey];
     final rawQuotingOriginId = json[_quotingOriginIdKey];
     final rawQuotingMucStanzaId = json[_quotingMucStanzaIdKey];
+    final rawQuotingEmailMessageId = json[_quotingEmailMessageIdKey];
+    final rawQuotingEmailAccountJid = json[_quotingEmailAccountJidKey];
     if (rawJids != null &&
         (rawJids is! List || rawJids.any((value) => value is! String))) {
       return null;
@@ -1439,7 +1453,23 @@ final class DraftDocument {
         rawSubject != null && rawSubject is! String ||
         rawQuotingStanzaId != null && rawQuotingStanzaId is! String ||
         rawQuotingOriginId != null && rawQuotingOriginId is! String ||
-        rawQuotingMucStanzaId != null && rawQuotingMucStanzaId is! String) {
+        rawQuotingMucStanzaId != null && rawQuotingMucStanzaId is! String ||
+        rawQuotingEmailMessageId != null &&
+            rawQuotingEmailMessageId is! String ||
+        rawQuotingEmailAccountJid != null &&
+            rawQuotingEmailAccountJid is! String) {
+      return null;
+    }
+    if ((rawQuotingEmailMessageId != null ||
+            rawQuotingEmailAccountJid != null) &&
+        DraftQuoteTarget.fromDraft(
+              stanzaId: rawQuotingStanzaId as String?,
+              originId: rawQuotingOriginId as String?,
+              mucStanzaId: rawQuotingMucStanzaId as String?,
+              emailMessageId: rawQuotingEmailMessageId as String?,
+              emailAccountJid: rawQuotingEmailAccountJid as String?,
+            ) ==
+            null) {
       return null;
     }
     final recipients = <DraftRecipientData>[];
@@ -1501,6 +1531,8 @@ final class DraftDocument {
       quotingStanzaId: rawQuotingStanzaId as String?,
       quotingOriginId: rawQuotingOriginId as String?,
       quotingMucStanzaId: rawQuotingMucStanzaId as String?,
+      quotingEmailMessageId: rawQuotingEmailMessageId as String?,
+      quotingEmailAccountJid: rawQuotingEmailAccountJid as String?,
       attachmentMetadataIds: rawAttachmentIds is List
           ? rawAttachmentIds.whereType<String>().toList(growable: false)
           : const <String>[],
@@ -1520,6 +1552,8 @@ final class DraftDocument {
       quotingStanzaId: quotingStanzaId,
       quotingOriginId: quotingOriginId,
       quotingMucStanzaId: quotingMucStanzaId,
+      quotingEmailMessageId: quotingEmailMessageId,
+      quotingEmailAccountJid: quotingEmailAccountJid,
       attachmentMetadataIds: metadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
@@ -1534,6 +1568,8 @@ final class DraftDocument {
       quotingStanzaId: quotingStanzaId,
       quotingOriginId: quotingOriginId,
       quotingMucStanzaId: quotingMucStanzaId,
+      quotingEmailMessageId: quotingEmailMessageId,
+      quotingEmailAccountJid: quotingEmailAccountJid,
       attachmentMetadataIds: attachmentMetadataIds,
       calendarTaskIcsMessage: calendarTaskIcsMessage,
       forwardedBlocks: forwardedBlocks,
@@ -2052,6 +2088,8 @@ final class DraftReplicaValue implements Insertable<DraftReplicaValue> {
       quotingStanzaId: document.quotingStanzaId,
       quotingOriginId: document.quotingOriginId,
       quotingMucStanzaId: document.quotingMucStanzaId,
+      quotingEmailMessageId: document.quotingEmailMessageId,
+      quotingEmailAccountJid: document.quotingEmailAccountJid,
       attachmentMetadataIds: document.attachmentMetadataIds,
       calendarTaskIcsMessage: document.calendarTaskIcsMessage,
       forwardedBlocks: document.forwardedBlocks,

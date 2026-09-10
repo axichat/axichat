@@ -1496,12 +1496,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
       );
 
-  Stream<Map<String, Chat?>> watchDraftRecipientChats(
-    List<DraftRecipientData> recipients,
-  ) => createSingleItemStream<Map<String, Chat?>, XmppDatabase>(
-    watchFunction: (db) async => db.watchDraftRecipientChats(recipients),
-  );
-
   Future<Draft?> loadDraft(int id) async {
     final draft = await _dbOpReturning<XmppDatabase, Draft?>(
       (db) => db.getDraft(id),
@@ -1845,6 +1839,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       quotingStanzaId: draft.quotingStanzaId,
       quotingOriginId: draft.quotingOriginId,
       quotingMucStanzaId: draft.quotingMucStanzaId,
+      quotingEmailMessageId: draft.quotingEmailMessageId,
+      quotingEmailAccountJid: draft.quotingEmailAccountJid,
       attachmentMetadataIds: draft.attachmentMetadata.values,
       calendarTaskIcsMessage: draft.calendarTaskIcsMessage,
       forwardedBlocks: draft.forwardedBlocks,
@@ -2118,7 +2114,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required List<DraftRecipientSelection> recipients,
     required String body,
     String? subject,
-    DraftQuoteTarget? quoteTarget,
+    String? quotingStanzaId,
+    String? quotingOriginId,
+    String? quotingMucStanzaId,
+    String? quotingEmailMessageId,
+    String? quotingEmailAccountJid,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2181,6 +2181,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             stanzaId: quotingStanzaId,
             originId: quotingOriginId,
             mucStanzaId: quotingMucStanzaId,
+            emailMessageId: quotingEmailMessageId,
+            emailAccountJid: quotingEmailAccountJid,
           );
           final document = DraftDocument(
             recipients: draftRecipients,
@@ -2189,6 +2191,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             quotingStanzaId: quoteTarget?.stanzaId,
             quotingOriginId: quoteTarget?.originId,
             quotingMucStanzaId: quoteTarget?.mucStanzaId,
+            quotingEmailMessageId: quoteTarget?.emailMessageId,
+            quotingEmailAccountJid: quoteTarget?.emailAccountJid,
             attachmentMetadataIds: clonedMetadata
                 .map((metadata) => metadata.id)
                 .toList(growable: false),
@@ -2249,6 +2253,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotingStanzaId,
     String? quotingOriginId,
     String? quotingMucStanzaId,
+    String? quotingEmailMessageId,
+    String? quotingEmailAccountJid,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2266,6 +2272,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     quotingStanzaId: quotingStanzaId,
     quotingOriginId: quotingOriginId,
     quotingMucStanzaId: quotingMucStanzaId,
+    quotingEmailMessageId: quotingEmailMessageId,
+    quotingEmailAccountJid: quotingEmailAccountJid,
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     preserveBaseAttachments: preserveBaseAttachments,
@@ -2283,6 +2291,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     String? quotingStanzaId,
     String? quotingOriginId,
     String? quotingMucStanzaId,
+    String? quotingEmailMessageId,
+    String? quotingEmailAccountJid,
     List<Attachment> attachments = const <Attachment>[],
     List<FileMetadataData> preservedAttachmentMetadata =
         const <FileMetadataData>[],
@@ -2298,6 +2308,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     quotingStanzaId: quotingStanzaId,
     quotingOriginId: quotingOriginId,
     quotingMucStanzaId: quotingMucStanzaId,
+    quotingEmailMessageId: quotingEmailMessageId,
+    quotingEmailAccountJid: quotingEmailAccountJid,
     attachments: attachments,
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     forwardedBlocks: forwardedBlocks,
@@ -2314,6 +2326,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String? quotingStanzaId,
     required String? quotingOriginId,
     required String? quotingMucStanzaId,
+    required String? quotingEmailMessageId,
+    required String? quotingEmailAccountJid,
     required List<Attachment> attachments,
     required List<FileMetadataData> preservedAttachmentMetadata,
     bool preserveBaseAttachments = false,
@@ -2358,6 +2372,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         stanzaId: quotingStanzaId,
         originId: quotingOriginId,
         mucStanzaId: quotingMucStanzaId,
+        emailMessageId: quotingEmailMessageId,
+        emailAccountJid: quotingEmailAccountJid,
       );
       final committedAttachments = <ComposerAttachmentCommit>[];
       late final ({
@@ -2466,6 +2482,14 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                       preserveBaseDocumentFields && baseDocument != null
                       ? baseDocument.quotingMucStanzaId
                       : quoteTarget?.mucStanzaId,
+                  quotingEmailMessageId:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quotingEmailMessageId
+                      : quoteTarget?.emailMessageId,
+                  quotingEmailAccountJid:
+                      preserveBaseDocumentFields && baseDocument != null
+                      ? baseDocument.quotingEmailAccountJid
+                      : quoteTarget?.emailAccountJid,
                   attachmentMetadataIds: attachmentMetadata.values,
                   forwardedBlocks:
                       preserveBaseDocumentFields && baseDocument != null
@@ -3905,6 +3929,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           quotingStanzaId: baseDocument.quotingStanzaId,
           quotingOriginId: baseDocument.quotingOriginId,
           quotingMucStanzaId: baseDocument.quotingMucStanzaId,
+          quotingEmailMessageId: baseDocument.quotingEmailMessageId,
+          quotingEmailAccountJid: baseDocument.quotingEmailAccountJid,
           attachmentMetadataIds: <String>[
             ...baseDocument.attachmentMetadataIds,
             metadata.id,
@@ -10346,7 +10372,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (xmppReferenceId == null) {
       return null;
     }
-    return loadMessageByReferenceId(xmppReferenceId, chatId: chatId);
+    if (chatId == null || chatId.isEmpty) {
+      return null;
+    }
+    return loadMessageByProtocolReferenceId(xmppReferenceId, chatId: chatId);
   }
 
   Future<Message?> loadMessageByDeltaId(

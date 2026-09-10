@@ -200,7 +200,7 @@ class ChatsAccessor extends BaseAccessor<Chat, $ChatsTable>
   Future<Chat?> selectOpen() =>
       _orderedQuery(predicate: table.open.equals(true)).getSingleOrNull();
 
-  Future<Chat?> selectXmppChat({
+  Future<Chat?> selectDirectChat({
     required String accountJid,
     required String peerJid,
   }) => _orderedQuery(

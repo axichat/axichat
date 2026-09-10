@@ -4,6 +4,7 @@
 // ignore_for_file: avoid_renaming_method_parameters
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
@@ -79,6 +80,7 @@ List<String> _emailOriginIdCandidates(String originID) {
 String _accountJidForUnreadMessage({
   required Message message,
   required Chat? chat,
+  required String principalJid,
 }) {
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
@@ -95,8 +97,8 @@ String _accountJidForUnreadMessage({
     return accountJid;
   }
   if (chat.isAxichatWelcomeThread || chat.type == ChatType.note) {
-    final accountJid = principalJid?.trim();
-    if (accountJid == null || accountJid.isEmpty) {
+    final accountJid = principalJid.trim();
+    if (accountJid.isEmpty) {
       throw StateError('Internal chat ${chat.chatId} has no account.');
     }
     return accountJid;
@@ -111,7 +113,7 @@ String _peerJidForUnreadMessage({
   if (chat == null) {
     throw StateError('Message ${message.stanzaID} has no owning chat.');
   }
-  final peerJid = message.isEmailBacked ? chat.emailAddress : chat.peerJid;
+  final peerJid = chat.peerJid;
   if (peerJid == null || peerJid.trim().isEmpty) {
     throw StateError('Chat ${chat.chatId} has no protocol peer.');
   }
@@ -1145,10 +1147,6 @@ abstract interface class XmppDatabase implements Database {
     required String accountJid,
     required String peerJid,
   });
-
-  Stream<Map<String, Chat?>> watchDraftRecipientChats(
-    List<DraftRecipientData> recipients,
-  );
 
   Future<Chat?> getXmppChat({
     required String accountJid,
@@ -3984,8 +3982,7 @@ ORDER BY timestamp ASC, rowid ASC
           accountJid: _accountJidForUnreadMessage(
             message: message,
             chat: chat,
-            principalJid: selfJid,
-            emailJid: emailSelfJid,
+            principalJid: principalAccountJid,
           ),
           peerJid: _peerJidForUnreadMessage(message: message, chat: chat),
           isGroupChat: false,
@@ -4079,8 +4076,7 @@ ORDER BY timestamp ASC, rowid ASC
           accountJid: _accountJidForUnreadMessage(
             message: message,
             chat: chat,
-            principalJid: selfJid,
-            emailJid: emailSelfJid,
+            principalJid: principalAccountJid,
           ),
           peerJid: _peerJidForUnreadMessage(message: message, chat: chat),
           isGroupChat: !message.isEmailBacked && isGroupChat,
@@ -4161,7 +4157,7 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> clearMessageDeltaHandles(String stanzaID) async {
+  Future<void> clearMessageDeltaHandles(String messageId) async {
     await (update(
       messages,
     )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
@@ -6403,11 +6399,7 @@ WHERE chat_jid = ?
           unreadCount: Value(
             lastMessage == null
                 ? 0
-                : await countUnreadMessagesForChat(
-                    chat.chatId,
-                    selfJid: selfJid,
-                    emailSelfJid: emailSelfJid,
-                  ),
+                : await countUnreadMessagesForChat(chat.chatId),
           ),
         ),
       );
@@ -6463,7 +6455,6 @@ WHERE email_from_address IN ($placeholderClause)
     WHERE delta_account_id = ?
   )
 ''';
-    final repairEmailSelfJid = emailSelfJid ?? normalizedAddress;
     await transaction(() async {
       final affectedChatRows = await customSelect(
         '''
@@ -6501,11 +6492,7 @@ WHERE delta_account_id = ?
         updates: {chats},
       );
       for (final chatId in affectedChats) {
-        await repairUnreadCountForChat(
-          chatId,
-          selfJid: selfJid,
-          emailSelfJid: repairEmailSelfJid,
-        );
+        await repairUnreadCountForChat(chatId);
       }
     });
   }
@@ -6783,11 +6770,7 @@ WHERE delta_account_id = ?
         (hasAnyMessages ? chat.lastChangeTimestamp : emptyTimestamp);
     final int nextUnreadCount = lastMessage == null
         ? emptyUnreadCount
-        : await countUnreadMessagesForChat(
-            jid,
-            selfJid: selfJid,
-            emailSelfJid: emailSelfJid,
-          );
+        : await countUnreadMessagesForChat(jid);
     if (chat.lastMessage != lastMessagePreview ||
         chat.lastChangeTimestamp != nextTimestamp ||
         chat.unreadCount != nextUnreadCount) {
@@ -6943,6 +6926,7 @@ WHERE delta_account_id = ?
       final messageAccountJid = _accountJidForUnreadMessage(
         message: message,
         chat: chat,
+        principalJid: principalAccountJid,
       );
       if (!message.countsTowardUnread(
         accountJid: messageAccountJid,
@@ -7909,6 +7893,8 @@ WHERE stanza_i_d = ?
       quotingStanzaId: Value(document.quotingStanzaId),
       quotingOriginId: Value(document.quotingOriginId),
       quotingMucStanzaId: Value(document.quotingMucStanzaId),
+      quotingEmailMessageId: Value(document.quotingEmailMessageId),
+      quotingEmailAccountJid: Value(document.quotingEmailAccountJid),
       attachmentMetadataIds: Value(document.attachmentMetadataIds),
       calendarTaskIcsMessage: Value(document.calendarTaskIcsMessage),
       forwardedBlocks: Value(document.forwardedBlocks),
@@ -10047,49 +10033,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }) => getDirectChat(accountJid: accountJid, peerJid: peerJid);
 
   @override
-  Stream<Map<String, Chat?>> watchDraftRecipientChats(
-    List<DraftRecipientData> recipients,
-  ) {
-    final identities =
-        <
-          String,
-          ({String accountJid, String peerJid, MessageTransport? transport})
-        >{};
-    for (final recipient in recipients) {
-      final accountJid = recipient.accountJid;
-      if (accountJid == null) continue;
-      identities[recipient.identityKey] = (
-        accountJid: _normalizeXmppAccountJid(accountJid),
-        peerJid: _normalizeXmppAccountJid(recipient.jid),
-        transport: recipient.transport,
-      );
-    }
-    if (identities.isEmpty) return Stream.value(const <String, Chat?>{});
-    final query = select(chats)
-      ..where(
-        (table) => Expression.or([
-          for (final identity in identities.values)
-            table.accountJid.equals(identity.accountJid) &
-                table.peerJid.equals(identity.peerJid),
-        ]),
-      );
-    return query.watch().map(
-      (rows) => Map<String, Chat?>.unmodifiable({
-        for (final entry in identities.entries)
-          entry.key: rows
-              .where(
-                (chat) =>
-                    chat.accountJid == entry.value.accountJid &&
-                    chat.peerJid == entry.value.peerJid &&
-                    (entry.value.transport == null ||
-                        chat.defaultTransport == entry.value.transport),
-              )
-              .singleOrNull,
-      }),
-    );
-  }
-
-  @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
   @override
@@ -10476,26 +10419,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     );
   }
 
-  Future<MessageTransport> _resolveCreatedChatTransport(Chat chat) async {
-    if (chat.transport != MessageTransport.email ||
-        chat.type != ChatType.chat) {
-      return chat.transport;
-    }
-    final accountJid = normalizedBareAddressValue(chat.accountJid);
-    final peerJid = normalizedBareAddressValue(chat.peerJid);
-    if (accountJid == null || peerJid == null) {
-      throw StateError('Direct email chat has no canonical identity.');
-    }
-    if (!sameBareAddress(accountJid, principalAccountJid)) {
-      return chat.transport;
-    }
-    final rosterItem = await rosterAccessor.selectOne(peerJid);
-    if (rosterItem == null) {
-      return chat.transport;
-    }
-    return MessageTransport.xmpp;
-  }
-
   @override
   Future<void> updateChat(Chat chat) async {
     await transaction(() async {
@@ -10503,7 +10426,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       if (persisted == null) {
         return;
       }
-      final normalizedPersisted = _canonicalChatIdentity(persisted);
+      final normalizedPersisted = await _normalizeXmppChatStorageIdentity(
+        persisted,
+      );
       final normalizedUpdate = _canonicalChatIdentity(chat);
       if (normalizedUpdate.accountJid != normalizedPersisted.accountJid ||
           normalizedUpdate.peerJid != normalizedPersisted.peerJid) {

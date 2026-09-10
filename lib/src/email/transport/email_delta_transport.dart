@@ -56,8 +56,6 @@ const String _emailSecurityModePlainError =
 const String _emailSecurityModeUnknownPrefix =
     'Unsupported email security mode for ';
 const String _emailSecurityModeUnknownSuffix = ' connections.';
-const String _emailAccountNotReadyError =
-    'Email account not hydrated; wait for email sync.';
 const String _accountHydrationFailedLog =
     'Failed to hydrate email account address.';
 const int _deltaMessageIdUnset = DeltaMessageId.none;
@@ -2571,20 +2569,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       accountId: accountId,
       context: context,
     );
-    String? senderJid = _validatedOutgoingSenderJid(
-      chat: chat,
-      accountId: accountId,
-    );
-    if (senderJid == null) {
+    if (normalizedAddressValue(_selfJidForAccount(accountId)) == null) {
       await _hydrateAccountAddressFromCore(
         context: context,
         accountId: accountId,
       );
-      senderJid = _validatedOutgoingSenderJid(chat: chat, accountId: accountId);
     }
-    if (senderJid == null) {
-      throw StateError(_emailAccountNotReadyError);
-    }
+    _resolveOutgoingSenderJid(chat: chat, accountId: accountId);
     return chat;
   }
 

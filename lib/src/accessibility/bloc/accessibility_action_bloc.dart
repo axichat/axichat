@@ -629,7 +629,7 @@ class AccessibilityActionBloc
         final principalJid = normalizedBareAddressValue(_chatsService.myJid);
         if (contact == null ||
             principalJid == null ||
-            !contact.isLinkedXmppChat(principalJid)) {
+            !contact.isLinkedChat(principalJid)) {
           return;
         }
         await _continueLinkedChatAsPrincipal(contact, emit);
@@ -863,11 +863,9 @@ class AccessibilityActionBloc
   ) async {
     final chatId = contact.chatId;
     if (chatId == null) {
-      throw StateError('A linked XMPP chat must have a stored chat ID.');
+      throw StateError('A linked chat must have a stored chat ID.');
     }
-    final principalChat = await _chatsService.ensurePrincipalXmppChatFor(
-      chatId,
-    );
+    final principalChat = await _chatsService.ensurePrincipalChatFor(chatId);
     await _openChatMessages(_accessibilityContactForChat(principalChat), emit);
   }
 

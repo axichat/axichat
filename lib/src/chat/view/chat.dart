@@ -2708,9 +2708,10 @@ class _ChatState extends State<Chat> {
       );
       final String meetingSourceMessageId = messageModel.stanzaID;
       addExtra(
-        metadata?.hasDeclaredMimeType('text/calendar') == true
+        messageModel.deltaAccountId != null &&
+                metadata?.hasDeclaredMimeType('text/calendar') == true
             ? MeetingSourceMessageCard(
-                deltaAccountId: messageModel.deltaAccountId,
+                deltaAccountId: messageModel.deltaAccountId!,
                 sourceMessageId: meetingSourceMessageId,
                 attachmentId: attachmentId,
                 actionsEnabled: !widget.readOnly,
@@ -2718,7 +2719,8 @@ class _ChatState extends State<Chat> {
                 onOpen: (meeting) =>
                     showMeetingDetailsPage(context, meeting: meeting),
                 fallback: attachmentPreview,
-              ),
+              )
+            : attachmentPreview,
         shape: attachmentShape,
         spacing: context.spacing.s,
         key: ValueKey<String>(
@@ -5407,19 +5409,17 @@ class _ChatState extends State<Chat> {
       _showSnackbar(l10n.chatAttachmentFailed);
       return false;
     }
-    final quoteTarget = chat.type == ChatType.groupChat
-        ? DraftQuoteTarget.fromDraft(
-            stanzaId: null,
-            originId: null,
-            mucStanzaId: _quotedDraft?.trimmedMucStanzaId,
-          )
-        : DraftQuoteTarget.fromDraft(
-            stanzaId: _quotedDraft?.trimmedOriginId == null
-                ? _quotedDraft?.trimmedStanzaId
-                : null,
-            originId: _quotedDraft?.trimmedOriginId,
-            mucStanzaId: null,
+    final quotedDraft = _quotedDraft;
+    final quoteTarget = quotedDraft == null
+        ? null
+        : await context.read<ChatBloc>().draftQuoteTargetForMessage(
+            quotedDraft,
           );
+    if (!mounted) return false;
+    if (quotedDraft != null && quoteTarget == null) {
+      _showSnackbar(context.l10n.chatDraftUnavailable);
+      return false;
+    }
     final recipients = _recipients.includedRecipients.recipientKeys;
     final draftRecipients = _recipients.includedRecipients
         .draftRecipientSelections();
@@ -5435,7 +5435,7 @@ class _ChatState extends State<Chat> {
     }
     final attemptedSignature = _currentInlineDraftSignature(chatState);
     try {
-      final draft = await draftCubit.saveDraft(
+      final draft = await context.read<DraftCubit>().saveDraft(
         id: _inlineComposerDraftId,
         baseCausalToken: _inlineComposerDraftCausalToken,
         recipients: draftRecipients,

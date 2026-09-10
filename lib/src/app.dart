@@ -1101,19 +1101,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                     final settingsCubit = locate<SettingsCubit>();
                     final previousAuthState = _lastAuthState;
                     _lastAuthState = state;
-                    if (state is AuthenticationSessionEnding ||
-                        state is AuthenticationExplicitLogoutInProgress ||
-                        state is AuthenticationNone ||
-                        state is AuthenticationSessionFailure) {
-                      await locate<DraftCubit>().clearRecipientResolutions();
-                      if (!context.mounted ||
-                          !identical(
-                            locate<AuthenticationCubit>().state,
-                            state,
-                          )) {
-                        return;
-                      }
-                    }
                     final xmppService = locate<XmppService>();
                     if (state is AuthenticationComplete) {
                       locate<ServiceAdvisoryCubit>().setPlacement(

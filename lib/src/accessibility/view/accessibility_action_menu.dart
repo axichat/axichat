@@ -508,7 +508,7 @@ List<AccessibilityMenuSection> _conversationSectionsFor(
           entry.kind == AccessibilityStepKind.conversation) &&
       entry.recipients.length == 1 &&
       principalJid != null &&
-      entry.recipients.single.isLinkedXmppChat(principalJid)) {
+      entry.recipients.single.isLinkedChat(principalJid)) {
     sections.add(
       AccessibilityMenuSection(
         id: 'linked-history-actions',

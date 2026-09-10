@@ -202,8 +202,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             showAddress: _revealedAddressKeys.contains(recipient.key),
             status: _statusFor(recipient),
             pendingRemoval: _pendingRemovalKey == recipient.key,
-            onToggle:
-                widget.readOnly || recipient.unavailableDraftRecipient != null
+            onToggle: widget.readOnly || !recipient.available
                 ? null
                 : () => _toggleRecipientLabel(recipient.key),
             onRemove: widget.readOnly || recipient.pinned
@@ -1184,9 +1183,8 @@ class _RecipientChip extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (recipient.unavailableDraftRecipient != null)
-            SizedBox(width: spacing.xxs),
-          if (recipient.unavailableDraftRecipient != null)
+          if (!recipient.available) SizedBox(width: spacing.xxs),
+          if (!recipient.available)
             Tooltip(
               message: context.l10n.chatComposerDraftRecipientsUnavailable,
               child: Icon(
@@ -1218,11 +1216,6 @@ class _RecipientChip extends StatelessWidget {
   }
 
   String _label(BuildContext context) {
-    final unavailableDraftRecipient = recipient.unavailableDraftRecipient;
-    if (unavailableDraftRecipient != null) {
-      return '${unavailableDraftRecipient.jid} · '
-          '${unavailableDraftRecipient.accountJid}';
-    }
     if (showAddress) {
       return recipient.target.jid;
     }

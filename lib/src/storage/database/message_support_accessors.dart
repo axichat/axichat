@@ -94,10 +94,16 @@ class MessageSharesAccessor
     table,
   )..where((tbl) => tbl.subjectToken.equals(token))).getSingleOrNull();
 
-  Future<void> updateOriginator(String shareId, int originatorDcMsgId) =>
-      (update(table)..where((tbl) => tbl.shareId.equals(shareId))).write(
-        MessageSharesCompanion(originatorDcMsgId: Value(originatorDcMsgId)),
-      );
+  Future<void> updateOriginator(
+    String shareId, {
+    required int originatorDcAccountId,
+    required int originatorDcMsgId,
+  }) => (update(table)..where((tbl) => tbl.shareId.equals(shareId))).write(
+    MessageSharesCompanion(
+      originatorDcAccountId: Value(originatorDcAccountId),
+      originatorDcMsgId: Value(originatorDcMsgId),
+    ),
+  );
 
   Future<void> updateSubject(String shareId, String? subject) =>
       (update(table)..where((tbl) => tbl.shareId.equals(shareId))).write(

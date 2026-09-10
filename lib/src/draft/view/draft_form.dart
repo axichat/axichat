@@ -38,7 +38,6 @@ import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -183,7 +182,6 @@ class DraftFormState extends State<DraftForm> {
   bool _loadingAttachments = false;
   bool _addingAttachment = false;
   late final String _sendOwnerId = 'draft-form-${identityHashCode(this)}';
-  late final Future<void> Function(String) _stopRecipientResolution;
   bool _savingDraft = false;
   bool _discardingDraft = false;
   bool _duplicatingDraft = false;
@@ -302,13 +300,6 @@ class DraftFormState extends State<DraftForm> {
         );
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
-    _stopRecipientResolution = context
-        .read<DraftCubit>()
-        .stopRecipientResolution;
-    context.read<DraftCubit>().watchRecipientChats(
-      ownerId: _sendOwnerId,
-      recipients: _recipients.draftRecipientData,
-    );
     unawaited(_reopen());
   }
 
@@ -347,7 +338,6 @@ class DraftFormState extends State<DraftForm> {
 
   @override
   void dispose() {
-    unawaited(_stopRecipientResolution(_sendOwnerId));
     final deleteDraftAttachmentMetadata = _deleteDraftAttachmentMetadata;
     final attachmentRelease = deleteDraftAttachmentMetadata == null
         ? null
@@ -794,15 +784,6 @@ class DraftFormState extends State<DraftForm> {
                     autovalidateMode: autovalidateMode,
                     child: BlocConsumer<DraftCubit, DraftState>(
                       listener: (context, state) {
-                        final resolvedRecipients = context
-                            .read<DraftCubit>()
-                            .resolveRecipientChats(
-                              ownerId: _sendOwnerId,
-                              recipients: _recipients,
-                            );
-                        if (!listEquals(_recipients, resolvedRecipients)) {
-                          setState(() => _recipients = resolvedRecipients);
-                        }
                         if (state is DraftSending) {
                           if (state.ownerId == _sendOwnerId && mounted) {
                             setState(() {

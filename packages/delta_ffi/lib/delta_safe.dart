@@ -1484,10 +1484,6 @@ class DeltaContextHandle {
         _bindings.dc_chat_get_name(chatPtr),
         bindings: _bindings,
       );
-      final mailingListAddress = _takeString(
-        _bindings.dc_chat_get_mailinglist_addr(chatPtr),
-        bindings: _bindings,
-      );
       final type = _bindings.dc_chat_get_type(chatPtr);
       final contactId = _deltaOptionalChatContactId.read(chatPtr) ??
           _primaryContactIdForChat(chatId);

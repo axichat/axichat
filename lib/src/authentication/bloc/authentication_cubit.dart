@@ -5208,7 +5208,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       return EmailPasswordRefreshResult.confirmed;
     }
     try {
-      return emailService.updatePassword(
+      return await emailService.updatePassword(
         jid: jid,
         password: newPassword,
         persistCredentials: rememberMe,

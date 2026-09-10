@@ -7112,13 +7112,22 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     } else if (draftCausalToken != null) {
       throw StateError('A draft causal token requires a draft id.');
     }
-    final quoteIds = quotedDraft == null
-        ? (
-            stanzaId: null as String?,
-            originId: null as String?,
-            mucStanzaId: null as String?,
-          )
-        : _replyIdsForDraft(quotedMessage: quotedDraft, chat: chat);
+    final quoteTarget = quotedDraft == null
+        ? null
+        : await draftQuoteTargetForMessage(quotedDraft);
+    if (quotedDraft != null && quoteTarget == null) {
+      emit(
+        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+      );
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerSendFailed,
+          pendingAttachments: attachments,
+        ),
+      );
+      return;
+    }
     try {
       preparedDraft = await _messageService.prepareDraftForSend(
         id: existingDraftId,
@@ -7126,9 +7135,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         recipients: event.recipients.draftRecipientSelections(),
         body: trimmedText,
         subject: subject,
-        quotingStanzaId: quoteIds.stanzaId,
-        quotingOriginId: quoteIds.originId,
-        quotingMucStanzaId: quoteIds.mucStanzaId,
+        quotingStanzaId: quoteTarget?.stanzaId,
+        quotingOriginId: quoteTarget?.originId,
+        quotingMucStanzaId: quoteTarget?.mucStanzaId,
+        quotingEmailMessageId: quoteTarget?.emailMessageId,
+        quotingEmailAccountJid: quoteTarget?.emailAccountJid,
         attachments: queuedAttachments
             .map((pending) => pending.attachment)
             .toList(growable: false),
@@ -11333,7 +11344,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         recipients: draftRecipients,
         body: trimmedBody,
         subject: subject,
-        quoteTarget: quoteTarget,
+        quotingStanzaId: quoteTarget?.stanzaId,
+        quotingOriginId: quoteTarget?.originId,
+        quotingMucStanzaId: quoteTarget?.mucStanzaId,
+        quotingEmailMessageId: quoteTarget?.emailMessageId,
+        quotingEmailAccountJid: quoteTarget?.emailAccountJid,
         attachments: attachmentPayload,
       );
       emit(

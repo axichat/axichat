@@ -1194,19 +1194,25 @@ class EmailService {
     if (normalizedAddress == null) {
       return false;
     }
-    return await _deltaAccountIdForExactAddress(normalizedAddress) != null;
+    try {
+      await _accountBindingForAddress(normalizedAddress);
+      return true;
+    } on EmailProvisioningAccountUnavailableException {
+      return false;
+    }
   }
 
   Stream<List<int>> watchConfiguredDeltaAccountIds() {
     final refreshes = Stream<void>.multi((events) {
-      final subscription = StreamGroup.merge<Object?>([
-        readyTransitionStream,
-        externalAccountsStream,
-      ]).listen(
-        (_) => events.add(null),
-        onError: events.addError,
-        onDone: events.close,
-      );
+      final subscription =
+          StreamGroup.merge<Object?>([
+            readyTransitionStream,
+            externalAccountsStream,
+          ]).listen(
+            (_) => events.add(null),
+            onError: events.addError,
+            onDone: events.close,
+          );
       events
         ..onCancel = subscription.cancel
         ..onPause = subscription.pause
@@ -2551,9 +2557,6 @@ class EmailService {
   bool _hasConnectionOverrides(Map<String, String> connectionOverrides) =>
       _connectionOverrideConfigKeys.any(connectionOverrides.containsKey);
 
-  bool _isConfigureTimeout(DeltaSafeException error) =>
-      error.message.toLowerCase().contains('timed out');
-
   Future<bool> _isConnectionOverrideApplied({
     required String scope,
     required bool persistCredentials,
@@ -2830,33 +2833,52 @@ class EmailService {
       if (_externalAccounts.accountFor(normalizedAddress) != null) {
         throw ExternalEmailAccountFailure.duplicate;
       }
+      final transport = _transport;
+      int? pendingCreatedAccountId;
       try {
-        final accountId = await _runExternalAccountMutation(() async {
-          final createdAccountId = await _transport.createAccount(closed: true);
-          if (createdAccountId == DeltaAccountDefaults.legacyId) {
-            throw ExternalEmailAccountFailure.unavailable;
-          }
-          try {
-            await _transport.ensureAccountSession(createdAccountId);
-            await _configureExternalAccount(
-              address: normalizedAddress,
-              password: password,
-              accountId: createdAccountId,
+        final accountId = await _runAccountMutation(
+          () async {
+            final createdAccountId = await transport.createAccount(
+              closed: true,
             );
-            await _ensureExistingHistoryImportJournal(
-              scope: scope,
-              accountId: createdAccountId,
-              resetProjection: true,
-            );
-            return createdAccountId;
-          } on DeltaSafeException {
-            await _rollbackExternalDeltaAccount(createdAccountId);
-            rethrow;
-          } on EmailProvisioningException {
-            await _rollbackExternalDeltaAccount(createdAccountId);
-            rethrow;
-          }
-        }, generation: generation);
+            pendingCreatedAccountId = createdAccountId;
+            if (createdAccountId == DeltaAccountDefaults.legacyId) {
+              throw ExternalEmailAccountFailure.unavailable;
+            }
+            try {
+              await _transport.ensureAccountSession(createdAccountId);
+              await _configureExternalAccount(
+                address: normalizedAddress,
+                password: password,
+                accountId: createdAccountId,
+              );
+              await _ensureExistingHistoryImportJournal(
+                scope: scope,
+                accountId: createdAccountId,
+                resetProjection: true,
+              );
+              return createdAccountId;
+            } on DeltaConfigurationTimeoutException {
+              rethrow;
+            } on DeltaSafeException {
+              await _rollbackExternalDeltaAccount(transport, createdAccountId);
+              rethrow;
+            } on EmailProvisioningException {
+              await _rollbackExternalDeltaAccount(transport, createdAccountId);
+              rethrow;
+            }
+          },
+          generation: generation,
+          afterConfigurationTimeout: (transport) async {
+            final createdAccountId = pendingCreatedAccountId;
+            if (createdAccountId == null) {
+              throw StateError(
+                'Timed-out link has no allocated Delta account.',
+              );
+            }
+            await _rollbackExternalDeltaAccount(transport, createdAccountId);
+          },
+        );
         if (!_externalAccountSessionIsCurrent(
           generation: generation,
           scope: scope,
@@ -2905,7 +2927,7 @@ class EmailService {
       final principalAddress = _requiredPrincipalAddress();
       final binding = await _externalAccountBinding(normalizedAddress);
       try {
-        await _runExternalAccountMutation(
+        await _runAccountMutation(
           () => _configureExternalAccount(
             address: binding.address,
             password: password,
@@ -2933,6 +2955,8 @@ class EmailService {
         }
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
+      } on EmailProvisioningException {
+        throw ExternalEmailAccountFailure.unavailable;
       } finally {
         if (_externalAccountSessionIsCurrent(
           generation: generation,
@@ -2968,7 +2992,7 @@ class EmailService {
         address: binding.address,
       );
       try {
-        await _runExternalAccountMutation(() async {
+        await _runAccountMutation(() async {
           await _pendingAppDatabaseOperations();
           await _preserveExternalAccountAttachments(
             deltaAccountId: binding.deltaAccountId,
@@ -2999,6 +3023,8 @@ class EmailService {
         throw ExternalEmailAccountFailure.unavailable;
       } on DeltaSafeException {
         throw ExternalEmailAccountFailure.unavailable;
+      } on EmailProvisioningException {
+        throw ExternalEmailAccountFailure.unavailable;
       } finally {
         if (_externalAccountSessionIsCurrent(
           generation: generation,
@@ -3011,14 +3037,16 @@ class EmailService {
     });
   }
 
-  Future<T> _runExternalAccountMutation<T>(
+  Future<T> _runAccountMutation<T>(
     Future<T> Function() operation, {
     required int generation,
+    Future<void> Function(EmailDeltaRuntime transport)?
+    afterConfigurationTimeout,
   }) async {
     if (generation != _credentialSession.generation ||
         _nativeCleanupPending ||
         _blocksRuntimeReentry) {
-      throw ExternalEmailAccountFailure.unavailable;
+      throw const EmailProvisioningAccountUnavailableException();
     }
     final scope = _requireActiveScope();
     final principalAddress = _requiredPrincipalAddress();
@@ -3052,7 +3080,7 @@ class EmailService {
             principalAddress: principalAddress,
           ) ||
           _runtimePhase != _EmailRuntimePhase.stopped) {
-        throw ExternalEmailAccountFailure.unavailable;
+        throw const EmailProvisioningAccountUnavailableException();
       }
       return await operation();
     } on DeltaConfigurationTimeoutException {
@@ -3063,6 +3091,7 @@ class EmailService {
         fireAndForget(
           () => _externalAccountQueue.run(() async {
             await transport.waitForConfigurationCompletion();
+            await afterConfigurationTimeout?.call(transport);
             await restoreRuntime();
             if (isCurrent() && _acceptsRuntimeWork) {
               await _refreshExternalAccountsSnapshot();
@@ -3146,16 +3175,13 @@ class EmailService {
     await _hydrateAccountAddress(address: address, deltaAccountId: accountId);
   }
 
-  Future<void> _rollbackExternalDeltaAccount(int accountId) async {
-    try {
-      if (!await _transport.removeAccount(accountId)) {
-        _log.warning('Could not roll back external Delta account $accountId.');
-      }
-    } on DeltaSafeException catch (error, stackTrace) {
-      _log.warning(
-        'Could not roll back external Delta account $accountId.',
-        error,
-        stackTrace,
+  Future<void> _rollbackExternalDeltaAccount(
+    EmailDeltaRuntime transport,
+    int accountId,
+  ) async {
+    if (!await transport.removeAccount(accountId)) {
+      throw const DeltaOperationException(
+        'Could not remove the account allocated by the failed email link.',
       );
     }
   }
@@ -4133,54 +4159,49 @@ class EmailService {
     required String jid,
     required String password,
     bool persistCredentials = true,
-  }) async {
-    await _ensureReady();
-    final hadForegroundKeepalive = _foregroundKeepaliveEnabled;
-    if (hadForegroundKeepalive) {
-      await _stopForegroundKeepalive();
-    }
-    final scope = _scopeForJid(jid);
-    final address = await _credentialStore.read(
-      key: _addressKeyForScope(scope),
-    );
-    if (address == null || address.isEmpty) {
-      throw const EmailServiceMissingAddressException();
-    }
-    final deltaAccountId = await _ensureEmailAccountSession(
-      address: address,
-      createIfMissing: false,
-    );
-    if (persistCredentials) {
-      await _credentialStore.write(
-        key: _passwordKeyForScope(scope),
-        value: password,
+  }) {
+    final generation = _credentialSession.generation;
+    return _externalAccountQueue.run(() async {
+      await _ensureReady();
+      final scope = _scopeForJid(jid);
+      if (scope != _requireActiveScope() ||
+          generation != _credentialSession.generation) {
+        throw const EmailProvisioningAccountUnavailableException();
+      }
+      final address = _requiredPrincipalAddress();
+      final deltaAccountId = await _principalDeltaAccountId();
+      if (persistCredentials) {
+        await _credentialStore.write(
+          key: _passwordKeyForScope(scope),
+          value: password,
+        );
+      }
+      final connectionOverrides = _buildConnectionConfig(address);
+      final configureOverrides = _buildConfigureAccountOverrides(
+        address: address,
+        password: password,
       );
-    }
-    final connectionOverrides = _buildConnectionConfig(address);
-    final configureOverrides = _buildConfigureAccountOverrides(
-      address: address,
-      password: password,
-    );
-    var refreshResult = EmailPasswordRefreshResult.confirmed;
-    await stop();
-    try {
+      var refreshResult = EmailPasswordRefreshResult.confirmed;
       try {
-        await _prepareAccountConfiguration(
-          _EmailAccountBinding(
+        await _runAccountMutation(() async {
+          _activateCredentialAccount(
+            scope: scope,
+            account: EmailAccount(address: address, password: password),
+          );
+          await _prepareAccountConfiguration(
+            _EmailAccountBinding(
+              address: address,
+              deltaAccountId: deltaAccountId,
+            ),
+          );
+          await _transport.configureAccount(
             address: address,
-            deltaAccountId: deltaAccountId,
-          ),
-        );
-        await _transport.configureAccount(
-          address: address,
-          password: password,
-          additional: configureOverrides,
-          accountId: deltaAccountId,
-        );
-      } on DeltaSafeException catch (error, stackTrace) {
-        if (!_isConfigureTimeout(error)) {
-          rethrow;
-        }
+            password: password,
+            additional: configureOverrides,
+            accountId: deltaAccountId,
+          );
+        }, generation: generation);
+      } on DeltaConfigurationTimeoutException catch (error, stackTrace) {
         refreshResult = EmailPasswordRefreshResult.reconnectPending;
         _updateSyncState(
           EmailSyncState.recovering(_l10n.emailSyncMessageSyncing),
@@ -4193,36 +4214,34 @@ class EmailService {
           stackTrace,
         );
       }
-    } finally {
-      await start();
-      if (hadForegroundKeepalive) {
-        await setForegroundKeepalive(true);
+      if (!_externalAccountSessionIsCurrent(
+        scope: scope,
+        principalAddress: address,
+        generation: generation,
+      )) {
+        throw const EmailProvisioningAccountUnavailableException();
       }
-    }
-    if (persistCredentials && refreshResult.isConfirmed) {
-      await _credentialStore.write(
-        key: _provisionedKeyForScope(scope),
-        value: _credentialTrueValue,
+      if (persistCredentials && refreshResult.isConfirmed) {
+        await _credentialStore.write(
+          key: _provisionedKeyForScope(scope),
+          value: _credentialTrueValue,
+        );
+      }
+      if (refreshResult.isConfirmed) {
+        _resetImapCapabilities();
+        await _refreshImapCapabilities(force: true);
+        await _hydrateAccountAddress(
+          address: address,
+          deltaAccountId: deltaAccountId,
+        );
+      }
+      await _markConnectionOverridesApplied(
+        scope: scope,
+        persistCredentials: persistCredentials,
+        connectionOverrides: connectionOverrides,
       );
-    }
-    if (refreshResult.isConfirmed) {
-      _resetImapCapabilities();
-      await _refreshImapCapabilities(force: true);
-    }
-    await _hydrateAccountAddress(
-      address: address,
-      deltaAccountId: deltaAccountId,
-    );
-    _activateCredentialAccount(
-      scope: scope,
-      account: EmailAccount(address: address, password: password),
-    );
-    await _markConnectionOverridesApplied(
-      scope: scope,
-      persistCredentials: persistCredentials,
-      connectionOverrides: connectionOverrides,
-    );
-    return refreshResult;
+      return refreshResult;
+    });
   }
 
   Future<void> start() async {
@@ -5290,7 +5309,7 @@ class EmailService {
     final syntheticReply = syntheticEmailReplyEnvelope(
       body: attachment.caption?.trim() ?? '',
       subject: subject,
-      quotedDraft: quotedMessageId == null ? quotedDraft : null,
+      quotedDraft: quotedDraft,
     );
     final effectiveSubject = syntheticReply?.subject ?? subject;
     final effectiveHtmlCaption = syntheticReply?.htmlBody ?? htmlCaption;
@@ -5315,9 +5334,8 @@ class EmailService {
         quotedStanzaId: draftQuotedStanzaId,
       );
     }
-    final ({Chat chat, Message message})? source =
-        quotedDraft != null && quotedDraft.isEmailBacked
-        ? await _storedEmailReplySource(quotedDraft)
+    final ({Chat chat, Message message})? source = quotedDraft != null
+        ? await _storedReplySource(quotedDraft)
         : null;
     var storedQuotedStanzaId = draftQuotedStanzaId;
     if (source != null) {
@@ -5334,7 +5352,9 @@ class EmailService {
     final deltaChatId = binding.deltaChatId;
     final String? replyToRfc724Mid;
     if (source != null) {
-      replyToRfc724Mid = _requiredEmailReplyWireId(source.message);
+      replyToRfc724Mid = source.message.isEmailBacked
+          ? _requiredEmailReplyWireId(source.message)
+          : null;
     } else {
       replyToRfc724Mid = null;
     }
@@ -5500,10 +5520,12 @@ class EmailService {
       quotedChat = null;
       replyToRfc724Mid = null;
     } else {
-      final source = await _storedEmailReplySource(quotedMessage);
+      final source = await _storedReplySource(quotedMessage);
       quotedChat = source.chat;
       localQuoteReference = source.message.stanzaID;
-      replyToRfc724Mid = _requiredEmailReplyWireId(source.message);
+      replyToRfc724Mid = source.message.isEmailBacked
+          ? _requiredEmailReplyWireId(source.message)
+          : null;
     }
     final resolution = await _resolveFanOutTargets(targets);
     final targetChatsByJid = resolution.chatByJid;
@@ -6073,28 +6095,21 @@ class EmailService {
     required String body,
     required String? subject,
     required Message? quotedDraft,
+    String? htmlBody,
   }) {
     if (quotedDraft == null) {
       return null;
     }
-    final quotedContent = ChatSubjectCodec.splitDisplayBody(
-      body: quotedDraft.body,
-      subject: quotedDraft.subject,
-    );
-    final envelope = syntheticReplyEnvelope(
+    final envelope = _syntheticReplyEnvelope(
+      quotedDraft,
       body: body,
       subject: subject,
-      quotedSubject: quotedContent.subject,
-      quotedBody: quotedContent.body,
-      quotedSenderLabel:
-          displaySafeAddress(quotedDraft.senderJid) ?? quotedDraft.senderJid,
+      htmlBody: htmlBody,
     );
-    final normalizedBody = envelope.body.trim();
-    final payload = _outgoingTextPayload(body: normalizedBody, subject: null);
     return (
       subject: envelope.subject,
-      body: normalizedBody,
-      htmlBody: payload.htmlBody,
+      body: envelope.body,
+      htmlBody: envelope.htmlBody,
       quotedStanzaId: quotedDraft.stanzaID,
     );
   }
@@ -11814,10 +11829,7 @@ class EmailService {
     final unresolved = <_ResolvedFanOutTarget>[];
     final pending = <ComposerRecipientKey, EmailRecipientIntent>{};
     for (final target in targets) {
-      pending.putIfAbsent(
-        target.recipientKey,
-        () => _resolveFanOutIntent(target),
-      );
+      pending.putIfAbsent(target.recipientKey, () => target);
     }
     final entries = pending.entries.toList(growable: false);
     final chatsByKey = <ComposerRecipientKey, Chat?>{};
@@ -11825,13 +11837,8 @@ class EmailService {
       final chunk = entries.skip(index).take(_fanOutConcurrentOps).toList();
       final results = await Future.wait(
         chunk.map(
-          (entry) async => MapEntry(
-            entry.key,
-            await _resolveFanOutIntent(
-              entry.value,
-              deltaAccountId: deltaAccountId,
-            ),
-          ),
+          (entry) async =>
+              MapEntry(entry.key, await _resolveFanOutIntent(entry.value)),
         ),
       );
       for (final result in results) {
@@ -12217,11 +12224,19 @@ class EmailService {
     return chat;
   }
 
-  Future<({Chat chat, Message message})> _storedEmailReplySource(
+  Future<({Chat chat, Message message})> _storedReplySource(
     Message candidate,
   ) async {
-    final storedMessage = await _resolveStoredEmailReplyProjection(candidate);
-    if (storedMessage == null || !storedMessage.isEmailBacked) {
+    final Message? storedMessage;
+    if (candidate.isEmailBacked) {
+      storedMessage = await _resolveStoredEmailReplyProjection(candidate);
+    } else {
+      final db = await _databaseBuilder();
+      final stored = await db.getMessageByStanzaID(candidate.stanzaID);
+      storedMessage = stored?.chatId == candidate.chatId ? stored : null;
+    }
+    if (storedMessage == null ||
+        storedMessage.isEmailBacked != candidate.isEmailBacked) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
     }
     final chat = await _storedEmailOutboundChat(chatId: storedMessage.chatId);
@@ -13748,9 +13763,9 @@ class EmailService {
         continue;
       }
       idsByAccount.putIfAbsent(accountId, LinkedHashSet<int>.new).add(deltaId);
-      final stanzaId = storedMessage.stanzaID.trim();
-      if (stanzaId.isNotEmpty) {
-        stanzaIdsByAccount
+      final localMessageId = storedMessage.stanzaID.trim();
+      if (localMessageId.isNotEmpty) {
+        localMessageIdsByAccount
             .putIfAbsent(accountId, () => <int, String>{})
             .putIfAbsent(deltaId, () => localMessageId);
       }
@@ -15672,11 +15687,13 @@ class EmailService {
         quotedStanzaId: quotedMessage.stanzaID,
       );
     }
-    final source = await _storedEmailReplySource(quotedMessage);
+    final source = await _storedReplySource(quotedMessage);
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
     _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
     final storedQuotedMessage = source.message;
-    final replyToRfc724Mid = _requiredEmailReplyWireId(storedQuotedMessage);
+    final replyToRfc724Mid = storedQuotedMessage.isEmailBacked
+        ? _requiredEmailReplyWireId(storedQuotedMessage)
+        : null;
     final syntheticReply = _syntheticReplyEnvelope(
       storedQuotedMessage,
       body: body,

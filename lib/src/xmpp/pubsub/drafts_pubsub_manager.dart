@@ -26,7 +26,6 @@ const String _draftSourceIdAttr = 'source_id';
 const String _recipientsTag = 'recipients';
 const String _recipientTag = 'recipient';
 const String _recipientJidAttr = 'jid';
-const String _recipientAccountJidAttr = 'account_jid';
 const String _recipientRoleAttr = 'role';
 const String _recipientTransportAttr = 'transport';
 const String _recipientRoleDefault = 'to';
@@ -72,16 +71,10 @@ const String _draftsPubSubRefreshOperationName =
     'DraftsPubSubManager.refreshFromServer';
 
 final class DraftRecipient {
-  const DraftRecipient({
-    required this.jid,
-    required this.role,
-    this.accountJid,
-    this.transport,
-  });
+  const DraftRecipient({required this.jid, required this.role, this.transport});
 
   final String jid;
   final String role;
-  final String? accountJid;
   final MessageTransport? transport;
 
   static DraftRecipient? fromXml(mox.XMLNode node) {
@@ -95,13 +88,6 @@ final class DraftRecipient {
     if (normalizedJid == null) {
       return null;
     }
-    final rawAccountJid = node.attributes[_recipientAccountJidAttr]?.toString();
-    final normalizedAccountJid = rawAccountJid?.toBareJidOrNull(
-      maxBytes: draftSyncMaxRecipientBytes,
-    );
-    if (rawAccountJid != null && normalizedAccountJid == null) {
-      return null;
-    }
     final rawRole = node.attributes[_recipientRoleAttr]?.toString().trim();
     final normalizedRole = rawRole?.toLowerCase();
     final resolvedRole = draftSyncAllowedRecipientRoles.contains(normalizedRole)
@@ -110,7 +96,6 @@ final class DraftRecipient {
     return DraftRecipient(
       jid: normalizedJid,
       role: resolvedRole,
-      accountJid: normalizedAccountJid,
       transport: MessageTransportCodec.tryFromWireValue(
         node.attributes[_recipientTransportAttr],
       ),
@@ -118,19 +103,6 @@ final class DraftRecipient {
   }
 
   mox.XMLNode toXml() {
-    final normalizedJid = jid.toBareJidOrNull(
-      maxBytes: draftSyncMaxRecipientBytes,
-    );
-    if (normalizedJid == null) {
-      throw const FormatException('Draft recipient JID is invalid.');
-    }
-    final rawAccountJid = accountJid;
-    final normalizedAccountJid = rawAccountJid?.toBareJidOrNull(
-      maxBytes: draftSyncMaxRecipientBytes,
-    );
-    if (rawAccountJid != null && normalizedAccountJid == null) {
-      throw const FormatException('Draft recipient account JID is invalid.');
-    }
     final normalizedRole = role.trim().toLowerCase();
     final resolvedRole = draftSyncAllowedRecipientRoles.contains(normalizedRole)
         ? normalizedRole
@@ -138,8 +110,7 @@ final class DraftRecipient {
     return mox.XMLNode(
       tag: _recipientTag,
       attributes: {
-        _recipientJidAttr: normalizedJid,
-        _recipientAccountJidAttr: ?normalizedAccountJid,
+        _recipientJidAttr: jid,
         _recipientRoleAttr: resolvedRole,
         _recipientTransportAttr: ?transport?.wireValue,
       },
@@ -648,7 +619,22 @@ final class DraftReplicaSyncPayload extends DraftSyncItem {
         ) ||
         !_validOptionalId(document.quotingStanzaId) ||
         !_validOptionalId(document.quotingOriginId) ||
-        !_validOptionalId(document.quotingMucStanzaId)) {
+        !_validOptionalId(document.quotingMucStanzaId) ||
+        !_validOptionalId(document.quotingEmailMessageId) ||
+        (document.quotingEmailAccountJid != null &&
+            !_validRecipientJid(document.quotingEmailAccountJid!))) {
+      return false;
+    }
+    if ((document.quotingEmailMessageId != null ||
+            document.quotingEmailAccountJid != null) &&
+        DraftQuoteTarget.fromDraft(
+              stanzaId: document.quotingStanzaId,
+              originId: document.quotingOriginId,
+              mucStanzaId: document.quotingMucStanzaId,
+              emailMessageId: document.quotingEmailMessageId,
+              emailAccountJid: document.quotingEmailAccountJid,
+            ) ==
+            null) {
       return false;
     }
     final calendarTask = document.calendarTaskIcsMessage;

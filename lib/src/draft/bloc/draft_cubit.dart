@@ -495,6 +495,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         quotingStanzaId: quoteTarget?.stanzaId,
         quotingOriginId: quoteTarget?.originId,
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
+        quotingEmailMessageId: quoteTarget?.emailMessageId,
+        quotingEmailAccountJid: quoteTarget?.emailAccountJid,
         attachments: attachments,
         preservedAttachmentMetadata: preservedAttachmentMetadata,
         forwardedBlocks: forwardedBlocks,
@@ -563,12 +565,12 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     },
   );
 
-  Future<Message?> loadMessageByProtocolReferenceId(
-    String messageId, {
-    required String chatId,
+  Future<Message?> loadMessageByDraftQuoteTarget(
+    DraftQuoteTarget target, {
+    String? chatId,
   }) async {
-    return _messageService.loadMessageByProtocolReferenceId(
-      messageId,
+    return _messageService.loadMessageByDraftQuoteTarget(
+      target,
       chatId: chatId,
     );
   }
@@ -692,6 +694,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
             quotingStanzaId: quoteTarget?.stanzaId,
             quotingOriginId: quoteTarget?.originId,
             quotingMucStanzaId: quoteTarget?.mucStanzaId,
+            quotingEmailMessageId: quoteTarget?.emailMessageId,
+            quotingEmailAccountJid: quoteTarget?.emailAccountJid,
             attachments: attachments,
             preservedAttachmentMetadata: preservedAttachmentMetadata,
             forwardedBlocks: forwardedBlocks,
@@ -974,6 +978,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         quotingStanzaId: quoteTarget?.stanzaId,
         quotingOriginId: quoteTarget?.originId,
         quotingMucStanzaId: quoteTarget?.mucStanzaId,
+        quotingEmailMessageId: quoteTarget?.emailMessageId,
+        quotingEmailAccountJid: quoteTarget?.emailAccountJid,
         attachments: attachments,
         preservedAttachmentMetadata: preservedAttachmentMetadata,
         forwardedBlocks: forwardedBlocks,
@@ -1162,21 +1168,38 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (targets.isEmpty) {
       throw const DraftSendNoRecipientsException();
     }
+    final Message? quotedMessage = quoteTarget == null
+        ? null
+        : await _messageService.loadMessageByDraftQuoteTarget(
+            quoteTarget,
+            chatId: quoteTarget.emailMessageId == null && targets.length == 1
+                ? targets.single.sourceChatId
+                : null,
+          );
+    if (quoteTarget != null && quotedMessage == null) {
+      throw const DraftSendFailedException();
+    }
     final assembled = DraftForwardedContent.compose(
       introText: body,
       forwardedBlocks: forwardedBlocks,
     );
-    final trimmedBody = assembled.plainText.trim();
-    final hasSubject = subject?.trim().isNotEmpty == true;
+    final syntheticReply = emailService.syntheticEmailReplyEnvelope(
+      body: assembled.plainText,
+      subject: subject,
+      htmlBody: assembled.htmlBody,
+      quotedDraft: quotedMessage,
+    );
+    final effectiveSubject = syntheticReply?.subject ?? subject;
+    final trimmedBody = syntheticReply?.body ?? assembled.plainText.trim();
+    final hasSubject = effectiveSubject?.trim().isNotEmpty == true;
     if (!hasSubject && trimmedBody.isEmpty && attachments.isEmpty) {
       throw const DraftSendNoContentException();
     }
     final hasAttachments = attachments.isNotEmpty;
-    final htmlBody = assembled.htmlBody;
+    final htmlBody = syntheticReply?.htmlBody ?? assembled.htmlBody;
     final includeSignatureToken =
         shareTokenSignatureEnabled &&
         targets.every((target) => target.shareSignatureEnabled);
-    final quotedReferenceId = quoteTarget?.referenceId;
     final shareId = ShareTokenCodec.generateShareId();
     var activeTargets = targets.toList(growable: false);
     final completedRecipientKeys = <ComposerRecipientKey>{};
@@ -1198,8 +1221,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         htmlBody: htmlBody,
         attachment: attachment,
         htmlCaption: htmlCaption,
-        subject: subject,
-        quotedStanzaId: quotedReferenceId,
+        subject: effectiveSubject,
+        quotedMessage: quotedMessage,
         shareId: shareId,
         useSubjectToken: includeSignatureToken,
         tokenAsSignature: includeSignatureToken,
@@ -1287,7 +1310,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
     if (targets.isEmpty) {
       throw const DraftSendNoRecipientsException();
     }
-    final quotedReferenceId = quoteTarget?.referenceId;
+    final quotedReferenceId = quoteTarget?.xmppReferenceId;
     final uploads = List<XmppAttachmentUpload?>.filled(
       attachmentsForSend.length,
       null,

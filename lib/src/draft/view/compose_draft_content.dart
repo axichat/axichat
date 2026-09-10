@@ -99,7 +99,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   bool _quoteDismissed = false;
   late List<String> _recipientKeys;
   String? _selectedQuoteChatId;
-  String? _quotedMessageLookupId;
+  DraftQuoteTarget? _quotedMessageLookupTarget;
   String? _quotedMessageLookupChatId;
   Message? _quotedMessage;
 
@@ -108,17 +108,14 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     super.initState();
     _recipientKeys = _seedRecipientKeys(widget.seed);
     _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
-    _quotedMessageLookupId = _effectiveQuoteTarget?.referenceId;
+    _quotedMessageLookupTarget = _effectiveQuoteTarget;
     _quotedMessageLookupChatId = _selectedQuoteChatId;
-    final lookupId = _quotedMessageLookupId;
+    final lookupId = _quotedMessageLookupTarget;
     final lookupChatId = _quotedMessageLookupChatId;
     if (lookupId != null &&
-        lookupId.isNotEmpty &&
-        lookupChatId != null &&
-        lookupChatId.isNotEmpty) {
-      unawaited(
-        _loadQuotedMessage(referenceId: lookupId, chatId: lookupChatId),
-      );
+        (lookupId.emailMessageId != null ||
+            (lookupChatId != null && lookupChatId.isNotEmpty))) {
+      unawaited(_loadQuotedMessage(target: lookupId, chatId: lookupChatId));
     }
   }
 
@@ -141,7 +138,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
     _quoteDismissed = false;
     _recipientKeys = _seedRecipientKeys(widget.seed);
     _selectedQuoteChatId = _seedQuoteLookupChatId(widget.seed);
-    _quotedMessageLookupId = null;
+    _quotedMessageLookupTarget = null;
     _quotedMessageLookupChatId = null;
     _quotedMessage = null;
     _syncQuotedMessagePreview();
@@ -214,7 +211,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   void _handleQuoteCleared() {
     setState(() {
       _quoteDismissed = true;
-      _quotedMessageLookupId = null;
+      _quotedMessageLookupTarget = null;
       _quotedMessageLookupChatId = null;
       _quotedMessage = null;
     });
@@ -236,35 +233,37 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
   }
 
   void _syncQuotedMessagePreview() {
-    final lookupId = _effectiveQuoteTarget?.referenceId;
+    final lookupId = _effectiveQuoteTarget;
     final lookupChatId = _selectedQuoteChatId;
-    if (_quotedMessageLookupId == lookupId &&
+    if (_quotedMessageLookupTarget == lookupId &&
         _quotedMessageLookupChatId == lookupChatId) {
       return;
     }
     setState(() {
-      _quotedMessageLookupId = lookupId;
+      _quotedMessageLookupTarget = lookupId;
       _quotedMessageLookupChatId = lookupChatId;
       _quotedMessage = null;
     });
     if (lookupId == null ||
-        lookupId.isEmpty ||
-        lookupChatId == null ||
-        lookupChatId.isEmpty) {
+        (lookupId.emailMessageId == null &&
+            (lookupChatId == null || lookupChatId.isEmpty))) {
       return;
     }
-    unawaited(_loadQuotedMessage(referenceId: lookupId, chatId: lookupChatId));
+    unawaited(_loadQuotedMessage(target: lookupId, chatId: lookupChatId));
   }
 
   Future<void> _loadQuotedMessage({
-    required String referenceId,
-    required String chatId,
+    required DraftQuoteTarget target,
+    required String? chatId,
   }) async {
     final message = await context
         .read<DraftCubit>()
-        .loadMessageByProtocolReferenceId(referenceId, chatId: chatId);
+        .loadMessageByDraftQuoteTarget(
+          target,
+          chatId: target.emailMessageId == null ? chatId : null,
+        );
     if (!mounted ||
-        _quotedMessageLookupId != referenceId ||
+        _quotedMessageLookupTarget != target ||
         _quotedMessageLookupChatId != chatId) {
       return;
     }

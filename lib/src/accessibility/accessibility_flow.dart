@@ -416,11 +416,9 @@ class AccessibilityContact extends Equatable {
   bool get sendsViaXmpp =>
       chatType != ChatType.chat || transport?.isXmpp == true;
 
-  bool isLinkedXmppChat(String principalJid) {
+  bool isLinkedChat(String principalJid) {
     final chat = target.chat;
-    return chat != null &&
-        chat.defaultTransport.isXmpp &&
-        !chat.ownsXmppAccount(principalJid);
+    return chat != null && chat.isLinkedChat(principalJid);
   }
 
   AccessibilityContact copyWith({
