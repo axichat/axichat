@@ -690,6 +690,8 @@ class DemoChats {
         chat: Chat(
           chatId: gmailJid,
           title: gmailJid,
+          accountJid: kDemoSelfJid,
+          peerJid: gmailJid,
           type: ChatType.chat,
           transport: MessageTransport.email,
           contactJid: gmailJid,

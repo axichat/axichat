@@ -728,6 +728,12 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getChat(chatId, accountId: _accountId);
 }
 
+final class _EmailAccountConfigurationTimedOut implements Exception {
+  const _EmailAccountConfigurationTimedOut(this.completion);
+
+  final Future<void> completion;
+}
+
 sealed class EmailProvisioningException implements Exception {
   const EmailProvisioningException({
     this.isRecoverable = false,
@@ -1085,7 +1091,10 @@ class EmailService {
     String? Function()? xmppSelfJidProvider,
     Future<Chat?> Function(Chat?)? applyStoredChatSettings,
     Stream<Object?>? mailPushHints,
+    Duration accountConfigurationTimeout =
+        EmailDeltaTransport.configurationResponseTimeout,
   }) : _credentialStore = credentialStore,
+       _accountConfigurationTimeout = accountConfigurationTimeout,
        _databaseBuilder = databaseBuilder,
        _endpointConfig = endpointConfig,
        _emailReadReceiptsEnabled = emailReadReceiptsEnabled,
@@ -1142,6 +1151,7 @@ class EmailService {
   }
 
   final CredentialStore _credentialStore;
+  final Duration _accountConfigurationTimeout;
   final Future<XmppDatabase> Function() _databaseBuilder;
   late final EmailDeltaRuntime Function() _transportFactory;
   late EmailDeltaRuntime _transport;
@@ -2858,7 +2868,7 @@ class EmailService {
                 resetProjection: true,
               );
               return createdAccountId;
-            } on DeltaConfigurationTimeoutException {
+            } on _EmailAccountConfigurationTimedOut {
               rethrow;
             } on DeltaSafeException {
               await _rollbackExternalDeltaAccount(transport, createdAccountId);
@@ -2892,6 +2902,8 @@ class EmailService {
           accountId,
           generation: generation,
         );
+      } on _EmailAccountConfigurationTimedOut {
+        throw ExternalEmailAccountFailure.configuration;
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
       } on EmailProvisioningException {
@@ -2926,21 +2938,24 @@ class EmailService {
       final scope = _requireActiveScope();
       final principalAddress = _requiredPrincipalAddress();
       final binding = await _externalAccountBinding(normalizedAddress);
-      try {
-        await _runAccountMutation(
-          () => _configureExternalAccount(
-            address: binding.address,
-            password: password,
-            accountId: binding.deltaAccountId,
-          ),
+      Future<void> finishConfiguration() async {
+        if (!_externalAccountSessionIsCurrent(
           generation: generation,
+          scope: scope,
+          principalAddress: principalAddress,
+        )) {
+          return;
+        }
+        await _hydrateAccountAddress(
+          address: binding.address,
+          deltaAccountId: binding.deltaAccountId,
         );
         if (!_externalAccountSessionIsCurrent(
           generation: generation,
           scope: scope,
           principalAddress: principalAddress,
         )) {
-          throw ExternalEmailAccountFailure.unavailable;
+          return;
         }
         _externalAccountsRequiringAuthentication.remove(binding.address);
         final journal = await _readExistingHistoryImportJournal(
@@ -2953,6 +2968,28 @@ class EmailService {
             generation: generation,
           );
         }
+      }
+
+      try {
+        await _runAccountMutation(
+          () => _configureExternalAccount(
+            address: binding.address,
+            password: password,
+            accountId: binding.deltaAccountId,
+          ),
+          generation: generation,
+          afterLateConfigurationSuccess: finishConfiguration,
+        );
+        if (!_externalAccountSessionIsCurrent(
+          generation: generation,
+          scope: scope,
+          principalAddress: principalAddress,
+        )) {
+          throw ExternalEmailAccountFailure.unavailable;
+        }
+        await finishConfiguration();
+      } on _EmailAccountConfigurationTimedOut {
+        throw ExternalEmailAccountFailure.configuration;
       } on DeltaSafeException catch (error) {
         throw _externalAccountFailure(error);
       } on EmailProvisioningException {
@@ -3042,6 +3079,7 @@ class EmailService {
     required int generation,
     Future<void> Function(EmailDeltaRuntime transport)?
     afterConfigurationTimeout,
+    Future<void> Function()? afterLateConfigurationSuccess,
   }) async {
     if (generation != _credentialSession.generation ||
         _nativeCleanupPending ||
@@ -3072,7 +3110,7 @@ class EmailService {
     }
 
     await stop();
-    var configurationTimedOut = false;
+    Future<void>? timedOutConfiguration;
     try {
       if (!_externalAccountSessionIsCurrent(
             generation: generation,
@@ -3083,18 +3121,39 @@ class EmailService {
         throw const EmailProvisioningAccountUnavailableException();
       }
       return await operation();
+    } on _EmailAccountConfigurationTimedOut catch (error) {
+      timedOutConfiguration = error.completion;
+      rethrow;
     } on DeltaConfigurationTimeoutException {
-      configurationTimedOut = true;
+      timedOutConfiguration = transport.waitForConfigurationCompletion();
       rethrow;
     } finally {
-      if (configurationTimedOut) {
+      final completion = timedOutConfiguration;
+      if (completion != null) {
         fireAndForget(
           () => _externalAccountQueue.run(() async {
-            await transport.waitForConfigurationCompletion();
-            await afterConfigurationTimeout?.call(transport);
-            await restoreRuntime();
-            if (isCurrent() && _acceptsRuntimeWork) {
-              await _refreshExternalAccountsSnapshot();
+            try {
+              await completion;
+              if (isCurrent()) await afterLateConfigurationSuccess?.call();
+            } on DeltaSafeException catch (error, stackTrace) {
+              _log.fine(
+                'Delayed email configuration failed.',
+                error,
+                stackTrace,
+              );
+            } on EmailDeltaWorkerRuntimeException catch (error, stackTrace) {
+              _log.fine(
+                'Delayed email worker configuration failed.',
+                error,
+                stackTrace,
+              );
+            } finally {
+              await transport.waitForConfigurationCompletion();
+              await afterConfigurationTimeout?.call(transport);
+              await restoreRuntime();
+              if (isCurrent() && _acceptsRuntimeWork) {
+                await _refreshExternalAccountsSnapshot();
+              }
             }
           }),
           operationName: 'EmailService.resumeAfterConfigurationTimeout',
@@ -3166,11 +3225,18 @@ class EmailService {
     await _prepareAccountConfiguration(
       _EmailAccountBinding(address: address, deltaAccountId: accountId),
     );
-    await _transport.configureAccount(
+    final completion = _transport.configureAccount(
       address: address,
       password: password,
       additional: _buildExternalConfigureAccountOverrides(password),
       accountId: accountId,
+      waitForNativeCompletion: true,
+    );
+    await completion.timeout(
+      _accountConfigurationTimeout,
+      onTimeout: () {
+        throw _EmailAccountConfigurationTimedOut(completion);
+      },
     );
     await _hydrateAccountAddress(address: address, deltaAccountId: accountId);
   }
@@ -5191,7 +5257,6 @@ class EmailService {
     String? forwardedFromJid,
     String? forwardedOriginalSenderLabel,
     String? quotedStanzaId,
-    String? replyToRfc724Mid,
   }) async {
     if (kEnableDemoChats) {
       final chat = await _storedEmailChat(chatId: chatId);
@@ -5206,7 +5271,12 @@ class EmailService {
         quotedStanzaId: quotedStanzaId,
       );
     }
-    final binding = await _bindEmailChat(chatId);
+    final targetChat = await _storedEmailOutboundChat(chatId: chatId);
+    final replyToRfc724Mid = await _replyWireIdForStoredQuote(
+      targetChat: targetChat,
+      quotedStanzaId: quotedStanzaId,
+    );
+    final binding = await _bindEmailChat(targetChat.chatId);
     final deltaChatId = binding.deltaChatId;
     final mode = _outgoingEncryptionModeForAccount(binding.account);
     await _ensureReady();
@@ -5334,9 +5404,14 @@ class EmailService {
         quotedStanzaId: draftQuotedStanzaId,
       );
     }
-    final ({Chat chat, Message message})? source = quotedDraft != null
-        ? await _storedReplySource(quotedDraft)
-        : null;
+    final ({Chat chat, Message message})? source;
+    if (quotedDraft != null) {
+      source = await _storedReplySource(quotedDraft);
+    } else if (quotedStanzaId != null) {
+      source = await _storedReplySourceById(quotedStanzaId);
+    } else {
+      source = null;
+    }
     var storedQuotedStanzaId = draftQuotedStanzaId;
     if (source != null) {
       storedQuotedStanzaId = source.message.stanzaID;
@@ -12243,6 +12318,29 @@ class EmailService {
     return (chat: chat, message: storedMessage);
   }
 
+  Future<({Chat chat, Message message})> _storedReplySourceById(
+    String messageId,
+  ) async {
+    final db = await _databaseBuilder();
+    final message = await db.getMessageByStanzaID(messageId);
+    if (message == null) {
+      throw const EmailServiceCrossAccountReplyUnavailableException();
+    }
+    return _storedReplySource(message);
+  }
+
+  Future<String?> _replyWireIdForStoredQuote({
+    required Chat targetChat,
+    required String? quotedStanzaId,
+  }) async {
+    if (quotedStanzaId == null) return null;
+    final source = await _storedReplySourceById(quotedStanzaId);
+    _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
+    return source.message.isEmailBacked
+        ? _requiredEmailReplyWireId(source.message)
+        : null;
+  }
+
   Message _preferredStoredEmailProjection(List<Message> messages) {
     var preferred = messages.first;
     var preferredRank = preferred.emailContentCompletenessRank;
@@ -15691,9 +15789,6 @@ class EmailService {
     final targetChat = await _storedEmailOutboundChat(chatId: chatId);
     _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
     final storedQuotedMessage = source.message;
-    final replyToRfc724Mid = storedQuotedMessage.isEmailBacked
-        ? _requiredEmailReplyWireId(storedQuotedMessage)
-        : null;
     final syntheticReply = _syntheticReplyEnvelope(
       storedQuotedMessage,
       body: body,
@@ -15706,7 +15801,6 @@ class EmailService {
       subject: syntheticReply.subject,
       htmlBody: syntheticReply.htmlBody,
       quotedStanzaId: storedQuotedMessage.stanzaID,
-      replyToRfc724Mid: replyToRfc724Mid,
     );
   }
 

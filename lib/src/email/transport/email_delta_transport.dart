@@ -203,6 +203,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
+    bool waitForNativeCompletion = false,
   });
 
   Future<void> waitForConfigurationCompletion();
@@ -396,6 +397,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
 class EmailDeltaTransport implements EmailDeltaRuntime {
   static const _defaultConfigurationTimeout = Duration(seconds: 60);
   static const _defaultConfigurationCancellationTimeout = Duration(seconds: 5);
+  static const configurationResponseTimeout = Duration(seconds: 65);
 
   EmailDeltaTransport({
     required Future<XmppDatabase> Function() databaseBuilder,
@@ -646,6 +648,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     required String password,
     Map<String, String> additional = const {},
     int? accountId,
+    bool waitForNativeCompletion = false,
   }) async {
     _requireConfigurationComplete();
     if (_context == null) {
@@ -712,11 +715,22 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
         additional: additional,
       );
       final configurationSubscription = subscription;
+      final configured = terminal.future.then((result) async {
+        if (result.data1 == 0) {
+          throw DeltaOperationException(
+            result.data2Text ??
+                lastErrorDetail ??
+                'Failed to configure email account',
+          );
+        }
+        await _enforceTransportSecurity(context: context);
+      });
       nativeCompletion = (() async {
-        await terminal.future;
         try {
-          await configurationSubscription.cancel();
+          await configured;
+        } on DeltaSafeException {
         } finally {
+          await configurationSubscription.cancel();
           await callerFinished.future;
           completion.complete();
           if (identical(
@@ -727,9 +741,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
           }
         }
       })();
-      final DeltaCoreEvent result;
       try {
-        result = await terminal.future.timeout(_configurationTimeout);
+        await configured.timeout(_configurationTimeout);
       } on TimeoutException {
         try {
           await (() async {
@@ -737,18 +750,13 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
             await terminal.future;
           })().timeout(_configurationCancellationTimeout);
         } on TimeoutException {
-          throw const DeltaConfigurationTimeoutException();
+        }
+        if (waitForNativeCompletion) {
+          await configured;
+          return;
         }
         throw const DeltaConfigurationTimeoutException();
       }
-      if (result.data1 == 0) {
-        throw DeltaOperationException(
-          result.data2Text ??
-              lastErrorDetail ??
-              'Failed to configure email account',
-        );
-      }
-      await _enforceTransportSecurity(context: context);
     } on DeltaSafeException catch (error, stackTrace) {
       String? supportedConfigKeys;
       try {
