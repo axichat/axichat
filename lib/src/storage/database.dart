@@ -10326,7 +10326,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
       if (adopted != null) {
         return adopted;
       }
-  
+
       final chat = Chat(
         chatId: sameBareAddress(normalizedAccountJid, principalAccountJid)
             ? normalizedPeerJid
@@ -10349,7 +10349,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         peerJid: normalizedPeerJid,
       );
       if (persisted == null) {
-        throw StateError('Failed to persist the canonical direct chat identity.');
+        throw StateError(
+          'Failed to persist the canonical direct chat identity.',
+        );
       }
       return persisted;
     });

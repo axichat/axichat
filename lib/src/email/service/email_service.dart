@@ -12292,7 +12292,7 @@ class EmailService {
     if (normalizedDisplayName != null) {
       return normalizedDisplayName;
     }
-    final String? localPart = addressLocalPart(normalizeEmailAddress(address));
+    final String? localPart = addressLocalPart(normalizedAddressValue(address));
     if (localPart != null) {
       return localPart;
     }

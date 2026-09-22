@@ -14004,6 +14004,8 @@ abstract class AppLocalizations {
 
   String chatLinkedContinueAs(String address);
 
+  String get chatLinkedContinueDescription;
+
   String get chatLinkedRelatedHistory;
 
   String get chatLinkedViewHistory;
