@@ -8,9 +8,11 @@ import 'package:axichat/src/authentication/bloc/authentication_cubit.dart';
 import 'package:axichat/src/authentication/bloc/email_provisioning_client.dart'
     as provisioning;
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/notifications/view/notification_request.dart';
+import 'package:axichat/src/notifications/bloc/notification_request_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/settings/view/account_recovery_settings.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
@@ -159,6 +161,7 @@ class AccountWelcomeDialog extends StatelessWidget {
     super.key,
     required this.accountJid,
     required this.showEmailOnboarding,
+    required this.showNotifications,
     required this.showRecoveryPrompt,
     required this.onRecoveryDismissed,
     required this.onRecoveryConfigured,
@@ -166,6 +169,7 @@ class AccountWelcomeDialog extends StatelessWidget {
 
   final String accountJid;
   final bool showEmailOnboarding;
+  final bool showNotifications;
   final bool showRecoveryPrompt;
   final Future<void> Function() onRecoveryDismissed;
   final Future<void> Function() onRecoveryConfigured;
@@ -225,8 +229,13 @@ class AccountWelcomeDialog extends StatelessWidget {
             ),
             children: [
               if (showEmailOnboarding) const EmailOnboardingWelcomeContent(),
-              if (showRecoveryPrompt) ...[
+              if (showNotifications) ...[
                 if (showEmailOnboarding) SizedBox(height: spacing.xl),
+                const NotificationRequest(),
+              ],
+              if (showRecoveryPrompt) ...[
+                if (showEmailOnboarding || showNotifications)
+                  SizedBox(height: spacing.xl),
                 AccountRecoveryWelcomeContent(
                   accountJid: accountJid,
                   onRecoveryConfigured: onRecoveryConfigured,
@@ -261,8 +270,6 @@ class EmailOnboardingWelcomeContent extends StatelessWidget {
           l10n.emailForwardingWelcomeOtherProviderHint,
           style: context.textTheme.muted,
         ),
-        SizedBox(height: spacing.l),
-        const NotificationRequest(),
       ],
     );
   }
@@ -570,6 +577,9 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
       return;
     }
     final settingsCubit = context.read<SettingsCubit>();
+    final showNotifications = context
+        .read<Capability>()
+        .canRequestNotificationPermission;
     if (!_debugAlwaysShowWelcome &&
         await settingsCubit.accountWelcomeShownFor(accountJid)) {
       return;
@@ -583,7 +593,7 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     if (!mounted) {
       return;
     }
-    if (!showEmailOnboarding && !showRecoveryPrompt) {
+    if (!showEmailOnboarding && !showRecoveryPrompt && !showNotifications) {
       return;
     }
     _dialogShownForAccount = accountJid;
@@ -593,17 +603,29 @@ class _AccountWelcomeGateState extends State<AccountWelcomeGate> {
     if (!mounted) {
       return;
     }
+    final locate = context.read;
     await showFadeScaleDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AccountWelcomeDialog(
-        accountJid: accountJid,
-        showEmailOnboarding: showEmailOnboarding,
-        showRecoveryPrompt: showRecoveryPrompt,
-        onRecoveryDismissed: () =>
-            settingsCubit.dismissRecoveryWelcomeFor(accountJid),
-        onRecoveryConfigured: () =>
-            settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+      builder: (dialogContext) => RepositoryProvider<Capability>.value(
+        value: locate<Capability>(),
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: locate<NotificationRequestCubit>()),
+            BlocProvider.value(value: locate<SettingsCubit>()),
+            BlocProvider.value(value: locate<AuthenticationCubit>()),
+          ],
+          child: AccountWelcomeDialog(
+            accountJid: accountJid,
+            showEmailOnboarding: showEmailOnboarding,
+            showNotifications: showNotifications,
+            showRecoveryPrompt: showRecoveryPrompt,
+            onRecoveryDismissed: () =>
+                settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+            onRecoveryConfigured: () =>
+                settingsCubit.dismissRecoveryWelcomeFor(accountJid),
+          ),
+        ),
       ),
     );
     if (!mounted || _debugAlwaysShowWelcome) {

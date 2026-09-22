@@ -326,6 +326,8 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
                   ? CalendarItemReminderField<B>(
                       kind: ReminderKind.dayEvent,
                       itemId: widget.existing!.id,
+                      start: _startDate,
+                      deadline: null,
                     )
                   : ReminderPreferencesField(
                       value: _draftReminders!,

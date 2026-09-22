@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
+import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/fire_and_forget.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/request_status.dart';
@@ -195,9 +196,6 @@ class SettingsControls extends StatelessWidget {
         bool exportLoading(ProfileExportKind kind) =>
             exportBusy && exportState.activeKind == kind;
 
-        final canBackgroundMessaging = context.select<SettingsCubit, bool>(
-          (cubit) => cubit.canBackgroundMessaging,
-        );
         final canChangeAppIcon = context.select<SettingsCubit, bool>(
           (cubit) => cubit.canChangeAppIcon,
         );
@@ -221,7 +219,9 @@ class SettingsControls extends StatelessWidget {
         final double dividerIndent = fullWidthDividers
             ? 0.0
             : sectionHeaderPadding.horizontal;
-        final showImportantSection = canBackgroundMessaging;
+        final showImportantSection = context
+            .watch<Capability>()
+            .canRequestNotificationPermission;
         return Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.start,

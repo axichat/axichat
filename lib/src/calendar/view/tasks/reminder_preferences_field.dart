@@ -23,10 +23,14 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
     super.key,
     required this.kind,
     required this.itemId,
+    required this.start,
+    required this.deadline,
   });
 
   final ReminderKind kind;
   final String itemId;
+  final DateTime? start;
+  final DateTime? deadline;
 
   @override
   Widget build(BuildContext context) =>
@@ -36,8 +40,6 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
         ({
           ReminderPreferences preferences,
           List<CalendarAlarm> alarms,
-          DateTime? start,
-          DateTime? deadline,
           bool saving,
           ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})?
           failed,
@@ -56,15 +58,13 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
               ReminderPreferencesField(
                 value: preferences,
                 enabled: !presentation.saving,
-                referenceStart: presentation.start,
-                startAvailable: presentation.start != null,
-                deadlineAvailable: presentation.deadline != null,
-                anchor:
-                    presentation.start == null && presentation.deadline != null
+                referenceStart: start,
+                startAvailable: start != null,
+                deadlineAvailable: deadline != null,
+                anchor: start == null && deadline != null
                     ? ReminderAnchor.deadline
                     : ReminderAnchor.start,
-                showBothAnchors:
-                    presentation.start != null && presentation.deadline != null,
+                showBothAnchors: start != null && deadline != null,
                 advancedAlarms: alarms,
                 showAdvancedAlarms: true,
                 onPermissionRequested: () => context.read<B>().add(

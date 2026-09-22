@@ -22,7 +22,7 @@ enum NotificationRequestDisplayMode {
   bool shouldShowFor(Capability capability) {
     switch (this) {
       case NotificationRequestDisplayMode.platformOnly:
-        return capability.canBackgroundMessaging;
+        return capability.canRequestNotificationPermission;
       case NotificationRequestDisplayMode.always:
         return true;
     }
@@ -65,6 +65,12 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.displayMode.shouldShowFor(widget.capability)) {
+      return const SizedBox.shrink();
+    }
+    if (!widget.capability.canForegroundService) {
+      return const _NotificationPermissionRequest();
+    }
     final l10n = context.l10n;
     final backgroundMessagingEnabled = context.select<SettingsCubit, bool>(
       (cubit) => cubit.state.backgroundMessagingEnabled,
@@ -93,31 +99,38 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
         }
         final canToggle =
             !state.isBusy && !_backgroundMessagingActionInProgress;
-        return AxiListTile(
-          paintSurface: false,
-          tapBounce: false,
-          minTileHeight: context.sizing.listButtonHeight,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: context.spacing.m,
-            vertical: context.spacing.s,
-          ),
-          title: l10n.notificationsMessageToggle,
-          subtitle: statusSublabel,
-          actions: [
-            ShadSwitch(
-              enabled: canToggle,
-              value: backgroundMessagingEnabled,
-              onChanged: canToggle
-                  ? (enabled) {
-                      unawaited(
-                        _handleBackgroundMessagingChanged(
-                          enabled,
-                          state.hasPermissions == true,
-                        ),
-                      );
-                    }
-                  : null,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiListTile(
+              paintSurface: false,
+              tapBounce: false,
+              minTileHeight: context.sizing.listButtonHeight,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: context.spacing.m,
+                vertical: context.spacing.s,
+              ),
+              title: l10n.notificationsMessageToggle,
+              subtitle: statusSublabel,
+              actions: [
+                ShadSwitch(
+                  enabled: canToggle,
+                  value: backgroundMessagingEnabled,
+                  onChanged: canToggle
+                      ? (enabled) {
+                          unawaited(
+                            _handleBackgroundMessagingChanged(
+                              enabled,
+                              state.hasPermissions == true,
+                            ),
+                          );
+                        }
+                      : null,
+                ),
+              ],
             ),
+            if (state.permissionRequestFailed)
+              const _NotificationPermissionFailure(),
           ],
         );
       },
@@ -175,4 +188,77 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
       }
     }
   }
+}
+
+class _NotificationPermissionRequest extends StatelessWidget {
+  const _NotificationPermissionRequest();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return BlocBuilder<NotificationRequestCubit, NotificationRequestState>(
+      builder: (context, state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AxiListTile(
+            paintSurface: false,
+            tapBounce: false,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: context.spacing.m,
+              vertical: context.spacing.s,
+            ),
+            title: l10n.settingsSectionNotifications,
+            subtitle: state.hasNotificationDisplayPermission == true
+                ? l10n.notificationsPermissionEnabled
+                : state.hasNotificationDisplayPermission == false
+                ? l10n.notificationsPermissionDisabled
+                : null,
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+            child: Wrap(
+              spacing: context.spacing.s,
+              runSpacing: context.spacing.s,
+              children: [
+                AxiButton.outline(
+                  constrainChild: true,
+                  onPressed: state.isBusy
+                      ? null
+                      : () => state.hasNotificationDisplayPermission == true
+                            ? context
+                                  .read<NotificationRequestCubit>()
+                                  .openNotificationSettings()
+                            : context
+                                  .read<NotificationRequestCubit>()
+                                  .requestPermissions(),
+                  child: Text(
+                    state.hasNotificationDisplayPermission == true
+                        ? l10n.notificationsPermissionSettings
+                        : l10n.notificationsPermissionEnable,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (state.permissionRequestFailed)
+            const _NotificationPermissionFailure(),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationPermissionFailure extends StatelessWidget {
+  const _NotificationPermissionFailure();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.all(context.spacing.m),
+    child: Text(
+      context.l10n.notificationsPermissionFailed,
+      style: context.textTheme.small.copyWith(
+        color: context.colorScheme.destructive,
+      ),
+    ),
+  );
 }

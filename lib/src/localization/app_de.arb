@@ -1,4 +1,9 @@
 {
+  "notificationsPermissionEnabled": "Benachrichtigungen sind auf diesem Gerät erlaubt.",
+  "notificationsPermissionDisabled": "Benachrichtigungen sind auf diesem Gerät nicht erlaubt.",
+  "notificationsPermissionEnable": "Benachrichtigungen aktivieren",
+  "notificationsPermissionSettings": "Benachrichtigungseinstellungen öffnen",
+  "notificationsPermissionFailed": "Die Benachrichtigungsberechtigung konnte nicht aktualisiert werden. Versuche es erneut.",
   "calendarReminderInactiveStart": "Inaktiv, bis eine Startzeit festgelegt ist.",
   "calendarReminderInactiveDeadline": "Inaktiv, bis eine Frist festgelegt ist.",
   "calendarReminderSelectionInactive": "Erinnerungen bleiben bei Aufgaben ohne die entsprechende Startzeit oder Frist inaktiv.",

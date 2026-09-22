@@ -9,11 +9,12 @@ import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/common/foreground_runtime_controller.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 part 'notification_request_state.dart';
 
-enum _PermissionRequestScope { messaging, reminders }
+enum _PermissionRequestScope { messaging, reminders, settings }
 
 enum NotificationBackgroundMessagingPhase {
   idle,
@@ -453,6 +454,9 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
   Future<NotificationPermissionRequestResult> requestReminderPermissions() =>
       _requestPermissions(_PermissionRequestScope.reminders);
 
+  Future<NotificationPermissionRequestResult> openNotificationSettings() =>
+      _requestPermissions(_PermissionRequestScope.settings);
+
   Future<NotificationPermissionRequestResult> _requestPermissions(
     _PermissionRequestScope scope,
   ) async {
@@ -463,30 +467,49 @@ class NotificationRequestCubit extends Cubit<NotificationRequestState> {
     final request = _permissionRequests.run(() async {
       await _refreshPermissionsOperation?.cancel();
       _refreshPermissionsOperation = null;
-      emit(
-        state.copyWith(
-          isCheckingPermissions: false,
-          isRequestingPermissions: true,
-        ),
-      );
+      emit(state.copyWith(isCheckingPermissions: false));
       try {
-        final result = switch (scope) {
-          _PermissionRequestScope.messaging =>
-            await _notificationService.requestAllNotificationPermissions(),
-          _PermissionRequestScope.reminders =>
-            await _notificationService.requestReminderPermissions(),
-        };
+        final NotificationPermissionRequestResult result;
+        switch (scope) {
+          case _PermissionRequestScope.messaging:
+            result = await _notificationService
+                .requestAllNotificationPermissions();
+          case _PermissionRequestScope.reminders:
+            result = await _notificationService.requestReminderPermissions();
+          case _PermissionRequestScope.settings:
+            if (!await _notificationService.openNotificationSettings()) {
+              emit(state.copyWith(permissionRequestFailed: true));
+              return NotificationPermissionRequestResult.denied;
+            }
+            result = NotificationPermissionRequestResult
+                .awaitingNotificationSettings;
+        }
         await refreshPermissions();
         return result;
-      } finally {
-        emit(state.copyWith(isRequestingPermissions: false));
+      } on PlatformException {
+        emit(state.copyWith(permissionRequestFailed: true));
+        return NotificationPermissionRequestResult.denied;
+      } on MissingPluginException {
+        emit(state.copyWith(permissionRequestFailed: true));
+        return NotificationPermissionRequestResult.denied;
       }
     });
     _pendingPermissionRequests[scope] = request;
+    emit(
+      state.copyWith(
+        isRequestingPermissions: true,
+        permissionRequestFailed: false,
+      ),
+    );
     try {
       return await request;
     } finally {
       _pendingPermissionRequests.remove(scope);
+      emit(
+        state.copyWith(
+          isRequestingPermissions: _pendingPermissionRequests.isNotEmpty,
+        ),
+      );
     }
   }
 

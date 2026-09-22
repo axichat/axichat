@@ -3302,6 +3302,36 @@ abstract class AppLocalizations {
   /// **'Background notifications'**
   String get notificationsMessageToggle;
 
+  /// No description provided for @notificationsPermissionEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are allowed on this device.'**
+  String get notificationsPermissionEnabled;
+
+  /// No description provided for @notificationsPermissionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are not allowed on this device.'**
+  String get notificationsPermissionDisabled;
+
+  /// No description provided for @notificationsPermissionEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable notifications'**
+  String get notificationsPermissionEnable;
+
+  /// No description provided for @notificationsPermissionSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open notification settings'**
+  String get notificationsPermissionSettings;
+
+  /// No description provided for @notificationsPermissionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update notification permission. Try again.'**
+  String get notificationsPermissionFailed;
+
   /// No description provided for @notificationsBackgroundMessagingHardKillWarning.
   ///
   /// In en, this message translates to:

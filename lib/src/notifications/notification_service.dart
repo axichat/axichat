@@ -447,7 +447,9 @@ class NotificationService {
                   ?.requestPermissions(alert: true, badge: true, sound: true);
         if (granted == true) return NotificationPermissionRequestResult.granted;
         if (openSettingsIfRequired) {
-          await _openNotificationSettings();
+          if (!await openNotificationSettings()) {
+            return NotificationPermissionRequestResult.denied;
+          }
           return NotificationPermissionRequestResult
               .awaitingNotificationSettings;
         }
@@ -459,7 +461,9 @@ class NotificationService {
       }
       if (status.isPermanentlyDenied) {
         if (openSettingsIfRequired) {
-          await _openNotificationSettings();
+          if (!await openNotificationSettings()) {
+            return NotificationPermissionRequestResult.denied;
+          }
         }
         return NotificationPermissionRequestResult.awaitingNotificationSettings;
       }
@@ -474,7 +478,9 @@ class NotificationService {
       }
       if (requested.isPermanentlyDenied) {
         if (openSettingsIfRequired) {
-          await _openNotificationSettings();
+          if (!await openNotificationSettings()) {
+            return NotificationPermissionRequestResult.denied;
+          }
         }
         return NotificationPermissionRequestResult.awaitingNotificationSettings;
       }
@@ -571,22 +577,21 @@ class NotificationService {
     }
   }
 
-  Future<void> _openNotificationSettings() async {
+  Future<bool> openNotificationSettings() async {
     try {
       await AppSettings.openAppSettings(type: AppSettingsType.notification);
+      return true;
     } on MissingPluginException catch (error, stackTrace) {
       _log.fine(
         'App settings plugin unavailable while opening notification settings.',
         error,
         stackTrace,
       );
+      return false;
     } on PlatformException catch (error, stackTrace) {
       _log.fine('Failed to open notification settings.', error, stackTrace);
+      return false;
     }
-  }
-
-  Future<void> openNotificationSettings() {
-    return _openNotificationSettings();
   }
 
   Future<NotificationPermissionRequestResult>

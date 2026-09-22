@@ -1929,6 +1929,25 @@ class AppLocalizationsEs extends AppLocalizations {
   String get notificationsMessageToggle => 'Notificaciones en segundo plano';
 
   @override
+  String get notificationsPermissionEnabled =>
+      'Las notificaciones están permitidas en este dispositivo.';
+
+  @override
+  String get notificationsPermissionDisabled =>
+      'Las notificaciones no están permitidas en este dispositivo.';
+
+  @override
+  String get notificationsPermissionEnable => 'Activar notificaciones';
+
+  @override
+  String get notificationsPermissionSettings =>
+      'Abrir ajustes de notificaciones';
+
+  @override
+  String get notificationsPermissionFailed =>
+      'No se pudo actualizar el permiso de notificaciones. Inténtalo de nuevo.';
+
+  @override
   String get notificationsBackgroundMessagingHardKillWarning =>
       'Deja Axichat en segundo plano para la entrega en vivo. Forzar la detención de Axichat o restringir la batería puede detener los mensajes en segundo plano.';
 

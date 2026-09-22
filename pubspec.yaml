@@ -90,7 +90,7 @@ dependencies:
     path: packages/rrule
   dnsolve: ^2.0.0
   in_app_update: ^4.2.5
-  app_settings: ^7.0.0
+  app_settings: ^9.0.0
   intl: ^0.20.2 # Required by flutter_localizations; override keeps dash_chat_2 compatible.
   omemo_dart:
     git:

@@ -157,8 +157,6 @@ extension CalendarStateExtensions on CalendarState {
   ({
     ReminderPreferences preferences,
     List<CalendarAlarm> alarms,
-    DateTime? start,
-    DateTime? deadline,
     bool saving,
     ({ReminderPreferences preferences, List<CalendarAlarm>? alarms})? failed,
   })?
@@ -167,23 +165,17 @@ extension CalendarStateExtensions on CalendarState {
     final event = model.dayEvents[itemId];
     final ReminderPreferences preferences;
     final List<CalendarAlarm> alarms;
-    final DateTime? start;
-    final DateTime? deadline;
     switch (kind) {
       case ReminderKind.task:
         if (task == null) return null;
         final effective = taskWithReminders(task);
         preferences = effective.effectiveReminders;
         alarms = effective.icsMeta?.alarms ?? const [];
-        start = effective.scheduledTime;
-        deadline = effective.deadline;
       case ReminderKind.dayEvent:
         if (event == null) return null;
         final effective = dayEventWithReminders(event);
         preferences = effective.effectiveReminders;
         alarms = effective.icsMeta?.alarms ?? const [];
-        start = effective.normalizedStart;
-        deadline = null;
       case ReminderKind.meeting:
         throw StateError('Meeting reminders belong to the meeting feature.');
     }
@@ -191,8 +183,6 @@ extension CalendarStateExtensions on CalendarState {
     return (
       preferences: preferences,
       alarms: ReminderPreferences.splitAlarms(alarms).advancedAlarms,
-      start: start,
-      deadline: deadline,
       saving: pendingReminderSaves.containsKey(actionKey),
       failed: failedReminderEdits[actionKey],
     );

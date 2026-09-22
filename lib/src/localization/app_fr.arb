@@ -1,4 +1,9 @@
 {
+  "notificationsPermissionEnabled": "Les notifications sont autorisées sur cet appareil.",
+  "notificationsPermissionDisabled": "Les notifications ne sont pas autorisées sur cet appareil.",
+  "notificationsPermissionEnable": "Activer les notifications",
+  "notificationsPermissionSettings": "Ouvrir les paramètres de notification",
+  "notificationsPermissionFailed": "Impossible de mettre à jour l’autorisation des notifications. Réessayez.",
   "calendarReminderInactiveStart": "Inactif tant qu’aucune heure de début n’est définie.",
   "calendarReminderInactiveDeadline": "Inactif tant qu’aucune échéance n’est définie.",
   "calendarReminderSelectionInactive": "Les rappels restent inactifs pour les tâches sans heure de début ou échéance correspondante.",

@@ -8,6 +8,15 @@ import 'package:axichat/src/common/async_queue.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/notifications/notification_service.dart';
 
+enum CalendarReminderSourceKind { authenticated, guest }
+
+class CalendarReminderSource {
+  CalendarReminderSource._(this.sourceId, this.kind);
+
+  final String sourceId;
+  final CalendarReminderSourceKind kind;
+}
+
 class CalendarReminderController {
   CalendarReminderController({
     required NotificationService notificationService,
@@ -18,6 +27,11 @@ class CalendarReminderController {
   final NotificationService _notificationService;
   final DateTime Function() _now;
   final AsyncQueue _reconciliation = AsyncQueue();
+  final Map<
+    String,
+    ({CalendarReminderSource source, List<Reminder>? reminders})
+  >
+  _sources = {};
   AppLocalizations? _localizations;
 
   AppLocalizations get _l10n =>
@@ -31,83 +45,148 @@ class CalendarReminderController {
     return (await _notificationService.requestReminderPermissions()).isGranted;
   }
 
-  Future<({bool permissionNeeded, DateTime? refreshAt})> syncSource({
+  CalendarReminderSource registerSource({
     required String sourceId,
-    required Iterable<Reminder> reminders,
-  }) => _reconciliation.run(
-    () => _syncSource(sourceId: sourceId, reminders: reminders),
-  );
+    required CalendarReminderSourceKind kind,
+  }) {
+    if (sourceId.isEmpty) throw ArgumentError.value(sourceId, 'sourceId');
+    final source = CalendarReminderSource._(sourceId, kind);
+    _sources[sourceId] = (source: source, reminders: null);
+    return source;
+  }
 
-  Future<({bool permissionNeeded, DateTime? refreshAt})> _syncSource({
-    required String sourceId,
+  Future<void> releaseSource(CalendarReminderSource source) =>
+      _reconciliation.run(() async {
+        if (identical(_sources[source.sourceId]?.source, source)) {
+          _sources.remove(source.sourceId);
+        }
+      });
+
+  Future<({bool permissionNeeded, DateTime? refreshAt})> syncSource({
+    required CalendarReminderSource source,
     required Iterable<Reminder> reminders,
-  }) async {
+  }) {
+    final snapshot = List<Reminder>.unmodifiable(reminders);
+    return _reconciliation.run(() async {
+      if (!identical(_sources[source.sourceId]?.source, source)) {
+        return (permissionNeeded: false, refreshAt: null);
+      }
+      _sources[source.sourceId] = (source: source, reminders: snapshot);
+      final result = await _reconcile();
+      final now = _now();
+      final times = snapshot
+          .expand((reminder) => reminder.scheduledRemindersAfter(now))
+          .map((reminder) => reminder.time);
+      DateTime? refreshAt;
+      for (final time in times) {
+        if (refreshAt == null || time.isBefore(refreshAt)) refreshAt = time;
+      }
+      return (
+        permissionNeeded: refreshAt != null && result,
+        refreshAt: refreshAt,
+      );
+    });
+  }
+
+  Future<void> reconcile() => _reconciliation.run(() async {
+    await _reconcile();
+  });
+
+  CalendarReminderSource? _sourceForPayload(String? payload) {
+    for (final entry in _sources.values) {
+      if (ScheduledReminder.payloadBelongsToSource(
+        payload,
+        entry.source.sourceId,
+      )) {
+        return entry.source;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _reconcile() async {
     await _notificationService.init();
     await _notificationService.refreshTimeZone();
 
     final DateTime now = _now();
     final schedules =
-        reminders
-            .expand((reminder) => reminder.scheduledRemindersAfter(now))
-            .toList()
-          ..sort((first, second) {
-            final time = first.time.compareTo(second.time);
-            return time != 0
-                ? time
-                : first
-                      .notificationIdFor(sourceId)
-                      .compareTo(second.notificationIdFor(sourceId));
-          });
-    final Map<int, ScheduledReminder> desired = {
-      for (final schedule in schedules.take(
-        ReminderPreferences.maxScheduledNotifications,
-      ))
-        schedule.notificationIdFor(sourceId): schedule,
-    };
+        [
+          for (final entry in _sources.values)
+            if (entry.reminders case final reminders?)
+              for (final reminder in reminders)
+                for (final scheduled in reminder.scheduledRemindersAfter(now))
+                  (source: entry.source, reminder: scheduled),
+        ]..sort((first, second) {
+          final priority = first.source.kind.index.compareTo(
+            second.source.kind.index,
+          );
+          if (priority != 0) return priority;
+          final time = first.reminder.time.compareTo(second.reminder.time);
+          return time != 0
+              ? time
+              : first.reminder
+                    .notificationIdFor(first.source.sourceId)
+                    .compareTo(
+                      second.reminder.notificationIdFor(second.source.sourceId),
+                    );
+        });
 
     final List<PendingNotificationReference> pending =
         await _notificationService.pendingNotificationRequests();
+    final managedIds = <int>{};
+    final unloadedGuestIds = <int>[];
+    var reserved = 0;
+    for (final notification in pending) {
+      if (ScheduledReminder.isLegacyPayload(notification.payload)) continue;
+      final source = _sourceForPayload(notification.payload);
+      if (source != null && _sources[source.sourceId]?.reminders != null) {
+        managedIds.add(notification.id);
+      } else if (source?.kind == CalendarReminderSourceKind.guest) {
+        unloadedGuestIds.add(notification.id);
+      } else {
+        reserved++;
+      }
+    }
+    final available = (ReminderPreferences.maxScheduledNotifications - reserved)
+        .clamp(0, ReminderPreferences.maxScheduledNotifications);
+    final desired = {
+      for (final schedule in schedules.take(available))
+        schedule.reminder.notificationIdFor(schedule.source.sourceId): schedule,
+    };
+    final retainedGuestIds = unloadedGuestIds
+        .take(available - desired.length)
+        .toSet();
     for (final PendingNotificationReference notification in pending) {
       if (ScheduledReminder.isLegacyPayload(notification.payload) ||
-          ScheduledReminder.payloadBelongsToSource(
-                notification.payload,
-                sourceId,
-              ) &&
+          (managedIds.contains(notification.id) ||
+                  unloadedGuestIds.contains(notification.id)) &&
+              !retainedGuestIds.contains(notification.id) &&
               !desired.containsKey(notification.id)) {
         await _notificationService.cancelNotification(notification.id);
       }
     }
 
-    DateTime? refreshAt;
-    for (final ScheduledReminder reminder in desired.values) {
-      if (refreshAt == null || reminder.time.isBefore(refreshAt)) {
-        refreshAt = reminder.time;
-      }
-    }
-    if (desired.isEmpty) {
-      return (permissionNeeded: false, refreshAt: null);
-    }
+    if (schedules.isEmpty) return false;
     if (!await _notificationService.hasNotificationDisplayPermission()) {
-      return (permissionNeeded: true, refreshAt: refreshAt);
+      return true;
     }
 
     final Map<int, PendingNotificationReference> current =
         <int, PendingNotificationReference>{
           for (final PendingNotificationReference notification in pending)
-            if (ScheduledReminder.payloadBelongsToSource(
-              notification.payload,
-              sourceId,
-            ))
-              notification.id: notification,
+            notification.id: notification,
         };
     final bool hasReminderSchedulingPermission = await _notificationService
         .hasReminderSchedulingPermission();
-    for (final MapEntry<int, ScheduledReminder> entry in desired.entries) {
-      final String title = entry.value.title(_l10n);
-      final String payload = entry.value.payloadFor(sourceId);
+    for (final entry in desired.entries) {
+      final source = entry.value.source;
+      if (!identical(_sources[source.sourceId]?.source, source)) continue;
+      final reminder = entry.value.reminder;
+      final String title = reminder.title(_l10n);
+      final String payload = reminder.payloadFor(source.sourceId);
       final PendingNotificationReference? existing = current[entry.key];
       if (existing?.title == title &&
-          existing?.body == entry.value.body &&
+          existing?.body == reminder.body &&
           existing?.payload == payload &&
           !(existing?.awaitingSchedulingPermission == true &&
               hasReminderSchedulingPermission)) {
@@ -118,17 +197,14 @@ class CalendarReminderController {
       }
       await _notificationService.scheduleNotification(
         id: entry.key,
-        scheduledAt: entry.value.time,
+        scheduledAt: reminder.time,
         title: title,
-        body: entry.value.body,
+        body: reminder.body,
         payload: payload,
         urgency: NotificationUrgency.timeSensitive,
       );
     }
 
-    return (
-      permissionNeeded: !hasReminderSchedulingPermission,
-      refreshAt: refreshAt,
-    );
+    return !hasReminderSchedulingPermission;
   }
 }

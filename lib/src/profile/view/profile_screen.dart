@@ -558,9 +558,9 @@ class _ProfileMainView extends StatelessWidget {
       locate: locate,
       onNavigate: onNavigate,
     );
-    final showImportantSection = context.select<SettingsCubit, bool>(
-      (cubit) => cubit.canBackgroundMessaging,
-    );
+    final showImportantSection = context
+        .watch<Capability>()
+        .canRequestNotificationPermission;
     if (!isWideLayout) {
       final profileSectionPadding = EdgeInsets.symmetric(
         horizontal: spacing.s,

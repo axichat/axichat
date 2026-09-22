@@ -1939,6 +1939,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String get notificationsMessageToggle => 'Hintergrundbenachrichtigungen';
 
   @override
+  String get notificationsPermissionEnabled =>
+      'Benachrichtigungen sind auf diesem Gerät erlaubt.';
+
+  @override
+  String get notificationsPermissionDisabled =>
+      'Benachrichtigungen sind auf diesem Gerät nicht erlaubt.';
+
+  @override
+  String get notificationsPermissionEnable => 'Benachrichtigungen aktivieren';
+
+  @override
+  String get notificationsPermissionSettings =>
+      'Benachrichtigungseinstellungen öffnen';
+
+  @override
+  String get notificationsPermissionFailed =>
+      'Die Benachrichtigungsberechtigung konnte nicht aktualisiert werden. Versuche es erneut.';
+
+  @override
   String get notificationsBackgroundMessagingHardKillWarning =>
       'Lass Axichat für Live-Zustellung im Hintergrund laufen. Erzwingen des Stopps oder Akku-Beschränkungen können Hintergrundnachrichten stoppen.';
 

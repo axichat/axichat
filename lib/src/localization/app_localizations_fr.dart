@@ -1936,6 +1936,25 @@ class AppLocalizationsFr extends AppLocalizations {
   String get notificationsMessageToggle => 'Notifications en arrière-plan';
 
   @override
+  String get notificationsPermissionEnabled =>
+      'Les notifications sont autorisées sur cet appareil.';
+
+  @override
+  String get notificationsPermissionDisabled =>
+      'Les notifications ne sont pas autorisées sur cet appareil.';
+
+  @override
+  String get notificationsPermissionEnable => 'Activer les notifications';
+
+  @override
+  String get notificationsPermissionSettings =>
+      'Ouvrir les paramètres de notification';
+
+  @override
+  String get notificationsPermissionFailed =>
+      'Impossible de mettre à jour l’autorisation des notifications. Réessayez.';
+
+  @override
   String get notificationsBackgroundMessagingHardKillWarning =>
       'Laissez Axichat en arrière-plan pour la réception en direct. Forcer l’arrêt d’Axichat ou restreindre la batterie peut arrêter les messages en arrière-plan.';
 

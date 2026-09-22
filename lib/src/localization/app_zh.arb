@@ -1,4 +1,9 @@
 {
+  "notificationsPermissionEnabled": "此设备已允许通知。",
+  "notificationsPermissionDisabled": "此设备未允许通知。",
+  "notificationsPermissionEnable": "启用通知",
+  "notificationsPermissionSettings": "打开通知设置",
+  "notificationsPermissionFailed": "无法更新通知权限。请重试。",
   "calendarReminderInactiveStart": "设置开始时间后才会生效。",
   "calendarReminderInactiveDeadline": "设置截止时间后才会生效。",
   "calendarReminderSelectionInactive": "未设置相应开始时间或截止时间的任务，其提醒暂不生效。",

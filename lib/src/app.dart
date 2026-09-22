@@ -449,6 +449,7 @@ class _AxichatState extends State<Axichat> {
                     BlocProvider(create: (context) => ComposeWindowCubit()),
                     if (widget._storageManager.guestStorage != null)
                       BlocProvider(
+                        lazy: false,
                         create: (context) => GuestCalendarBloc(
                           storage: widget._storageManager.guestStorage!,
                           reminderController: _reminderController,
@@ -1310,6 +1311,10 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
 
   void _handleLifecycleResume() {
     context.read<UpdateCubit>().refresh();
+    fireAndForget(
+      context.read<CalendarReminderController>().reconcile,
+      operationName: 'CalendarReminderController.reconcileOnResume',
+    );
     fireAndForget(
       () => context.read<NotificationRequestCubit>().handleLifecycleResume(),
       operationName: 'NotificationRequestCubit.handleLifecycleResume',

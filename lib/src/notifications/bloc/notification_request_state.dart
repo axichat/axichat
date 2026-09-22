@@ -10,6 +10,7 @@ class NotificationRequestState {
     this.hasReminderSchedulingPermission,
     this.isCheckingPermissions = false,
     this.isRequestingPermissions = false,
+    this.permissionRequestFailed = false,
     this.isEnablingForeground = false,
     this.isDisablingForeground = false,
     this.backgroundMessagingPhase = NotificationBackgroundMessagingPhase.idle,
@@ -22,6 +23,7 @@ class NotificationRequestState {
   final bool? hasReminderSchedulingPermission;
   final bool isCheckingPermissions;
   final bool isRequestingPermissions;
+  final bool permissionRequestFailed;
   final bool isEnablingForeground;
   final bool isDisablingForeground;
   final NotificationBackgroundMessagingPhase backgroundMessagingPhase;
@@ -41,6 +43,7 @@ class NotificationRequestState {
     bool? hasReminderSchedulingPermission,
     bool? isCheckingPermissions,
     bool? isRequestingPermissions,
+    bool? permissionRequestFailed,
     bool? isEnablingForeground,
     bool? isDisablingForeground,
     NotificationBackgroundMessagingPhase? backgroundMessagingPhase,
@@ -59,6 +62,8 @@ class NotificationRequestState {
           isCheckingPermissions ?? this.isCheckingPermissions,
       isRequestingPermissions:
           isRequestingPermissions ?? this.isRequestingPermissions,
+      permissionRequestFailed:
+          permissionRequestFailed ?? this.permissionRequestFailed,
       isEnablingForeground: isEnablingForeground ?? this.isEnablingForeground,
       isDisablingForeground:
           isDisablingForeground ?? this.isDisablingForeground,

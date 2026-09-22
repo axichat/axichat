@@ -1797,6 +1797,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsMessageToggle => '后台通知';
 
   @override
+  String get notificationsPermissionEnabled => '此设备已允许通知。';
+
+  @override
+  String get notificationsPermissionDisabled => '此设备未允许通知。';
+
+  @override
+  String get notificationsPermissionEnable => '启用通知';
+
+  @override
+  String get notificationsPermissionSettings => '打开通知设置';
+
+  @override
+  String get notificationsPermissionFailed => '无法更新通知权限。请重试。';
+
+  @override
   String get notificationsBackgroundMessagingHardKillWarning =>
       '请让 Axichat 在后台运行以实时接收消息。强行停止 Axichat 或限制电池使用可能会停止后台消息。';
 
@@ -9891,6 +9906,21 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get notificationsMessageToggle => '背景通知';
+
+  @override
+  String get notificationsPermissionEnabled => '此裝置已允許通知。';
+
+  @override
+  String get notificationsPermissionDisabled => '此裝置未允許通知。';
+
+  @override
+  String get notificationsPermissionEnable => '啟用通知';
+
+  @override
+  String get notificationsPermissionSettings => '開啟通知設定';
+
+  @override
+  String get notificationsPermissionFailed => '無法更新通知權限。請重試。';
 
   @override
   String get notificationsBackgroundMessagingHardKillWarning =>

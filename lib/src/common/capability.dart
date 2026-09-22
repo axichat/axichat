@@ -17,6 +17,9 @@ class Capability {
 
   bool get canBackgroundMessaging => canForegroundService;
 
+  bool get canRequestNotificationPermission =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
   bool get canForegroundService => Platform.isAndroid;
 
   bool get usesPlatformForegroundService => canForegroundService;

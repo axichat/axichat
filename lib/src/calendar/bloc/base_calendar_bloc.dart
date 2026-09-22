@@ -62,6 +62,8 @@ abstract class BaseCalendarBloc
     required String storagePrefix,
     String storageId = '',
     CalendarReminderController? reminderController,
+    CalendarReminderSourceKind reminderSourceKind =
+        CalendarReminderSourceKind.authenticated,
     ReminderService? reminderService,
     CalendarTransferService transferService = const CalendarTransferService(),
     String? reminderAccountAddress,
@@ -76,6 +78,10 @@ abstract class BaseCalendarBloc
        _storage = storage,
        super(CalendarState.initial()) {
     _assertStorageRegistered();
+    _reminderSource = reminderController?.registerSource(
+      sourceId: _reminderSourceId,
+      kind: reminderSourceKind,
+    );
     on<CalendarStarted>(_onStarted);
     on<CalendarDataChanged>(_onDataChanged);
     on<CalendarReminderPermissionsRequested>(_onReminderPermissionsRequested);
@@ -155,6 +161,7 @@ abstract class BaseCalendarBloc
   }
 
   final CalendarReminderController? _reminderController;
+  late final CalendarReminderSource? _reminderSource;
   final ReminderService? _reminderService;
   final CalendarTransferService _transferService;
 
@@ -618,9 +625,11 @@ abstract class BaseCalendarBloc
   Future<void> _synchronizeReminders(Emitter<CalendarState> emit) async {
     try {
       final DateTime now = _now();
+      final source = _reminderSource;
+      if (source == null) return;
       final ({bool permissionNeeded, DateTime? refreshAt})? result =
           await _reminderController?.syncSource(
-            sourceId: _reminderSourceId,
+            source: source,
             reminders: <Reminder>[
               ...state.calendarWithReminderPreferences.remindersAfter(now),
               ...state.meetings.remindersAfter(now),
@@ -3871,6 +3880,8 @@ abstract class BaseCalendarBloc
     await super.close();
     await _reminderWrites.pending;
     _reminderRefreshTimer?.cancel();
+    final source = _reminderSource;
+    if (source != null) await _reminderController?.releaseSource(source);
   }
 
   /// Called when any critical path changes. Override for bulk sync fallback.

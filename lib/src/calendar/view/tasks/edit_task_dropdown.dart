@@ -826,6 +826,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                 child: CalendarItemReminderField<B>(
                   kind: ReminderKind.task,
                   itemId: widget.task.baseId,
+                  start: _startTime,
+                  deadline: _deadline,
                 ),
               ),
               AxiSheetSection(
@@ -1017,6 +1019,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                               CalendarItemReminderField<B>(
                                 kind: ReminderKind.task,
                                 itemId: widget.task.baseId,
+                                start: _startTime,
+                                deadline: _deadline,
                               ),
                             ],
                             SizedBox(height: context.spacing.m),

@@ -1,4 +1,9 @@
 {
+  "notificationsPermissionEnabled": "Las notificaciones están permitidas en este dispositivo.",
+  "notificationsPermissionDisabled": "Las notificaciones no están permitidas en este dispositivo.",
+  "notificationsPermissionEnable": "Activar notificaciones",
+  "notificationsPermissionSettings": "Abrir ajustes de notificaciones",
+  "notificationsPermissionFailed": "No se pudo actualizar el permiso de notificaciones. Inténtalo de nuevo.",
   "calendarReminderInactiveStart": "Inactivo hasta que se establezca una hora de inicio.",
   "calendarReminderInactiveDeadline": "Inactivo hasta que se establezca una fecha límite.",
   "calendarReminderSelectionInactive": "Los recordatorios permanecen inactivos en las tareas sin la hora de inicio o fecha límite correspondiente.",
