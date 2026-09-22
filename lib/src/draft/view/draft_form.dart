@@ -28,6 +28,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/draft_composer_view.dart';
+import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -47,6 +48,8 @@ import 'package:uuid/uuid.dart';
 class DraftForm extends StatefulWidget {
   const DraftForm({
     super.key,
+    this.reopening = false,
+    this.onReopened,
     this.id,
     this.causalToken,
     this.body = '',
@@ -69,8 +72,10 @@ class DraftForm extends StatefulWidget {
     this.onDiscarded,
     this.onDraftSaved,
     this.minimumContentHeight,
-  });
+  }) : assert(!reopening || onReopened != null);
 
+  final bool reopening;
+  final ValueChanged<ResolvedDraft?>? onReopened;
   final int? id;
   final DraftCausalToken? causalToken;
   final String body;
@@ -194,6 +199,7 @@ class DraftFormState extends State<DraftForm> {
   ({Future<void> completion, Future<Draft?> persistedDraft})?
   _draftPersistenceOperation;
   Future<void>? _autosavePreferenceOperation;
+  Future<ResolvedDraft?>? _reopenOperation;
   Future<void>? _attachmentSnapshotOperation;
   Future<void>? _attachmentHydrationOperation;
   Future<void>? _attachmentPreparationOperation;
@@ -205,7 +211,8 @@ class DraftFormState extends State<DraftForm> {
   bool _attachmentReleaseClaimed = false;
 
   Future<int?> persistForMinimize() async {
-    if (_savingDraft ||
+    if (widget.reopening ||
+        _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return null;
@@ -293,6 +300,7 @@ class DraftFormState extends State<DraftForm> {
         );
     _autosaveEnabled = widget.autosaveEnabled;
     _lastSavedSignature = _savedSignatureFromSeed();
+    unawaited(_reopen());
   }
 
   @override
@@ -314,6 +322,9 @@ class DraftFormState extends State<DraftForm> {
   @override
   void didUpdateWidget(covariant DraftForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.reopening && !widget.reopening) {
+      _scheduleAutosave();
+    }
     final newId = widget.id;
     if (newId != null && newId != id) {
       id = newId;
@@ -322,6 +333,7 @@ class DraftFormState extends State<DraftForm> {
         oldWidget.quoteTarget != widget.quoteTarget) {
       _scheduleAutosave();
     }
+    unawaited(_reopen());
   }
 
   @override
@@ -546,7 +558,7 @@ class DraftFormState extends State<DraftForm> {
     return Column(mainAxisSize: MainAxisSize.min, children: banners);
   }
 
-  Widget? _forwardedPreview(double baseFontSize) {
+  Widget? _forwardedPreview(double baseFontSize, {required bool enabled}) {
     if (_forwardedBlocks.isEmpty) {
       return null;
     }
@@ -556,6 +568,7 @@ class DraftFormState extends State<DraftForm> {
       children: [
         for (final block in _forwardedBlocks)
           _DraftForwardedBlockPreview(
+            enabled: enabled,
             block: block,
             showImages: _forwardPreviewShowImages[block.blockId] == true,
             originalContentUnblocked:
@@ -806,6 +819,7 @@ class DraftFormState extends State<DraftForm> {
                             _preparingSend ||
                             state.isSendingOwner(_sendOwnerId);
                         final enabled =
+                            !widget.reopening &&
                             !sendFlowActive &&
                             !_savingDraft &&
                             !_discardingDraft &&
@@ -920,6 +934,7 @@ class DraftFormState extends State<DraftForm> {
                           onSubjectSubmitted: _bodyFocusNode.requestFocus,
                           forwardedPreview: _forwardedPreview(
                             settingsState.messageTextSize.fontSize,
+                            enabled: editable,
                           ),
                           banner: _composerBanner(widget.banner),
                           subjectTrailing: widget.subjectTrailing,
@@ -2021,7 +2036,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _scheduleAutosave() {
-    if (!mounted) {
+    if (!mounted || widget.reopening) {
       return;
     }
     if (!_autosaveEnabled) {
@@ -2250,6 +2265,7 @@ class DraftFormState extends State<DraftForm> {
 
   Future<void> _handleAutosaveTick() async {
     if (!mounted ||
+        widget.reopening ||
         _autosaveInFlight ||
         _savingDraft ||
         _discardingDraft ||
@@ -2634,7 +2650,8 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> handleCloseRequest() async {
-    if (_savingDraft ||
+    if (widget.reopening ||
+        _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
       return false;
@@ -2672,6 +2689,83 @@ class DraftFormState extends State<DraftForm> {
       _scheduleAutosave();
     }
     return closed;
+  }
+
+  Future<void> _reopen() async {
+    if (!widget.reopening || _reopenOperation != null) return;
+    final onReopened = widget.onReopened!;
+    final operation = _prepareForReopen();
+    _reopenOperation = operation;
+    ResolvedDraft? resolvedDraft;
+    try {
+      resolvedDraft = await operation;
+    } finally {
+      _reopenOperation = null;
+      onReopened(mounted ? resolvedDraft : null);
+    }
+  }
+
+  Future<ResolvedDraft?> _prepareForReopen() async {
+    if (_attachmentReleaseClaimed ||
+        _preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        _duplicatingDraft ||
+        context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+      return null;
+    }
+    _autosaveTimer?.cancel();
+    try {
+      await _awaitDraftPersistenceReadiness();
+      await _autosavePreferenceOperation;
+      if (!mounted) return null;
+      final draftId = id;
+      if (draftId == null) return null;
+      final latest = await context.read<DraftCubit>().loadDraft(draftId);
+      if (!mounted) return null;
+      if (latest == null) {
+        _showToast(context.l10n.chatDraftUnavailable);
+        return null;
+      }
+      if (!latest.hasConflict && latest.causalToken == _baseCausalToken) {
+        return null;
+      }
+      if (_shouldPromptBeforeClose()) {
+        final action = await _confirmCloseAction();
+        if (!mounted ||
+            action == null ||
+            action == _DraftFormCloseAction.cancel) {
+          return null;
+        }
+        if (action == _DraftFormCloseAction.save) {
+          if (await _saveDraft(reason: _DraftSaveReason.manual) == null ||
+              !mounted) {
+            return null;
+          }
+        }
+      }
+      final result = await prepareResolvedDraftForEditing(context, draftId);
+      if (!mounted) return null;
+      if (result is DraftReadyForEditing) return result.draft;
+      if (result == DraftNotOpened.deleted) {
+        _closeComposer();
+      } else if (result != DraftNotOpened.cancelled) {
+        _showToast(context.l10n.chatDraftUnavailable);
+      }
+    } on DraftMutationException {
+      if (mounted) _showToast(context.l10n.draftConflictChanged);
+    } on DraftAttachmentHydrationException {
+      if (mounted) _showToast(context.l10n.draftAttachmentFailed);
+    } on ComposerAttachmentStagingException {
+      if (mounted) _showToast(context.l10n.chatDraftSaveFailed);
+    } on FileSystemException {
+      if (mounted) _showToast(context.l10n.chatDraftSaveFailed);
+    } on XmppException {
+      if (mounted) _showToast(context.l10n.chatDraftUnavailable);
+    } finally {
+      _scheduleAutosave();
+    }
+    return null;
   }
 
   bool _shouldPromptBeforeClose() {
@@ -2971,6 +3065,7 @@ class DraftFormState extends State<DraftForm> {
     try {
       outcome = await sendComposerDraft(
         id: id,
+        autosaveEnabled: _autosaveEnabled,
         causalToken: _baseCausalToken,
         recipientSelections: recipientSelections,
         xmppTargets: partition.xmpp,
@@ -3416,6 +3511,7 @@ class DraftFormState extends State<DraftForm> {
 
 class _DraftForwardedBlockPreview extends StatelessWidget {
   const _DraftForwardedBlockPreview({
+    required this.enabled,
     required this.block,
     required this.showImages,
     required this.originalContentUnblocked,
@@ -3427,6 +3523,7 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
     required this.onLinkTap,
   });
 
+  final bool enabled;
   final DraftForwardedBlock block;
   final bool showImages;
   final bool originalContentUnblocked;
@@ -3462,13 +3559,13 @@ class _DraftForwardedBlockPreview extends StatelessWidget {
             if (block.isConverted)
               AxiButton.outline(
                 size: AxiButtonSize.sm,
-                onPressed: () => unawaited(onRestore()),
+                onPressed: enabled ? () => unawaited(onRestore()) : null,
                 child: Text(context.l10n.draftForwardRestoreAction),
               )
             else
               AxiButton.outline(
                 size: AxiButtonSize.sm,
-                onPressed: onConvert,
+                onPressed: enabled ? onConvert : null,
                 child: Text(context.l10n.draftForwardConvertAction),
               ),
           ],

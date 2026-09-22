@@ -17,6 +17,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
 
   void openDraft({required ComposeDraftSeed seed}) {
     final draftId = seed.id;
+    if (draftId != null && requestReopenDraft(draftId)) return;
     if (draftId != null) {
       final existingIndex = state.windows.indexWhere(
         (entry) => entry.seed.id == draftId,
@@ -25,13 +26,11 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
         final windows = List<ComposeWindowEntry>.of(state.windows);
         final existing = windows.removeAt(existingIndex);
         windows.add(
-          existing.isMinimized
-              ? existing.copyWith(
-                  view: ComposeWindowView.normal,
-                  seed: seed,
-                  session: _nextSession++,
-                )
-              : existing,
+          existing.copyWith(
+            view: ComposeWindowView.normal,
+            seed: seed,
+            session: _nextSession++,
+          ),
         );
         emit(state.copyWith(windows: windows));
         return;
@@ -44,6 +43,42 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
       session: _nextSession++,
     );
     emit(state.copyWith(windows: [...state.windows, entry]));
+  }
+
+  bool requestReopenDraft(int draftId) {
+    final index = state.windows.indexWhere(
+      (entry) => entry.seed.id == draftId && !entry.isMinimized,
+    );
+    if (index == -1) return false;
+    final windows = List<ComposeWindowEntry>.of(state.windows);
+    final entry = windows.removeAt(index);
+    windows.add(entry);
+    emit(
+      state.copyWith(
+        windows: windows,
+        reopeningWindowIds: {...state.reopeningWindowIds, entry.id},
+      ),
+    );
+    return true;
+  }
+
+  void finishReopenDraft(int windowId, {ComposeDraftSeed? seed}) {
+    if (!state.reopeningWindowIds.contains(windowId)) return;
+    final windows = state.windows
+        .map((entry) {
+          if (entry.id != windowId || seed == null) return entry;
+          if (entry.seed.id != seed.id) {
+            throw StateError('A compose window cannot change draft identity.');
+          }
+          return entry.copyWith(seed: seed, session: _nextSession++);
+        })
+        .toList(growable: false);
+    emit(
+      state.copyWith(
+        windows: windows,
+        reopeningWindowIds: {...state.reopeningWindowIds}..remove(windowId),
+      ),
+    );
   }
 
   void recordDraft(int windowId, ResolvedDraft resolvedDraft) {
@@ -107,6 +142,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
   void closeWindow(int id) => emit(
     state.copyWith(
       windows: state.windows.where((entry) => entry.id != id).toList(),
+      reopeningWindowIds: {...state.reopeningWindowIds}..remove(id),
     ),
   );
 

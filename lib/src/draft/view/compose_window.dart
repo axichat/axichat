@@ -58,6 +58,9 @@ class ComposeWindowOverlay extends StatelessWidget {
                     _ComposeWindowShell(
                       key: ValueKey(state.windows[index].id),
                       entry: state.windows[index],
+                      reopening: state.reopeningWindowIds.contains(
+                        state.windows[index].id,
+                      ),
                       index: index,
                       viewportSize: viewportSize,
                       viewPadding: viewPadding,
@@ -93,7 +96,7 @@ class _ComposeWindowHeader extends StatelessWidget {
   final bool expanded;
   final VoidCallback? onMinimize;
   final VoidCallback? onToggleExpanded;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
   final GestureDragStartCallback onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
   final GestureDragEndCallback onDragEnd;
@@ -233,12 +236,16 @@ class _ComposeWindowBody extends StatelessWidget {
     required this.id,
     super.key,
     required this.seed,
+    required this.reopening,
+    required this.onReopened,
     required this.availableHeight,
     required this.draftFormKey,
   });
 
   final int id;
   final ComposeDraftSeed seed;
+  final bool reopening;
+  final ValueChanged<ResolvedDraft?> onReopened;
   final double availableHeight;
   final GlobalKey<DraftFormState> draftFormKey;
 
@@ -248,6 +255,8 @@ class _ComposeWindowBody extends StatelessWidget {
       height: availableHeight,
       child: ComposeDraftContent(
         seed: seed,
+        reopening: reopening,
+        onReopened: onReopened,
         draftFormKey: draftFormKey,
         onClosed: () => context.read<ComposeWindowCubit>().closeWindow(id),
         onDiscarded: () => context.read<ComposeWindowCubit>().closeWindow(id),
@@ -268,6 +277,7 @@ class _ComposeWindowShell extends StatefulWidget {
   const _ComposeWindowShell({
     super.key,
     required this.entry,
+    required this.reopening,
     required this.index,
     required this.viewportSize,
     required this.viewPadding,
@@ -275,6 +285,7 @@ class _ComposeWindowShell extends StatefulWidget {
   });
 
   final ComposeWindowEntry entry;
+  final bool reopening;
   final int index;
   final Size viewportSize;
   final EdgeInsets viewPadding;
@@ -286,6 +297,7 @@ class _ComposeWindowShell extends StatefulWidget {
 
 class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   late GlobalKey<DraftFormState> _draftFormKey;
+  late ValueChanged<ResolvedDraft?> _finishReopen;
   Offset? _dragStartPosition;
   Offset? _pointerStart;
   bool _isDragging = false;
@@ -295,6 +307,22 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   void initState() {
     super.initState();
     _draftFormKey = GlobalKey<DraftFormState>();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final windowId = widget.entry.id;
+    final finishReopen = context.read<ComposeWindowCubit>().finishReopenDraft;
+    _finishReopen = (resolvedDraft) => finishReopen(
+      windowId,
+      seed: resolvedDraft == null
+          ? null
+          : ComposeDraftSeed.fromResolvedDraft(
+              resolvedDraft,
+              causalToken: resolvedDraft.draft.causalToken,
+            ),
+    );
   }
 
   @override
@@ -488,15 +516,17 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                 seed: entry.seed,
                 minimized: isMinimized,
                 expanded: isExpanded,
-                onMinimize: _minimizing
+                onMinimize: _minimizing || widget.reopening
                     ? null
                     : () => unawaited(_requestMinimize()),
-                onToggleExpanded: isMinimized || _minimizing
+                onToggleExpanded: isMinimized || _minimizing || widget.reopening
                     ? null
                     : () => context.read<ComposeWindowCubit>().toggleExpanded(
                         entry.id,
                       ),
-                onClose: () => unawaited(_requestClose()),
+                onClose: widget.reopening
+                    ? null
+                    : () => unawaited(_requestClose()),
                 onDragStart: (details) =>
                     _handleDragStart(details, resolvedOffset),
                 onDragUpdate: (details) => _handleDragUpdate(
@@ -518,6 +548,8 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                       key: ValueKey(entry.session),
                       id: entry.id,
                       seed: entry.seed,
+                      reopening: widget.reopening,
+                      onReopened: _finishReopen,
                       availableHeight: bodyHeight,
                       draftFormKey: _draftFormKey,
                     ),

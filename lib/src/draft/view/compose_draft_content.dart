@@ -23,6 +23,8 @@ class ComposeDraftContent extends StatelessWidget {
   const ComposeDraftContent({
     super.key,
     required this.seed,
+    this.reopening = false,
+    this.onReopened,
     this.draftFormKey,
     this.recipientCountAdjustment = 0,
     this.subjectTrailing,
@@ -33,6 +35,8 @@ class ComposeDraftContent extends StatelessWidget {
   });
 
   final ComposeDraftSeed seed;
+  final bool reopening;
+  final ValueChanged<ResolvedDraft?>? onReopened;
   final GlobalKey<DraftFormState>? draftFormKey;
   final int recipientCountAdjustment;
   final Widget? subjectTrailing;
@@ -45,6 +49,8 @@ class ComposeDraftContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return _ComposeDraftFormContent(
       seed: seed,
+      reopening: reopening,
+      onReopened: onReopened,
       draftFormKey: draftFormKey,
       recipientCountAdjustment: recipientCountAdjustment,
       subjectTrailing: subjectTrailing,
@@ -60,6 +66,8 @@ class ComposeDraftContent extends StatelessWidget {
 class _ComposeDraftFormContent extends StatefulWidget {
   const _ComposeDraftFormContent({
     required this.seed,
+    required this.reopening,
+    required this.onReopened,
     required this.showQuoteBanner,
     this.draftFormKey,
     this.recipientCountAdjustment = 0,
@@ -71,6 +79,8 @@ class _ComposeDraftFormContent extends StatefulWidget {
   });
 
   final ComposeDraftSeed seed;
+  final bool reopening;
+  final ValueChanged<ResolvedDraft?>? onReopened;
   final bool showQuoteBanner;
   final GlobalKey<DraftFormState>? draftFormKey;
   final int recipientCountAdjustment;
@@ -167,6 +177,8 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
           );
     return DraftForm(
       key: widget.draftFormKey,
+      reopening: widget.reopening,
+      onReopened: widget.onReopened,
       id: widget.seed.id,
       causalToken: widget.seed.causalToken,
       initialRecipients: initial.recipients,
@@ -186,6 +198,7 @@ class _ComposeDraftFormContentState extends State<_ComposeDraftFormContent> {
       banner: quoteTarget == null
           ? null
           : _DraftQuoteBanner(
+              enabled: !widget.reopening,
               quotedMessage: _quotedMessage,
               selfJid: myJid,
               onClear: _handleQuoteCleared,
@@ -388,11 +401,13 @@ String? _domainFromAddress(String? value) {
 
 class _DraftQuoteBanner extends StatelessWidget {
   const _DraftQuoteBanner({
+    required this.enabled,
     required this.quotedMessage,
     required this.selfJid,
     required this.onClear,
   });
 
+  final bool enabled;
   final Message? quotedMessage;
   final String? selfJid;
   final VoidCallback onClear;
@@ -407,6 +422,7 @@ class _DraftQuoteBanner extends StatelessWidget {
         ? context.l10n.chatSenderYou
         : displaySafeAddress(senderJid);
     return ComposerQuoteBanner(
+      enabled: enabled,
       senderLabel: senderLabel,
       previewText: _previewText(context),
       isSelf: senderJid?.normalizedJidKey == normalizedSelfJid,

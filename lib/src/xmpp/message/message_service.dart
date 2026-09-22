@@ -2524,7 +2524,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   createdAt: DateTime.timestamp().toUtc(),
                   document: document,
                   attachmentMetadata: attachmentMetadataRows,
-                  autosaveEnabled: autosaveEnabled,
+                  autosaveEnabled: current?.autosaveEnabled ?? autosaveEnabled,
                 );
                 return (
                   attachmentMetadata: attachmentMetadata,

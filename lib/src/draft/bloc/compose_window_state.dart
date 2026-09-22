@@ -87,16 +87,32 @@ class ComposeDraftSeed extends Equatable {
 
 @immutable
 class ComposeWindowState extends Equatable {
-  const ComposeWindowState({this.windows = const []});
+  const ComposeWindowState({
+    this.windows = const [],
+    this.reopeningWindowIds = const <int>{},
+  });
 
   final List<ComposeWindowEntry> windows;
+  final Set<int> reopeningWindowIds;
 
-  ComposeWindowState copyWith({List<ComposeWindowEntry>? windows}) {
-    return ComposeWindowState(windows: windows ?? this.windows);
+  Set<int> get reopeningDraftIds => {
+    for (final entry in windows)
+      if (reopeningWindowIds.contains(entry.id))
+        if (entry.seed.id case final int draftId) draftId,
+  };
+
+  ComposeWindowState copyWith({
+    List<ComposeWindowEntry>? windows,
+    Set<int>? reopeningWindowIds,
+  }) {
+    return ComposeWindowState(
+      windows: windows ?? this.windows,
+      reopeningWindowIds: reopeningWindowIds ?? this.reopeningWindowIds,
+    );
   }
 
   @override
-  List<Object?> get props => [windows];
+  List<Object?> get props => [windows, reopeningWindowIds];
 }
 
 @immutable

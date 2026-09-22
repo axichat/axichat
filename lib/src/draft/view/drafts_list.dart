@@ -56,6 +56,9 @@ class _DraftsListState extends State<DraftsList> {
     if (_openingDraftIds.contains(draftId)) {
       return;
     }
+    if (context.read<ComposeWindowCubit>().requestReopenDraft(draftId)) {
+      return;
+    }
     setState(() => _openingDraftIds.add(draftId));
     try {
       final result = await prepareResolvedDraftForEditing(context, draftId);
@@ -223,19 +226,26 @@ class _DraftsListState extends State<DraftsList> {
                   item.jid.normalizedJidKey ?? item.jid.toLowerCase():
                       item.avatarPath,
               };
-              return _DraftsListBody(
-                items: state.visibleItems ?? cachedVisibleItems ?? items,
-                l10n: l10n,
-                avatarByJid: avatarByJid,
-                openingDraftIds: _openingDraftIds,
-                deletingDraftIds: _deletingDraftIds,
-                duplicatingDraftIds: _duplicatingDraftIds,
-                syncIssues: state.syncIssues,
-                retryingItemIds: _retryingItemIds,
-                onOpenDraft: _openDraft,
-                onDeleteDraft: _deleteDraft,
-                onDuplicateDraft: _duplicateDraft,
-                onRetryDraftSync: _retryDraftSync,
+              return BlocBuilder<ComposeWindowCubit, ComposeWindowState>(
+                buildWhen: (previous, current) =>
+                    previous.reopeningWindowIds != current.reopeningWindowIds,
+                builder: (context, windowState) => _DraftsListBody(
+                  items: state.visibleItems ?? cachedVisibleItems ?? items,
+                  l10n: l10n,
+                  avatarByJid: avatarByJid,
+                  openingDraftIds: {
+                    ..._openingDraftIds,
+                    ...windowState.reopeningDraftIds,
+                  },
+                  deletingDraftIds: _deletingDraftIds,
+                  duplicatingDraftIds: _duplicatingDraftIds,
+                  syncIssues: state.syncIssues,
+                  retryingItemIds: _retryingItemIds,
+                  onOpenDraft: _openDraft,
+                  onDeleteDraft: _deleteDraft,
+                  onDuplicateDraft: _duplicateDraft,
+                  onRetryDraftSync: _retryDraftSync,
+                ),
               );
             },
           );

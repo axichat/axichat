@@ -2986,6 +2986,12 @@ Future<void> _handleMenuAction(
 }
 
 Future<void> _resumeDraft(BuildContext context, Draft draft) async {
+  if (context.read<ComposeWindowCubit>().requestReopenDraft(draft.id)) {
+    context.read<AccessibilityActionBloc>().add(
+      const AccessibilityMenuClosed(),
+    );
+    return;
+  }
   try {
     final result = await prepareResolvedDraftForEditing(context, draft.id);
     if (!context.mounted) {
