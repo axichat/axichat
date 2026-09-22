@@ -1148,7 +1148,7 @@ class CalendarViewModeToggle extends StatelessWidget {
     return SizedBox(
       width: controlWidth,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: minHeight),
+        constraints: BoxConstraints.tightFor(height: minHeight),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: context.colorScheme.card,
@@ -1892,10 +1892,11 @@ class _CalendarDropdown extends StatelessWidget {
           const _DayHeaders(),
           SizedBox(height: spacing.s),
           GridView.builder(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
+              crossAxisCount: DateTime.daysPerWeek,
               mainAxisSpacing: spacing.xs,
               crossAxisSpacing: spacing.xs,
             ),
@@ -1998,7 +1999,7 @@ class _CalendarDropdown extends StatelessWidget {
 
   List<DateTime> _monthDays(DateTime month) {
     final firstDay = DateTime(month.year, month.month, 1);
-    final leading = firstDay.weekday % DateTime.daysPerWeek;
+    final leading = firstDay.weekday - DateTime.monday;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final totalCells = leading + daysInMonth;
     final trailing = (totalCells % 7 == 0) ? 0 : 7 - (totalCells % 7);
@@ -2034,8 +2035,11 @@ class _CalendarDropdown extends StatelessWidget {
   }
 
   DateTime _weekStart(DateTime date) {
-    final weekday = date.weekday % 7;
-    return DateTime(date.year, date.month, date.day - weekday);
+    return DateTime(
+      date.year,
+      date.month,
+      date.day - (date.weekday - DateTime.monday),
+    );
   }
 }
 
@@ -2046,22 +2050,26 @@ class _DayHeaders extends StatelessWidget {
   Widget build(BuildContext context) {
     final labels = MaterialLocalizations.of(context).narrowWeekdays;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: labels
-          .map(
-            (label) => Expanded(
-              child: Center(
-                child: Text(
-                  label,
-                  style: context.textTheme.label.strong.copyWith(
-                    color: calendarSubtitleColor,
-                    letterSpacing: 0.5,
-                  ),
+      children: [
+        for (
+          var weekday = DateTime.monday;
+          weekday <= DateTime.sunday;
+          weekday++
+        ) ...[
+          if (weekday != DateTime.monday) SizedBox(width: context.spacing.xs),
+          Expanded(
+            child: Center(
+              child: Text(
+                labels[weekday % DateTime.daysPerWeek],
+                style: context.textTheme.label.strong.copyWith(
+                  color: calendarSubtitleColor,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),
-          )
-          .toList(),
+          ),
+        ],
+      ],
     );
   }
 }

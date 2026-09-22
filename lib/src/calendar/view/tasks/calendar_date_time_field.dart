@@ -870,7 +870,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 List<String> _weekdayLabels(BuildContext context) {
   final localizations = MaterialLocalizations.of(context);
   final List<String> weekdays = localizations.narrowWeekdays;
-  final int startIndex = localizations.firstDayOfWeekIndex;
+  const int startIndex = DateTime.monday;
   return List<String>.generate(
     weekdays.length,
     (index) => weekdays[(index + startIndex) % weekdays.length],
@@ -1200,7 +1200,7 @@ class _DeadlineCalendarGrid extends StatelessWidget {
     final year = visibleMonth.year;
     final month = visibleMonth.month;
     final firstOfMonth = DateTime(year, month, 1);
-    final firstWeekday = firstOfMonth.weekday % 7;
+    final firstWeekday = firstOfMonth.weekday - DateTime.monday;
     final daysInMonth = DateTime(year, month + 1, 0).day;
     final spacing = context.spacing;
 
@@ -1248,39 +1248,52 @@ class _DeadlineCalendarGrid extends StatelessWidget {
               weekdayRow.add(SizedBox(width: spacing.xs));
             }
           }
-          return Column(
-            children: [
-              Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
-              SizedBox(height: spacing.s),
-              Wrap(
-                spacing: spacing.xs,
-                runSpacing: spacing.xs,
-                children: days.map((date) {
-                  if (date == null) {
-                    return SizedBox(width: cellSize, height: cellSize);
-                  }
-
-                  final isSelected =
-                      selectedDate != null && _isSameDay(date, selectedDate!);
-                  final isDisabled = !isDateWithinBounds(date);
-
-                  return SizedBox(
-                    width: cellSize,
-                    height: cellSize,
-                    child: AxiButton(
-                      variant: isSelected
-                          ? AxiButtonVariant.primary
-                          : AxiButtonVariant.outline,
-                      size: AxiButtonSize.sm,
-                      widthBehavior: AxiButtonWidth.expand,
-                      selected: isSelected,
-                      onPressed: isDisabled ? null : () => onDaySelected(date),
-                      child: Text('${date.day}'),
+          return Center(
+            child: SizedBox(
+              width:
+                  (cellSize * DateTime.daysPerWeek) +
+                  (spacing.xs * (DateTime.daysPerWeek - 1)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: weekdayRow),
+                  SizedBox(height: spacing.s),
+                  GridView.builder(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: DateTime.daysPerWeek,
+                      mainAxisSpacing: spacing.xs,
+                      crossAxisSpacing: spacing.xs,
                     ),
-                  );
-                }).toList(),
+                    itemCount: days.length,
+                    itemBuilder: (context, index) {
+                      final date = days[index];
+                      if (date == null) {
+                        return const SizedBox.shrink();
+                      }
+                      final isSelected =
+                          selectedDate != null &&
+                          _isSameDay(date, selectedDate!);
+                      final isDisabled = !isDateWithinBounds(date);
+                      return AxiButton(
+                        variant: isSelected
+                            ? AxiButtonVariant.primary
+                            : AxiButtonVariant.outline,
+                        size: AxiButtonSize.sm,
+                        widthBehavior: AxiButtonWidth.expand,
+                        selected: isSelected,
+                        onPressed: isDisabled
+                            ? null
+                            : () => onDaySelected(date),
+                        child: Text('${date.day}'),
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
+            ),
           );
         },
       ),
