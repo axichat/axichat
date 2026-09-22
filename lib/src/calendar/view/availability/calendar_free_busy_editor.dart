@@ -19,6 +19,9 @@ import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -137,7 +140,12 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
     final bool rangeChanged =
         oldWidget.rangeStart != widget.rangeStart ||
         oldWidget.rangeEnd != widget.rangeEnd;
-    if (rangeChanged || oldWidget.intervals != widget.intervals) {
+    if (rangeChanged ||
+        (!listEquals(oldWidget.intervals, widget.intervals) &&
+            !listEquals(
+              widget.intervals,
+              _intervalsFromSegments(segments: _segments, tzid: widget.tzid),
+            ))) {
       _segments = _normalizeSegments(
         _segmentsFromIntervals(
           intervals: widget.intervals,
@@ -234,6 +242,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
               isReadOnly: widget.isReadOnly,
               activeId: _activeSegmentId,
               onSelect: _handleSegmentSelected,
+              onEdit: _openEditSheet,
               onToggleType: _handleToggleType,
               onSplit: _handleSplitSegment,
               onResizePreview: _handleResizePreview,
@@ -273,7 +282,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   }
 
   void _handleToggleType(_FreeBusySegment segment) {
-    if (widget.isReadOnly) {
+    if (widget.isReadOnly || !_segments.contains(segment)) {
       return;
     }
     setState(() {
@@ -327,7 +336,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
       _segments
         ..removeAt(index)
         ..insertAll(index, [left, right]);
-      _segments = _mergeAdjacent(_segments);
     });
     _emitIntervals();
   }
@@ -376,7 +384,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
       _segments
         ..removeAt(index)
         ..insertAll(index, [left, right]);
-      _segments = _mergeAdjacent(_segments);
     });
     _emitIntervals();
   }
@@ -439,7 +446,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
         current.end = clampedEnd;
       }
       current.modifiedAt = DateTime.now();
-      _segments = _mergeAdjacent(_segments);
     });
     if (emit) {
       _emitIntervals();
@@ -489,7 +495,6 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
       segment.start = clampedStart;
       segment.end = clampedEnd;
       segment.modifiedAt = DateTime.now();
-      _segments = _mergeAdjacent(_segments);
     });
     _emitIntervals();
   }
@@ -732,6 +737,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
       final List<Widget> items = [
         AxiMenuItem(
           action: AxiMenuAction(
+            key: (segment.id, 'toggle-type'),
             label: toggleLabel,
             leading: const Icon(Icons.swap_horiz),
             onPressed: () => _handleToggleType(segment),
@@ -743,6 +749,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
         items.add(
           AxiMenuItem(
             action: AxiMenuAction(
+              key: (segment.id, splitTime, 'split'),
               label: context.l10n.calendarSplitTaskAtTime(
                 TimeFormatter.formatTime(splitTime),
               ),
@@ -757,6 +764,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
   }
 
   Future<void> _openEditSheet(_FreeBusySegment segment) async {
+    if (widget.isReadOnly || !_segments.contains(segment)) return;
     final BuildContext modalContext = context.calendarModalContext;
     await showAdaptiveBottomSheet<void>(
       context: modalContext,
@@ -768,7 +776,7 @@ class _CalendarFreeBusyEditorState extends State<CalendarFreeBusyEditor> {
         rangeStart: widget.rangeStart,
         rangeEnd: widget.rangeEnd,
         onToggle: () => _handleToggleType(segment),
-        onSplit: () => _handleSplitSegment(segment),
+        onSplit: (time) => _handleSplitSegmentAt(segment, time),
         onRangeChanged: (start, end) =>
             _updateSegmentRange(segment, start: start, end: end),
       ),
@@ -1013,6 +1021,7 @@ class _FreeBusyTileStack extends StatelessWidget {
     required this.isReadOnly,
     required this.activeId,
     required this.onSelect,
+    required this.onEdit,
     required this.onToggleType,
     required this.onSplit,
     required this.onResizePreview,
@@ -1033,6 +1042,7 @@ class _FreeBusyTileStack extends StatelessWidget {
   final bool isReadOnly;
   final String? activeId;
   final ValueChanged<_FreeBusySegment> onSelect;
+  final ValueChanged<_FreeBusySegment> onEdit;
   final ValueChanged<_FreeBusySegment> onToggleType;
   final ValueChanged<_FreeBusySegment> onSplit;
   final ValueChanged<CalendarTask> onResizePreview;
@@ -1052,6 +1062,7 @@ class _FreeBusyTileStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<Widget> tiles = <Widget>[];
+    final List<Object> keys = <Object>[];
     for (final _FreeBusySegment segment in segments) {
       final List<_FreeBusyTileGeometry> geometry = _segmentGeometry(
         segment: segment,
@@ -1061,6 +1072,8 @@ class _FreeBusyTileStack extends StatelessWidget {
         metrics: metrics,
       );
       for (final _FreeBusyTileGeometry entry in geometry) {
+        final presentationKey = (segment.id, entry.column);
+        keys.add(presentationKey);
         tiles.add(
           Positioned(
             key: ValueKey<(String, DateTime)>((segment.id, entry.column)),
@@ -1068,38 +1081,48 @@ class _FreeBusyTileStack extends StatelessWidget {
             top: entry.top,
             width: entry.width,
             height: entry.height,
-            child: _FreeBusyTaskTile(
-              segment: segment,
-              isActive: activeId == segment.id,
-              interactionController: interactionController,
-              minutesPerStep: metrics.minutesPerSlot,
-              stepHeight: metrics.slotHeight,
-              hourHeight: metrics.hourHeight,
-              width: entry.width,
-              height: entry.height,
-              isReadOnly: isReadOnly,
-              contextMenuGroupId: contextMenuGroupId,
-              contextMenuBuilder: contextMenuBuilderFactory(segment),
-              enableContextMenuLongPress: enableContextMenuLongPress,
-              onSelect: () => onSelect(segment),
-              onToggleType: () => onToggleType(segment),
-              onSplit: () => onSplit(segment),
-              onResizePreview: onResizePreview,
-              onResizeEnd: onResizeEnd,
-              onSuppressInsert: onSuppressInsert,
-              segmentTitleBuilder: segmentTitleBuilder,
+            child: AxiCollectionItem(
+              itemKey: presentationKey,
+              builder: (context, focusNode) => _FreeBusyTaskTile(
+                focusNode: focusNode,
+                onEdit: () => onEdit(segment),
+                segment: segment,
+                isActive: activeId == segment.id,
+                interactionController: interactionController,
+                minutesPerStep: metrics.minutesPerSlot,
+                stepHeight: metrics.slotHeight,
+                hourHeight: metrics.hourHeight,
+                width: entry.width,
+                height: entry.height,
+                isReadOnly: isReadOnly,
+                contextMenuGroupId: contextMenuGroupId,
+                contextMenuBuilder: contextMenuBuilderFactory(segment),
+                enableContextMenuLongPress: enableContextMenuLongPress,
+                onSelect: () => onSelect(segment),
+                onToggleType: () => onToggleType(segment),
+                onSplit: () => onSplit(segment),
+                onResizePreview: onResizePreview,
+                onResizeEnd: onResizeEnd,
+                onSuppressInsert: onSuppressInsert,
+                segmentTitleBuilder: segmentTitleBuilder,
+              ),
             ),
           ),
         );
       }
     }
-    return Stack(children: tiles);
+    return AxiCollectionFocus(
+      itemKeys: keys,
+      child: Stack(children: tiles),
+    );
   }
 }
 
 class _FreeBusyTaskTile extends StatelessWidget {
   const _FreeBusyTaskTile({
     required this.segment,
+    required this.focusNode,
+    required this.onEdit,
     required this.isActive,
     required this.interactionController,
     required this.minutesPerStep,
@@ -1121,6 +1144,8 @@ class _FreeBusyTaskTile extends StatelessWidget {
   });
 
   final _FreeBusySegment segment;
+  final FocusNode focusNode;
+  final VoidCallback onEdit;
   final bool isActive;
   final TaskInteractionController interactionController;
   final int minutesPerStep;
@@ -1168,6 +1193,10 @@ class _FreeBusyTaskTile extends StatelessWidget {
         : null;
     final Widget tile = ResizableTaskWidget(
       interactionController: interactionController,
+      focusNode: isReadOnly ? null : focusNode,
+      semanticLabel:
+          '$resolvedTitle, ${TimeFormatter.formatFriendlyDate(segment.start)}, ${TimeFormatter.formatTime(segment.start)}–${TimeFormatter.formatTime(segment.end)}',
+      onKeyboardActivate: onEdit,
       task: task,
       onResizePreview: isReadOnly ? null : onResizePreview,
       onResizeEnd: isReadOnly ? null : onResizeEnd,
@@ -1200,9 +1229,15 @@ class _FreeBusyTaskTile extends StatelessWidget {
       title: customTitle,
     );
     if (canShowPopover) {
-      return _FreeBusyTilePopover(label: customTitle!.trim(), child: tile);
+      return TaskTileFocus(
+        focusNode: focusNode,
+        child: _FreeBusyTilePopover(label: customTitle!.trim(), child: tile),
+      );
     }
-    return _FreeBusyReadOnlyTapRegion(onTap: onSelect, child: tile);
+    return TaskTileFocus(
+      focusNode: focusNode,
+      child: _FreeBusyReadOnlyTapRegion(onTap: onSelect, child: tile),
+    );
   }
 }
 
@@ -1214,8 +1249,9 @@ class _FreeBusyReadOnlyTapRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return TaskTileSurface(
+      margin: EdgeInsets.zero,
+      decoration: const BoxDecoration(),
       onTap: onTap,
       child: child,
     );
@@ -1259,8 +1295,9 @@ class _FreeBusyTilePopoverState extends State<_FreeBusyTilePopover> {
       padding: EdgeInsets.zero,
       shadows: calendarElevation2,
       popover: (context) => _FreeBusyPopoverContent(label: widget.label),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: TaskTileSurface(
+        margin: EdgeInsets.zero,
+        decoration: const BoxDecoration(),
         onTap: _handleTap,
         child: widget.child,
       ),
@@ -1341,6 +1378,7 @@ class _FreeBusyTileControls extends StatelessWidget {
               SizedBox(width: context.spacing.s),
               AxiIconButton.ghost(
                 iconData: Icons.call_split,
+                semanticLabel: context.l10n.calendarFreeBusySplitTooltip,
                 tooltip: context.l10n.calendarFreeBusySplitTooltip,
                 onPressed: onSplit,
                 iconSize: _freeBusyTileSplitIconSize,
@@ -1574,8 +1612,7 @@ List<CalendarFreeBusyInterval> _intervalsFromSegments({
   if (segments.isEmpty) {
     return const <CalendarFreeBusyInterval>[];
   }
-  final List<_FreeBusySegment> merged = _mergeAdjacent(segments);
-  return merged
+  return segments
       .map(
         (segment) => CalendarFreeBusyInterval(
           start: CalendarDateTime(value: segment.start, tzid: tzid),
@@ -1639,7 +1676,7 @@ class _FreeBusyEditSheet extends StatefulWidget {
   final DateTime rangeStart;
   final DateTime rangeEnd;
   final VoidCallback onToggle;
-  final VoidCallback onSplit;
+  final ValueChanged<DateTime> onSplit;
   final void Function(DateTime start, DateTime end) onRangeChanged;
 
   @override
@@ -1649,12 +1686,30 @@ class _FreeBusyEditSheet extends StatefulWidget {
 class _FreeBusyEditSheetState extends State<_FreeBusyEditSheet> {
   late DateTime? _start;
   late DateTime? _end;
+  late DateTime _splitAt;
+  final FocusNode _startFocusNode = FocusNode(debugLabel: 'Free/busy start');
 
   @override
   void initState() {
     super.initState();
     _start = widget.segment.start;
     _end = widget.segment.end;
+    _splitAt = _snapToStep(
+      widget.segment.start.add(
+        Duration(
+          minutes:
+              widget.segment.end.difference(widget.segment.start).inMinutes ~/
+              2,
+        ),
+      ),
+    );
+    _startFocusNode.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _startFocusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -1669,20 +1724,46 @@ class _FreeBusyEditSheetState extends State<_FreeBusyEditSheet> {
       children: [
         _FreeBusySheetActions(
           isFree: widget.segment.type.isFree,
-          onToggle: widget.onToggle,
-          onSplit: widget.onSplit,
+          onToggle: () {
+            Navigator.of(context).pop();
+            widget.onToggle();
+          },
+          onSplit:
+              _splitAt.isAfter(widget.segment.start) &&
+                  _splitAt.isBefore(widget.segment.end) &&
+                  widget.segment.end.difference(widget.segment.start) >
+                      _freeBusyMinimumDuration * 2
+              ? () {
+                  Navigator.of(context).pop();
+                  widget.onSplit(_splitAt);
+                }
+              : null,
         ),
         SizedBox(height: context.spacing.m),
         _FreeBusySheetSectionLabel(
           text: context.l10n.calendarFreeBusyRangeLabel,
         ),
         ScheduleRangeFields(
+          startFocusNode: _startFocusNode,
+          allowClear: false,
           start: _start,
           end: _end,
           onStartChanged: _handleStartChanged,
           onEndChanged: _handleEndChanged,
           minDate: _startOfDay(widget.segment.start),
           maxDate: _endOfDay(widget.segment.start, widget.rangeEnd),
+        ),
+        SizedBox(height: context.spacing.m),
+        _FreeBusySheetSectionLabel(text: context.l10n.calendarSplitSelectTime),
+        CalendarDateTimeField(
+          value: _splitAt,
+          allowClear: false,
+          placeholder: context.l10n.calendarSplitSelectTime,
+          minDate: widget.segment.start,
+          maxDate: widget.segment.end,
+          onChanged: (value) {
+            if (value != null) setState(() => _splitAt = value);
+          },
         ),
       ],
     );
@@ -1730,7 +1811,7 @@ class _FreeBusySheetActions extends StatelessWidget {
 
   final bool isFree;
   final VoidCallback onToggle;
-  final VoidCallback onSplit;
+  final VoidCallback? onSplit;
 
   @override
   Widget build(BuildContext context) {

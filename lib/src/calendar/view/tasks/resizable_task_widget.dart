@@ -9,6 +9,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/tasks/task_deadline_badge.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -61,6 +62,9 @@ class ResizableTaskWidget extends StatefulWidget {
   final Duration touchHoldDelay;
   final Color? accentColorOverride;
   final Widget? overlay;
+  final FocusNode? focusNode;
+  final String? semanticLabel;
+  final VoidCallback? onKeyboardActivate;
 
   const ResizableTaskWidget({
     super.key,
@@ -91,6 +95,9 @@ class ResizableTaskWidget extends StatefulWidget {
     this.touchHoldDelay = kLongPressTimeout,
     this.accentColorOverride,
     this.overlay,
+    this.focusNode,
+    this.semanticLabel,
+    this.onKeyboardActivate,
   });
 
   @override
@@ -98,6 +105,7 @@ class ResizableTaskWidget extends StatefulWidget {
 }
 
 class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
+  bool _focused = false;
   Offset _contextMenuLocalPosition = Offset.zero;
   Offset _contextMenuNormalizedPosition = const Offset(0.5, 0.5);
   DateTime? _contextMenuSplitTime;
@@ -204,6 +212,11 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
 
               final shape = RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.circular(context.radii.squircle),
+                side: _focused
+                    ? context.borderSide.copyWith(
+                        color: context.colorScheme.ring,
+                      )
+                    : BorderSide.none,
               );
               final Widget shapedBody = Material(
                 color: Colors.transparent,
@@ -230,7 +243,53 @@ class _ResizableTaskWidgetState extends State<ResizableTaskWidget> {
                 localPosition: _contextMenuLocalPosition,
                 normalizedPosition: _contextMenuNormalizedPosition,
                 splitTime: _contextMenuSplitTime,
-                child: sizedBody,
+                child: widget.focusNode == null
+                    ? sizedBody
+                    : AxiButtonInteraction(
+                        focusNode: widget.focusNode,
+                        skipTraversal: true,
+                        enabled: widget.enableInteractions,
+                        busy: false,
+                        selected: widget.isSelected,
+                        semanticLabel: widget.semanticLabel,
+                        onFocusChange: (focused) =>
+                            setState(() => _focused = focused),
+                        onPressed: () {
+                          final onKeyboardActivate = widget.onKeyboardActivate;
+                          if (onKeyboardActivate != null) {
+                            onKeyboardActivate();
+                            return;
+                          }
+                          if (widget.isSelectionMode) {
+                            widget.onToggleSelection?.call();
+                            return;
+                          }
+                          final renderBox = context.findRenderObject();
+                          if (renderBox is! RenderBox || !renderBox.hasSize) {
+                            return;
+                          }
+                          widget.onTap?.call(
+                            task,
+                            renderBox.localToGlobal(Offset.zero) &
+                                renderBox.size,
+                          );
+                        },
+                        onLongPress:
+                            widget.contextMenuBuilder == null ||
+                                widget.contextMenuController == null
+                            ? null
+                            : () {
+                                _updateContextMenuState(
+                                  localPosition: Offset(
+                                    widget.width / 2,
+                                    widget.height / 2,
+                                  ),
+                                  normalizedPosition: const Offset(0.5, 0.5),
+                                );
+                                widget.contextMenuController!.show();
+                              },
+                        child: sizedBody,
+                      ),
               );
 
               return CalendarTaskTitleHoverReporter(

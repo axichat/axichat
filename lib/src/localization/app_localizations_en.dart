@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3867,8 +3866,10 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'This removes # chats and all of their messages from this device. This cannot be undone here.',
-      one: 'This removes 1 chat and all of its messages from this device. This cannot be undone here.',
+      other:
+          'This removes # chats and all of their messages from this device. This cannot be undone here.',
+      one:
+          'This removes 1 chat and all of its messages from this device. This cannot be undone here.',
     );
     return '$_temp0';
   }
@@ -8744,4 +8745,347 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'I sent you an OMEMO-encrypted message, but your client does not support it.';
+
+  @override
+  String get commonWorking => 'Working';
+
+  @override
+  String get composerPendingRecipientRequired =>
+      'Add or clear the pending recipient before continuing.';
+
+  @override
+  String get composerPendingRecipientUnsaved =>
+      'Pending recipient text has not been saved.';
+
+  @override
+  String get chatsUnreadOnly => 'Unread only';
+
+  @override
+  String get chatsUnreadFilteredEmpty =>
+      'No unread conversations match these filters';
+
+  @override
+  String get focusRegionNavigation => 'Navigation';
+
+  @override
+  String get focusRegionList => 'Active list';
+
+  @override
+  String get focusRegionComposer => 'Message composer';
+
+  @override
+  String get calendarMonthViewAllEvents => 'View all events';
+
+  @override
+  String calendarMonthDateSummary(
+    String date,
+    int eventCount,
+    int meetingCount,
+  ) {
+    return '$date: $eventCount events, $meetingCount meetings';
+  }
+
+  @override
+  String get chatHistoryFirstUnread => 'First unread';
+
+  @override
+  String get chatHistoryLatest => 'Latest';
+
+  @override
+  String get chatHistoryLoadOlder => 'Load older messages';
+
+  @override
+  String get chatHistoryWrite => 'Write a message';
+
+  @override
+  String get chatHistoryEnterMessage => 'Read message';
+
+  @override
+  String get chatHistoryReturnToMessage => 'Return to message';
+
+  @override
+  String get chatHistoryTargetUnavailable =>
+      'This message is no longer available.';
+
+  @override
+  String contactsRequestsAction(int count) {
+    return 'Contact requests ($count)';
+  }
+
+  @override
+  String get contactsRequestsTitle => 'Contact requests';
+
+  @override
+  String get rosterAcceptRequest => 'Accept';
+
+  @override
+  String get rosterRejectRequest => 'Reject';
+
+  @override
+  String rosterAcceptRequestLabel(String jid) {
+    return 'Accept contact request from $jid';
+  }
+
+  @override
+  String rosterRejectRequestLabel(String jid) {
+    return 'Reject contact request from $jid';
+  }
+
+  @override
+  String calendarScheduleTaskSummary(
+    String title,
+    String date,
+    String timeRange,
+    String status,
+  ) {
+    return 'Task: $title, $date, $timeRange, $status';
+  }
+
+  @override
+  String calendarScheduleMeetingSummary(
+    String title,
+    String date,
+    String timeRange,
+  ) {
+    return 'Meeting: $title, $date, $timeRange';
+  }
+
+  @override
+  String calendarScheduleDayEventSummary(String title, String date) {
+    return 'All-day event: $title, $date';
+  }
+
+  @override
+  String calendarScheduleAllDayMeetingSummary(String title, String date) {
+    return 'All-day meeting: $title, $date';
+  }
+
+  @override
+  String get commonPlay => 'Play';
+
+  @override
+  String get commonPause => 'Pause';
+
+  @override
+  String get authShowPassword => 'Show password';
+
+  @override
+  String get authHidePassword => 'Hide password';
+
+  @override
+  String get debugDeleteStoredCredentials => 'Delete stored credentials';
+
+  @override
+  String calendarRemoveFromPathLabel(String name) {
+    return 'Remove from $name';
+  }
+
+  @override
+  String get keyboardHelpFocus =>
+      'Tab and Shift+Tab move between controls. F6 and Shift+F6 move between app regions.';
+
+  @override
+  String get keyboardHelpCollections =>
+      'Use arrow keys and Home/End within lists and menus. Tab leaves the list. Enter or Space activates an action.';
+
+  @override
+  String get keyboardHelpReading =>
+      'In message history, Enter opens a message’s content. Escape or Return to message returns to its summary. Text fields keep their normal editing keys.';
+
+  @override
+  String get keyboardHelpSurfaces =>
+      'Escape closes the innermost menu or dialog and returns to its opener. Back and Close controls are also available.';
+
+  @override
+  String get keyboardHelpRecipients =>
+      'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending or saving.';
+
+  @override
+  String get emailHtmlPreparing => 'Preparing message…';
+
+  @override
+  String get emailHtmlPreparationFailed =>
+      'The message could not be prepared. Try again.';
+
+  @override
+  String get emailHtmlBudgetExceeded =>
+      'This message is too large or complex to display completely.';
+
+  @override
+  String get emailHtmlRowHeader => 'Row header';
+
+  @override
+  String get recoveryCopySecret => 'Copy authenticator secret';
+
+  @override
+  String get recoveryCopySetupUri => 'Copy authenticator setup link';
+
+  @override
+  String get avatarCropLeftLabel => 'Left position (pixels)';
+
+  @override
+  String get avatarCropTopLabel => 'Top position (pixels)';
+
+  @override
+  String get avatarCropSideLabel => 'Square size (pixels)';
+
+  @override
+  String get avatarCropApply => 'Apply crop';
+
+  @override
+  String get avatarCropReset => 'Center crop';
+
+  @override
+  String get avatarCropInvalid =>
+      'Enter a square crop within the image bounds.';
+
+  @override
+  String get attachmentPdfLoading => 'Loading document…';
+
+  @override
+  String get attachmentPdfOpenFailed => 'This document could not be opened.';
+
+  @override
+  String get attachmentPdfPasswordRequired => 'Enter the document password.';
+
+  @override
+  String get attachmentPdfPasswordIncorrect =>
+      'The password was not accepted. Try again.';
+
+  @override
+  String get attachmentPdfPasswordLabel => 'Document password';
+
+  @override
+  String get attachmentPdfUnlock => 'Unlock document';
+
+  @override
+  String attachmentPdfPageSummary(int page, int pageCount) {
+    return 'Page $page of $pageCount';
+  }
+
+  @override
+  String get attachmentPdfPreviousPage => 'Previous page';
+
+  @override
+  String get attachmentPdfNextPage => 'Next page';
+
+  @override
+  String get attachmentPdfShowText => 'Read page text';
+
+  @override
+  String get attachmentPdfShowDocument => 'Show document';
+
+  @override
+  String get attachmentPdfPageLoading => 'Loading page text…';
+
+  @override
+  String get attachmentPdfPageFailed =>
+      'Text could not be read from this page.';
+
+  @override
+  String get attachmentPdfImageOnly =>
+      'This page has no extractable text. It may contain an image or scanned text.';
+
+  @override
+  String get attachmentPdfEmpty => 'This document has no pages.';
+
+  @override
+  String get attachmentPdfPageLinks => 'Page links';
+
+  @override
+  String attachmentPdfGoToPage(int page) {
+    return 'Go to page $page';
+  }
+
+  @override
+  String get attachmentPdfTextTruncated =>
+      'Only the beginning of this page is shown.';
+
+  @override
+  String get attachmentPlayVideo => 'Play video';
+
+  @override
+  String get attachmentPauseVideo => 'Pause video';
+
+  @override
+  String get avatarColorCodeLabel => 'Color code (AARRGGBB)';
+
+  @override
+  String get avatarColorCodeInvalid =>
+      'Enter 8 hexadecimal digits: alpha, red, green, blue.';
+
+  @override
+  String get avatarColorPresetAccent => 'Accent';
+
+  @override
+  String get avatarColorPresetPrimary => 'Primary';
+
+  @override
+  String get avatarColorPresetSecondary => 'Secondary';
+
+  @override
+  String get avatarColorPresetCard => 'Card';
+
+  @override
+  String get avatarColorPresetBackground => 'Background';
+
+  @override
+  String get avatarColorPresetForeground => 'Muted foreground';
+
+  @override
+  String get accessibilityMoveUp => 'Move up';
+
+  @override
+  String get accessibilityMoveDown => 'Move down';
+
+  @override
+  String get accessibilityMoveFirst => 'Move to first';
+
+  @override
+  String get accessibilityMoveLast => 'Move to last';
+
+  @override
+  String get calendarSidebarWidth => 'Sidebar width';
+
+  @override
+  String get calendarSidebarWidthNarrow => 'Narrow';
+
+  @override
+  String get calendarSidebarWidthDefault => 'Default';
+
+  @override
+  String get calendarSidebarWidthWide => 'Wide';
+
+  @override
+  String get calendarDayEventEditSeries => 'Edit series';
+
+  @override
+  String get calendarDayEventSeriesScope =>
+      'Changes apply to every occurrence in this series.';
+
+  @override
+  String get calendarDayEventSaveSeries => 'Save series';
+
+  @override
+  String get calendarDayEventDeleteSeries => 'Delete series';
+
+  @override
+  String get calendarOccurrenceScopeTitle => 'Apply schedule changes to';
+
+  @override
+  String get calendarOccurrenceScopeInstance => 'This instance';
+
+  @override
+  String get calendarOccurrenceScopeFuture => 'This and future instances';
+
+  @override
+  String get calendarOccurrenceSeriesScope =>
+      'Completion applies to this instance. Title, description, location, priority, checklist, deadline, reminders, recurrence, and other details apply to the entire series.';
+
+  @override
+  String get calendarTaskUnavailable =>
+      'This task is no longer available. Close the editor and select it again.';
+
+  @override
+  String get calendarPasteTask => 'Paste task…';
 }

@@ -3,6 +3,334 @@
 
 part of '../chat.dart';
 
+class ChatReadingEntryScope extends StatefulWidget {
+  const ChatReadingEntryScope({super.key, required this.child});
+
+  final Widget child;
+
+  static void request(
+    BuildContext context, {
+    required String chatId,
+    required FocusNode origin,
+  }) {
+    context
+        .getInheritedWidgetOfExactType<_ChatReadingEntryRegistry>()
+        ?.state
+        .request(chatId, origin);
+  }
+
+  @override
+  State<ChatReadingEntryScope> createState() => _ChatReadingEntryScopeState();
+}
+
+class _ChatReadingEntryScopeState extends State<ChatReadingEntryScope> {
+  final _targets =
+      <String, ({Object owner, AxiCollectionFocusController controller})>{};
+  ({String chatId, Object token, FocusNode origin})? _pending;
+  Object? _applying;
+
+  void request(String chatId, FocusNode origin) {
+    if (chatId.isEmpty || !origin.canRequestFocus) return;
+    _clearPending();
+    origin.requestFocus();
+    _pending = (chatId: chatId, token: Object(), origin: origin);
+    origin.addListener(_originFocusChanged);
+    unawaited(_fulfill());
+  }
+
+  void _clearPending() {
+    _pending?.origin.removeListener(_originFocusChanged);
+    _pending = null;
+  }
+
+  void _originFocusChanged() {
+    final request = _pending;
+    if (request == null || _applying == request.token) return;
+    if (request.origin.focusedControlInTree != request.origin) _clearPending();
+  }
+
+  void register(
+    String chatId,
+    Object owner,
+    AxiCollectionFocusController controller,
+  ) {
+    _targets[chatId] = (owner: owner, controller: controller);
+    unawaited(_fulfill());
+  }
+
+  void unregister(String chatId, Object owner) {
+    if (_targets[chatId]?.owner == owner) _targets.remove(chatId);
+  }
+
+  Future<void> _fulfill() async {
+    final request = _pending;
+    if (request == null || _applying == request.token) return;
+    final target = _targets[request.chatId];
+    if (target == null || !target.controller.isAttached) return;
+    if (request.origin.context == null ||
+        request.origin.focusedControlInTree != request.origin) {
+      _clearPending();
+      return;
+    }
+    _applying = request.token;
+    try {
+      await target.controller.focusCurrent();
+    } finally {
+      if (_pending?.token == request.token) _clearPending();
+      if (_applying == request.token) _applying = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _clearPending();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _ChatReadingEntryRegistry(state: this, child: widget.child);
+}
+
+class _ChatReadingEntryRegistry extends InheritedWidget {
+  const _ChatReadingEntryRegistry({required this.state, required super.child});
+
+  final _ChatReadingEntryScopeState state;
+
+  @override
+  bool updateShouldNotify(_ChatReadingEntryRegistry oldWidget) =>
+      state != oldWidget.state;
+}
+
+class _ChatReadingTarget extends StatefulWidget {
+  const _ChatReadingTarget({
+    required this.chatId,
+    required this.controller,
+    required this.child,
+  });
+
+  final String? chatId;
+  final AxiCollectionFocusController controller;
+  final Widget child;
+
+  @override
+  State<_ChatReadingTarget> createState() => _ChatReadingTargetState();
+}
+
+class _ChatReadingTargetState extends State<_ChatReadingTarget> {
+  final Object _owner = Object();
+  _ChatReadingEntryScopeState? _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_register);
+  }
+
+  void _register() {
+    final chatId = widget.chatId;
+    if (chatId != null) _scope?.register(chatId, _owner, widget.controller);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final previous = _scope;
+    _scope = context
+        .dependOnInheritedWidgetOfExactType<_ChatReadingEntryRegistry>()
+        ?.state;
+    final chatId = widget.chatId;
+    if (chatId != null && previous != _scope) {
+      previous?.unregister(chatId, _owner);
+    }
+    _register();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatReadingTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatId != widget.chatId && oldWidget.chatId != null) {
+      _scope?.unregister(oldWidget.chatId!, _owner);
+    }
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_register);
+      widget.controller.addListener(_register);
+    }
+    _register();
+  }
+
+  @override
+  void deactivate() {
+    final chatId = widget.chatId;
+    if (chatId != null) _scope?.unregister(chatId, _owner);
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_register);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _ChatHistoryScope extends InheritedWidget {
+  const _ChatHistoryScope({
+    required this.controller,
+    required this.storageKey,
+    required this.revealItem,
+    required this.onEnterItem,
+    required this.isSeeking,
+    required this.onWriteRequested,
+    required super.child,
+    this.chatId,
+  });
+
+  final AxiCollectionFocusController controller;
+  final Object? storageKey;
+  final Future<bool> Function(Object) revealItem;
+  final ValueChanged<String> onEnterItem;
+  final bool Function() isSeeking;
+  final VoidCallback? onWriteRequested;
+  final String? chatId;
+
+  static _ChatHistoryScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ChatHistoryScope>();
+
+  @override
+  bool updateShouldNotify(_ChatHistoryScope oldWidget) =>
+      oldWidget.controller != controller ||
+      oldWidget.chatId != chatId ||
+      oldWidget.storageKey != storageKey ||
+      oldWidget.revealItem != revealItem ||
+      oldWidget.onEnterItem != onEnterItem ||
+      oldWidget.isSeeking != isSeeking ||
+      oldWidget.onWriteRequested != onWriteRequested;
+}
+
+bool _isKeyboardHistoryItem(ChatTimelineItem item) =>
+    item is ChatTimelineMessageItem || item is ChatTimelineRelatedHistoryItem;
+
+class _ChatHistoryRow extends StatefulWidget {
+  const _ChatHistoryRow({
+    required this.item,
+    required this.visualOrder,
+    required this.child,
+  });
+
+  final ChatTimelineItem item;
+  final int visualOrder;
+  final Widget child;
+
+  @override
+  State<_ChatHistoryRow> createState() => _ChatHistoryRowState();
+}
+
+class _ChatHistoryRowState extends State<_ChatHistoryRow> {
+  final _contentFocusNode = FocusNode(
+    debugLabel: 'Readable message content',
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _contentFocusNode.addListener(_contentFocusChanged);
+  }
+
+  void _contentFocusChanged() => setState(() {});
+
+  void _rememberFocusedItem(bool focused) {
+    if (!focused) return;
+    final storageKey = _ChatHistoryScope.maybeOf(context)?.storageKey;
+    if (storageKey == null) return;
+    PageStorage.maybeOf(
+      context,
+    )?.writeState(context, widget.item.id, identifier: storageKey);
+  }
+
+  void _enterContent() {
+    _ChatHistoryScope.maybeOf(context)?.onEnterItem(widget.item.id);
+    _contentFocusNode.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _contentFocusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      sortKey: OrdinalSortKey(widget.visualOrder.toDouble()),
+      child: AxiCollectionItem(
+        itemKey: widget.item.id,
+        traverseChildren: _contentFocusNode.hasFocus,
+        builder: (context, rowNode) => Focus(
+          focusNode: rowNode,
+          onFocusChange: _rememberFocusedItem,
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent) return KeyEventResult.ignored;
+            if (node.hasPrimaryFocus &&
+                (event.logicalKey == LogicalKeyboardKey.enter ||
+                    event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
+              _enterContent();
+              return KeyEventResult.handled;
+            }
+            if (!node.hasPrimaryFocus &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              node.requestFocus();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: AnimatedBuilder(
+            animation: rowNode,
+            builder: (context, child) => DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: context.radius,
+                  side: context.borderSide.copyWith(
+                    color: rowNode.hasPrimaryFocus
+                        ? context.colorScheme.primary
+                        : Colors.transparent,
+                  ),
+                ),
+              ),
+              child: child,
+            ),
+            child: Semantics(
+              onTap: _enterContent,
+              hint: context.l10n.chatHistoryEnterMessage,
+              child: Focus(
+                focusNode: _contentFocusNode,
+                includeSemantics: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    widget.child,
+                    if (_contentFocusNode.hasFocus)
+                      AxiButton.ghost(
+                        size: AxiButtonSize.sm,
+                        onPressed: rowNode.requestFocus,
+                        child: Text(context.l10n.chatHistoryReturnToMessage),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatMessageList extends StatefulWidget {
   const _ChatMessageList({
     required this.items,
@@ -15,6 +343,7 @@ class _ChatMessageList extends StatefulWidget {
     required this.onTimelineItemUnmounted,
     required this.onUserScrollIntent,
     required this.isLoadingEarlier,
+    this.initialItemKey,
     this.readOnly = false,
   });
 
@@ -34,6 +363,7 @@ class _ChatMessageList extends StatefulWidget {
   final ValueChanged<String> onTimelineItemUnmounted;
   final VoidCallback onUserScrollIntent;
   final bool isLoadingEarlier;
+  final Object? initialItemKey;
   final bool readOnly;
 
   @override
@@ -203,7 +533,10 @@ class _ChatMessageListState extends State<_ChatMessageList> {
         widget.messageListOptions.onLoadEarlier) {
       _scheduleViewportFillLoadEarlier();
     }
-    if (!oldWidget.isLoadingEarlier && widget.isLoadingEarlier) {
+    if (!oldWidget.isLoadingEarlier &&
+        widget.isLoadingEarlier &&
+        _scrollController.hasClients &&
+        _isAtLoadEarlierEdge(_scrollController.position)) {
       _scheduleLoadEarlierEdgePin();
     }
   }
@@ -215,53 +548,70 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     final messageListOptions = widget.messageListOptions;
     final scrollToBottomOptions = widget.scrollToBottomOptions;
     final shouldShowLoadEarlierSpinner = widget.isLoadingEarlier;
-    return Stack(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleScrollNotification,
-                child:
-                    NotificationListener<
-                      EmailHtmlEmbeddedScrollIntentNotification
-                    >(
-                      onNotification: _handleEmailHtmlEmbeddedScrollIntent,
-                      child: Listener(
-                        onPointerSignal: _handlePointerSignal,
-                        child: ListView.builder(
-                          scrollCacheExtent: const ScrollCacheExtent.viewport(
-                            3,
-                          ),
-                          physics: messageListOptions.scrollPhysics,
-                          padding: EdgeInsets.zero,
-                          controller: _scrollController,
-                          reverse: true,
-                          itemCount:
-                              items.length +
-                              (shouldShowLoadEarlierSpinner ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index == items.length) {
-                              return messageListOptions.loadEarlierBuilder ??
-                                  Padding(
-                                    padding: EdgeInsets.all(context.spacing.m),
-                                    child: const Center(
-                                      child: AxiProgressIndicator(),
-                                    ),
-                                  );
-                            }
-                            final ChatTimelineItem? previousItem =
-                                index < items.length - 1
-                                ? items[index + 1]
-                                : null;
-                            final ChatTimelineItem? nextItem = index > 0
-                                ? items[index - 1]
-                                : null;
-                            final visualOrder = items.length - index;
-                            return RepaintBoundary(
-                              key: ValueKey<String>(items[index].id),
-                              child: _ChatMessageListRow(
+    final history = _ChatHistoryScope.maybeOf(context);
+    final collection = AxiCollectionFocus(
+      controller: history?.controller,
+      itemKeys: [
+        for (final item in items.reversed)
+          if (_isKeyboardHistoryItem(item)) item.id,
+      ],
+      initialItemKey: widget.initialItemKey,
+      revealItem: history?.revealItem,
+      child: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child:
+                      NotificationListener<
+                        EmailHtmlEmbeddedScrollIntentNotification
+                      >(
+                        onNotification: _handleEmailHtmlEmbeddedScrollIntent,
+                        child: Listener(
+                          onPointerSignal: _handlePointerSignal,
+                          child: ListView.builder(
+                            addSemanticIndexes: false,
+                            findChildIndexCallback: (key) {
+                              if (key is! ValueKey<String>) return null;
+                              final index = items.indexWhere(
+                                (item) => item.id == key.value,
+                              );
+                              return index < 0 ? null : index;
+                            },
+                            scrollCacheExtent: const ScrollCacheExtent.viewport(
+                              3,
+                            ),
+                            physics: messageListOptions.scrollPhysics,
+                            padding: EdgeInsets.zero,
+                            controller: _scrollController,
+                            reverse: true,
+                            itemCount:
+                                items.length +
+                                (shouldShowLoadEarlierSpinner ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (index == items.length) {
+                                return messageListOptions.loadEarlierBuilder ??
+                                    Padding(
+                                      padding: EdgeInsets.all(
+                                        context.spacing.m,
+                                      ),
+                                      child: const Center(
+                                        child: AxiProgressIndicator(),
+                                      ),
+                                    );
+                              }
+                              final ChatTimelineItem? previousItem =
+                                  index < items.length - 1
+                                  ? items[index + 1]
+                                  : null;
+                              final ChatTimelineItem? nextItem = index > 0
+                                  ? items[index - 1]
+                                  : null;
+                              final visualOrder = items.length - index;
+                              final row = _ChatMessageListRow(
                                 item: items[index],
                                 previousItem: previousItem,
                                 nextItem: nextItem,
@@ -275,29 +625,54 @@ class _ChatMessageListState extends State<_ChatMessageList> {
                                 onMessageRowMounted: _handleMessageRowMounted,
                                 onMessageRowUnmounted:
                                     _handleMessageRowUnmounted,
-                              ),
-                            );
-                          },
+                              );
+                              return RepaintBoundary(
+                                key: ValueKey<String>(items[index].id),
+                                child: _isKeyboardHistoryItem(items[index])
+                                    ? _ChatHistoryRow(
+                                        item: items[index],
+                                        visualOrder: visualOrder,
+                                        child: row,
+                                      )
+                                    : Semantics(
+                                        container: true,
+                                        sortKey: OrdinalSortKey(
+                                          visualOrder.toDouble(),
+                                        ),
+                                        child: row,
+                                      ),
+                              );
+                            },
+                          ),
                         ),
                       ),
-                    ),
-              ),
-            ),
-            if (messageListOptions.chatFooterBuilder != null)
-              messageListOptions.chatFooterBuilder!,
-          ],
-        ),
-        if (!scrollToBottomOptions.disabled && _scrollToBottomVisible)
-          scrollToBottomOptions.scrollToBottomBuilder != null
-              ? scrollToBottomOptions.scrollToBottomBuilder!(_scrollController)
-              : DefaultScrollToBottom(
-                  scrollController: _scrollController,
-                  readOnly: widget.readOnly,
-                  backgroundColor: context.colorScheme.background,
-                  textColor: context.colorScheme.primary,
                 ),
-      ],
+              ),
+              if (messageListOptions.chatFooterBuilder != null)
+                messageListOptions.chatFooterBuilder!,
+            ],
+          ),
+          if (!scrollToBottomOptions.disabled && _scrollToBottomVisible)
+            scrollToBottomOptions.scrollToBottomBuilder != null
+                ? scrollToBottomOptions.scrollToBottomBuilder!(
+                    _scrollController,
+                  )
+                : DefaultScrollToBottom(
+                    scrollController: _scrollController,
+                    readOnly: widget.readOnly,
+                    backgroundColor: context.colorScheme.background,
+                    textColor: context.colorScheme.primary,
+                  ),
+        ],
+      ),
     );
+    return history == null
+        ? collection
+        : _ChatReadingTarget(
+            chatId: history.chatId,
+            controller: history.controller,
+            child: collection,
+          );
   }
 
   void _handleScroll() {
@@ -393,7 +768,8 @@ class _ChatMessageListState extends State<_ChatMessageList> {
     required bool fillViewport,
     ScrollMetrics? metrics,
   }) {
-    if (!_scrollController.hasClients ||
+    if (_ChatHistoryScope.maybeOf(context)?.isSeeking() == true ||
+        !_scrollController.hasClients ||
         widget.messageListOptions.onLoadEarlier == null ||
         widget.isLoadingEarlier) {
       return false;
@@ -511,11 +887,16 @@ Widget debugChatMessageListForTesting({
   required ScrollToBottomOptions scrollToBottomOptions,
   required ValueChanged<List<Message>> onRenderedMessagesChanged,
   Object? renderedMessagesHydrationKey,
+  AxiCollectionFocusController? historyController,
+  String? chatId,
+  Object? initialItemKey,
+  ValueChanged<String>? onEnterItem,
   bool isLoadingEarlier = false,
   bool readOnly = false,
 }) {
-  return _ChatMessageList(
+  final list = _ChatMessageList(
     items: items,
+    initialItemKey: initialItemKey,
     itemBuilder: (item, previous, next, _) => itemBuilder(item, previous, next),
     messageListOptions: messageListOptions,
     scrollToBottomOptions: scrollToBottomOptions,
@@ -526,6 +907,22 @@ Widget debugChatMessageListForTesting({
     onUserScrollIntent: () {},
     isLoadingEarlier: isLoadingEarlier,
     readOnly: readOnly,
+  );
+  if (historyController == null) return list;
+  return _ChatHistoryScope(
+    chatId: chatId,
+    controller: historyController,
+    storageKey: null,
+    revealItem: (key) async {
+      final itemContext = historyController.itemContext(key);
+      if (itemContext == null || !itemContext.mounted) return false;
+      await Scrollable.ensureVisible(itemContext);
+      return true;
+    },
+    onEnterItem: onEnterItem ?? (_) {},
+    isSeeking: () => false,
+    onWriteRequested: null,
+    child: list,
   );
 }
 

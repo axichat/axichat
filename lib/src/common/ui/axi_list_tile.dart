@@ -4,10 +4,11 @@
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class AxiListTile extends StatelessWidget {
+class AxiListTile extends StatefulWidget {
   const AxiListTile({
     super.key,
     this.leading,
@@ -24,10 +25,16 @@ class AxiListTile extends StatelessWidget {
     this.surfaceColor,
     this.surfaceShape,
     this.paintSurface = true,
+    this.showFocusIndicator = true,
     this.contentPadding,
     this.tapBounce = true,
     this.minTileHeight,
     this.horizontalTitleGap,
+    this.focusNode,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.busy = false,
+    this.onFocusChange,
   }) : assert(
          title == null || titleWidget == null,
          'Provide either title or titleWidget, not both.',
@@ -47,10 +54,32 @@ class AxiListTile extends StatelessWidget {
   final Color? surfaceColor;
   final ShapeBorder? surfaceShape;
   final bool paintSurface;
+
+  final bool showFocusIndicator;
   final EdgeInsetsGeometry? contentPadding;
   final bool tapBounce;
   final double? minTileHeight;
   final double? horizontalTitleGap;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final bool skipTraversal;
+  final bool busy;
+  final ValueChanged<bool>? onFocusChange;
+
+  @override
+  State<AxiListTile> createState() => _AxiListTileState();
+}
+
+class _AxiListTileState extends State<AxiListTile> {
+  final GlobalKey _interactionKey = GlobalKey();
+  bool _focused = false;
+  bool _hovered = false;
+
+  bool get _interactive =>
+      widget.onTap != null || widget.onLongPress != null || widget.busy;
+
+  bool get _enabled =>
+      !widget.busy && (widget.onTap != null || widget.onLongPress != null);
 
   @override
   Widget build(BuildContext context) {
@@ -63,12 +92,12 @@ class AxiListTile extends StatelessWidget {
     final selectionOverlay = colors.primary.withValues(
       alpha: brightness == Brightness.dark ? 0.12 : 0.06,
     );
-    Color backgroundColor = surfaceColor ?? colors.card;
-    backgroundColor = selected
+    Color backgroundColor = widget.surfaceColor ?? colors.card;
+    backgroundColor = widget.selected
         ? Color.alphaBlend(selectionOverlay, backgroundColor)
         : backgroundColor;
     final shape =
-        surfaceShape ??
+        widget.surfaceShape ??
         ShadRoundedSuperellipseBorder(
           radius: BorderRadius.circular(context.radii.squircle),
           side: ShadBorderSide(
@@ -80,42 +109,41 @@ class AxiListTile extends StatelessWidget {
           defaultRadius: BorderRadius.circular(context.radii.squircle),
         );
     final resolvedMinTileHeight =
-        minTileHeight ??
-        (subtitle == null && subtitlePlaceholder == null
+        widget.minTileHeight ??
+        (widget.subtitle == null && widget.subtitlePlaceholder == null
             ? sizing.listTileOneLineMinHeight
             : sizing.listTileTwoLineMinHeight);
 
     Widget child = ListTile(
       titleAlignment: ListTileTitleAlignment.center,
-      horizontalTitleGap: horizontalTitleGap ?? context.spacing.m,
+      horizontalTitleGap: widget.horizontalTitleGap ?? context.spacing.m,
       contentPadding:
-          contentPadding ??
+          widget.contentPadding ??
           EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
       minTileHeight: resolvedMinTileHeight,
-      selected: selected,
+      selected: widget.selected,
       selectedTileColor: Colors.transparent,
       hoverColor: selectionOverlay,
       tileColor: Colors.transparent,
       iconColor: colors.foreground,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      leading: leading == null
+      enabled: !_interactive || _enabled,
+      leading: widget.leading == null
           ? null
           : ConstrainedBox(
               constraints:
-                  leadingConstraints ??
+                  widget.leadingConstraints ??
                   BoxConstraints(
                     maxWidth: sizing.iconButtonSize,
                     maxHeight: sizing.iconButtonSize,
                   ),
-              child: leading,
+              child: widget.leading,
             ),
       title:
-          titleWidget ??
-          (title == null
+          widget.titleWidget ??
+          (widget.title == null
               ? null
               : Text(
-                  title!,
+                  widget.title!,
                   style: context.textTheme.small.copyWith(
                     color: colors.foreground,
                     fontWeight: FontWeight.w700,
@@ -124,11 +152,11 @@ class AxiListTile extends StatelessWidget {
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                 )),
-      subtitle: subtitle == null
-          ? subtitlePlaceholder == null
+      subtitle: widget.subtitle == null
+          ? widget.subtitlePlaceholder == null
                 ? null
                 : Text(
-                    subtitlePlaceholder!,
+                    widget.subtitlePlaceholder!,
                     style: context.textTheme.muted.copyWith(
                       fontStyle: FontStyle.italic,
                       color: colors.mutedForeground,
@@ -138,7 +166,7 @@ class AxiListTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   )
           : Text(
-              subtitle!,
+              widget.subtitle!,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
@@ -146,12 +174,12 @@ class AxiListTile extends StatelessWidget {
                 color: colors.mutedForeground,
               ),
             ),
-      trailing: actions == null || actions!.isEmpty
+      trailing: widget.actions == null || widget.actions!.isEmpty
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
-              children: actions!,
+              children: widget.actions!,
             ),
     );
     if (isDesktop) {
@@ -166,23 +194,73 @@ class AxiListTile extends StatelessWidget {
     }
     child = Material(type: MaterialType.transparency, child: child);
 
-    if (paintSurface) {
+    if (widget.paintSurface) {
       child = AnimatedContainer(
         duration: baseAnimationDuration,
-        decoration: ShapeDecoration(color: backgroundColor, shape: shape),
+        decoration: ShapeDecoration(
+          color: _hovered && _enabled
+              ? Color.alphaBlend(selectionOverlay, backgroundColor)
+              : backgroundColor,
+          shape: shape,
+        ),
         child: child,
       );
     }
 
-    if (menuItems != null) {
-      child = AxiContextMenuRegion(items: menuItems!, child: child);
+    if (widget.showFocusIndicator) {
+      child = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: RoundedSuperellipseBorder(
+            borderRadius: context.radius,
+            side: _focused
+                ? context.borderSide.copyWith(color: colors.ring)
+                : BorderSide.none,
+          ),
+        ),
+        child: child,
+      );
     }
 
-    if (tapBounce) {
-      final enableBounce = onTap != null || (menuItems?.isNotEmpty ?? false);
+    if (_interactive) {
+      child = ShadGestureDetector(
+        cursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        hoverStrategies: ShadTheme.of(context).hoverStrategies,
+        onHoverChange: (value) => setState(() => _hovered = value),
+        onTap: _enabled ? widget.onTap : null,
+        onLongPress: _enabled ? widget.onLongPress : null,
+        child: child,
+      );
+    }
+
+    if (widget.tapBounce) {
+      final enableBounce =
+          widget.onTap != null || (widget.menuItems?.isNotEmpty ?? false);
       child = child.withTapBounce(enabled: enableBounce);
     }
 
+    if (_interactive) {
+      child = AxiButtonInteraction(
+        key: _interactionKey,
+        enabled: _enabled,
+        busy: widget.busy,
+        onPressed: widget.onTap,
+        onLongPress: widget.onLongPress,
+        secondaryShortcuts: false,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        skipTraversal: widget.skipTraversal,
+        selected: widget.selected,
+        onFocusChange: (value) {
+          setState(() => _focused = value);
+          widget.onFocusChange?.call(value);
+        },
+        child: child,
+      );
+    }
+    if (widget.menuItems != null) {
+      child = AxiContextMenuRegion(items: widget.menuItems!, child: child);
+    }
     return child;
   }
 }

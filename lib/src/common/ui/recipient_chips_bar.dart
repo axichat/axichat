@@ -17,7 +17,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +45,9 @@ class RecipientChipsBar extends StatefulWidget {
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
     this.readOnly = false,
+    this.inputController,
+    this.inputFocusNode,
+    this.inputError,
   });
 
   final List<ComposerRecipient> recipients;
@@ -67,6 +69,9 @@ class RecipientChipsBar extends StatefulWidget {
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
+  final TextEditingController? inputController;
+  final FocusNode? inputFocusNode;
+  final String? inputError;
 
   @override
   State<RecipientChipsBar> createState() => _RecipientChipsBarState();
@@ -78,8 +83,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   late Object _tapRegionGroup;
   final Object _fallbackTapRegionGroup = Object();
-  final _controller = TextEditingController();
-  final _focusNode = FocusNode();
+  late TextEditingController _controller;
+  late FocusNode _focusNode;
   List<String> _databaseSuggestionAddresses = const [];
   bool _expanded = false;
   late bool _barCollapsed;
@@ -93,6 +98,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     null,
   );
   Future<bool>? _pendingRecipientSubmission;
+  int _inputRevision = 0;
   String? _pendingRemovalKey;
   late final AnimationController _collapseController;
   late final Animation<double> _collapseAnimation;
@@ -108,6 +114,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   @override
   void initState() {
     super.initState();
+    _controller = widget.inputController ?? TextEditingController();
+    _focusNode = widget.inputFocusNode ?? FocusNode();
     _tapRegionGroup = widget.tapRegionGroup ?? _fallbackTapRegionGroup;
     _focusNode.onKeyEvent = _handleKeyEvent;
     _renderedRecipients = _visibleRecipientsForState();
@@ -122,7 +130,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       curve: Curves.easeInOutCubic,
     );
     _controller.addListener(_handleTextChanged);
-    _focusNode.addListener(_handleFocusChanged);
     _lastRosterItems = List<RosterItem>.from(widget.rosterItems);
     _lastAvailableChats = List<Chat>.from(widget.availableChats);
     _lastRecipients = List<ComposerRecipient>.from(widget.recipients);
@@ -147,12 +154,36 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   @override
   void didUpdateWidget(covariant RecipientChipsBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.inputController != widget.inputController) {
+      _inputRevision += 1;
+      _controller.removeListener(_handleTextChanged);
+      final value = _controller.value;
+      if (oldWidget.inputController == null) {
+        _controller.dispose();
+      }
+      _controller =
+          widget.inputController ?? TextEditingController.fromValue(value);
+      _controller.addListener(_handleTextChanged);
+    }
+    if (oldWidget.inputFocusNode != widget.inputFocusNode) {
+      _focusNode.onKeyEvent = null;
+      if (oldWidget.inputFocusNode == null) {
+        _focusNode.dispose();
+      }
+      _focusNode = widget.inputFocusNode ?? FocusNode();
+      _focusNode.onKeyEvent = _handleKeyEvent;
+    }
     if (!identical(oldWidget.tapRegionGroup, widget.tapRegionGroup)) {
       _tapRegionGroup = widget.tapRegionGroup ?? _fallbackTapRegionGroup;
     }
     if (oldWidget.collapsedByDefault != widget.collapsedByDefault) {
       _barCollapsed = widget.collapsedByDefault;
       _animateCollapse(_barCollapsed);
+    }
+    if (widget.inputError != null &&
+        oldWidget.inputError != widget.inputError) {
+      _barCollapsed = false;
+      _animateCollapse(false);
     }
     if (!listEquals(
       oldWidget.databaseSuggestionAddresses,
@@ -173,9 +204,13 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   @override
   void dispose() {
     _controller.removeListener(_handleTextChanged);
-    _focusNode.removeListener(_handleFocusChanged);
-    _controller.dispose();
-    _focusNode.dispose();
+    _focusNode.onKeyEvent = null;
+    if (widget.inputController == null) {
+      _controller.dispose();
+    }
+    if (widget.inputFocusNode == null) {
+      _focusNode.dispose();
+    }
     _highlightedSuggestionIndex.dispose();
     _collapseController.dispose();
     super.dispose();
@@ -234,8 +269,6 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final availableAutocompleteChats = _availableAutocompleteChats;
     final knownDomains = _knownDomains;
     final knownAddresses = _knownAddresses;
-    const double autocompleteFieldOuterPadding = 8.0;
-    const double autocompleteFieldInnerPadding = 12.0;
     final spacing = context.spacing;
     final headerPadding = EdgeInsets.symmetric(
       horizontal: widget.horizontalPadding,
@@ -388,52 +421,95 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             ),
           ),
           ClipRect(
-            child: SizeTransition(
-              sizeFactor: _collapseAnimation,
-              alignment: AlignmentDirectional.topStart,
-              child: AnimatedSize(
-                duration: chipsBarAnimationDuration,
-                curve: Curves.easeInOutCubic,
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: contentPadding,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ...chips,
-                      if (!widget.readOnly)
-                        _AnimatedChipWrapper(
-                          key: const ValueKey('autocomplete-field'),
-                          child: _RecipientAutocompleteField(
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            tapRegionGroup: _tapRegionGroup,
-                            fieldOuterPadding: autocompleteFieldOuterPadding,
-                            fieldInnerPadding: autocompleteFieldInnerPadding,
-                            backgroundColor: barBackground,
-                            avatarPathsByJid: avatarPathsByJid,
-                            selfIdentity: widget.selfIdentity,
-                            showSuggestionsWhenEmpty:
-                                widget.showSuggestionsWhenEmpty,
-                            optionsBuilder: (raw) => _autocompleteOptions(
-                              raw,
-                              availableAutocompleteChats,
-                              knownDomains,
-                              knownAddresses,
-                              primaryDomain: primaryDomain,
-                              shareTokenSignatureEnabled:
-                                  shareTokenSignatureEnabled,
-                              excludedKeys: _recipientNormalizedKeys(),
+            child: ExcludeFocus(
+              excluding: _barCollapsed,
+              child: ExcludeSemantics(
+                excluding: _barCollapsed,
+                child: SizeTransition(
+                  sizeFactor: _collapseAnimation,
+                  alignment: AlignmentDirectional.topStart,
+                  child: AnimatedSize(
+                    duration: chipsBarAnimationDuration,
+                    curve: Curves.easeInOutCubic,
+                    alignment: Alignment.topLeft,
+                    child: Padding(
+                      padding: contentPadding,
+                      child: Wrap(
+                        spacing: spacing.s,
+                        runSpacing: spacing.s,
+                        children: [
+                          ...chips,
+                          if (!widget.readOnly)
+                            _AnimatedChipWrapper(
+                              key: const ValueKey('autocomplete-field'),
+                              child: _RecipientAutocompleteField(
+                                controller: _controller,
+                                focusNode: _focusNode,
+                                tapRegionGroup: _tapRegionGroup,
+                                fieldOuterPadding: spacing.s,
+                                fieldInnerPadding: spacing.m,
+                                backgroundColor: barBackground,
+                                avatarPathsByJid: avatarPathsByJid,
+                                selfIdentity: widget.selfIdentity,
+                                showSuggestionsWhenEmpty:
+                                    widget.showSuggestionsWhenEmpty,
+                                optionsBuilder: (raw) => _autocompleteOptions(
+                                  raw,
+                                  availableAutocompleteChats,
+                                  knownDomains,
+                                  knownAddresses,
+                                  primaryDomain: primaryDomain,
+                                  shareTokenSignatureEnabled:
+                                      shareTokenSignatureEnabled,
+                                  excludedKeys: _recipientNormalizedKeys(),
+                                ),
+                                highlightedIndexListenable:
+                                    _highlightedSuggestionIndex,
+                                onOptionsChanged: _updateSuggestions,
+                                onSubmitted: _handleAutocompleteSubmit,
+                                onRecipientAdded: (target) =>
+                                    _submitRecipientInput(
+                                      () => _handleRecipientAdded(target),
+                                    ),
+                              ),
                             ),
-                            highlightedIndexListenable:
-                                _highlightedSuggestionIndex,
-                            onOptionsChanged: _updateSuggestions,
-                            onSubmitted: _handleAutocompleteSubmit,
-                            onRecipientAdded: _handleRecipientAdded,
-                          ),
-                        ),
-                    ],
+                          if (!widget.readOnly)
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _controller,
+                              builder: (context, value, child) => Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AxiButton.outline(
+                                    loading:
+                                        _pendingRecipientSubmission != null,
+                                    onPressed: value.text.trim().isEmpty
+                                        ? null
+                                        : _handleAutocompleteSubmit,
+                                    child: Text(context.l10n.commonAdd),
+                                  ),
+                                  SizedBox(width: context.spacing.xs),
+                                  AxiButton.ghost(
+                                    onPressed:
+                                        value.text.isEmpty ||
+                                            _pendingRecipientSubmission != null
+                                        ? null
+                                        : _clearPendingInput,
+                                    child: Text(context.l10n.commonClear),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (widget.inputError case final String error)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                error,
+                                style: context.textTheme.muted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -612,6 +688,15 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (_controller.value.composing.isValid &&
+        !_controller.value.composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
     if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
       return _moveAutocompleteHighlight(1);
     }
@@ -717,19 +802,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   void _handleTextChanged() {
+    _inputRevision += 1;
     if (_pendingRemovalKey != null && _controller.text.isNotEmpty) {
       _clearPendingRemoval();
     }
-  }
-
-  void _handleFocusChanged() {
-    if (_focusNode.hasFocus) {
-      return;
-    }
-    if (_controller.text.trim().isEmpty) {
-      return;
-    }
-    unawaited(_handleAutocompleteSubmit());
   }
 
   KeyEventResult _moveAutocompleteHighlight(int delta) {
@@ -761,28 +837,41 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   Future<bool> _handleAutocompleteSubmit() async {
+    if (_controller.value.composing.isValid &&
+        !_controller.value.composing.isCollapsed) {
+      return false;
+    }
     final text = _controller.text.trim();
     final highlighted = _highlightedSuggestionIndex.value;
     if (highlighted != null &&
         highlighted >= 0 &&
         highlighted < _suggestions.length) {
-      final submittedText = text;
-      final added = await _handleRecipientAdded(_suggestions[highlighted]);
-      if (added && mounted && _controller.text.trim() == submittedText) {
-        _controller.clear();
-        _updateSuggestions(const <Contact>[]);
-      }
-      return added;
+      final target = _suggestions[highlighted];
+      return await _submitRecipientInput(() => _handleRecipientAdded(target));
     }
     if (text.isEmpty) {
       return false;
     }
-    final added = await _handleManualEntry(text);
-    if (added && mounted && _controller.text.trim() == text) {
+    return await _submitRecipientInput(() => _handleManualEntry(text));
+  }
+
+  Future<bool> _submitRecipientInput(Future<bool> Function() submit) async {
+    final initiatingFocus = FocusManager.instance.primaryFocus;
+    final revision = _inputRevision;
+    final added = await submit();
+    if (added && mounted && _inputRevision == revision) {
+      if (identical(FocusManager.instance.primaryFocus, initiatingFocus)) {
+        _focusNode.requestFocus();
+      }
       _controller.clear();
       _updateSuggestions(const <Contact>[]);
     }
     return added;
+  }
+
+  void _clearPendingInput() {
+    _controller.clear();
+    _focusNode.requestFocus();
   }
 
   void _handleBackspacePress() {
@@ -841,10 +930,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   List<ComposerRecipient> _removableRecipients() =>
       widget.recipients.where((recipient) => !recipient.pinned).toList();
 
-  Future<bool> _handleRecipientAdded(Contact target) {
+  Future<bool> _handleRecipientAdded(Contact target) async {
     final pendingSubmission = _pendingRecipientSubmission;
     if (pendingSubmission != null) {
-      return pendingSubmission;
+      return false;
     }
     final submission = Future<bool>.sync(() async {
       if (isAxiImServerAnnouncementRecipientTarget(target)) {
@@ -860,13 +949,18 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       _clearPendingRemoval();
       return await widget.onRecipientAdded(target);
     });
-    _pendingRecipientSubmission = submission;
-    submission.whenComplete(() {
-      if (identical(_pendingRecipientSubmission, submission)) {
+    setState(() {
+      _pendingRecipientSubmission = submission;
+    });
+    try {
+      return await submission;
+    } finally {
+      if (mounted) {
+        setState(() => _pendingRecipientSubmission = null);
+      } else {
         _pendingRecipientSubmission = null;
       }
-    });
-    return submission;
+    }
   }
 
   List<ComposerRecipient> _visibleRecipientsForState() {
@@ -1785,7 +1879,6 @@ final class _RecipientAutocompleteOverlayState
   @override
   VoidCallback? get onAxiSurfaceDismiss => () {
     _dismissOverlay();
-    widget.focusNode.unfocus();
   };
 
   bool get _shouldShowOverlayPortal =>
@@ -2060,10 +2153,6 @@ final class _RecipientAutocompleteOverlayState
         _lifecycleController.openedBy(event.pointer)) {
       return;
     }
-    if (hasPendingText) {
-      GestureBinding.instance.cancelPointer(event.pointer);
-      unawaited(widget.onSubmitted());
-    }
     _dismissOverlay();
   }
 
@@ -2205,8 +2294,6 @@ final class _RecipientAutocompleteOverlayState
                                     avatarPathsByJid: widget.avatarPathsByJid,
                                     selfIdentity: widget.selfIdentity,
                                     onSelected: (option) async {
-                                      final query = widget.controller.text
-                                          .trim();
                                       final added = await widget
                                           .onRecipientAdded(option);
                                       if (!added) {
@@ -2215,12 +2302,7 @@ final class _RecipientAutocompleteOverlayState
                                       if (!mounted) {
                                         return;
                                       }
-                                      if (widget.controller.text.trim() ==
-                                          query) {
-                                        widget.controller.clear();
-                                      }
                                       _recomputeOptions();
-                                      widget.focusNode.requestFocus();
                                     },
                                     titleStyle: titleStyle,
                                     subtitleStyle: subtitleStyle,
@@ -2309,10 +2391,6 @@ final class _RecipientAutocompleteOverlayState
                           textAlignVertical: TextAlignVertical.center,
                           onSubmitted: (_) async {
                             await widget.onSubmitted();
-                            if (!context.mounted) {
-                              return;
-                            }
-                            widget.focusNode.requestFocus();
                           },
                         ),
                       ),
@@ -2336,7 +2414,6 @@ final class _RecipientAutocompleteOverlayState
           return;
         }
         _dismissOverlay();
-        widget.focusNode.unfocus();
       },
       child: child,
     );

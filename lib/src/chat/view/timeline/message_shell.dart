@@ -138,7 +138,7 @@ _resolveTimelineMessageChromeActions({
     onRevokeInvite: callbacks.onRevokeInvite,
   );
   final reactionManager = callbacks.canShowReactionManager
-      ? _ReactionManager(
+      ? ChatReactionManager(
           reactions: reactions,
           disabled: callbacks.reactionManagerDisabled,
           disabledLoading: loadingMucReference,
@@ -154,6 +154,8 @@ _resolveTimelineMessageChromeActions({
       : <AxiMenuAction>[
           if (callbacks.onResend != null)
             AxiMenuAction(
+              key: (detailId, 'resend'),
+              loading: callbacks.resendLoading,
               label: callbacks.resendUsesSendAgainLabel
                   ? l10n.chatActionSendAgain
                   : l10n.chatActionResend,
@@ -166,6 +168,8 @@ _resolveTimelineMessageChromeActions({
             ),
           if (callbacks.onReply != null || callbacks.replyLoading)
             AxiMenuAction(
+              key: (detailId, 'reply'),
+              loading: callbacks.replyLoading,
               label: l10n.chatActionReply,
               icon: LucideIcons.reply,
               enabled: !callbacks.replyLoading && callbacks.onReply != null,
@@ -176,18 +180,21 @@ _resolveTimelineMessageChromeActions({
             ),
           if (callbacks.onForward != null)
             AxiMenuAction(
+              key: (detailId, 'forward'),
               label: l10n.chatActionForward,
               icon: LucideIcons.forward,
               onPressed: callbacks.onForward,
             ),
           if (callbacks.onEdit != null)
             AxiMenuAction(
+              key: (detailId, 'edit'),
               label: l10n.chatActionEdit,
               icon: LucideIcons.pencilLine,
               onPressed: callbacks.onEdit,
             ),
           if (callbacks.onRevokeInvite != null)
             AxiMenuAction(
+              key: (detailId, 'revoke-invite'),
               label: l10n.chatActionRevoke,
               icon: LucideIcons.ban,
               destructive: true,
@@ -195,6 +202,7 @@ _resolveTimelineMessageChromeActions({
             ),
           if (callbacks.onAddToFolder != null)
             AxiMenuAction(
+              key: (detailId, 'add-to-folder'),
               label: l10n.chatAddMessageToFolder,
               icon: LucideIcons.folderPlus,
               onPressed: callbacks.onAddToFolder,
@@ -203,6 +211,8 @@ _resolveTimelineMessageChromeActions({
               callbacks.pinLoading ||
               callbacks.pinDisabled)
             AxiMenuAction(
+              key: (detailId, 'toggle-pin'),
+              loading: callbacks.pinLoading,
               label: isPinActionActive
                   ? l10n.chatUnpinMessage
                   : l10n.chatPinMessage,
@@ -219,11 +229,14 @@ _resolveTimelineMessageChromeActions({
                   : callbacks.onPinToggle,
             ),
           AxiMenuAction(
+            key: (detailId, 'copy'),
             label: l10n.chatActionCopy,
             icon: LucideIcons.copy,
             onPressed: callbacks.onCopy,
           ),
           AxiMenuAction(
+            key: (detailId, 'share'),
+            loading: shareRequestStatus.isLoading,
             label: l10n.chatActionShare,
             icon: LucideIcons.share2,
             enabled: !shareRequestStatus.isLoading,
@@ -233,11 +246,13 @@ _resolveTimelineMessageChromeActions({
             onPressed: shareRequestStatus.isLoading ? null : callbacks.onShare,
           ),
           AxiMenuAction(
+            key: (detailId, 'add-to-calendar'),
             label: l10n.chatActionAddToCalendar,
             icon: LucideIcons.calendarPlus,
             onPressed: callbacks.onAddToCalendar,
           ),
           AxiMenuAction(
+            key: (detailId, 'details'),
             label: l10n.chatActionDetails,
             icon: LucideIcons.info,
             onPressed: callbacks.onDetails,

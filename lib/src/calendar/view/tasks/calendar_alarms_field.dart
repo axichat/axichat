@@ -210,6 +210,7 @@ class _AlarmAddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiIconButton(
       iconData: Icons.add,
+      semanticLabel: context.l10n.calendarAlarmAddTooltip,
       tooltip: context.l10n.calendarAlarmAddTooltip,
       onPressed: onPressed,
       color: calendarPrimaryColor,
@@ -399,6 +400,7 @@ class _AlarmCardState extends State<_AlarmCard> {
                   const Spacer(),
                   AxiIconButton(
                     iconData: Icons.close,
+                    semanticLabel: context.l10n.calendarAlarmRemoveTooltip,
                     tooltip: context.l10n.calendarAlarmRemoveTooltip,
                     onPressed: widget.onRemove,
                     color: calendarSubtitleColor,
@@ -1126,6 +1128,7 @@ class _AlarmRecipientsFieldState extends State<_AlarmRecipientsField> {
     );
     final Widget addButton = AxiIconButton(
       iconData: Icons.add,
+      semanticLabel: context.l10n.calendarAlarmAddTooltip,
       tooltip: context.l10n.calendarAlarmAddTooltip,
       onPressed: _addRecipient,
       color: calendarPrimaryColor,
@@ -1255,6 +1258,7 @@ class _AlarmRecipientChip extends StatelessWidget {
           SizedBox(width: context.spacing.xxs),
           AxiIconButton(
             iconData: Icons.close,
+            semanticLabel: context.l10n.calendarAlarmRecipientRemoveTooltip,
             tooltip: context.l10n.calendarAlarmRecipientRemoveTooltip,
             onPressed: onRemove,
             color: calendarSubtitleColor,

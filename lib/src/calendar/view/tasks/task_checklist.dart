@@ -11,6 +11,7 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_completion_checkbox.dart';
 import 'package:axichat/src/calendar/view/tasks/task_checklist_controller.dart';
 import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 
 class TaskChecklist extends StatefulWidget {
   const TaskChecklist({
@@ -130,10 +131,6 @@ class _TaskChecklistState extends State<TaskChecklist> {
 
         final colors = context.colorScheme;
         final textTheme = context.textTheme;
-        final List<String> membership = List<String>.from(
-          items.map((item) => item.id),
-          growable: false,
-        )..sort();
 
         final Widget content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,7 +171,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
                           bottom: context.spacing.xxs,
                         ),
                         child: ReorderableListView.builder(
-                          key: ValueKey<String>(membership.join(';')),
+                          key: const ValueKey('task-checklist-items'),
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           buildDefaultDragHandles: false,
@@ -194,6 +191,13 @@ class _TaskChecklistState extends State<TaskChecklist> {
                               onRemove: () =>
                                   widget.controller.removeItem(item.id),
                               inputVariant: widget.inputVariant,
+                              orderActions: taskListReorderActions(
+                                context: context,
+                                listKey: widget.controller,
+                                taskIds: [for (final item in items) item.id],
+                                taskId: item.id,
+                                onReorder: widget.controller.reorder,
+                              ),
                             );
                           },
                         ),
@@ -299,6 +303,7 @@ class _ChecklistItemRow extends StatelessWidget {
     required this.onLabelChanged,
     required this.onRemove,
     required this.inputVariant,
+    required this.orderActions,
   });
 
   final TaskChecklistItem item;
@@ -308,6 +313,7 @@ class _ChecklistItemRow extends StatelessWidget {
   final ValueChanged<String> onLabelChanged;
   final VoidCallback onRemove;
   final AxiInputVariant inputVariant;
+  final List<AxiMenuAction> orderActions;
 
   @override
   Widget build(BuildContext context) {
@@ -346,23 +352,15 @@ class _ChecklistItemRow extends StatelessWidget {
             borderWidth: context.borderSide.width * 0,
             color: colors.mutedForeground,
             cornerRadius: cornerRadius,
+            semanticLabel: context.l10n.calendarRemoveItem,
             tooltip: context.l10n.calendarRemoveItem,
             onPressed: onRemove,
           ),
           SizedBox(width: context.spacing.xxs),
-          MouseRegion(
-            cursor: SystemMouseCursors.grab,
-            child: ReorderableDragStartListener(
-              index: index,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: context.spacing.xxs),
-                child: Icon(
-                  Icons.drag_indicator,
-                  size: context.sizing.menuItemIconSize,
-                  color: colors.mutedForeground,
-                ),
-              ),
-            ),
+          TaskListReorderHandle(
+            index: index,
+            requiresLongPress: false,
+            actions: orderActions,
           ),
         ],
       ),
@@ -399,6 +397,7 @@ class _ChecklistAddField extends StatelessWidget {
           tapTargetSize: buttonSize,
           color: colors.primary,
           cornerRadius: context.radii.squircle,
+          semanticLabel: context.l10n.calendarAddChecklistItem,
           tooltip: context.l10n.calendarAddChecklistItem,
           onPressed: onSubmitted,
         ),

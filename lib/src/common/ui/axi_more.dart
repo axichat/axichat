@@ -59,6 +59,8 @@ class _AxiMoreState extends State<AxiMore> {
     final actions = widget.actions
         .map(
           (action) => AxiMenuAction(
+            key: action.key,
+            loading: action.loading,
             label: action.label,
             child: action.child,
             icon: action.icon,
@@ -90,12 +92,14 @@ class _AxiMoreState extends State<AxiMore> {
       child: widget.ghost
           ? AxiIconButton.ghost(
               iconData: LucideIcons.ellipsisVertical,
+              semanticLabel: tooltip,
               tooltip: tooltip,
               onPressed: popoverAction,
               selected: widget.selected,
             )
           : AxiIconButton.outline(
               iconData: LucideIcons.ellipsisVertical,
+              semanticLabel: tooltip,
               tooltip: tooltip,
               onPressed: popoverAction,
               selected: widget.selected,

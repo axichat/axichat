@@ -1259,7 +1259,50 @@ extension CalendarModelX on CalendarModel {
     if (taskId == baseId) {
       return baseTask;
     }
-    return baseTask.occurrenceForId(taskId);
+    final occurrence = baseTask.occurrenceForId(taskId);
+    if (occurrence == null || occurrence.id != taskId) return null;
+    final start = occurrence.scheduledTime;
+    if (start == null) return null;
+    for (final current in baseTask.occurrencesIntersecting(
+      start,
+      start.add(const Duration(microseconds: 1)),
+    )) {
+      if (current.id == taskId) return current;
+    }
+    return null;
+  }
+
+  DayEvent? resolveDayEventEditorTarget(
+    DayEvent displayedEvent, {
+    required bool editSeries,
+  }) {
+    final exactEvent = dayEvents[displayedEvent.id];
+    if (exactEvent != null) {
+      if (exactEvent.id != displayedEvent.id ||
+          editSeries !=
+              (exactEvent.recurrence != null &&
+                  !exactEvent.recurrence!.isNone)) {
+        return null;
+      }
+      return exactEvent;
+    }
+    if (!editSeries) return null;
+    final seriesId = baseTaskIdFrom(displayedEvent.id);
+    final series = dayEvents[seriesId];
+    if (series == null ||
+        series.id != seriesId ||
+        series.recurrence == null ||
+        series.recurrence!.isNone) {
+      return null;
+    }
+    final occurrences = series.occurrencesIntersecting(
+      displayedEvent.normalizedStart,
+      displayedEvent.normalizedEnd,
+    );
+    if (!occurrences.any((event) => event.id == displayedEvent.id)) {
+      return null;
+    }
+    return series;
   }
 
   List<CalendarCriticalPath> get activeCriticalPaths {

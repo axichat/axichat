@@ -15085,6 +15085,595 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I sent you an OMEMO-encrypted message, but your client does not support it.'**
   String get omemoFallbackBody;
+
+  /// No description provided for @commonWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get commonWorking;
+
+  /// No description provided for @composerPendingRecipientRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add or clear the pending recipient before continuing.'**
+  String get composerPendingRecipientRequired;
+
+  /// No description provided for @composerPendingRecipientUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending recipient text has not been saved.'**
+  String get composerPendingRecipientUnsaved;
+
+  /// No description provided for @chatsUnreadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread only'**
+  String get chatsUnreadOnly;
+
+  /// No description provided for @chatsUnreadFilteredEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No unread conversations match these filters'**
+  String get chatsUnreadFilteredEmpty;
+
+  /// No description provided for @focusRegionNavigation.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigation'**
+  String get focusRegionNavigation;
+
+  /// No description provided for @focusRegionList.
+  ///
+  /// In en, this message translates to:
+  /// **'Active list'**
+  String get focusRegionList;
+
+  /// No description provided for @focusRegionComposer.
+  ///
+  /// In en, this message translates to:
+  /// **'Message composer'**
+  String get focusRegionComposer;
+
+  /// No description provided for @calendarMonthViewAllEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'View all events'**
+  String get calendarMonthViewAllEvents;
+
+  /// No description provided for @calendarMonthDateSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}: {eventCount} events, {meetingCount} meetings'**
+  String calendarMonthDateSummary(
+    String date,
+    int eventCount,
+    int meetingCount,
+  );
+
+  /// No description provided for @chatHistoryFirstUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'First unread'**
+  String get chatHistoryFirstUnread;
+
+  /// No description provided for @chatHistoryLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get chatHistoryLatest;
+
+  /// No description provided for @chatHistoryLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older messages'**
+  String get chatHistoryLoadOlder;
+
+  /// No description provided for @chatHistoryWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message'**
+  String get chatHistoryWrite;
+
+  /// No description provided for @chatHistoryEnterMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Read message'**
+  String get chatHistoryEnterMessage;
+
+  /// No description provided for @chatHistoryReturnToMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to message'**
+  String get chatHistoryReturnToMessage;
+
+  /// No description provided for @chatHistoryTargetUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This message is no longer available.'**
+  String get chatHistoryTargetUnavailable;
+
+  /// No description provided for @contactsRequestsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact requests ({count})'**
+  String contactsRequestsAction(int count);
+
+  /// No description provided for @contactsRequestsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact requests'**
+  String get contactsRequestsTitle;
+
+  /// No description provided for @rosterAcceptRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get rosterAcceptRequest;
+
+  /// No description provided for @rosterRejectRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get rosterRejectRequest;
+
+  /// No description provided for @rosterAcceptRequestLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept contact request from {jid}'**
+  String rosterAcceptRequestLabel(String jid);
+
+  /// No description provided for @rosterRejectRequestLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject contact request from {jid}'**
+  String rosterRejectRequestLabel(String jid);
+
+  /// No description provided for @calendarScheduleTaskSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Task: {title}, {date}, {timeRange}, {status}'**
+  String calendarScheduleTaskSummary(
+    String title,
+    String date,
+    String timeRange,
+    String status,
+  );
+
+  /// No description provided for @calendarScheduleMeetingSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting: {title}, {date}, {timeRange}'**
+  String calendarScheduleMeetingSummary(
+    String title,
+    String date,
+    String timeRange,
+  );
+
+  /// No description provided for @calendarScheduleDayEventSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'All-day event: {title}, {date}'**
+  String calendarScheduleDayEventSummary(String title, String date);
+
+  /// No description provided for @calendarScheduleAllDayMeetingSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'All-day meeting: {title}, {date}'**
+  String calendarScheduleAllDayMeetingSummary(String title, String date);
+
+  /// No description provided for @commonPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get commonPlay;
+
+  /// No description provided for @commonPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get commonPause;
+
+  /// No description provided for @authShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get authShowPassword;
+
+  /// No description provided for @authHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get authHidePassword;
+
+  /// No description provided for @debugDeleteStoredCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete stored credentials'**
+  String get debugDeleteStoredCredentials;
+
+  /// No description provided for @calendarRemoveFromPathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from {name}'**
+  String calendarRemoveFromPathLabel(String name);
+
+  /// No description provided for @keyboardHelpFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab and Shift+Tab move between controls. F6 and Shift+F6 move between app regions.'**
+  String get keyboardHelpFocus;
+
+  /// No description provided for @keyboardHelpCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Use arrow keys and Home/End within lists and menus. Tab leaves the list. Enter or Space activates an action.'**
+  String get keyboardHelpCollections;
+
+  /// No description provided for @keyboardHelpReading.
+  ///
+  /// In en, this message translates to:
+  /// **'In message history, Enter opens a message’s content. Escape or Return to message returns to its summary. Text fields keep their normal editing keys.'**
+  String get keyboardHelpReading;
+
+  /// No description provided for @keyboardHelpSurfaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Escape closes the innermost menu or dialog and returns to its opener. Back and Close controls are also available.'**
+  String get keyboardHelpSurfaces;
+
+  /// No description provided for @keyboardHelpRecipients.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending or saving.'**
+  String get keyboardHelpRecipients;
+
+  /// No description provided for @emailHtmlPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing message…'**
+  String get emailHtmlPreparing;
+
+  /// No description provided for @emailHtmlPreparationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The message could not be prepared. Try again.'**
+  String get emailHtmlPreparationFailed;
+
+  /// No description provided for @emailHtmlBudgetExceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'This message is too large or complex to display completely.'**
+  String get emailHtmlBudgetExceeded;
+
+  /// No description provided for @emailHtmlRowHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Row header'**
+  String get emailHtmlRowHeader;
+
+  /// No description provided for @recoveryCopySecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy authenticator secret'**
+  String get recoveryCopySecret;
+
+  /// No description provided for @recoveryCopySetupUri.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy authenticator setup link'**
+  String get recoveryCopySetupUri;
+
+  /// No description provided for @avatarCropLeftLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Left position (pixels)'**
+  String get avatarCropLeftLabel;
+
+  /// No description provided for @avatarCropTopLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Top position (pixels)'**
+  String get avatarCropTopLabel;
+
+  /// No description provided for @avatarCropSideLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Square size (pixels)'**
+  String get avatarCropSideLabel;
+
+  /// No description provided for @avatarCropApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply crop'**
+  String get avatarCropApply;
+
+  /// No description provided for @avatarCropReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Center crop'**
+  String get avatarCropReset;
+
+  /// No description provided for @avatarCropInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a square crop within the image bounds.'**
+  String get avatarCropInvalid;
+
+  /// No description provided for @attachmentPdfLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading document…'**
+  String get attachmentPdfLoading;
+
+  /// No description provided for @attachmentPdfOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This document could not be opened.'**
+  String get attachmentPdfOpenFailed;
+
+  /// No description provided for @attachmentPdfPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the document password.'**
+  String get attachmentPdfPasswordRequired;
+
+  /// No description provided for @attachmentPdfPasswordIncorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'The password was not accepted. Try again.'**
+  String get attachmentPdfPasswordIncorrect;
+
+  /// No description provided for @attachmentPdfPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Document password'**
+  String get attachmentPdfPasswordLabel;
+
+  /// No description provided for @attachmentPdfUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock document'**
+  String get attachmentPdfUnlock;
+
+  /// Current PDF page and total number of pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {pageCount}'**
+  String attachmentPdfPageSummary(int page, int pageCount);
+
+  /// No description provided for @attachmentPdfPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get attachmentPdfPreviousPage;
+
+  /// No description provided for @attachmentPdfNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get attachmentPdfNextPage;
+
+  /// No description provided for @attachmentPdfShowText.
+  ///
+  /// In en, this message translates to:
+  /// **'Read page text'**
+  String get attachmentPdfShowText;
+
+  /// No description provided for @attachmentPdfShowDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Show document'**
+  String get attachmentPdfShowDocument;
+
+  /// No description provided for @attachmentPdfPageLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading page text…'**
+  String get attachmentPdfPageLoading;
+
+  /// No description provided for @attachmentPdfPageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Text could not be read from this page.'**
+  String get attachmentPdfPageFailed;
+
+  /// No description provided for @attachmentPdfImageOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This page has no extractable text. It may contain an image or scanned text.'**
+  String get attachmentPdfImageOnly;
+
+  /// No description provided for @attachmentPdfEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This document has no pages.'**
+  String get attachmentPdfEmpty;
+
+  /// No description provided for @attachmentPdfPageLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Page links'**
+  String get attachmentPdfPageLinks;
+
+  /// An internal PDF link to a numbered page.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to page {page}'**
+  String attachmentPdfGoToPage(int page);
+
+  /// No description provided for @attachmentPdfTextTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the beginning of this page is shown.'**
+  String get attachmentPdfTextTruncated;
+
+  /// No description provided for @attachmentPlayVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Play video'**
+  String get attachmentPlayVideo;
+
+  /// No description provided for @attachmentPauseVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause video'**
+  String get attachmentPauseVideo;
+
+  /// No description provided for @avatarColorCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Color code (AARRGGBB)'**
+  String get avatarColorCodeLabel;
+
+  /// No description provided for @avatarColorCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 8 hexadecimal digits: alpha, red, green, blue.'**
+  String get avatarColorCodeInvalid;
+
+  /// No description provided for @avatarColorPresetAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent'**
+  String get avatarColorPresetAccent;
+
+  /// No description provided for @avatarColorPresetPrimary.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary'**
+  String get avatarColorPresetPrimary;
+
+  /// No description provided for @avatarColorPresetSecondary.
+  ///
+  /// In en, this message translates to:
+  /// **'Secondary'**
+  String get avatarColorPresetSecondary;
+
+  /// No description provided for @avatarColorPresetCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get avatarColorPresetCard;
+
+  /// No description provided for @avatarColorPresetBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get avatarColorPresetBackground;
+
+  /// No description provided for @avatarColorPresetForeground.
+  ///
+  /// In en, this message translates to:
+  /// **'Muted foreground'**
+  String get avatarColorPresetForeground;
+
+  /// No description provided for @accessibilityMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get accessibilityMoveUp;
+
+  /// No description provided for @accessibilityMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get accessibilityMoveDown;
+
+  /// No description provided for @accessibilityMoveFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to first'**
+  String get accessibilityMoveFirst;
+
+  /// No description provided for @accessibilityMoveLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to last'**
+  String get accessibilityMoveLast;
+
+  /// No description provided for @calendarSidebarWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidebar width'**
+  String get calendarSidebarWidth;
+
+  /// No description provided for @calendarSidebarWidthNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow'**
+  String get calendarSidebarWidthNarrow;
+
+  /// No description provided for @calendarSidebarWidthDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get calendarSidebarWidthDefault;
+
+  /// No description provided for @calendarSidebarWidthWide.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide'**
+  String get calendarSidebarWidthWide;
+
+  /// No description provided for @calendarDayEventEditSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit series'**
+  String get calendarDayEventEditSeries;
+
+  /// No description provided for @calendarDayEventSeriesScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply to every occurrence in this series.'**
+  String get calendarDayEventSeriesScope;
+
+  /// No description provided for @calendarDayEventSaveSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Save series'**
+  String get calendarDayEventSaveSeries;
+
+  /// No description provided for @calendarDayEventDeleteSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete series'**
+  String get calendarDayEventDeleteSeries;
+
+  /// No description provided for @calendarOccurrenceScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply schedule changes to'**
+  String get calendarOccurrenceScopeTitle;
+
+  /// No description provided for @calendarOccurrenceScopeInstance.
+  ///
+  /// In en, this message translates to:
+  /// **'This instance'**
+  String get calendarOccurrenceScopeInstance;
+
+  /// No description provided for @calendarOccurrenceScopeFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'This and future instances'**
+  String get calendarOccurrenceScopeFuture;
+
+  /// No description provided for @calendarOccurrenceSeriesScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Completion applies to this instance. Title, description, location, priority, checklist, deadline, reminders, recurrence, and other details apply to the entire series.'**
+  String get calendarOccurrenceSeriesScope;
+
+  /// No description provided for @calendarTaskUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This task is no longer available. Close the editor and select it again.'**
+  String get calendarTaskUnavailable;
+
+  /// No description provided for @calendarPasteTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste task…'**
+  String get calendarPasteTask;
 }
 
 class _AppLocalizationsDelegate

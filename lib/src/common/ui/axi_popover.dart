@@ -22,6 +22,22 @@ class AxiPopoverController extends ShadPopoverController {
   static final Set<int> _activePointers = <int>{};
 
   final Set<int> _openingPointers = <int>{};
+  FocusScopeNode? _focusScopeNode;
+  FocusNode? _openerFocusNode;
+
+  void _attachFocusScope(FocusScopeNode focusScopeNode) {
+    _focusScopeNode = focusScopeNode;
+    if (isOpen) {
+      _openerFocusNode = FocusManager.instance.primaryFocus;
+    }
+  }
+
+  void _detachFocusScope(FocusScopeNode focusScopeNode) {
+    if (identical(_focusScopeNode, focusScopeNode)) {
+      _focusScopeNode = null;
+      _openerFocusNode = null;
+    }
+  }
 
   static void _trackPointer(PointerEvent event) {
     if (event is PointerDownEvent) {
@@ -45,6 +61,8 @@ class AxiPopoverController extends ShadPopoverController {
     _openingPointers
       ..clear()
       ..addAll(_activePointers);
+    _openerFocusNode = FocusManager.instance.primaryFocus;
+    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = true;
     super.show();
   }
 
@@ -55,14 +73,62 @@ class AxiPopoverController extends ShadPopoverController {
     if (isOpen) {
       return;
     }
+    _openerFocusNode = FocusManager.instance.primaryFocus;
+    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = true;
     super.show();
   }
 
   bool openedBy(int pointer) => _openingPointers.contains(pointer);
 
+  @override
+  void hide({bool restoreFocus = true}) {
+    if (!isOpen) {
+      return;
+    }
+    final FocusNode? opener = _openerFocusNode;
+    _openerFocusNode = null;
+    if (restoreFocus &&
+        _focusScopeNode?.hasFocus == true &&
+        opener?.context?.mounted == true &&
+        opener!.canRequestFocus) {
+      opener.requestFocus();
+    }
+    super.hide();
+  }
+
+  void traverseOutside(bool forward) {
+    final FocusNode? opener = _openerFocusNode;
+    final bool ownsFocus = _focusScopeNode?.hasFocus == true;
+    hide(restoreFocus: false);
+    if (isOpen ||
+        !ownsFocus ||
+        opener?.context?.mounted != true ||
+        !opener!.canRequestFocus) {
+      return;
+    }
+    _focusScopeNode?.descendantsAreTraversable = false;
+    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = false;
+    opener.requestFocus();
+    if (forward) {
+      opener.nextFocus();
+    } else {
+      opener.previousFocus();
+    }
+  }
+
   void hideForDetachedOwner() {
+    _openerFocusNode = null;
     if (isOpen) {
       super.hide();
+    }
+  }
+
+  @override
+  void setOpen(bool open) {
+    if (open) {
+      show();
+    } else {
+      hide();
     }
   }
 
@@ -122,6 +188,8 @@ class AxiPopover extends StatefulWidget {
     this.closeOnTapOutside = true,
     this.onTapOutside,
     this.focusNode,
+    this.initialFocusNode,
+    this.semanticsLabel,
     this.anchor,
     this.shadows,
     this.padding,
@@ -139,6 +207,8 @@ class AxiPopover extends StatefulWidget {
   final bool closeOnTapOutside;
   final VoidCallback? onTapOutside;
   final FocusNode? focusNode;
+  final FocusNode? initialFocusNode;
+  final String? semanticsLabel;
   final ShadAnchorBase? anchor;
   final List<BoxShadow>? shadows;
   final EdgeInsetsGeometry? padding;
@@ -158,7 +228,9 @@ final class _AxiPopoverState extends State<AxiPopover>
   final Object _surfaceGroupId = Object();
   final FocusScopeNode _popoverFocusScopeNode = FocusScopeNode(
     debugLabel: 'Axi popover',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
+  final AxiSurfaceController _localSurfaceController = AxiSurfaceController();
   late final _AxiOutsideTouchTapGestureRecognizer _outsideTouchTapRecognizer;
 
   @override
@@ -168,12 +240,18 @@ final class _AxiPopoverState extends State<AxiPopover>
   VoidCallback get onAxiSurfaceDismiss => widget.controller.hide;
 
   @override
+  AxiSurfaceController get axiSurfaceController =>
+      AxiSurfaceScope.maybeControllerOf(context) ?? _localSurfaceController;
+
+  @override
   void initState() {
     super.initState();
     _outsideTouchTapRecognizer = _AxiOutsideTouchTapGestureRecognizer(
       debugOwner: this,
     )..onTap = _dismissFromOutside;
-    widget.controller.addListener(_handleControllerChanged);
+    widget.controller
+      .._attachFocusScope(_popoverFocusScopeNode)
+      ..addListener(_handleControllerChanged);
   }
 
   @override
@@ -190,7 +268,10 @@ final class _AxiPopoverState extends State<AxiPopover>
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_handleControllerChanged);
       oldWidget.controller.hideForDetachedOwner();
-      widget.controller.addListener(_handleControllerChanged);
+      oldWidget.controller._detachFocusScope(_popoverFocusScopeNode);
+      widget.controller
+        .._attachFocusScope(_popoverFocusScopeNode)
+        ..addListener(_handleControllerChanged);
     }
     syncAxiSurfaceRegistration();
   }
@@ -199,9 +280,11 @@ final class _AxiPopoverState extends State<AxiPopover>
   void dispose() {
     widget.controller.removeListener(_handleControllerChanged);
     widget.controller.hideForDetachedOwner();
+    widget.controller._detachFocusScope(_popoverFocusScopeNode);
     _outsideTouchTapRecognizer.dispose();
     _popoverFocusScopeNode.dispose();
     super.dispose();
+    _localSurfaceController.dispose();
   }
 
   void _handleControllerChanged() {
@@ -210,6 +293,20 @@ final class _AxiPopoverState extends State<AxiPopover>
     }
     syncAxiSurfaceRegistration();
     setState(() {});
+  }
+
+  KeyEventResult _handleEscape(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape ||
+        !axiSurfaceController.hasOpenSurface) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      axiSurfaceController.dismissTopSurface();
+      return KeyEventResult.handled;
+    }
+    return event is KeyRepeatEvent
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   Object get _groupId => widget.groupId ?? _surfaceGroupId;
@@ -235,38 +332,6 @@ final class _AxiPopoverState extends State<AxiPopover>
     widget.onTapOutside?.call();
   }
 
-  KeyEventResult _handlePopoverKeyEvent(FocusNode node, KeyEvent event) {
-    if (!widget.controller.isOpen || event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final TraversalDirection? direction = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      _ => null,
-    };
-    if (direction == null) {
-      return KeyEventResult.ignored;
-    }
-    final primaryFocus = FocusManager.instance.primaryFocus;
-    final candidates = _popoverFocusScopeNode.traversalDescendants
-        .where(
-          (candidate) =>
-              !identical(candidate, primaryFocus) &&
-              candidate.canRequestFocus &&
-              !candidate.skipTraversal,
-        )
-        .toList(growable: false);
-    if (candidates.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    if (direction == TraversalDirection.down) {
-      candidates.first.requestFocus();
-    } else {
-      candidates.last.requestFocus();
-    }
-    return KeyEventResult.handled;
-  }
-
   @override
   Widget build(BuildContext context) {
     final effects = fadeScaleEffectsFor(context);
@@ -282,11 +347,23 @@ final class _AxiPopoverState extends State<AxiPopover>
         widget.decoration == null &&
         widget.shadows == null;
     Widget resolvedPopoverBuilder(BuildContext popoverContext) {
-      Widget built = FocusScope(
-        node: _popoverFocusScopeNode,
-        child: _AxiTransientSurfaceScope(
-          groupIds: surfaceGroupIds,
-          child: Builder(builder: widget.popover),
+      Widget built = AxiSurfaceScope(
+        controller: axiSurfaceController,
+        child: _AxiPopoverFocus(
+          key: ValueKey(widget.controller.isOpen),
+          focusScopeNode: _popoverFocusScopeNode,
+          initialFocusNode: widget.initialFocusNode,
+          isOpen: widget.controller.isOpen,
+          semanticsLabel: widget.semanticsLabel,
+          onKeyEvent: _handleEscape,
+          child: _AxiTransientSurfaceScope(
+            groupIds: surfaceGroupIds,
+            child: AxiMenuDismissScope(
+              dismiss: widget.controller.hide,
+              onTraverseOutside: widget.controller.traverseOutside,
+              child: Builder(builder: widget.popover),
+            ),
+          ),
         ),
       );
       if (!shouldWrapSurface) {
@@ -329,34 +406,91 @@ final class _AxiPopoverState extends State<AxiPopover>
       groupId: _groupId,
       areaGroupId: widget.areaGroupId,
       useSameGroupIdForChild: false,
-      child: _AxiTapRegionGroups(groupIds: childGroupIds, child: widget.child),
-    );
-    if (widget.controller.isOpen) {
-      popoverWidget = Focus(
+      child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onKeyEvent: _handlePopoverKeyEvent,
-        child: popoverWidget,
-      );
-    }
+        onKeyEvent: _handleEscape,
+        child: _AxiTapRegionGroups(
+          groupIds: childGroupIds,
+          child: widget.child,
+        ),
+      ),
+    );
     if (AxiSurfaceScope.maybeControllerOf(context) != null) {
       return popoverWidget;
     }
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: _localSurfaceController,
       builder: (context, _) {
-        final canPop = !widget.controller.isOpen;
+        final canPop = !_localSurfaceController.hasOpenSurface;
         return PopScope(
           canPop: canPop,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop || canPop) {
               return;
             }
-            widget.controller.hide();
+            _localSurfaceController.dismissTopSurface();
           },
-          child: popoverWidget,
+          child: AxiSurfaceScope(
+            controller: _localSurfaceController,
+            child: popoverWidget,
+          ),
         );
       },
+    );
+  }
+}
+
+class _AxiPopoverFocus extends StatefulWidget {
+  const _AxiPopoverFocus({
+    super.key,
+    required this.focusScopeNode,
+    required this.initialFocusNode,
+    required this.isOpen,
+    required this.semanticsLabel,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final FocusScopeNode focusScopeNode;
+  final FocusNode? initialFocusNode;
+  final bool isOpen;
+  final String? semanticsLabel;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final Widget child;
+
+  @override
+  State<_AxiPopoverFocus> createState() => _AxiPopoverFocusState();
+}
+
+class _AxiPopoverFocusState extends State<_AxiPopoverFocus> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isOpen) {
+      widget.initialFocusNode?.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusScope(
+      node: widget.focusScopeNode,
+      autofocus: widget.isOpen,
+      canRequestFocus: widget.isOpen,
+      descendantsAreFocusable: widget.isOpen,
+      descendantsAreTraversable: widget.isOpen,
+      onKeyEvent: widget.onKeyEvent,
+      child: ExcludeSemantics(
+        excluding: !widget.isOpen,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: widget.semanticsLabel != null,
+          label: widget.semanticsLabel,
+          explicitChildNodes: true,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

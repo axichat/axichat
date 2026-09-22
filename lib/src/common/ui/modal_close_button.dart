@@ -35,6 +35,8 @@ class ModalCloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiIconButton(
       iconData: iconData,
+      semanticLabel:
+          tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
       tooltip: tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
       onPressed: onPressed,
       color: color,

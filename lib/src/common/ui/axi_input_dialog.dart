@@ -65,7 +65,7 @@ class AxiInputDialog extends StatelessWidget {
             title: title,
             onClose: () =>
                 closeSheetWithKeyboardDismiss(context, () => context.pop()),
-            showCloseButton: showCloseButton,
+            showCloseButton: showCloseButton && canPop,
           ),
           footer: AxiDialogActions(children: actionButtons),
           sections: [AxiModalSection.compact(child: content)],

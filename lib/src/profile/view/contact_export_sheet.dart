@@ -60,6 +60,7 @@ class _ContactExportFormatMenuButtonState
         actions: [
           for (final format in ContactExportFormat.values)
             AxiMenuAction(
+              key: format,
               label: format.title(context.l10n),
               icon: format.icon,
               enabled: _enabled,

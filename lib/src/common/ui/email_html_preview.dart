@@ -7,6 +7,7 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chat/view/timeline/message/email_html_web_view.dart';
 import 'package:axichat/src/chat/view/timeline/message/email_image_extension.dart';
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart' as html_widget;
@@ -37,6 +38,8 @@ class AxiEmailHtmlPreview extends StatefulWidget {
 }
 
 class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
+  _EmailHtmlDerivationPhase _derivationPhase =
+      _EmailHtmlDerivationPhase.loading;
   late String _normalizedHtmlBody;
   late bool _hasRenderableRemoteImages;
   late bool _hasBlockedHtmlContent;
@@ -63,6 +66,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     final requestId = _derivationRequestId;
     _normalizedHtmlBody = widget.html.trim();
     if (_normalizedHtmlBody.isEmpty) {
+      _derivationPhase = _EmailHtmlDerivationPhase.ready;
       _hasRenderableRemoteImages = false;
       _hasBlockedHtmlContent = false;
       _hasCidHtmlImages = false;
@@ -83,10 +87,14 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
     );
     _hasCidHtmlImages = HtmlContentCodec.containsCidImages(_normalizedHtmlBody);
     _preparedHtmlBodyForFallback = '';
+    _derivationPhase = _EmailHtmlDerivationPhase.loading;
     unawaited(_deriveFromHtmlAsync(requestId, _normalizedHtmlBody));
   }
 
   void _applyDerivation(EmailHtmlDerivation derivation) {
+    _derivationPhase = derivation.exceededBudget
+        ? _EmailHtmlDerivationPhase.limited
+        : _EmailHtmlDerivationPhase.ready;
     _hasRenderableRemoteImages = derivation.containsRemoteImages;
     _hasBlockedHtmlContent = derivation.containsBlockedWebViewContent;
     _hasCidHtmlImages = derivation.containsCidImages;
@@ -99,7 +107,10 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
   ) async {
     try {
       await HtmlContentCodec.precacheEmailDerivations([normalizedHtmlBody]);
-    } on Exception {
+    } on FormatException {
+      if (mounted && requestId == _derivationRequestId) {
+        setState(() => _derivationPhase = _EmailHtmlDerivationPhase.failed);
+      }
       return;
     }
     if (!mounted ||
@@ -111,10 +122,13 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       normalizedHtmlBody,
     );
     if (cachedDerivation == null) {
+      setState(() => _derivationPhase = _EmailHtmlDerivationPhase.failed);
       return;
     }
     setState(() => _applyDerivation(cachedDerivation));
   }
+
+  void _retryDerivation() => setState(_deriveFromHtml);
 
   @override
   Widget build(BuildContext context) {
@@ -140,15 +154,14 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
       shouldLoadSafeRemoteImages: shouldLoadSafeRemoteImages,
     );
     final preparedHtmlBodyForFallback = _preparedHtmlBodyForFallback;
-    final Widget? emailHtmlLoadingFallback =
-        preparedHtmlBodyForFallback.trim().isEmpty
-        ? null
-        : _EmailHtmlFallback(
-            html: preparedHtmlBodyForFallback,
-            shouldLoadImages: false,
-            baseFontSize: widget.baseFontSize,
-            onLinkTap: onLinkTap,
-          );
+    final emailHtmlLoadingFallback = _EmailHtmlFallback(
+      html: preparedHtmlBodyForFallback,
+      phase: _derivationPhase,
+      onRetry: _retryDerivation,
+      shouldLoadImages: false,
+      baseFontSize: widget.baseFontSize,
+      onLinkTap: onLinkTap,
+    );
     final spacing = context.spacing;
     final originalContentAction = hasBlockedHtmlContent
         ? isOriginalEmailContent
@@ -213,44 +226,82 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
 class _EmailHtmlFallback extends StatelessWidget {
   const _EmailHtmlFallback({
     required this.html,
+    required this.phase,
+    required this.onRetry,
     required this.shouldLoadImages,
     required this.baseFontSize,
     required this.onLinkTap,
   });
 
   final String html;
+  final _EmailHtmlDerivationPhase phase;
+  final VoidCallback onRetry;
   final bool shouldLoadImages;
   final double baseFontSize;
   final ValueChanged<String> onLinkTap;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: SizedBox(
-        width: double.infinity,
-        child: html_widget.Html(
-          data: html,
-          shrinkWrap: false,
-          extensions: createEmailHtmlExtensions(
-            shouldLoadImages: shouldLoadImages,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (phase != _EmailHtmlDerivationPhase.ready)
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (phase == _EmailHtmlDerivationPhase.loading)
+                  const AxiProgressIndicator(),
+                Text(switch (phase) {
+                  _EmailHtmlDerivationPhase.loading =>
+                    context.l10n.emailHtmlPreparing,
+                  _EmailHtmlDerivationPhase.failed =>
+                    context.l10n.emailHtmlPreparationFailed,
+                  _EmailHtmlDerivationPhase.limited =>
+                    context.l10n.emailHtmlBudgetExceeded,
+                  _EmailHtmlDerivationPhase.ready => '',
+                }, style: context.textTheme.muted),
+                if (phase == _EmailHtmlDerivationPhase.failed)
+                  AxiButton.ghost(
+                    onPressed: onRetry,
+                    child: Text(context.l10n.commonRetry),
+                  ),
+              ],
+            ),
           ),
-          style: createEmailHtmlStyles(
-            fallbackFontSize: baseFontSize,
-            textColor: context.colorScheme.foreground,
-            linkColor: context.colorScheme.primary,
+        if (html.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: double.infinity,
+              child: html_widget.Html(
+                data: html,
+                shrinkWrap: false,
+                extensions: createEmailHtmlExtensions(
+                  shouldLoadImages: shouldLoadImages,
+                ),
+                style: createEmailHtmlStyles(
+                  fallbackFontSize: baseFontSize,
+                  textColor: context.colorScheme.foreground,
+                  linkColor: context.colorScheme.primary,
+                ),
+                onLinkTap: (url, _, _) {
+                  if (url == null) {
+                    return;
+                  }
+                  onLinkTap(url);
+                },
+              ),
+            ),
           ),
-          onLinkTap: (url, _, _) {
-            if (url == null) {
-              return;
-            }
-            onLinkTap(url);
-          },
-        ),
-      ),
+      ],
     );
   }
 }
+
+enum _EmailHtmlDerivationPhase { loading, ready, limited, failed }
 
 class _EmailHtmlCidNotice extends StatelessWidget {
   const _EmailHtmlCidNotice();
@@ -260,6 +311,21 @@ class _EmailHtmlCidNotice extends StatelessWidget {
     return _EmailHtmlStatusNotice(
       iconData: LucideIcons.imageOff,
       label: context.l10n.chatEmailInlineImagesUnsupportedLabel,
+    );
+  }
+}
+
+class EmailHtmlBudgetNotice extends StatelessWidget {
+  const EmailHtmlBudgetNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        context.l10n.emailHtmlBudgetExceeded,
+        style: context.textTheme.muted,
+      ),
     );
   }
 }

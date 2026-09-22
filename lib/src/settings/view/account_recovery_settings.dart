@@ -11,6 +11,7 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -120,6 +121,8 @@ class _AccountRecoverySettingsPageState
     extends State<AccountRecoverySettingsPage> {
   final _statusPasswordFormKey = GlobalKey<FormState>();
   final _statusPasswordController = TextEditingController();
+  final _statusHeadingFocus = FocusNode();
+  bool _focusStatusPassword = true;
   String? _currentPassword;
   String? _currentPasswordAccountJid;
   provisioning.RecoveryStatus? _status;
@@ -141,6 +144,7 @@ class _AccountRecoverySettingsPageState
     _clearRecoveryPassword();
     _statusPasswordController.clear();
     _statusPasswordController.dispose();
+    _statusHeadingFocus.dispose();
     super.dispose();
   }
 
@@ -186,7 +190,7 @@ class _AccountRecoverySettingsPageState
       return;
     }
     final form = _statusPasswordFormKey.currentState;
-    if (form == null || !form.validate()) {
+    if (form == null || !form.validateAndFocus()) {
       return;
     }
     final password = _statusPasswordController.text;
@@ -202,6 +206,8 @@ class _AccountRecoverySettingsPageState
   }
 
   Future<void> _loadStatus(String currentPassword) async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     setState(() {
       _loading = true;
       _errorText = null;
@@ -219,6 +225,9 @@ class _AccountRecoverySettingsPageState
         _rememberRecoveryPassword(currentPassword);
         _status = status;
       });
+      if (focusScope.focusedControlInTree == origin) {
+        _statusHeadingFocus.requestFocus();
+      }
     } on provisioning.EmailProvisioningApiException catch (error) {
       if (!mounted) {
         return;
@@ -227,6 +236,7 @@ class _AccountRecoverySettingsPageState
           error.code == provisioning.EmailProvisioningApiErrorCode.authFailed) {
         _clearRecoveryPassword();
         _status = null;
+        _focusStatusPassword = focusScope.focusedControlInTree == origin;
       }
       setState(() {
         _errorText = recoveryErrorText(context, error);
@@ -293,10 +303,16 @@ class _AccountRecoverySettingsPageState
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          AccountRecoverySettingsPage.title(context.l10n),
-          textAlign: TextAlign.center,
-          style: context.textTheme.h3,
+        Focus(
+          focusNode: _statusHeadingFocus,
+          child: Semantics(
+            header: true,
+            child: Text(
+              AccountRecoverySettingsPage.title(context.l10n),
+              textAlign: TextAlign.center,
+              style: context.textTheme.h3,
+            ),
+          ),
         ),
         SizedBox(height: spacing.s),
         Text(
@@ -309,6 +325,7 @@ class _AccountRecoverySettingsPageState
         SizedBox(height: spacing.m),
         if (status == null)
           _RecoveryStatusPasswordForm(
+            autofocus: widget.active && _focusStatusPassword,
             formKey: _statusPasswordFormKey,
             controller: _statusPasswordController,
             errorText: _errorText,
@@ -364,6 +381,7 @@ class _AccountRecoverySettingsPageState
 class _RecoveryStatusPasswordForm extends StatelessWidget {
   const _RecoveryStatusPasswordForm({
     required this.formKey,
+    required this.autofocus,
     required this.controller,
     required this.errorText,
     required this.loading,
@@ -371,6 +389,7 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
   });
 
   final GlobalKey<FormState> formKey;
+  final bool autofocus;
   final TextEditingController controller;
   final String? errorText;
   final bool loading;
@@ -391,6 +410,8 @@ class _RecoveryStatusPasswordForm extends StatelessWidget {
             child: PasswordInput(
               controller: controller,
               enabled: true,
+              readOnly: loading,
+              autofocus: autofocus,
               placeholder: context.l10n.authPasswordPlaceholder,
               autofillHints: const [AutofillHints.password],
               textInputAction: TextInputAction.done,
@@ -486,7 +507,7 @@ class _RecoveryPasswordPromptDialogState
 
   void _submit() {
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) {
+    if (form == null || !form.validateAndFocus()) {
       return;
     }
     final password = _passwordController.text;
@@ -505,6 +526,7 @@ class _RecoveryPasswordPromptDialogState
         child: PasswordInput(
           controller: _passwordController,
           enabled: true,
+          autofocus: true,
           placeholder: context.l10n.authPasswordPlaceholder,
           autofillHints: const [AutofillHints.password],
           textInputAction: TextInputAction.done,
@@ -538,6 +560,8 @@ class _RecoveryEmailSetupDialog extends StatefulWidget {
 class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
+  bool _focusStep = true;
   late final TextEditingController _emailController;
   final _codeController = TextEditingController();
   String? _challenge;
@@ -559,6 +583,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   void dispose() {
     _passwordController.clear();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     _emailController.dispose();
     _codeController.dispose();
     super.dispose();
@@ -583,6 +608,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
       return;
     }
     setState(() {
+      _focusStep = true;
       _challenge = null;
       _codeController.clear();
       _errorText = null;
@@ -590,8 +616,10 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   }
 
   Future<void> _submit() async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) {
+    if (form == null || !form.validateAndFocus()) {
       return;
     }
     final password = _password;
@@ -614,6 +642,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
           return;
         }
         setState(() {
+          _focusStep = focusScope.focusedControlInTree == origin;
           _challenge = started?.challenge;
         });
         return;
@@ -634,6 +663,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
         return;
       }
       setState(() {
+        _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
     } finally {
@@ -646,11 +676,14 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   }
 
   Future<void> _remove() async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     if ((widget.currentPassword == null || _passwordOverrideRequired) &&
         _passwordController.text.isEmpty) {
       setState(() {
         _errorText = context.l10n.authPasswordRequired;
       });
+      _passwordFocusNode.requestFocus();
       return;
     }
     final password = _password;
@@ -673,6 +706,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
         return;
       }
       setState(() {
+        _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
     } finally {
@@ -713,6 +747,9 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
           ),
       ],
       content: _RecoveryEmailSetupFields(
+        autofocus: _focusStep,
+        passwordFocusNode: _passwordFocusNode,
+        onSubmit: operation == null ? _submit : null,
         formKey: _formKey,
         passwordController: _passwordController,
         emailController: _emailController,
@@ -723,7 +760,7 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
             (_passwordOverrideRequired ||
                 (widget.currentPassword == null && _challenge == null)),
         errorText: _errorText,
-        enabled: true,
+        enabled: operation == null,
       ),
     );
   }
@@ -731,6 +768,9 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
 
 class _RecoveryEmailSetupFields extends StatelessWidget {
   const _RecoveryEmailSetupFields({
+    required this.autofocus,
+    required this.passwordFocusNode,
+    required this.onSubmit,
     required this.formKey,
     required this.passwordController,
     required this.emailController,
@@ -741,6 +781,9 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
     required this.enabled,
   });
 
+  final bool autofocus;
+  final FocusNode passwordFocusNode;
+  final VoidCallback? onSubmit;
   final GlobalKey<FormState> formKey;
   final TextEditingController passwordController;
   final TextEditingController emailController;
@@ -763,7 +806,10 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
-                enabled: enabled,
+                focusNode: passwordFocusNode,
+                autofocus: autofocus,
+                enabled: true,
+                readOnly: !enabled,
                 controller: passwordController,
                 placeholder: context.l10n.authPasswordPlaceholder,
                 autofillHints: const [AutofillHints.password],
@@ -772,7 +818,11 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             ] else
               _RecoverySettingsErrorText(errorText: errorText),
             AxiTextFormField(
-              enabled: enabled,
+              autofocus: autofocus && !showPasswordField,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => onSubmit?.call(),
+              enabled: true,
+              readOnly: !enabled,
               autocorrect: false,
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
@@ -790,7 +840,10 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
-                enabled: enabled,
+                focusNode: passwordFocusNode,
+                autofocus: autofocus,
+                enabled: true,
+                readOnly: !enabled,
                 controller: passwordController,
                 placeholder: context.l10n.authPasswordPlaceholder,
                 autofillHints: const [AutofillHints.password],
@@ -799,7 +852,10 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             ] else
               _RecoverySettingsErrorText(errorText: errorText),
             AxiOtpFormField(
-              enabled: enabled,
+              autofocus: autofocus && !showPasswordField,
+              onSubmitted: (_) => onSubmit?.call(),
+              enabled: true,
+              readOnly: !enabled,
               controller: codeController,
               validator: (text) {
                 final value = text.trim();
@@ -840,6 +896,8 @@ class _RecoveryTotpSetupDialog extends StatefulWidget {
 class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
+  bool _focusStep = true;
   final _codeController = TextEditingController();
   provisioning.RecoveryTotpSetup? _setup;
   String? _errorText;
@@ -850,6 +908,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   void dispose() {
     _passwordController.clear();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     _codeController.dispose();
     super.dispose();
   }
@@ -873,6 +932,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
       return;
     }
     setState(() {
+      _focusStep = true;
       _setup = null;
       _codeController.clear();
       _errorText = null;
@@ -880,8 +940,10 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   }
 
   Future<void> _submit() async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) {
+    if (form == null || !form.validateAndFocus()) {
       return;
     }
     final password = _password;
@@ -902,6 +964,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
           return;
         }
         setState(() {
+          _focusStep = focusScope.focusedControlInTree == origin;
           _setup = started;
         });
         return;
@@ -922,6 +985,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
         return;
       }
       setState(() {
+        _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
     } finally {
@@ -934,11 +998,14 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   }
 
   Future<void> _remove() async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     if ((widget.currentPassword == null || _passwordOverrideRequired) &&
         _passwordController.text.isEmpty) {
       setState(() {
         _errorText = context.l10n.authPasswordRequired;
       });
+      _passwordFocusNode.requestFocus();
       return;
     }
     final password = _password;
@@ -961,6 +1028,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
         return;
       }
       setState(() {
+        _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
     } finally {
@@ -1001,6 +1069,9 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
           ),
       ],
       content: _RecoveryTotpSetupFields(
+        autofocus: _focusStep,
+        passwordFocusNode: _passwordFocusNode,
+        onSubmit: operation == null ? _submit : null,
         formKey: _formKey,
         passwordController: _passwordController,
         codeController: _codeController,
@@ -1010,7 +1081,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
             (_passwordOverrideRequired ||
                 (widget.currentPassword == null && _setup == null)),
         errorText: _errorText,
-        enabled: true,
+        enabled: operation == null,
       ),
     );
   }
@@ -1018,6 +1089,9 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
 
 class _RecoveryTotpSetupFields extends StatelessWidget {
   const _RecoveryTotpSetupFields({
+    required this.autofocus,
+    required this.passwordFocusNode,
+    required this.onSubmit,
     required this.formKey,
     required this.passwordController,
     required this.codeController,
@@ -1027,6 +1101,9 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
     required this.enabled,
   });
 
+  final bool autofocus;
+  final FocusNode passwordFocusNode;
+  final VoidCallback? onSubmit;
   final GlobalKey<FormState> formKey;
   final TextEditingController passwordController;
   final TextEditingController codeController;
@@ -1049,29 +1126,41 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
-                enabled: enabled,
+                focusNode: passwordFocusNode,
+                autofocus: autofocus,
+                enabled: true,
+                readOnly: !enabled,
                 controller: passwordController,
                 placeholder: context.l10n.authPasswordPlaceholder,
                 autofillHints: const [AutofillHints.password],
               ),
             ] else ...[
-              Text(
-                context.l10n.recoveryTotpSetupStartHint,
-                style: context.textTheme.muted,
+              Focus(
+                autofocus: autofocus,
+                child: Text(
+                  context.l10n.recoveryTotpSetupStartHint,
+                  style: context.textTheme.muted,
+                ),
               ),
               SizedBox(height: spacing.s),
               _RecoverySettingsErrorText(errorText: errorText),
             ]
           else ...[
-            Text(
-              context.l10n.recoveryTotpSetupHint,
-              style: context.textTheme.muted,
+            Focus(
+              autofocus: autofocus && !showPasswordField,
+              child: Text(
+                context.l10n.recoveryTotpSetupHint,
+                style: context.textTheme.muted,
+              ),
             ),
             SizedBox(height: spacing.s),
             if (showPasswordField) ...[
               _RecoverySettingsErrorText(errorText: errorText),
               PasswordInput(
-                enabled: enabled,
+                focusNode: passwordFocusNode,
+                autofocus: autofocus,
+                enabled: true,
+                readOnly: !enabled,
                 controller: passwordController,
                 placeholder: context.l10n.authPasswordPlaceholder,
                 autofillHints: const [AutofillHints.password],
@@ -1081,16 +1170,26 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
             _RecoveryTotpQrCode(otpauthUri: currentSetup.otpauthUri),
             SizedBox(height: spacing.s),
             SelectableText(currentSetup.secret, style: context.textTheme.small),
+            _RecoveryCopyButton(
+              label: context.l10n.recoveryCopySecret,
+              value: currentSetup.secret,
+            ),
             SizedBox(height: spacing.s),
             SelectableText(
               currentSetup.otpauthUri,
               style: context.textTheme.muted,
             ),
+            _RecoveryCopyButton(
+              label: context.l10n.recoveryCopySetupUri,
+              value: currentSetup.otpauthUri,
+            ),
             SizedBox(height: spacing.s),
             if (!showPasswordField)
               _RecoverySettingsErrorText(errorText: errorText),
             AxiOtpFormField(
-              enabled: enabled,
+              onSubmitted: (_) => onSubmit?.call(),
+              enabled: true,
+              readOnly: !enabled,
               controller: codeController,
               validator: (text) {
                 final value = text.trim();
@@ -1108,6 +1207,54 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RecoveryCopyButton extends StatefulWidget {
+  const _RecoveryCopyButton({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  State<_RecoveryCopyButton> createState() => _RecoveryCopyButtonState();
+}
+
+class _RecoveryCopyButtonState extends State<_RecoveryCopyButton> {
+  bool _copying = false;
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    setState(() {
+      _copying = true;
+      _copied = false;
+    });
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.value));
+      if (mounted) setState(() => _copied = true);
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AxiButton.outline(
+        busy: _copying,
+        onPressed: _copying ? null : _copy,
+        child: Text(widget.label),
+      ),
+      if (_copied)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            context.l10n.chatCopySuccessMessage,
+            style: context.textTheme.muted,
+          ),
+        ),
+    ],
+  );
 }
 
 class _RecoveryTotpQrCode extends StatelessWidget {
@@ -1162,10 +1309,13 @@ class _RecoverySettingsErrorText extends StatelessWidget {
     final spacing = context.spacing;
     return Padding(
       padding: EdgeInsets.only(bottom: spacing.s),
-      child: Text(
-        value,
-        style: context.textTheme.small.copyWith(
-          color: context.colorScheme.destructive,
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          value,
+          style: context.textTheme.small.copyWith(
+            color: context.colorScheme.destructive,
+          ),
         ),
       ),
     );

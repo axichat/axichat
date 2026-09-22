@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ import 'package:axichat/src/calendar/models/calendar_date_time.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_meta.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/interop/calendar_ics_meta_utils.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
@@ -49,20 +51,18 @@ const List<TaskContextAction> _emptyInlineActions = <TaskContextAction>[];
 const double _taskPopoverMinWidth = 320.0;
 const int _initialPopoverRevision = 0;
 const int _popoverRevisionStep = 1;
-const String _occurrenceScopeTitle = 'Apply changes to';
-const String _occurrenceScopeInstanceLabel = 'This instance';
-const String _occurrenceScopeFutureLabel = 'This and future';
-const String _occurrenceScopeHint = 'Schedule edits affect the selected range.';
 
 @immutable
 class TaskContextAction {
   const TaskContextAction({
+    required this.key,
     required this.icon,
     required this.label,
     required this.onSelected,
     this.destructive = false,
   });
 
+  final Object key;
   final IconData icon;
   final String label;
   final VoidCallback onSelected;
@@ -80,9 +80,9 @@ enum OccurrenceUpdateScope {
   RecurrenceRange? get range =>
       isThisAndFuture ? RecurrenceRange.thisAndFuture : null;
 
-  String get label => switch (this) {
-    OccurrenceUpdateScope.thisInstance => _occurrenceScopeInstanceLabel,
-    OccurrenceUpdateScope.thisAndFuture => _occurrenceScopeFutureLabel,
+  String label(AppLocalizations l10n) => switch (this) {
+    OccurrenceUpdateScope.thisInstance => l10n.calendarOccurrenceScopeInstance,
+    OccurrenceUpdateScope.thisAndFuture => l10n.calendarOccurrenceScopeFuture,
   };
 }
 
@@ -136,6 +136,8 @@ final class EditTaskCloseController {
 
 enum _EditTaskCloseAction { save, discard, cancel }
 
+enum EditTaskInitialFocus { title, schedule, deadline }
+
 class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   const EditTaskDropdown({
     super.key,
@@ -152,6 +154,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
     required this.locationHelper,
     this.parentScrollController,
     this.closeController,
+    this.initialFocus = EditTaskInitialFocus.title,
   });
 
   final CalendarTask task;
@@ -174,6 +177,7 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   final LocationAutocompleteHelper locationHelper;
   final ScrollController? parentScrollController;
   final EditTaskCloseController? closeController;
+  final EditTaskInitialFocus initialFocus;
 
   @override
   State<EditTaskDropdown<B>> createState() => _EditTaskDropdownState<B>();
@@ -186,7 +190,12 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   late final TextEditingController _descriptionController;
   late final TextEditingController _locationController;
   late final TaskChecklistController _checklistController;
-  final FocusNode _titleFocusNode = FocusNode();
+  final FocusNode _titleFocusNode = FocusNode(debugLabel: 'Task title');
+  final FocusNode _scheduleFocusNode = FocusNode(debugLabel: 'Task schedule');
+  final FocusNode _deadlineFocusNode = FocusNode(debugLabel: 'Task deadline');
+
+  bool get _canClearSchedule =>
+      !widget.task.isOccurrence || widget.onOccurrenceUpdated == null;
   final ScrollController _contentScrollController = ScrollController();
   final ValueNotifier<int> _popoverBodyRevision = ValueNotifier<int>(
     _initialPopoverRevision,
@@ -195,6 +204,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
   bool _allowRoutePop = false;
+  bool _taskUnavailable = false;
 
   bool _isImportant = false;
   bool _isUrgent = false;
@@ -222,6 +232,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ..addListener(_handleChecklistChanged);
     _hydrateFromTask(widget.task, rebuild: false);
     widget.closeController?._attach(_confirmPassiveClose);
+    switch (widget.initialFocus) {
+      case EditTaskInitialFocus.title:
+        _titleFocusNode.requestFocus();
+      case EditTaskInitialFocus.schedule:
+        _scheduleFocusNode.requestFocus();
+      case EditTaskInitialFocus.deadline:
+        _deadlineFocusNode.requestFocus();
+    }
   }
 
   @override
@@ -237,6 +255,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       ..removeListener(_handleChecklistChanged)
       ..dispose();
     _titleFocusNode.dispose();
+    _scheduleFocusNode.dispose();
+    _deadlineFocusNode.dispose();
     _popoverBodyRevision.dispose();
     super.dispose();
   }
@@ -343,29 +363,21 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
 
   bool _isTouched(_TaskEditField field) => _touchedFields.contains(field);
 
-  CalendarTask _resolveLatestTaskSnapshot() {
-    final Map<String, CalendarTask> tasks = context.read<B>().state.model.tasks;
-    final CalendarTask? directTask = tasks[widget.task.id];
-    if (directTask != null) {
-      return directTask;
-    }
-    final String baseId = baseTaskIdFrom(widget.task.id);
-    final CalendarTask? baseTask = tasks[baseId];
-    if (baseTask == null) {
-      return widget.task;
-    }
-    if (!widget.task.isOccurrence) {
-      return baseTask;
-    }
-    final CalendarTask? occurrenceTask = baseTask.occurrenceForId(
+  CalendarTask? _resolveLatestTaskSnapshot() {
+    final task = context.read<B>().state.model.resolveTaskInstance(
       widget.task.id,
     );
-    return occurrenceTask ?? baseTask;
+    if (task == null || task.id != widget.task.id) return null;
+    return task;
   }
 
   CalendarTask? _resolveLatestSeriesSnapshot() {
     final String baseId = baseTaskIdFrom(widget.task.id);
-    return context.read<B>().state.model.tasks[baseId];
+    final task = context.read<B>().state.model.tasks[baseId];
+    if (task == null || task.id != baseId || !task.hasRecurrenceData) {
+      return null;
+    }
+    return task;
   }
 
   CalendarTask _withPendingOccurrenceOverride({
@@ -517,7 +529,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   bool get _hasUnsavedChanges {
-    final CalendarTask baseTask = _resolveLatestTaskSnapshot();
+    final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
+    if (baseTask == null) return _touchedFields.isNotEmpty;
     if (_titleController.text.trim() != baseTask.title) {
       return true;
     }
@@ -622,12 +635,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                 actions: [
                   AxiIconButton.outline(
                     iconData: Icons.check,
+                    semanticLabel: context.l10n.commonSave,
                     tooltip: context.l10n.commonSave,
                     onPressed: canSave ? _handleSave : null,
                     color: calendarPrimaryColor,
                   ),
                   AxiIconButton.outline(
                     iconData: Icons.close,
+                    semanticLabel: context.l10n.calendarCloseTooltip,
                     tooltip: context.l10n.calendarCloseTooltip,
                     onPressed: _handleCancel,
                     color: calendarSubtitleColor,
@@ -682,7 +697,25 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         );
       }
 
-      final Widget footerActionRow = actionRow();
+      final Widget footerActionRow = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_taskUnavailable) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                context.l10n.calendarTaskUnavailable,
+                style: context.textTheme.small.copyWith(
+                  color: context.colorScheme.destructive,
+                ),
+              ),
+            ),
+            SizedBox(height: context.spacing.s),
+          ],
+          actionRow(),
+        ],
+      );
       if (isSheet) {
         return ShadForm(
           key: _formKey,
@@ -808,6 +841,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               ),
               AxiSheetSection(
                 child: _EditTaskScheduleSection(
+                  startFocusNode: _scheduleFocusNode,
+                  allowClear: _canClearSchedule,
                   start: _startTime,
                   end: _endTime,
                   onStartChanged: _handleStartChanged,
@@ -817,6 +852,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
               ),
               AxiSheetSection(
                 child: _EditTaskDeadlineField(
+                  focusNode: _deadlineFocusNode,
                   deadline: _deadline,
                   onChanged: _handleDeadlineChanged,
                   enabled: true,
@@ -998,6 +1034,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                             _EditTaskScheduleSection(
+                              startFocusNode: _scheduleFocusNode,
+                              allowClear: _canClearSchedule,
                               start: _startTime,
                               end: _endTime,
                               onStartChanged: _handleStartChanged,
@@ -1008,6 +1046,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
                             const AxiSheetSectionDivider(),
                             SizedBox(height: context.spacing.m),
                             _EditTaskDeadlineField(
+                              focusNode: _deadlineFocusNode,
                               deadline: _deadline,
                               onChanged: _handleDeadlineChanged,
                               enabled: true,
@@ -1192,6 +1231,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       DateTime.now().weekday;
 
   void _handleStartChanged(DateTime? value) {
+    if (value == null && !_canClearSchedule) return;
     _updateDraft(() {
       _markTouched(_TaskEditField.schedule);
       final DateTime? previousStart = _startTime;
@@ -1253,7 +1293,14 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return false;
     }
 
-    final CalendarTask baseTask = _resolveLatestTaskSnapshot();
+    final CalendarTask? baseTask = _resolveLatestTaskSnapshot();
+    final CalendarTask? seriesTask = isOccurrenceEdit
+        ? _resolveLatestSeriesSnapshot()
+        : null;
+    if (baseTask == null || (isOccurrenceEdit && seriesTask == null)) {
+      setState(() => _taskUnavailable = true);
+      return false;
+    }
     final bool titleTouched = _isTouched(_TaskEditField.title);
     final String nextTitle = _titleController.text.trim();
     final String title = titleTouched ? nextTitle : baseTask.title;
@@ -1388,7 +1435,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         );
       }
 
-      final CalendarTask? seriesTask = _resolveLatestSeriesSnapshot();
       if (seriesTask != null) {
         final CalendarIcsMeta? seriesIcsMeta = resolveIcsMeta(
           seriesTask.icsMeta,
@@ -1571,6 +1617,7 @@ class _EditTaskActionsMenu extends StatelessWidget {
     final List<AxiMenuAction> menuActions = actions
         .map(
           (action) => AxiMenuAction(
+            key: action.key,
             icon: action.icon,
             label: action.label,
             destructive: action.destructive,
@@ -1590,6 +1637,7 @@ class _EditTaskActionsMenu extends StatelessWidget {
       popover: (context) => AxiMenu(actions: menuActions),
       child: AxiIconButton.outline(
         iconData: Icons.more_vert,
+        semanticLabel: context.l10n.commonMoreOptions,
         tooltip: context.l10n.commonMoreOptions,
         onPressed: controller.toggle,
       ),
@@ -1689,6 +1737,8 @@ class _EditTaskLocationField extends StatelessWidget {
 
 class _EditTaskScheduleSection extends StatelessWidget {
   const _EditTaskScheduleSection({
+    required this.startFocusNode,
+    required this.allowClear,
     required this.start,
     required this.end,
     required this.onStartChanged,
@@ -1696,6 +1746,8 @@ class _EditTaskScheduleSection extends StatelessWidget {
     required this.enabled,
   });
 
+  final FocusNode startFocusNode;
+  final bool allowClear;
   final DateTime? start;
   final DateTime? end;
   final ValueChanged<DateTime?> onStartChanged;
@@ -1705,6 +1757,8 @@ class _EditTaskScheduleSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TaskScheduleSection(
+      startFocusNode: startFocusNode,
+      allowClear: allowClear,
       spacing: context.spacing.s,
       start: start,
       end: end,
@@ -1732,9 +1786,9 @@ class _EditTaskOccurrenceScopeSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const TaskSectionHeader(title: _occurrenceScopeTitle),
+        TaskSectionHeader(title: context.l10n.calendarOccurrenceScopeTitle),
         SizedBox(height: context.spacing.xxs),
-        Text(_occurrenceScopeHint, style: hintStyle),
+        Text(context.l10n.calendarOccurrenceSeriesScope, style: hintStyle),
         SizedBox(height: context.spacing.s),
         Wrap(
           spacing: context.spacing.s,
@@ -1742,7 +1796,7 @@ class _EditTaskOccurrenceScopeSection extends StatelessWidget {
           children: OccurrenceUpdateScope.values
               .map(
                 (option) => _OccurrenceScopeChip(
-                  label: option.label,
+                  label: option.label(context.l10n),
                   isSelected: option == scope,
                   onPressed: enabled ? () => onChanged(option) : null,
                 ),
@@ -1778,11 +1832,13 @@ class _OccurrenceScopeChip extends StatelessWidget {
 
 class _EditTaskDeadlineField extends StatelessWidget {
   const _EditTaskDeadlineField({
+    required this.focusNode,
     required this.deadline,
     required this.onChanged,
     required this.enabled,
   });
 
+  final FocusNode focusNode;
   final DateTime? deadline;
   final ValueChanged<DateTime?> onChanged;
   final bool enabled;
@@ -1796,6 +1852,7 @@ class _EditTaskDeadlineField extends StatelessWidget {
         TaskSectionHeader(title: l10n.calendarDeadlineLabel),
         SizedBox(height: context.spacing.xs),
         CalendarDateTimeField(
+          focusNode: focusNode,
           value: deadline,
           onChanged: onChanged,
           enabled: enabled,

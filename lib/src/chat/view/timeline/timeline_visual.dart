@@ -1582,8 +1582,9 @@ class _MessageActionBar extends StatelessWidget {
   }
 }
 
-class _ReactionManager extends StatefulWidget {
-  const _ReactionManager({
+class ChatReactionManager extends StatefulWidget {
+  const ChatReactionManager({
+    super.key,
     required this.reactions,
     required this.onToggle,
     required this.onAddCustom,
@@ -1600,10 +1601,10 @@ class _ReactionManager extends StatefulWidget {
   final String? disabledMessage;
 
   @override
-  State<_ReactionManager> createState() => _ReactionManagerState();
+  State<ChatReactionManager> createState() => _ReactionManagerState();
 }
 
-class _ReactionManagerState extends State<_ReactionManager> {
+class _ReactionManagerState extends State<ChatReactionManager> {
   late List<ReactionPreview> _sorted;
   int _signature = 0;
 
@@ -1614,7 +1615,7 @@ class _ReactionManagerState extends State<_ReactionManager> {
   }
 
   @override
-  void didUpdateWidget(covariant _ReactionManager oldWidget) {
+  void didUpdateWidget(covariant ChatReactionManager oldWidget) {
     super.didUpdateWidget(oldWidget);
     final nextSignature = _reactionsSignature(widget.reactions);
     if (_signature != nextSignature) {
@@ -1734,41 +1735,22 @@ class _ReactionManagerChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final highlighted = data.reactedBySelf;
-    final background = highlighted
-        ? colors.primary.withValues(alpha: 0.14)
-        : colors.secondary.withValues(alpha: 0.05);
-    final borderColor = highlighted
-        ? colors.primary
-        : colors.border.withValues(alpha: 0.9);
-    final countStyle = context.textTheme.small.copyWith(
-      fontWeight: FontWeight.w600,
-      color: highlighted ? colors.primary : colors.mutedForeground,
-    );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onToggle,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(data.emoji, style: const TextStyle(fontSize: 20)),
-              const SizedBox(width: 6),
-              Text(data.count.toString(), style: countStyle),
-              if (data.reactedBySelf) ...[
-                const SizedBox(width: 6),
-                Icon(LucideIcons.minus, size: 16, color: colors.primary),
-              ],
-            ],
-          ),
+    return Semantics(
+      value: data.count.toString(),
+      child: AxiButton.secondary(
+        size: AxiButtonSize.sm,
+        selected: data.reactedBySelf,
+        semanticLabel: context.l10n.notificationReactionLabel(data.emoji),
+        onPressed: onToggle,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.xs,
+          children: [
+            Text(data.emoji, style: context.textTheme.p),
+            Text(data.count.toString(), style: context.textTheme.small),
+            if (data.reactedBySelf)
+              Icon(LucideIcons.minus, size: context.sizing.menuItemIconSize),
+          ],
         ),
       ),
     ).withTapBounce();

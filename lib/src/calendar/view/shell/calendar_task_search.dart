@@ -12,6 +12,7 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
@@ -73,13 +74,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
 }) async {
   final CalendarCriticalPath? resolvedTargetPath = targetPath;
   B resolveBloc() {
-    if (locate != null) {
-      try {
-        return locate<B>();
-      } catch (_) {
-        // Fall back to the provided bloc when locate cannot resolve in this context.
-      }
-    }
+    if (locate != null) return locate<B>();
     return bloc;
   }
 
@@ -93,31 +88,21 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
       final LocationAutocompleteHelper locationHelper =
           LocationAutocompleteHelper.fromState(resolvedBloc.state);
       final collectionMethod = resolvedBloc.state.model.collection?.method;
-      final String baseId = baseTaskIdFrom(task.id);
-      final CalendarTask latestTask =
-          resolvedBloc.state.model.tasks[baseId] ?? task;
-      final CalendarTask? storedTask = resolvedBloc.state.model.tasks[task.id];
-      final String? occurrenceKey = occurrenceKeyFrom(task.id);
-      final CalendarTask? occurrenceTask =
-          storedTask == null && occurrenceKey != null
-          ? latestTask.occurrenceForId(task.id)
-          : null;
-      final CalendarTask displayTask =
-          storedTask ?? occurrenceTask ?? latestTask;
+      final CalendarTask? displayTask = resolvedBloc.state.model
+          .resolveTaskInstance(task.id);
+      if (displayTask == null || displayTask.id != task.id) {
+        FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
+        return;
+      }
+      final String baseId = displayTask.baseId;
       final bool shouldUpdateOccurrence =
-          storedTask == null && occurrenceTask != null;
+          !resolvedBloc.state.model.tasks.containsKey(task.id) &&
+          displayTask.isOccurrence;
 
       if (!TaskEditSessionTracker.instance.begin(task.id, resolvedBloc)) {
         return;
       }
-      final AxiSurfaceController? surfaceController =
-          CalendarModalScope.maybeOf(context)?.surfaceController;
       try {
-        Navigator.of(context).maybePop();
-        await Future<void>.delayed(Duration.zero);
-        if (!context.mounted) {
-          return;
-        }
         final BuildContext modalContext = context.calendarModalContext;
         await showAdaptiveBottomSheet<void>(
           context: modalContext,
@@ -197,7 +182,6 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
           },
         );
       } finally {
-        surfaceController?.dismissActiveTextInput();
         TaskEditSessionTracker.instance.end(task.id, resolvedBloc);
       }
     };
@@ -252,6 +236,9 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     extends State<_CalendarTaskSearchSheet<B>> {
   final TextEditingController _queryController = TextEditingController();
   final FocusNode _queryFocusNode = FocusNode();
+  final AxiCollectionFocusController _resultsFocus =
+      AxiCollectionFocusController();
+  final ScrollController _resultsScroll = ScrollController();
   final Set<_QuickFilter> _filters = <_QuickFilter>{};
   String? _pendingCriticalPathAddPathId;
   String? _pendingCriticalPathAddTaskId;
@@ -266,6 +253,8 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
   void dispose() {
     _queryController.dispose();
     _queryFocusNode.dispose();
+    _resultsFocus.dispose();
+    _resultsScroll.dispose();
     super.dispose();
   }
 
@@ -291,6 +280,10 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
         builder: (context, state) {
           final String query = _queryController.text.trim();
           final List<CalendarTask> results = _search(state, query);
+          final resultIndexes = <Key, int>{
+            for (final (index, task) in results.indexed)
+              ValueKey(task.id): index * 2,
+          };
           return LayoutBuilder(
             builder: (context, constraints) {
               final mediaQuery = MediaQuery.of(context);
@@ -306,6 +299,7 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                     onClose: () => Navigator.of(context).maybePop(),
                   ),
                   body: CustomScrollView(
+                    controller: _resultsScroll,
                     shrinkWrap: true,
                     slivers: [
                       SliverPadding(
@@ -341,64 +335,90 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
                           ),
                         ),
                       ),
-                      if (results.isEmpty)
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            spacing.m,
-                            spacing.xxs,
-                            spacing.m,
-                            spacing.xs,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: _EmptySearchState(
-                              key: const ValueKey('empty-search'),
-                              showHint: query.isEmpty,
-                              isCompact: isCompact,
-                            ),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            spacing.m,
-                            spacing.xxs,
-                            spacing.m,
-                            spacing.xs,
-                          ),
-                          sliver: SliverList(
-                            delegate: SliverChildBuilderDelegate((
-                              context,
-                              index,
-                            ) {
-                              if (index.isOdd) {
-                                return SizedBox(height: spacing.xxs);
-                              }
-                              final CalendarTask task = results[index ~/ 2];
-                              final Widget? metadata = _hasResultMetadata(task)
-                                  ? _ResultMetadata(task)
-                                  : null;
-                              final bool useCustomTile =
-                                  widget.taskTileBuilder != null;
-                              final Widget tile = useCustomTile
-                                  ? widget.taskTileBuilder!.call(
-                                      task,
-                                      metadata: metadata,
-                                      requiresLongPress:
-                                          widget.requiresLongPressForDrag,
-                                      onTap: () => _handleTaskSelected(task),
-                                      onDragStart: () =>
-                                          Navigator.of(context).maybePop(),
-                                      allowContextMenu: false,
-                                    )
-                                  : _SearchResultTile(
-                                      task: task,
-                                      metadata: metadata,
-                                      onTap: () => _handleTaskSelected(task),
-                                    );
-                              return tile;
-                            }, childCount: (results.length * 2) - 1),
-                          ),
+                      AxiCollectionFocus.sliver(
+                        controller: _resultsFocus,
+                        itemKeys: [for (final task in results) task.id],
+                        revealItem: (itemKey) => revealAxiCollectionItem(
+                          context: context,
+                          itemKey: itemKey,
+                          collectionController: _resultsFocus,
+                          scrollController: _resultsScroll,
                         ),
+                        child: results.isEmpty
+                            ? SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  spacing.m,
+                                  spacing.xxs,
+                                  spacing.m,
+                                  spacing.xs,
+                                ),
+                                sliver: SliverToBoxAdapter(
+                                  child: _EmptySearchState(
+                                    key: const ValueKey('empty-search'),
+                                    showHint: query.isEmpty,
+                                    isCompact: isCompact,
+                                  ),
+                                ),
+                              )
+                            : SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  spacing.m,
+                                  spacing.xxs,
+                                  spacing.m,
+                                  spacing.xs,
+                                ),
+                                sliver: SliverList(
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      if (index.isOdd) {
+                                        return SizedBox(height: spacing.xxs);
+                                      }
+                                      final CalendarTask task =
+                                          results[index ~/ 2];
+                                      final Widget? metadata =
+                                          _hasResultMetadata(task)
+                                          ? _ResultMetadata(task)
+                                          : null;
+                                      final bool useCustomTile =
+                                          widget.taskTileBuilder != null;
+                                      final Widget tile = useCustomTile
+                                          ? widget.taskTileBuilder!.call(
+                                              task,
+                                              metadata: metadata,
+                                              requiresLongPress: widget
+                                                  .requiresLongPressForDrag,
+                                              onTap: () =>
+                                                  _handleTaskSelected(task),
+                                              onDragStart: () => Navigator.of(
+                                                context,
+                                              ).maybePop(),
+                                              allowContextMenu: false,
+                                            )
+                                          : _SearchResultTile(
+                                              task: task,
+                                              metadata: metadata,
+                                              onTap: () =>
+                                                  _handleTaskSelected(task),
+                                            );
+                                      return AxiCollectionItem(
+                                        key: ValueKey(task.id),
+                                        itemKey: task.id,
+                                        builder: (context, focusNode) =>
+                                            TaskTileFocus(
+                                              focusNode: focusNode,
+                                              busy:
+                                                  state.isCriticalPathMutating,
+                                              child: tile,
+                                            ),
+                                      );
+                                    },
+                                    childCount: (results.length * 2) - 1,
+                                    findChildIndexCallback: (key) =>
+                                        resultIndexes[key],
+                                  ),
+                                ),
+                              ),
+                      ),
                     ],
                   ),
                 ),
@@ -426,8 +446,14 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
     if (targetPath != null) {
       final CalendarCriticalPath? latestPath =
           widget.bloc.state.model.criticalPaths[targetPath.id];
-      final CalendarCriticalPath effectivePath = latestPath ?? targetPath;
-      if (effectivePath.taskIds.contains(task.baseId)) {
+      if (latestPath == null) {
+        FeedbackSystem.showError(
+          context,
+          context.l10n.calendarCriticalPathAddFailed(_taskSearchSingleCount),
+        );
+        return;
+      }
+      if (latestPath.taskIds.contains(task.baseId)) {
         FeedbackSystem.showError(
           context,
           context.l10n.calendarCriticalPathAlreadyContainsTasks(
@@ -436,11 +462,11 @@ class _CalendarTaskSearchSheetState<B extends BaseCalendarBloc>
         );
         return;
       }
-      _pendingCriticalPathAddPathId = effectivePath.id;
+      _pendingCriticalPathAddPathId = latestPath.id;
       _pendingCriticalPathAddTaskId = task.baseId;
       widget.bloc.add(
         CalendarEvent.criticalPathTaskAdded(
-          pathId: effectivePath.id,
+          pathId: latestPath.id,
           taskId: task.id,
         ),
       );
@@ -551,73 +577,18 @@ class _FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final double iconSize = context.sizing.menuItemIconSize;
-    final spacing = context.spacing;
     return Wrap(
-      spacing: spacing.xxs,
-      runSpacing: spacing.xxs,
-      children: _QuickFilter.values.map((filter) {
-        final bool active = filters.contains(filter);
-        final Color background = active
-            ? colors.primary.withValues(alpha: 0.12)
-            : colors.card;
-        final Color border = active
-            ? colors.primary
-            : colors.muted.withValues(alpha: 0.25);
-        final Color textColor = active
-            ? colors.primary
-            : colors.mutedForeground;
-        final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(context.radii.squircle),
-        );
-        final RoundedSuperellipseBorder decoratedShape =
-            RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(context.radii.squircle),
-              side: BorderSide(color: border, width: context.borderSide.width),
-            );
-        return AxiTapBounce(
-          child: ShadFocusable(
-            canRequestFocus: true,
-            builder: (context, _, _) {
-              return Material(
-                type: MaterialType.transparency,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: ShadGestureDetector(
-                  cursor: SystemMouseCursors.click,
-                  onTap: () => onFilterToggled(filter, !active),
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: background,
-                      shape: decoratedShape,
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: spacing.s,
-                        vertical: spacing.xs,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(filter.icon, size: iconSize, color: textColor),
-                          SizedBox(width: spacing.xxs),
-                          Text(
-                            filter.label(context),
-                            style: context.textTheme.label.strong.copyWith(
-                              color: textColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+      spacing: context.spacing.xxs,
+      runSpacing: context.spacing.xxs,
+      children: [
+        for (final filter in _QuickFilter.values)
+          AxiButton.outline(
+            selected: filters.contains(filter),
+            onPressed: () => onFilterToggled(filter, !filters.contains(filter)),
+            leading: Icon(filter.icon, size: context.sizing.menuItemIconSize),
+            child: Text(filter.label(context)),
           ),
-        );
-      }).toList(),
+      ],
     );
   }
 }

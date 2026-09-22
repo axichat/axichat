@@ -97,6 +97,7 @@ class _MessageHtmlBody extends StatefulWidget {
   const _MessageHtmlBody({
     super.key,
     required this.html,
+    required this.exceededBudget,
     required this.textStyle,
     required this.textColor,
     required this.linkColor,
@@ -105,6 +106,7 @@ class _MessageHtmlBody extends StatefulWidget {
   });
 
   final String html;
+  final bool exceededBudget;
   final TextStyle textStyle;
   final Color textColor;
   final Color linkColor;
@@ -293,24 +295,31 @@ class _MessageHtmlBodyState extends State<_MessageHtmlBody> {
         textTheme.small.fontSize ??
         context.sizing.menuItemIconSize;
     _refreshRenderInputs(fallbackFontSize);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: SizedBox(
-        width: double.infinity,
-        child: html_widget.Html.fromDom(
-          anchorKey: _htmlAnchorKey,
-          document: _document,
-          shrinkWrap: false,
-          extensions: _extensions!,
-          style: _styles!,
-          onLinkTap: (url, _, _) {
-            if (url == null) {
-              return;
-            }
-            widget.onLinkTap(url);
-          },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.exceededBudget) const EmailHtmlBudgetNotice(),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: double.infinity,
+            child: html_widget.Html.fromDom(
+              anchorKey: _htmlAnchorKey,
+              document: _document,
+              shrinkWrap: false,
+              extensions: _extensions!,
+              style: _styles!,
+              onLinkTap: (url, _, _) {
+                if (url == null) {
+                  return;
+                }
+                widget.onLinkTap(url);
+              },
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -337,6 +346,7 @@ class _MessageHtmlWebViewBody extends StatelessWidget {
     super.key,
     required this.html,
     required this.loadingHtml,
+    required this.exceededBudget,
     required this.rawHtml,
     required this.diagnosticContentKey,
     required this.textStyle,
@@ -354,6 +364,7 @@ class _MessageHtmlWebViewBody extends StatelessWidget {
 
   final String html;
   final String loadingHtml;
+  final bool exceededBudget;
   final String? rawHtml;
   final Object diagnosticContentKey;
   final TextStyle textStyle;
@@ -390,6 +401,7 @@ class _MessageHtmlWebViewBody extends StatelessWidget {
         onContentHeightChanged: onContentHeightChanged,
         loadingFallback: _MessageHtmlBody(
           html: loadingHtml,
+          exceededBudget: exceededBudget,
           textStyle: textStyle,
           textColor: textColor,
           linkColor: linkColor,

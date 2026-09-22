@@ -16,15 +16,17 @@ class KeyboardPopScope extends StatelessWidget {
   Widget build(BuildContext context) {
     final ModalRoute<dynamic>? route = ModalRoute.of(context);
     final bool isPopupRoute = route is PopupRoute<dynamic>;
-    if (AxiSurfaceScope.maybeControllerOf(context) != null && !isPopupRoute) {
+    final AxiSurfaceController? surfaceController =
+        AxiSurfaceScope.maybeControllerOf(context);
+    if (surfaceController != null && !isPopupRoute) {
       return child;
     }
     return ListenableBuilder(
-      listenable: FocusManager.instance,
+      listenable: Listenable.merge([FocusManager.instance, surfaceController]),
       builder: (context, _) {
-        final hasTextInputFocus = FocusManager.instance.isTextInputFocused;
         final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-        final shouldBlockPop = hasTextInputFocus || keyboardVisible;
+        final shouldBlockPop =
+            keyboardVisible && surfaceController?.hasOpenSurface != true;
         return PopScope(
           canPop: !shouldBlockPop,
           onPopInvokedWithResult: (didPop, _) {
@@ -181,14 +183,4 @@ Future<void> closeSheetWithKeyboardDismiss(
   FocusManager.instance.primaryFocus?.unfocus();
   if (!context.mounted) return;
   onClose();
-  if (!context.mounted) return;
-  final route = ModalRoute.of(context);
-  if (route is! PopupRoute<dynamic> || !route.isCurrent) {
-    return;
-  }
-  final navigator = Navigator.maybeOf(context);
-  if (navigator == null || !navigator.canPop()) {
-    return;
-  }
-  navigator.pop();
 }

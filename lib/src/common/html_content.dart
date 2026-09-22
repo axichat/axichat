@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
@@ -732,7 +733,7 @@ pre, code {
         ({EmailHtmlDerivation derivation, int retainedBytes})
       >();
   static int _emailDerivationCacheBytes = 0;
-  static final Set<String> _emailDerivationPrecacheKeys = <String>{};
+  static final Map<String, Completer<void>> _emailDerivationPrecacheKeys = {};
 
   static EmailHtmlDerivation emailDerivations(String normalizedHtml) {
     final key = _emailDerivationCacheKey(normalizedHtml);
@@ -740,10 +741,11 @@ pre, code {
     if (cached != null) {
       return cached;
     }
-    final preparedFlutterHtml = prepareEmailHtmlForFlutterHtml(
+    final prepared = _prepareEmailHtmlForFlutterHtmlWithBudget(
       normalizedHtml,
       allowRemoteImages: false,
     );
+    final preparedFlutterHtml = prepared.html;
     final visibleBodyText = toPlainText(
       preparedFlutterHtml,
       includeLinkTargets: false,
@@ -754,6 +756,7 @@ pre, code {
     ).trim();
     final derivation = (
       preparedFlutterHtml: preparedFlutterHtml,
+      exceededBudget: prepared.exceededBudget,
       visibleBodyText: visibleBodyText,
       isPlainTextHtml: isPlainTextHtml(normalizedHtml),
       hasHiddenLinkTargets: linkExpandedBodyText != visibleBodyText,
@@ -778,17 +781,21 @@ pre, code {
   ) async {
     final pending = <String>[];
     final pendingKeys = <String>[];
+    final existing = <Future<void>>[];
     for (final normalizedHtml in normalizedHtmlBodies) {
       final key = _emailDerivationCacheKey(normalizedHtml);
-      if (_emailDerivationsByDigest.containsKey(key) ||
-          _emailDerivationPrecacheKeys.contains(key)) {
+      if (_emailDerivationsByDigest.containsKey(key)) continue;
+      final inProgress = _emailDerivationPrecacheKeys[key];
+      if (inProgress != null) {
+        existing.add(inProgress.future);
         continue;
       }
-      _emailDerivationPrecacheKeys.add(key);
+      _emailDerivationPrecacheKeys[key] = Completer<void>();
       pending.add(normalizedHtml);
       pendingKeys.add(key);
     }
     if (pending.isEmpty) {
+      await Future.wait(existing);
       return false;
     }
     try {
@@ -806,6 +813,7 @@ pre, code {
         final containsBlockedWebViewContent =
             item['containsBlockedWebViewContent'];
         final containsCidImages = item['containsCidImages'];
+        final exceededBudget = item['exceededBudget'];
         if (normalizedHtml is! String ||
             preparedFlutterHtml is! String ||
             visibleBodyText is! String ||
@@ -813,11 +821,13 @@ pre, code {
             hasHiddenLinkTargets is! bool ||
             containsRemoteImages is! bool ||
             containsBlockedWebViewContent is! bool ||
-            containsCidImages is! bool) {
+            containsCidImages is! bool ||
+            exceededBudget is! bool) {
           continue;
         }
         _putEmailDerivation(_emailDerivationCacheKey(normalizedHtml), (
           preparedFlutterHtml: preparedFlutterHtml,
+          exceededBudget: exceededBudget,
           visibleBodyText: visibleBodyText,
           isPlainTextHtml: isPlainTextHtml,
           hasHiddenLinkTargets: hasHiddenLinkTargets,
@@ -828,9 +838,10 @@ pre, code {
       }
     } finally {
       for (final key in pendingKeys) {
-        _emailDerivationPrecacheKeys.remove(key);
+        _emailDerivationPrecacheKeys.remove(key)?.complete();
       }
     }
+    await Future.wait(existing);
     return true;
   }
 
@@ -887,7 +898,6 @@ pre, code {
   @visibleForTesting
   static void resetEmailDerivationCacheForTesting() {
     _emailDerivationsByDigest.clear();
-    _emailDerivationPrecacheKeys.clear();
     _emailDerivationCacheBytes = 0;
   }
 
@@ -1029,25 +1039,34 @@ pre, code {
     required bool allowRemoteImages,
   }) {
     try {
-      final document = _prepareFlutterHtmlDocument(
+      return _prepareEmailHtmlForFlutterHtmlWithBudget(
         html,
         allowRemoteImages: allowRemoteImages,
-      );
-      for (final styleElement in document.querySelectorAll('style')) {
-        styleElement.remove();
-      }
-      final body = document.body;
-      if (body != null) {
-        return body.innerHtml.trim();
-      }
-      final sourceHtml = document.outerHtml.trim();
-      if (sourceHtml.isNotEmpty) {
-        return sourceHtml;
-      }
+      ).html;
     } on Exception {
       return sanitizeHtml(html);
     }
-    return sanitizeHtml(html);
+  }
+
+  static ({String html, bool exceededBudget})
+  _prepareEmailHtmlForFlutterHtmlWithBudget(
+    String html, {
+    required bool allowRemoteImages,
+  }) {
+    final prepared = _prepareFlutterHtmlDocument(
+      html,
+      allowRemoteImages: allowRemoteImages,
+    );
+    for (final style in prepared.document.querySelectorAll('style')) {
+      style.remove();
+    }
+    final body = prepared.document.body;
+    return (
+      html: body == null
+          ? prepared.document.outerHtml.trim()
+          : body.innerHtml.trim(),
+      exceededBudget: prepared.exceededBudget,
+    );
   }
 
   static String prepareEmailHtmlForWebView(
@@ -1134,20 +1153,25 @@ pre, code {
     return document;
   }
 
-  static dom.Document _prepareFlutterHtmlDocument(
-    String html, {
-    required bool allowRemoteImages,
-  }) {
+  static ({dom.Document document, bool exceededBudget})
+  _prepareFlutterHtmlDocument(String html, {required bool allowRemoteImages}) {
     final document = html_parser.parse(_truncateHtmlInput(html));
+    final structuralBudget = _HtmlNodeBudget(
+      maxNodes: _maxHtmlNodeCount,
+      maxDepth: _maxHtmlDepth,
+      maxDuration: _maxHtmlParseDuration,
+    );
+    _boundHtmlNodes(document.nodes, structuralBudget, 0);
     final restoreSubstantialHiddenEmailBody =
         _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes);
+    final contentBudget = _HtmlNodeBudget(
+      maxNodes: _maxHtmlNodeCount,
+      maxDepth: _maxHtmlDepth,
+      maxDuration: _maxHtmlParseDuration,
+    );
     _prepareStaticEmailContentNodes(
       document.nodes,
-      _HtmlNodeBudget(
-        maxNodes: _maxHtmlNodeCount,
-        maxDepth: _maxHtmlDepth,
-        maxDuration: _maxHtmlParseDuration,
-      ),
+      contentBudget,
       0,
       restoreSubstantialHiddenEmailBody: restoreSubstantialHiddenEmailBody,
     );
@@ -1155,12 +1179,34 @@ pre, code {
       document.nodes,
       allowRemoteImages: allowRemoteImages,
     );
-    _flattenFlutterTableLayout(document.nodes);
     _removeFlutterPreviewVisualNodes(document.nodes);
+    _flattenFlutterTableLayout(document.nodes);
     _trimEmptyFlutterHtmlNodes(document.nodes);
     _normalizeFlutterPreviewBreaks(document.nodes);
     _trimEmptyFlutterHtmlNodes(document.nodes);
-    return document;
+    return (
+      document: document,
+      exceededBudget:
+          html.length > _maxHtmlInputLength ||
+          structuralBudget.exceeded ||
+          contentBudget.exceeded,
+    );
+  }
+
+  static void _boundHtmlNodes(
+    List<dom.Node> nodes,
+    _HtmlNodeBudget budget,
+    int depth,
+  ) {
+    var index = 0;
+    while (index < nodes.length) {
+      if (!budget.allow(depth)) {
+        nodes.removeRange(index, nodes.length);
+        return;
+      }
+      _boundHtmlNodes(nodes[index].nodes, budget, depth + 1);
+      index += 1;
+    }
   }
 
   static void _prepareStaticEmailContentNodes(
@@ -1589,20 +1635,34 @@ pre, code {
         _emailRecoveryReferencePattern.hasMatch(normalized);
   }
 
-  static void _flattenFlutterTableLayout(List<dom.Node> nodes) {
+  static void _flattenFlutterTableLayout(
+    List<dom.Node> nodes, {
+    bool flattenTable = false,
+  }) {
     var index = 0;
     while (index < nodes.length) {
       final node = nodes[index];
       if (node is dom.Element) {
         final tag = (node.localName ?? '').toLowerCase();
-        if (tag == 'tr') {
+        final flattenChildren = tag == 'table'
+            ? const {
+                'presentation',
+                'none',
+              }.contains(node.attributes['role']?.trim().toLowerCase())
+            : flattenTable;
+        if (tag == 'table' && !flattenChildren) {
+          _flattenFlutterTableLayout(node.nodes);
+          index++;
+          continue;
+        }
+        if (flattenTable && tag == 'tr') {
           final rowNode = _formatFlutterTableRow(node);
           nodes[index] = rowNode;
           _flattenFlutterTableLayout(rowNode.nodes);
           index++;
           continue;
         }
-        if (_flutterTableCellTags.contains(tag)) {
+        if (flattenTable && _flutterTableCellTags.contains(tag)) {
           final cellNode = _formatFlutterTableCell(node);
           if (cellNode == null) {
             nodes.removeAt(index);
@@ -1613,9 +1673,9 @@ pre, code {
           index++;
           continue;
         }
-        if (_flutterTableWrapperTags.contains(tag)) {
+        if (flattenChildren && _flutterTableWrapperTags.contains(tag)) {
           final replacementNodes = node.nodes.toList();
-          _flattenFlutterTableLayout(replacementNodes);
+          _flattenFlutterTableLayout(replacementNodes, flattenTable: true);
           nodes.removeAt(index);
           for (
             var offset = replacementNodes.length - 1;
@@ -1627,7 +1687,7 @@ pre, code {
           continue;
         }
         if (node.nodes.isNotEmpty) {
-          _flattenFlutterTableLayout(node.nodes);
+          _flattenFlutterTableLayout(node.nodes, flattenTable: flattenChildren);
         }
       }
       index++;
@@ -2096,6 +2156,16 @@ pre, code {
 
   static bool _shouldCompactFlutterTableCell(dom.Element cell) {
     const maxCompactPreviewTextLength = 160;
+    if (cell
+        .querySelectorAll('table')
+        .any(
+          (table) => !const {
+            'presentation',
+            'none',
+          }.contains(table.attributes['role']?.trim().toLowerCase()),
+        )) {
+      return false;
+    }
     final tag = (cell.localName ?? '').toLowerCase();
     if (tag == 'th') {
       return true;
@@ -2255,6 +2325,14 @@ pre, code {
       }
       final tag = (node.localName ?? '').toLowerCase();
       if (tag == 'img') {
+        continue;
+      }
+      if (tag == 'table' &&
+          !const {
+            'presentation',
+            'none',
+          }.contains(node.attributes['role']?.trim().toLowerCase())) {
+        normalized.add(node.clone(true));
         continue;
       }
       if (tag == 'table' ||
@@ -2626,6 +2704,14 @@ pre, code {
       }
       final tag = (node.localName ?? '').toLowerCase();
       if (tag == 'img') {
+        final alternative = node.attributes[_altAttribute]?.trim();
+        if (alternative != null && alternative.isNotEmpty) {
+          nodes[index] = dom.Element.tag('span')
+            ..attributes['data-axi-image-alt'] = alternative
+            ..text = alternative;
+          index++;
+          continue;
+        }
         if (_removeFlutterPreviewNode(nodes, index, useBreakSeparator: false)) {
           index++;
         }
@@ -2923,6 +3009,12 @@ pre, code {
           }
         }
         if (removeNode) {
+          if (tag == 'img' &&
+              node.attributes[_altAttribute]?.trim().isNotEmpty == true) {
+            node.attributes.remove(_srcAttribute);
+            index++;
+            continue;
+          }
           if (_removeFlutterPreviewNode(
             nodes,
             index,
@@ -2947,6 +3039,21 @@ pre, code {
     String tag,
     String attributeName,
   ) {
+    if (const {'id', 'lang', 'dir'}.contains(attributeName)) return true;
+    if (tag == 'table' && attributeName == 'role') return true;
+    if ((tag == 'th' || tag == 'td') &&
+        const {
+          'scope',
+          'headers',
+          'colspan',
+          'rowspan',
+        }.contains(attributeName)) {
+      return true;
+    }
+    if ((tag == 'ol' && const {'start', 'reversed'}.contains(attributeName)) ||
+        (tag == 'li' && attributeName == 'value')) {
+      return true;
+    }
     if (attributeName == _titleAttribute) {
       return true;
     }
@@ -3106,6 +3213,17 @@ pre, code {
 
   static bool _isEmptyFlutterHtmlElement(dom.Element element) {
     final tag = (element.localName ?? '').toLowerCase();
+    if (const {
+      'table',
+      'thead',
+      'tbody',
+      'tfoot',
+      'tr',
+      'th',
+      'td',
+    }.contains(tag)) {
+      return false;
+    }
     if (tag == 'img' || tag == 'br' || tag == 'hr') {
       return false;
     }
@@ -4173,16 +4291,14 @@ class _HtmlNodeBudget {
   final int maxDepth;
   final Duration maxDuration;
   var _visited = 0;
+  bool exceeded = false;
   final Stopwatch _timer = Stopwatch()..start();
 
   bool allow(int depth) {
-    if (depth > maxDepth) {
-      return false;
-    }
-    if (_timer.elapsed > maxDuration) {
-      return false;
-    }
-    if (_visited >= maxNodes) {
+    if (depth > maxDepth ||
+        _timer.elapsed > maxDuration ||
+        _visited >= maxNodes) {
+      exceeded = true;
       return false;
     }
     _visited += 1;
@@ -4195,30 +4311,17 @@ List<Map<String, Object>> _deriveEmailHtmlDerivationsForCache(
 ) {
   final derivations = <Map<String, Object>>[];
   for (final normalizedHtml in normalizedHtmlBodies) {
-    final preparedFlutterHtml = HtmlContentCodec.prepareEmailHtmlForFlutterHtml(
-      normalizedHtml,
-      allowRemoteImages: false,
-    );
-    final visibleBodyText = HtmlContentCodec.toPlainText(
-      preparedFlutterHtml,
-      includeLinkTargets: false,
-    ).trim();
-    final linkExpandedBodyText = HtmlContentCodec.toPlainText(
-      preparedFlutterHtml,
-      includeLinkTargets: true,
-    ).trim();
+    final derivation = HtmlContentCodec.emailDerivations(normalizedHtml);
     derivations.add(<String, Object>{
       'normalizedHtml': normalizedHtml,
-      'preparedFlutterHtml': preparedFlutterHtml,
-      'visibleBodyText': visibleBodyText,
-      'isPlainTextHtml': HtmlContentCodec.isPlainTextHtml(normalizedHtml),
-      'hasHiddenLinkTargets': linkExpandedBodyText != visibleBodyText,
-      'containsRemoteImages': HtmlContentCodec.containsRenderableRemoteImages(
-        normalizedHtml,
-      ),
-      'containsBlockedWebViewContent':
-          HtmlContentCodec.containsBlockedWebViewContent(normalizedHtml),
-      'containsCidImages': HtmlContentCodec.containsCidImages(normalizedHtml),
+      'preparedFlutterHtml': derivation.preparedFlutterHtml,
+      'exceededBudget': derivation.exceededBudget,
+      'visibleBodyText': derivation.visibleBodyText,
+      'isPlainTextHtml': derivation.isPlainTextHtml,
+      'hasHiddenLinkTargets': derivation.hasHiddenLinkTargets,
+      'containsRemoteImages': derivation.containsRemoteImages,
+      'containsBlockedWebViewContent': derivation.containsBlockedWebViewContent,
+      'containsCidImages': derivation.containsCidImages,
     });
   }
   return derivations;
@@ -4226,6 +4329,7 @@ List<Map<String, Object>> _deriveEmailHtmlDerivationsForCache(
 
 typedef EmailHtmlDerivation = ({
   String preparedFlutterHtml,
+  bool exceededBudget,
   String visibleBodyText,
   bool isPlainTextHtml,
   bool hasHiddenLinkTargets,

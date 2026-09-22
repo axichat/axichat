@@ -374,7 +374,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   }
 
   Future<void> _save() async {
-    if (_formKey.currentState?.validate() != true) return;
+    if (_formKey.currentState?.validateAndFocus() != true) return;
     final hostOverride = _hostController.text.trim().isEmpty
         ? null
         : _hostController.text.trim();
@@ -467,6 +467,8 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             label: context.l10n.linkedXmppAccountJidLabel,
             child: AxiTextFormField(
               controller: _jidController,
+              semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
+              autofocus: widget.account == null,
               enabled: widget.account == null && !widget.state.busy,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
@@ -477,18 +479,19 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
           ),
           _LinkedXmppFieldLabel(
             label: context.l10n.authPassword,
-            child: AxiTextFormField(
+            child: PasswordInput(
               controller: _passwordController,
-              enabled: !widget.state.busy,
-              obscureText: true,
-              autocorrect: false,
+              autofocus: widget.account != null,
+              enabled: true,
+              readOnly: widget.state.busy,
               textInputAction: TextInputAction.done,
+              semanticsLabel: context.l10n.authPassword,
               placeholder: _requiresPassword
-                  ? Text(context.l10n.authPassword)
-                  : Text(context.l10n.linkedXmppPasswordOptionalHint),
-              validator: _validatePassword,
+                  ? context.l10n.authPassword
+                  : context.l10n.linkedXmppPasswordOptionalHint,
+              confirmValidator: _validatePassword,
               autofillHints: const <String>[AutofillHints.password],
-              onSubmitted: (_) => _save(),
+              onSubmitted: widget.state.busy ? null : (_) => _save(),
             ),
           ),
           AxiCheckboxFormField(
@@ -531,6 +534,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               label: context.l10n.linkedXmppHostPlaceholder,
               child: AxiTextFormField(
                 controller: _hostController,
+                semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
                 enabled: !widget.state.busy,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
@@ -540,6 +544,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               label: context.l10n.authEndpointPortPlaceholder,
               child: AxiTextFormField(
                 controller: _portController,
+                semanticsLabel: context.l10n.authEndpointPortPlaceholder,
                 enabled: !widget.state.busy,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
@@ -547,7 +552,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
                   FilteringTextInputFormatter.digitsOnly,
                 ],
                 validator: _validatePort,
-                onSubmitted: (_) => _save(),
+                onSubmitted: widget.state.busy ? null : (_) => _save(),
               ),
             ),
             _LinkedXmppFieldLabel(

@@ -110,6 +110,9 @@ class AttachmentGalleryView extends StatefulWidget {
 }
 
 class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
+  final AxiCollectionFocusController _collectionFocus =
+      AxiCollectionFocusController();
+  final ScrollController _galleryScroll = ScrollController();
   late final TextEditingController _searchController = TextEditingController()
     ..addListener(_handleSearchChanged);
 
@@ -173,6 +176,8 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
 
   @override
   void dispose() {
+    _collectionFocus.dispose();
+    _galleryScroll.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -198,31 +203,14 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
       },
       child: BlocBuilder<AttachmentGalleryBloc, AttachmentGalleryState>(
         builder: (context, state) {
-          if (state.items.isEmpty) {
-            if (state.status.isLoading) {
-              return Center(
-                child: AxiProgressIndicator(
-                  color: context.colorScheme.foreground,
-                ),
-              );
-            }
-            if (state.status.isFailure) {
-              return Center(
-                child: Text(
-                  context.l10n.attachmentGalleryErrorMessage,
-                  style: context.textTheme.muted,
-                  textAlign: TextAlign.center,
-                ),
-              );
-            }
-            return Center(
-              child: Text(
-                context.l10n.draftNoAttachments,
-                style: context.textTheme.muted,
+          final itemKeys = <Object>[
+            for (final entry in state.entries)
+              (
+                entry.item.message.chatId,
+                entry.item.message.stanzaID,
+                entry.item.metadata.id,
               ),
-            );
-          }
-
+          ];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -258,46 +246,78 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
               ),
               SizedBox(height: spacing.m),
               Expanded(
-                child: state.entries.isEmpty
-                    ? Center(
-                        child: Text(
-                          state.query.trim().isNotEmpty ||
-                                  state.typeFilter !=
-                                      AttachmentGalleryTypeFilter.all ||
-                                  state.sourceFilter !=
-                                      AttachmentGallerySourceFilter.all
-                              ? context.l10n.chatEmptySearch
-                              : context.l10n.draftNoAttachments,
-                          style: context.textTheme.muted,
-                          textAlign: TextAlign.center,
+                child: AxiCollectionFocus(
+                  controller: _collectionFocus,
+                  itemKeys: itemKeys,
+                  revealItem: (key) => revealAxiCollectionItem(
+                    context: context,
+                    itemKey: key,
+                    collectionController: _collectionFocus,
+                    scrollController: _galleryScroll,
+                  ),
+                  child: state.entries.isEmpty
+                      ? Center(
+                          child: state.status.isLoading && state.items.isEmpty
+                              ? Semantics(
+                                  label: context.l10n.accessibilityLoadingLabel,
+                                  child: const AxiProgressIndicator(),
+                                )
+                              : Text(
+                                  state.status.isFailure && state.items.isEmpty
+                                      ? context
+                                            .l10n
+                                            .attachmentGalleryErrorMessage
+                                      : state.query.trim().isNotEmpty ||
+                                            state.typeFilter !=
+                                                AttachmentGalleryTypeFilter
+                                                    .all ||
+                                            state.sourceFilter !=
+                                                AttachmentGallerySourceFilter
+                                                    .all
+                                      ? context.l10n.chatEmptySearch
+                                      : context.l10n.draftNoAttachments,
+                                  style: context.textTheme.muted,
+                                  textAlign: TextAlign.center,
+                                ),
+                        )
+                      : GridView.builder(
+                          controller: _galleryScroll,
+                          padding: EdgeInsets.fromLTRB(
+                            spacing.m,
+                            0,
+                            spacing.m,
+                            spacing.m,
+                          ),
+                          gridDelegate:
+                              SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: sizing
+                                    .attachmentGalleryTileMaxCrossAxisExtent,
+                                childAspectRatio:
+                                    sizing.attachmentGalleryTileAspectRatio,
+                                mainAxisSpacing: spacing.s,
+                                crossAxisSpacing: spacing.s,
+                              ),
+                          itemCount: state.entries.length,
+                          itemBuilder: (context, index) {
+                            return AxiCollectionItem(
+                              key: ValueKey(itemKeys[index]),
+                              itemKey: itemKeys[index],
+                              builder: (context, focusNode) =>
+                                  AttachmentPreviewFocus(
+                                    focusNode: focusNode,
+                                    child: AttachmentGalleryEntry(
+                                      entry: state.entries[index],
+                                      showChatLabel: widget.showChatLabel,
+                                      onApproveAttachment: _approveAttachment,
+                                      metaSeparator: context
+                                          .l10n
+                                          .attachmentGalleryMetaSeparator,
+                                    ),
+                                  ),
+                            );
+                          },
                         ),
-                      )
-                    : GridView.builder(
-                        padding: EdgeInsets.fromLTRB(
-                          spacing.m,
-                          0,
-                          spacing.m,
-                          spacing.m,
-                        ),
-                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent:
-                              sizing.attachmentGalleryTileMaxCrossAxisExtent,
-                          childAspectRatio:
-                              sizing.attachmentGalleryTileAspectRatio,
-                          mainAxisSpacing: spacing.s,
-                          crossAxisSpacing: spacing.s,
-                        ),
-                        itemCount: state.entries.length,
-                        itemBuilder: (context, index) {
-                          return AttachmentGalleryEntry(
-                            entry: state.entries[index],
-                            showChatLabel: widget.showChatLabel,
-                            onApproveAttachment: _approveAttachment,
-                            metaSeparator:
-                                context.l10n.attachmentGalleryMetaSeparator,
-                          );
-                        },
-                      ),
+                ),
               ),
             ],
           );
@@ -627,9 +647,20 @@ class AttachmentGalleryTile extends StatelessWidget {
     const previewMaxWidthFraction = 1.0;
     final metaLabel = metaText;
     final metadata = this.metadata;
-    if (metadata?.mediaKind == FileMetadataMediaKind.file) {
+    if (metadata == null) {
+      return AttachmentPreviewTapTarget(
+        onTap: null,
+        label: context.l10n.chatAttachmentUnavailable,
+        busy: metadataPending,
+        child: Text(
+          context.l10n.chatAttachmentUnavailable,
+          style: context.textTheme.muted,
+        ),
+      );
+    }
+    if (metadata.mediaKind == FileMetadataMediaKind.file) {
       return AttachmentGalleryFileTile(
-        metadata: metadata!,
+        metadata: metadata,
         metadataPending: metadataPending,
         allowed: allowed,
         downloadDelegate: downloadDelegate,
@@ -751,6 +782,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     final menuActions = widget.allowed || hasPath
         ? <AxiMenuAction>[
             AxiMenuAction(
+              key: (metadata.id, 'save'),
               icon: LucideIcons.save,
               label: saveLabel,
               enabled: canResolve && !_busy,
@@ -760,6 +792,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
               },
             ),
             AxiMenuAction(
+              key: (metadata.id, 'share'),
               icon: LucideIcons.share2,
               label: shareLabel,
               enabled: canResolve && !_busy,
@@ -769,6 +802,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
               },
             ),
             AxiMenuAction(
+              key: (metadata.id, 'send'),
               icon: LucideIcons.send,
               label: l10n.commonSend,
               enabled: sendEnabled && !_busy,
@@ -779,6 +813,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
             ),
             if (previewEnabled)
               AxiMenuAction(
+                key: (metadata.id, 'preview'),
                 icon: LucideIcons.eye,
                 label: hasPath
                     ? l10n.chatAttachmentPreview
@@ -792,6 +827,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
           ]
         : <AxiMenuAction>[
             AxiMenuAction(
+              key: (metadata.id, 'load'),
               icon: LucideIcons.download,
               label: l10n.chatAttachmentLoad,
               enabled: !_busy,
@@ -830,6 +866,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
                           },
                           child: AxiIconButton.ghost(
                             iconData: Icons.more_horiz,
+                            semanticLabel: l10n.commonMoreOptions,
                             tooltip: l10n.commonMoreOptions,
                             loading: _busy,
                             iconSize: sizing.menuItemIconSize,
@@ -841,6 +878,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
                       else
                         AxiIconButton.ghost(
                           iconData: LucideIcons.download,
+                          semanticLabel: l10n.chatAttachmentLoad,
                           tooltip: l10n.chatAttachmentLoad,
                           iconSize: sizing.menuItemIconSize,
                           buttonSize: sizing.menuItemHeight,
@@ -879,8 +917,12 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
       ),
     );
 
-    final tapTarget = _AttachmentGalleryTileTapTarget(
-      onTap: widget.metadataPending ? null : _handleTileTap,
+    final tapTarget = AttachmentPreviewTapTarget(
+      onTap: widget.metadataPending || _busy ? null : _handleTileTap,
+      label: previewEnabled
+          ? l10n.chatAttachmentPreview
+          : l10n.commonMoreOptions,
+      busy: widget.metadataPending || _busy,
       child: tile,
     );
     return AxiActionContextMenuRegion(
@@ -1129,53 +1171,6 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
         });
       }
     }
-  }
-}
-
-class _AttachmentGalleryTileTapTarget extends StatefulWidget {
-  const _AttachmentGalleryTileTapTarget({
-    required this.onTap,
-    required this.child,
-  });
-
-  final VoidCallback? onTap;
-  final Widget child;
-
-  @override
-  State<_AttachmentGalleryTileTapTarget> createState() =>
-      _AttachmentGalleryTileTapTargetState();
-}
-
-class _AttachmentGalleryTileTapTargetState
-    extends State<_AttachmentGalleryTileTapTarget> {
-  final _bounceController = AxiTapBounceController();
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return ShadFocusable(
-      canRequestFocus: enabled,
-      builder: (context, focused, child) => child ?? const SizedBox.shrink(),
-      child: ShadGestureDetector(
-        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        behavior: HitTestBehavior.opaque,
-        hoverStrategies: ShadTheme.of(context).hoverStrategies,
-        onTap: widget.onTap,
-        onTapDown: enabled ? _bounceController.handleTapDown : null,
-        onTapUp: enabled ? _bounceController.handleTapUp : null,
-        onTapCancel: enabled ? _bounceController.handleTapCancel : null,
-        child: AxiTapBounce(
-          controller: _bounceController,
-          enabled: enabled,
-          child: Material(
-            color: Colors.transparent,
-            shape: RoundedSuperellipseBorder(borderRadius: context.radius),
-            clipBehavior: Clip.antiAlias,
-            child: widget.child,
-          ),
-        ),
-      ),
-    );
   }
 }
 

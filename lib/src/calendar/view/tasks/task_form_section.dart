@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:axichat/src/calendar/view/tasks/priority_checkbox_tile.dart';
 import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_fields.dart';
@@ -13,6 +14,76 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 enum TaskSectionLabelSize { small, medium, large }
+
+class CalendarTaskPasteSheet extends StatefulWidget {
+  const CalendarTaskPasteSheet({
+    super.key,
+    required this.taskTitle,
+    required this.initialValue,
+  });
+
+  final String taskTitle;
+  final DateTime initialValue;
+
+  @override
+  State<CalendarTaskPasteSheet> createState() => _CalendarTaskPasteSheetState();
+}
+
+class _CalendarTaskPasteSheetState extends State<CalendarTaskPasteSheet> {
+  final FocusNode _scheduleFocus = FocusNode(debugLabel: 'Paste task schedule');
+  late DateTime _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.initialValue;
+    _scheduleFocus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _scheduleFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AxiSheetScaffold.scroll(
+    header: AxiSheetHeader(
+      title: Text(context.l10n.calendarPasteTask),
+      onClose: () => Navigator.of(context).maybePop(),
+    ),
+    footer: AxiSheetActions(
+      children: [
+        Expanded(
+          child: TaskSecondaryButton(
+            label: context.l10n.commonCancel,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+        Expanded(
+          child: TaskPrimaryButton(
+            label: context.l10n.calendarPasteTask,
+            onPressed: () => Navigator.of(context).pop(_selected),
+          ),
+        ),
+      ],
+    ),
+    children: [
+      Text(widget.taskTitle, style: context.textTheme.small),
+      TaskSectionHeader(title: context.l10n.calendarScheduleLabel),
+      CalendarDateTimeField(
+        focusNode: _scheduleFocus,
+        value: _selected,
+        placeholder: context.l10n.calendarScheduleLabel,
+        showStatusColors: false,
+        allowClear: false,
+        onChanged: (value) {
+          if (value != null) setState(() => _selected = value);
+        },
+      ),
+    ],
+  );
+}
 
 class TaskSectionHeader extends StatelessWidget {
   const TaskSectionHeader({
@@ -306,16 +377,21 @@ class TaskTextFormField extends StatefulWidget {
 class _TaskTextFormFieldState extends State<TaskTextFormField> {
   final GlobalKey<FormFieldState<String>> _fieldKey =
       GlobalKey<FormFieldState<String>>();
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
 
   @override
   void initState() {
     super.initState();
+    if (widget.focusNode == null) _internalFocusNode = FocusNode();
     widget.controller.addListener(_handleControllerChanged);
   }
 
   @override
   void didUpdateWidget(covariant TaskTextFormField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.focusNode == null) _internalFocusNode ??= FocusNode();
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
@@ -326,6 +402,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
   @override
   void dispose() {
     widget.controller.removeListener(_handleControllerChanged);
+    _internalFocusNode?.dispose();
     super.dispose();
   }
 
@@ -335,8 +412,9 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
 
   @override
   Widget build(BuildContext context) {
-    return FormField<String>(
+    return AxiFormField<String>(
       key: _fieldKey,
+      focusNode: _focusNode,
       initialValue: widget.controller.text,
       validator: widget.validator,
       onSaved: widget.onSaved,
@@ -346,7 +424,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
         final String? errorText = widget.errorText ?? state.errorText;
         return TaskTextField(
           controller: widget.controller,
-          focusNode: widget.focusNode,
+          focusNode: _focusNode,
           minLines: widget.minLines,
           maxLines: widget.maxLines,
           enabled: widget.enabled,
@@ -463,6 +541,7 @@ class TaskToolbarButton extends StatelessWidget {
 class TaskGhostIconButton extends StatelessWidget {
   const TaskGhostIconButton({
     super.key,
+    required this.semanticLabel,
     required this.icon,
     required this.onPressed,
     this.tooltip,
@@ -470,6 +549,7 @@ class TaskGhostIconButton extends StatelessWidget {
 
   final IconData icon;
   final VoidCallback onPressed;
+  final String semanticLabel;
   final String? tooltip;
 
   @override
@@ -480,6 +560,7 @@ class TaskGhostIconButton extends StatelessWidget {
       buttonSize: context.sizing.buttonHeightRegular,
       tapTargetSize: context.sizing.iconButtonTapTarget,
       onPressed: onPressed,
+      semanticLabel: semanticLabel,
       tooltip: tooltip,
     );
     return button;
@@ -508,6 +589,9 @@ class TaskScheduleSection extends StatelessWidget {
     this.maxDate,
     this.onClear,
     this.enabled = true,
+    this.startFocusNode,
+    this.endFocusNode,
+    this.allowClear = true,
   });
 
   final DateTime? start;
@@ -529,13 +613,15 @@ class TaskScheduleSection extends StatelessWidget {
   final DateTime? maxDate;
   final VoidCallback? onClear;
   final bool enabled;
+  final FocusNode? startFocusNode;
+  final FocusNode? endFocusNode;
+  final bool allowClear;
 
   @override
   Widget build(BuildContext context) {
     final double resolvedSpacing = spacing ?? context.spacing.s;
     final bool hasSelection = start != null || end != null;
-    final bool allowClear = enabled && hasSelection;
-    final VoidCallback? clearHandler = allowClear
+    final VoidCallback? clearHandler = enabled && allowClear && hasSelection
         ? onClear ??
               () {
                 onStartChanged(null);
@@ -581,6 +667,9 @@ class TaskScheduleSection extends StatelessWidget {
             SizedBox(height: resolvedSpacing),
           ],
           ScheduleRangeFields(
+            startFocusNode: startFocusNode,
+            endFocusNode: endFocusNode,
+            allowClear: allowClear,
             start: start,
             end: end,
             onStartChanged: onStartChanged,
@@ -815,6 +904,7 @@ class TaskDateTimeToolbar extends StatelessWidget {
       ),
       if (onClear != null)
         TaskGhostIconButton(
+          semanticLabel: clearTooltip ?? context.l10n.calendarClearSchedule,
           icon: clearIcon,
           tooltip: clearTooltip,
           onPressed: onClear!,

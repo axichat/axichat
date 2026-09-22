@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -689,14 +688,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatCrossAccountReplyUnavailableTitle => 'Start a new message?';
+  String get chatCrossAccountReplyUnavailableTitle => '开始新消息？';
 
   @override
   String get chatCrossAccountReplyUnavailableMessage =>
-      'This reply cannot keep reliable email threading when sent from the selected account. You can remove the quote and send it as a new message instead.';
+      '从所选帐户发送此回复时，无法可靠地保留邮件会话关联。你可以移除引用，将其作为新消息发送。';
 
   @override
-  String get chatCrossAccountReplyStartNew => 'Start new message';
+  String get chatCrossAccountReplyStartNew => '开始新消息';
 
   @override
   String get chatComposerEmptyMessage => '消息不能为空。';
@@ -2323,123 +2322,116 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileLinkedEmailAccounts => '邮箱账户';
 
   @override
-  String get externalEmailAccountsTitle => 'Connected email accounts';
+  String get externalEmailAccountsTitle => '已连接的电子邮件帐户';
 
   @override
   String get externalEmailAccountsDescription =>
-      'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.';
+      '使用应用专用密码连接现有的电子邮件帐户。此设备会直接通过邮件服务商接收和发送邮件，不使用 OAuth。';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
-      'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.';
+      '需要在每台设备上分别连接帐户。收到的邮件、历史记录以及从外部邮箱发送的邮件，只会显示在已连接该邮箱的设备上。从主帐户发送的邮件会通过该帐户同步。';
 
   @override
-  String get externalEmailAccountsEmpty =>
-      'No external email accounts are connected on this device.';
+  String get externalEmailAccountsEmpty => '此设备尚未连接任何外部电子邮件帐户。';
 
   @override
-  String get externalEmailAccountAdd => 'Connect email account';
+  String get externalEmailAccountAdd => '连接电子邮件帐户';
 
   @override
-  String get externalEmailAccountUpdatePassword => 'Update app password';
+  String get externalEmailAccountUpdatePassword => '更新应用专用密码';
 
   @override
-  String get externalEmailAccountAddressLabel => 'Email address';
+  String get externalEmailAccountAddressLabel => '电子邮件地址';
 
   @override
-  String get externalEmailAccountAppPasswordLabel => 'App password';
+  String get externalEmailAccountAppPasswordLabel => '应用专用密码';
 
   @override
   String get externalEmailAccountAppPasswordDescription =>
-      'Create an app password in your email provider\'s security settings. Your normal account password may not work.';
+      '请在邮件服务商的安全设置中创建应用专用密码。常用的帐户密码可能无法使用。';
 
   @override
   String get externalEmailAccountGmailAppPasswordDescription =>
-      'For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.';
+      '如果使用 Gmail，请开启两步验证，并在 Google 帐户的安全设置中为 Axichat 创建一个 16 位应用专用密码。';
 
   @override
-  String get externalEmailAccountStatusConnected => 'Connected';
+  String get externalEmailAccountStatusConnected => '已连接';
 
   @override
-  String get externalEmailAccountStatusAuthenticationRequired =>
-      'App password required';
+  String get externalEmailAccountStatusAuthenticationRequired => '需要应用专用密码';
 
   @override
-  String get externalEmailAccountRemoveTitle =>
-      'Remove email account from this device?';
+  String get externalEmailAccountRemoveTitle => '从此设备移除电子邮件帐户？';
 
   @override
   String externalEmailAccountRemoveMessage(String account) {
-    return 'Axichat will stop connecting to $account on this device. Mail already imported into Axichat stays in your local history. The provider mailbox and connections on your other devices are unchanged.';
+    return 'Axichat 将不再在此设备上连接 $account。已导入 Axichat 的邮件会保留在本地历史记录中。服务商处的邮箱和其他设备上的连接不会改变。';
   }
 
   @override
-  String get externalEmailAccountInvalidAddress =>
-      'Enter a valid email address.';
+  String get externalEmailAccountInvalidAddress => '请输入有效的电子邮件地址。';
 
   @override
-  String get externalEmailAccountMissingPassword => 'Enter an app password.';
+  String get externalEmailAccountMissingPassword => '请输入应用专用密码。';
 
   @override
-  String get externalEmailAccountDuplicate =>
-      'That email account is already connected on this device.';
+  String get externalEmailAccountDuplicate => '该电子邮件帐户已在此设备上连接。';
 
   @override
-  String get externalEmailAccountPrincipalAddress =>
-      'Connect an account other than your principal Axichat account.';
+  String get externalEmailAccountPrincipalAddress => '请连接一个不同于主 Axichat 帐户的帐户。';
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
-      'The provider rejected that app password. Create or enter a valid app password and try again.';
+      '邮件服务商拒绝了此应用专用密码。请创建或输入有效的应用专用密码，然后重试。';
 
   @override
   String get externalEmailAccountConfigurationFailed =>
-      'Axichat could not configure that email account. Check the provider settings and try again.';
+      'Axichat 无法配置此电子邮件帐户。请检查邮件服务商的设置，然后重试。';
 
   @override
-  String get externalEmailAccountUnavailable =>
-      'Connecting external email accounts is currently unavailable.';
+  String get externalEmailAccountUnavailable => '目前无法连接外部电子邮件帐户。';
 
   @override
   String chatExternalMailboxReceivedAt(String mailbox) {
-    return 'Received at $mailbox';
+    return '接收邮箱：$mailbox';
   }
 
   @override
   String chatExternalMailboxSender(String mailbox, String sender) {
-    return 'Received at $mailbox · Replying from $sender';
+    return '接收邮箱：$mailbox · 回复帐户：$sender';
   }
 
   @override
   String chatExternalMailboxReadOnlyTitle(String mailbox) {
-    return 'Received through $mailbox';
+    return '通过 $mailbox 接收';
   }
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.';
+      '从已连接的邮箱发送邮件需要付费 axi.im 帐户。你可以在主帐户的聊天中继续，而不更改此关联聊天的历史记录。';
 
   @override
-  String get chatExternalMailboxUpgrade => 'Upgrade';
+  String get chatExternalMailboxUpgrade => '升级';
 
   @override
   String chatExternalMailboxNotLinked(String mailbox) {
-    return 'Sent messages only · Connect $mailbox on this device for incoming mail and history.';
+    return '仅限已发送的消息 · 在此设备上连接 $mailbox，即可接收邮件并查看历史记录。';
   }
 
   @override
   String chatExternalMailboxReadOnly(String mailbox) {
-    return 'Mail received at $mailbox is read-only on this plan.';
+    return '当前方案下，在 $mailbox 收到的邮件为只读。';
   }
 
   @override
   String chatExternalMailboxReplyFromPrincipal(String principal) {
-    return 'Reply from $principal';
+    return '从 $principal 回复';
   }
 
   @override
   String draftExternalSenderUnavailable(String sender, String principal) {
-    return 'Reconnect $sender to send this draft, or switch to $principal.';
+    return '请重新连接 $sender 以发送此草稿，或切换到 $principal。';
   }
 
   @override
@@ -4483,12 +4475,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get verificationAddLabelPlaceholder => '添加标签';
 
   @override
-  String get verificationFingerprintChanged =>
-      'This device key changed. Check the new fingerprint before verifying it.';
+  String get verificationFingerprintChanged => '此设备的密钥已更改。请先检查新指纹，再进行验证。';
 
   @override
-  String get verificationFailed =>
-      'Could not update device verification. Please try again.';
+  String get verificationFailed => '无法更新设备验证状态。请重试。';
 
   @override
   String get verificationCurrentDevice => '当前设备';
@@ -7675,7 +7665,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String meetingExternalMailboxUnavailable(String mailbox) {
-    return 'Meeting actions for $mailbox are unavailable on this device.';
+    return '此设备无法执行 $mailbox 的会议操作。';
   }
 
   @override
@@ -8276,27 +8266,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMessageDetailsSendingFromLabel => '发送自';
 
   @override
-  String get chatsAllAccounts => 'All accounts';
+  String get chatsAllAccounts => '所有帐户';
 
   @override
-  String get chatsFilterAccounts => 'Filter by account';
+  String get chatsFilterAccounts => '按帐户筛选';
 
   @override
   String chatsAccountLabel(String address) {
-    return 'Account: $address';
+    return '帐户：$address';
   }
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Reconnect this mailbox in Settings to send from it, or continue from your principal account.';
+      '请在设置中重新连接此邮箱，以便从该邮箱发送消息，或使用你的主帐户继续。';
 
   @override
-  String get chatExternalMailboxUnavailable =>
-      'This mailbox is unavailable on this device. You can continue from your principal account.';
+  String get chatExternalMailboxUnavailable => '此邮箱在这台设备上不可用。你可以使用你的主帐户继续。';
 
   @override
-  String get chatLinkedContinueFailed =>
-      'Could not open the principal-account chat. Your message has been kept here. Try again.';
+  String get chatLinkedContinueFailed => '无法打开主帐户的聊天。你的消息已保留在此处。请重试。';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -8305,7 +8293,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatLinkedContinueDescription =>
-      'Open the separate principal-account chat for this contact. This linked chat keeps its original account and history.';
+      '为此联系人打开独立的主帐户聊天。此关联聊天会保留原来的帐户和历史记录。';
 
   @override
   String get chatLinkedRelatedHistory => '相关的已关联历史记录';
@@ -8320,6 +8308,335 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get omemoFallbackBody => '我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。';
+
+  @override
+  String get commonWorking => '处理中';
+
+  @override
+  String get composerPendingRecipientRequired => '请先添加或清除待确认的收件人，再继续。';
+
+  @override
+  String get composerPendingRecipientUnsaved => '待确认的收件人文字尚未保存。';
+
+  @override
+  String get chatsUnreadOnly => '仅未读';
+
+  @override
+  String get chatsUnreadFilteredEmpty => '没有符合这些筛选条件的未读会话';
+
+  @override
+  String get focusRegionNavigation => '导航';
+
+  @override
+  String get focusRegionList => '当前列表';
+
+  @override
+  String get focusRegionComposer => '消息编辑器';
+
+  @override
+  String get calendarMonthViewAllEvents => '查看所有事件';
+
+  @override
+  String calendarMonthDateSummary(
+    String date,
+    int eventCount,
+    int meetingCount,
+  ) {
+    return '$date：$eventCount 个事件，$meetingCount 场会议';
+  }
+
+  @override
+  String get chatHistoryFirstUnread => '首条未读';
+
+  @override
+  String get chatHistoryLatest => '最新';
+
+  @override
+  String get chatHistoryLoadOlder => '加载更早的消息';
+
+  @override
+  String get chatHistoryWrite => '撰写消息';
+
+  @override
+  String get chatHistoryEnterMessage => '阅读消息';
+
+  @override
+  String get chatHistoryReturnToMessage => '返回消息';
+
+  @override
+  String get chatHistoryTargetUnavailable => '此消息已不可用。';
+
+  @override
+  String contactsRequestsAction(int count) {
+    return '联系人请求（$count）';
+  }
+
+  @override
+  String get contactsRequestsTitle => '联系人请求';
+
+  @override
+  String get rosterAcceptRequest => '接受';
+
+  @override
+  String get rosterRejectRequest => '拒绝';
+
+  @override
+  String rosterAcceptRequestLabel(String jid) {
+    return '接受 $jid 的联系人请求';
+  }
+
+  @override
+  String rosterRejectRequestLabel(String jid) {
+    return '拒绝 $jid 的联系人请求';
+  }
+
+  @override
+  String calendarScheduleTaskSummary(
+    String title,
+    String date,
+    String timeRange,
+    String status,
+  ) {
+    return '任务：$title，$date，$timeRange，$status';
+  }
+
+  @override
+  String calendarScheduleMeetingSummary(
+    String title,
+    String date,
+    String timeRange,
+  ) {
+    return '会议：$title，$date，$timeRange';
+  }
+
+  @override
+  String calendarScheduleDayEventSummary(String title, String date) {
+    return '全天活动：$title，$date';
+  }
+
+  @override
+  String calendarScheduleAllDayMeetingSummary(String title, String date) {
+    return '全天会议：$title，$date';
+  }
+
+  @override
+  String get commonPlay => '播放';
+
+  @override
+  String get commonPause => '暂停';
+
+  @override
+  String get authShowPassword => '显示密码';
+
+  @override
+  String get authHidePassword => '隐藏密码';
+
+  @override
+  String get debugDeleteStoredCredentials => '删除已保存的凭据';
+
+  @override
+  String calendarRemoveFromPathLabel(String name) {
+    return '从$name中移除';
+  }
+
+  @override
+  String get keyboardHelpFocus =>
+      'Tab 和 Shift+Tab 在控件之间移动。F6 和 Shift+F6 在应用区域之间移动。';
+
+  @override
+  String get keyboardHelpCollections =>
+      '在列表和菜单中使用方向键和 Home/End。Tab 离开列表。Enter 或空格键激活操作。';
+
+  @override
+  String get keyboardHelpReading =>
+      '在消息历史中，Enter 打开消息内容。Escape 或“返回消息”回到摘要。文本框保留常用的编辑按键。';
+
+  @override
+  String get keyboardHelpSurfaces =>
+      'Escape 关闭最内层的菜单或对话框，并返回打开它的控件。也可以使用“返回”和“关闭”。';
+
+  @override
+  String get keyboardHelpRecipients =>
+      '使用 Enter、建议项或“添加”确认收件人。Tab 不会添加收件人。发送或保存前，请确认或清除尚未提交的收件人文本。';
+
+  @override
+  String get emailHtmlPreparing => '正在准备消息…';
+
+  @override
+  String get emailHtmlPreparationFailed => '无法准备消息。请重试。';
+
+  @override
+  String get emailHtmlBudgetExceeded => '此消息过大或过于复杂，无法完整显示。';
+
+  @override
+  String get emailHtmlRowHeader => '行标题';
+
+  @override
+  String get recoveryCopySecret => '复制身份验证器密钥';
+
+  @override
+  String get recoveryCopySetupUri => '复制身份验证器设置链接';
+
+  @override
+  String get avatarCropLeftLabel => '左侧位置（像素）';
+
+  @override
+  String get avatarCropTopLabel => '顶部位置（像素）';
+
+  @override
+  String get avatarCropSideLabel => '正方形大小（像素）';
+
+  @override
+  String get avatarCropApply => '应用裁剪';
+
+  @override
+  String get avatarCropReset => '居中裁剪';
+
+  @override
+  String get avatarCropInvalid => '请输入位于图像边界内的正方形裁剪区域。';
+
+  @override
+  String get attachmentPdfLoading => '正在加载文档…';
+
+  @override
+  String get attachmentPdfOpenFailed => '无法打开此文档。';
+
+  @override
+  String get attachmentPdfPasswordRequired => '请输入文档密码。';
+
+  @override
+  String get attachmentPdfPasswordIncorrect => '密码未被接受。请重试。';
+
+  @override
+  String get attachmentPdfPasswordLabel => '文档密码';
+
+  @override
+  String get attachmentPdfUnlock => '解锁文档';
+
+  @override
+  String attachmentPdfPageSummary(int page, int pageCount) {
+    return '第 $page 页，共 $pageCount 页';
+  }
+
+  @override
+  String get attachmentPdfPreviousPage => '上一页';
+
+  @override
+  String get attachmentPdfNextPage => '下一页';
+
+  @override
+  String get attachmentPdfShowText => '阅读页面文本';
+
+  @override
+  String get attachmentPdfShowDocument => '显示文档';
+
+  @override
+  String get attachmentPdfPageLoading => '正在加载页面文本…';
+
+  @override
+  String get attachmentPdfPageFailed => '无法读取此页面的文本。';
+
+  @override
+  String get attachmentPdfImageOnly => '此页面没有可提取的文本，可能包含图像或扫描文本。';
+
+  @override
+  String get attachmentPdfEmpty => '此文档没有页面。';
+
+  @override
+  String get attachmentPdfPageLinks => '页面链接';
+
+  @override
+  String attachmentPdfGoToPage(int page) {
+    return '转到第 $page 页';
+  }
+
+  @override
+  String get attachmentPdfTextTruncated => '仅显示此页面的开头部分。';
+
+  @override
+  String get attachmentPlayVideo => '播放视频';
+
+  @override
+  String get attachmentPauseVideo => '暂停视频';
+
+  @override
+  String get avatarColorCodeLabel => '颜色代码（AARRGGBB）';
+
+  @override
+  String get avatarColorCodeInvalid => '请输入 8 位十六进制数字：透明度、红、绿、蓝。';
+
+  @override
+  String get avatarColorPresetAccent => '强调色';
+
+  @override
+  String get avatarColorPresetPrimary => '主色';
+
+  @override
+  String get avatarColorPresetSecondary => '辅助色';
+
+  @override
+  String get avatarColorPresetCard => '卡片';
+
+  @override
+  String get avatarColorPresetBackground => '背景';
+
+  @override
+  String get avatarColorPresetForeground => '淡化前景色';
+
+  @override
+  String get accessibilityMoveUp => '上移';
+
+  @override
+  String get accessibilityMoveDown => '下移';
+
+  @override
+  String get accessibilityMoveFirst => '移至首位';
+
+  @override
+  String get accessibilityMoveLast => '移至末位';
+
+  @override
+  String get calendarSidebarWidth => '侧边栏宽度';
+
+  @override
+  String get calendarSidebarWidthNarrow => '窄';
+
+  @override
+  String get calendarSidebarWidthDefault => '默认';
+
+  @override
+  String get calendarSidebarWidthWide => '宽';
+
+  @override
+  String get calendarDayEventEditSeries => '编辑系列';
+
+  @override
+  String get calendarDayEventSeriesScope => '更改将应用于此系列中的每次重复事件。';
+
+  @override
+  String get calendarDayEventSaveSeries => '保存系列';
+
+  @override
+  String get calendarDayEventDeleteSeries => '删除系列';
+
+  @override
+  String get calendarOccurrenceScopeTitle => '将日程更改应用于';
+
+  @override
+  String get calendarOccurrenceScopeInstance => '仅此次';
+
+  @override
+  String get calendarOccurrenceScopeFuture => '此次及以后';
+
+  @override
+  String get calendarOccurrenceSeriesScope =>
+      '完成状态仅适用于此次。标题、描述、地点、优先级、清单、截止日期、提醒、重复规则及其他详细信息适用于整个系列。';
+
+  @override
+  String get calendarTaskUnavailable => '此任务已不可用。请关闭编辑器，然后重新选择任务。';
+
+  @override
+  String get calendarPasteTask => '粘贴任务…';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -9004,6 +9321,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String chatComposerFromHint(Object address) {
     return '傳送自 $address';
   }
+
+  @override
+  String get chatCrossAccountReplyUnavailableTitle => '開始新訊息？';
+
+  @override
+  String get chatCrossAccountReplyUnavailableMessage =>
+      '從所選帳戶傳送此回覆時，無法可靠地保留郵件對話串的關聯。你可以移除引文，將其作為新訊息傳送。';
+
+  @override
+  String get chatCrossAccountReplyStartNew => '開始新訊息';
 
   @override
   String get chatComposerEmptyMessage => '訊息不能為空。';
@@ -10629,6 +10956,119 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get profileLinkedEmailAccounts => '電郵帳戶';
+
+  @override
+  String get externalEmailAccountsTitle => '已連接的電郵帳戶';
+
+  @override
+  String get externalEmailAccountsDescription =>
+      '使用應用程式密碼連接現有的電郵帳戶。此裝置會直接透過郵件服務供應商接收和傳送郵件，不使用 OAuth。';
+
+  @override
+  String get externalEmailAccountsDeviceNotice =>
+      '需要在每部裝置上分別連接帳戶。收到的郵件、歷史記錄及從外部郵箱寄出的郵件，只會顯示在已連接該郵箱的裝置上。從主帳戶寄出的郵件會透過該帳戶同步。';
+
+  @override
+  String get externalEmailAccountsEmpty => '此裝置尚未連接任何外部電郵帳戶。';
+
+  @override
+  String get externalEmailAccountAdd => '連接電郵帳戶';
+
+  @override
+  String get externalEmailAccountUpdatePassword => '更新應用程式密碼';
+
+  @override
+  String get externalEmailAccountAddressLabel => '電郵地址';
+
+  @override
+  String get externalEmailAccountAppPasswordLabel => '應用程式密碼';
+
+  @override
+  String get externalEmailAccountAppPasswordDescription =>
+      '請在郵件服務供應商的安全設定中建立應用程式密碼。平常使用的帳戶密碼可能無法使用。';
+
+  @override
+  String get externalEmailAccountGmailAppPasswordDescription =>
+      '如果使用 Gmail，請開啟兩步驗證，並在 Google 帳戶的安全設定中為 Axichat 建立一個 16 位應用程式密碼。';
+
+  @override
+  String get externalEmailAccountStatusConnected => '已連接';
+
+  @override
+  String get externalEmailAccountStatusAuthenticationRequired => '需要應用程式密碼';
+
+  @override
+  String get externalEmailAccountRemoveTitle => '從此裝置移除電郵帳戶？';
+
+  @override
+  String externalEmailAccountRemoveMessage(String account) {
+    return 'Axichat 將不再在此裝置上連接 $account。已匯入 Axichat 的郵件會保留在本機歷史記錄中。服務供應商的郵箱和其他裝置上的連接不會改變。';
+  }
+
+  @override
+  String get externalEmailAccountInvalidAddress => '請輸入有效的電郵地址。';
+
+  @override
+  String get externalEmailAccountMissingPassword => '請輸入應用程式密碼。';
+
+  @override
+  String get externalEmailAccountDuplicate => '此電郵帳戶已在此裝置上連接。';
+
+  @override
+  String get externalEmailAccountPrincipalAddress => '請連接一個與主 Axichat 帳戶不同的帳戶。';
+
+  @override
+  String get externalEmailAccountAuthenticationFailed =>
+      '郵件服務供應商拒絕了此應用程式密碼。請建立或輸入有效的應用程式密碼，然後再試。';
+
+  @override
+  String get externalEmailAccountConfigurationFailed =>
+      'Axichat 無法設定此電郵帳戶。請檢查郵件服務供應商的設定，然後再試。';
+
+  @override
+  String get externalEmailAccountUnavailable => '目前無法連接外部電郵帳戶。';
+
+  @override
+  String chatExternalMailboxReceivedAt(String mailbox) {
+    return '接收郵箱：$mailbox';
+  }
+
+  @override
+  String chatExternalMailboxSender(String mailbox, String sender) {
+    return '接收郵箱：$mailbox · 回覆帳戶：$sender';
+  }
+
+  @override
+  String chatExternalMailboxReadOnlyTitle(String mailbox) {
+    return '透過 $mailbox 接收';
+  }
+
+  @override
+  String get chatExternalMailboxReadOnlyDescription =>
+      '從已連接的郵箱寄出郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不更改此連結聊天的歷史記錄。';
+
+  @override
+  String get chatExternalMailboxUpgrade => '升級';
+
+  @override
+  String chatExternalMailboxNotLinked(String mailbox) {
+    return '僅限已傳送的訊息 · 在此裝置上連接 $mailbox，即可接收郵件並查看歷史記錄。';
+  }
+
+  @override
+  String chatExternalMailboxReadOnly(String mailbox) {
+    return '目前方案下，在 $mailbox 收到的郵件為唯讀。';
+  }
+
+  @override
+  String chatExternalMailboxReplyFromPrincipal(String principal) {
+    return '從 $principal 回覆';
+  }
+
+  @override
+  String draftExternalSenderUnavailable(String sender, String principal) {
+    return '請重新連接 $sender 以傳送此草稿，或切換至 $principal。';
+  }
 
   @override
   String get profileBlocklistTitle => '封鎖名單';
@@ -12670,6 +13110,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get verificationAddLabelPlaceholder => '新增標籤';
+
+  @override
+  String get verificationFingerprintChanged => '此裝置的金鑰已變更。請先檢查新指紋，再進行驗證。';
+
+  @override
+  String get verificationFailed => '無法更新裝置驗證狀態。請重試。';
 
   @override
   String get verificationCurrentDevice => '目前裝置';
@@ -15855,6 +16301,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get meetingRelayWarning => '此電郵由其他寄件者轉寄。回覆身分來自日曆回覆內容。';
 
   @override
+  String meetingExternalMailboxUnavailable(String mailbox) {
+    return '此裝置無法執行 $mailbox 的會議操作。';
+  }
+
+  @override
   String meetingReplyAccepted(String address) {
     return '$address 已接受';
   }
@@ -16452,9 +16903,34 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatMessageDetailsSendingFromLabel => '傳送自';
 
   @override
+  String get chatsAllAccounts => '所有帳戶';
+
+  @override
+  String get chatsFilterAccounts => '按帳戶篩選';
+
+  @override
+  String chatsAccountLabel(String address) {
+    return '帳戶：$address';
+  }
+
+  @override
+  String get chatExternalMailboxAuthenticationRequired =>
+      '請在設定中重新連接此郵箱，以便從該郵箱傳送訊息，或使用你的主帳戶繼續。';
+
+  @override
+  String get chatExternalMailboxUnavailable => '此郵箱在這部裝置上不可用。你可以使用你的主帳戶繼續。';
+
+  @override
+  String get chatLinkedContinueFailed => '無法開啟主帳戶的聊天。你的訊息已保留在此處。請重試。';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return '以 $address 繼續';
   }
+
+  @override
+  String get chatLinkedContinueDescription =>
+      '為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。';
 
   @override
   String get chatLinkedRelatedHistory => '相關的已連結記錄';
@@ -16469,4 +16945,333 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get omemoFallbackBody => '我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。';
+
+  @override
+  String get commonWorking => '處理中';
+
+  @override
+  String get composerPendingRecipientRequired => '請先新增或清除待確認的收件者，再繼續。';
+
+  @override
+  String get composerPendingRecipientUnsaved => '待確認的收件者文字尚未儲存。';
+
+  @override
+  String get chatsUnreadOnly => '只顯示未讀';
+
+  @override
+  String get chatsUnreadFilteredEmpty => '沒有符合這些篩選條件的未讀對話';
+
+  @override
+  String get focusRegionNavigation => '導覽';
+
+  @override
+  String get focusRegionList => '目前清單';
+
+  @override
+  String get focusRegionComposer => '訊息編輯器';
+
+  @override
+  String get calendarMonthViewAllEvents => '檢視所有活動';
+
+  @override
+  String calendarMonthDateSummary(
+    String date,
+    int eventCount,
+    int meetingCount,
+  ) {
+    return '$date：$eventCount 個活動，$meetingCount 場會議';
+  }
+
+  @override
+  String get chatHistoryFirstUnread => '首則未讀';
+
+  @override
+  String get chatHistoryLatest => '最新';
+
+  @override
+  String get chatHistoryLoadOlder => '載入較早的訊息';
+
+  @override
+  String get chatHistoryWrite => '撰寫訊息';
+
+  @override
+  String get chatHistoryEnterMessage => '閱讀訊息';
+
+  @override
+  String get chatHistoryReturnToMessage => '返回訊息';
+
+  @override
+  String get chatHistoryTargetUnavailable => '此訊息已無法使用。';
+
+  @override
+  String contactsRequestsAction(int count) {
+    return '聯絡人請求（$count）';
+  }
+
+  @override
+  String get contactsRequestsTitle => '聯絡人請求';
+
+  @override
+  String get rosterAcceptRequest => '接受';
+
+  @override
+  String get rosterRejectRequest => '拒絕';
+
+  @override
+  String rosterAcceptRequestLabel(String jid) {
+    return '接受 $jid 的聯絡人請求';
+  }
+
+  @override
+  String rosterRejectRequestLabel(String jid) {
+    return '拒絕 $jid 的聯絡人請求';
+  }
+
+  @override
+  String calendarScheduleTaskSummary(
+    String title,
+    String date,
+    String timeRange,
+    String status,
+  ) {
+    return '任務：$title，$date，$timeRange，$status';
+  }
+
+  @override
+  String calendarScheduleMeetingSummary(
+    String title,
+    String date,
+    String timeRange,
+  ) {
+    return '會議：$title，$date，$timeRange';
+  }
+
+  @override
+  String calendarScheduleDayEventSummary(String title, String date) {
+    return '全天活動：$title，$date';
+  }
+
+  @override
+  String calendarScheduleAllDayMeetingSummary(String title, String date) {
+    return '全天會議：$title，$date';
+  }
+
+  @override
+  String get commonPlay => '播放';
+
+  @override
+  String get commonPause => '暫停';
+
+  @override
+  String get authShowPassword => '顯示密碼';
+
+  @override
+  String get authHidePassword => '隱藏密碼';
+
+  @override
+  String get debugDeleteStoredCredentials => '刪除已儲存的登入資料';
+
+  @override
+  String calendarRemoveFromPathLabel(String name) {
+    return '從$name移除';
+  }
+
+  @override
+  String get keyboardHelpFocus =>
+      'Tab 和 Shift+Tab 在控制項之間移動。F6 和 Shift+F6 在應用程式區域之間移動。';
+
+  @override
+  String get keyboardHelpCollections =>
+      '在清單和選單中使用方向鍵及 Home/End。Tab 離開清單。Enter 或空白鍵啟用操作。';
+
+  @override
+  String get keyboardHelpReading =>
+      '在訊息記錄中，Enter 開啟訊息內容。Escape 或「返回訊息」回到摘要。文字欄位保留常用的編輯按鍵。';
+
+  @override
+  String get keyboardHelpSurfaces =>
+      'Escape 關閉最內層的選單或對話框，並返回開啟它的控制項。也可以使用「返回」和「關閉」。';
+
+  @override
+  String get keyboardHelpRecipients =>
+      '使用 Enter、建議項目或「加入」確認收件人。Tab 不會加入收件人。傳送或儲存前，請確認或清除尚未提交的收件人文字。';
+
+  @override
+  String get emailHtmlPreparing => '正在準備訊息…';
+
+  @override
+  String get emailHtmlPreparationFailed => '無法準備訊息。請重試。';
+
+  @override
+  String get emailHtmlBudgetExceeded => '此訊息過大或過於複雜，無法完整顯示。';
+
+  @override
+  String get emailHtmlRowHeader => '列標題';
+
+  @override
+  String get recoveryCopySecret => '複製驗證器密鑰';
+
+  @override
+  String get recoveryCopySetupUri => '複製驗證器設定連結';
+
+  @override
+  String get avatarCropLeftLabel => '左側位置（像素）';
+
+  @override
+  String get avatarCropTopLabel => '頂部位置（像素）';
+
+  @override
+  String get avatarCropSideLabel => '正方形大小（像素）';
+
+  @override
+  String get avatarCropApply => '套用裁剪';
+
+  @override
+  String get avatarCropReset => '置中裁剪';
+
+  @override
+  String get avatarCropInvalid => '請輸入位於圖像邊界內的正方形裁剪範圍。';
+
+  @override
+  String get attachmentPdfLoading => '正在載入文件…';
+
+  @override
+  String get attachmentPdfOpenFailed => '無法開啟此文件。';
+
+  @override
+  String get attachmentPdfPasswordRequired => '請輸入文件密碼。';
+
+  @override
+  String get attachmentPdfPasswordIncorrect => '密碼未獲接受。請重試。';
+
+  @override
+  String get attachmentPdfPasswordLabel => '文件密碼';
+
+  @override
+  String get attachmentPdfUnlock => '解鎖文件';
+
+  @override
+  String attachmentPdfPageSummary(int page, int pageCount) {
+    return '第 $page 頁，共 $pageCount 頁';
+  }
+
+  @override
+  String get attachmentPdfPreviousPage => '上一頁';
+
+  @override
+  String get attachmentPdfNextPage => '下一頁';
+
+  @override
+  String get attachmentPdfShowText => '閱讀頁面文字';
+
+  @override
+  String get attachmentPdfShowDocument => '顯示文件';
+
+  @override
+  String get attachmentPdfPageLoading => '正在載入頁面文字…';
+
+  @override
+  String get attachmentPdfPageFailed => '無法讀取此頁面的文字。';
+
+  @override
+  String get attachmentPdfImageOnly => '此頁面沒有可擷取的文字，可能包含圖像或掃描文字。';
+
+  @override
+  String get attachmentPdfEmpty => '此文件沒有頁面。';
+
+  @override
+  String get attachmentPdfPageLinks => '頁面連結';
+
+  @override
+  String attachmentPdfGoToPage(int page) {
+    return '前往第 $page 頁';
+  }
+
+  @override
+  String get attachmentPdfTextTruncated => '僅顯示此頁面的開頭部分。';
+
+  @override
+  String get attachmentPlayVideo => '播放影片';
+
+  @override
+  String get attachmentPauseVideo => '暫停影片';
+
+  @override
+  String get avatarColorCodeLabel => '顏色代碼（AARRGGBB）';
+
+  @override
+  String get avatarColorCodeInvalid => '請輸入 8 位十六進制數字：透明度、紅、綠、藍。';
+
+  @override
+  String get avatarColorPresetAccent => '強調色';
+
+  @override
+  String get avatarColorPresetPrimary => '主色';
+
+  @override
+  String get avatarColorPresetSecondary => '輔助色';
+
+  @override
+  String get avatarColorPresetCard => '卡片';
+
+  @override
+  String get avatarColorPresetBackground => '背景';
+
+  @override
+  String get avatarColorPresetForeground => '淡化前景色';
+
+  @override
+  String get accessibilityMoveUp => '上移';
+
+  @override
+  String get accessibilityMoveDown => '下移';
+
+  @override
+  String get accessibilityMoveFirst => '移至首位';
+
+  @override
+  String get accessibilityMoveLast => '移至末位';
+
+  @override
+  String get calendarSidebarWidth => '側邊欄闊度';
+
+  @override
+  String get calendarSidebarWidthNarrow => '窄';
+
+  @override
+  String get calendarSidebarWidthDefault => '預設';
+
+  @override
+  String get calendarSidebarWidthWide => '闊';
+
+  @override
+  String get calendarDayEventEditSeries => '編輯系列';
+
+  @override
+  String get calendarDayEventSeriesScope => '變更將套用至此系列中的每次重複活動。';
+
+  @override
+  String get calendarDayEventSaveSeries => '儲存系列';
+
+  @override
+  String get calendarDayEventDeleteSeries => '刪除系列';
+
+  @override
+  String get calendarOccurrenceScopeTitle => '將日程變更套用至';
+
+  @override
+  String get calendarOccurrenceScopeInstance => '僅此次';
+
+  @override
+  String get calendarOccurrenceScopeFuture => '此次及以後';
+
+  @override
+  String get calendarOccurrenceSeriesScope =>
+      '完成狀態僅適用於此次。標題、描述、地點、優先次序、清單、截止日期、提醒、重複規則及其他詳細資料適用於整個系列。';
+
+  @override
+  String get calendarTaskUnavailable => '此任務已不可用。請關閉編輯器，然後重新選取任務。';
+
+  @override
+  String get calendarPasteTask => '貼上任務…';
 }

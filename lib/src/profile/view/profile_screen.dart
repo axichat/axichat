@@ -12,6 +12,7 @@ import 'package:axichat/src/attachments/view/attachment_gallery_screen.dart';
 import 'package:axichat/src/common/capability.dart';
 import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/demo/demo_mode.dart';
 import 'package:axichat/src/email/bloc/email_contact_import_cubit.dart';
@@ -471,6 +472,7 @@ class _ProfilePageScaffold extends StatelessWidget {
                     height: sizing.iconButtonSize,
                     child: AxiIconButton.ghost(
                       iconData: LucideIcons.arrowLeft,
+                      semanticLabel: context.l10n.commonBack,
                       tooltip: context.l10n.commonBack,
                       onPressed: onBack,
                     ),
@@ -493,6 +495,7 @@ class _ProfilePageScaffold extends StatelessWidget {
               padding: EdgeInsets.only(right: spacing.m),
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.refreshCcw,
+                semanticLabel: context.l10n.commonRetry,
                 tooltip: context.l10n.commonRetry,
                 onPressed: () async => await context
                     .read<ConnectivityCubit>()
@@ -863,6 +866,7 @@ class _EditableAvatarButton extends StatefulWidget {
 
 class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
   bool _hovered = false;
+  bool _focused = false;
   final AxiTapBounceController _bounceController = AxiTapBounceController();
 
   @override
@@ -871,7 +875,7 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
     final motion = context.motion;
     final sizing = context.sizing;
     final spacing = context.spacing;
-    final overlayVisible = _hovered;
+    final overlayVisible = _hovered || _focused;
     final avatarSize = sizing.iconButtonTapTarget + spacing.s;
     final overlayTint = colors.background.withValues(
       alpha: motion.tapFocusAlpha + motion.tapHoverAlpha,
@@ -888,11 +892,17 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
                   motion.iconButtonReleaseDurationFactor)
               .round(),
     );
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
+    return AxiButtonInteraction(
+      enabled: true,
+      busy: false,
+      semanticLabel: context.l10n.signupAvatarEdit,
+      onPressed: widget.onTap,
+      onFocusChange: (value) => setState(() => _focused = value),
+      child: ShadGestureDetector(
+        cursor: SystemMouseCursors.click,
+        hoverStrategies: ShadTheme.of(context).hoverStrategies,
+        excludeFromSemantics: true,
+        onHoverChange: (value) => setState(() => _hovered = value),
         onTapDown: (details) {
           _bounceController.handleTapDown(details);
           setState(() => _hovered = true);
@@ -912,37 +922,47 @@ class _EditableAvatarButtonState extends State<_EditableAvatarButton> {
           hoverScale: motion.iconButtonHoverScale,
           pressDuration: pressDuration,
           releaseDuration: releaseDuration,
-          child: Hero(
-            tag: 'avatar',
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SelfAxiAvatar(size: avatarSize),
-                AnimatedSwitcher(
-                  duration: baseAnimationDuration,
-                  switchInCurve: _profileFadeCurve,
-                  switchOutCurve: _profileFadeCurve,
-                  child: overlayVisible
-                      ? Container(
-                          key: const ValueKey('profile_avatar_overlay'),
-                          width: avatarSize,
-                          height: avatarSize,
-                          decoration: BoxDecoration(
-                            color: overlayTint,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: colors.border),
+          child: Material(
+            color: Colors.transparent,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: context.radius,
+              side: _focused
+                  ? context.borderSide.copyWith(color: colors.ring)
+                  : BorderSide.none,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Hero(
+              tag: 'avatar',
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SelfAxiAvatar(size: avatarSize),
+                  AnimatedSwitcher(
+                    duration: baseAnimationDuration,
+                    switchInCurve: _profileFadeCurve,
+                    switchOutCurve: _profileFadeCurve,
+                    child: overlayVisible
+                        ? Container(
+                            key: const ValueKey('profile_avatar_overlay'),
+                            width: avatarSize,
+                            height: avatarSize,
+                            decoration: BoxDecoration(
+                              color: overlayTint,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Icon(
+                              LucideIcons.pencil,
+                              color: colors.foreground,
+                              size: sizing.iconButtonIconSize,
+                            ),
+                          )
+                        : const SizedBox.shrink(
+                            key: ValueKey('profile_avatar_overlay_hidden'),
                           ),
-                          child: Icon(
-                            LucideIcons.pencil,
-                            color: colors.foreground,
-                            size: sizing.iconButtonIconSize,
-                          ),
-                        )
-                      : const SizedBox.shrink(
-                          key: ValueKey('profile_avatar_overlay_hidden'),
-                        ),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1204,31 +1224,12 @@ class _SettingsJumpLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final spacing = context.spacing;
-    final sizing = context.sizing;
-    final MainAxisAlignment alignment = switch (textAlign) {
-      TextAlign.right => MainAxisAlignment.end,
-      TextAlign.center => MainAxisAlignment.center,
-      _ => MainAxisAlignment.start,
-    };
-    final jumpColor = colors.foreground.withValues(alpha: 0.7);
-    const double selectedOpacity = 0.45;
-    final Color selectedBackground = colors.secondary.withValues(
-      alpha: selectedOpacity,
-    );
-    return ShadButton.ghost(
-      height: sizing.listButtonHeight,
-      padding: EdgeInsets.symmetric(horizontal: spacing.m, vertical: spacing.s),
-      mainAxisAlignment: alignment,
-      foregroundColor: jumpColor,
-      hoverForegroundColor: jumpColor,
-      textStyle: context.textTheme.small.copyWith(color: jumpColor),
-      backgroundColor: selected ? selectedBackground : null,
-      hoverBackgroundColor: selected ? selectedBackground : null,
+    return AxiListButton(
+      selected: selected,
+      foregroundColor: context.colorScheme.mutedForeground,
       onPressed: onTap,
       child: Text(label, textAlign: textAlign),
-    ).withTapBounce();
+    );
   }
 }
 

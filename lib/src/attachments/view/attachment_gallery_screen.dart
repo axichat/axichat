@@ -62,6 +62,7 @@ class AttachmentGalleryScreen extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.arrowLeft,
+                semanticLabel: context.l10n.commonBack,
                 tooltip: context.l10n.commonBack,
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               ),

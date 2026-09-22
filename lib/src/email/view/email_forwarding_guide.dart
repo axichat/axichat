@@ -432,6 +432,7 @@ class EmailForwardingAddressCard extends StatelessWidget {
         : l10n.emailForwardingGuideAddressFallback;
     final copyButton = AxiIconButton.ghost(
       iconData: LucideIcons.copy,
+      semanticLabel: l10n.chatActionCopy,
       tooltip: l10n.chatActionCopy,
       onPressed: hasAddress ? () => _copyForwardingAddress(resolved) : null,
       color: hasAddress ? colors.foreground : colors.mutedForeground,

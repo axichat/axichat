@@ -231,12 +231,14 @@ List<_AffectedModalStory> _affectedModalStories() {
         headerActions: [
           AxiIconButton.outline(
             iconData: Icons.check,
+            semanticLabel: context.l10n.commonSave,
             tooltip: context.l10n.commonSave,
             onPressed: () {},
             color: calendarPrimaryColor,
           ),
           AxiIconButton.outline(
             iconData: Icons.close,
+            semanticLabel: context.l10n.calendarCloseTooltip,
             tooltip: context.l10n.calendarCloseTooltip,
             onPressed: close,
             color: calendarSubtitleColor,

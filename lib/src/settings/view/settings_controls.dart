@@ -237,6 +237,18 @@ class SettingsControls extends StatelessWidget {
                 promptActionsVisible: true,
               ),
             _DonationRequestBanner(settingsState: state),
+            _SettingsActionButton(
+              iconData: LucideIcons.keyboard,
+              label: context.l10n.accessibilityKeyboardShortcutsTitle,
+              onPressed: () => showAdaptiveBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showCloseButton: true,
+                semanticsLabel:
+                    context.l10n.accessibilityKeyboardShortcutsTitle,
+                builder: (context) => const _KeyboardNavigationHelp(),
+              ),
+            ),
             if (showImportantSection)
               anchors?.importantKey == null
                   ? _SettingsSectionHeader(
@@ -2664,6 +2676,39 @@ class _DonationRequestBanner extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _KeyboardNavigationHelp extends StatelessWidget {
+  const _KeyboardNavigationHelp();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.m,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.accessibilityKeyboardShortcutsTitle,
+              style: context.textTheme.h3,
+            ),
+          ),
+          for (final description in [
+            l10n.keyboardHelpFocus,
+            l10n.keyboardHelpCollections,
+            l10n.keyboardHelpReading,
+            l10n.keyboardHelpSurfaces,
+            l10n.keyboardHelpRecipients,
+          ])
+            Text(description, style: context.textTheme.p),
+        ],
+      ),
     );
   }
 }

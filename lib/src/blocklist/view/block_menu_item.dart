@@ -26,6 +26,7 @@ class BlockMenuItem extends StatelessWidget {
       builder: (context, disabled) {
         return AxiMenuItem(
           action: AxiMenuAction(
+            key: (transport, jid, 'block'),
             label: context.l10n.blocklistBlock,
             destructive: true,
             onPressed: disabled
@@ -64,6 +65,7 @@ class ReportSpamMenuItem extends StatelessWidget {
       builder: (context, disabled) {
         return AxiMenuItem(
           action: AxiMenuAction(
+            key: (transport, jid, 'report-spam'),
             label: context.l10n.chatReportSpam,
             destructive: true,
             onPressed: disabled

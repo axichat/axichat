@@ -208,7 +208,8 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
           itemCount: visiblePinnedMessages.length,
           itemBuilder: (context, index) {
             final item = visiblePinnedMessages[index];
-            return _PinnedMessageTile(
+            return PinnedMessageTile(
+              key: ValueKey((item.chatId, item.messageStanzaId, 'pin')),
               item: item,
               chat: currentChat,
               roomState: widget.roomState,
@@ -269,8 +270,9 @@ class _ChatPinnedMessagesPanelState extends State<_ChatPinnedMessagesPanel> {
   }
 }
 
-class _PinnedMessageTile extends StatelessWidget {
-  const _PinnedMessageTile({
+class PinnedMessageTile extends StatelessWidget {
+  const PinnedMessageTile({
+    super.key,
     required this.item,
     required this.chat,
     required this.roomState,
@@ -583,7 +585,8 @@ class _PinnedMessageTile extends StatelessWidget {
     final showLoading = sourceMessage == null && isHydrating;
     final messageForPin = resolveMessageForPin();
     final stanzaId = item.messageStanzaId.trim();
-    final VoidCallback? onPressed = stanzaId.isEmpty
+    final VoidCallback? onPressed =
+        stanzaId.isEmpty || item.chatId != chat.chatId
         ? null
         : () => locate<ChatBloc>().add(ChatPinnedMessageSelected(stanzaId));
     final isSelf = effectiveMessage == null
@@ -873,6 +876,7 @@ class _PinnedMessageTile extends StatelessWidget {
             _MessageHtmlBody(
               key: ValueKey(previewItemId),
               html: preparedHtmlBody,
+              exceededBudget: emailDerivation.exceededBudget,
               textStyle: baseTextStyle,
               textColor: textColor,
               linkColor: isSelf ? colors.primaryForeground : colors.primary,
@@ -1102,6 +1106,7 @@ class _PinnedMessageTile extends StatelessWidget {
                     ),
                   ),
             iconData: LucideIcons.pinOff,
+            semanticLabel: l10n.chatUnpinMessage,
             tooltip: l10n.chatUnpinMessage,
             backgroundColor: colors.secondary,
             borderColor: colors.secondary,
@@ -1222,13 +1227,11 @@ class _PinnedMessageTile extends StatelessWidget {
       recipientOverlay: recipientOverlay,
       recipientStyle: recipientStyle,
     );
-    final bubblePreview = MouseRegion(
-      cursor: onPressed == null
-          ? SystemMouseCursors.basic
-          : SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
+    final bubblePreview = Semantics(
+      label: l10n.commonOpen,
+      child: AxiButton.ghost(
+        constrainChild: true,
+        onPressed: onPressed,
         child: bubble,
       ),
     );

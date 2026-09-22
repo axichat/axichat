@@ -93,6 +93,25 @@ class CalendarAlertBadgeCounts {
   int get total => scheduled + unscheduled;
 }
 
+@immutable
+class CalendarScheduleEntry {
+  const CalendarScheduleEntry({
+    required this.kind,
+    required this.id,
+    required this.date,
+    required this.start,
+    required this.allDay,
+  });
+
+  final CalendarScheduleEntryKind kind;
+  final String id;
+  final DateTime date;
+  final DateTime start;
+  final bool allDay;
+}
+
+enum CalendarScheduleEntryKind { dayEvent, task, meeting }
+
 @freezed
 abstract class CalendarState with _$CalendarState {
   const factory CalendarState({
@@ -493,6 +512,88 @@ extension CalendarStateExtensions on CalendarState {
     });
 
     return results;
+  }
+
+  List<CalendarScheduleEntry> scheduleForDates({
+    required List<DateTime> dates,
+    required bool weekView,
+    required bool hideCompleted,
+    Map<String, CalendarTask> taskPreviews = const {},
+  }) {
+    if (dates.isEmpty) return const [];
+    final normalized = dates
+        .map((date) => DateTime(date.year, date.month, date.day))
+        .toList(growable: false);
+    final tasks = weekView
+        ? tasksInRange(
+            normalized.first,
+            DateTime(
+              normalized.last.year,
+              normalized.last.month,
+              normalized.last.day + 1,
+            ).subtract(const Duration(microseconds: 1)),
+          )
+        : tasksForDate(normalized.single);
+    final entries = <CalendarScheduleEntry>[];
+    for (final date in normalized) {
+      for (final source in tasks) {
+        if (source.scheduledTime == null ||
+            (hideCompleted && source.isCompleted) ||
+            !isTaskInFocusedPath(source)) {
+          continue;
+        }
+        final task = taskPreviews[source.id] ?? source;
+        final start = task.scheduledTime;
+        if (start == null) continue;
+        if (weekView && DateTime(start.year, start.month, start.day) != date) {
+          continue;
+        }
+        entries.add(
+          CalendarScheduleEntry(
+            kind: CalendarScheduleEntryKind.task,
+            id: task.id,
+            date: date,
+            start: start.isBefore(date) ? date : start,
+            allDay: false,
+          ),
+        );
+      }
+      if (!weekView) {
+        for (final event in dayEventsForDate(date)) {
+          entries.add(
+            CalendarScheduleEntry(
+              kind: CalendarScheduleEntryKind.dayEvent,
+              id: event.id,
+              date: date,
+              start: date,
+              allDay: true,
+            ),
+          );
+        }
+      }
+      for (final meeting in meetingOccurrences) {
+        if (!meeting.occursOn(date) || (weekView && meeting.isAllDay)) continue;
+        entries.add(
+          CalendarScheduleEntry(
+            kind: CalendarScheduleEntryKind.meeting,
+            id: meeting.id,
+            date: date,
+            start: meeting.start.isBefore(date) ? date : meeting.start,
+            allDay: meeting.isAllDay,
+          ),
+        );
+      }
+    }
+    entries.sort((a, b) {
+      final date = a.date.compareTo(b.date);
+      if (date != 0) return date;
+      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+      final start = a.start.compareTo(b.start);
+      if (start != 0) return start;
+      final kind = a.kind.index.compareTo(b.kind.index);
+      return kind != 0 ? kind : a.id.compareTo(b.id);
+    });
+    return List.unmodifiable(entries);
   }
 
   List<DayEvent> dayEventsForDate(DateTime date) {

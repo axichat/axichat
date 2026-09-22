@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class AddressAutocompleteField extends StatelessWidget {
   const AddressAutocompleteField({
@@ -64,8 +64,8 @@ class AddressAutocompleteField extends StatelessWidget {
         );
       },
       optionsViewBuilder: (context, onSelected, options) =>
-          _AddressAutocompleteOptions(options: options, onSelected: onSelected),
-      fieldViewBuilder: (context, controller, focusNode, _) {
+          AddressAutocompleteOptions(options: options, onSelected: onSelected),
+      fieldViewBuilder: (context, controller, focusNode, selectHighlighted) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -81,15 +81,22 @@ class AddressAutocompleteField extends StatelessWidget {
               textInputAction: textInputAction,
               placeholder: placeholder,
               onChanged: onChanged,
-              onSubmitted: onSubmitted,
+              onEditingComplete: () {},
+              onSubmitted: (_) {
+                selectHighlighted();
+                onSubmitted?.call(controller.text);
+              },
             ),
             if (error != null)
               Padding(
                 padding: inputSubtextInsets,
-                child: Text(
-                  error!,
-                  style: context.textTheme.small.copyWith(
-                    color: context.colorScheme.destructive,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error!,
+                    style: context.textTheme.small.copyWith(
+                      color: context.colorScheme.destructive,
+                    ),
                   ),
                 ),
               ),
@@ -100,8 +107,9 @@ class AddressAutocompleteField extends StatelessWidget {
   }
 }
 
-class _AddressAutocompleteOptions extends StatelessWidget {
-  const _AddressAutocompleteOptions({
+class AddressAutocompleteOptions extends StatelessWidget {
+  const AddressAutocompleteOptions({
+    super.key,
     required this.options,
     required this.onSelected,
   });
@@ -129,20 +137,14 @@ class _AddressAutocompleteOptions extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final option in renderedOptions)
-                        ShadGestureDetector(
-                          cursor: SystemMouseCursors.click,
-                          hoverStrategies: mobileHoverStrategies,
-                          onTap: () => onSelected(option),
-                          child: AxiTapBounce(
-                            child: Padding(
-                              padding: EdgeInsets.all(context.spacing.m),
-                              child: Text(
-                                option,
-                                style: context.textTheme.small,
-                              ),
-                            ),
-                          ),
+                      for (final (index, option) in renderedOptions.indexed)
+                        _AddressAutocompleteOption(
+                          key: ValueKey(option),
+                          option: option,
+                          highlighted:
+                              AutocompleteHighlightedOption.of(context) ==
+                              index,
+                          onSelected: onSelected,
                         ),
                     ],
                   ),
@@ -154,4 +156,51 @@ class _AddressAutocompleteOptions extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AddressAutocompleteOption extends StatefulWidget {
+  const _AddressAutocompleteOption({
+    super.key,
+    required this.option,
+    required this.highlighted,
+    required this.onSelected,
+  });
+
+  final String option;
+  final bool highlighted;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<_AddressAutocompleteOption> createState() =>
+      _AddressAutocompleteOptionState();
+}
+
+class _AddressAutocompleteOptionState
+    extends State<_AddressAutocompleteOption> {
+  @override
+  void didUpdateWidget(covariant _AddressAutocompleteOption oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.highlighted && !oldWidget.highlighted) {
+      unawaited(_revealHighlight());
+    }
+  }
+
+  Future<void> _revealHighlight() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !widget.highlighted) return;
+    await Scrollable.ensureVisible(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: widget.highlighted,
+    child: ExcludeFocus(
+      child: AxiButton.ghost(
+        skipTraversal: true,
+        selected: widget.highlighted,
+        onPressed: () => widget.onSelected(widget.option),
+        child: Text(widget.option, style: context.textTheme.small),
+      ),
+    ),
+  );
 }

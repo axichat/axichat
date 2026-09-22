@@ -181,6 +181,7 @@ class _AccessibilityFindActionRailItem extends StatelessWidget {
     if (collapsed) {
       return AxiIconButton.ghost(
         iconData: LucideIcons.lifeBuoy,
+        semanticLabel: l10n.accessibilityActionsShortcutTooltip(shortcutText),
         tooltip: l10n.accessibilityActionsShortcutTooltip(shortcutText),
         onPressed: () => locate<AccessibilityActionBloc>().add(
           const AccessibilityMenuOpened(),

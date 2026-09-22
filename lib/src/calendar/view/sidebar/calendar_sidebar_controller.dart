@@ -74,6 +74,15 @@ class CalendarSidebarController extends ChangeNotifier {
     }
   }
 
+  void resetWidth(double defaultWidth) {
+    _updateState(
+      _state.copyWith(
+        width: defaultWidth.clamp(_state.minWidth, _state.maxWidth),
+        hasUserResized: false,
+      ),
+    );
+  }
+
   void toggleAdvancedOptions() {
     setAdvancedOptionsVisible(!_state.showAdvancedOptions);
   }

@@ -1740,6 +1740,8 @@
   "emailDemoStatusSent": "示範訊息已傳送（id={id}）",
   "emailDemoTitle": "電郵傳輸示範",
   "verificationAddLabelPlaceholder": "新增標籤",
+  "verificationFingerprintChanged": "此裝置的金鑰已變更。請先檢查新指紋，再進行驗證。",
+  "verificationFailed": "無法更新裝置驗證狀態。請重試。",
   "verificationCurrentDevice": "目前裝置",
   "verificationDeviceIdLabel": "ID：{id}",
   "verificationNotTrusted": "不受信任",
@@ -3750,9 +3752,222 @@
   "chatSendingFromLabel": "從 {address} 傳送",
   "chatMessageDetailsReceivedThroughLabel": "接收自",
   "chatMessageDetailsSendingFromLabel": "傳送自",
+  "chatsAllAccounts": "所有帳戶",
+  "chatsFilterAccounts": "按帳戶篩選",
+  "chatsAccountLabel": "帳戶：{address}",
+  "@chatsAccountLabel": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxAuthenticationRequired": "請在設定中重新連接此郵箱，以便從該郵箱傳送訊息，或使用你的主帳戶繼續。",
+  "chatExternalMailboxUnavailable": "此郵箱在這部裝置上不可用。你可以使用你的主帳戶繼續。",
+  "chatLinkedContinueFailed": "無法開啟主帳戶的聊天。你的訊息已保留在此處。請重試。",
   "chatLinkedContinueAs": "以 {address} 繼續",
   "chatLinkedRelatedHistory": "相關的已連結記錄",
   "chatLinkedViewHistory": "查看已連結記錄",
   "chatLinkedUnread": "{count} 則未讀的已連結訊息",
-  "omemoFallbackBody": "我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。"
+  "omemoFallbackBody": "我向你傳送了一則 OMEMO 加密訊息，但你的用戶端不支援。",
+  "commonWorking": "處理中",
+  "composerPendingRecipientRequired": "請先新增或清除待確認的收件者，再繼續。",
+  "composerPendingRecipientUnsaved": "待確認的收件者文字尚未儲存。",
+  "chatsUnreadOnly": "只顯示未讀",
+  "chatsUnreadFilteredEmpty": "沒有符合這些篩選條件的未讀對話",
+  "focusRegionNavigation": "導覽",
+  "focusRegionList": "目前清單",
+  "focusRegionComposer": "訊息編輯器",
+  "calendarMonthViewAllEvents": "檢視所有活動",
+  "calendarMonthDateSummary": "{date}：{eventCount} 個活動，{meetingCount} 場會議",
+  "chatHistoryFirstUnread": "首則未讀",
+  "chatHistoryLatest": "最新",
+  "chatHistoryLoadOlder": "載入較早的訊息",
+  "chatHistoryWrite": "撰寫訊息",
+  "chatHistoryEnterMessage": "閱讀訊息",
+  "chatHistoryReturnToMessage": "返回訊息",
+  "chatHistoryTargetUnavailable": "此訊息已無法使用。",
+  "contactsRequestsAction": "聯絡人請求（{count}）",
+  "contactsRequestsTitle": "聯絡人請求",
+  "rosterAcceptRequest": "接受",
+  "rosterRejectRequest": "拒絕",
+  "rosterAcceptRequestLabel": "接受 {jid} 的聯絡人請求",
+  "rosterRejectRequestLabel": "拒絕 {jid} 的聯絡人請求",
+  "calendarScheduleTaskSummary": "任務：{title}，{date}，{timeRange}，{status}",
+  "calendarScheduleMeetingSummary": "會議：{title}，{date}，{timeRange}",
+  "calendarScheduleDayEventSummary": "全天活動：{title}，{date}",
+  "calendarScheduleAllDayMeetingSummary": "全天會議：{title}，{date}",
+  "commonPlay": "播放",
+  "commonPause": "暫停",
+  "authShowPassword": "顯示密碼",
+  "authHidePassword": "隱藏密碼",
+  "debugDeleteStoredCredentials": "刪除已儲存的登入資料",
+  "calendarRemoveFromPathLabel": "從{name}移除",
+  "keyboardHelpFocus": "Tab 和 Shift+Tab 在控制項之間移動。F6 和 Shift+F6 在應用程式區域之間移動。",
+  "keyboardHelpCollections": "在清單和選單中使用方向鍵及 Home/End。Tab 離開清單。Enter 或空白鍵啟用操作。",
+  "keyboardHelpReading": "在訊息記錄中，Enter 開啟訊息內容。Escape 或「返回訊息」回到摘要。文字欄位保留常用的編輯按鍵。",
+  "keyboardHelpSurfaces": "Escape 關閉最內層的選單或對話框，並返回開啟它的控制項。也可以使用「返回」和「關閉」。",
+  "keyboardHelpRecipients": "使用 Enter、建議項目或「加入」確認收件人。Tab 不會加入收件人。傳送或儲存前，請確認或清除尚未提交的收件人文字。",
+  "emailHtmlPreparing": "正在準備訊息…",
+  "emailHtmlPreparationFailed": "無法準備訊息。請重試。",
+  "emailHtmlBudgetExceeded": "此訊息過大或過於複雜，無法完整顯示。",
+  "emailHtmlRowHeader": "列標題",
+  "recoveryCopySecret": "複製驗證器密鑰",
+  "recoveryCopySetupUri": "複製驗證器設定連結",
+  "avatarCropLeftLabel": "左側位置（像素）",
+  "avatarCropTopLabel": "頂部位置（像素）",
+  "avatarCropSideLabel": "正方形大小（像素）",
+  "avatarCropApply": "套用裁剪",
+  "avatarCropReset": "置中裁剪",
+  "avatarCropInvalid": "請輸入位於圖像邊界內的正方形裁剪範圍。",
+  "attachmentPdfLoading": "正在載入文件…",
+  "attachmentPdfOpenFailed": "無法開啟此文件。",
+  "attachmentPdfPasswordRequired": "請輸入文件密碼。",
+  "attachmentPdfPasswordIncorrect": "密碼未獲接受。請重試。",
+  "attachmentPdfPasswordLabel": "文件密碼",
+  "attachmentPdfUnlock": "解鎖文件",
+  "attachmentPdfPageSummary": "第 {page} 頁，共 {pageCount} 頁",
+  "attachmentPdfPreviousPage": "上一頁",
+  "attachmentPdfNextPage": "下一頁",
+  "attachmentPdfShowText": "閱讀頁面文字",
+  "attachmentPdfShowDocument": "顯示文件",
+  "attachmentPdfPageLoading": "正在載入頁面文字…",
+  "attachmentPdfPageFailed": "無法讀取此頁面的文字。",
+  "attachmentPdfImageOnly": "此頁面沒有可擷取的文字，可能包含圖像或掃描文字。",
+  "attachmentPdfEmpty": "此文件沒有頁面。",
+  "attachmentPdfPageLinks": "頁面連結",
+  "attachmentPdfGoToPage": "前往第 {page} 頁",
+  "attachmentPdfTextTruncated": "僅顯示此頁面的開頭部分。",
+  "attachmentPlayVideo": "播放影片",
+  "attachmentPauseVideo": "暫停影片",
+  "avatarColorCodeLabel": "顏色代碼（AARRGGBB）",
+  "avatarColorCodeInvalid": "請輸入 8 位十六進制數字：透明度、紅、綠、藍。",
+  "avatarColorPresetAccent": "強調色",
+  "avatarColorPresetPrimary": "主色",
+  "avatarColorPresetSecondary": "輔助色",
+  "avatarColorPresetCard": "卡片",
+  "avatarColorPresetBackground": "背景",
+  "avatarColorPresetForeground": "淡化前景色",
+  "accessibilityMoveUp": "上移",
+  "accessibilityMoveDown": "下移",
+  "accessibilityMoveFirst": "移至首位",
+  "accessibilityMoveLast": "移至末位",
+  "calendarSidebarWidth": "側邊欄闊度",
+  "calendarSidebarWidthNarrow": "窄",
+  "calendarSidebarWidthDefault": "預設",
+  "calendarSidebarWidthWide": "闊",
+  "calendarDayEventEditSeries": "編輯系列",
+  "calendarDayEventSeriesScope": "變更將套用至此系列中的每次重複活動。",
+  "calendarDayEventSaveSeries": "儲存系列",
+  "calendarDayEventDeleteSeries": "刪除系列",
+  "calendarOccurrenceScopeTitle": "將日程變更套用至",
+  "calendarOccurrenceScopeInstance": "僅此次",
+  "calendarOccurrenceScopeFuture": "此次及以後",
+  "calendarOccurrenceSeriesScope": "完成狀態僅適用於此次。標題、描述、地點、優先次序、清單、截止日期、提醒、重複規則及其他詳細資料適用於整個系列。",
+  "calendarTaskUnavailable": "此任務已不可用。請關閉編輯器，然後重新選取任務。",
+  "calendarPasteTask": "貼上任務…",
+  "chatCrossAccountReplyUnavailableTitle": "開始新訊息？",
+  "chatCrossAccountReplyUnavailableMessage": "從所選帳戶傳送此回覆時，無法可靠地保留郵件對話串的關聯。你可以移除引文，將其作為新訊息傳送。",
+  "chatCrossAccountReplyStartNew": "開始新訊息",
+  "externalEmailAccountsTitle": "已連接的電郵帳戶",
+  "externalEmailAccountsDescription": "使用應用程式密碼連接現有的電郵帳戶。此裝置會直接透過郵件服務供應商接收和傳送郵件，不使用 OAuth。",
+  "externalEmailAccountsDeviceNotice": "需要在每部裝置上分別連接帳戶。收到的郵件、歷史記錄及從外部郵箱寄出的郵件，只會顯示在已連接該郵箱的裝置上。從主帳戶寄出的郵件會透過該帳戶同步。",
+  "externalEmailAccountsEmpty": "此裝置尚未連接任何外部電郵帳戶。",
+  "externalEmailAccountAdd": "連接電郵帳戶",
+  "externalEmailAccountUpdatePassword": "更新應用程式密碼",
+  "externalEmailAccountAddressLabel": "電郵地址",
+  "externalEmailAccountAppPasswordLabel": "應用程式密碼",
+  "externalEmailAccountAppPasswordDescription": "請在郵件服務供應商的安全設定中建立應用程式密碼。平常使用的帳戶密碼可能無法使用。",
+  "externalEmailAccountGmailAppPasswordDescription": "如果使用 Gmail，請開啟兩步驗證，並在 Google 帳戶的安全設定中為 Axichat 建立一個 16 位應用程式密碼。",
+  "externalEmailAccountStatusConnected": "已連接",
+  "externalEmailAccountStatusAuthenticationRequired": "需要應用程式密碼",
+  "externalEmailAccountRemoveTitle": "從此裝置移除電郵帳戶？",
+  "externalEmailAccountRemoveMessage": "Axichat 將不再在此裝置上連接 {account}。已匯入 Axichat 的郵件會保留在本機歷史記錄中。服務供應商的郵箱和其他裝置上的連接不會改變。",
+  "@externalEmailAccountRemoveMessage": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "externalEmailAccountInvalidAddress": "請輸入有效的電郵地址。",
+  "externalEmailAccountMissingPassword": "請輸入應用程式密碼。",
+  "externalEmailAccountDuplicate": "此電郵帳戶已在此裝置上連接。",
+  "externalEmailAccountPrincipalAddress": "請連接一個與主 Axichat 帳戶不同的帳戶。",
+  "externalEmailAccountAuthenticationFailed": "郵件服務供應商拒絕了此應用程式密碼。請建立或輸入有效的應用程式密碼，然後再試。",
+  "externalEmailAccountConfigurationFailed": "Axichat 無法設定此電郵帳戶。請檢查郵件服務供應商的設定，然後再試。",
+  "externalEmailAccountUnavailable": "目前無法連接外部電郵帳戶。",
+  "chatExternalMailboxReceivedAt": "接收郵箱：{mailbox}",
+  "@chatExternalMailboxReceivedAt": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxSender": "接收郵箱：{mailbox} · 回覆帳戶：{sender}",
+  "@chatExternalMailboxSender": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      },
+      "sender": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyTitle": "透過 {mailbox} 接收",
+  "@chatExternalMailboxReadOnlyTitle": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyDescription": "從已連接的郵箱寄出郵件需要付費 axi.im 帳戶。你可以在主帳戶的聊天中繼續，而不更改此連結聊天的歷史記錄。",
+  "chatExternalMailboxUpgrade": "升級",
+  "chatExternalMailboxNotLinked": "僅限已傳送的訊息 · 在此裝置上連接 {mailbox}，即可接收郵件並查看歷史記錄。",
+  "@chatExternalMailboxNotLinked": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnly": "目前方案下，在 {mailbox} 收到的郵件為唯讀。",
+  "@chatExternalMailboxReadOnly": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReplyFromPrincipal": "從 {principal} 回覆",
+  "@chatExternalMailboxReplyFromPrincipal": {
+    "placeholders": {
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "draftExternalSenderUnavailable": "請重新連接 {sender} 以傳送此草稿，或切換至 {principal}。",
+  "@draftExternalSenderUnavailable": {
+    "placeholders": {
+      "sender": {
+        "type": "String"
+      },
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "meetingExternalMailboxUnavailable": "此裝置無法執行 {mailbox} 的會議操作。",
+  "@meetingExternalMailboxUnavailable": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLinkedContinueDescription": "為此聯絡人開啟獨立的主帳戶聊天。此連結聊天會保留原來的帳戶及歷史記錄。"
 }

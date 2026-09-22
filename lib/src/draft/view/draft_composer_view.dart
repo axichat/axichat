@@ -52,6 +52,9 @@ class DraftComposerView extends StatelessWidget {
     required this.recipientAddError,
     required this.onRecipientAdded,
     required this.onRecipientRemoved,
+    this.recipientInputController,
+    this.recipientInputFocusNode,
+    this.recipientInputError,
     required this.subjectController,
     required this.subjectFocusNode,
     required this.bodyController,
@@ -118,6 +121,9 @@ class DraftComposerView extends StatelessWidget {
   final String? Function(Contact target) recipientAddError;
   final FutureOr<bool> Function(Contact target) onRecipientAdded;
   final ValueChanged<String> onRecipientRemoved;
+  final TextEditingController? recipientInputController;
+  final FocusNode? recipientInputFocusNode;
+  final String? recipientInputError;
   final String? visibilityLabel;
   final Object? tapRegionGroup;
   final TextEditingController subjectController;
@@ -194,6 +200,9 @@ class DraftComposerView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
+                  inputController: recipientInputController,
+                  inputFocusNode: recipientInputFocusNode,
+                  inputError: recipientInputError,
                   recipients: recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,
@@ -462,7 +471,11 @@ class DraftComposerView extends StatelessWidget {
     return AxiAttachmentDropTarget(
       enabled: attachmentDropEnabled,
       onDropped: onAttachmentsDropped,
-      child: content,
+      child: FocusRegion(
+        role: FocusRegionRole.editor,
+        label: context.l10n.focusRegionComposer,
+        child: content,
+      ),
     );
   }
 }
@@ -485,11 +498,13 @@ class _DraftBodyUndoButtons extends StatelessWidget {
         children: [
           AxiIconButton.ghost(
             iconData: LucideIcons.undo2,
+            semanticLabel: context.l10n.draftUndo,
             tooltip: context.l10n.draftUndo,
             onPressed: enabled && value.canUndo ? controller.undo : null,
           ),
           AxiIconButton.ghost(
             iconData: LucideIcons.redo2,
+            semanticLabel: context.l10n.draftRedo,
             tooltip: context.l10n.draftRedo,
             onPressed: enabled && value.canRedo ? controller.redo : null,
           ),
@@ -1132,16 +1147,19 @@ class _DraftAttachmentsSection extends StatelessWidget {
       return <AxiMenuAction>[
         if (pending.status == PendingAttachmentStatus.failed)
           AxiMenuAction(
+            key: (pending.id, 'retry'),
             label: l10n.chatAttachmentRetry,
             icon: LucideIcons.refreshCcw,
             onPressed: () => onRetry(pending),
           ),
         AxiMenuAction(
+          key: (pending.id, 'preview'),
           label: l10n.draftAttachmentPreview,
           icon: LucideIcons.eye,
           onPressed: () => onPreview(pending),
         ),
         AxiMenuAction(
+          key: (pending.id, 'remove'),
           label: l10n.draftRemoveAttachment,
           icon: LucideIcons.trash2,
           destructive: true,

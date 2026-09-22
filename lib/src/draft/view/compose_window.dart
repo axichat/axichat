@@ -11,6 +11,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/draft/bloc/compose_window_cubit.dart';
 import 'package:axichat/src/draft/bloc/draft_cubit.dart';
 import 'package:axichat/src/draft/view/compose_draft_content.dart';
+import 'package:axichat/src/draft/view/compose_launcher.dart';
 import 'package:axichat/src/draft/view/draft_conflict_dialog.dart';
 import 'package:axichat/src/draft/view/draft_form.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -251,23 +252,40 @@ class _ComposeWindowBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onReturnToSource = ComposeSourceScope.forWindow(context, id);
     return SizedBox(
       height: availableHeight,
-      child: ComposeDraftContent(
-        seed: seed,
-        reopening: reopening,
-        onReopened: onReopened,
-        draftFormKey: draftFormKey,
-        onClosed: () => context.read<ComposeWindowCubit>().closeWindow(id),
-        onDiscarded: () => context.read<ComposeWindowCubit>().closeWindow(id),
-        onDraftSaved: (draft) async {
-          final resolvedDraft = await context.read<DraftCubit>().resolveDraft(
-            draft,
-          );
-          if (context.mounted) {
-            context.read<ComposeWindowCubit>().recordDraft(id, resolvedDraft);
-          }
-        },
+      child: Column(
+        children: [
+          Expanded(
+            child: ComposeDraftContent(
+              seed: seed,
+              reopening: reopening,
+              onReopened: onReopened,
+              draftFormKey: draftFormKey,
+              onClosed: () =>
+                  context.read<ComposeWindowCubit>().closeWindow(id),
+              onDiscarded: () =>
+                  context.read<ComposeWindowCubit>().closeWindow(id),
+              onDraftSaved: (draft) async {
+                final resolvedDraft = await context
+                    .read<DraftCubit>()
+                    .resolveDraft(draft);
+                if (context.mounted) {
+                  context.read<ComposeWindowCubit>().recordDraft(
+                    id,
+                    resolvedDraft,
+                  );
+                }
+              },
+            ),
+          ),
+          if (onReturnToSource != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ComposeSourceReturnButton(onReturn: onReturnToSource),
+            ),
+        ],
       ),
     );
   }

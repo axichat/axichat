@@ -3,6 +3,8 @@
 
 import 'dart:ui' as ui;
 
+import 'package:axichat/src/common/ui/focus_extensions.dart';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide SpellCheckConfiguration;
 import 'package:flutter/services.dart';
@@ -196,7 +198,8 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
 }
 
 class _ShadFormBuilderInputState
-    extends ShadFormBuilderFieldState<AxiInputFormField, String> {
+    extends ShadFormBuilderFieldState<AxiInputFormField, String>
+    implements AxiFormFieldFocus {
   TextEditingController? _controller;
 
   TextEditingController get controller => widget.controller ?? _controller!;

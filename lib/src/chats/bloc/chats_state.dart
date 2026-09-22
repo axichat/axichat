@@ -16,6 +16,7 @@ abstract class ChatsState with _$ChatsState {
     @Default(<String>[]) List<String> accountJids,
     @Default('') String searchQuery,
     @Default(false) bool searchActive,
+    @Default(false) bool unreadOnly,
     SearchFilterId? searchFilter,
     @Default(SearchSortOrder.newestFirst) SearchSortOrder searchSortOrder,
     @Default('') String spamSearchQuery,

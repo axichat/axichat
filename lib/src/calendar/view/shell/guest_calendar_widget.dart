@@ -272,7 +272,7 @@ class _GuestCalendarWidgetState
     if (surfaceController == null) {
       return false;
     }
-    if (surfaceController.dismissActiveTextInput()) {
+    if (surfaceController.dismissActiveKeyboard()) {
       return true;
     }
     return surfaceController.dismissTopSurface();
@@ -471,6 +471,7 @@ class _GuestBanner extends StatelessWidget {
           if (showBackButton) ...[
             AxiIconButton(
               iconData: Icons.arrow_back,
+              semanticLabel: context.l10n.calendarBackToLogin,
               tooltip: context.l10n.calendarBackToLogin,
               onPressed: () {
                 onNavigateBack();

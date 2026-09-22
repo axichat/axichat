@@ -330,7 +330,7 @@ class FlutterForegroundTaskBridge implements ForegroundTaskBridge {
       if (await _isRunningService()) {
         _completeTaskReady();
         completer.complete();
-        return completer.future;
+        return await completer.future;
       }
       await _waitUntilResumed();
       await _startForegroundService(config);

@@ -5,11 +5,11 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/models/calendar_availability_message.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
-const double _availabilityCardRadius = 18.0;
 const double _availabilityAccentWidth = 4.0;
 const double _availabilityAccentRadius = 14.0;
 const double _availabilityContentSpacing = 6.0;
@@ -44,49 +44,48 @@ class CalendarAvailabilityMessageCard extends StatelessWidget {
       share: (_) => true,
       orElse: () => false,
     );
-    final ShapeBorder cardShape = ContinuousRectangleBorder(
-      borderRadius: BorderRadius.circular(_availabilityCardRadius),
-      side: BorderSide(color: colors.border),
+    final decoration = BoxDecoration(
+      color: colors.card,
+      border: Border.fromBorderSide(context.borderSide),
+      borderRadius: context.radius,
     );
-    final Widget card = Ink(
-      decoration: ShapeDecoration(color: colors.card, shape: cardShape),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _AvailabilityAccent(color: accentColor),
-          Expanded(
-            child: Padding(
-              padding: _availabilityCardPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: _availabilityContentSpacing,
-                children: [
-                  message.map(
-                    share: (value) =>
-                        _AvailabilityShareBody(share: value.share),
-                    request: (value) =>
-                        _AvailabilityRequestBody(request: value.request),
-                    response: (value) =>
-                        _AvailabilityResponseBody(response: value.response),
+    final Widget card = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _AvailabilityAccent(color: accentColor),
+        Expanded(
+          child: Padding(
+            padding: _availabilityCardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: _availabilityContentSpacing,
+              children: [
+                message.map(
+                  share: (value) => _AvailabilityShareBody(share: value.share),
+                  request: (value) =>
+                      _AvailabilityRequestBody(request: value.request),
+                  response: (value) =>
+                      _AvailabilityResponseBody(response: value.response),
+                ),
+                if (footerDetails.isNotEmpty)
+                  Padding(
+                    padding: _availabilityFooterPadding,
+                    child: ChatInlineDetails(details: footerDetails),
                   ),
-                  if (footerDetails.isNotEmpty)
-                    Padding(
-                      padding: _availabilityFooterPadding,
-                      child: ChatInlineDetails(details: footerDetails),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
     if (!isShare || onOpen == null) {
-      return card;
+      return DecoratedBox(decoration: decoration, child: card);
     }
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(onTap: onOpen, customBorder: cardShape, child: card),
+    return TaskTileSurface(
+      margin: EdgeInsets.zero,
+      decoration: decoration,
+      onTap: onOpen,
+      child: card,
     );
   }
 }

@@ -21,9 +21,10 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.seed});
+  const ComposeScreen({super.key, required this.seed, this.onReturnToSource});
 
   final ComposeDraftSeed seed;
+  final Future<bool> Function()? onReturnToSource;
 
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
@@ -57,7 +58,6 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (_minimizing) {
       return;
     }
-    FocusManager.instance.primaryFocus?.unfocus();
     final draftFormState = _draftFormKey.currentState;
     if (draftFormState == null) {
       return;
@@ -83,6 +83,16 @@ class _ComposeScreenState extends State<ComposeScreen> {
         setState(() => _minimizing = false);
       }
     }
+  }
+
+  Future<void> _returnToSource() async {
+    final callback = widget.onReturnToSource;
+    final route = ModalRoute.of(context);
+    if (callback == null || route == null) return;
+    await _minimize();
+    if (!_allowPop) return;
+    await route.completed;
+    await callback();
   }
 
   void _showMinimizeFailure() {
@@ -132,6 +142,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                           children: [
                             AxiIconButton.ghost(
                               iconData: LucideIcons.arrowLeft,
+                              semanticLabel: l10n.commonBack,
                               tooltip: l10n.commonBack,
                               onPressed: () {
                                 unawaited(_requestClose());
@@ -139,6 +150,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                             ),
                             AxiIconButton.ghost(
                               iconData: Icons.minimize,
+                              semanticLabel: l10n.draftMinimize,
                               tooltip: l10n.draftMinimize,
                               onPressed: _minimizing ? null : _minimize,
                             ),
@@ -150,6 +162,16 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   l10n.composeTitle,
                   style: context.pageTitleTextStyle,
                 ),
+                actions: [
+                  if (widget.onReturnToSource != null)
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.messageSquare,
+                      semanticLabel: l10n.chatHistoryReturnToMessage,
+                      tooltip: l10n.chatHistoryReturnToMessage,
+                      busy: _minimizing,
+                      onPressed: _minimizing ? null : _returnToSource,
+                    ),
+                ],
               ),
               body: LayoutBuilder(
                 builder: (context, constraints) {

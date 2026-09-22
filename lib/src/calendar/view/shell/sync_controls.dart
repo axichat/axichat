@@ -40,7 +40,7 @@ const List<CalendarView> _calendarCompactTransferMenuViewOrder = <CalendarView>[
 ];
 
 bool calendarOverflowViewActionsIncludeWeek(BuildContext context) {
-  return ResponsiveHelper.spec(context).sizeClass != CalendarSizeClass.compact;
+  return MediaQuery.sizeOf(context).width >= compactDeviceBreakpoint;
 }
 
 bool calendarNavigationUsesCompactViewControls({
@@ -99,6 +99,7 @@ List<AxiMenuAction> calendarViewMenuActions({
   return [
     for (final view in views)
       AxiMenuAction(
+        key: view,
         icon: _calendarViewMenuIcon(view),
         label: _calendarViewMenuLabel(view, l10n),
         enabled: view != selectedView,
@@ -596,18 +597,21 @@ class CalendarTransferMenuButton extends StatelessWidget {
       actions: [
         ...?additionalActions,
         AxiMenuAction(
+          key: 'export',
           icon: LucideIcons.upload,
           label: l10n.calendarExportCalendar,
           enabled: canExport,
           onPressed: canExport ? onExport : null,
         ),
         AxiMenuAction(
+          key: 'backup',
           icon: LucideIcons.archive,
           label: l10n.calendarBackupCalendar,
           enabled: canExport,
           onPressed: canExport ? onBackup : null,
         ),
         AxiMenuAction(
+          key: 'import',
           icon: LucideIcons.download,
           label: l10n.calendarImportCalendar,
           enabled: canImport,

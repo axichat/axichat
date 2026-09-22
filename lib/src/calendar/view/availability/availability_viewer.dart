@@ -254,6 +254,8 @@ class _AvailabilityViewerHeader extends StatelessWidget {
     return Row(
       children: [
         AxiIconButton.ghost(
+          semanticLabel: context.l10n.commonBack,
+          tooltip: context.l10n.commonBack,
           iconData: LucideIcons.arrowLeft,
           iconSize: _availabilityViewerHeaderIconSize,
           onPressed: onClose,

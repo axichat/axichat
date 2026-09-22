@@ -114,23 +114,23 @@ final class _TaskEditPopoverController extends AxiPopoverController {
   bool _forceHide = false;
 
   @override
-  void hide() {
+  void hide({bool restoreFocus = true}) {
     if (_forceHide) {
-      super.hide();
+      super.hide(restoreFocus: restoreFocus);
       return;
     }
-    unawaited(_hideWhenAllowed());
+    unawaited(_hideWhenAllowed(restoreFocus: restoreFocus));
   }
 
-  void hideNow() {
+  void hideNow({bool restoreFocus = true}) {
     _forceHide = true;
-    super.hide();
+    super.hide(restoreFocus: restoreFocus);
     _forceHide = false;
   }
 
-  Future<void> _hideWhenAllowed() async {
+  Future<void> _hideWhenAllowed({required bool restoreFocus}) async {
     if (await canHide()) {
-      hideNow();
+      hideNow(restoreFocus: restoreFocus);
     }
   }
 }
@@ -1133,7 +1133,35 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
                         final Widget content = Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [criticalPathsPanel, contentBody],
+                          children: [
+                            if (ResponsiveHelper.isExpanded(context))
+                              _SidebarWidthControl(
+                                controller: _sidebarController,
+                                defaultWidth: sidebarDimensions.defaultWidth,
+                              ),
+                            ValueListenableBuilder<TaskClipboardState>(
+                              valueListenable: _taskClipboardController,
+                              builder: (context, clipboard, _) =>
+                                  clipboard.template == null
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: context.spacing.s,
+                                      ),
+                                      child: AxiButton.outline(
+                                        leading: const Icon(
+                                          Icons.content_paste_outlined,
+                                        ),
+                                        onPressed: _showPasteDestination,
+                                        child: Text(
+                                          context.l10n.calendarPasteTask,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            criticalPathsPanel,
+                            contentBody,
+                          ],
                         );
 
                         return Scrollbar(
@@ -2048,8 +2076,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       return false;
     }
     for (final String id in path.taskIds) {
-      final CalendarTask? task =
-          state.model.tasks[baseTaskIdFrom(id)] ?? state.model.tasks[id];
+      final CalendarTask? task = state.model.tasks[id];
       if (task == null || !task.isCompleted) {
         return false;
       }
@@ -2071,10 +2098,11 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _handleTaskDroppedIntoSidebar(CalendarTask dropped) {
-    CalendarTask? source =
-        context.read<B>().state.model.tasks[dropped.id] ??
-        context.read<B>().state.model.tasks[dropped.baseId];
-    source ??= context.read<B>().state.model.resolveTaskInstance(dropped.id);
+    final CalendarTask? source = context
+        .read<B>()
+        .state
+        .model
+        .tasks[dropped.id];
     if (source == null) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       return;
@@ -2303,17 +2331,20 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   ) {
     return [
       TaskContextAction(
+        key: (task.id, 'copy'),
         icon: Icons.copy_outlined,
         label: context.l10n.chatActionCopy,
         onSelected: () => _copyTaskForPaste(task),
       ),
       TaskContextAction(
+        key: (task.id, 'share'),
         icon: Icons.send,
         label: context.l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
       if (widget.meetingSchedulingEnabled)
         TaskContextAction(
+          key: (task.id, 'convert-to-meeting'),
           icon: Icons.groups_outlined,
           label: context.l10n.meetingConvertAction,
           onSelected: () => showMeetingEditorPage(
@@ -2326,16 +2357,19 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           ),
         ),
       TaskContextAction(
+        key: (task.id, 'copy-share-text'),
         icon: Icons.share_outlined,
         label: context.l10n.calendarCopyToClipboardAction,
         onSelected: () => _copyTaskShareText(task),
       ),
       TaskContextAction(
+        key: (task.id, 'export-ics'),
         icon: Icons.file_download_outlined,
         label: context.l10n.calendarExportFormatIcsTitle,
         onSelected: () => _exportTaskIcs(task),
       ),
       TaskContextAction(
+        key: (task.id, 'add-to-path'),
         icon: Icons.route,
         label: context.l10n.calendarAddToCriticalPath,
         onSelected: () => _showAddToCriticalPathPicker(task),
@@ -2346,6 +2380,27 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   void _copyTaskForPaste(CalendarTask task) {
     _taskClipboardController.setTemplate(task.forClipboardInstance());
     FeedbackSystem.showTaskCopiedForPaste(context);
+  }
+
+  Future<void> _showPasteDestination() async {
+    final template = _taskClipboardController.template;
+    if (template == null) return;
+    final destination = await showAdaptiveBottomSheet<DateTime>(
+      context: context.calendarModalContext,
+      isScrollControlled: true,
+      useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+      builder: (_) => CalendarTaskPasteSheet(
+        taskTitle: template.title,
+        initialValue: context.read<B>().state.selectedDate,
+      ),
+    );
+    if (!mounted || destination == null) return;
+    context.read<B>().add(
+      CalendarEvent.taskRepeated(
+        template: template,
+        scheduledTime: destination,
+      ),
+    );
   }
 
   @visibleForTesting
@@ -2607,17 +2662,63 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   ) {
     return [
       AxiMenuAction(
+        key: (task.id, 'select'),
+        icon: state.selectedTaskIds.contains(task.id)
+            ? Icons.check_box
+            : Icons.check_box_outline_blank,
+        label: state.selectedTaskIds.contains(task.id)
+            ? context.l10n.calendarDeselectTask
+            : state.isSelectionMode
+            ? context.l10n.calendarAddToSelection
+            : context.l10n.calendarSelectTask,
+        onPressed: () => context.read<B>().add(
+          state.isSelectionMode
+              ? CalendarEvent.selectionToggled(taskId: task.id)
+              : CalendarEvent.selectionModeEntered(taskId: task.id),
+        ),
+      ),
+      AxiMenuAction(
+        key: 'select-all',
+        icon: Icons.select_all,
+        label: context.l10n.calendarSelectAllTasks,
+        onPressed: () =>
+            context.read<B>().add(const CalendarEvent.selectionAllRequested()),
+      ),
+      AxiMenuAction(
+        key: (task.id, 'edit-schedule'),
+        icon: Icons.event_outlined,
+        label: context.l10n.calendarScheduleLabel,
+        onPressed: () => _showTaskEditSheet(
+          context,
+          task,
+          initialFocus: EditTaskInitialFocus.schedule,
+        ),
+      ),
+      AxiMenuAction(
+        key: (task.id, 'edit-deadline'),
+        icon: Icons.timer_outlined,
+        label: context.l10n.calendarDeadlineLabel,
+        onPressed: () => _showTaskEditSheet(
+          context,
+          task,
+          initialFocus: EditTaskInitialFocus.deadline,
+        ),
+      ),
+      AxiMenuAction(
+        key: (task.id, 'copy'),
         icon: Icons.copy_outlined,
         label: context.l10n.calendarCopyTask,
         onPressed: () => _copyTaskForPaste(task),
       ),
       AxiMenuAction(
+        key: (task.id, 'share'),
         icon: Icons.send,
         label: context.l10n.commonShare,
         onPressed: () => _shareTaskIcs(task),
       ),
       if (widget.meetingSchedulingEnabled)
         AxiMenuAction(
+          key: (task.id, 'convert-to-meeting'),
           icon: Icons.groups_outlined,
           label: context.l10n.meetingConvertAction,
           onPressed: () => showMeetingEditorPage(
@@ -2630,16 +2731,19 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           ),
         ),
       AxiMenuAction(
+        key: (task.id, 'copy-share-text'),
         icon: Icons.share_outlined,
         label: context.l10n.calendarCopyToClipboardAction,
         onPressed: () => _copyTaskShareText(task),
       ),
       AxiMenuAction(
+        key: (task.id, 'add-to-path'),
         icon: Icons.route,
         label: context.l10n.calendarCriticalPathAddToTitle,
         onPressed: () => _showAddToCriticalPathPicker(task),
       ),
       AxiMenuAction(
+        key: (task.id, 'delete'),
         icon: Icons.delete_outline,
         label: context.l10n.calendarDeleteTask,
         destructive: true,
@@ -2660,24 +2764,24 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
 
   Future<void> _showTaskEditSheet(
     BuildContext context,
-    CalendarTask task,
-  ) async {
+    CalendarTask task, {
+    EditTaskInitialFocus initialFocus = EditTaskInitialFocus.title,
+  }) async {
     notifyCalendarTaskDragTipTaskPickedUp(context);
+    final locate = context.read;
+    final CalendarTask? displayTask = locate<B>().state.model
+        .resolveTaskInstance(task.id);
+    if (displayTask == null || displayTask.id != task.id) {
+      FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
+      return;
+    }
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
       return;
     }
-
-    final String baseId = task.baseId;
-    final locate = context.read;
-    final CalendarTask latestTask =
-        locate<B>().state.model.tasks[baseId] ?? task;
-    final CalendarTask? storedTask = locate<B>().state.model.tasks[task.id];
-    final CalendarTask? occurrenceTask = storedTask == null && task.isOccurrence
-        ? latestTask.occurrenceForId(task.id)
-        : null;
-    final CalendarTask displayTask = storedTask ?? occurrenceTask ?? latestTask;
+    final String baseId = displayTask.baseId;
     final bool shouldUpdateOccurrence =
-        storedTask == null && occurrenceTask != null;
+        !locate<B>().state.model.tasks.containsKey(task.id) &&
+        displayTask.isOccurrence;
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
     final calendarState = locate<B>().state;
     final List<TaskContextAction> inlineActions = _sidebarInlineActions(
@@ -2688,9 +2792,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         LocationAutocompleteHelper.fromState(calendarState);
     final CalendarMethod? collectionMethod =
         calendarState.model.collection?.method;
-    final AxiSurfaceController? surfaceController = CalendarModalScope.maybeOf(
-      context,
-    )?.surfaceController;
     try {
       final BuildContext modalContext = context.calendarModalContext;
       await showAdaptiveBottomSheet<void>(
@@ -2714,6 +2815,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
             child: Builder(
               builder: (context) => EditTaskDropdown<B>(
                 task: displayTask,
+                initialFocus: initialFocus,
                 maxHeight: maxHeight,
                 isSheet: true,
                 inlineActions: inlineActions,
@@ -2775,7 +2877,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
         },
       );
     } finally {
-      surfaceController?.dismissActiveTextInput();
       TaskEditSessionTracker.instance.end(task.id, this);
     }
   }
@@ -4515,13 +4616,12 @@ class _SelectionTaskTile extends StatelessWidget {
             scheduleLabel: scheduleLabel,
             onToggleCompletion: (completed) =>
                 onToggleCompletion(task, completed),
-            trailing: AxiTooltip(
-              builder: (_) => Text(context.l10n.calendarSelectionRemove),
-              child: AxiIconButton.ghost(
-                iconData: Icons.close,
-                onPressed: () => onRemoveTask(task),
-                color: calendarSubtitleColor,
-              ),
+            trailing: AxiIconButton.ghost(
+              semanticLabel: context.l10n.calendarSelectionRemove,
+              tooltip: context.l10n.calendarSelectionRemove,
+              iconData: Icons.close,
+              onPressed: () => onRemoveTask(task),
+              color: calendarSubtitleColor,
             ),
           ),
         ),
@@ -5638,106 +5738,130 @@ class _SidebarTaskList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final taskIndexes = <Key, int>{
+      for (final (index, task) in tasks.indexed) ValueKey(task.id): index,
+    };
     return CalendarDragTargetRegion(
       onEnter: onDragHover,
       onMove: onDragHover,
       onLeave: (_) => onDragLeave(),
       onDrop: onDrop,
-      builder: (context, isHovering, _) {
-        return AnimatedContainer(
-          duration: calendarSlotHoverAnimationDuration,
-          decoration: BoxDecoration(
-            color: isHovering
-                ? calendarPrimaryColor.withValues(alpha: 0.08)
-                : sidebarBackgroundColor,
-            border: isHovering
-                ? Border.all(
-                    color: calendarPrimaryColor,
-                    width: context.borderSide.width * 2,
-                  )
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (tasks.isEmpty)
-                _SidebarEmptyState(
-                  label: emptyLabel,
-                  hint: emptyHint,
-                  isHovering: isHovering,
+      builder: (context, isHovering, _) => AnimatedContainer(
+        duration: calendarSlotHoverAnimationDuration,
+        decoration: BoxDecoration(
+          color: isHovering
+              ? calendarPrimaryColor.withValues(
+                  alpha: context.motion.tapHoverAlpha,
                 )
-              else if (reorderable && onReorder != null)
-                ReorderableListView.builder(
-                  shrinkWrap: true,
-                  buildDefaultDragHandles: false,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.s,
-                    vertical: context.spacing.xxs,
-                  ),
-                  itemCount: tasks.length,
-                  onReorderItem: onReorder!,
-                  proxyDecorator: (child, _, _) {
-                    return Material(color: Colors.transparent, child: child);
-                  },
-                  itemBuilder: (context, index) {
-                    final CalendarTask task = tasks[index];
-                    final Widget handle = _SidebarReorderHandle(
-                      index: index,
-                      requiresLongPress: requiresLongPressForReorder,
-                    );
-                    final Widget tile = taskTileBuilder(
-                      task,
-                      handle,
-                      requiresLongPress: false,
-                    );
-                    return KeyedSubtree(
-                      key: ValueKey(task.id),
-                      child: CalendarTaskDragTipCandidate(
-                        source: CalendarTaskDragTipSource.sidebar,
-                        location: dragTipLocation,
-                        taskId: task.id,
-                        order: index,
-                        enabled: showDragTipCandidates,
-                        child: tile,
-                      ),
-                    );
-                  },
+              : sidebarBackgroundColor,
+          border: isHovering
+              ? Border.fromBorderSide(
+                  context.borderSide.copyWith(color: calendarPrimaryColor),
                 )
-              else
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.s,
-                    vertical: context.spacing.xxs,
-                  ),
-                  itemCount: tasks.length,
-                  itemBuilder: (context, index) {
-                    final CalendarTask task = tasks[index];
-                    final Widget tile = taskTileBuilder(
-                      task,
-                      null,
-                      requiresLongPress: false,
-                    );
-                    return KeyedSubtree(
-                      key: ValueKey(task.id),
-                      child: CalendarTaskDragTipCandidate(
-                        source: CalendarTaskDragTipSource.sidebar,
-                        location: dragTipLocation,
-                        taskId: task.id,
-                        order: index,
-                        enabled: showDragTipCandidates,
-                        child: tile,
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AxiCollectionFocus(
+              itemKeys: [for (final task in tasks) task.id],
+              emptyLabel: emptyLabel,
+              child: tasks.isEmpty
+                  ? _SidebarEmptyState(
+                      label: emptyLabel,
+                      hint: emptyHint,
+                      isHovering: isHovering,
+                    )
+                  : reorderable && onReorder != null
+                  ? ReorderableListView.builder(
+                      shrinkWrap: true,
+                      buildDefaultDragHandles: false,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.spacing.s,
+                        vertical: context.spacing.xxs,
                       ),
-                    );
-                  },
-                ),
-              trailingAddForm,
-            ],
+                      itemCount: tasks.length,
+                      onReorderItem: onReorder!,
+                      proxyDecorator: (child, _, _) =>
+                          Material(color: Colors.transparent, child: child),
+                      itemBuilder: (context, index) => _SidebarCollectionTask(
+                        key: ValueKey(tasks[index].id),
+                        owner: this,
+                        index: index,
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.spacing.s,
+                        vertical: context.spacing.xxs,
+                      ),
+                      itemCount: tasks.length,
+                      findChildIndexCallback: (key) => taskIndexes[key],
+                      itemBuilder: (context, index) => _SidebarCollectionTask(
+                        key: ValueKey(tasks[index].id),
+                        owner: this,
+                        index: index,
+                      ),
+                    ),
+            ),
+            trailingAddForm,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarCollectionTask extends StatelessWidget {
+  const _SidebarCollectionTask({
+    super.key,
+    required this.owner,
+    required this.index,
+  });
+
+  final _SidebarTaskList owner;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final task = owner.tasks[index];
+    final onReorder = owner.onReorder;
+    final actions = owner.reorderable && onReorder != null
+        ? taskListReorderActions(
+            context: context,
+            listKey: owner.dragTipLocation,
+            taskIds: [for (final task in owner.tasks) task.id],
+            taskId: task.id,
+            onReorder: onReorder,
+          )
+        : const <AxiMenuAction>[];
+    return AxiCollectionItem(
+      itemKey: task.id,
+      builder: (context, focusNode) => TaskTileFocus(
+        focusNode: focusNode,
+        actions: actions,
+        child: CalendarTaskDragTipCandidate(
+          source: CalendarTaskDragTipSource.sidebar,
+          location: owner.dragTipLocation,
+          taskId: task.id,
+          order: index,
+          enabled: owner.showDragTipCandidates,
+          child: owner.taskTileBuilder(
+            task,
+            actions.isEmpty
+                ? null
+                : TaskListReorderHandle(
+                    index: index,
+                    requiresLongPress: owner.requiresLongPressForReorder,
+                    actions: actions,
+                  ),
+            requiresLongPress: false,
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -5839,6 +5963,7 @@ class _InlineTaskAddFormState extends State<_InlineTaskAddForm> {
                               : 'calendar-unscheduled-inline-add-button',
                         ),
                         iconData: Icons.add,
+                        semanticLabel: l10n.commonAdd,
                         tooltip: l10n.commonAdd,
                         loading: widget.loading,
                         onPressed: hasTitle && widget.enabled && !widget.loading
@@ -5933,39 +6058,6 @@ class _SidebarEmptyState extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _SidebarReorderHandle extends StatelessWidget {
-  const _SidebarReorderHandle({
-    required this.index,
-    required this.requiresLongPress,
-  });
-
-  final int index;
-  final bool requiresLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final Widget icon = Container(
-      padding: EdgeInsets.all(context.spacing.xs),
-      decoration: BoxDecoration(
-        color: colors.muted.withValues(alpha: 0.08),
-        borderRadius: context.radius,
-      ),
-      child: Icon(
-        Icons.drag_indicator,
-        size: context.sizing.menuItemIconSize,
-        color: colors.mutedForeground,
-      ),
-    );
-
-    final Widget handle = requiresLongPress
-        ? ReorderableDelayedDragStartListener(index: index, child: icon)
-        : ReorderableDragStartListener(index: index, child: icon);
-
-    return MouseRegion(cursor: SystemMouseCursors.grab, child: handle);
   }
 }
 
@@ -6350,18 +6442,15 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                 popover: (context) {
                   return BlocBuilder<B, CalendarState>(
                     builder: (context, state) {
-                      final baseId = task.baseId;
-                      final latestTask = state.model.tasks[baseId] ?? task;
-                      final CalendarTask? storedTask =
-                          state.model.tasks[task.id];
-                      final CalendarTask? occurrenceTask =
-                          storedTask == null && task.isOccurrence
-                          ? latestTask.occurrenceForId(task.id)
-                          : null;
-                      final CalendarTask displayTask =
-                          storedTask ?? occurrenceTask ?? latestTask;
+                      final CalendarTask? displayTask = state.model
+                          .resolveTaskInstance(task.id);
+                      if (displayTask == null || displayTask.id != task.id) {
+                        return Text(context.l10n.calendarTaskNotFound);
+                      }
+                      final String baseId = displayTask.baseId;
                       final bool shouldUpdateOccurrence =
-                          storedTask == null && occurrenceTask != null;
+                          !state.model.tasks.containsKey(task.id) &&
+                          displayTask.isOccurrence;
                       final List<TaskContextAction> inlineActions = host
                           ._sidebarInlineActions(displayTask, state);
 
@@ -6438,9 +6527,12 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
       );
     }
 
-    if (enableInteraction && allowContextMenu && host._hasPrecisePointerInput) {
+    if (enableInteraction && allowContextMenu) {
       tile = _SidebarContextMenuWrapper(
-        actions: host._sidebarContextMenuItems(task, context.watch<B>().state),
+        actions: <AxiMenuAction>[
+          ...host._sidebarContextMenuItems(task, context.watch<B>().state),
+          ...?TaskTileFocus.maybeOf(context)?.actions,
+        ],
         child: tile,
       );
     }
@@ -6451,6 +6543,56 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
       child: tile,
     );
   }
+}
+
+class _SidebarWidthControl extends StatelessWidget {
+  const _SidebarWidthControl({
+    required this.controller,
+    required this.defaultWidth,
+  });
+
+  final CalendarSidebarController controller;
+  final double defaultWidth;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            context.l10n.calendarSidebarWidth,
+            style: context.textTheme.label,
+          ),
+        ),
+        AxiMore(
+          ghost: true,
+          tooltip: context.l10n.calendarSidebarWidth,
+          actions: [
+            AxiMenuAction(
+              key: const ('calendar-sidebar-width', 'narrow'),
+              label: context.l10n.calendarSidebarWidthNarrow,
+              onPressed: () => controller.adjustWidth(
+                controller.state.minWidth - controller.state.width,
+              ),
+            ),
+            AxiMenuAction(
+              key: const ('calendar-sidebar-width', 'default'),
+              label: context.l10n.calendarSidebarWidthDefault,
+              onPressed: () => controller.resetWidth(defaultWidth),
+            ),
+            AxiMenuAction(
+              key: const ('calendar-sidebar-width', 'wide'),
+              label: context.l10n.calendarSidebarWidthWide,
+              onPressed: () => controller.adjustWidth(
+                controller.state.maxWidth - controller.state.width,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _SidebarResizeHandle extends StatelessWidget {
@@ -6616,6 +6758,7 @@ class _QuickTaskInputState extends State<_QuickTaskInput> {
                   child: AxiIconButton(
                     key: const ValueKey('calendar-main-add-task-button'),
                     iconData: Icons.add,
+                    semanticLabel: l10n.commonAdd,
                     tooltip: l10n.commonAdd,
                     loading: widget.loading,
                     onPressed: canAdd ? _submitFromButton : null,

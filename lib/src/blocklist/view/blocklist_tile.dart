@@ -55,6 +55,7 @@ class BlocklistTile extends StatelessWidget {
           actions: [
             AxiIconButton.destructive(
               iconData: LucideIcons.shieldOff,
+              semanticLabel: context.l10n.blocklistUnblock,
               tooltip: context.l10n.blocklistUnblock,
               loading: disabled,
               onPressed: disabled

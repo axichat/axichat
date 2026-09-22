@@ -289,6 +289,7 @@ class _ChatCalendarWidgetState
                     calendarBloc.add(CalendarEvent.viewChanged(view: view)),
               ),
             AxiMenuAction(
+              key: 'toggle-completed',
               icon: settings.hideCompletedScheduled
                   ? Icons.visibility
                   : Icons.visibility_off,

@@ -6,7 +6,6 @@ import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 class JidInput extends StatelessWidget {
   const JidInput({
@@ -50,33 +49,9 @@ class JidInput extends StatelessWidget {
           requireEmailAddress: false,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) => Align(
-        alignment: Alignment.topLeft,
-        child: AxiModalSurface(
-          borderColor: context.borderSide.color,
-          child: IntrinsicWidth(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final option in options)
-                  ShadGestureDetector(
-                    cursor: SystemMouseCursors.click,
-                    hoverStrategies: mobileHoverStrategies,
-                    onTap: () => onSelected(option),
-                    child: AxiTapBounce(
-                      child: Padding(
-                        padding: EdgeInsets.all(context.spacing.m),
-                        child: Text(option, style: context.textTheme.small),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      fieldViewBuilder: (context, controller, focus, _) {
+      optionsViewBuilder: (context, onSelected, options) =>
+          AddressAutocompleteOptions(options: options, onSelected: onSelected),
+      fieldViewBuilder: (context, controller, focus, selectHighlighted) {
         final input = AxiTextInput(
           controller: controller,
           focusNode: focus,
@@ -85,25 +60,12 @@ class JidInput extends StatelessWidget {
           textInputAction: textInputAction,
           enabled: enabled,
           placeholder: Text(context.l10n.jidInputPlaceholder),
-          // description: describe
-          //     ? const Padding(
-          //         padding: EdgeInsets.only(left: 8.0),
-          //         child: Text('e.g: john@xmpp.social'),
-          //       )
-          //     : null,
           onChanged: onChanged,
-          onSubmitted: onSubmitted,
-          // validator: (text) {
-          //   if (text.isEmpty) {
-          //     return 'Enter a JID';
-          //   }
-          //
-          //   if (!text.isValidJid) {
-          //     return 'Enter a valid jid';
-          //   }
-          //
-          //   return null;
-          // },
+          onEditingComplete: () {},
+          onSubmitted: (_) {
+            selectHighlighted();
+            onSubmitted?.call(controller.text);
+          },
         );
         final errorText =
             error ??
@@ -120,10 +82,13 @@ class JidInput extends StatelessWidget {
             if (errorText != null)
               Padding(
                 padding: inputSubtextInsets,
-                child: Text(
-                  errorText,
-                  style: context.textTheme.small.copyWith(
-                    color: context.colorScheme.destructive,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    errorText,
+                    style: context.textTheme.small.copyWith(
+                      color: context.colorScheme.destructive,
+                    ),
                   ),
                 ),
               ),

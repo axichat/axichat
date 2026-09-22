@@ -41,6 +41,7 @@ class BlocklistScreen extends StatelessWidget {
               height: sizing.iconButtonSize,
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.arrowLeft,
+                semanticLabel: context.l10n.commonBack,
                 tooltip: context.l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),

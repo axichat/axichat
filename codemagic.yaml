@@ -51,6 +51,24 @@ definitions:
       script: |
         flutter pub get
         dart run build_runner build --delete-conflicting-outputs
+    - &accessibility_generate_localizations
+      name: Generate localizations
+      script: flutter gen-l10n
+    - &accessibility_analyze
+      name: Analyze application
+      script: dart analyze lib
+    - &accessibility_analyze_checker
+      name: Analyze accessibility checker
+      script: dart analyze tool/check_accessibility.dart
+    - &localization_analyze_checker
+      name: Analyze localization checker
+      script: dart analyze tool/check_localization_arb.dart
+    - &localization_contracts
+      name: Validate localization contracts
+      script: dart run tool/check_localization_arb.dart
+    - &accessibility_contracts
+      name: Validate accessibility contracts
+      script: dart run tool/check_accessibility.dart
     - &diagnose_git_remotes
       name: Diagnose Git Remotes
       script: |
@@ -164,6 +182,12 @@ workflows:
     scripts:
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Unit Tests
         script: |
           mkdir -p test-results
@@ -210,6 +234,12 @@ workflows:
       - *shorebird_install
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Shorebird Release
         script: |
           shorebird release android --flavor production --artifact=apk --flutter-version=3.47.6 -- \
@@ -241,6 +271,12 @@ workflows:
       - *shorebird_install
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Shorebird Patch
         script: |
           shorebird patch android --flavor production \
@@ -274,6 +310,12 @@ workflows:
       - *shorebird_install
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Shorebird Release Development
         script: |
           shorebird release android --flavor development --artifact=apk --flutter-version=3.47.6 -- \
@@ -305,6 +347,12 @@ workflows:
       - *shorebird_install
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Shorebird Patch Development
         script: |
           shorebird patch android --flavor development \
@@ -336,6 +384,12 @@ workflows:
       - *rust_install_windows
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - *openssl_install_windows
       - *inno_setup_install_windows
       - *refresh_path_windows
@@ -392,6 +446,12 @@ workflows:
       - *shorebird_install
       - *fetch_dependencies
       - *build_runner
+      - *accessibility_generate_localizations
+      - *accessibility_analyze
+      - *accessibility_analyze_checker
+      - *localization_analyze_checker
+      - *localization_contracts
+      - *accessibility_contracts
       - name: Install linuxdeploy
         script: |
           mkdir -p "$HOME/.local/bin"

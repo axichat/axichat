@@ -86,6 +86,7 @@ class _ArchivedChatBody extends StatelessWidget {
               dimension: sizing.iconButtonTapTarget,
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.arrowLeft,
+                semanticLabel: l10n.commonBack,
                 tooltip: l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),

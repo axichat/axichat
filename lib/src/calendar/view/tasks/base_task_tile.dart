@@ -369,6 +369,7 @@ class _CompactTaskTile extends StatelessWidget {
             fillWidth: !compactShareFragment,
             trailing: showActions
                 ? _TaskActionMenu(
+                    taskId: task.id,
                     onEdit: onEdit,
                     onDelete: onDelete,
                     showIcons: false,
@@ -502,7 +503,11 @@ class _MediumTaskTile extends StatelessWidget {
                   Text(timeLabel!, style: timeStyle),
                   if (showActions) ...[
                     const Spacer(),
-                    _TaskActionMenu(onEdit: onEdit, onDelete: onDelete),
+                    _TaskActionMenu(
+                      taskId: task.id,
+                      onEdit: onEdit,
+                      onDelete: onDelete,
+                    ),
                   ],
                 ],
               ),
@@ -511,7 +516,11 @@ class _MediumTaskTile extends StatelessWidget {
                 SizedBox(height: spacing.xs),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: _TaskActionMenu(onEdit: onEdit, onDelete: onDelete),
+                  child: _TaskActionMenu(
+                    taskId: task.id,
+                    onEdit: onEdit,
+                    onDelete: onDelete,
+                  ),
                 ),
               ],
             ],
@@ -654,6 +663,7 @@ class _FullTaskTile extends StatelessWidget {
                         if (onEdit != null)
                           AxiIconButton.outline(
                             iconData: Icons.edit,
+                            semanticLabel: context.l10n.calendarEditTaskTooltip,
                             tooltip: context.l10n.calendarEditTaskTooltip,
                             onPressed: onEdit,
                             color: colors.mutedForeground,
@@ -663,6 +673,8 @@ class _FullTaskTile extends StatelessWidget {
                         if (onDelete != null)
                           AxiIconButton.outline(
                             iconData: Icons.delete,
+                            semanticLabel:
+                                context.l10n.calendarDeleteTaskTooltip,
                             tooltip: context.l10n.calendarDeleteTaskTooltip,
                             onPressed: onDelete,
                             color: colors.destructive,
@@ -699,27 +711,10 @@ class _TaskCompletionToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isEnabled = onToggle != null;
-    return ActionFeedback(
-      onTap: isUpdating || !isEnabled ? null : () => onToggle!(!isCompleted),
-      child: isUpdating
-          ? SizedBox(
-              width: context.sizing.progressIndicatorSize,
-              height: context.sizing.progressIndicatorSize,
-              child: CircularProgressIndicator(
-                strokeWidth: context.sizing.progressIndicatorStrokeWidth,
-              ),
-            )
-          : CalendarCompletionCheckbox(
-              value: isCompleted,
-              onChanged: isEnabled
-                  ? (completed) {
-                      if (!isUpdating) {
-                        onToggle!(completed);
-                      }
-                    }
-                  : null,
-            ),
+    return CalendarCompletionCheckbox(
+      value: isCompleted,
+      busy: isUpdating,
+      onChanged: isUpdating ? null : onToggle,
     );
   }
 }
@@ -769,12 +764,14 @@ class _TaskTimeLabel extends StatelessWidget {
 
 class _TaskActionMenu extends StatefulWidget {
   const _TaskActionMenu({
+    required this.taskId,
     required this.onEdit,
     required this.onDelete,
     this.showIcons = true,
     this.iconSize,
   });
 
+  final String taskId;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final bool showIcons;
@@ -821,12 +818,14 @@ class _TaskActionMenuState extends State<_TaskActionMenu> {
     final List<AxiMenuAction> actions = [
       if (widget.onEdit != null)
         AxiMenuAction(
+          key: (widget.taskId, 'edit'),
           label: l10n.chatActionEdit,
           icon: widget.showIcons ? Icons.edit : null,
           onPressed: _handleEdit,
         ),
       if (widget.onDelete != null)
         AxiMenuAction(
+          key: (widget.taskId, 'delete'),
           label: l10n.commonDelete,
           icon: widget.showIcons ? Icons.delete : null,
           destructive: true,
@@ -846,6 +845,7 @@ class _TaskActionMenuState extends State<_TaskActionMenu> {
       child: AxiIconButton.ghost(
         iconData: Icons.more_vert,
         iconSize: widget.iconSize,
+        semanticLabel: l10n.calendarActions,
         tooltip: l10n.calendarActions,
         onPressed: _controller.toggle,
       ),

@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_preview.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -71,13 +73,16 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
         ? widget.bytes
         : (_lastBytes?.isNotEmpty == true ? _lastBytes : null);
     return AxiTapBounce(
-      enabled: true,
+      enabled: !widget.processing,
       child: Material(
         color: colors.background.withValues(alpha: 0),
         shape: overlayShape,
         clipBehavior: Clip.antiAlias,
-        child: ShadFocusable(
-          canRequestFocus: true,
+        child: AxiButtonInteraction(
+          enabled: !widget.processing,
+          busy: widget.processing,
+          semanticLabel: context.l10n.signupAvatarEdit,
+          onPressed: widget.processing ? null : widget.onTap,
           onFocusChange: (focused) {
             if (!mounted) return;
             setState(
@@ -86,8 +91,6 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
                   : _HoverState.idle,
             );
           },
-          builder: (context, focused, child) =>
-              child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
             cursor: SystemMouseCursors.click,
             hoverStrategies: ShadTheme.of(context).hoverStrategies,
@@ -95,7 +98,8 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
               () =>
                   _hoverState = value ? _HoverState.hovered : _HoverState.idle,
             ),
-            onTap: widget.onTap,
+            onTap: widget.processing ? null : widget.onTap,
+            excludeFromSemantics: true,
             onTapDown: (_) => setState(() => _hoverState = _HoverState.hovered),
             onTapUp: (_) => setState(() => _hoverState = _HoverState.idle),
             onTapCancel: () => setState(() => _hoverState = _HoverState.idle),

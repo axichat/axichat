@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import 'package:axichat/src/common/ui/axi_collection_focus.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+Future<bool> revealAxiCollectionItem({
+  required BuildContext context,
+  required Object itemKey,
+  required AxiCollectionFocusController collectionController,
+  required ScrollController scrollController,
+}) async {
+  while (context.mounted &&
+      collectionController.isFocusRequestCurrent(itemKey) &&
+      scrollController.hasClients) {
+    final targetContext = collectionController.itemContext(itemKey);
+    if (targetContext != null && targetContext.mounted) {
+      await Scrollable.ensureVisible(targetContext);
+      return context.mounted &&
+          collectionController.isFocusRequestCurrent(itemKey);
+    }
+    final position = scrollController.position;
+    if (!position.hasContentDimensions || position.viewportDimension <= 0) {
+      return false;
+    }
+    final keys = collectionController.itemKeys;
+    final targetIndex = keys.indexOf(itemKey);
+    if (targetIndex < 0) return false;
+
+    double nextOffset;
+    if (targetIndex == 0) {
+      nextOffset = position.minScrollExtent;
+    } else if (targetIndex == keys.length - 1) {
+      nextOffset = position.maxScrollExtent;
+    } else {
+      int? nearestIndex;
+      double? nearestDistance;
+      for (var index = 0; index < keys.length; index += 1) {
+        final rowContext = collectionController.itemContext(keys[index]);
+        final renderObject = rowContext?.findRenderObject();
+        if (renderObject == null || !renderObject.attached) continue;
+        final viewport = RenderAbstractViewport.maybeOf(renderObject);
+        if (viewport == null) continue;
+        final offset = viewport.getOffsetToReveal(renderObject, 0).offset;
+        final distance = (offset - position.pixels).abs();
+        if (nearestDistance == null || distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = index;
+        }
+      }
+      if (nearestIndex == null) return false;
+      nextOffset =
+          position.pixels +
+          (targetIndex > nearestIndex
+              ? position.viewportDimension
+              : -position.viewportDimension);
+      nextOffset = nextOffset.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+    }
+    if (nextOffset == position.pixels) return false;
+    position.jumpTo(nextOffset);
+    await WidgetsBinding.instance.endOfFrame;
+  }
+  return false;
+}
+
+class AxiCollectionListView extends StatefulWidget {
+  const AxiCollectionListView({
+    super.key,
+    required this.itemKeys,
+    required this.itemBuilder,
+    this.controller,
+    this.header,
+    this.empty,
+    this.emptyLabel,
+    this.padding,
+    this.physics,
+    this.autofocus = false,
+  });
+
+  final List<Object> itemKeys;
+  final Widget Function(BuildContext context, int index, FocusNode focusNode)
+  itemBuilder;
+  final AxiCollectionFocusController? controller;
+  final Widget? header;
+  final Widget? empty;
+  final String? emptyLabel;
+  final EdgeInsetsGeometry? padding;
+  final ScrollPhysics? physics;
+  final bool autofocus;
+
+  @override
+  State<AxiCollectionListView> createState() => _AxiCollectionListViewState();
+}
+
+class _AxiCollectionListViewState extends State<AxiCollectionListView> {
+  final ScrollController _scrollController = ScrollController();
+  AxiCollectionFocusController? _internalController;
+
+  AxiCollectionFocusController get _controller =>
+      widget.controller ?? _internalController!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller == null) {
+      _internalController = AxiCollectionFocusController();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiCollectionListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller == null) {
+      _internalController ??= AxiCollectionFocusController();
+    }
+  }
+
+  @override
+  void dispose() {
+    _internalController?.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _revealItem(Object itemKey) => revealAxiCollectionItem(
+    context: context,
+    itemKey: itemKey,
+    collectionController: _controller,
+    scrollController: _scrollController,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final indexes = <Key, int>{
+      for (var index = 0; index < widget.itemKeys.length; index += 1)
+        ValueKey(widget.itemKeys[index]): index,
+    };
+    final list = AxiCollectionFocus.sliver(
+      controller: _controller,
+      itemKeys: widget.itemKeys,
+      autofocus: widget.autofocus,
+      revealItem: _revealItem,
+      emptyLabel: widget.emptyLabel,
+      child: widget.itemKeys.isEmpty
+          ? SliverToBoxAdapter(child: widget.empty ?? const SizedBox.shrink())
+          : SliverList.builder(
+              itemCount: widget.itemKeys.length,
+              findChildIndexCallback: (key) => indexes[key],
+              itemBuilder: (context, index) => AxiCollectionItem(
+                key: ValueKey(widget.itemKeys[index]),
+                itemKey: widget.itemKeys[index],
+                builder: (context, focusNode) =>
+                    widget.itemBuilder(context, index, focusNode),
+              ),
+            ),
+    );
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (notification.direction != ScrollDirection.idle) {
+          _controller.cancelPendingReveal();
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        controller: _scrollController,
+        physics: widget.physics,
+        slivers: [
+          if (widget.header != null)
+            SliverToBoxAdapter(
+              key: const ValueKey('collection-header'),
+              child: widget.header,
+            ),
+          SliverPadding(
+            key: const ValueKey('collection-list'),
+            padding: widget.padding ?? EdgeInsets.zero,
+            sliver: list,
+          ),
+        ],
+      ),
+    );
+  }
+}

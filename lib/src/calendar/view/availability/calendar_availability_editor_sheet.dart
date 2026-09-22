@@ -357,6 +357,7 @@ class _AvailabilityWindowRemoveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiIconButton(
       iconData: Icons.delete_outline,
+      semanticLabel: MaterialLocalizations.of(context).deleteButtonTooltip,
       tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
       onPressed: onPressed,
       color: calendarDangerColor,

@@ -38,7 +38,7 @@ class _UnregisterFormState extends State<UnregisterForm> {
 
   void _onPressed(BuildContext context) async {
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) return;
+    if (form == null || !form.validateAndFocus()) return;
     final passwordWasSkipped = context
         .read<AuthenticationCubit>()
         .passwordWasSkipped;
@@ -76,9 +76,15 @@ class _UnregisterFormState extends State<UnregisterForm> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                UnregisterForm.title(context.l10n),
-                style: context.textTheme.h3,
+              Focus(
+                autofocus: true,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    UnregisterForm.title(context.l10n),
+                    style: context.textTheme.h3,
+                  ),
+                ),
               ),
               SizedBox(height: spacing.l),
               if (passwordWasSkipped)
@@ -106,8 +112,10 @@ class _UnregisterFormState extends State<UnregisterForm> {
                   padding: unregisterFieldPadding,
                   child: PasswordInput(
                     placeholder: context.l10n.authPasswordPlaceholder,
-                    enabled: !loading,
+                    readOnly: loading,
                     controller: _passwordTextController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _onPressed(context),
                     autofillHints: const [AutofillHints.password],
                   ),
                 ),

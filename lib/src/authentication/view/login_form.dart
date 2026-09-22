@@ -35,6 +35,7 @@ class _LoginFormState extends State<LoginForm> {
   static final _loginLocalPartPattern = RegExp(r'^[a-zA-Z0-9._-]+$');
 
   final _formKey = GlobalKey<FormState>();
+  final _usernameFocusNode = FocusNode();
   final _passwordFocusNode = FocusNode();
   late TextEditingController _jidTextController;
   late TextEditingController _passwordTextController;
@@ -76,6 +77,7 @@ class _LoginFormState extends State<LoginForm> {
 
   @override
   void dispose() {
+    _usernameFocusNode.dispose();
     _passwordFocusNode.dispose();
     _jidTextController.removeListener(_notifyTargetChanged);
     _jidTextController.dispose();
@@ -84,9 +86,8 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   void _onPressed() {
-    FocusManager.instance.primaryFocus?.unfocus();
     final formState = _formKey.currentState;
-    if (formState == null || !formState.validate()) {
+    if (formState == null || !formState.validateAndFocus()) {
       return;
     }
     widget.onSubmitStart?.call();
@@ -239,6 +240,7 @@ class _LoginFormState extends State<LoginForm> {
                               liveRegion: true,
                               container: true,
                               label: context.l10n.signupErrorPrefix(errorText),
+                              excludeSemantics: true,
                               child: Text(
                                 errorText,
                                 style: context.textTheme.small.copyWith(
@@ -254,14 +256,20 @@ class _LoginFormState extends State<LoginForm> {
                         textField: true,
                         child: AxiTextFormField(
                           key: loginUsernameKey,
+                          focusNode: _usernameFocusNode,
+                          autofocus: true,
                           autocorrect: false,
                           textInputAction: TextInputAction.next,
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.username],
                           placeholder: Text(context.l10n.authUsername),
-                          enabled: formEnabled,
+                          enabled: widget.enabled,
+                          readOnly: isBusy,
                           controller: _jidTextController,
-                          onSubmitted: (_) => _passwordFocusNode.requestFocus(),
+                          onEditingComplete: isBusy ? () {} : null,
+                          onSubmitted: isBusy
+                              ? null
+                              : (_) => _passwordFocusNode.requestFocus(),
                           trailing: EndpointSuffix(server: state.server),
                           validator: (text) {
                             if (text.isEmpty) {
@@ -287,11 +295,13 @@ class _LoginFormState extends State<LoginForm> {
                       padding: horizontalPadding,
                       child: PasswordInput(
                         key: loginPasswordKey,
-                        enabled: formEnabled,
+                        enabled: widget.enabled,
+                        readOnly: isBusy,
                         controller: _passwordTextController,
                         focusNode: _passwordFocusNode,
                         autofillHints: const [AutofillHints.password],
                         textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _onPressed(),
                       ),
                     ),
                     SizedBox(height: spacing.m),

@@ -125,6 +125,7 @@ class _EmailDemoScreenState extends State<EmailDemoScreen> {
                               height: sizing.iconButtonSize,
                               child: AxiIconButton.ghost(
                                 iconData: LucideIcons.arrowLeft,
+                                semanticLabel: context.l10n.commonBack,
                                 tooltip: context.l10n.commonBack,
                                 onPressed: () => Navigator.maybePop(context),
                               ),

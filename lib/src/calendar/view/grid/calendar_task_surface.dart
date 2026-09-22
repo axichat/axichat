@@ -110,6 +110,8 @@ class CalendarTaskSurface extends StatefulWidget {
     this.supportsTaskActions = true,
     this.accentColorOverride,
     this.overlay,
+    this.focusNode,
+    this.semanticLabel,
   });
 
   final CalendarTask task;
@@ -119,6 +121,8 @@ class CalendarTaskSurface extends StatefulWidget {
   final bool supportsTaskActions;
   final Color? accentColorOverride;
   final Widget? overlay;
+  final FocusNode? focusNode;
+  final String? semanticLabel;
 
   @override
   State<CalendarTaskSurface> createState() => _CalendarTaskSurfaceState();
@@ -300,6 +304,8 @@ class _CalendarTaskSurfaceState extends State<CalendarTaskSurface> {
                 key: ValueKey(task.id),
                 interactionController: _interactionController,
                 task: task,
+                focusNode: enableInteractions ? widget.focusNode : null,
+                semanticLabel: widget.semanticLabel,
                 onResizePreview: enableMutations
                     ? _callbacks.onResizePreview
                     : null,

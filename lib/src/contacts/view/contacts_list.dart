@@ -22,6 +22,8 @@ import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/roster/view/roster_invites_list.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:file_picker/file_picker.dart';
@@ -155,14 +157,6 @@ class _ContactsListState extends State<ContactsList> {
               ),
             );
           }
-          if (items.isEmpty) {
-            return Center(
-              child: Text(
-                context.l10n.rosterEmpty,
-                style: context.textTheme.muted,
-              ),
-            );
-          }
           return _ContactsListBody(items: items);
         },
       ),
@@ -182,9 +176,49 @@ class ContactsActionGroup extends StatelessWidget {
       runSpacing: spacing.s,
       children: [
         ContactsFilterButton(locate: locate),
+        const ContactsRequestsButton(),
         const ContactsImportButton(),
         const ContactsAddButton(),
       ],
+    );
+  }
+}
+
+class ContactsRequestsButton extends StatelessWidget {
+  const ContactsRequestsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final locate = context.read;
+    return BlocSelector<RosterCubit, RosterState, int?>(
+      selector: (state) => state.invites?.length,
+      builder: (context, count) => AxiButton.text(
+        key: const ValueKey('contact-requests'),
+        label: count == null
+            ? l10n.contactsRequestsTitle
+            : l10n.contactsRequestsAction(count),
+        variant: AxiButtonVariant.secondary,
+        leading: Icon(
+          LucideIcons.userRoundCheck,
+          size: context.sizing.menuItemIconSize,
+        ),
+        onPressed: () async {
+          await showAdaptiveBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            showCloseButton: true,
+            semanticsLabel: l10n.contactsRequestsTitle,
+            builder: (context) => MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: locate<RosterCubit>()),
+                BlocProvider.value(value: locate<BlocklistCubit>()),
+              ],
+              child: const RosterInvitesList(),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -239,6 +273,7 @@ class _ContactsFilterButtonState extends State<ContactsFilterButton> {
           trigger = AxiIconButton.outline(
             iconData: LucideIcons.listFilter,
             iconSize: iconSize,
+            semanticLabel: tooltip,
             tooltip: tooltip,
             onPressed: popoverController.toggle,
           );
@@ -261,6 +296,7 @@ class _ContactsFilterButtonState extends State<ContactsFilterButton> {
               actions: [
                 for (final option in filters)
                   AxiMenuAction(
+                    key: option.id,
                     icon: option.id == selectedFilter.id
                         ? LucideIcons.check
                         : null,
@@ -377,20 +413,30 @@ class _ContactsListBody extends StatelessWidget {
     final spacing = context.spacing;
     return ColoredBox(
       color: context.colorScheme.background,
-      child: ListView.builder(
+      child: AxiCollectionListView(
+        emptyLabel: context.l10n.rosterEmpty,
+        empty: ExcludeSemantics(
+          child: Center(
+            child: Text(
+              context.l10n.rosterEmpty,
+              style: context.textTheme.muted,
+            ),
+          ),
+        ),
         padding: EdgeInsets.only(top: spacing.m, bottom: spacing.m),
-        itemCount: items.length,
-        itemBuilder: (context, index) =>
-            _ContactListTile(contact: items[index]),
+        itemKeys: [for (final contact in items) contact.address],
+        itemBuilder: (context, index, focusNode) =>
+            _ContactListTile(contact: items[index], focusNode: focusNode),
       ),
     );
   }
 }
 
 class _ContactListTile extends StatelessWidget {
-  const _ContactListTile({required this.contact});
+  const _ContactListTile({required this.contact, required this.focusNode});
 
   final ContactDirectoryEntry contact;
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -429,12 +475,15 @@ class _ContactListTile extends StatelessWidget {
       ),
       child: AxiListTile(
         key: ValueKey(address),
+        focusNode: focusNode,
+        skipTraversal: true,
         onTap: () =>
             showContactDetailsSheet(context: context, contact: contact),
         menuItems: [
           if (contact.hasXmppRoster)
             AxiMenuItem(
               action: AxiMenuAction(
+                key: (address, 'open-chat'),
                 label: context.l10n.commonOpen,
                 leading: const Icon(LucideIcons.messagesSquare),
                 onPressed: () =>
@@ -447,6 +496,7 @@ class _ContactListTile extends StatelessWidget {
           ))
             AxiMenuItem(
               action: AxiMenuAction(
+                key: (address, 'compose-email'),
                 label: context.l10n.contactsComposeEmail,
                 leading: const Icon(LucideIcons.mail),
                 onPressed: () => openComposeDraft(
@@ -1403,6 +1453,9 @@ class _ContactDetailRow extends StatelessWidget {
             iconData: currentField == null
                 ? LucideIcons.plus
                 : LucideIcons.pencil,
+            semanticLabel: currentField == null
+                ? context.l10n.commonAdd
+                : context.l10n.chatActionEdit,
             tooltip: currentField == null
                 ? context.l10n.commonAdd
                 : context.l10n.chatActionEdit,
@@ -1411,6 +1464,7 @@ class _ContactDetailRow extends StatelessWidget {
           if (currentField != null)
             AxiIconButton.ghost(
               iconData: LucideIcons.trash,
+              semanticLabel: context.l10n.commonRemove,
               tooltip: context.l10n.commonRemove,
               onPressed: disabled ? null : () => _removeField(context),
             ),

@@ -33,6 +33,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   String _lastNewPasswordValue = '';
   bool _passwordSafetyCheckInProgress = false;
   bool _showPasswordRiskPrompt = false;
+  bool _focusPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   int _passwordRiskResetTick = 0;
 
@@ -103,8 +104,10 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   }
 
   void _onPressed(BuildContext context) async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     final form = _formKey.currentState;
-    if (form == null || !form.validate()) return;
+    if (form == null || !form.validateAndFocus()) return;
     final locate = context.read;
     final settingsState = locate<SettingsCubit>().state;
     final usesStrictPasswordPolicy = settingsState.endpointConfig.isAxiImDomain;
@@ -133,6 +136,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     );
     if (passwordRisk != null && !_passwordRiskAcknowledged(passwordRisk)) {
       setState(() {
+        _focusPasswordRiskPrompt = focusScope.focusedControlInTree == origin;
         _showPasswordRiskPrompt = true;
         _showPasswordRiskError = true;
       });
@@ -215,8 +219,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 Padding(
                   padding: EdgeInsets.all(spacing.s),
                   child: PasswordInput(
+                    autofocus: true,
                     placeholder: context.l10n.authPasswordCurrentPlaceholder,
-                    enabled: !submitting,
+                    readOnly: submitting,
                     controller: _passwordTextController,
                     autofillHints: const [AutofillHints.password],
                   ),
@@ -224,8 +229,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               Padding(
                 padding: EdgeInsets.all(spacing.s),
                 child: PasswordInput(
+                  autofocus: passwordWasSkipped,
                   placeholder: context.l10n.authPasswordNewPlaceholder,
-                  enabled: !submitting,
+                  readOnly: submitting,
                   controller: _newPasswordTextController,
                   autofillHints: const [AutofillHints.newPassword],
                 ),
@@ -234,7 +240,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
                 padding: EdgeInsets.all(spacing.s),
                 child: PasswordInput(
                   placeholder: context.l10n.authPasswordConfirmNewPlaceholder,
-                  enabled: !submitting,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _onPressed(context),
+                  readOnly: submitting,
                   controller: _newPassword2TextController,
                   autofillHints: const [AutofillHints.newPassword],
                   validator: (value) {
@@ -262,6 +270,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               Padding(
                 padding: EdgeInsets.all(spacing.s),
                 child: AuthPasswordRiskNotice(
+                  autofocus: _focusPasswordRiskPrompt,
                   risk: visiblePasswordRisk,
                   allowed: _passwordRiskAcknowledged(visiblePasswordRisk),
                   enabled: !submitting,

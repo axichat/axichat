@@ -296,13 +296,14 @@ class AxiInputState extends State<AxiInput>
     implements AxiTextSelectionGestureDetectorBuilderDelegate {
   // ignore: use_late_for_private_fields_and_variables
   FocusNode? _focusNode;
-  FocusNode get effectiveFocusNode => widget.focusNode ?? _focusNode!;
+  FocusNode get effectiveFocusNode =>
+      widget.focusNode ?? (_focusNode ??= FocusNode());
   final hasFocus = ValueNotifier(false);
   RestorableTextEditingController? _controller;
   TextEditingController get _sourceController =>
       widget.controller ?? _controller!.value;
-  late TypingTextEditingController _typingController;
-  TextEditingController get effectiveController => _typingController;
+  TypingTextEditingController? _typingController;
+  TextEditingController get effectiveController => _typingController!;
   bool _showSelectionHandles = false;
   final _groupId = UniqueKey();
 
@@ -315,25 +316,30 @@ class AxiInputState extends State<AxiInput>
   void initState() {
     super.initState();
     if (widget.focusNode == null) {
-      _focusNode = FocusNode(
-        canRequestFocus: widget.enabled && !widget.readOnly,
-      );
+      _focusNode = FocusNode(canRequestFocus: widget.enabled);
     }
-    effectiveFocusNode.canRequestFocus = widget.enabled && !widget.readOnly;
+    effectiveFocusNode.canRequestFocus = widget.enabled;
     effectiveFocusNode.addListener(onFocusChange);
 
     if (widget.controller == null) {
       _createLocalController(TextEditingValue(text: widget.initialValue ?? ''));
     }
-    _typingController = TypingTextEditingController(source: _sourceController);
     if (widget.scrollController == null) _scrollController = ScrollController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _typingController ??= TypingTextEditingController(
+      source: _sourceController,
+    );
   }
 
   @override
   void didUpdateWidget(AxiInput oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.focusNode != oldWidget.focusNode) {
-      oldWidget.focusNode?.removeListener(onFocusChange);
+      (oldWidget.focusNode ?? _focusNode)?.removeListener(onFocusChange);
       effectiveFocusNode.addListener(onFocusChange);
     }
     if (widget.controller == null && oldWidget.controller != null) {
@@ -343,12 +349,12 @@ class AxiInputState extends State<AxiInput>
       _controller!.dispose();
       _controller = null;
     }
-    _typingController.updateSource(_sourceController, null);
+    _typingController!.updateSource(_sourceController, null);
 
     if (widget.focusNode != oldWidget.focusNode ||
         widget.enabled != oldWidget.enabled ||
         widget.readOnly != oldWidget.readOnly) {
-      effectiveFocusNode.canRequestFocus = widget.enabled && !widget.readOnly;
+      effectiveFocusNode.canRequestFocus = widget.enabled;
       if (!widget.enabled && effectiveFocusNode.hasFocus) {
         effectiveFocusNode.unfocus();
       }
@@ -363,9 +369,10 @@ class AxiInputState extends State<AxiInput>
   void dispose() {
     effectiveFocusNode.removeListener(onFocusChange);
 
-    if (widget.focusNode == null) effectiveFocusNode.dispose();
+    _focusNode?.dispose();
+    hasFocus.dispose();
     _controller?.dispose();
-    _typingController.dispose();
+    _typingController?.dispose();
     _scrollController?.dispose();
     super.dispose();
   }
@@ -422,6 +429,7 @@ class AxiInputState extends State<AxiInput>
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     if (_controller != null) _registerController();
+    _typingController?.updateSource(_sourceController, null);
   }
 
   void _handleSelectionChanged(
@@ -711,128 +719,123 @@ class AxiInputState extends State<AxiInput>
                       Flexible(
                         child: ConstrainedBox(
                           constraints: effectiveConstraints,
-                          child: AbsorbPointer(
-                            absorbing: widget.readOnly,
-                            child: Padding(
-                              padding: effectiveInputPadding,
-                              child: Stack(
-                                children: [
-                                  if (textEditingValue.text.isEmpty &&
-                                      widget.placeholder != null)
-                                    Positioned.fill(
-                                      child: Align(
-                                        alignment:
-                                            effectivePlaceholderAlignment,
-                                        child: DefaultTextStyle(
-                                          style: effectivePlaceholderStyle,
-                                          child: widget.placeholder!,
-                                        ),
-                                      ),
-                                    ),
-                                  RepaintBoundary(
-                                    child: UnmanagedRestorationScope(
-                                      bucket: bucket,
-                                      child: axi.EditableText(
-                                        showSelectionHandles:
-                                            _showSelectionHandles,
-                                        key: editableTextKey,
-                                        controller: effectiveController,
-                                        obscuringCharacter:
-                                            widget.obscuringCharacter,
-                                        readOnly: widget.readOnly,
-                                        focusNode: effectiveFocusNode,
-                                        onSelectionChanged:
-                                            _handleSelectionChanged,
-                                        selectionColor: focused
-                                            ? widget.selectionColor ??
-                                                  theme.colorScheme.selection
-                                            : null,
-                                        selectionHeightStyle:
-                                            widget.selectionHeightStyle,
-                                        selectionWidthStyle:
-                                            widget.selectionWidthStyle,
-                                        contextMenuBuilder:
-                                            effectiveContextMenuBuilder,
-                                        selectionControls:
-                                            effectiveSelectionControls,
-                                        mouseCursor: effectiveMouseCursor,
-                                        enableInteractiveSelection:
-                                            widget.enableInteractiveSelection,
-                                        style: effectiveTextStyle,
-                                        strutStyle: widget.strutStyle,
-                                        cursorColor: transparentCursorColor,
-                                        typingCaretColor: resolvedCursorColor,
-                                        typingAnimationDuration:
-                                            baseAnimationDuration,
-                                        backgroundCursorColor:
-                                            theme.colorScheme.mutedForeground,
-                                        keyboardType: widget.keyboardType,
-                                        keyboardAppearance:
-                                            widget.keyboardAppearance ??
-                                            theme.brightness,
-                                        textInputAction: widget.textInputAction,
-                                        textCapitalization:
-                                            widget.textCapitalization,
-                                        autofocus: widget.autofocus,
-                                        obscureText: widget.obscureText,
-                                        autocorrect: widget.autocorrect,
-                                        magnifierConfiguration:
-                                            widget.magnifierConfiguration,
-                                        smartDashesType: widget.smartDashesType,
-                                        smartQuotesType: widget.smartQuotesType,
-                                        enableSuggestions:
-                                            widget.enableSuggestions,
-                                        maxLines: effectiveMaxLines,
-                                        minLines: effectiveMinLines,
-                                        expands: effectiveExpands,
-                                        onChanged: widget.onChanged,
-                                        onEditingComplete:
-                                            widget.onEditingComplete,
-                                        onSubmitted: widget.onSubmitted,
-                                        onAppPrivateCommand:
-                                            widget.onAppPrivateCommand,
-                                        inputFormatters:
-                                            effectiveInputFormatters,
-                                        cursorWidth: widget.cursorWidth,
-                                        cursorHeight: widget.cursorHeight,
-                                        cursorRadius: widget.cursorRadius,
-                                        scrollPadding: widget.scrollPadding,
-                                        dragStartBehavior:
-                                            widget.dragStartBehavior,
-                                        scrollPhysics: widget.scrollPhysics,
-                                        scrollController:
-                                            effectiveScrollController,
-                                        scrollBehavior:
-                                            ScrollConfiguration.of(
-                                              context,
-                                            ).copyWith(
-                                              scrollbars: isMultiline,
-                                              overscroll: false,
-                                            ),
-                                        autofillHints: widget.autofillHints,
-                                        clipBehavior: widget.clipBehavior,
-                                        restorationId: 'editable',
-                                        stylusHandwritingEnabled:
-                                            widget.stylusHandwritingEnabled,
-                                        // ignore: lines_longer_than_80_chars
-                                        enableIMEPersonalizedLearning: widget
-                                            .enableIMEPersonalizedLearning,
-                                        // ignore: lines_longer_than_80_chars
-                                        contentInsertionConfiguration: widget
-                                            .contentInsertionConfiguration,
-                                        undoController: widget.undoController,
-                                        spellCheckConfiguration:
-                                            widget.spellCheckConfiguration,
-                                        textAlign: widget.textAlign,
-                                        onTapOutside: widget.onPressedOutside,
-                                        rendererIgnoresPointer: true,
-                                        showCursor: widget.showCursor,
-                                        groupId: effectiveGroupId,
+                          child: Padding(
+                            padding: effectiveInputPadding,
+                            child: Stack(
+                              children: [
+                                if (textEditingValue.text.isEmpty &&
+                                    widget.placeholder != null)
+                                  Positioned.fill(
+                                    child: Align(
+                                      alignment: effectivePlaceholderAlignment,
+                                      child: DefaultTextStyle(
+                                        style: effectivePlaceholderStyle,
+                                        child: widget.placeholder!,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                RepaintBoundary(
+                                  child: UnmanagedRestorationScope(
+                                    bucket: bucket,
+                                    child: axi.EditableText(
+                                      showSelectionHandles:
+                                          _showSelectionHandles,
+                                      key: editableTextKey,
+                                      controller: effectiveController,
+                                      obscuringCharacter:
+                                          widget.obscuringCharacter,
+                                      readOnly: widget.readOnly,
+                                      focusNode: effectiveFocusNode,
+                                      onSelectionChanged:
+                                          _handleSelectionChanged,
+                                      selectionColor: focused
+                                          ? widget.selectionColor ??
+                                                theme.colorScheme.selection
+                                          : null,
+                                      selectionHeightStyle:
+                                          widget.selectionHeightStyle,
+                                      selectionWidthStyle:
+                                          widget.selectionWidthStyle,
+                                      contextMenuBuilder:
+                                          effectiveContextMenuBuilder,
+                                      selectionControls:
+                                          effectiveSelectionControls,
+                                      mouseCursor: effectiveMouseCursor,
+                                      enableInteractiveSelection:
+                                          widget.enableInteractiveSelection,
+                                      style: effectiveTextStyle,
+                                      strutStyle: widget.strutStyle,
+                                      cursorColor: transparentCursorColor,
+                                      typingCaretColor: resolvedCursorColor,
+                                      typingAnimationDuration:
+                                          baseAnimationDuration,
+                                      backgroundCursorColor:
+                                          theme.colorScheme.mutedForeground,
+                                      keyboardType: widget.keyboardType,
+                                      keyboardAppearance:
+                                          widget.keyboardAppearance ??
+                                          theme.brightness,
+                                      textInputAction: widget.textInputAction,
+                                      textCapitalization:
+                                          widget.textCapitalization,
+                                      autofocus: widget.autofocus,
+                                      obscureText: widget.obscureText,
+                                      autocorrect: widget.autocorrect,
+                                      magnifierConfiguration:
+                                          widget.magnifierConfiguration,
+                                      smartDashesType: widget.smartDashesType,
+                                      smartQuotesType: widget.smartQuotesType,
+                                      enableSuggestions:
+                                          widget.enableSuggestions,
+                                      maxLines: effectiveMaxLines,
+                                      minLines: effectiveMinLines,
+                                      expands: effectiveExpands,
+                                      onChanged: widget.onChanged,
+                                      onEditingComplete:
+                                          widget.onEditingComplete,
+                                      onSubmitted: widget.onSubmitted,
+                                      onAppPrivateCommand:
+                                          widget.onAppPrivateCommand,
+                                      inputFormatters: effectiveInputFormatters,
+                                      cursorWidth: widget.cursorWidth,
+                                      cursorHeight: widget.cursorHeight,
+                                      cursorRadius: widget.cursorRadius,
+                                      scrollPadding: widget.scrollPadding,
+                                      dragStartBehavior:
+                                          widget.dragStartBehavior,
+                                      scrollPhysics: widget.scrollPhysics,
+                                      scrollController:
+                                          effectiveScrollController,
+                                      scrollBehavior:
+                                          ScrollConfiguration.of(
+                                            context,
+                                          ).copyWith(
+                                            scrollbars: isMultiline,
+                                            overscroll: false,
+                                          ),
+                                      autofillHints: widget.autofillHints,
+                                      clipBehavior: widget.clipBehavior,
+                                      restorationId: 'editable',
+                                      stylusHandwritingEnabled:
+                                          widget.stylusHandwritingEnabled,
+                                      // ignore: lines_longer_than_80_chars
+                                      enableIMEPersonalizedLearning:
+                                          widget.enableIMEPersonalizedLearning,
+                                      // ignore: lines_longer_than_80_chars
+                                      contentInsertionConfiguration:
+                                          widget.contentInsertionConfiguration,
+                                      undoController: widget.undoController,
+                                      spellCheckConfiguration:
+                                          widget.spellCheckConfiguration,
+                                      textAlign: widget.textAlign,
+                                      onTapOutside: widget.onPressedOutside,
+                                      rendererIgnoresPointer: true,
+                                      showCursor: widget.showCursor,
+                                      groupId: effectiveGroupId,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

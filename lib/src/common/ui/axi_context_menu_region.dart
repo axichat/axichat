@@ -80,6 +80,7 @@ class AxiContextMenu extends StatelessWidget {
         }
         return AxiMenuDismissScope(
           dismiss: controller.hide,
+          onTraverseOutside: controller.traverseOutside,
           child: ShadMouseArea(
             groupId: groupId,
             onEnter: (_) => onHoverArea?.call(true),
@@ -103,79 +104,143 @@ class _AxiContextMenuItems extends StatefulWidget {
 }
 
 class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
-  late final FocusNode _scopeNode;
-  late List<FocusNode> _itemFocusNodes;
+  final FocusNode _scopeNode = FocusNode(
+    debugLabel: 'AxiContextMenuScope',
+    skipTraversal: true,
+  );
+  final Map<Object, ({AxiMenuAction action, FocusNode node})> _items = {};
 
   @override
   void initState() {
     super.initState();
-    _scopeNode = FocusNode(debugLabel: 'AxiContextMenuScope');
-    _itemFocusNodes = _createItemFocusNodes();
+    _scopeNode.addListener(_focusChanged);
   }
 
-  @override
-  void didUpdateWidget(covariant _AxiContextMenuItems oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.items.length != widget.items.length) {
-      for (final FocusNode node in _itemFocusNodes) {
-        node.dispose();
-      }
-      _itemFocusNodes = _createItemFocusNodes();
+  List<FocusNode> _orderedNodes(Iterable<FocusNode> nodes) =>
+      ReadingOrderTraversalPolicy()
+          .sortDescendants(
+            nodes.where((node) {
+              final renderObject = node.context?.findRenderObject();
+              return node.canRequestFocus &&
+                  renderObject is RenderBox &&
+                  renderObject.attached &&
+                  renderObject.hasSize;
+            }),
+            _scopeNode,
+          )
+          .toList();
+
+  void _registerItem(AxiMenuAction action, FocusNode node) {
+    final existing = _items[action.key];
+    if (existing != null && existing.node != node) {
+      throw ArgumentError.value(
+        action.key,
+        'key',
+        'Menu action is already mounted.',
+      );
     }
+    if (existing != null &&
+        existing.node.hasFocus &&
+        existing.action.canRequestFocus &&
+        !action.canRequestFocus) {
+      final nodes = _orderedNodes(
+        _items.values
+            .where((item) => item.action.canRequestFocus)
+            .map((item) => item.node),
+      );
+      final index = nodes.indexOf(node);
+      nodes.remove(node);
+      if (index >= 0 && nodes.isNotEmpty) {
+        nodes[index < nodes.length ? index : nodes.length - 1].requestFocus();
+      } else {
+        _scopeNode.requestFocus();
+      }
+    }
+    _items[action.key] = (action: action, node: node);
+  }
+
+  void _unregisterItem(Object key, FocusNode node) {
+    if (_items[key]?.node != node) return;
+    if (!mounted || !node.hasFocus || _scopeNode.context == null) {
+      _items.remove(key);
+      return;
+    }
+    final ordered = _orderedNodes(
+      _items.values
+          .where((item) => item.action.canRequestFocus)
+          .map((item) => item.node),
+    );
+    final index = ordered.indexOf(node);
+    _items.remove(key);
+    if (index < 0) return;
+    ordered.remove(node);
+    if (ordered.isEmpty) {
+      _scopeNode.requestFocus();
+    } else {
+      ordered[index < ordered.length ? index : ordered.length - 1]
+          .requestFocus();
+    }
+  }
+
+  void _focusChanged() {
+    if (!_scopeNode.hasPrimaryFocus) return;
+    final nodes = _orderedNodes(_scopeNode.traversalDescendants);
+    if (nodes.isNotEmpty) nodes.first.requestFocus();
   }
 
   @override
   void dispose() {
     _scopeNode.dispose();
-    for (final FocusNode node in _itemFocusNodes) {
-      node.dispose();
-    }
     super.dispose();
   }
 
-  List<FocusNode> _createItemFocusNodes() => List<FocusNode>.generate(
-    widget.items.length,
-    (index) => FocusNode(debugLabel: 'AxiContextMenuItem:$index'),
-  );
-
-  int? get _firstFocusableDirectItemIndex {
-    for (int index = 0; index < widget.items.length; index += 1) {
-      if (widget.items[index] case final AxiMenuItem item
-          when item.action.enabled && item.action.onPressed != null) {
-        return index;
-      }
-    }
-    return null;
-  }
-
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (!node.hasPrimaryFocus || event is! KeyDownEvent) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    final List<FocusNode> descendants = <FocusNode>[
-      for (int index = 0; index < widget.items.length; index += 1)
-        if (widget.items[index] case final AxiMenuItem item
-            when item.action.enabled && item.action.onPressed != null)
-          _itemFocusNodes[index],
-      ...node.traversalDescendants.where(
-        (descendant) =>
-            descendant.canRequestFocus &&
-            !descendant.skipTraversal &&
-            !_itemFocusNodes.contains(descendant),
-      ),
-    ];
-    if (descendants.isEmpty) {
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
       return KeyEventResult.ignored;
     }
+    final nodes = _orderedNodes(
+      _items.values
+          .where((item) => item.action.canRequestFocus)
+          .map((item) => item.node),
+    );
+    final index = nodes.indexWhere((item) => item.hasPrimaryFocus);
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final onTraverseOutside = AxiMenuDismissScope.maybeOf(
+        context,
+      )?.onTraverseOutside;
+      if (onTraverseOutside == null) return KeyEventResult.ignored;
+      final forward = !HardwareKeyboard.instance.isShiftPressed;
+      final descendants = _orderedNodes(_scopeNode.traversalDescendants);
+      if (index >= 0 ||
+          descendants.isEmpty ||
+          (forward ? descendants.last : descendants.first).hasPrimaryFocus) {
+        onTraverseOutside(forward);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (index < 0 || HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final int target;
     if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      descendants.first.requestFocus();
-      return KeyEventResult.handled;
+      target = index < nodes.length - 1 ? index + 1 : index;
+    } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      target = index > 0 ? index - 1 : index;
+    } else if (event.logicalKey == LogicalKeyboardKey.home) {
+      target = 0;
+    } else if (event.logicalKey == LogicalKeyboardKey.end) {
+      target = nodes.length - 1;
+    } else {
+      return KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      descendants.last.requestFocus();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    nodes[target].requestFocus();
+    return KeyEventResult.handled;
   }
 
   @override
@@ -190,33 +255,29 @@ class _AxiContextMenuItemsState extends State<_AxiContextMenuItems> {
           padding: EdgeInsets.all(context.spacing.xs),
           backgroundColor: context.colorScheme.popover,
           borderColor: context.colorScheme.border,
-          child: Focus(
-            focusNode: _scopeNode,
-            autofocus: true,
-            onKeyEvent: _handleKeyEvent,
-            child: Shortcuts(
-              shortcuts: const <ShortcutActivator, Intent>{
-                SingleActivator(LogicalKeyboardKey.arrowDown):
-                    DirectionalFocusIntent(TraversalDirection.down),
-                SingleActivator(LogicalKeyboardKey.arrowUp):
-                    DirectionalFocusIntent(TraversalDirection.up),
-              },
+          child: AxiMenuItemFocusScope(
+            register: _registerItem,
+            unregister: _unregisterItem,
+            child: Focus(
+              focusNode: _scopeNode,
+              autofocus: true,
+              onKeyEvent: _handleKeyEvent,
               child: FocusTraversalGroup(
-                policy: OrderedTraversalPolicy(),
+                policy: ReadingOrderTraversalPolicy(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (int index = 0; index < widget.items.length; index += 1)
-                      if (widget.items[index] case final AxiMenuItem item)
+                    for (final item in widget.items)
+                      if (item is AxiMenuItem)
                         AxiMenuItem(
-                          key: item.key,
+                          key: ValueKey(item.action.key),
                           action: item.action,
-                          focusNode: _itemFocusNodes[index],
-                          autofocus: index == _firstFocusableDirectItemIndex,
+                          focusNode: item.focusNode,
+                          autofocus: item.autofocus,
                         )
                       else
-                        widget.items[index],
+                        item,
                   ],
                 ),
               ),

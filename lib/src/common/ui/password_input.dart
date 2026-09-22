@@ -16,6 +16,7 @@ class PasswordInput extends StatefulWidget {
     required this.controller,
     this.placeholder,
     this.enabled = false,
+    this.readOnly = false,
     this.focusNode,
     this.textInputAction,
     this.onEditingComplete,
@@ -24,9 +25,11 @@ class PasswordInput extends StatefulWidget {
     this.validator,
     this.semanticsLabel,
     this.autofillHints,
+    this.autofocus = false,
   });
 
   final bool enabled;
+  final bool readOnly;
   final FocusNode? focusNode;
   final String? placeholder;
   final TextInputAction? textInputAction;
@@ -37,6 +40,7 @@ class PasswordInput extends StatefulWidget {
   final TextEditingController controller;
   final String? semanticsLabel;
   final Iterable<String>? autofillHints;
+  final bool autofocus;
 
   @override
   State<PasswordInput> createState() => _PasswordInputState();
@@ -52,51 +56,54 @@ class _PasswordInputState extends State<PasswordInput> {
     final defaultLabel = widget.confirmValidator != null
         ? l10n.authPasswordConfirm
         : l10n.authPassword;
-    final semanticsLabel = widget.semanticsLabel ?? defaultLabel;
-    return Semantics(
-      label: semanticsLabel,
-      textField: true,
-      child: AxiTextFormField(
-        placeholder: Text(widget.placeholder ?? defaultLabel),
-        enabled: widget.enabled,
-        focusNode: widget.focusNode,
-        obscureText: obscure,
-        controller: widget.controller,
-        textInputAction: widget.textInputAction,
-        autofillHints: widget.autofillHints,
-        onEditingComplete: widget.onEditingComplete,
-        onSubmitted: widget.onSubmitted,
-        trailing: ExcludeFocusTraversal(
-          child: AxiIconButton.ghost(
-            backgroundColor: context.colorScheme.muted,
-            color: context.colorScheme.mutedForeground,
-            borderColor: Colors.transparent,
-            iconData: obscure ? LucideIcons.eyeOff : LucideIcons.eye,
-            iconSize: sizing.inputSuffixIconSize,
-            buttonSize: sizing.inputSuffixButtonSize,
-            tapTargetSize: sizing.inputSuffixButtonSize,
-            onPressed: widget.enabled
-                ? () {
-                    setState(() => obscure = !obscure);
-                  }
-                : null,
-          ),
-        ),
-        validator: (text) {
-          final localizations = context.l10n;
-          final confirmationValidator =
-              widget.confirmValidator ??
-              (value) => _defaultValidator(localizations, value);
-          final baseResult = confirmationValidator(text);
-          if (baseResult != null) {
-            return baseResult;
-          }
-          if (widget.validator != null) {
-            return widget.validator!(text);
-          }
-          return null;
-        },
+    final semanticsLabel =
+        widget.semanticsLabel ?? widget.placeholder ?? defaultLabel;
+    return AxiTextFormField(
+      semanticsLabel: semanticsLabel,
+      placeholder: Text(widget.placeholder ?? defaultLabel),
+      enabled: widget.enabled,
+      readOnly: widget.readOnly,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      obscureText: obscure,
+      controller: widget.controller,
+      textInputAction: widget.textInputAction,
+      autofillHints: widget.autofillHints,
+      onEditingComplete: widget.readOnly
+          ? () {}
+          : widget.onEditingComplete ??
+                (widget.onSubmitted == null ? null : () {}),
+      onSubmitted: widget.readOnly ? null : widget.onSubmitted,
+      trailing: AxiIconButton.ghost(
+        semanticLabel: obscure ? l10n.authShowPassword : l10n.authHidePassword,
+        tooltip: obscure ? l10n.authShowPassword : l10n.authHidePassword,
+        backgroundColor: context.colorScheme.muted,
+        color: context.colorScheme.mutedForeground,
+        borderColor: Colors.transparent,
+        iconData: obscure ? LucideIcons.eyeOff : LucideIcons.eye,
+        iconSize: sizing.inputSuffixIconSize,
+        buttonSize: sizing.inputSuffixButtonSize,
+        tapTargetSize: sizing.inputSuffixButtonSize,
+        onPressed: widget.enabled
+            ? () {
+                setState(() => obscure = !obscure);
+              }
+            : null,
       ),
+      validator: (text) {
+        final localizations = context.l10n;
+        final confirmationValidator =
+            widget.confirmValidator ??
+            (value) => _defaultValidator(localizations, value);
+        final baseResult = confirmationValidator(text);
+        if (baseResult != null) {
+          return baseResult;
+        }
+        if (widget.validator != null) {
+          return widget.validator!(text);
+        }
+        return null;
+      },
     );
   }
 

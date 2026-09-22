@@ -829,6 +829,8 @@ class _MemberTileState extends State<_MemberTile> {
     final menuActions = actionSpecs
         .map(
           (action) => AxiMenuAction(
+            key: (widget.occupant.occupantId, action.id),
+            loading: _loadingActionId == action.id,
             label: action.label,
             leading: _loadingActionId == action.id
                 ? const AxiProgressIndicator()
@@ -1128,6 +1130,7 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SignupAvatarEditorPanel(
+                    processing: avatarState.isBusy,
                     mode: avatarState.editorMode,
                     avatarBytes: avatarState.previewBytes,
                     showRotationTimer: avatarState.carouselRunning,
@@ -1386,6 +1389,7 @@ class _HeaderRow extends StatelessWidget {
           SizedBox(width: spacing.s),
           AxiIconButton(
             iconData: LucideIcons.x,
+            semanticLabel: l10n.commonClose,
             tooltip: l10n.commonClose,
             onPressed: onClose,
           ),

@@ -399,23 +399,33 @@ class _FolderCollectionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final collection in collections) ...[
-          _FolderCollectionButton(
-            collection: collection,
-            explicitActive: explicitActiveCollectionIds.contains(collection.id),
-            ruleDerived: ruleDerivedCollectionIds.contains(collection.id),
-            loading: loadingCollectionId == collection.id,
-            disabled: loadingCollectionId != null,
-            onPressed: onToggleFolder,
-          ),
-          if (collection != collections.last)
-            SizedBox(height: context.spacing.xs),
+    return AxiCollectionFocus(
+      itemKeys: [for (final collection in collections) collection.id],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final collection in collections) ...[
+            AxiCollectionItem(
+              key: ValueKey(collection.id),
+              itemKey: collection.id,
+              builder: (context, focusNode) => _FolderCollectionButton(
+                focusNode: focusNode,
+                collection: collection,
+                explicitActive: explicitActiveCollectionIds.contains(
+                  collection.id,
+                ),
+                ruleDerived: ruleDerivedCollectionIds.contains(collection.id),
+                loading: loadingCollectionId == collection.id,
+                disabled: loadingCollectionId != null,
+                onPressed: onToggleFolder,
+              ),
+            ),
+            if (collection != collections.last)
+              SizedBox(height: context.spacing.xs),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -423,6 +433,7 @@ class _FolderCollectionList extends StatelessWidget {
 class _FolderCollectionButton extends StatelessWidget {
   const _FolderCollectionButton({
     required this.collection,
+    required this.focusNode,
     required this.explicitActive,
     required this.ruleDerived,
     required this.loading,
@@ -431,6 +442,7 @@ class _FolderCollectionButton extends StatelessWidget {
   });
 
   final MessageCollectionEntry collection;
+  final FocusNode focusNode;
   final bool explicitActive;
   final bool ruleDerived;
   final bool loading;
@@ -442,6 +454,9 @@ class _FolderCollectionButton extends StatelessWidget {
     final active = explicitActive || ruleDerived;
     final readOnly = ruleDerived && !explicitActive;
     return AxiListButton(
+      focusNode: focusNode,
+      skipTraversal: true,
+      selected: active,
       leading: Icon(_folderCollectionIconData(collection)),
       trailing: loading
           ? null
@@ -457,9 +472,19 @@ class _FolderCollectionButton extends StatelessWidget {
       onPressed: disabled || readOnly
           ? null
           : () => onPressed(collection, !active),
-      child: Text(
-        _folderCollectionLabel(context, collection),
-        overflow: TextOverflow.ellipsis,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _folderCollectionLabel(context, collection),
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (ruleDerived)
+            Text(
+              context.l10n.folderPickerRuleDerived,
+              style: context.textTheme.muted,
+            ),
+        ],
       ),
     );
   }

@@ -16,6 +16,7 @@ class AxiDeleteMenuItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiMenuItem(
       action: AxiMenuAction(
+        key: 'delete',
         label: context.l10n.commonDelete,
         leading: Icon(
           LucideIcons.trash,

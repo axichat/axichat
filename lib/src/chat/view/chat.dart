@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:async/async.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/avatar/view/app_icon_avatar.dart';
@@ -802,7 +803,16 @@ class _ChatState extends State<Chat> {
   late final AxiPopoverController _emojiPopoverController;
   late Key _inlineComposerKey;
   late _InlineComposerController _inlineComposerController;
+  final TextEditingController _recipientInputController =
+      TextEditingController();
+  final FocusNode _recipientInputFocusNode = FocusNode();
   late ScrollController _scrollController;
+  final _historyFocusController = AxiCollectionFocusController();
+  final _historySeeks = <Object>{};
+  Object? _historyScrollTargetRequest;
+  ({String chatId, String itemKey})? _composerSource;
+  Object? _composerEditRequest;
+  Object? _forwardResolveRequest;
   bool _composerHasText = false;
 
   bool get _composerHasContent => _composerHasText || _quotedDraft != null;
@@ -968,7 +978,10 @@ class _ChatState extends State<Chat> {
 
   void _recreateInlineComposer() {
     _inlineComposerKey = UniqueKey();
-    _inlineComposerController = _InlineComposerController();
+    _inlineComposerController = _InlineComposerController(
+      recipientInputController: _recipientInputController,
+      recipientInputFocusNode: _recipientInputFocusNode,
+    );
   }
 
   void _armOutsideTapDismiss(PointerDownEvent event) {
@@ -1840,7 +1853,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _syncReadThresholdIds() {
-    if (!mounted) {
+    if (!mounted || _historySeeks.isNotEmpty) {
       return;
     }
     final chatState = context.read<ChatBloc>().state;
@@ -3067,6 +3080,7 @@ class _ChatState extends State<Chat> {
                 key: ValueKey<String>('${bubbleContentKey}_webview'),
                 html: normalizedHtmlBody,
                 loadingHtml: preparedHtmlBody,
+                exceededBudget: emailDerivation.exceededBudget,
                 rawHtml: rawHtmlBody,
                 diagnosticContentKey: '${bubbleContentKey}_selected_webview',
                 textStyle: baseTextStyle,
@@ -3092,6 +3106,7 @@ class _ChatState extends State<Chat> {
             : _MessageHtmlBody(
                 key: ValueKey<Object>(bubbleContentKey),
                 html: preparedHtmlBody,
+                exceededBudget: emailDerivation.exceededBudget,
                 textStyle: baseTextStyle,
                 textColor: textColor,
                 linkColor: linkColor,
@@ -4301,11 +4316,22 @@ class _ChatState extends State<Chat> {
   void _handleReplyRequested(Message message) {
     final locate = context.read;
     final requestId = ++_replyResolveRequestId;
+    _composerEditRequest = null;
+    final sourceItemKey = _timelineItemForMessage(message)?.id;
+    final chatId = locate<ChatBloc>().state.chat?.chatId;
+    if (chatId == null) return;
+    if (sourceItemKey != null) {
+      _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
+    }
+    final origin = FocusScope.of(context).focusedControlInTree;
     unawaited(
       _resolveReplyRequested(
         bloc: locate<ChatBloc>(),
         message: message,
         requestId: requestId,
+        sourceItemKey: sourceItemKey,
+        chatId: chatId,
+        origin: origin,
       ),
     );
   }
@@ -4389,21 +4415,33 @@ class _ChatState extends State<Chat> {
     required ChatBloc bloc,
     required Message message,
     required int requestId,
+    required String? sourceItemKey,
+    required String chatId,
+    required FocusNode? origin,
   }) async {
     final quotedMessage = await bloc.resolveReplyTargetForMessageAsync(message);
-    if (!mounted || requestId != _replyResolveRequestId) {
+    if (!mounted ||
+        requestId != _replyResolveRequestId ||
+        context.read<ChatBloc>().state.chat?.chatId != chatId) {
       return;
     }
     setState(() {
       _quotedDraft = quotedMessage;
+      _composerSource = sourceItemKey == null
+          ? null
+          : (chatId: chatId, itemKey: sourceItemKey);
       _clearInlineRetryTransportOverride();
     });
-    _inlineComposerController.requestTextFocus();
+    if (origin != null && origin.focusedControlInTree == origin) {
+      _inlineComposerController.requestTextFocus();
+    }
   }
 
   void _clearQuotedDraftAndInvalidateReplyResolution() {
     _replyResolveRequestId += 1;
     _quotedDraft = null;
+    _composerSource = null;
+    _composerEditRequest = null;
     _clearInlineRetryTransportOverride();
   }
 
@@ -4424,6 +4462,7 @@ class _ChatState extends State<Chat> {
   ChatTimelineMessageItem? _timelineItemForMessage(Message message) {
     for (final item in _cachedTimelineItems) {
       if (item is ChatTimelineMessageItem &&
+          item.messageModel.chatId == message.chatId &&
           item.messageModel.stanzaID == message.stanzaID) {
         return item;
       }
@@ -5403,6 +5442,9 @@ class _ChatState extends State<Chat> {
     required bool composerHadInputFocus,
     MessageTransport? oneShotTransportOverride,
   }) {
+    if (!_requireResolvedRecipientInput()) {
+      return Future<void>.value();
+    }
     if (_inlineSendOperation != null || _principalContinuation != null) {
       return Future<void>.value();
     }
@@ -5612,7 +5654,19 @@ class _ChatState extends State<Chat> {
     return true;
   }
 
+  bool _requireResolvedRecipientInput() {
+    if (_recipientInputController.text.trim().isEmpty) {
+      return true;
+    }
+    _showSnackbar(context.l10n.composerPendingRecipientRequired);
+    _recipientInputFocusNode.requestFocus();
+    return false;
+  }
+
   Future<bool> _saveComposerAsDraft() async {
+    if (!_requireResolvedRecipientInput()) {
+      return false;
+    }
     final l10n = context.l10n;
     await _awaitInlineAttachmentPreparationIfNeeded();
     if (!mounted) {
@@ -5768,6 +5822,9 @@ class _ChatState extends State<Chat> {
   }
 
   void _minimizeEmailComposer() {
+    if (!_requireResolvedRecipientInput()) {
+      return;
+    }
     if (!mounted || !_composerExpanded) {
       return;
     }
@@ -5778,6 +5835,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _clearInlineComposerControllers() {
+    _recipientInputController.clear();
     _subjectChangeSuppressed = true;
     _inlineComposerController.clear();
     _lastSubjectValue = _emptyText;
@@ -5881,6 +5939,9 @@ class _ChatState extends State<Chat> {
   }
 
   bool _hasInlineComposerDraftContent(ChatState chatState) {
+    if (_recipientInputController.text.trim().isNotEmpty) {
+      return true;
+    }
     final chat = chatState.chat;
     if (chat == null) {
       return false;
@@ -6013,7 +6074,8 @@ class _ChatState extends State<Chat> {
 
   Future<bool> _handleInlineComposerCloseRequest(ChatState chatState) async {
     final savedSignature = _lastSavedInlineDraftSignature;
-    if (savedSignature != null &&
+    if (_recipientInputController.text.trim().isEmpty &&
+        savedSignature != null &&
         _sameInlineDraftSignature(
           savedSignature,
           _currentInlineDraftSignature(chatState),
@@ -6158,21 +6220,64 @@ class _ChatState extends State<Chat> {
 
   Future<void> _handleEditMessage(Message message) async {
     if (!mounted) return;
+    final request = Object();
+    _composerEditRequest = request;
+    _replyResolveRequestId += 1;
+    final sourceItemKey = _timelineItemForMessage(message)?.id;
+    if (sourceItemKey != null) {
+      _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
+    }
+    final origin = FocusScope.of(context).focusedControlInTree;
     final chatId = context.read<ChatBloc>().state.chat?.chatId;
+    if (chatId == null) return;
+    setState(
+      () => _composerSource = sourceItemKey == null
+          ? null
+          : (chatId: chatId, itemKey: sourceItemKey),
+    );
     final addChatEvent = context.read<ChatBloc>().add;
     final completer = Completer<List<PendingAttachment>>();
     addChatEvent(
       ChatMessageEditRequested(message, attachmentsCompleter: completer),
     );
     final attachments = await completer.future;
-    if (!mounted || context.read<ChatBloc>().state.chat?.chatId != chatId) {
+    if (!mounted ||
+        _composerEditRequest != request ||
+        context.read<ChatBloc>().state.chat?.chatId != chatId) {
       await _deleteInlineStagedAttachments(attachments);
       return;
     }
     await _deleteInlineStagedAttachments(_pendingAttachments);
+    if (!mounted ||
+        _composerEditRequest != request ||
+        context.read<ChatBloc>().state.chat?.chatId != chatId) {
+      await _deleteInlineStagedAttachments(attachments);
+      return;
+    }
     setState(() {
       _pendingAttachments = attachments;
     });
+    if (origin != null && origin.focusedControlInTree == origin) {
+      _inlineComposerController.requestTextFocus();
+    }
+  }
+
+  Future<bool> _returnToHistoryItem(String itemKey) async {
+    if (!mounted || !widget.active) return false;
+    if (!_historyFocusController.itemKeys.contains(itemKey)) {
+      _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
+      return false;
+    }
+    return _historyFocusController.focusItem(itemKey);
+  }
+
+  Future<bool> _returnToComposerSource() async {
+    final source = _composerSource;
+    if (source == null ||
+        context.read<ChatBloc>().state.chat?.chatId != source.chatId) {
+      return false;
+    }
+    return _returnToHistoryItem(source.itemKey);
   }
 
   List<ChatComposerAccessory> _composerAccessories({
@@ -6223,6 +6328,7 @@ class _ChatState extends State<Chat> {
                 ? const <AxiMenuAction>[]
                 : [
                     AxiMenuAction(
+                      key: 'save-as-draft',
                       label: context.l10n.chatSaveAsDraft,
                       icon: LucideIcons.save,
                       onPressed: () async {
@@ -6232,6 +6338,7 @@ class _ChatState extends State<Chat> {
                     ),
                     if (canSend && chatState.canOfferEmailOutboundOverride)
                       AxiMenuAction(
+                        key: 'send-as-email',
                         label: context.l10n.chatSendAsEmail,
                         icon: LucideIcons.mail,
                         onPressed: () async {
@@ -6744,6 +6851,7 @@ class _ChatState extends State<Chat> {
     final actions = <AxiMenuAction>[];
     actions.add(
       AxiMenuAction(
+        key: (pending.id, 'preview'),
         icon: LucideIcons.eye,
         label: l10n.chatAttachmentView,
         onPressed: () => _showAttachmentPreview(pending),
@@ -6752,6 +6860,7 @@ class _ChatState extends State<Chat> {
     if (pending.status == PendingAttachmentStatus.failed) {
       actions.add(
         AxiMenuAction(
+          key: (pending.id, 'retry'),
           icon: LucideIcons.refreshCw,
           label: l10n.chatAttachmentRetry,
           onPressed: () => _retryPendingAttachment(
@@ -6765,6 +6874,7 @@ class _ChatState extends State<Chat> {
     }
     actions.add(
       AxiMenuAction(
+        key: (pending.id, 'remove'),
         icon: LucideIcons.trash,
         label: l10n.chatAttachmentRemove,
         destructive: true,
@@ -7567,6 +7677,8 @@ class _ChatState extends State<Chat> {
 
   void _handleTimelineUserScrollIntent() {
     _cancelLastTappedAutoScroll();
+    _historyFocusController.cancelPendingReveal();
+    _historyScrollTargetRequest = null;
   }
 
   Future<void> _scrollPendingWebViewTransitionTarget(
@@ -7662,13 +7774,15 @@ class _ChatState extends State<Chat> {
     String? pendingWebViewAutoScrollMessageId,
     int? pendingWebViewAutoScrollRequestId,
     bool suppressWhenTopAnchorVisibleInUpperViewport = false,
-  }) async {
+    bool Function()? isCurrent,
+  }) => _duringHistorySeek(() async {
     final renderBox = await _waitForBubbleTopAnchor(
       messageId,
       pendingWebViewAutoScrollMessageId: pendingWebViewAutoScrollMessageId,
       pendingWebViewAutoScrollRequestId: pendingWebViewAutoScrollRequestId,
     );
-    if (renderBox == null ||
+    if (isCurrent?.call() == false ||
+        renderBox == null ||
         !_scrollController.hasClients ||
         !_scrollController.position.hasPixels ||
         (pendingWebViewAutoScrollMessageId != null &&
@@ -7702,7 +7816,7 @@ class _ChatState extends State<Chat> {
       alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
     );
     return true;
-  }
+  });
 
   double _visualTopAlignmentForScrollPosition() {
     final position = _scrollController.position;
@@ -7733,9 +7847,10 @@ class _ChatState extends State<Chat> {
     return _unreadDividerContext != null;
   }
 
-  Future<void> _handleUnreadBoundaryScrollRequest({
-    required int requestId,
-  }) async {
+  Future<void> _handleUnreadBoundaryScrollRequest({required int requestId}) =>
+      _duringHistorySeek(() => _scrollUnreadBoundary(requestId: requestId));
+
+  Future<void> _scrollUnreadBoundary({required int requestId}) async {
     var didScrollToDivider = false;
     try {
       final dividerPrepared = await _prepareTimelineItemContextForScroll(
@@ -7864,7 +7979,9 @@ class _ChatState extends State<Chat> {
     required bool Function() hasTargetContext,
     required ({int min, int max})? Function() mountedIndexRange,
     bool jumpBeforeWaiting = false,
+    bool Function()? isCurrent,
   }) async {
+    if (isCurrent != null && !isCurrent()) return false;
     if (jumpBeforeWaiting) {
       if (hasTargetContext()) {
         return true;
@@ -7876,7 +7993,9 @@ class _ChatState extends State<Chat> {
         !_scrollController.position.hasPixels) {
       await WidgetsBinding.instance.endOfFrame;
     }
-    if (!mounted || !_scrollController.hasClients) {
+    if (!mounted ||
+        !_scrollController.hasClients ||
+        (isCurrent != null && !isCurrent())) {
       return false;
     }
     final position = _scrollController.position;
@@ -7908,6 +8027,7 @@ class _ChatState extends State<Chat> {
     }
 
     for (var attempt = 0; attempt < 14; attempt += 1) {
+      if (isCurrent != null && !isCurrent()) return false;
       if (jumpBeforeWaiting) {
         if (hasTargetContext()) {
           return true;
@@ -7996,6 +8116,7 @@ class _ChatState extends State<Chat> {
   Future<bool> _prepareMessageContextForScroll(
     String messageId, {
     bool jumpBeforeWaiting = false,
+    bool Function()? isCurrent,
   }) {
     return _prepareIndexedContextForScroll(
       targetIndex: () => _displayedMessageIndex(messageId),
@@ -8003,41 +8124,142 @@ class _ChatState extends State<Chat> {
       hasTargetContext: () => _hasMessageContext(messageId),
       mountedIndexRange: _mountedMessageIndexRange,
       jumpBeforeWaiting: jumpBeforeWaiting,
+      isCurrent: isCurrent,
     );
   }
 
   Future<bool> _prepareTimelineItemContextForScroll(
     String itemId, {
     bool jumpBeforeWaiting = false,
+    bool Function()? isCurrent,
   }) {
-    return _prepareIndexedContextForScroll(
-      targetIndex: () => _displayedTimelineItemIndex(itemId),
-      itemCount: () => _cachedTimelineItems.length,
-      hasTargetContext: () => _hasTimelineItemContext(itemId),
-      mountedIndexRange: _mountedTimelineItemIndexRange,
-      jumpBeforeWaiting: jumpBeforeWaiting,
+    return _duringHistorySeek(
+      () => _prepareIndexedContextForScroll(
+        targetIndex: () => _displayedTimelineItemIndex(itemId),
+        itemCount: () => _cachedTimelineItems.length,
+        hasTargetContext: () => _hasTimelineItemContext(itemId),
+        mountedIndexRange: _mountedTimelineItemIndexRange,
+        jumpBeforeWaiting: jumpBeforeWaiting,
+        isCurrent: isCurrent,
+      ),
     );
   }
 
+  Future<T> _duringHistorySeek<T>(Future<T> Function() action) async {
+    final seek = Object();
+    _historySeeks.add(seek);
+    try {
+      return await action();
+    } finally {
+      _historySeeks.remove(seek);
+      if (mounted && _historySeeks.isEmpty) _scheduleReadThresholdSync();
+    }
+  }
+
+  Future<bool> _revealHistoryItem(Object key) async {
+    if (key is! String) return false;
+    return _duringHistorySeek(() async {
+      final ready = await _prepareTimelineItemContextForScroll(
+        key,
+        jumpBeforeWaiting: true,
+        isCurrent: () => _historyFocusController.isFocusRequestCurrent(key),
+      );
+      if (!mounted ||
+          !ready ||
+          !_historyFocusController.isFocusRequestCurrent(key)) {
+        return false;
+      }
+      final rowContext = _historyFocusController.itemContext(key);
+      if (rowContext == null || !rowContext.mounted) return false;
+      await Scrollable.ensureVisible(rowContext);
+      return mounted && _historyFocusController.isFocusRequestCurrent(key);
+    });
+  }
+
+  void _enterHistoryItem(String key) {
+    for (final item in _cachedTimelineItems) {
+      if (item.id != key) continue;
+      if (item is ChatTimelineMessageItem) {
+        final message = item.messageModel;
+        unawaited(_selectMessage(message.stanzaID));
+        _reportedReadThresholdMessageIds = {
+          ..._reportedReadThresholdMessageIds,
+          message.stanzaID,
+        };
+        context.read<ChatBloc>().add(
+          ChatReadThresholdChanged(
+            _reportedReadThresholdMessageIds.toList(growable: false),
+          ),
+        );
+      }
+      return;
+    }
+    _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
+  }
+
   Future<void> _handleScrollTargetRequest(String messageId) async {
+    final request = Object();
+    _historyScrollTargetRequest = request;
+    try {
+      await _duringHistorySeek(
+        () => _scrollToRequestedMessage(messageId, request: request),
+      );
+    } finally {
+      if (_historyScrollTargetRequest == request) {
+        _historyScrollTargetRequest = null;
+      }
+    }
+  }
+
+  Future<void> _scrollToRequestedMessage(
+    String messageId, {
+    required Object request,
+  }) async {
     _recordMessageInteraction(messageId, previousMessageId: _selectedMessageId);
     if (_pinnedPanelVisible) {
       _closePinnedMessages();
       await WidgetsBinding.instance.endOfFrame;
     }
-    final ready = await _prepareMessageContextForScroll(messageId);
-    if (!mounted || !ready) {
+    if (!mounted || _historyScrollTargetRequest != request) return;
+    final scope = FocusScope.of(context);
+    FocusNode? focusedControl() {
+      FocusNode? node = scope.focusedChild;
+      while (node is FocusScopeNode && node.focusedChild != null) {
+        node = node.focusedChild;
+      }
+      return node;
+    }
+
+    final origin = focusedControl();
+    bool isCurrent() =>
+        mounted &&
+        widget.active &&
+        _historyScrollTargetRequest == request &&
+        focusedControl() == origin;
+    final ready = await _prepareMessageContextForScroll(
+      messageId,
+      isCurrent: isCurrent,
+    );
+    if (!mounted || !isCurrent()) return;
+    if (!ready) {
+      _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
     }
-    if (_selectedMessageId == messageId) {
-      await _scrollMessageTopIntoView(
-        messageId,
-        duration: _bubbleFocusDuration,
-      );
+    if (_selectedMessageId != messageId) {
+      await _selectMessage(messageId);
+    }
+    await _scrollMessageTopIntoView(
+      messageId,
+      duration: _bubbleFocusDuration,
+      isCurrent: isCurrent,
+    );
+    if (!mounted || !isCurrent()) return;
+    final item = _timelineMessageItemForId(messageId);
+    if (item == null) {
+      _showSnackbar(context.l10n.chatHistoryTargetUnavailable);
       return;
     }
-    await _selectMessage(messageId);
-    await _scrollMessageTopIntoView(messageId, duration: _bubbleFocusDuration);
+    await _historyFocusController.focusItem(item.id);
   }
 
   @override
@@ -8097,6 +8319,10 @@ class _ChatState extends State<Chat> {
   @override
   void didUpdateWidget(covariant Chat oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.active && !widget.active) {
+      _historyScrollTargetRequest = null;
+      _historyFocusController.cancelPendingReveal();
+    }
     if (oldWidget.compactExitController == widget.compactExitController) {
       return;
     }
@@ -8132,6 +8358,7 @@ class _ChatState extends State<Chat> {
   @override
   void dispose() {
     widget.compactExitController?._detach(_compactExitControllerOwner);
+    _historyFocusController.dispose();
     _cancelInlineAttachmentPreparation();
     unawaited(
       _deleteInlineStagedAttachments(_unsubmittedInlinePendingAttachments()),
@@ -8143,6 +8370,8 @@ class _ChatState extends State<Chat> {
     _resetChatTimelineLoadingTimeout(notify: false);
     _scrollController.dispose();
     _emojiPopoverController.dispose();
+    _recipientInputController.dispose();
+    _recipientInputFocusNode.dispose();
     _bubbleRegionRegistry.clear();
     _bubbleTopAnchorRegistry.clear();
     _clearChatRouteHistoryEntry();
@@ -8420,6 +8649,8 @@ class _ChatState extends State<Chat> {
                   _completedUnreadDividerScrollRequestId = 0;
                   _resetUnreadDividerEmailReadiness();
                   _cancelLastTappedAutoScroll();
+                  _historyScrollTargetRequest = null;
+                  _historyFocusController.cancelPendingReveal();
                   _reportedReadThresholdMessageIds = const <String>{};
                   _resetInitialTimelineReadiness();
                   _mountedTimelineItemIds.clear();
@@ -8560,9 +8791,6 @@ class _ChatState extends State<Chat> {
                   chatState: state,
                   forceInsert: true,
                 );
-                if (!_inlineComposerController.hasTextFocus) {
-                  _inlineComposerController.requestTextFocus();
-                }
               },
               builder: (context, state) {
                 ProfileState? profileState() =>
@@ -8833,6 +9061,7 @@ class _ChatState extends State<Chat> {
                     <AppBarActionItem>[
                       if (!readOnly && openStack.length > 1)
                         AppBarActionItem(
+                          key: 'back',
                           label: context.l10n.chatBack,
                           iconData: LucideIcons.arrowLeft,
                           onPressed: () {
@@ -8846,6 +9075,7 @@ class _ChatState extends State<Chat> {
                         ),
                       if (!readOnly && forwardStack.isNotEmpty)
                         AppBarActionItem(
+                          key: 'restore-chat',
                           label: context.l10n.chatMessageOpenChat,
                           iconData: LucideIcons.arrowRight,
                           onPressed: () {
@@ -8862,6 +9092,7 @@ class _ChatState extends State<Chat> {
                           isLinkedChat &&
                           selfXmppJid.trim().isNotEmpty)
                         AppBarActionItem(
+                          key: 'continue-principal',
                           label: context.l10n.chatLinkedContinueAs(selfXmppJid),
                           iconData: LucideIcons.send,
                           loading: _principalContinuation != null,
@@ -8972,7 +9203,20 @@ class _ChatState extends State<Chat> {
                   calendarAvailable: chatCalendarAvailable,
                   storage: storage,
                   storageManager: storageManager,
-                  child: scaffold,
+                  child: _ChatHistoryScope(
+                    chatId: chatEntity.chatId,
+                    controller: _historyFocusController,
+                    storageKey: profileJid.isEmpty
+                        ? null
+                        : (profileJid, chatEntity.chatId, 'history-focus'),
+                    revealItem: _revealHistoryItem,
+                    onEnterItem: _enterHistoryItem,
+                    isSeeking: () => _historySeeks.isNotEmpty,
+                    onWriteRequested: readOnly
+                        ? null
+                        : _inlineComposerController.requestTextFocus,
+                    child: scaffold,
+                  ),
                 );
               },
             ),
@@ -9091,7 +9335,46 @@ class _ChatState extends State<Chat> {
   }
 
   Future<void> _handleForward(Message message) async {
-    context.read<ChatBloc>().add(ChatMessageForwardRequested(message: message));
+    final chatId = context.read<ChatBloc>().state.chat?.chatId;
+    if (chatId == null) return;
+    final request = Object();
+    _forwardResolveRequest = request;
+    final sourceItemKey = _timelineItemForMessage(message)?.id;
+    if (sourceItemKey != null) {
+      _historyFocusController.itemFocusNode(sourceItemKey)?.requestFocus();
+    }
+    final origin = FocusScope.of(context).focusedControlInTree;
+    final completer = Completer<ChatForwardDraft?>();
+    context.read<ChatBloc>().add(
+      ChatMessageForwardRequested(message: message, completer: completer),
+    );
+    final draft = await completer.future;
+    if (!mounted ||
+        !widget.active ||
+        _forwardResolveRequest != request ||
+        origin == null ||
+        origin.focusedControlInTree != origin ||
+        draft == null ||
+        context.read<ChatBloc>().state.chat?.chatId != chatId) {
+      return;
+    }
+    openComposeDraft(
+      context,
+      jids: const [''],
+      subject: _forwardDraftSubject(context.l10n, draft),
+      forwardedBlocks: draft.forwardedBlocks,
+      forwardedSourceAttachmentMetadataIds: draft.attachmentMetadataIds,
+      onReturnToSource: sourceItemKey == null
+          ? null
+          : () async {
+              if (!mounted ||
+                  context.read<ChatBloc>().state.chat?.chatId != chatId) {
+                return false;
+              }
+              return _returnToHistoryItem(sourceItemKey);
+            },
+    );
+    _clearMultiSelection();
   }
 
   Future<void> _handleInviteTap(
@@ -9391,9 +9674,7 @@ class _ChatState extends State<Chat> {
 
   void _forwardSelectedMessages(List<Message> messages) {
     if (messages.length != 1) return;
-    context.read<ChatBloc>().add(
-      ChatMessageForwardRequested(message: messages.single),
-    );
+    unawaited(_handleForward(messages.single));
   }
 
   Future<void> _addSelectedToCalendar(List<Message> messages) async {

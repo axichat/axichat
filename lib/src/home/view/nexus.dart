@@ -195,12 +195,25 @@ class _NexusScaffold extends StatelessWidget {
     );
     final column = Column(
       children: [
-        header,
-        topTabs,
+        FocusRegion(
+          role: FocusRegionRole.navigation,
+          label: context.l10n.focusRegionNavigation,
+          child: Column(children: [header, topTabs]),
+        ),
         const _EmailHistoryImportBannerHost(),
-        _HomeSearchPanel(tabs: tabs),
-        Expanded(child: tabContent),
-        bottomArea,
+        Expanded(
+          child: FocusRegion(
+            role: FocusRegionRole.collection,
+            label: context.l10n.focusRegionList,
+            child: Column(
+              children: [
+                _HomeSearchPanel(tabs: tabs),
+                Expanded(child: tabContent),
+                bottomArea,
+              ],
+            ),
+          ),
+        ),
       ],
     );
 
@@ -300,12 +313,14 @@ List<AppBarActionItem> _createNexusHeaderActions(
   return <AppBarActionItem>[
     if (kEnableDemoChats && demoPhase == _HomeDemoPhase.idle)
       AppBarActionItem(
+        key: 'demo-start',
         label: l10n.commonStart,
         iconData: LucideIcons.play,
         onPressed: onTriggerDemoInteractivePhase,
       ),
     if (navPlacement != NavPlacement.rail)
       AppBarActionItem(
+        key: 'accessibility-actions',
         label: l10n.accessibilityActionsLabel,
         iconData: LucideIcons.lifeBuoy,
         tooltip: l10n.accessibilityActionsShortcutTooltip(shortcutText),
@@ -315,6 +330,7 @@ List<AppBarActionItem> _createNexusHeaderActions(
       ),
     if (EnvScope.of(context).isDesktopPlatform)
       AppBarActionItem(
+        key: 'refresh',
         label: l10n.homeSyncTooltip,
         iconData: LucideIcons.refreshCw,
         loading: homeRefreshLoading,
@@ -325,6 +341,7 @@ List<AppBarActionItem> _createNexusHeaderActions(
       ),
     if (searchPresentation.available || searchState.active)
       AppBarActionItem(
+        key: 'search',
         label: searchState.active ? l10n.chatSearchClose : l10n.commonSearch,
         iconData: LucideIcons.search,
         onPressed: () => locate<HomeBloc>().add(const HomeSearchToggled()),

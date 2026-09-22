@@ -72,6 +72,7 @@ class _SignupFormState extends State<SignupForm>
   String? _lastBreachCheckedPassword;
   bool _pwnedCheckInProgress = false;
   bool _showPasswordRiskPrompt = false;
+  bool _focusPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   String _lastPasswordValue = '';
   bool _passwordWasSkipped = false;
@@ -222,7 +223,6 @@ class _SignupFormState extends State<SignupForm>
 
   void _onPressed(BuildContext context) {
     if (context.read<SignupAvatarCubit>().state.processing) return;
-    FocusManager.instance.primaryFocus?.unfocus();
     if (!_signupEndpointConfigured) {
       _goToSignupStep(0);
       setState(() {
@@ -235,7 +235,8 @@ class _SignupFormState extends State<SignupForm>
       return;
     }
     final captchaSrc = _captchaSrcUrl?.trim() ?? '';
-    if (!context.mounted || _formKeys.last.currentState?.validate() == false) {
+    if (!context.mounted ||
+        _formKeys.last.currentState?.validateAndFocus() == false) {
       return;
     }
     final captchaId = _resolveCaptchaId(captchaSrc);
@@ -491,7 +492,7 @@ class _SignupFormState extends State<SignupForm>
   Future<void> _handleContinuePressed(BuildContext context) async {
     if (context.read<SignupAvatarCubit>().state.processing) return;
     final formState = _formKeys[_currentIndex].currentState;
-    if (formState?.validate() == false) {
+    if (formState?.validateAndFocus() == false) {
       return;
     }
     if (_currentIndex == 1) {
@@ -502,9 +503,13 @@ class _SignupFormState extends State<SignupForm>
   }
 
   Future<void> _advanceFromPasswordStep(BuildContext context) async {
+    final focusScope = FocusScope.of(context);
+    final origin = focusScope.focusedControlInTree;
     final passwordSnapshot = _passwordTextController.text;
     if (!_usesStrictPasswordPolicy) {
-      _goToNextSignupStep();
+      _goToNextSignupStep(
+        requestFocus: focusScope.focusedControlInTree == origin,
+      );
       return;
     }
 
@@ -532,12 +537,15 @@ class _SignupFormState extends State<SignupForm>
     final currentRisk = _visiblePasswordRisk;
     if (currentRisk != null && !_passwordRiskAcknowledged) {
       setState(() {
+        _focusPasswordRiskPrompt = focusScope.focusedControlInTree == origin;
         _showPasswordRiskPrompt = true;
         _showPasswordRiskError = true;
       });
       return;
     }
-    _goToNextSignupStep();
+    _goToNextSignupStep(
+      requestFocus: focusScope.focusedControlInTree == origin,
+    );
   }
 
   Future<void> _handleSkipPasswordPressed(BuildContext context) async {
@@ -569,15 +577,15 @@ class _SignupFormState extends State<SignupForm>
     _goToNextSignupStep();
   }
 
-  void _goToNextSignupStep() {
-    _goToSignupStep(_currentIndex + 1);
+  void _goToNextSignupStep({bool requestFocus = true}) {
+    _goToSignupStep(_currentIndex + 1, requestFocus: requestFocus);
   }
 
   void _goToPreviousSignupStep() {
     _goToSignupStep(_currentIndex - 1);
   }
 
-  void _goToSignupStep(int stepIndex) {
+  void _goToSignupStep(int stepIndex, {bool requestFocus = true}) {
     if (!mounted) return;
     final nextIndex = stepIndex.clamp(0, _formKeys.length - 1).toInt();
     if (nextIndex == _currentIndex) return;
@@ -592,7 +600,7 @@ class _SignupFormState extends State<SignupForm>
       _errorText = null;
       _showPasswordRiskError = false;
     });
-    focusNode?.requestFocus();
+    if (requestFocus) focusNode?.requestFocus();
   }
 
   @override
@@ -800,17 +808,20 @@ class _SignupFormState extends State<SignupForm>
                                               placeholder: Text(
                                                 context.l10n.authUsername,
                                               ),
-                                              enabled: formEnabled,
+                                              enabled: widget.enabled,
+                                              readOnly: isBusy,
                                               controller: _jidTextController,
                                               focusNode: _usernameFocusNode,
+                                              autofocus: widget.visible,
                                               textInputAction:
                                                   TextInputAction.next,
-                                              onEditingComplete: () =>
-                                                  unawaited(
-                                                    _handleContinuePressed(
-                                                      context,
+                                              onEditingComplete: isBusy
+                                                  ? () {}
+                                                  : () => unawaited(
+                                                      _handleContinuePressed(
+                                                        context,
+                                                      ),
                                                     ),
-                                                  ),
                                               trailing: SignupEndpointSuffix(
                                                 config: _signupEndpointConfig,
                                                 onChanged: (config) =>
@@ -865,6 +876,8 @@ class _SignupFormState extends State<SignupForm>
                                               child: Stack(
                                                 children: [
                                                   SignupAvatarEditorPanel(
+                                                    processing:
+                                                        avatarState.processing,
                                                     mode:
                                                         avatarState.editorMode,
                                                     avatarBytes: avatarState
@@ -951,6 +964,9 @@ class _SignupFormState extends State<SignupForm>
                                                     right: spacing.xs,
                                                     child: AxiIconButton(
                                                       iconData: LucideIcons.x,
+                                                      semanticLabel: context
+                                                          .l10n
+                                                          .commonClose,
                                                       tooltip: context
                                                           .l10n
                                                           .commonClose,
@@ -981,7 +997,9 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: PasswordInput(
-                                        enabled: formEnabled,
+                                        enabled: widget.enabled,
+                                        readOnly:
+                                            isBusy || _pwnedCheckInProgress,
                                         controller: _passwordTextController,
                                         focusNode: _passwordFocusNode,
                                         autofillHints: const [
@@ -995,7 +1013,9 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: PasswordInput(
-                                        enabled: formEnabled,
+                                        enabled: widget.enabled,
+                                        readOnly:
+                                            isBusy || _pwnedCheckInProgress,
                                         controller: _password2TextController,
                                         focusNode: _password2FocusNode,
                                         autofillHints: const [
@@ -1028,6 +1048,7 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: AuthPasswordRiskNotice(
+                                        autofocus: _focusPasswordRiskPrompt,
                                         risk: _visibleSignupPasswordRisk,
                                         allowed: _passwordRiskAcknowledged,
                                         enabled:
@@ -1130,6 +1151,9 @@ class _SignupFormState extends State<SignupForm>
                                                   child: AxiIconButton(
                                                     iconData:
                                                         LucideIcons.refreshCw,
+                                                    semanticLabel: context
+                                                        .l10n
+                                                        .signupCaptchaReload,
                                                     tooltip: context
                                                         .l10n
                                                         .signupCaptchaReload,
@@ -1161,7 +1185,11 @@ class _SignupFormState extends State<SignupForm>
                                                 .l10n
                                                 .signupCaptchaPlaceholder,
                                           ),
-                                          enabled: formEnabled,
+                                          enabled: widget.enabled,
+                                          readOnly: isBusy,
+                                          onEditingComplete: isBusy
+                                              ? () {}
+                                              : null,
                                           controller: _captchaTextController,
                                           focusNode: _captchaFocusNode,
                                           textInputAction: TextInputAction.done,

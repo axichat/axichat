@@ -154,6 +154,10 @@ class DraftFormState extends State<DraftForm> {
   late final TextEditingController _subjectTextController;
   late final FocusNode _bodyFocusNode;
   late final FocusNode _subjectFocusNode;
+  final TextEditingController _recipientInputController =
+      TextEditingController();
+  final FocusNode _recipientInputFocusNode = FocusNode();
+  bool _showPendingRecipientError = false;
   final UndoHistoryController _bodyUndoController = UndoHistoryController();
   final Object _recipientTextInputTapRegionGroup = Object();
   late List<ComposerRecipient> _recipients;
@@ -211,6 +215,9 @@ class DraftFormState extends State<DraftForm> {
   bool _attachmentReleaseClaimed = false;
 
   Future<int?> persistForMinimize() async {
+    if (!_requireResolvedRecipientInput()) {
+      return null;
+    }
     if (widget.reopening ||
         _savingDraft ||
         _discardingDraft ||
@@ -252,6 +259,7 @@ class DraftFormState extends State<DraftForm> {
   @override
   void initState() {
     super.initState();
+    _recipientInputController.addListener(_handleRecipientInputChanged);
     _forwardedBlocks = List<DraftForwardedBlock>.from(
       widget.forwardedBlocks,
       growable: false,
@@ -357,6 +365,10 @@ class DraftFormState extends State<DraftForm> {
     _subjectTextController.removeListener(_subjectListener);
     _subjectTextController.dispose();
     _bodyFocusNode.dispose();
+    _recipientInputController
+      ..removeListener(_handleRecipientInputChanged)
+      ..dispose();
+    _recipientInputFocusNode.dispose();
     _subjectFocusNode.dispose();
     _bodyUndoController.dispose();
     super.dispose();
@@ -899,6 +911,7 @@ class DraftFormState extends State<DraftForm> {
                               endpointConfig: endpointConfig,
                             );
                         final bool showAutosaveHint =
+                            !_hasPendingRecipientInput &&
                             _autosaveEnabled &&
                             _lastAutosaveAt != null &&
                             _sameDraftSignature(
@@ -913,6 +926,13 @@ class DraftFormState extends State<DraftForm> {
                           enabled: editable,
                           showValidationMessages: _showValidationMessages,
                           recipients: _recipients,
+                          recipientInputController: _recipientInputController,
+                          recipientInputFocusNode: _recipientInputFocusNode,
+                          recipientInputError: _hasPendingRecipientInput
+                              ? (_showPendingRecipientError
+                                    ? l10n.composerPendingRecipientRequired
+                                    : l10n.composerPendingRecipientUnsaved)
+                              : null,
                           availableChats: chats,
                           rosterItems: rosterItems,
                           databaseSuggestionAddresses:
@@ -970,6 +990,7 @@ class DraftFormState extends State<DraftForm> {
                               ? const <AxiMenuAction>[]
                               : [
                                   AxiMenuAction(
+                                    key: 'send-as-email',
                                     label: context.l10n.chatSendAsEmail,
                                     icon: LucideIcons.mail,
                                     onPressed: () async {
@@ -1739,7 +1760,30 @@ class DraftFormState extends State<DraftForm> {
     _scheduleAutosave();
   }
 
+  bool get _hasPendingRecipientInput =>
+      _recipientInputController.text.trim().isNotEmpty;
+
+  void _handleRecipientInputChanged() {
+    setState(() {
+      if (!_hasPendingRecipientInput) {
+        _showPendingRecipientError = false;
+      }
+    });
+  }
+
+  bool _requireResolvedRecipientInput() {
+    if (!_hasPendingRecipientInput) {
+      return true;
+    }
+    setState(() => _showPendingRecipientError = true);
+    _recipientInputFocusNode.requestFocus();
+    return false;
+  }
+
   Future<void> _handleSaveDraft() async {
+    if (!_requireResolvedRecipientInput()) {
+      return;
+    }
     if (_savingDraft || _discardingDraft || _attachmentReleaseClaimed) {
       return;
     }
@@ -1853,6 +1897,10 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<Draft?> _saveDraft({required _DraftSaveReason reason}) async {
+    if (reason != _DraftSaveReason.autosave &&
+        !_requireResolvedRecipientInput()) {
+      return null;
+    }
     final persistedDraft = Completer<Draft?>();
     final completion = Completer<void>();
     final completionFuture = completion.future;
@@ -2292,11 +2340,6 @@ class DraftFormState extends State<DraftForm> {
     Draft? savedDraft;
     try {
       savedDraft = await operation;
-    } on DraftAttachmentHydrationException {
-    } on XmppException {
-    } on ComposerAttachmentStagingException {
-    } on FileSystemException {
-    } on DraftMutationException {
     } finally {
       if (mounted) {
         setState(() => _autosaveInFlight = false);
@@ -2540,6 +2583,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleDuplicateDraft() async {
+    if (!_requireResolvedRecipientInput()) {
+      return;
+    }
     if (_savingDraft || _discardingDraft || _duplicatingDraft) {
       return;
     }
@@ -2769,6 +2815,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _shouldPromptBeforeClose() {
+    if (_hasPendingRecipientInput) {
+      return true;
+    }
     if (_loadingAttachments && _lastSavedSignature == null) {
       return true;
     }
@@ -2815,6 +2864,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> _saveDraftAndClose() async {
+    if (!_requireResolvedRecipientInput()) {
+      return false;
+    }
     if (_savingDraft) {
       return false;
     }
@@ -2824,7 +2876,10 @@ class DraftFormState extends State<DraftForm> {
       if (!mounted) {
         return false;
       }
-      await _saveDraft(reason: _DraftSaveReason.manual);
+      final draft = await _saveDraft(reason: _DraftSaveReason.manual);
+      if (draft == null) {
+        return false;
+      }
     } on DraftAttachmentHydrationException {
       if (mounted) {
         _showToast(context.l10n.draftAttachmentFailed);
@@ -2925,6 +2980,9 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSendDraft({bool forceEmail = false}) async {
+    if (!_requireResolvedRecipientInput()) {
+      return;
+    }
     setState(() => _preparingSend = true);
     try {
       await _performSendDraft(forceEmail: forceEmail);

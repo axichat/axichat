@@ -1,0 +1,559 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2025-present Eliot Lew, Axichat Developers
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+extension AxiFocusOwnership on FocusNode {
+  FocusNode? get focusedControlInTree {
+    FocusScopeNode? scope = nearestScope;
+    while (scope != null && !scope.hasFocus) {
+      scope = scope.enclosingScope;
+    }
+    FocusNode? node = scope?.focusedChild;
+    while (node is FocusScopeNode && node.focusedChild != null) {
+      node = node.focusedChild;
+    }
+    return node;
+  }
+}
+
+class AxiCollectionFocusController extends ChangeNotifier {
+  _AxiCollectionFocusState? _owner;
+  final Map<Object, FocusNode> _items = <Object, FocusNode>{};
+  List<Object> _itemKeys = const <Object>[];
+  Object? _currentItemKey;
+  ({Object token, Object itemKey, FocusNode? origin})? _pendingReveal;
+  Object? _restoreWhenRegistered;
+
+  Object? get currentItemKey => _currentItemKey;
+
+  bool get isAttached => _owner != null;
+
+  void _notifyAttached() => notifyListeners();
+
+  Future<bool> focusCurrent() async {
+    final owner = _owner;
+    if (owner == null) return false;
+    final key = _entryItemKey;
+    if (key != null && _items[key]?.context != null) return focusItem(key);
+    owner._entryNode.requestFocus();
+    return true;
+  }
+
+  List<Object> get itemKeys => _itemKeys;
+
+  Object? get _entryItemKey {
+    final current = _currentItemKey;
+    if (current == null || _items[current]?.canRequestFocus != false) {
+      return current;
+    }
+    final index = _itemKeys.indexOf(current);
+    if (index < 0) return null;
+    for (var next = index + 1; next < _itemKeys.length; next += 1) {
+      final key = _itemKeys[next];
+      if (_items[key]?.canRequestFocus != false) return key;
+    }
+    for (var previous = index - 1; previous >= 0; previous -= 1) {
+      final key = _itemKeys[previous];
+      if (_items[key]?.canRequestFocus != false) return key;
+    }
+    return null;
+  }
+
+  bool get hasFocus => _owner?._entryNode.hasFocus == true;
+
+  bool get hasPrimaryFocus =>
+      _owner?._entryNode.hasPrimaryFocus == true ||
+      _items.values.any((node) => node.hasPrimaryFocus);
+
+  void traverseOutside(bool forward) => _traverseOutside(forward);
+
+  FocusNode? itemFocusNode(Object itemKey) => _items[itemKey];
+
+  BuildContext? itemContext(Object itemKey) => _items[itemKey]?.context;
+
+  bool isFocusRequestCurrent(Object itemKey) {
+    final owner = _owner;
+    final request = _pendingReveal;
+    return owner != null &&
+        request != null &&
+        request.itemKey == itemKey &&
+        _focusedControl(owner) == request.origin;
+  }
+
+  FocusNode? _focusedControl(_AxiCollectionFocusState owner) {
+    return owner._entryNode.focusedControlInTree;
+  }
+
+  Future<bool> focusItem(Object itemKey) async {
+    final owner = _owner;
+    if (owner == null || !_itemKeys.contains(itemKey)) return false;
+    final origin = _focusedControl(owner);
+    final request = (token: Object(), itemKey: itemKey, origin: origin);
+    _pendingReveal = request;
+    _restoreWhenRegistered = null;
+    try {
+      final revealItem = owner.widget.revealItem;
+      if (revealItem != null && !await revealItem(itemKey)) return false;
+      if (_pendingReveal != request ||
+          _owner != owner ||
+          !_itemKeys.contains(itemKey) ||
+          _focusedControl(owner) != origin) {
+        return false;
+      }
+      final node = _items[itemKey];
+      if (node == null || node.context == null || !node.canRequestFocus) {
+        return false;
+      }
+      if (revealItem == null) await Scrollable.ensureVisible(node.context!);
+      if (_pendingReveal != request ||
+          _owner != owner ||
+          _focusedControl(owner) != origin) {
+        return false;
+      }
+      _setCurrent(itemKey);
+      node.requestFocus();
+      return true;
+    } finally {
+      if (_pendingReveal == request) _pendingReveal = null;
+    }
+  }
+
+  void cancelPendingReveal() {
+    _pendingReveal = null;
+    _restoreWhenRegistered = null;
+  }
+
+  void _setCurrent(Object? key) {
+    if (_currentItemKey == key) return;
+    _currentItemKey = key;
+    notifyListeners();
+  }
+
+  void _configure(List<Object> keys, {Object? initialItemKey}) {
+    if (keys.toSet().length != keys.length) {
+      throw ArgumentError.value(keys, 'itemKeys', 'Keys must be unique.');
+    }
+    if (initialItemKey != null && !keys.contains(initialItemKey)) {
+      throw ArgumentError.value(initialItemKey, 'initialItemKey');
+    }
+    final currentKey = _currentItemKey;
+    final oldIndex = currentKey == null ? -1 : _itemKeys.indexOf(currentKey);
+    _itemKeys = List<Object>.unmodifiable(keys);
+    final pendingKey = _pendingReveal?.itemKey;
+    if (pendingKey != null && !keys.contains(pendingKey)) cancelPendingReveal();
+    if (_currentItemKey != null && keys.contains(_currentItemKey)) return;
+    cancelPendingReveal();
+    final Object? next;
+    if (keys.isEmpty) {
+      next = null;
+    } else if (oldIndex >= 0) {
+      Object? replacement;
+      for (var index = oldIndex; index < keys.length; index += 1) {
+        if (_items[keys[index]]?.canRequestFocus == false) continue;
+        replacement = keys[index];
+        break;
+      }
+      if (replacement == null) {
+        final previousIndex = oldIndex < keys.length
+            ? oldIndex - 1
+            : keys.length - 1;
+        for (var index = previousIndex; index >= 0; index -= 1) {
+          if (_items[keys[index]]?.canRequestFocus == false) continue;
+          replacement = keys[index];
+          break;
+        }
+      }
+      next = replacement;
+    } else if (initialItemKey != null) {
+      next = initialItemKey;
+    } else {
+      next = keys.first;
+    }
+    _setCurrent(next);
+    final owner = _owner;
+    if (owner == null || !owner._entryNode.hasFocus) return;
+    final focusedControl = _focusedControl(owner);
+    if (focusedControl != owner._entryNode &&
+        !_items.values.any(
+          (node) =>
+              node == focusedControl ||
+              node.descendants.contains(focusedControl),
+        )) {
+      return;
+    }
+    if (next == null) {
+      owner._entryNode.requestFocus();
+    } else {
+      final node = _items[next];
+      if (node != null && node.canRequestFocus) {
+        node.requestFocus();
+      } else {
+        _restoreWhenRegistered = next;
+      }
+    }
+  }
+
+  void _register(Object key, FocusNode node) {
+    final existing = _items[key];
+    if (existing != null && existing != node) {
+      throw ArgumentError.value(key, 'itemKey', 'Item is already mounted.');
+    }
+    _items[key] = node;
+    if (_restoreWhenRegistered == key) {
+      _restoreWhenRegistered = null;
+      node.requestFocus();
+    }
+  }
+
+  void _unregister(Object key, FocusNode node) {
+    if (_items[key] == node) _items.remove(key);
+  }
+
+  void _itemFocused(Object key) {
+    cancelPendingReveal();
+    if (_itemKeys.contains(key)) _setCurrent(key);
+  }
+
+  void _traverseOutside(bool forward) {
+    cancelPendingReveal();
+    final owner = _owner;
+    if (owner == null) return;
+    final onTraverseOutside = owner.widget.onTraverseOutside;
+    if (onTraverseOutside != null) {
+      onTraverseOutside(forward);
+    } else {
+      owner._entryNode.descendantsAreTraversable = false;
+      try {
+        owner._entryNode.requestFocus();
+        if (forward) {
+          owner._entryNode.nextFocus();
+        } else {
+          owner._entryNode.previousFocus();
+        }
+      } finally {
+        owner._entryNode.descendantsAreTraversable = true;
+      }
+    }
+  }
+}
+
+class AxiCollectionFocus extends StatefulWidget {
+  const AxiCollectionFocus({
+    super.key,
+    required this.itemKeys,
+    required this.child,
+    this.controller,
+    this.initialItemKey,
+    this.axis = Axis.vertical,
+    this.autofocus = false,
+    this.revealItem,
+    this.onTraverseOutside,
+    this.emptyLabel,
+  }) : _sliver = false;
+
+  const AxiCollectionFocus.sliver({
+    super.key,
+    required this.itemKeys,
+    required this.child,
+    this.controller,
+    this.initialItemKey,
+    this.axis = Axis.vertical,
+    this.autofocus = false,
+    this.revealItem,
+    this.onTraverseOutside,
+    this.emptyLabel,
+  }) : _sliver = true;
+
+  final List<Object> itemKeys;
+  final Widget child;
+  final AxiCollectionFocusController? controller;
+  final Object? initialItemKey;
+  final Axis axis;
+  final bool autofocus;
+  final Future<bool> Function(Object itemKey)? revealItem;
+  final ValueChanged<bool>? onTraverseOutside;
+
+  final String? emptyLabel;
+  final bool _sliver;
+
+  @override
+  State<AxiCollectionFocus> createState() => _AxiCollectionFocusState();
+}
+
+class _AxiCollectionFocusState extends State<AxiCollectionFocus> {
+  final FocusNode _entryNode = FocusNode(debugLabel: 'Collection entry');
+  late AxiCollectionFocusController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _attachController();
+    _entryNode.addListener(_focusChanged);
+  }
+
+  void _attachController() {
+    _controller = widget.controller ?? AxiCollectionFocusController();
+    if (_controller._owner != null) {
+      throw StateError('A collection controller can only have one owner.');
+    }
+    _controller._owner = this;
+    _controller._configure(
+      widget.itemKeys,
+      initialItemKey: widget.initialItemKey,
+    );
+    _controller._notifyAttached();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiCollectionFocus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _controller
+        ..cancelPendingReveal()
+        .._owner = null;
+      if (oldWidget.controller == null) _controller.dispose();
+      _attachController();
+    } else {
+      _controller._configure(
+        widget.itemKeys,
+        initialItemKey: _controller.currentItemKey == null
+            ? widget.initialItemKey
+            : null,
+      );
+    }
+  }
+
+  void _focusChanged() {
+    if (!_entryNode.hasFocus) {
+      _controller.cancelPendingReveal();
+    } else if (_entryNode.hasPrimaryFocus) {
+      final key = _controller._entryItemKey;
+      if (key != null) {
+        unawaited(_controller.focusItem(key));
+      }
+    }
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (!_entryNode.hasPrimaryFocus &&
+        !_controller._items.values.any((item) => item.hasPrimaryFocus)) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _controller._traverseOutside(!HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    final keys = _controller._itemKeys;
+    if (keys.isEmpty) return KeyEventResult.ignored;
+    final pendingKey = _controller._pendingReveal?.itemKey;
+    final currentKey = switch (pendingKey) {
+      null => _controller.currentItemKey,
+      final key => key,
+    };
+    final index = currentKey == null ? -1 : keys.indexOf(currentKey);
+    final candidates = <int>[
+      for (var index = 0; index < keys.length; index += 1)
+        if (_controller._items[keys[index]]?.canRequestFocus != false) index,
+    ];
+    if (candidates.isEmpty) return KeyEventResult.ignored;
+    final forwardKey = widget.axis == Axis.vertical
+        ? LogicalKeyboardKey.arrowDown
+        : Directionality.of(context) == TextDirection.ltr
+        ? LogicalKeyboardKey.arrowRight
+        : LogicalKeyboardKey.arrowLeft;
+    final backwardKey = widget.axis == Axis.vertical
+        ? LogicalKeyboardKey.arrowUp
+        : Directionality.of(context) == TextDirection.ltr
+        ? LogicalKeyboardKey.arrowLeft
+        : LogicalKeyboardKey.arrowRight;
+    final int target;
+    if (event.logicalKey == LogicalKeyboardKey.home) {
+      target = candidates.first;
+    } else if (event.logicalKey == LogicalKeyboardKey.end) {
+      target = candidates.last;
+    } else if (event.logicalKey == forwardKey) {
+      target = candidates.firstWhere(
+        (candidate) => candidate > index,
+        orElse: () => candidates.last,
+      );
+    } else if (event.logicalKey == backwardKey) {
+      target = candidates.lastWhere(
+        (candidate) => candidate < index,
+        orElse: () => candidates.first,
+      );
+    } else {
+      return KeyEventResult.ignored;
+    }
+    unawaited(_controller.focusItem(keys[target]));
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..cancelPendingReveal()
+      .._owner = null;
+    if (widget.controller == null) _controller.dispose();
+    _entryNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _AxiCollectionScope(
+    controller: _controller,
+    child: Focus(
+      focusNode: _entryNode,
+      autofocus: widget.autofocus,
+      includeSemantics: false,
+      onKeyEvent: _handleKeyEvent,
+      child: widget._sliver
+          ? AnimatedBuilder(
+              animation: _entryNode,
+              builder: (context, child) => SliverSemantics(
+                label: widget.itemKeys.isEmpty ? widget.emptyLabel : null,
+                focusable: widget.itemKeys.isEmpty ? true : null,
+                focused: widget.itemKeys.isEmpty
+                    ? _entryNode.hasPrimaryFocus
+                    : null,
+                onFocus: widget.itemKeys.isEmpty
+                    ? _entryNode.requestFocus
+                    : null,
+                sliver: child!,
+              ),
+              child: widget.child,
+            )
+          : AnimatedBuilder(
+              animation: _entryNode,
+              builder: (context, child) => Semantics(
+                label: widget.itemKeys.isEmpty ? widget.emptyLabel : null,
+                focusable: widget.itemKeys.isEmpty ? true : null,
+                focused: widget.itemKeys.isEmpty
+                    ? _entryNode.hasPrimaryFocus
+                    : null,
+                onFocus: widget.itemKeys.isEmpty
+                    ? _entryNode.requestFocus
+                    : null,
+                child: child,
+              ),
+              child: widget.child,
+            ),
+    ),
+  );
+}
+
+class _AxiCollectionScope extends InheritedWidget {
+  const _AxiCollectionScope({required this.controller, required super.child});
+
+  final AxiCollectionFocusController controller;
+
+  @override
+  bool updateShouldNotify(_AxiCollectionScope oldWidget) =>
+      oldWidget.controller != controller;
+}
+
+class AxiCollectionItem extends StatefulWidget {
+  const AxiCollectionItem({
+    super.key,
+    required this.itemKey,
+    required this.builder,
+    this.traverseChildren = false,
+  });
+
+  final Object itemKey;
+  final Widget Function(BuildContext context, FocusNode focusNode) builder;
+  final bool traverseChildren;
+
+  @override
+  State<AxiCollectionItem> createState() => _AxiCollectionItemState();
+}
+
+class _AxiCollectionItemState extends State<AxiCollectionItem>
+    with AutomaticKeepAliveClientMixin<AxiCollectionItem> {
+  final FocusNode _focusNode = FocusNode(skipTraversal: true);
+  AxiCollectionFocusController? _controller;
+
+  @override
+  bool get wantKeepAlive => _focusNode.hasFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_focusChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_AxiCollectionScope>();
+    if (scope == null) {
+      throw StateError('AxiCollectionItem requires AxiCollectionFocus.');
+    }
+    if (_controller != scope.controller) {
+      _controller?._unregister(widget.itemKey, _focusNode);
+      _controller = scope.controller;
+      _controller!._register(widget.itemKey, _focusNode);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiCollectionItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemKey != widget.itemKey) {
+      _controller!._unregister(oldWidget.itemKey, _focusNode);
+      _controller!._register(widget.itemKey, _focusNode);
+    }
+  }
+
+  void _focusChanged() {
+    updateKeepAlive();
+    if (_focusNode.hasFocus) _controller?._itemFocused(widget.itemKey);
+  }
+
+  @override
+  void deactivate() {
+    _controller?._unregister(widget.itemKey, _focusNode);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _controller?._register(widget.itemKey, _focusNode);
+  }
+
+  @override
+  void dispose() {
+    _controller?._unregister(widget.itemKey, _focusNode);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return AnimatedBuilder(
+      animation: _controller!,
+      builder: (context, child) => ExcludeFocusTraversal(
+        excluding:
+            !widget.traverseChildren ||
+            _controller!.currentItemKey != widget.itemKey,
+        child: child!,
+      ),
+      child: widget.builder(context, _focusNode),
+    );
+  }
+}

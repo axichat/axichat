@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/attachments/view/attachment_pdf_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
@@ -17,9 +18,10 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:charset_converter/charset_converter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:pdfrx/pdfrx.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:video_player/video_player.dart';
+
+export 'package:axichat/src/attachments/view/attachment_pdf_preview.dart';
 
 enum AttachmentPreviewKind {
   image,
@@ -511,6 +513,7 @@ Future<void> showAttachmentPreviewDialog({
   if (!context.mounted) return;
   await showFadeScaleDialog<void>(
     context: context,
+    semanticsLabel: sanitizeUnicodeControls(data.attachment.fileName).value,
     barrierDismissible: true,
     builder: (dialogContext) {
       return AttachmentPreviewDialog(
@@ -626,6 +629,7 @@ class _AttachmentPreviewActionRowState
           if (action.key > 0) SizedBox(width: spacing.xs),
           AxiIconButton.ghost(
             iconData: action.value.iconData,
+            semanticLabel: action.value.tooltip,
             tooltip: action.value.tooltip,
             color: action.value.destructive
                 ? colors.destructive
@@ -641,6 +645,7 @@ class _AttachmentPreviewActionRowState
           if (widget.actions.isNotEmpty) SizedBox(width: spacing.xs),
           AxiIconButton.ghost(
             iconData: LucideIcons.x,
+            semanticLabel: widget.closeTooltip,
             tooltip: widget.closeTooltip,
             color: ghostColors.foreground,
             backgroundColor: ghostColors.background,
@@ -898,7 +903,12 @@ class _AttachmentVideoPreviewContentState
                             iconData: value.isPlaying
                                 ? LucideIcons.pause
                                 : LucideIcons.play,
-                            tooltip: context.l10n.chatAttachmentPreview,
+                            semanticLabel: value.isPlaying
+                                ? context.l10n.attachmentPauseVideo
+                                : context.l10n.attachmentPlayVideo,
+                            tooltip: value.isPlaying
+                                ? context.l10n.attachmentPauseVideo
+                                : context.l10n.attachmentPlayVideo,
                             color: ghostColors.foreground,
                             backgroundColor: ghostColors.background,
                             onPressed: _togglePlayback,
@@ -1064,28 +1074,6 @@ String _attachmentPreviewVideoGuardKey(AttachmentPreviewData data) {
     return '$_attachmentPreviewDecodeGuardPrefix$metadataId';
   }
   return '$_attachmentPreviewDecodeGuardPrefix${data.file.path}';
-}
-
-class AttachmentPdfPreviewContent extends StatelessWidget {
-  const AttachmentPdfPreviewContent({
-    super.key,
-    required this.file,
-    required this.maxWidth,
-    required this.maxHeight,
-  });
-
-  final File file;
-  final double maxWidth;
-  final double maxHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: maxWidth,
-      height: maxHeight,
-      child: PdfViewer.file(file.path, params: const PdfViewerParams()),
-    );
-  }
 }
 
 class AttachmentTextPreviewContent extends StatelessWidget {

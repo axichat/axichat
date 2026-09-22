@@ -411,6 +411,7 @@ class _CalendarWidgetState
                 ghost: true,
                 additionalActions: [
                   AxiMenuAction(
+                    key: 'meetings',
                     icon: Icons.calendar_today_outlined,
                     label: context.l10n.meetingsTitle,
                     trailing: pendingMeetingRequestCount > 0
@@ -428,6 +429,7 @@ class _CalendarWidgetState
                       ),
                     ),
                   AxiMenuAction(
+                    key: 'toggle-completed',
                     icon: settings.hideCompletedScheduled
                         ? Icons.visibility
                         : Icons.visibility_off,
@@ -600,7 +602,7 @@ class _CalendarSurfacePageBackScope extends StatelessWidget {
   final Widget child;
 
   void _handleBack() {
-    if (surfaceController.dismissActiveTextInput()) {
+    if (surfaceController.dismissActiveKeyboard()) {
       return;
     }
     surfaceController.dismissTopSurface();
@@ -615,7 +617,7 @@ class _CalendarSurfacePageBackScope extends StatelessWidget {
       listenable: Listenable.merge([surfaceController, FocusManager.instance]),
       builder: (context, _) {
         final bool shouldInterceptBack =
-            surfaceController.hasFocusedTextInput() ||
+            surfaceController.hasVisibleKeyboard() ||
             surfaceController.hasOpenSurface;
         if (!shouldInterceptBack) {
           return child;

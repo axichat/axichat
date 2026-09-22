@@ -21,6 +21,8 @@ class LogoutButton extends StatelessWidget {
     return BlocBuilder<AuthenticationCubit, AuthenticationState>(
       builder: (context, state) {
         return AxiIconButton(
+          semanticLabel: context.l10n.authLogoutTitle,
+          tooltip: context.l10n.authLogoutTitle,
           iconData: LucideIcons.logOut,
           onPressed:
               !state.allowsAuthenticatedOperations ||

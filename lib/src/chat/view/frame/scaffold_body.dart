@@ -566,7 +566,8 @@ class _ChatScaffoldBody extends StatelessWidget {
                     const selectionExtrasPreferredMaxWidth = 500.0;
                     final selectionCutoutDepth = spacing.m;
                     final selectionOuterInset =
-                        selectionCutoutDepth + (SelectionIndicator.size / 2);
+                        selectionCutoutDepth +
+                        (SelectionIndicator.size(context) / 2);
                     final messageRowAvatarReservation = spacing.l;
                     final baseBubbleMaxWidth = math.min(
                       availableWidth *
@@ -1093,6 +1094,12 @@ class _ChatScaffoldBody extends StatelessWidget {
                         ],
                       );
                     }
+                    final composerContent = _ComposerSourceReturn(
+                      onReturn: owner._composerSource == null || readOnly
+                          ? null
+                          : owner._returnToComposerSource,
+                      child: bottomContent,
+                    );
                     composerOverlayBanner ??=
                         _ChatState._debugShowAllComposerBanners
                         ? const _DebugComposerOverlayBanner()
@@ -1183,7 +1190,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                       composerOverlayBanner: composerOverlayBanner,
                       bottomPaneMaxHeight: constraints.maxHeight,
                       onBottomPaneSizeChange: owner._updateBottomSectionHeight,
-                      bottomContent: bottomContent,
+                      bottomContent: composerContent,
                       shareRequestStatus: owner._shareRequestStatus,
                       bubbleRegionRegistry: owner._bubbleRegionRegistry,
                       bubbleTopAnchorRegistry: owner._bubbleTopAnchorRegistry,

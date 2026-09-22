@@ -1747,6 +1747,8 @@
   "emailDemoStatusSent": "演示消息已发送（id={id}）",
   "emailDemoTitle": "邮件传输演示",
   "verificationAddLabelPlaceholder": "添加标签",
+  "verificationFingerprintChanged": "此设备的密钥已更改。请先检查新指纹，再进行验证。",
+  "verificationFailed": "无法更新设备验证状态。请重试。",
   "verificationCurrentDevice": "当前设备",
   "verificationDeviceIdLabel": "ID：{id}",
   "verificationNotTrusted": "不受信任",
@@ -3750,9 +3752,222 @@
   "chatSendingFromLabel": "从 {address} 发送",
   "chatMessageDetailsReceivedThroughLabel": "接收自",
   "chatMessageDetailsSendingFromLabel": "发送自",
+  "chatsAllAccounts": "所有帐户",
+  "chatsFilterAccounts": "按帐户筛选",
+  "chatsAccountLabel": "帐户：{address}",
+  "@chatsAccountLabel": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxAuthenticationRequired": "请在设置中重新连接此邮箱，以便从该邮箱发送消息，或使用你的主帐户继续。",
+  "chatExternalMailboxUnavailable": "此邮箱在这台设备上不可用。你可以使用你的主帐户继续。",
+  "chatLinkedContinueFailed": "无法打开主帐户的聊天。你的消息已保留在此处。请重试。",
   "chatLinkedContinueAs": "以 {address} 继续",
   "chatLinkedRelatedHistory": "相关的已关联历史记录",
   "chatLinkedViewHistory": "查看已关联历史记录",
   "chatLinkedUnread": "{count} 条未读的已关联消息",
-  "omemoFallbackBody": "我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。"
+  "omemoFallbackBody": "我向你发送了一条 OMEMO 加密消息，但你的客户端不支持它。",
+  "commonWorking": "处理中",
+  "composerPendingRecipientRequired": "请先添加或清除待确认的收件人，再继续。",
+  "composerPendingRecipientUnsaved": "待确认的收件人文字尚未保存。",
+  "chatsUnreadOnly": "仅未读",
+  "chatsUnreadFilteredEmpty": "没有符合这些筛选条件的未读会话",
+  "focusRegionNavigation": "导航",
+  "focusRegionList": "当前列表",
+  "focusRegionComposer": "消息编辑器",
+  "calendarMonthViewAllEvents": "查看所有事件",
+  "calendarMonthDateSummary": "{date}：{eventCount} 个事件，{meetingCount} 场会议",
+  "chatHistoryFirstUnread": "首条未读",
+  "chatHistoryLatest": "最新",
+  "chatHistoryLoadOlder": "加载更早的消息",
+  "chatHistoryWrite": "撰写消息",
+  "chatHistoryEnterMessage": "阅读消息",
+  "chatHistoryReturnToMessage": "返回消息",
+  "chatHistoryTargetUnavailable": "此消息已不可用。",
+  "contactsRequestsAction": "联系人请求（{count}）",
+  "contactsRequestsTitle": "联系人请求",
+  "rosterAcceptRequest": "接受",
+  "rosterRejectRequest": "拒绝",
+  "rosterAcceptRequestLabel": "接受 {jid} 的联系人请求",
+  "rosterRejectRequestLabel": "拒绝 {jid} 的联系人请求",
+  "calendarScheduleTaskSummary": "任务：{title}，{date}，{timeRange}，{status}",
+  "calendarScheduleMeetingSummary": "会议：{title}，{date}，{timeRange}",
+  "calendarScheduleDayEventSummary": "全天活动：{title}，{date}",
+  "calendarScheduleAllDayMeetingSummary": "全天会议：{title}，{date}",
+  "commonPlay": "播放",
+  "commonPause": "暂停",
+  "authShowPassword": "显示密码",
+  "authHidePassword": "隐藏密码",
+  "debugDeleteStoredCredentials": "删除已保存的凭据",
+  "calendarRemoveFromPathLabel": "从{name}中移除",
+  "keyboardHelpFocus": "Tab 和 Shift+Tab 在控件之间移动。F6 和 Shift+F6 在应用区域之间移动。",
+  "keyboardHelpCollections": "在列表和菜单中使用方向键和 Home/End。Tab 离开列表。Enter 或空格键激活操作。",
+  "keyboardHelpReading": "在消息历史中，Enter 打开消息内容。Escape 或“返回消息”回到摘要。文本框保留常用的编辑按键。",
+  "keyboardHelpSurfaces": "Escape 关闭最内层的菜单或对话框，并返回打开它的控件。也可以使用“返回”和“关闭”。",
+  "keyboardHelpRecipients": "使用 Enter、建议项或“添加”确认收件人。Tab 不会添加收件人。发送或保存前，请确认或清除尚未提交的收件人文本。",
+  "emailHtmlPreparing": "正在准备消息…",
+  "emailHtmlPreparationFailed": "无法准备消息。请重试。",
+  "emailHtmlBudgetExceeded": "此消息过大或过于复杂，无法完整显示。",
+  "emailHtmlRowHeader": "行标题",
+  "recoveryCopySecret": "复制身份验证器密钥",
+  "recoveryCopySetupUri": "复制身份验证器设置链接",
+  "avatarCropLeftLabel": "左侧位置（像素）",
+  "avatarCropTopLabel": "顶部位置（像素）",
+  "avatarCropSideLabel": "正方形大小（像素）",
+  "avatarCropApply": "应用裁剪",
+  "avatarCropReset": "居中裁剪",
+  "avatarCropInvalid": "请输入位于图像边界内的正方形裁剪区域。",
+  "attachmentPdfLoading": "正在加载文档…",
+  "attachmentPdfOpenFailed": "无法打开此文档。",
+  "attachmentPdfPasswordRequired": "请输入文档密码。",
+  "attachmentPdfPasswordIncorrect": "密码未被接受。请重试。",
+  "attachmentPdfPasswordLabel": "文档密码",
+  "attachmentPdfUnlock": "解锁文档",
+  "attachmentPdfPageSummary": "第 {page} 页，共 {pageCount} 页",
+  "attachmentPdfPreviousPage": "上一页",
+  "attachmentPdfNextPage": "下一页",
+  "attachmentPdfShowText": "阅读页面文本",
+  "attachmentPdfShowDocument": "显示文档",
+  "attachmentPdfPageLoading": "正在加载页面文本…",
+  "attachmentPdfPageFailed": "无法读取此页面的文本。",
+  "attachmentPdfImageOnly": "此页面没有可提取的文本，可能包含图像或扫描文本。",
+  "attachmentPdfEmpty": "此文档没有页面。",
+  "attachmentPdfPageLinks": "页面链接",
+  "attachmentPdfGoToPage": "转到第 {page} 页",
+  "attachmentPdfTextTruncated": "仅显示此页面的开头部分。",
+  "attachmentPlayVideo": "播放视频",
+  "attachmentPauseVideo": "暂停视频",
+  "avatarColorCodeLabel": "颜色代码（AARRGGBB）",
+  "avatarColorCodeInvalid": "请输入 8 位十六进制数字：透明度、红、绿、蓝。",
+  "avatarColorPresetAccent": "强调色",
+  "avatarColorPresetPrimary": "主色",
+  "avatarColorPresetSecondary": "辅助色",
+  "avatarColorPresetCard": "卡片",
+  "avatarColorPresetBackground": "背景",
+  "avatarColorPresetForeground": "淡化前景色",
+  "accessibilityMoveUp": "上移",
+  "accessibilityMoveDown": "下移",
+  "accessibilityMoveFirst": "移至首位",
+  "accessibilityMoveLast": "移至末位",
+  "calendarSidebarWidth": "侧边栏宽度",
+  "calendarSidebarWidthNarrow": "窄",
+  "calendarSidebarWidthDefault": "默认",
+  "calendarSidebarWidthWide": "宽",
+  "calendarDayEventEditSeries": "编辑系列",
+  "calendarDayEventSeriesScope": "更改将应用于此系列中的每次重复事件。",
+  "calendarDayEventSaveSeries": "保存系列",
+  "calendarDayEventDeleteSeries": "删除系列",
+  "calendarOccurrenceScopeTitle": "将日程更改应用于",
+  "calendarOccurrenceScopeInstance": "仅此次",
+  "calendarOccurrenceScopeFuture": "此次及以后",
+  "calendarOccurrenceSeriesScope": "完成状态仅适用于此次。标题、描述、地点、优先级、清单、截止日期、提醒、重复规则及其他详细信息适用于整个系列。",
+  "calendarTaskUnavailable": "此任务已不可用。请关闭编辑器，然后重新选择任务。",
+  "calendarPasteTask": "粘贴任务…",
+  "chatCrossAccountReplyUnavailableTitle": "开始新消息？",
+  "chatCrossAccountReplyUnavailableMessage": "从所选帐户发送此回复时，无法可靠地保留邮件会话关联。你可以移除引用，将其作为新消息发送。",
+  "chatCrossAccountReplyStartNew": "开始新消息",
+  "externalEmailAccountsTitle": "已连接的电子邮件帐户",
+  "externalEmailAccountsDescription": "使用应用专用密码连接现有的电子邮件帐户。此设备会直接通过邮件服务商接收和发送邮件，不使用 OAuth。",
+  "externalEmailAccountsDeviceNotice": "需要在每台设备上分别连接帐户。收到的邮件、历史记录以及从外部邮箱发送的邮件，只会显示在已连接该邮箱的设备上。从主帐户发送的邮件会通过该帐户同步。",
+  "externalEmailAccountsEmpty": "此设备尚未连接任何外部电子邮件帐户。",
+  "externalEmailAccountAdd": "连接电子邮件帐户",
+  "externalEmailAccountUpdatePassword": "更新应用专用密码",
+  "externalEmailAccountAddressLabel": "电子邮件地址",
+  "externalEmailAccountAppPasswordLabel": "应用专用密码",
+  "externalEmailAccountAppPasswordDescription": "请在邮件服务商的安全设置中创建应用专用密码。常用的帐户密码可能无法使用。",
+  "externalEmailAccountGmailAppPasswordDescription": "如果使用 Gmail，请开启两步验证，并在 Google 帐户的安全设置中为 Axichat 创建一个 16 位应用专用密码。",
+  "externalEmailAccountStatusConnected": "已连接",
+  "externalEmailAccountStatusAuthenticationRequired": "需要应用专用密码",
+  "externalEmailAccountRemoveTitle": "从此设备移除电子邮件帐户？",
+  "externalEmailAccountRemoveMessage": "Axichat 将不再在此设备上连接 {account}。已导入 Axichat 的邮件会保留在本地历史记录中。服务商处的邮箱和其他设备上的连接不会改变。",
+  "@externalEmailAccountRemoveMessage": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "externalEmailAccountInvalidAddress": "请输入有效的电子邮件地址。",
+  "externalEmailAccountMissingPassword": "请输入应用专用密码。",
+  "externalEmailAccountDuplicate": "该电子邮件帐户已在此设备上连接。",
+  "externalEmailAccountPrincipalAddress": "请连接一个不同于主 Axichat 帐户的帐户。",
+  "externalEmailAccountAuthenticationFailed": "邮件服务商拒绝了此应用专用密码。请创建或输入有效的应用专用密码，然后重试。",
+  "externalEmailAccountConfigurationFailed": "Axichat 无法配置此电子邮件帐户。请检查邮件服务商的设置，然后重试。",
+  "externalEmailAccountUnavailable": "目前无法连接外部电子邮件帐户。",
+  "chatExternalMailboxReceivedAt": "接收邮箱：{mailbox}",
+  "@chatExternalMailboxReceivedAt": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxSender": "接收邮箱：{mailbox} · 回复帐户：{sender}",
+  "@chatExternalMailboxSender": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      },
+      "sender": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyTitle": "通过 {mailbox} 接收",
+  "@chatExternalMailboxReadOnlyTitle": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyDescription": "从已连接的邮箱发送邮件需要付费 axi.im 帐户。你可以在主帐户的聊天中继续，而不更改此关联聊天的历史记录。",
+  "chatExternalMailboxUpgrade": "升级",
+  "chatExternalMailboxNotLinked": "仅限已发送的消息 · 在此设备上连接 {mailbox}，即可接收邮件并查看历史记录。",
+  "@chatExternalMailboxNotLinked": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnly": "当前方案下，在 {mailbox} 收到的邮件为只读。",
+  "@chatExternalMailboxReadOnly": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReplyFromPrincipal": "从 {principal} 回复",
+  "@chatExternalMailboxReplyFromPrincipal": {
+    "placeholders": {
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "draftExternalSenderUnavailable": "请重新连接 {sender} 以发送此草稿，或切换到 {principal}。",
+  "@draftExternalSenderUnavailable": {
+    "placeholders": {
+      "sender": {
+        "type": "String"
+      },
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "meetingExternalMailboxUnavailable": "此设备无法执行 {mailbox} 的会议操作。",
+  "@meetingExternalMailboxUnavailable": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLinkedContinueDescription": "为此联系人打开独立的主帐户聊天。此关联聊天会保留原来的帐户和历史记录。"
 }

@@ -609,25 +609,28 @@ class _XmppOperationToast extends StatelessWidget {
         ? colorScheme.destructiveForeground
         : colorScheme.foreground;
 
-    return AxiModalSurface(
-      backgroundColor: surfaceColor,
-      cornerRadius: context.radii.containerSm,
-      padding: EdgeInsets.all(context.spacing.s),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _OperationStatusIcon(
-            status: operation.status,
-            spinnerController: spinnerController,
-          ),
-          SizedBox(width: context.spacing.xs),
-          Flexible(
-            child: Text(
-              statusLabel,
-              style: context.textTheme.small.copyWith(color: textColor),
+    return Semantics(
+      liveRegion: true,
+      child: AxiModalSurface(
+        backgroundColor: surfaceColor,
+        cornerRadius: context.radii.containerSm,
+        padding: EdgeInsets.all(context.spacing.s),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _OperationStatusIcon(
+              status: operation.status,
+              spinnerController: spinnerController,
             ),
-          ),
-        ],
+            SizedBox(width: context.spacing.xs),
+            Flexible(
+              child: Text(
+                statusLabel,
+                style: context.textTheme.small.copyWith(color: textColor),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

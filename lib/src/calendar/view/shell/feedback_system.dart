@@ -257,8 +257,6 @@ class FeedbackSystem {
 
   static void _showSnackBar(BuildContext context, FeedbackMessage feedback) {
     final colorsForTone = _getColorsForTone(context, feedback.tone);
-    final sizing = context.sizing;
-    final textTheme = context.textTheme;
     final spacing = context.spacing;
 
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -268,36 +266,18 @@ class FeedbackSystem {
 
     messenger.showSnackBar(
       SnackBar(
-        content: GestureDetector(
-          onTap: feedback.onTap,
-          child: Row(
-            children: [
-              Icon(
-                _getIconForTone(feedback.tone),
-                color: colorsForTone.foreground,
-                size: sizing.iconButtonIconSize,
-              ),
-              SizedBox(width: spacing.s),
-              Expanded(
-                child: Text(
-                  feedback.message,
-                  style: textTheme.p.copyWith(color: colorsForTone.foreground),
-                ),
-              ),
-            ],
-          ),
+        content: _FeedbackSnackBarContent(
+          feedback: feedback,
+          foreground: colorsForTone.foreground,
+          onDismiss: () => messenger.hideCurrentSnackBar(),
         ),
+        persist:
+            feedback.onTap != null ||
+            (feedback.actionLabel != null && feedback.onAction != null),
         backgroundColor: colorsForTone.background,
         duration: feedback.duration ?? const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: context.radius),
-        action: feedback.actionLabel != null && feedback.onAction != null
-            ? SnackBarAction(
-                label: feedback.actionLabel!,
-                onPressed: feedback.onAction!,
-                textColor: colorsForTone.foreground,
-              )
-            : null,
         margin: EdgeInsets.all(spacing.m),
       ),
     );
@@ -340,6 +320,58 @@ class FeedbackSystem {
       case FeedbackTone.error:
         return Icons.error_outline;
     }
+  }
+}
+
+class _FeedbackSnackBarContent extends StatelessWidget {
+  const _FeedbackSnackBarContent({
+    required this.feedback,
+    required this.foreground,
+    required this.onDismiss,
+  });
+
+  final FeedbackMessage feedback;
+  final Color foreground;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          FeedbackSystem._getIconForTone(feedback.tone),
+          color: foreground,
+          size: context.sizing.iconButtonIconSize,
+        ),
+        SizedBox(width: context.spacing.s),
+        Expanded(
+          child: feedback.onTap == null
+              ? Text(
+                  feedback.message,
+                  style: context.textTheme.p.copyWith(color: foreground),
+                )
+              : AxiButton.ghost(
+                  onPressed: feedback.onTap,
+                  child: Text(feedback.message),
+                ),
+        ),
+        if (feedback.actionLabel != null && feedback.onAction != null)
+          AxiButton.secondary(
+            onPressed: () {
+              onDismiss();
+              feedback.onAction!();
+            },
+            child: Text(feedback.actionLabel!),
+          ),
+        if (feedback.onTap != null || feedback.onAction != null)
+          AxiIconButton.ghost(
+            semanticLabel: context.l10n.commonDismiss,
+            tooltip: context.l10n.commonDismiss,
+            iconData: Icons.close,
+            onPressed: onDismiss,
+          ),
+      ],
+    );
   }
 }
 
@@ -432,13 +464,11 @@ class InlineFeedback extends StatelessWidget {
           ),
           if (onDismiss != null) ...[
             SizedBox(width: spacing.s),
-            GestureDetector(
-              onTap: onDismiss,
-              child: Icon(
-                Icons.close,
-                color: colors.background,
-                size: sizing.menuItemIconSize,
-              ),
+            AxiIconButton.ghost(
+              onPressed: onDismiss,
+              iconData: Icons.close,
+              semanticLabel: context.l10n.commonDismiss,
+              tooltip: context.l10n.commonDismiss,
             ),
           ],
         ],
@@ -490,82 +520,6 @@ class ProgressIndicator extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class ActionFeedback extends StatefulWidget {
-  const ActionFeedback({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.hapticFeedback = true,
-  });
-
-  final Widget child;
-  final VoidCallback? onTap;
-  final bool hapticFeedback;
-
-  @override
-  State<ActionFeedback> createState() => _ActionFeedbackState();
-}
-
-class _ActionFeedbackState extends State<ActionFeedback>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      duration: calendarTaskSplitPreviewAnimationDuration,
-      vsync: this,
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
-
-  void _handleTap() {
-    if (widget.onTap == null) {
-      return;
-    }
-    if (widget.hapticFeedback) {      // HapticFeedback.lightImpact();
-    }
-
-    _runTapAnimation();
-
-    widget.onTap?.call();
-  }
-
-  Future<void> _runTapAnimation() async {
-    await _animationController.forward();
-    if (!mounted) {
-      return;
-    }
-    await _animationController.reverse();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: widget.onTap == null ? null : _handleTap,
-      child: AnimatedBuilder(
-        animation: _scaleAnimation,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scaleAnimation.value,
-            child: widget.child,
-          );
-        },
-      ),
     );
   }
 }

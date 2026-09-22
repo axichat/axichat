@@ -12,6 +12,7 @@ import 'package:axichat/src/blocklist/bloc/blocklist_cubit.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
+import 'package:axichat/src/chat/view/chat.dart' show ChatReadingEntryScope;
 import 'package:axichat/src/chats/utils/message_exporter.dart';
 import 'package:axichat/src/chats/view/contact_rename_dialog.dart';
 import 'package:axichat/src/common/export_file_saver.dart';
@@ -28,7 +29,7 @@ import 'package:axichat/src/roster/bloc/roster_cubit.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
@@ -181,24 +182,20 @@ class _ChatsListBody extends StatelessWidget {
                 );
               } else {
                 final visibleItems = state.visibleItems;
-                Widget body;
-                if (visibleItems.isEmpty) {
-                  body = Center(
-                    child: Text(
-                      l10n.chatsEmptyList,
-                      style: context.textTheme.muted,
-                    ),
-                  );
-                } else {
-                  final scrollPhysics = AlwaysScrollableScrollPhysics(
-                    parent: ScrollConfiguration.of(
-                      context,
-                    ).getScrollPhysics(context),
-                  );
-                  body = ColoredBox(
+                final scrollPhysics = AlwaysScrollableScrollPhysics(
+                  parent: ScrollConfiguration.of(
+                    context,
+                  ).getScrollPhysics(context),
+                );
+                child = KeyedSubtree(
+                  key: const ValueKey('chats-loaded'),
+                  child: ColoredBox(
                     color: context.colorScheme.background,
                     child: AnimatedChatsListView(
                       items: visibleItems,
+                      emptyLabel: state.unreadOnly
+                          ? l10n.chatsUnreadFilteredEmpty
+                          : l10n.chatsEmptyList,
                       contactsByAddressKey: contactsByAddressKey,
                       scrollPhysics: scrollPhysics,
                       selectedJids: state.selectedJids,
@@ -207,39 +204,33 @@ class _ChatsListBody extends StatelessWidget {
                       onNearEnd: () =>
                           unawaited(context.read<ChatsCubit>().loadMoreChats()),
                     ),
-                  );
-                }
-
-                child = KeyedSubtree(
-                  key: const ValueKey('chats-loaded'),
-                  child: visibleItems.isEmpty
-                      ? ColoredBox(
-                          color: context.colorScheme.background,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final scrollPhysics =
-                                  AlwaysScrollableScrollPhysics(
-                                    parent: ScrollConfiguration.of(
-                                      context,
-                                    ).getScrollPhysics(context),
-                                  );
-                              return ListView(
-                                physics: scrollPhysics,
-                                children: [
-                                  SizedBox(
-                                    height: constraints.maxHeight,
-                                    child: body,
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        )
-                      : body,
+                  ),
                 );
               }
 
-              return child;
+              return Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.spacing.m,
+                      vertical: context.spacing.s,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AxiButton.text(
+                        key: const ValueKey('chats-unread-filter'),
+                        label: l10n.chatsUnreadOnly,
+                        variant: AxiButtonVariant.secondary,
+                        selected: state.unreadOnly,
+                        onPressed: () => context
+                            .read<ChatsCubit>()
+                            .setUnreadOnly(!state.unreadOnly),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: child),
+                ],
+              );
             },
           );
         },
@@ -261,6 +252,7 @@ class _AnimatedChatTile extends StatelessWidget {
     required this.isSelected,
     required this.isOpen,
     required this.selfIdentity,
+    this.focusNode,
   });
 
   final Chat chat;
@@ -273,6 +265,7 @@ class _AnimatedChatTile extends StatelessWidget {
   final bool isSelected;
   final bool isOpen;
   final SelfAvatar selfIdentity;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -285,6 +278,7 @@ class _AnimatedChatTile extends StatelessWidget {
       isSelected: isSelected,
       isOpen: isOpen,
       selfIdentity: selfIdentity,
+      focusNode: focusNode,
     );
     if (showContent) {
       child = FadeTransition(opacity: animation, child: child);
@@ -325,6 +319,7 @@ class _ChatTileSlot extends StatelessWidget {
     required this.isSelected,
     required this.isOpen,
     required this.selfIdentity,
+    this.focusNode,
   });
 
   final Chat chat;
@@ -335,6 +330,7 @@ class _ChatTileSlot extends StatelessWidget {
   final bool isSelected;
   final bool isOpen;
   final SelfAvatar selfIdentity;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +372,7 @@ class _ChatTileSlot extends StatelessWidget {
         isSelected: isSelected,
         isOpen: isOpen,
         selfIdentity: selfIdentity,
+        focusNode: focusNode,
         isBlocked: blocked,
       ),
     );
@@ -576,6 +573,7 @@ class ChatListTile extends StatefulWidget {
     this.isBlocked = false,
     this.onArchivedTap,
     this.onMoveToInbox,
+    this.focusNode,
   });
 
   final Chat item;
@@ -590,6 +588,7 @@ class ChatListTile extends StatefulWidget {
   final bool isBlocked;
   final Future<void> Function(Chat chat)? onArchivedTap;
   final Future<void> Function()? onMoveToInbox;
+  final FocusNode? focusNode;
 
   @override
   State<ChatListTile> createState() => _ChatListTileState();
@@ -605,6 +604,7 @@ class AnimatedChatsListView extends StatefulWidget {
     required this.openJid,
     required this.selfIdentity,
     this.onNearEnd,
+    this.emptyLabel,
   });
 
   final List<Chat> items;
@@ -614,6 +614,7 @@ class AnimatedChatsListView extends StatefulWidget {
   final String? openJid;
   final SelfAvatar selfIdentity;
   final VoidCallback? onNearEnd;
+  final String? emptyLabel;
 
   @override
   State<AnimatedChatsListView> createState() => _AnimatedChatsListViewState();
@@ -623,6 +624,8 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   GlobalKey<SliverAnimatedListState> _listKey =
       GlobalKey<SliverAnimatedListState>();
   final ScrollController _scrollController = ScrollController();
+  final AxiCollectionFocusController _collectionController =
+      AxiCollectionFocusController();
   late List<Chat> _displayedItems;
 
   Duration get _animationDuration => baseAnimationDuration * 2;
@@ -638,6 +641,7 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
   void dispose() {
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
+    _collectionController.dispose();
     super.dispose();
   }
 
@@ -661,22 +665,28 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
       Animation<double> animation, {
       required bool moved,
     }) {
-      return _AnimatedChatTile(
-        key: ValueKey<String>(
-          moved
-              ? 'chat-list-moved-${removedChat.chatId}'
-              : 'chat-list-removed-${removedChat.chatId}',
+      return ExcludeFocus(
+        child: ExcludeSemantics(
+          child: IgnorePointer(
+            child: _AnimatedChatTile(
+              key: ValueKey<String>(
+                moved
+                    ? 'chat-list-moved-${removedChat.chatId}'
+                    : 'chat-list-removed-${removedChat.chatId}',
+              ),
+              chat: removedChat,
+              contactsByAddressKey: widget.contactsByAddressKey,
+              animation: animation,
+              showContent: true,
+              archivedContext: false,
+              onArchivedTap: null,
+              selectionActive: widget.selectedJids.isNotEmpty,
+              isSelected: widget.selectedJids.contains(removedChat.chatId),
+              isOpen: widget.openJid == removedChat.chatId,
+              selfIdentity: widget.selfIdentity,
+            ),
+          ),
         ),
-        chat: removedChat,
-        contactsByAddressKey: widget.contactsByAddressKey,
-        animation: animation,
-        showContent: true,
-        archivedContext: false,
-        onArchivedTap: null,
-        selectionActive: widget.selectedJids.isNotEmpty,
-        isSelected: widget.selectedJids.contains(removedChat.chatId),
-        isOpen: widget.openJid == removedChat.chatId,
-        selfIdentity: widget.selfIdentity,
       );
     }
 
@@ -858,41 +868,83 @@ class _AnimatedChatsListViewState extends State<AnimatedChatsListView> {
     final scrollbarThickness = spacing.xs;
     final slivers = <Widget>[
       SliverToBoxAdapter(child: SizedBox(height: topSpacer)),
-      SliverAnimatedList(
-        key: _listKey,
-        initialItemCount: _displayedItems.length,
-        itemBuilder: (context, index, animation) {
-          final chat = _displayedItems[index];
-          return _AnimatedChatTile(
-            key: ValueKey<String>('chat-list-row-${chat.chatId}'),
-            chat: chat,
-            contactsByAddressKey: widget.contactsByAddressKey,
-            animation: animation,
-            showContent: true,
-            archivedContext: false,
-            onArchivedTap: null,
-            selectionActive: widget.selectedJids.isNotEmpty,
-            isSelected: widget.selectedJids.contains(chat.chatId),
-            isOpen: widget.openJid == chat.chatId,
-            selfIdentity: widget.selfIdentity,
-          );
-        },
+      AxiCollectionFocus.sliver(
+        controller: _collectionController,
+        itemKeys: [for (final chat in _displayedItems) chat.chatId],
+        emptyLabel: widget.emptyLabel ?? context.l10n.chatsEmptyList,
+        revealItem: (itemKey) => revealAxiCollectionItem(
+          context: context,
+          itemKey: itemKey,
+          collectionController: _collectionController,
+          scrollController: _scrollController,
+        ),
+        child: SliverMainAxisGroup(
+          slivers: [
+            if (_displayedItems.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      widget.emptyLabel ?? context.l10n.chatsEmptyList,
+                      style: context.textTheme.muted,
+                    ),
+                  ),
+                ),
+              ),
+            SliverAnimatedList(
+              key: _listKey,
+              initialItemCount: _displayedItems.length,
+              findChildIndexCallback: (key) {
+                if (key is! ValueKey<String>) return null;
+                final index = _displayedItems.indexWhere(
+                  (chat) => chat.chatId == key.value,
+                );
+                return index < 0 ? null : index;
+              },
+              itemBuilder: (context, index, animation) {
+                final chat = _displayedItems[index];
+                return AxiCollectionItem(
+                  key: ValueKey(chat.chatId),
+                  itemKey: chat.chatId,
+                  builder: (context, focusNode) => _AnimatedChatTile(
+                    chat: chat,
+                    focusNode: focusNode,
+                    contactsByAddressKey: widget.contactsByAddressKey,
+                    animation: animation,
+                    showContent: true,
+                    archivedContext: false,
+                    onArchivedTap: null,
+                    selectionActive: widget.selectedJids.isNotEmpty,
+                    isSelected: widget.selectedJids.contains(chat.chatId),
+                    isOpen: widget.openJid == chat.chatId,
+                    selfIdentity: widget.selfIdentity,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
       SliverToBoxAdapter(child: SizedBox(height: bottomSentinelInset)),
     ];
-    return RawScrollbar(
-      interactive: true,
-      controller: _scrollController,
-      thumbVisibility: true,
-      crossAxisMargin: scrollbarInset,
-      thickness: scrollbarThickness,
-      radius: Radius.circular(context.radii.squircle),
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: CustomScrollView(
-          controller: _scrollController,
-          physics: widget.scrollPhysics,
-          slivers: slivers,
+    return Listener(
+      onPointerDown: (_) => _collectionController.cancelPendingReveal(),
+      onPointerSignal: (_) => _collectionController.cancelPendingReveal(),
+      child: RawScrollbar(
+        interactive: true,
+        controller: _scrollController,
+        thumbVisibility: true,
+        crossAxisMargin: scrollbarInset,
+        thickness: scrollbarThickness,
+        radius: Radius.circular(context.radii.squircle),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: widget.scrollPhysics,
+            slivers: slivers,
+          ),
         ),
       ),
     );
@@ -913,19 +965,25 @@ enum _ChatTileOperation {
 class _ChatListTileState extends State<ChatListTile> {
   _ChatTileOperation? _pendingOperation;
   bool _focused = false;
-  late final FocusNode _focusNode;
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
   String? _cachedTimestampLabel;
   Size? _cachedTimestampSize;
 
   @override
   void initState() {
     super.initState();
-    _focusNode = FocusNode(debugLabel: 'chat-tile-${widget.item.chatId}');
+    if (widget.focusNode == null) {
+      _internalFocusNode = FocusNode(
+        debugLabel: 'chat-tile-${widget.item.chatId}',
+      );
+    }
   }
 
   @override
   void dispose() {
-    _focusNode.dispose();
+    _internalFocusNode?.dispose();
     super.dispose();
   }
 
@@ -939,6 +997,11 @@ class _ChatListTileState extends State<ChatListTile> {
   @override
   void didUpdateWidget(covariant ChatListTile oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.focusNode == null) {
+      _internalFocusNode ??= FocusNode(
+        debugLabel: 'chat-tile-${widget.item.chatId}',
+      );
+    }
     if (oldWidget.item.lastMessage != widget.item.lastMessage) {
       _cachedTimestampLabel = null;
       _cachedTimestampSize = null;
@@ -1046,6 +1109,11 @@ class _ChatListTileState extends State<ChatListTile> {
     ];
     final tile = AxiListTile(
       key: Key(item.chatId),
+      focusNode: _focusNode,
+      skipTraversal: widget.focusNode?.skipTraversal ?? false,
+      onFocusChange: (value) {
+        if (_focused != value) setState(() => _focused = value);
+      },
       onTap: tileOnTap,
       onLongPress: () {
         if (selectionActive) {
@@ -1060,6 +1128,7 @@ class _ChatListTileState extends State<ChatListTile> {
       ),
       selected: isOpen || isSelected,
       paintSurface: false,
+      showFocusIndicator: false,
       contentPadding: tilePadding,
       minTileHeight: scaled(sizing.chatTileMinHeight),
       horizontalTitleGap: isEmailChatRow ? null : scaled(spacing.s),
@@ -1185,35 +1254,13 @@ class _ChatListTileState extends State<ChatListTile> {
               ? l10n.chatsSemanticsUnselectHint
               : l10n.chatsSemanticsSelectHint)
         : l10n.chatsSemanticsOpenHint;
-    final focusableTile = FocusableActionDetector(
-      focusNode: _focusNode,
-      onShowFocusHighlight: (value) {
-        if (_focused != value) {
-          setState(() => _focused = value);
-        }
-      },
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-      },
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (intent) {
-            tileOnTap();
-            return null;
-          },
-        ),
-      },
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: isSelected,
-        label: displayName,
-        value: semanticsValue,
-        hint: semanticsHint,
-        onTap: tileOnTap,
-        child: tileSurface.withTapBounce(),
-      ),
+    final focusableTile = Semantics(
+      container: true,
+      selected: isSelected,
+      label: displayName,
+      value: semanticsValue,
+      hint: semanticsHint,
+      child: tileSurface.withTapBounce(),
     );
     return AxiActionContextMenuRegion(
       actions: _chatContextMenuActions(item, editContact),
@@ -1283,6 +1330,11 @@ class _ChatListTileState extends State<ChatListTile> {
         return;
       }
     }
+    ChatReadingEntryScope.request(
+      context,
+      chatId: chat.chatId,
+      origin: _focusNode,
+    );
     await context.read<ChatsCubit>().openChat(jid: chat.chatId);
   }
 
@@ -1461,6 +1513,7 @@ class _ChatListTileState extends State<ChatListTile> {
     final bool actionsEnabled = _pendingOperation == null;
     return [
       AxiMenuAction(
+        key: (chat.chatId, 'open'),
         icon: LucideIcons.messagesSquare,
         label: l10n.commonOpen,
         enabled: actionsEnabled,
@@ -1471,6 +1524,7 @@ class _ChatListTileState extends State<ChatListTile> {
             : null,
       ),
       AxiMenuAction(
+        key: (chat.chatId, 'select'),
         icon: LucideIcons.squareCheck,
         label: l10n.commonSelect,
         enabled: actionsEnabled,
@@ -1482,6 +1536,7 @@ class _ChatListTileState extends State<ChatListTile> {
           !chat.isAxichatWelcomeThread &&
           !chat.isAxiImServerAnnouncementThread)
         AxiMenuAction(
+          key: (chat.chatId, 'rename'),
           icon: LucideIcons.pencilLine,
           label: l10n.chatContactRenameAction,
           enabled: actionsEnabled,
@@ -1496,6 +1551,7 @@ class _ChatListTileState extends State<ChatListTile> {
         ),
       if (editContact != null)
         AxiMenuAction(
+          key: (chat.chatId, 'edit-contact'),
           icon: LucideIcons.userRound,
           label: l10n.chatContactEditAction,
           enabled: actionsEnabled,
@@ -1509,6 +1565,7 @@ class _ChatListTileState extends State<ChatListTile> {
               : null,
         ),
       AxiMenuAction(
+        key: (chat.chatId, 'export'),
         icon: LucideIcons.share2,
         label: l10n.commonExport,
         enabled: actionsEnabled,
@@ -1522,6 +1579,7 @@ class _ChatListTileState extends State<ChatListTile> {
             : null,
       ),
       AxiMenuAction(
+        key: (chat.chatId, 'toggle-favorite'),
         icon: chat.favorited ? LucideIcons.starOff : LucideIcons.star,
         label: chat.favorited ? l10n.commonUnfavorite : l10n.commonFavorite,
         enabled: actionsEnabled,
@@ -1538,6 +1596,7 @@ class _ChatListTileState extends State<ChatListTile> {
             : null,
       ),
       AxiMenuAction(
+        key: (chat.chatId, 'toggle-archive'),
         icon: chat.archived ? LucideIcons.undo2 : LucideIcons.archive,
         label: chat.archived ? l10n.commonUnarchive : l10n.commonArchive,
         enabled: actionsEnabled,
@@ -1560,6 +1619,7 @@ class _ChatListTileState extends State<ChatListTile> {
       ),
       if (widget.spamContext)
         AxiMenuAction(
+          key: (chat.chatId, 'move-to-inbox'),
           icon: LucideIcons.inbox,
           label: l10n.spamMoveToInbox,
           enabled:
@@ -1580,6 +1640,7 @@ class _ChatListTileState extends State<ChatListTile> {
         ),
       if (!widget.archivedContext)
         AxiMenuAction(
+          key: (chat.chatId, 'toggle-hidden'),
           icon: chat.hidden ? LucideIcons.eye : LucideIcons.eyeOff,
           label: chat.hidden ? l10n.commonShow : l10n.commonHide,
           enabled: actionsEnabled,
@@ -1601,6 +1662,7 @@ class _ChatListTileState extends State<ChatListTile> {
               : null,
         ),
       AxiMenuAction(
+        key: (chat.chatId, 'settings'),
         icon: LucideIcons.settings,
         label: l10n.chatSettings,
         enabled: actionsEnabled,
@@ -1614,6 +1676,7 @@ class _ChatListTileState extends State<ChatListTile> {
             : null,
       ),
       AxiMenuAction(
+        key: (chat.chatId, 'delete'),
         icon: LucideIcons.trash2,
         label: l10n.commonDelete,
         destructive: true,
@@ -1753,6 +1816,8 @@ class _ChatActionsMenuState extends State<_ChatActionsMenu> {
     final actions = widget.actions
         .map(
           (action) => AxiMenuAction(
+            key: action.key,
+            loading: widget.loading || action.loading,
             label: action.label,
             child: action.child,
             icon: action.icon,
@@ -1813,30 +1878,22 @@ class _ChatSelectionCutoutButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    return Semantics(
-      container: true,
-      button: true,
-      toggled: selected,
-      label: selected
-          ? context.l10n.chatsSelectedLabel
-          : context.l10n.chatsSelectLabel,
-      onTap: onPressed,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: backgroundColor,
-          shape: SquircleBorder(
-            cornerRadius: context.radii.squircle,
-            side: BorderSide(
-              color: colors.border,
-              width: context.borderSide.width,
-            ),
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: backgroundColor,
+        shape: SquircleBorder(
+          cornerRadius: context.radii.squircle,
+          side: BorderSide(
+            color: colors.border,
+            width: context.borderSide.width,
           ),
         ),
-        child: SelectionIndicator(
-          visible: true,
-          selected: selected,
-          onPressed: onPressed,
-        ),
+      ),
+      child: SelectionIndicator(
+        visible: true,
+        selected: selected,
+        onPressed: onPressed,
+        semanticLabel: context.l10n.chatsSelectLabel,
       ),
     );
   }

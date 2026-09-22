@@ -36,6 +36,7 @@ Future<bool?> showNotificationDialog(
                   child: Text(context.l10n.notificationsDialogIgnore),
                 ),
                 AxiButton.primary(
+                  busy: state.isRequestingPermissions,
                   onPressed: state.isRequestingPermissions
                       ? null
                       : () async {

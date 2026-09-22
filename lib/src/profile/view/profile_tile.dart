@@ -3,6 +3,8 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/connectivity/bloc/connectivity_cubit.dart';
 import 'package:axichat/src/email/models/email_sync_state.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
@@ -107,27 +109,35 @@ class _ProfileTileSurfaceState extends State<_ProfileTileSurface> {
         color: backgroundColor,
         border: Border(top: context.borderSide),
       ),
-      child: ShadFocusable(
-        canRequestFocus: true,
+      child: AxiButtonInteraction(
+        enabled: true,
+        busy: false,
+        onPressed: widget.onTap,
         onFocusChange: (value) => setState(() => _focused = value),
-        builder: (context, focused, child) => child ?? const SizedBox.shrink(),
-        child: ShadGestureDetector(
-          cursor: SystemMouseCursors.click,
-          hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onHoverChange: (value) => setState(() => _hovered = value),
-          onTap: widget.onTap,
-          child: AxiTapBounce(
-            enabled: true,
-            child: Material(
-              color: Colors.transparent,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(context.radii.squircle),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: AnimatedContainer(
-                duration: baseAnimationDuration,
-                color: surfaceColor,
-                child: widget.child,
+        child: Semantics(
+          label: context.l10n.profileTitle,
+          child: ShadGestureDetector(
+            excludeFromSemantics: true,
+            cursor: SystemMouseCursors.click,
+            hoverStrategies: ShadTheme.of(context).hoverStrategies,
+            onHoverChange: (value) => setState(() => _hovered = value),
+            onTap: widget.onTap,
+            child: AxiTapBounce(
+              enabled: true,
+              child: Material(
+                color: Colors.transparent,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(context.radii.squircle),
+                  side: _focused
+                      ? context.borderSide.copyWith(color: colors.ring)
+                      : BorderSide.none,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AnimatedContainer(
+                  duration: baseAnimationDuration,
+                  color: surfaceColor,
+                  child: widget.child,
+                ),
               ),
             ),
           ),

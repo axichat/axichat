@@ -182,6 +182,7 @@ class _ChatIndexedHeader extends StatelessWidget {
             children: [
               AxiIconButton.ghost(
                 iconData: LucideIcons.x,
+                semanticLabel: context.l10n.commonClose,
                 tooltip: context.l10n.commonClose,
                 onPressed: onClose,
               ),

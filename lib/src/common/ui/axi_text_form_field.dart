@@ -7,15 +7,17 @@ import 'package:flutter/services.dart';
 import 'axi_input.dart';
 import 'axi_input_form_field.dart';
 
-class AxiTextFormField extends StatelessWidget {
+class AxiTextFormField extends StatefulWidget {
   const AxiTextFormField({
     super.key,
     this.controller,
     this.focusNode,
     this.placeholder,
+    this.semanticsLabel,
     this.variant = AxiInputVariant.ghost,
     this.keyboardType,
     this.enabled,
+    this.readOnly = false,
     this.obscureText,
     this.validator,
     this.onChanged,
@@ -49,9 +51,11 @@ class AxiTextFormField extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final Widget? placeholder;
+  final String? semanticsLabel;
   final AxiInputVariant variant;
   final TextInputType? keyboardType;
   final bool? enabled;
+  final bool readOnly;
   final bool? obscureText;
   final String? Function(String)? validator;
   final ValueChanged<String>? onChanged;
@@ -82,42 +86,75 @@ class AxiTextFormField extends StatelessWidget {
   final UndoHistoryController? undoController;
 
   @override
+  State<AxiTextFormField> createState() => _AxiTextFormFieldState();
+}
+
+class _AxiTextFormFieldState extends State<AxiTextFormField> {
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusNode == null) _internalFocusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiTextFormField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode == null) _internalFocusNode ??= FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _internalFocusNode?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return AxiInputFormField(
-      controller: controller,
-      focusNode: focusNode,
-      placeholder: placeholder,
-      variant: variant,
-      keyboardType: keyboardType,
-      enabled: enabled ?? true,
-      obscureText: obscureText ?? false,
-      validator: validator,
-      onChanged: onChanged,
-      onEditingComplete: onEditingComplete,
-      onSubmitted: onSubmitted,
-      initialValue: initialValue,
-      description: description,
-      inputFormatters: inputFormatters,
-      leading: leading,
-      trailing: trailing,
-      expands: expands ?? false,
-      minLines: minLines,
-      maxLines: maxLines,
-      autocorrect: autocorrect ?? true,
-      textInputAction: textInputAction,
-      autofocus: autofocus ?? false,
-      style: style,
-      placeholderStyle: placeholderStyle,
-      placeholderAlignment: placeholderAlignment,
-      inputPadding: inputPadding,
-      crossAxisAlignment: crossAxisAlignment,
-      constraints: constraints,
-      padding: padding,
-      groupId: groupId,
-      autofillHints: autofillHints,
-      scrollController: scrollController,
-      scrollPhysics: scrollPhysics,
-      undoController: undoController,
+    return Semantics(
+      label: widget.semanticsLabel,
+      child: AxiInputFormField(
+        controller: widget.controller,
+        focusNode: _focusNode,
+        placeholder: widget.semanticsLabel != null && widget.placeholder != null
+            ? ExcludeSemantics(child: widget.placeholder!)
+            : widget.placeholder,
+        variant: widget.variant,
+        keyboardType: widget.keyboardType,
+        enabled: widget.enabled ?? true,
+        readOnly: widget.readOnly,
+        obscureText: widget.obscureText ?? false,
+        validator: widget.validator,
+        onChanged: widget.onChanged,
+        onEditingComplete: widget.onEditingComplete,
+        onSubmitted: widget.onSubmitted,
+        initialValue: widget.initialValue,
+        description: widget.description,
+        inputFormatters: widget.inputFormatters,
+        leading: widget.leading,
+        trailing: widget.trailing,
+        expands: widget.expands ?? false,
+        minLines: widget.minLines,
+        maxLines: widget.maxLines,
+        autocorrect: widget.autocorrect ?? true,
+        textInputAction: widget.textInputAction,
+        autofocus: widget.autofocus ?? false,
+        style: widget.style,
+        placeholderStyle: widget.placeholderStyle,
+        placeholderAlignment: widget.placeholderAlignment,
+        inputPadding: widget.inputPadding,
+        crossAxisAlignment: widget.crossAxisAlignment,
+        constraints: widget.constraints,
+        padding: widget.padding,
+        groupId: widget.groupId,
+        autofillHints: widget.autofillHints,
+        scrollController: widget.scrollController,
+        scrollPhysics: widget.scrollPhysics,
+        undoController: widget.undoController,
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_haptics.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -20,6 +21,9 @@ class AxiPlainHeaderButton extends StatefulWidget {
     this.hoverBackgroundColor,
     this.pressedBackgroundColor,
     this.semanticLabel,
+    this.focusNode,
+    this.autofocus = false,
+    this.skipTraversal = false,
   });
 
   final Widget child;
@@ -32,6 +36,9 @@ class AxiPlainHeaderButton extends StatefulWidget {
   final Color? hoverBackgroundColor;
   final Color? pressedBackgroundColor;
   final String? semanticLabel;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final bool skipTraversal;
 
   @override
   State<AxiPlainHeaderButton> createState() => _AxiPlainHeaderButtonState();
@@ -40,6 +47,14 @@ class AxiPlainHeaderButton extends StatefulWidget {
 class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
   bool _hovered = false;
   bool _pressed = false;
+  bool _focused = false;
+
+  void _setFocused(bool value) {
+    if (_focused != value) {
+      setState(() => _focused = value);
+    }
+    widget.onFocusChange?.call(value);
+  }
 
   void _setHovered(bool value) {
     if (_hovered == value) return;
@@ -88,37 +103,41 @@ class _AxiPlainHeaderButtonState extends State<AxiPlainHeaderButton> {
         ? pressedBackground
         : (_hovered ? hoverBackground : baseBackground);
 
-    return Semantics(
-      button: true,
+    return AxiButtonInteraction(
       enabled: enabled,
-      label: widget.semanticLabel,
-      onTap: onTap,
+      busy: false,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      skipTraversal: widget.skipTraversal,
+      semanticLabel: widget.semanticLabel,
+      onPressed: onTap,
       onLongPress: onLongPress,
+      onFocusChange: _setFocused,
       child: AnimatedContainer(
         duration: baseAnimationDuration,
         curve: Curves.easeInOutCubic,
         color: resolvedBackground,
-        child: ShadFocusable(
-          canRequestFocus: enabled,
-          onFocusChange: widget.onFocusChange,
-          builder: (context, _, child) => child ?? const SizedBox.shrink(),
-          child: ShadGestureDetector(
-            excludeFromSemantics: true,
-            cursor: enabled
-                ? SystemMouseCursors.click
-                : SystemMouseCursors.basic,
-            hoverStrategies: ShadTheme.of(context).hoverStrategies,
-            behavior: HitTestBehavior.opaque,
-            onHoverChange: enabled ? _setHovered : null,
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onTapDown: enabled ? (_) => _setPressed(true) : null,
-            onTapUp: enabled ? (_) => _setPressed(false) : null,
-            onTapCancel: enabled ? () => _setPressed(false) : null,
-            onLongPressStart: enabled ? (_) => _setPressed(true) : null,
-            onLongPressEnd: enabled ? (_) => _setPressed(false) : null,
-            child: Padding(padding: widget.padding, child: widget.child),
-          ),
+        foregroundDecoration: _focused
+            ? BoxDecoration(
+                border: Border.fromBorderSide(
+                  context.borderSide.copyWith(color: context.colorScheme.ring),
+                ),
+              )
+            : null,
+        child: ShadGestureDetector(
+          excludeFromSemantics: true,
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          hoverStrategies: ShadTheme.of(context).hoverStrategies,
+          behavior: HitTestBehavior.opaque,
+          onHoverChange: enabled ? _setHovered : null,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onTapDown: enabled ? (_) => _setPressed(true) : null,
+          onTapUp: enabled ? (_) => _setPressed(false) : null,
+          onTapCancel: enabled ? () => _setPressed(false) : null,
+          onLongPressStart: enabled ? (_) => _setPressed(true) : null,
+          onLongPressEnd: enabled ? (_) => _setPressed(false) : null,
+          child: Padding(padding: widget.padding, child: widget.child),
         ),
       ),
     );

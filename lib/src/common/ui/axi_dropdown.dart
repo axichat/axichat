@@ -195,6 +195,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           actions: [
             for (final option in widget.options)
               AxiMenuAction(
+                key: ValueKey<T>(option.value),
                 label: option.label,
                 child:
                     widget.optionBuilder?.call(

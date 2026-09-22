@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -27,7 +28,10 @@ class AxiListButton extends StatefulWidget {
     this.onPressed,
     this.onLongPress,
     this.loading = false,
-    this.selected = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.selected,
     this.semanticLabel,
     this.focusNode,
     this.textStyle,
@@ -57,7 +61,10 @@ class AxiListButton extends StatefulWidget {
     this.onPressed,
     this.onLongPress,
     this.loading = false,
-    this.selected = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.selected,
     this.semanticLabel,
     this.focusNode,
     this.textStyle,
@@ -87,7 +94,10 @@ class AxiListButton extends StatefulWidget {
     this.onPressed,
     this.onLongPress,
     this.loading = false,
-    this.selected = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.selected,
     this.semanticLabel,
     this.focusNode,
     this.textStyle,
@@ -118,7 +128,11 @@ class AxiListButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
   final bool loading;
-  final bool selected;
+
+  final bool busy;
+  final bool autofocus;
+  final bool skipTraversal;
+  final bool? selected;
   final String? semanticLabel;
   final FocusNode? focusNode;
   final TextStyle? textStyle;
@@ -133,6 +147,42 @@ class _AxiListButtonState extends State<AxiListButton> {
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   final ValueNotifier<Set<WidgetState>> _states =
       ValueNotifier<Set<WidgetState>>(<WidgetState>{});
+  FocusNode? _internalFocusNode;
+
+  FocusNode get _focusNode => widget.focusNode ?? _internalFocusNode!;
+
+  String get _collapsedSemanticLabel {
+    final label =
+        widget.collapsedSemanticLabel ??
+        widget.semanticLabel ??
+        widget.collapsedTooltip;
+    if (label != null) return label;
+    final child = widget.child;
+    if (child is Text) {
+      final text =
+          child.semanticsLabel ?? child.data ?? child.textSpan?.toPlainText();
+      if (text != null && text.isNotEmpty) return text;
+    }
+    throw FlutterError(
+      'A collapsed AxiListButton with custom content requires a semantic label.',
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusNode == null) {
+      _internalFocusNode = FocusNode(debugLabel: 'AxiListButton');
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiListButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode == null) {
+      _internalFocusNode ??= FocusNode(debugLabel: 'AxiListButton');
+    }
+  }
 
   void _updateState(WidgetState state, bool enabled) {
     final next = Set<WidgetState>.from(_states.value);
@@ -146,6 +196,7 @@ class _AxiListButtonState extends State<AxiListButton> {
 
   @override
   void dispose() {
+    _internalFocusNode?.dispose();
     _states.dispose();
     super.dispose();
   }
@@ -160,9 +211,13 @@ class _AxiListButtonState extends State<AxiListButton> {
             iconData: collapsedIconData,
             icon: widget.collapsedIcon,
             tooltip: widget.collapsedTooltip ?? widget.semanticLabel,
-            semanticLabel:
-                widget.collapsedSemanticLabel ?? widget.semanticLabel,
+            semanticLabel: _collapsedSemanticLabel,
             loading: widget.loading,
+            busy: widget.busy,
+            focusNode: _focusNode,
+            autofocus: widget.autofocus,
+            skipTraversal: widget.skipTraversal,
+            selected: widget.selected,
             onPressed: widget.onPressed,
             onLongPress: widget.onLongPress,
             color: widget.collapsedForegroundColor,
@@ -177,7 +232,8 @@ class _AxiListButtonState extends State<AxiListButton> {
       builder: (context, states, _) {
         final bool enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
-            !widget.loading;
+            !widget.loading &&
+            !widget.busy;
         final VoidCallback? onTap = enabled
             ? withSelectionHaptic(widget.onPressed)
             : null;
@@ -194,7 +250,7 @@ class _AxiListButtonState extends State<AxiListButton> {
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
-        final bool hoverOrFocus = hovered || focused || widget.selected;
+        final bool hoverOrFocus = hovered || focused || widget.selected == true;
         final ShadButtonTheme buttonTheme = widget.variant.themeFor(
           ShadTheme.of(context),
         );
@@ -234,8 +290,9 @@ class _AxiListButtonState extends State<AxiListButton> {
           background = baseBackground;
           foreground = baseForeground;
         }
-        final BorderSide? borderSide =
-            widget.variant == AxiButtonVariant.outline
+        final BorderSide? borderSide = focused
+            ? context.borderSide.copyWith(color: context.colorScheme.ring)
+            : widget.variant == AxiButtonVariant.outline
             ? BorderSide(
                 color: context.borderSide.color,
                 width: context.borderSide.width,
@@ -305,61 +362,52 @@ class _AxiListButtonState extends State<AxiListButton> {
           color: background,
           shape: shape,
           clipBehavior: Clip.antiAlias,
-          child: ShadFocusable(
-            focusNode: widget.focusNode,
-            canRequestFocus: enabled,
-            onFocusChange: enabled
-                ? (value) => _updateState(WidgetState.focused, value)
+          child: ShadGestureDetector(
+            excludeFromSemantics: true,
+            cursor: enabled
+                ? (buttonTheme.cursor ?? SystemMouseCursors.click)
+                : MouseCursor.defer,
+            behavior: HitTestBehavior.opaque,
+            hoverStrategies:
+                buttonTheme.hoverStrategies ??
+                ShadTheme.of(context).hoverStrategies,
+            longPressDuration: buttonTheme.longPressDuration,
+            onHoverChange: enabled
+                ? (value) => _updateState(WidgetState.hovered, value)
                 : null,
-            builder: (context, focused, child) =>
-                child ?? const SizedBox.shrink(),
-            child: ShadGestureDetector(
-              excludeFromSemantics: true,
-              cursor: enabled
-                  ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-                  : MouseCursor.defer,
-              behavior: HitTestBehavior.opaque,
-              hoverStrategies:
-                  buttonTheme.hoverStrategies ??
-                  ShadTheme.of(context).hoverStrategies,
-              longPressDuration: buttonTheme.longPressDuration,
-              onHoverChange: enabled
-                  ? (value) => _updateState(WidgetState.hovered, value)
-                  : null,
-              onTap: onTap,
-              onLongPress: onLongPress,
-              onTapDown: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, true);
-                      _bounceController.handleTapDown(details);
-                    }
-                  : null,
-              onTapUp: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapUp(details);
-                    }
-                  : null,
-              onTapCancel: enabled
-                  ? () {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapCancel();
-                    }
-                  : null,
-              onLongPressStart: enabled
-                  ? (_) {
-                      _updateState(WidgetState.pressed, true);
-                      _bounceController.setPressed(true);
-                    }
-                  : null,
-              onLongPressEnd: enabled
-                  ? (_) {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.setPressed(false);
-                    }
-                  : null,
-              child: content,
-            ),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onTapDown: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.handleTapDown(details);
+                  }
+                : null,
+            onTapUp: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapUp(details);
+                  }
+                : null,
+            onTapCancel: enabled
+                ? () {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapCancel();
+                  }
+                : null,
+            onLongPressStart: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.setPressed(true);
+                  }
+                : null,
+            onLongPressEnd: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.setPressed(false);
+                  }
+                : null,
+            child: content,
           ),
         );
 
@@ -384,16 +432,23 @@ class _AxiListButtonState extends State<AxiListButton> {
         }
 
         button = Opacity(
-          opacity: enabled ? 1 : ShadTheme.of(context).disabledOpacity,
+          opacity: enabled || focused
+              ? 1
+              : ShadTheme.of(context).disabledOpacity,
           child: button,
         );
 
-        return Semantics(
-          button: true,
+        return AxiButtonInteraction(
           enabled: enabled,
+          busy: widget.busy || widget.loading,
+          loading: widget.loading,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          skipTraversal: widget.skipTraversal,
+          onFocusChange: (value) => _updateState(WidgetState.focused, value),
           selected: widget.selected,
-          label: widget.semanticLabel,
-          onTap: onTap,
+          semanticLabel: widget.semanticLabel,
+          onPressed: onTap,
           onLongPress: onLongPress,
           child: button,
         );

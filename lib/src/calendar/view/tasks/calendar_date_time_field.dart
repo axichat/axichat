@@ -5,12 +5,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 
@@ -31,6 +33,8 @@ class CalendarDateTimeField extends StatefulWidget {
     this.minDate,
     this.maxDate,
     this.enabled = true,
+    this.focusNode,
+    this.allowClear = true,
   });
 
   final DateTime? value;
@@ -42,6 +46,8 @@ class CalendarDateTimeField extends StatefulWidget {
   final DateTime? minDate;
   final DateTime? maxDate;
   final bool enabled;
+  final FocusNode? focusNode;
+  final bool allowClear;
 
   @override
   State<CalendarDateTimeField> createState() => _CalendarDateTimeFieldState();
@@ -82,7 +88,14 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   final GlobalKey _dropdownKey = GlobalKey();
 
   final OverlayPortalController _portalController = OverlayPortalController();
+  final FocusScopeNode _overlayFocusScope = FocusScopeNode(
+    debugLabel: 'Calendar date picker',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
+  final AxiSurfaceController _overlaySurfaces = AxiSurfaceController();
+  FocusNode? _overlayOpener;
   bool _isOpen = false;
+  bool _focused = false;
   bool _isBottomSheetOpen = false;
   Object? _tapRegionGroupId;
 
@@ -96,7 +109,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   bool get isAxiSurfaceOpen => _isOpen;
 
   @override
-  VoidCallback? get onAxiSurfaceDismiss => _hideOverlay;
+  VoidCallback? get onAxiSurfaceDismiss => _dismissOverlaySurface;
+
+  void _dismissOverlaySurface() {
+    if (!_overlaySurfaces.dismissTopSurface()) {
+      _hideOverlay();
+    }
+  }
 
   DateTime? _normalizeMinDate(DateTime? value) {
     if (value == null) return null;
@@ -147,6 +166,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   @override
   void initState() {
     super.initState();
+    _overlaySurfaces.attachFocusScope(_overlayFocusScope);
     final base = widget.value ?? DateTime.now();
     _currentValue = widget.value;
     _visibleMonth = _monthStart(base);
@@ -197,6 +217,10 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
       _portalController.hide();
     }
     _isOpen = false;
+    _overlaySurfaces
+      ..detachFocusScope(_overlayFocusScope)
+      ..dispose();
+    _overlayFocusScope.dispose();
     super.dispose();
   }
 
@@ -243,6 +267,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   void _showOverlay(BuildContext context) {
     if (_isOpen) return;
+    _overlayOpener = FocusManager.instance.primaryFocus;
     _initialValue = _currentValue;
     setState(() {
       _isOpen = true;
@@ -388,11 +413,17 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               final sheetHeader = AxiSheetHeader(
                 title: Center(child: Text(_monthLabel(_visibleMonth))),
                 leading: _DeadlineNavigationButton(
+                  semanticLabel: context.l10n.calendarPreviousUnit(
+                    context.l10n.calendarViewMonth,
+                  ),
                   icon: Icons.chevron_left,
                   onPressed: handlePrevious,
                 ),
                 actions: [
                   _DeadlineNavigationButton(
+                    semanticLabel: context.l10n.calendarNextUnit(
+                      context.l10n.calendarViewMonth,
+                    ),
                     icon: Icons.chevron_right,
                     onPressed: handleNext,
                   ),
@@ -400,11 +431,15 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
                 showCloseButton: false,
                 onClose: closeSheet,
               );
-              final calendarGrid = _DeadlineCalendarGrid(
+              final calendarGrid = CalendarDatePickerGrid(
                 visibleMonth: _visibleMonth,
                 selectedDate: _currentValue,
+                initialDate: displayValue,
+                minDate: _minDate,
+                maxDate: _maxDate,
                 isDateWithinBounds: _isDateWithinBounds,
                 onDaySelected: handleDaySelected,
+                onVisibleMonthChanged: updateVisibleMonth,
               );
               final DateTime selectedTime = _currentValue ?? DateTime.now();
               final timeSelectors = _DeadlineTimeSelectors(
@@ -419,7 +454,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               );
               final actions = AxiSheetActions(
                 children: [
-                  if (_currentValue != null)
+                  if (widget.allowClear && _currentValue != null)
                     AxiButton.outline(
                       onPressed: handleClear,
                       child: Text(context.l10n.commonClear),
@@ -469,6 +504,13 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
 
   void _hideOverlay() {
     if (!_isOpen) return;
+    final opener = _overlayOpener;
+    _overlayOpener = null;
+    if (_overlayFocusScope.hasFocus &&
+        opener?.context?.mounted == true &&
+        opener!.canRequestFocus) {
+      opener.requestFocus();
+    }
     _portalController.hide();
     setState(() {
       _isOpen = false;
@@ -586,6 +628,7 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
   }
 
   void _clearDeadline() {
+    if (!widget.allowClear) return;
     setState(() => _currentValue = null);
     widget.onChanged(null);
     _markOverlayNeedsBuild();
@@ -673,68 +716,80 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
     final BorderSide baseBorder = context.borderSide;
     final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
       borderRadius: context.radius,
-      side: BorderSide(color: borderColor, width: baseBorder.width),
+      side: BorderSide(
+        color: _focused ? context.colorScheme.ring : borderColor,
+        width: baseBorder.width,
+      ),
     );
     final double iconSize = context.sizing.iconButtonIconSize;
     final spacing = context.spacing;
-    final trigger = AxiTapBounce(
+    final trigger = AxiButtonInteraction(
+      focusNode: widget.focusNode,
       enabled: enabled,
-      child: ShadFocusable(
-        canRequestFocus: enabled,
-        builder: (context, _, _) {
-          return Material(
-            type: MaterialType.transparency,
-            shape: decoratedShape,
-            clipBehavior: Clip.antiAlias,
-            child: ShadGestureDetector(
-              cursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
-              onTap: enabled ? () => _toggleOverlay(context) : null,
-              child: AnimatedContainer(
-                duration: calendarSlotHoverAnimationDuration,
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.m,
-                  vertical: spacing.s,
-                ),
-                decoration: ShapeDecoration(
-                  color: backgroundColor,
-                  shape: decoratedShape,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: iconSize,
-                      color: iconColor,
-                    ),
-                    SizedBox(width: spacing.m),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: _DeadlineFieldContent(
-                          placeholder: placeholder,
-                          valueText: displayDate,
-                          statusLabel: statusLabel,
-                          showStatusLabel: showStatusLabel,
-                          iconColor: iconColor,
-                        ),
+      busy: false,
+      semanticLabel: displayDate == null
+          ? placeholder
+          : '$placeholder, $displayDate',
+      onPressed: () => _toggleOverlay(context),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) Scrollable.ensureVisible(context);
+      },
+      child: AxiTapBounce(
+        enabled: enabled,
+        child: Material(
+          type: MaterialType.transparency,
+          shape: decoratedShape,
+          clipBehavior: Clip.antiAlias,
+          child: ShadGestureDetector(
+            cursor: enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            excludeFromSemantics: true,
+            onTap: enabled ? () => _toggleOverlay(context) : null,
+            child: AnimatedContainer(
+              duration: calendarSlotHoverAnimationDuration,
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.m,
+                vertical: spacing.s,
+              ),
+              decoration: ShapeDecoration(
+                color: backgroundColor,
+                shape: decoratedShape,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: iconSize,
+                    color: iconColor,
+                  ),
+                  SizedBox(width: spacing.m),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _DeadlineFieldContent(
+                        placeholder: placeholder,
+                        valueText: displayDate,
+                        statusLabel: statusLabel,
+                        showStatusLabel: showStatusLabel,
+                        iconColor: iconColor,
                       ),
                     ),
-                    SizedBox(width: spacing.s),
-                    Icon(
-                      _isOpen
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      size: iconSize,
-                      color: calendarTimeLabelColor,
-                    ),
-                  ],
-                ),
+                  ),
+                  SizedBox(width: spacing.s),
+                  Icon(
+                    _isOpen
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: iconSize,
+                    color: calendarTimeLabelColor,
+                  ),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
 
@@ -772,11 +827,15 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           onPrevious: handlePrevious,
           onNext: handleNext,
         );
-        final calendarGrid = _DeadlineCalendarGrid(
+        final calendarGrid = CalendarDatePickerGrid(
           visibleMonth: _visibleMonth,
           selectedDate: _currentValue,
+          initialDate: _pickerDisplayValue(),
+          minDate: _minDate,
+          maxDate: _maxDate,
           isDateWithinBounds: _isDateWithinBounds,
           onDaySelected: _onDaySelected,
+          onVisibleMonthChanged: _updateVisibleMonth,
         );
         final DateTime selectedTime = _currentValue ?? DateTime.now();
         final timeSelectors = _DeadlineTimeSelectors(
@@ -792,7 +851,9 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
           showTimeSelectors: widget.showTimeSelectors,
           hasValue: _currentValue != null,
           onCancel: _handleCancel,
-          onClear: _currentValue != null ? _clearDeadline : null,
+          onClear: widget.allowClear && _currentValue != null
+              ? _clearDeadline
+              : null,
           onDone: _hideOverlay,
         );
         return Stack(
@@ -808,17 +869,37 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               top: geometry.top,
               bottom: geometry.bottom,
               width: widget.overlayWidth,
-              child: InBoundsFadeScale(
-                child: _DeadlineAnchoredDropdown(
-                  overlayWidth: widget.overlayWidth,
-                  maxHeight: geometry.maxHeight,
-                  tapRegionGroupId: _tapRegionGroupId,
-                  dropdownKey: _dropdownKey,
-                  showTimeSelectors: widget.showTimeSelectors,
-                  monthHeader: header,
-                  calendarGrid: calendarGrid,
-                  timeSelectors: timeSelectors,
-                  actions: actions,
+              child: AxiSurfaceScope(
+                controller: _overlaySurfaces,
+                child: FocusScope(
+                  node: _overlayFocusScope,
+                  onKeyEvent: (_, event) {
+                    if (event is! KeyDownEvent ||
+                        event.logicalKey != LogicalKeyboardKey.escape) {
+                      return KeyEventResult.ignored;
+                    }
+                    _dismissOverlaySurface();
+                    return KeyEventResult.handled;
+                  },
+                  child: Semantics(
+                    scopesRoute: true,
+                    namesRoute: true,
+                    label: placeholder,
+                    explicitChildNodes: true,
+                    child: InBoundsFadeScale(
+                      child: _DeadlineAnchoredDropdown(
+                        overlayWidth: widget.overlayWidth,
+                        maxHeight: geometry.maxHeight,
+                        tapRegionGroupId: _tapRegionGroupId,
+                        dropdownKey: _dropdownKey,
+                        showTimeSelectors: widget.showTimeSelectors,
+                        monthHeader: header,
+                        calendarGrid: calendarGrid,
+                        timeSelectors: timeSelectors,
+                        actions: actions,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1131,6 +1212,9 @@ class _DeadlineMonthHeader extends StatelessWidget {
       child: Row(
         children: [
           _DeadlineNavigationButton(
+            semanticLabel: context.l10n.calendarPreviousUnit(
+              context.l10n.calendarViewMonth,
+            ),
             icon: Icons.chevron_left,
             onPressed: onPrevious,
           ),
@@ -1145,6 +1229,9 @@ class _DeadlineMonthHeader extends StatelessWidget {
             ),
           ),
           _DeadlineNavigationButton(
+            semanticLabel: context.l10n.calendarNextUnit(
+              context.l10n.calendarViewMonth,
+            ),
             icon: Icons.chevron_right,
             onPressed: onNext,
           ),
@@ -1156,11 +1243,13 @@ class _DeadlineMonthHeader extends StatelessWidget {
 
 class _DeadlineNavigationButton extends StatelessWidget {
   const _DeadlineNavigationButton({
+    required this.semanticLabel,
     required this.icon,
     required this.onPressed,
   });
 
   final IconData icon;
+  final String semanticLabel;
   final VoidCallback? onPressed;
 
   @override
@@ -1172,6 +1261,8 @@ class _DeadlineNavigationButton extends StatelessWidget {
     final double buttonSize = context.sizing.buttonHeightRegular;
 
     return AxiIconButton.outline(
+      semanticLabel: semanticLabel,
+      tooltip: semanticLabel,
       iconData: icon,
       onPressed: onPressed,
       iconSize: context.sizing.iconButtonIconSize,
@@ -1182,23 +1273,168 @@ class _DeadlineNavigationButton extends StatelessWidget {
   }
 }
 
-class _DeadlineCalendarGrid extends StatelessWidget {
-  const _DeadlineCalendarGrid({
+class CalendarDatePickerGrid extends StatefulWidget {
+  const CalendarDatePickerGrid({
+    super.key,
     required this.visibleMonth,
     required this.selectedDate,
+    required this.initialDate,
+    required this.minDate,
+    required this.maxDate,
     required this.isDateWithinBounds,
     required this.onDaySelected,
+    required this.onVisibleMonthChanged,
+    this.showAdjacentDates = false,
+    this.highlightedWeekStart,
   });
 
+  final bool showAdjacentDates;
+  final DateTime? highlightedWeekStart;
   final DateTime visibleMonth;
   final DateTime? selectedDate;
+  final DateTime initialDate;
+  final DateTime? minDate;
+  final DateTime? maxDate;
   final bool Function(DateTime date) isDateWithinBounds;
   final ValueChanged<DateTime> onDaySelected;
+  final ValueChanged<DateTime> onVisibleMonthChanged;
+
+  @override
+  State<CalendarDatePickerGrid> createState() => _CalendarDatePickerGridState();
+}
+
+class _CalendarDatePickerGridState extends State<CalendarDatePickerGrid> {
+  final Map<DateTime, FocusNode> _dateNodes = <DateTime, FocusNode>{};
+  late DateTime _activeDate;
+
+  DateTime _dateOnly(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
+
+  DateTime _clampDate(DateTime value) {
+    final date = _dateOnly(value);
+    final minDate = widget.minDate;
+    if (minDate != null && date.isBefore(_dateOnly(minDate))) {
+      return _dateOnly(minDate);
+    }
+    final maxDate = widget.maxDate;
+    if (maxDate != null && date.isAfter(_dateOnly(maxDate))) {
+      return _dateOnly(maxDate);
+    }
+    return date;
+  }
+
+  FocusNode _nodeFor(DateTime date) => _dateNodes.putIfAbsent(
+    date,
+    () => FocusNode(debugLabel: 'Calendar picker date $date'),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _activeDate = _clampDate(widget.initialDate);
+    _nodeFor(_activeDate).requestFocus();
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarDatePickerGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visibleMonth != oldWidget.visibleMonth &&
+        (_activeDate.year != widget.visibleMonth.year ||
+            _activeDate.month != widget.visibleMonth.month)) {
+      final lastDay = DateTime(
+        widget.visibleMonth.year,
+        widget.visibleMonth.month + 1,
+        0,
+      ).day;
+      _activeDate = _clampDate(
+        DateTime(
+          widget.visibleMonth.year,
+          widget.visibleMonth.month,
+          math.min(_activeDate.day, lastDay),
+        ),
+      );
+    }
+    final departedDates = _dateNodes.keys
+        .where(
+          (date) =>
+              date.year != widget.visibleMonth.year ||
+              date.month != widget.visibleMonth.month,
+        )
+        .toList(growable: false);
+    for (final date in departedDates) {
+      _dateNodes.remove(date)!.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final node in _dateNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focusDate(DateTime date) {
+    final target = _clampDate(date);
+    if (!widget.isDateWithinBounds(target)) return;
+    setState(() => _activeDate = target);
+    _nodeFor(target).requestFocus();
+    if (target.year != widget.visibleMonth.year ||
+        target.month != widget.visibleMonth.month) {
+      widget.onVisibleMonthChanged(DateTime(target.year, target.month));
+    }
+  }
+
+  KeyEventResult _handleDateKey(DateTime date, KeyEvent event) {
+    if (!_nodeFor(date).hasPrimaryFocus ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final weekdayOffset = date.weekday - DateTime.monday;
+    final horizontalStep = Directionality.of(context) == TextDirection.rtl
+        ? -1
+        : 1;
+    DateTime? target;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowLeft:
+        target = DateTime(date.year, date.month, date.day - horizontalStep);
+      case LogicalKeyboardKey.arrowRight:
+        target = DateTime(date.year, date.month, date.day + horizontalStep);
+      case LogicalKeyboardKey.arrowUp:
+        target = DateTime(date.year, date.month, date.day - 7);
+      case LogicalKeyboardKey.arrowDown:
+        target = DateTime(date.year, date.month, date.day + 7);
+      case LogicalKeyboardKey.home:
+        target = DateTime(date.year, date.month, date.day - weekdayOffset);
+      case LogicalKeyboardKey.end:
+        target = DateTime(date.year, date.month, date.day + 6 - weekdayOffset);
+      case LogicalKeyboardKey.pageUp:
+      case LogicalKeyboardKey.pageDown:
+        final step = event.logicalKey == LogicalKeyboardKey.pageDown ? 1 : -1;
+        final month = DateTime(
+          date.year,
+          date.month +
+              step * (HardwareKeyboard.instance.isShiftPressed ? 12 : 1),
+        );
+        target = DateTime(
+          month.year,
+          month.month,
+          math.min(date.day, DateTime(month.year, month.month + 1, 0).day),
+        );
+      default:
+        return KeyEventResult.ignored;
+    }
+    _focusDate(target);
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final year = visibleMonth.year;
-    final month = visibleMonth.month;
+    final year = widget.visibleMonth.year;
+    final month = widget.visibleMonth.month;
     final firstOfMonth = DateTime(year, month, 1);
     final firstWeekday = firstOfMonth.weekday - DateTime.monday;
     final daysInMonth = DateTime(year, month + 1, 0).day;
@@ -1206,13 +1442,22 @@ class _DeadlineCalendarGrid extends StatelessWidget {
 
     final days = <DateTime?>[];
     for (var i = 0; i < firstWeekday; i++) {
-      days.add(null);
+      days.add(
+        widget.showAdjacentDates
+            ? DateTime(year, month, 1 - firstWeekday + i)
+            : null,
+      );
     }
     for (var day = 1; day <= daysInMonth; day++) {
       days.add(DateTime(year, month, day));
     }
-    while (days.length % 7 != 0) {
-      days.add(null);
+    while (days.length % 7 != 0 ||
+        (widget.showAdjacentDates && days.length < 42)) {
+      days.add(
+        widget.showAdjacentDates
+            ? DateTime(year, month, 1 - firstWeekday + days.length)
+            : null,
+      );
     }
 
     return Padding(
@@ -1273,21 +1518,45 @@ class _DeadlineCalendarGrid extends StatelessWidget {
                       if (date == null) {
                         return const SizedBox.shrink();
                       }
+                      final selectedDate = widget.selectedDate;
                       final isSelected =
                           selectedDate != null &&
-                          _isSameDay(date, selectedDate!);
-                      final isDisabled = !isDateWithinBounds(date);
-                      return AxiButton(
-                        variant: isSelected
-                            ? AxiButtonVariant.primary
-                            : AxiButtonVariant.outline,
-                        size: AxiButtonSize.sm,
-                        widthBehavior: AxiButtonWidth.expand,
-                        selected: isSelected,
-                        onPressed: isDisabled
-                            ? null
-                            : () => onDaySelected(date),
-                        child: Text('${date.day}'),
+                          _isSameDay(date, selectedDate);
+                      final isDisabled = !widget.isDateWithinBounds(date);
+                      final weekStart = widget.highlightedWeekStart;
+                      return Focus(
+                        key: ValueKey(date),
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: (_, event) => _handleDateKey(date, event),
+                        child: ExcludeFocusTraversal(
+                          excluding: date != _activeDate,
+                          child: AxiButton(
+                            focusNode: _nodeFor(date),
+                            semanticLabel: MaterialLocalizations.of(
+                              context,
+                            ).formatFullDate(date),
+                            variant: isSelected
+                                ? AxiButtonVariant.primary
+                                : weekStart != null &&
+                                      !date.isBefore(weekStart) &&
+                                      date.isBefore(
+                                        DateUtils.addDaysToDate(weekStart, 7),
+                                      )
+                                ? AxiButtonVariant.secondary
+                                : AxiButtonVariant.outline,
+                            size: AxiButtonSize.sm,
+                            widthBehavior: AxiButtonWidth.expand,
+                            selected: isSelected,
+                            onPressed: isDisabled
+                                ? null
+                                : () {
+                                    setState(() => _activeDate = date);
+                                    widget.onDaySelected(date);
+                                  },
+                            child: Text('${date.day}'),
+                          ),
+                        ),
                       );
                     },
                   ),

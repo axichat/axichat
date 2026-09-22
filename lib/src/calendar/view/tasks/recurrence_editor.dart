@@ -2077,6 +2077,7 @@ class _RecurrenceNumberListFieldState
             SizedBox(width: context.spacing.s),
             AxiIconButton(
               iconData: Icons.add,
+              semanticLabel: context.l10n.commonAdd,
               tooltip: context.l10n.commonAdd,
               onPressed: canSubmit ? _submitInput : null,
               color: canSubmit ? calendarPrimaryColor : calendarSubtitleColor,
@@ -2157,6 +2158,7 @@ class _RecurrenceChipRemoveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiIconButton(
       iconData: Icons.close,
+      semanticLabel: context.l10n.commonRemove,
       tooltip: context.l10n.commonRemove,
       onPressed: onPressed,
       color: calendarSubtitleColor,
@@ -2251,6 +2253,7 @@ class _RecurrenceDateListEditorState extends State<_RecurrenceDateListEditor> {
             SizedBox(width: context.spacing.s),
             AxiIconButton(
               iconData: Icons.add,
+              semanticLabel: context.l10n.commonAdd,
               tooltip: context.l10n.commonAdd,
               onPressed: canSubmit ? _addDate : null,
               color: canSubmit ? calendarPrimaryColor : calendarSubtitleColor,
@@ -2477,6 +2480,7 @@ class _RecurrenceOrdinalWeekdayEditorState
             SizedBox(width: context.spacing.s),
             AxiIconButton(
               iconData: Icons.add,
+              semanticLabel: l10n.commonAdd,
               tooltip: l10n.commonAdd,
               onPressed: canSubmit ? _addEntry : null,
               color: canSubmit ? calendarPrimaryColor : calendarSubtitleColor,

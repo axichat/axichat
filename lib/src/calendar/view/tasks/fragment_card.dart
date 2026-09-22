@@ -11,11 +11,11 @@ import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/models/recurrence_utils.dart';
 import 'package:axichat/src/calendar/task/time_formatter.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
-const double _fragmentCardRadius = 18.0;
 const double _fragmentAccentWidth = 4.0;
 const double _fragmentAccentRadius = 14.0;
 const double _fragmentContentSpacing = 6.0;
@@ -60,52 +60,45 @@ class CalendarFragmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    const double cardRadius = _fragmentCardRadius;
     const double accentRadius = _fragmentAccentRadius;
-    final card = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colors.card,
-        shape: ContinuousRectangleBorder(
-          borderRadius: BorderRadius.circular(cardRadius),
-          side: BorderSide(color: colors.border),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _CalendarFragmentAccent(color: colors.primary, radius: accentRadius),
-          Flexible(
-            fit: FlexFit.loose,
-            child: Padding(
-              padding: _fragmentCardPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: _fragmentContentSpacing,
-                children: [
-                  _CalendarFragmentBody(fragment: fragment),
-                  if (footerDetails.isNotEmpty)
-                    Padding(
-                      padding: _fragmentFooterPadding,
-                      child: ChatInlineDetails(details: footerDetails),
-                    ),
-                ],
-              ),
+    final decoration = BoxDecoration(
+      color: colors.card,
+      border: Border.fromBorderSide(context.borderSide),
+      borderRadius: context.radius,
+    );
+    final card = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _CalendarFragmentAccent(color: colors.primary, radius: accentRadius),
+        Flexible(
+          fit: FlexFit.loose,
+          child: Padding(
+            padding: _fragmentCardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: _fragmentContentSpacing,
+              children: [
+                _CalendarFragmentBody(fragment: fragment),
+                if (footerDetails.isNotEmpty)
+                  Padding(
+                    padding: _fragmentFooterPadding,
+                    child: ChatInlineDetails(details: footerDetails),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
     if (onTap == null) {
-      return card;
+      return DecoratedBox(decoration: decoration, child: card);
     }
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(cardRadius),
-        child: card,
-      ),
+    return TaskTileSurface(
+      margin: EdgeInsets.zero,
+      decoration: decoration,
+      onTap: onTap,
+      child: card,
     );
   }
 }

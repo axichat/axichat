@@ -67,7 +67,15 @@ class _ChatTimelineViewport extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (loadingPhase.paintsTimeline) messageList,
+            if (loadingPhase.paintsTimeline)
+              FocusRegion(
+                role: FocusRegionRole.content,
+                label: context.l10n.accessibilityMessagesTitle,
+                onEnter: _ChatHistoryScope.maybeOf(
+                  context,
+                )?.controller.focusCurrent,
+                child: messageList,
+              ),
             if (loadingPhase.paintsTimeline && typingVisible)
               Positioned(
                 left: 0,

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
+import 'package:axichat/src/chat/view/composer/attachment_preview.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/file_type_detector.dart';
 import 'package:axichat/src/common/ui/ui.dart';
@@ -39,24 +40,35 @@ class PendingAttachmentList extends StatelessWidget {
     final onPressed = this.onPressed;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: spacing.m,
-        runSpacing: spacing.m,
-        children: attachments
-            .map(
-              (pending) => _PendingAttachmentPreview(
-                pending: pending,
-                onRetry: enabled ? () => onRetry(pending) : null,
-                onRemove: enabled ? () => onRemove(pending.id) : null,
-                onPressed: !enabled || onPressed == null
-                    ? null
-                    : () => onPressed(pending),
-                contextMenuActionsBuilder: enabled
-                    ? contextMenuActionsBuilder
-                    : null,
-              ),
-            )
-            .toList(),
+      child: AxiCollectionFocus(
+        itemKeys: [for (final pending in attachments) pending.id],
+        emptyLabel: context.l10n.draftNoAttachments,
+        child: Wrap(
+          spacing: spacing.m,
+          runSpacing: spacing.m,
+          children: attachments
+              .map(
+                (pending) => AxiCollectionItem(
+                  key: ValueKey(pending.id),
+                  itemKey: pending.id,
+                  builder: (context, focusNode) => AttachmentPreviewFocus(
+                    focusNode: focusNode,
+                    child: _PendingAttachmentPreview(
+                      pending: pending,
+                      onRetry: enabled ? () => onRetry(pending) : null,
+                      onRemove: enabled ? () => onRemove(pending.id) : null,
+                      onPressed: !enabled || onPressed == null
+                          ? null
+                          : () => onPressed(pending),
+                      contextMenuActionsBuilder: enabled
+                          ? contextMenuActionsBuilder
+                          : null,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
       ),
     );
   }
@@ -109,7 +121,6 @@ class _PendingAttachmentPreview extends StatefulWidget {
 
 class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
   late final AxiPopoverController _menuController = AxiPopoverController();
-  final AxiTapBounceController _bounceController = AxiTapBounceController();
   Future<FileTypeReport>? _typeReportFuture;
   String? _typeReportPath;
 
@@ -196,62 +207,60 @@ class _PendingAttachmentPreviewState extends State<_PendingAttachmentPreview> {
         },
       );
     }
-    final hasGesture = widget.onPressed != null;
-    final builder = widget.contextMenuActionsBuilder;
-    if (!hasGesture && builder == null) {
-      return preview;
-    }
-    Widget interactive = preview;
-    if (hasGesture) {
-      interactive = ShadFocusable(
-        canRequestFocus: true,
-        builder: (context, focused, child) => child ?? const SizedBox.shrink(),
-        child: ShadGestureDetector(
-          cursor: SystemMouseCursors.click,
-          hoverStrategies: mobileHoverStrategies,
-          onTap: widget.onPressed,
-          onTapDown: _bounceController.handleTapDown,
-          onTapUp: _bounceController.handleTapUp,
-          onTapCancel: _bounceController.handleTapCancel,
-          child: AxiTapBounce(controller: _bounceController, child: preview),
-        ),
-      );
-    }
-    var actions = <AxiMenuAction>[];
-    if (builder != null) {
-      actions = builder(pending);
-    }
-    final hasMenu = actions.isNotEmpty;
-    if (!hasGesture && !hasMenu) {
-      return preview;
-    }
-    if (hasMenu) {
-      interactive = AxiActionContextMenuRegion(
-        controller: _menuController,
-        actions: actions,
-        child: interactive,
-      );
-    }
-
-    final attachment = pending.attachment;
     final l10n = context.l10n;
+    final builder = widget.contextMenuActionsBuilder;
+    final actions = builder != null
+        ? builder(pending)
+        : <AxiMenuAction>[
+            if (widget.onPressed != null)
+              AxiMenuAction(
+                key: (pending.id, 'preview'),
+                label: l10n.chatAttachmentPreview,
+                icon: LucideIcons.eye,
+                onPressed: widget.onPressed,
+              ),
+            if (pending.status == PendingAttachmentStatus.failed &&
+                widget.onRetry != null)
+              AxiMenuAction(
+                key: (pending.id, 'retry'),
+                label: l10n.chatAttachmentRetry,
+                icon: LucideIcons.refreshCw,
+                onPressed: widget.onRetry,
+              ),
+            if (widget.onRemove != null)
+              AxiMenuAction(
+                key: (pending.id, 'remove'),
+                label: l10n.chatAttachmentRemove,
+                icon: LucideIcons.trash2,
+                destructive: true,
+                onPressed: widget.onRemove,
+              ),
+          ];
+    final attachment = pending.attachment;
     final sizeLabel = formatBytes(attachment.sizeBytes, l10n);
     final statusMessage = _statusLabel(pending.status, l10n);
-    final hasTapHandler = widget.onPressed != null;
-    final semanticsOnTap = widget.onPressed ?? (hasMenu ? _showMenu : null);
-    final semanticsOnLongPress = hasMenu ? _showMenu : null;
-    final hint = hasMenu
-        ? '$statusMessage. ${l10n.chatAttachmentMenuHint}'
-        : statusMessage;
-
-    return Semantics(
-      label: '${attachment.fileName}, $sizeLabel',
-      hint: hint,
-      button: hasTapHandler || hasMenu,
-      onTap: semanticsOnTap,
-      onLongPress: semanticsOnLongPress,
-      child: interactive,
+    final onPressed = widget.onPressed;
+    final interactive = Semantics(
+      hint: actions.isNotEmpty
+          ? '$statusMessage. ${l10n.chatAttachmentMenuHint}'
+          : statusMessage,
+      child: AttachmentPreviewTapTarget(
+        onTap: onPressed ?? (actions.isNotEmpty ? _showMenu : null),
+        onLongPress: actions.isNotEmpty ? _showMenu : null,
+        label: '${attachment.fileName}, $sizeLabel',
+        busy:
+            pending.isPreparing ||
+            pending.status == PendingAttachmentStatus.uploading,
+        child: preview,
+      ),
     );
+    return actions.isEmpty
+        ? interactive
+        : AxiActionContextMenuRegion(
+            controller: _menuController,
+            actions: actions,
+            child: interactive,
+          );
   }
 }
 
@@ -644,6 +653,7 @@ class _PendingAttachmentOverlayAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiIconButton.destructive(
       iconData: icon,
+      semanticLabel: tooltip,
       tooltip: tooltip,
       onPressed: onPressed,
     );

@@ -7,7 +7,7 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/day_event.dart';
-import 'package:axichat/src/calendar/models/recurrence_utils.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
 
@@ -40,6 +40,8 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
       compactGrid: compactGrid,
       onDateSelected: (DateTime date) =>
           onEvent(CalendarEvent.dateSelected(date: date)),
+      onDateActivated: (DateTime date) =>
+          onEvent(CalendarEvent.dayViewSelected(date: date)),
       onCreateEvent: (DateTime date) =>
           _openComposer(context, initialDate: date),
       onEditEvent: (DayEvent event) => _openComposer(
@@ -56,13 +58,20 @@ class CalendarMonthHost<B extends BaseCalendarBloc> extends StatelessWidget {
     DayEvent? existing,
   }) async {
     onEvent(CalendarEvent.dateSelected(date: initialDate));
+    final bool editSeries =
+        existing?.recurrence != null && !existing!.recurrence!.isNone;
     final DayEvent? persistedEvent = existing == null
         ? null
-        : state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
+        : state.model.resolveDayEventEditorTarget(
+            existing,
+            editSeries: editSeries,
+          );
+    if (existing != null && persistedEvent == null) return;
     final DayEventEditorResult? result = await showDayEventEditor<B>(
       context: context,
       initialDate: initialDate,
       existing: persistedEvent,
+      editSeries: editSeries,
       calendarState: state,
       meetingSchedulingEnabled: meetingSchedulingEnabled,
     );
@@ -113,12 +122,14 @@ class _MonthViewport {
 
   factory _MonthViewport.forAnchor(DateTime anchor) {
     final DateTime monthStart = DateTime(anchor.year, anchor.month, 1);
-    final DateTime leading = monthStart.subtract(
-      Duration(days: monthStart.weekday - DateTime.monday),
+    final DateTime leading = DateUtils.addDaysToDate(
+      monthStart,
+      DateTime.monday - monthStart.weekday,
     );
     final DateTime monthEnd = DateTime(anchor.year, anchor.month + 1, 0);
-    final DateTime trailing = monthEnd.add(
-      Duration(days: DateTime.sunday - monthEnd.weekday),
+    final DateTime trailing = DateUtils.addDaysToDate(
+      monthEnd,
+      DateTime.sunday - monthEnd.weekday,
     );
     return _MonthViewport(start: leading, end: trailing);
   }

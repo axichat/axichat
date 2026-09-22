@@ -18,6 +18,7 @@ import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/share_position.dart';
 import 'package:axichat/src/common/unicode_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -790,7 +791,11 @@ class _BlockedAttachment extends StatelessWidget {
     if (!galleryTapMode) {
       return surface;
     }
-    return _AttachmentGalleryTapTarget(onTap: onAllowPressed, child: surface);
+    return AttachmentPreviewTapTarget(
+      onTap: onAllowPressed,
+      label: context.l10n.chatAttachmentLoad,
+      child: surface,
+    );
   }
 }
 
@@ -952,6 +957,7 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
                       ? null
                       : AxiIconButton.ghost(
                           iconData: LucideIcons.eye,
+                          semanticLabel: context.l10n.chatAttachmentPreview,
                           tooltip: context.l10n.chatAttachmentPreview,
                           onPressed: openPreview,
                         ),
@@ -963,7 +969,11 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
         if (!widget.galleryTapMode) {
           return frame;
         }
-        return _AttachmentGalleryTapTarget(onTap: openPreview, child: frame);
+        return AttachmentPreviewTapTarget(
+          onTap: openPreview,
+          label: context.l10n.chatAttachmentPreview,
+          child: frame,
+        );
       },
     );
   }
@@ -1063,43 +1073,88 @@ typedef _ImageAttachmentFrameBuilder =
       required double targetWidth,
     });
 
-class _AttachmentGalleryTapTarget extends StatefulWidget {
-  const _AttachmentGalleryTapTarget({required this.onTap, required this.child});
+class AttachmentPreviewFocus extends InheritedWidget {
+  const AttachmentPreviewFocus({
+    super.key,
+    required this.focusNode,
+    required super.child,
+  });
+
+  final FocusNode focusNode;
+
+  static FocusNode? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AttachmentPreviewFocus>()
+      ?.focusNode;
+
+  @override
+  bool updateShouldNotify(AttachmentPreviewFocus oldWidget) =>
+      focusNode != oldWidget.focusNode;
+}
+
+class AttachmentPreviewTapTarget extends StatefulWidget {
+  const AttachmentPreviewTapTarget({
+    super.key,
+    required this.onTap,
+    required this.label,
+    required this.child,
+    this.onLongPress,
+    this.busy = false,
+  });
 
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String label;
+  final bool busy;
   final Widget child;
 
   @override
-  State<_AttachmentGalleryTapTarget> createState() =>
-      _AttachmentGalleryTapTargetState();
+  State<AttachmentPreviewTapTarget> createState() =>
+      _AttachmentPreviewTapTargetState();
 }
 
-class _AttachmentGalleryTapTargetState
-    extends State<_AttachmentGalleryTapTarget> {
+class _AttachmentPreviewTapTargetState
+    extends State<AttachmentPreviewTapTarget> {
   final _bounceController = AxiTapBounceController();
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return ShadFocusable(
-      canRequestFocus: enabled,
-      builder: (context, focused, child) => child ?? const SizedBox.shrink(),
-      child: ShadGestureDetector(
-        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        behavior: HitTestBehavior.opaque,
-        hoverStrategies: ShadTheme.of(context).hoverStrategies,
-        onTap: widget.onTap,
-        onTapDown: enabled ? _bounceController.handleTapDown : null,
-        onTapUp: enabled ? _bounceController.handleTapUp : null,
-        onTapCancel: enabled ? _bounceController.handleTapCancel : null,
-        child: AxiTapBounce(
-          controller: _bounceController,
-          enabled: enabled,
-          child: Material(
-            color: Colors.transparent,
-            shape: RoundedSuperellipseBorder(borderRadius: context.radius),
-            clipBehavior: Clip.antiAlias,
-            child: widget.child,
+    final enabled = widget.onTap != null || widget.onLongPress != null;
+    return Semantics(
+      label: widget.label,
+      child: AxiButtonInteraction(
+        enabled: enabled,
+        busy: widget.busy,
+        loading: widget.busy,
+        focusNode: AttachmentPreviewFocus.maybeOf(context),
+        onPressed: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: ShadGestureDetector(
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          behavior: HitTestBehavior.opaque,
+          hoverStrategies: ShadTheme.of(context).hoverStrategies,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          onTapDown: enabled ? _bounceController.handleTapDown : null,
+          onTapUp: enabled ? _bounceController.handleTapUp : null,
+          onTapCancel: enabled ? _bounceController.handleTapCancel : null,
+          child: AxiTapBounce(
+            controller: _bounceController,
+            enabled: enabled,
+            child: Material(
+              color: Colors.transparent,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: context.radius,
+                side: context.borderSide.copyWith(
+                  color: _focused
+                      ? context.colorScheme.ring
+                      : Colors.transparent,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: widget.child,
+            ),
           ),
         ),
       ),
@@ -1459,6 +1514,9 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
                                           size: sizing.iconButtonIconSize,
                                         )
                                       : AxiIconButton.ghost(
+                                          semanticLabel: value.isPlaying
+                                              ? context.l10n.commonPause
+                                              : context.l10n.commonPlay,
                                           iconData: value.isPlaying
                                               ? LucideIcons.pause
                                               : LucideIcons.play,
@@ -1490,9 +1548,19 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
     if (!widget.galleryTapMode) {
       return preview;
     }
-    return _AttachmentGalleryTapTarget(
-      onTap: initialized ? _togglePlayback : null,
+    if (controller == null) return preview;
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: controller,
       child: preview,
+      builder: (context, value, child) => AttachmentPreviewTapTarget(
+        onTap: initialized ? _togglePlayback : null,
+        onLongPress: initialized ? () => _openVideoPreview(localFile) : null,
+        label: value.isPlaying
+            ? context.l10n.attachmentPauseVideo
+            : context.l10n.attachmentPlayVideo,
+        busy: !initialized,
+        child: child!,
+      ),
     );
   }
 
@@ -2380,6 +2448,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
       children: [
         AxiIconButton(
           iconData: LucideIcons.save,
+          semanticLabel: saveTooltip,
           tooltip: saveTooltip,
           loading: _activeAction == _FileAttachmentAction.save,
           onPressed: saveEnabled && !_busy ? _saveAttachment : null,
@@ -2387,6 +2456,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
         SizedBox(width: actionSpacing),
         AxiIconButton(
           iconData: LucideIcons.share2,
+          semanticLabel: shareTooltip,
           tooltip: shareTooltip,
           loading: _activeAction == _FileAttachmentAction.share,
           onPressed: shareEnabled && !_busy ? _shareAttachment : null,
@@ -2394,6 +2464,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
         SizedBox(width: actionSpacing),
         AxiIconButton(
           iconData: LucideIcons.send,
+          semanticLabel: l10n.commonSend,
           tooltip: l10n.commonSend,
           loading: _activeAction == _FileAttachmentAction.send,
           onPressed: sendEnabled && !_busy ? _sendAttachment : null,
@@ -2402,6 +2473,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
           SizedBox(width: actionSpacing),
           AxiIconButton(
             iconData: LucideIcons.eye,
+            semanticLabel: previewTooltip,
             tooltip: previewTooltip,
             loading: _activeAction == _FileAttachmentAction.preview,
             onPressed: !_busy ? _previewAttachment : null,
@@ -2420,6 +2492,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
           return AxiMenu(
             actions: [
               AxiMenuAction(
+                key: (metadata.id, 'save'),
                 icon: LucideIcons.save,
                 label: saveTooltip,
                 onPressed: () {
@@ -2429,6 +2502,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                 enabled: saveEnabled && !_busy,
               ),
               AxiMenuAction(
+                key: (metadata.id, 'share'),
                 icon: LucideIcons.share2,
                 label: shareTooltip,
                 onPressed: () {
@@ -2438,6 +2512,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                 enabled: shareEnabled && !_busy,
               ),
               AxiMenuAction(
+                key: (metadata.id, 'send'),
                 icon: LucideIcons.send,
                 label: l10n.commonSend,
                 onPressed: () {
@@ -2448,6 +2523,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
               ),
               if (previewEnabled)
                 AxiMenuAction(
+                  key: (metadata.id, 'preview'),
                   icon: LucideIcons.eye,
                   label: previewTooltip,
                   onPressed: () {
@@ -2461,6 +2537,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
         },
         child: AxiIconButton.ghost(
           iconData: Icons.more_horiz,
+          semanticLabel: l10n.commonMoreOptions,
           tooltip: l10n.commonMoreOptions,
           loading: _busy,
           iconSize: sizing.menuItemIconSize,
@@ -2469,8 +2546,11 @@ class _FileAttachmentState extends State<_FileAttachment> {
           onPressed: _busy ? null : _actionsController.toggle,
         ),
       );
-      return _AttachmentGalleryTapTarget(
+      return AttachmentPreviewTapTarget(
         onTap: _busy ? null : _handleGalleryFileTap,
+        label: previewEnabled ? previewTooltip : l10n.commonMoreOptions,
+        busy: _busy,
+        onLongPress: _busy ? null : _actionsController.show,
         child: _AttachmentSurface(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2547,6 +2627,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                     return AxiMenu(
                       actions: [
                         AxiMenuAction(
+                          key: (metadata.id, 'save'),
                           icon: LucideIcons.save,
                           label: saveTooltip,
                           onPressed: () {
@@ -2556,6 +2637,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                           enabled: saveEnabled && !_busy,
                         ),
                         AxiMenuAction(
+                          key: (metadata.id, 'share'),
                           icon: LucideIcons.share2,
                           label: shareTooltip,
                           onPressed: () {
@@ -2565,6 +2647,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                           enabled: shareEnabled && !_busy,
                         ),
                         AxiMenuAction(
+                          key: (metadata.id, 'send'),
                           icon: LucideIcons.send,
                           label: l10n.commonSend,
                           onPressed: () {
@@ -2575,6 +2658,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                         ),
                         if (previewEnabled)
                           AxiMenuAction(
+                            key: (metadata.id, 'preview'),
                             icon: LucideIcons.eye,
                             label: previewTooltip,
                             onPressed: () {
@@ -2586,15 +2670,14 @@ class _FileAttachmentState extends State<_FileAttachment> {
                       ],
                     );
                   },
-                  child: AxiTooltip(
-                    builder: (_) => Text(l10n.commonMoreOptions),
-                    child: AxiIconButton(
-                      iconData: _busy
-                          ? LucideIcons.loaderCircle
-                          : Icons.more_horiz,
-                      loading: _busy,
-                      onPressed: _busy ? null : _actionsController.toggle,
-                    ),
+                  child: AxiIconButton(
+                    semanticLabel: l10n.commonMoreOptions,
+                    tooltip: l10n.commonMoreOptions,
+                    iconData: _busy
+                        ? LucideIcons.loaderCircle
+                        : Icons.more_horiz,
+                    loading: _busy,
+                    onPressed: _busy ? null : _actionsController.toggle,
                   ),
                 )
               : attachmentActions;
@@ -3082,7 +3165,12 @@ class _EncryptedAttachment extends StatelessWidget {
     if (!galleryTapMode) {
       return preview;
     }
-    return _AttachmentGalleryTapTarget(onTap: onPressed, child: preview);
+    return AttachmentPreviewTapTarget(
+      onTap: onPressed,
+      label: openTooltip,
+      busy: downloading,
+      child: preview,
+    );
   }
 }
 
@@ -3197,7 +3285,12 @@ class _RemoteImageAttachment extends StatelessWidget {
     if (!galleryTapMode) {
       return preview;
     }
-    return _AttachmentGalleryTapTarget(onTap: onPressed, child: preview);
+    return AttachmentPreviewTapTarget(
+      onTap: onPressed,
+      label: openTooltip,
+      busy: downloading,
+      child: preview,
+    );
   }
 }
 
@@ -3312,7 +3405,12 @@ class _RemoteVideoAttachment extends StatelessWidget {
     if (!galleryTapMode) {
       return preview;
     }
-    return _AttachmentGalleryTapTarget(onTap: onPressed, child: preview);
+    return AttachmentPreviewTapTarget(
+      onTap: onPressed,
+      label: openTooltip,
+      busy: downloading,
+      child: preview,
+    );
   }
 }
 

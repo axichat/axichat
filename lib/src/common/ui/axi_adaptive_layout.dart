@@ -460,7 +460,9 @@ class _AxiAdaptivePrimaryCollapseHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltip = collapsed ? expandTooltip : collapseTooltip;
+    final tooltip = collapsed
+        ? expandTooltip ?? context.l10n.homeSplitExpandLeftPane
+        : collapseTooltip ?? context.l10n.homeSplitCollapseLeftPane;
     return AxiIconButton.outline(
       iconData: collapsed ? Icons.chevron_right : Icons.chevron_left,
       tooltip: tooltip,

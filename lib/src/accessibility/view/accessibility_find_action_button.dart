@@ -28,6 +28,7 @@ class AccessibilityFindActionButton extends StatelessWidget {
         builder: (_) => Text(tooltip),
         child: AxiIconButton.ghost(
           iconData: LucideIcons.lifeBuoy,
+          semanticLabel: tooltip,
           tooltip: tooltip,
           onPressed: () => context.read<AccessibilityActionBloc>().add(
             const AccessibilityMenuOpened(),

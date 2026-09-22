@@ -2551,11 +2551,15 @@ class _HomeContentState extends State<_HomeContent> {
             ),
           ),
         );
-        return _HomeActionLayer(
-          hasCalendarBloc: hasCalendarBloc,
-          bottomNavIndex: bottomNavIndex,
-          shortcutFocusNode: shortcutFocusNode,
-          child: scaffold,
+        return ComposeSourceScope(
+          child: ChatReadingEntryScope(
+            child: _HomeActionLayer(
+              hasCalendarBloc: hasCalendarBloc,
+              bottomNavIndex: bottomNavIndex,
+              shortcutFocusNode: shortcutFocusNode,
+              child: scaffold,
+            ),
+          ),
         );
       },
     );

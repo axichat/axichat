@@ -14,6 +14,7 @@ import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.dart';
 import 'package:axichat/src/calendar/view/shell/feedback_system.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/calendar/view/tasks/task_tile_surface.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -156,7 +157,6 @@ class CriticalPathPanel extends StatelessWidget {
     final ShadColorScheme colors = context.colorScheme;
     final l10n = context.l10n;
     final TextStyle headerStyle = context.textTheme.sectionLabelM;
-    final bool hasPaths = paths.isNotEmpty;
     final CalendarCriticalPath? orderingPath = _pathById(orderingPathId);
     final CalendarCriticalPath? reorderTarget = orderingPath;
     final bool showingSinglePath = orderingPath != null;
@@ -217,15 +217,15 @@ class CriticalPathPanel extends StatelessWidget {
                 children: [
                   if (showingSinglePath && onCloseOrdering != null) ...[
                     SizedBox(width: context.spacing.xxs),
-                    ShadButton.ghost(
-                      size: ShadButtonSize.sm,
+                    AxiButton.ghost(
+                      size: AxiButtonSize.sm,
                       onPressed: onCloseOrdering,
                       child: Text(context.l10n.calendarCriticalPathsAll),
                     ),
                   ],
                   SizedBox(width: context.spacing.xxs),
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
+                  AxiButton.ghost(
+                    size: AxiButtonSize.sm,
                     onPressed: () => onToggleHideCompleted(!hideCompleted),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -257,8 +257,9 @@ class CriticalPathPanel extends StatelessWidget {
                       context.l10n.calendarCriticalPathsNew,
                       style: context.textTheme.muted,
                     ),
-                    child: ShadButton.ghost(
-                      size: ShadButtonSize.sm,
+                    child: AxiButton.ghost(
+                      size: AxiButtonSize.sm,
+                      semanticLabel: l10n.calendarCriticalPathsNew,
                       onPressed: () {
                         _handleExpand();
                         onCreatePath();
@@ -285,48 +286,63 @@ class CriticalPathPanel extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(height: context.spacing.m),
-                  if (!hasPaths)
-                    Text(
-                      context.l10n.calendarCriticalPathsEmpty,
-                      style: context.textTheme.muted,
-                    )
-                  else ...[
-                    for (final CalendarCriticalPath path in visiblePaths) ...[
-                      CriticalPathCard(
-                        path: path,
-                        isFocused: focusedPathId == path.id,
-                        isActive: orderingPathId == path.id,
-                        progress: _progressFor(path),
-                        onFocus: () =>
-                            onFocusPath(focusedPathId == path.id ? null : path),
-                        onRename: () => onRenamePath(path),
-                        onDelete: () => onDeletePath(path),
-                        onShare: () => onSharePath(path, _tasksForPath(path)),
-                        onAddTask: onAddTaskToPath == null
-                            ? null
-                            : () => unawaited(onAddTaskToPath!(path)),
-                        onOpen: () {
-                          _handleExpand();
-                          onOpenPath(path);
-                        },
-                      ),
-                      SizedBox(height: context.spacing.xs),
-                    ],
-                    if (reorderTarget == null)
-                      const SizedBox.shrink()
-                    else
-                      _FocusedPathTasks(
-                        path: reorderTarget,
-                        tasks: focusedTasks,
-                        taskTileBuilder: taskTileBuilder,
-                        requiresLongPressForReorder:
-                            requiresLongPressForReorder,
-                        showDragTipCandidates: isExpanded,
-                        onReorder: (oldIndex, newIndex) =>
-                            _handleReorder(reorderTarget, oldIndex, newIndex),
-                        onAddTask: onAddTaskToFocusedPath,
-                      ),
-                  ],
+                  AxiCollectionFocus(
+                    itemKeys: [for (final path in visiblePaths) path.id],
+                    emptyLabel: context.l10n.calendarCriticalPathsEmpty,
+                    child: Column(
+                      children: [
+                        if (visiblePaths.isEmpty)
+                          Text(
+                            context.l10n.calendarCriticalPathsEmpty,
+                            style: context.textTheme.muted,
+                          ),
+                        for (final CalendarCriticalPath path
+                            in visiblePaths) ...[
+                          AxiCollectionItem(
+                            key: ValueKey(path.id),
+                            itemKey: path.id,
+                            builder: (context, focusNode) => TaskTileFocus(
+                              focusNode: focusNode,
+                              child: CriticalPathCard(
+                                path: path,
+                                isFocused: focusedPathId == path.id,
+                                isActive: orderingPathId == path.id,
+                                progress: _progressFor(path),
+                                onFocus: () => onFocusPath(
+                                  focusedPathId == path.id ? null : path,
+                                ),
+                                onRename: () => onRenamePath(path),
+                                onDelete: () => onDeletePath(path),
+                                onShare: () =>
+                                    onSharePath(path, _tasksForPath(path)),
+                                onAddTask: onAddTaskToPath == null
+                                    ? null
+                                    : () => unawaited(onAddTaskToPath!(path)),
+                                onOpen: () {
+                                  _handleExpand();
+                                  onOpenPath(path);
+                                },
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: context.spacing.xs),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (reorderTarget == null)
+                    const SizedBox.shrink()
+                  else
+                    _FocusedPathTasks(
+                      path: reorderTarget,
+                      tasks: focusedTasks,
+                      taskTileBuilder: taskTileBuilder,
+                      requiresLongPressForReorder: requiresLongPressForReorder,
+                      showDragTipCandidates: isExpanded,
+                      onReorder: (oldIndex, newIndex) =>
+                          _handleReorder(reorderTarget, oldIndex, newIndex),
+                      onAddTask: onAddTaskToFocusedPath,
+                    ),
                 ],
               ),
               sizeCurve: Curves.easeInOut,
@@ -342,8 +358,7 @@ class CriticalPathPanel extends StatelessWidget {
   }
 
   CalendarTask? _taskForId(String id) {
-    final String baseId = baseTaskIdFrom(id);
-    return tasks[baseId] ?? tasks[id];
+    return tasks[id];
   }
 
   CalendarCriticalPath? _pathById(String? pathId) {
@@ -376,12 +391,27 @@ class CriticalPathPanel extends StatelessWidget {
   }
 
   void _handleReorder(CalendarCriticalPath path, int oldIndex, int newIndex) {
-    final List<String> ordered = List<String>.from(path.taskIds);
-    if (newIndex < 0 || newIndex >= ordered.length) {
+    final visible = _tasksForPath(path).map((task) => task.id).toList();
+    if (oldIndex < 0 ||
+        oldIndex >= visible.length ||
+        newIndex < 0 ||
+        newIndex >= visible.length) {
       return;
     }
-    final String moved = ordered.removeAt(oldIndex);
-    ordered.insert(newIndex, moved);
+    final reordered = List<String>.of(visible);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    final visibleIds = visible.toSet();
+    final replacements = reordered.iterator;
+    final ordered = <String>[];
+    for (final taskId in path.taskIds) {
+      if (visibleIds.contains(taskId)) {
+        replacements.moveNext();
+        ordered.add(replacements.current);
+      } else {
+        ordered.add(taskId);
+      }
+    }
     onReorderPath(path.id, ordered);
   }
 
@@ -429,80 +459,99 @@ class CriticalPathCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final l10n = context.l10n;
-    final double progressValue = progress.progressValue;
-    final bool highlighted = isFocused || isActive;
-    final Color borderColor = highlighted ? colors.primary : colors.border;
-    final BorderSide baseBorder = context.borderSide;
-    final double borderWidth = highlighted
-        ? baseBorder.width * 2
-        : baseBorder.width;
-    final Color backgroundColor = isActive
-        ? colors.primary.withValues(alpha: 0.08)
-        : colors.muted.withValues(alpha: 0.04);
-    final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
-      side: BorderSide(color: borderColor, width: borderWidth),
-    );
-    return AxiTapBounce(
-      child: ShadFocusable(
-        builder: (context, _, _) {
-          return Material(
-            type: MaterialType.transparency,
-            shape: decoratedShape,
-            clipBehavior: Clip.antiAlias,
-            child: ShadGestureDetector(
-              cursor: SystemMouseCursors.click,
-              onTap: onOpen,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: backgroundColor,
-                  shape: decoratedShape,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(context.spacing.m),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              path.name,
-                              style: context.textTheme.small.strong,
-                            ),
-                          ),
-                          _PathActions(
-                            onFocus: onFocus,
-                            onAddTask: onAddTask,
-                            onRename: onRename,
-                            onDelete: onDelete,
-                            onShare: onShare,
-                            isFocused: isFocused,
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: context.spacing.xxs),
-                      Text(
-                        l10n.calendarCriticalPathProgressSummary(
-                          progress.completed,
-                          progress.total,
-                        ),
-                        style: context.textTheme.label,
-                      ),
-                      SizedBox(height: context.spacing.xxs),
-                      Text(
-                        l10n.calendarCriticalPathProgressHint,
-                        style: context.textTheme.labelSm,
-                      ),
-                      SizedBox(height: context.spacing.xxs),
-                      _CriticalPathProgressBar(progressValue: progressValue),
-                    ],
-                  ),
-                ),
-              ),
+    final actions = <AxiMenuAction>[
+      AxiMenuAction(
+        key: (path.id, 'focus'),
+        label: isFocused
+            ? l10n.calendarCriticalPathUnfocus
+            : l10n.calendarCriticalPathFocus,
+        icon: isFocused ? Icons.visibility_off : Icons.visibility,
+        onPressed: onFocus,
+      ),
+      if (onAddTask != null)
+        AxiMenuAction(
+          key: (path.id, 'add-task'),
+          label: l10n.calendarCriticalPathAddTask,
+          icon: Icons.add,
+          onPressed: onAddTask,
+        ),
+      AxiMenuAction(
+        key: (path.id, 'rename'),
+        label: l10n.commonRename,
+        icon: Icons.drive_file_rename_outline,
+        onPressed: onRename,
+      ),
+      AxiMenuAction(
+        key: (path.id, 'share'),
+        label: l10n.calendarCriticalPathShareAction,
+        icon: Icons.send,
+        onPressed: onShare,
+      ),
+      AxiMenuAction(
+        key: (path.id, 'delete'),
+        label: l10n.commonDelete,
+        icon: Icons.delete_outline,
+        destructive: true,
+        onPressed: onDelete,
+      ),
+    ];
+    return AxiActionContextMenuRegion(
+      actions: actions,
+      child: TaskTileSurface(
+        margin: EdgeInsets.zero,
+        decoration: BoxDecoration(
+          color: isActive ? colors.accent : colors.card,
+          border: Border.fromBorderSide(
+            context.borderSide.copyWith(
+              color: isFocused || isActive ? colors.primary : colors.border,
             ),
-          );
-        },
+          ),
+        ),
+        onTap: onOpen,
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      path.name,
+                      style: context.textTheme.small.strong,
+                    ),
+                  ),
+                  AxiButton.secondary(
+                    onPressed: onFocus,
+                    selected: isFocused,
+                    child: Text(
+                      isFocused
+                          ? l10n.calendarCriticalPathUnfocus
+                          : l10n.calendarCriticalPathFocus,
+                    ),
+                  ),
+                  SizedBox(width: context.spacing.xs),
+                  AxiMore(actions: actions, ghost: true),
+                ],
+              ),
+              SizedBox(height: context.spacing.xxs),
+              Text(
+                l10n.calendarCriticalPathProgressSummary(
+                  progress.completed,
+                  progress.total,
+                ),
+                style: context.textTheme.label,
+              ),
+              SizedBox(height: context.spacing.xxs),
+              Text(
+                l10n.calendarCriticalPathProgressHint,
+                style: context.textTheme.labelSm,
+              ),
+              SizedBox(height: context.spacing.xxs),
+              _CriticalPathProgressBar(progressValue: progress.progressValue),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -604,133 +653,6 @@ class _CriticalPathProgressBarState extends State<_CriticalPathProgressBar> {
   }
 }
 
-class _PathActions extends StatefulWidget {
-  const _PathActions({
-    required this.onFocus,
-    required this.onAddTask,
-    required this.onRename,
-    required this.onDelete,
-    required this.onShare,
-    required this.isFocused,
-  });
-
-  final VoidCallback onFocus;
-  final VoidCallback? onAddTask;
-  final VoidCallback onRename;
-  final VoidCallback onDelete;
-  final VoidCallback onShare;
-  final bool isFocused;
-
-  @override
-  State<_PathActions> createState() => _PathActionsState();
-}
-
-class _PathActionsState extends State<_PathActions> {
-  late final AxiPopoverController _menuController;
-
-  @override
-  void initState() {
-    super.initState();
-    _menuController = AxiPopoverController();
-  }
-
-  @override
-  void dispose() {
-    _menuController.dispose();
-    super.dispose();
-  }
-
-  void _closeMenu() {
-    _menuController.hide();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final l10n = context.l10n;
-    final String focusLabel = widget.isFocused
-        ? l10n.calendarCriticalPathUnfocus
-        : l10n.calendarCriticalPathFocus;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(right: context.spacing.s),
-          child: AxiButton.secondary(
-            onPressed: widget.onFocus,
-            leading: Icon(
-              widget.isFocused ? Icons.visibility_off : Icons.visibility,
-              size: context.sizing.menuItemIconSize,
-              color: colors.primary,
-            ),
-            child: Text(focusLabel),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.spacing.xs),
-          child: AxiPopover(
-            controller: _menuController,
-            closeOnTapOutside: true,
-            padding: EdgeInsets.zero,
-            decoration: ShadDecoration.none,
-            shadows: const <BoxShadow>[],
-            popover: (context) {
-              return AxiMenu(
-                actions: [
-                  if (widget.onAddTask != null)
-                    AxiMenuAction(
-                      icon: Icons.add,
-                      label: l10n.calendarCriticalPathAddTask,
-                      onPressed: () {
-                        _closeMenu();
-                        widget.onAddTask?.call();
-                      },
-                    ),
-                  AxiMenuAction(
-                    icon: Icons.drive_file_rename_outline,
-                    label: context.l10n.commonRename,
-                    onPressed: () {
-                      _closeMenu();
-                      widget.onRename();
-                    },
-                  ),
-                  AxiMenuAction(
-                    icon: Icons.send,
-                    label: l10n.calendarCriticalPathShareAction,
-                    onPressed: () {
-                      _closeMenu();
-                      widget.onShare();
-                    },
-                  ),
-                  AxiMenuAction(
-                    icon: Icons.delete_outline,
-                    label: context.l10n.commonDelete,
-                    destructive: true,
-                    onPressed: () {
-                      _closeMenu();
-                      widget.onDelete();
-                    },
-                  ),
-                ],
-              );
-            },
-            child: AxiIconButton(
-              iconData: Icons.more_horiz,
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              color: colors.mutedForeground,
-              buttonSize: context.sizing.iconButtonSize,
-              tapTargetSize: context.sizing.iconButtonTapTarget,
-              iconSize: context.sizing.iconButtonIconSize,
-              onPressed: _menuController.toggle,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _FocusedPathTasks extends StatelessWidget {
   const _FocusedPathTasks({
     required this.path,
@@ -782,91 +704,71 @@ class _FocusedPathTasks extends StatelessWidget {
         SizedBox(height: context.spacing.xxs),
         Text(context.l10n.calendarCriticalPathDragHint, style: textTheme.muted),
         SizedBox(height: context.spacing.s),
-        if (tasks.isEmpty)
-          Container(
-            padding: EdgeInsets.all(context.spacing.m),
-            decoration: BoxDecoration(
-              color: colors.muted.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(calendarBorderRadius),
-              border: Border.all(color: colors.border),
-            ),
-            child: Text(
-              context.l10n.calendarCriticalPathEmptyTasks,
-              style: textTheme.muted,
-            ),
-          )
-        else
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            itemCount: tasks.length,
-            buildDefaultDragHandles: false,
-            onReorderItem: onReorder,
-            proxyDecorator: (child, _, _) {
-              return Material(color: Colors.transparent, child: child);
-            },
-            itemBuilder: (context, index) {
-              final CalendarTask task = tasks[index];
-              final Widget handle = _CriticalPathReorderHandle(
-                index: index,
-                requiresLongPress: requiresLongPressForReorder,
-              );
-              return KeyedSubtree(
-                key: ValueKey(task.id),
-                child: CalendarTaskDragTipCandidate(
-                  source: CalendarTaskDragTipSource.sidebar,
-                  location: CalendarTaskDragTipLocation.criticalPath,
-                  taskId: task.id,
-                  order: index,
-                  enabled: showDragTipCandidates,
-                  child: taskTileBuilder(
-                    task,
-                    handle,
-                    requiresLongPress: requiresLongPressForReorder,
+        AxiCollectionFocus(
+          itemKeys: [for (final task in tasks) task.id],
+          emptyLabel: context.l10n.calendarCriticalPathEmptyTasks,
+          child: tasks.isEmpty
+              ? Container(
+                  padding: EdgeInsets.all(context.spacing.m),
+                  decoration: BoxDecoration(
+                    color: colors.muted.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(calendarBorderRadius),
+                    border: Border.all(color: colors.border),
                   ),
+                  child: Text(
+                    context.l10n.calendarCriticalPathEmptyTasks,
+                    style: textTheme.muted,
+                  ),
+                )
+              : ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  itemCount: tasks.length,
+                  buildDefaultDragHandles: false,
+                  onReorderItem: onReorder,
+                  proxyDecorator: (child, _, _) {
+                    return Material(color: Colors.transparent, child: child);
+                  },
+                  itemBuilder: (context, index) {
+                    final CalendarTask task = tasks[index];
+                    final actions = taskListReorderActions(
+                      context: context,
+                      listKey: path.id,
+                      taskIds: [for (final task in tasks) task.id],
+                      taskId: task.id,
+                      onReorder: onReorder,
+                    );
+                    final Widget handle = TaskListReorderHandle(
+                      index: index,
+                      requiresLongPress: requiresLongPressForReorder,
+                      actions: actions,
+                    );
+                    return AxiCollectionItem(
+                      key: ValueKey(task.id),
+                      itemKey: task.id,
+                      builder: (context, focusNode) => TaskTileFocus(
+                        focusNode: focusNode,
+                        actions: actions,
+                        child: CalendarTaskDragTipCandidate(
+                          source: CalendarTaskDragTipSource.sidebar,
+                          location: CalendarTaskDragTipLocation.criticalPath,
+                          taskId: task.id,
+                          order: index,
+                          enabled: showDragTipCandidates,
+                          child: taskTileBuilder(
+                            task,
+                            handle,
+                            requiresLongPress: requiresLongPressForReorder,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
+        ),
       ],
     );
-  }
-}
-
-class _CriticalPathReorderHandle extends StatelessWidget {
-  const _CriticalPathReorderHandle({
-    required this.index,
-    required this.requiresLongPress,
-  });
-
-  final int index;
-  final bool requiresLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final Widget icon = SizedBox(
-      height: context.sizing.iconButtonSize,
-      width: context.sizing.iconButtonSize,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.card,
-          borderRadius: context.radius,
-        ),
-        child: Center(
-          child: Icon(
-            Icons.drag_indicator,
-            size: context.sizing.menuItemIconSize,
-            color: colors.mutedForeground,
-          ),
-        ),
-      ),
-    );
-    final Widget handle = requiresLongPress
-        ? ReorderableDelayedDragStartListener(index: index, child: icon)
-        : ReorderableDragStartListener(index: index, child: icon);
-    return MouseRegion(cursor: SystemMouseCursors.grab, child: handle);
   }
 }
 
@@ -897,8 +799,7 @@ CriticalPathProgress computeCriticalPathProgress({
   int completed = _criticalPathZeroCount;
   double progressUnits = _criticalPathZeroProgress;
   for (final String id in path.taskIds) {
-    final String baseId = baseTaskIdFrom(id);
-    final CalendarTask? task = tasks[baseId] ?? tasks[id];
+    final CalendarTask? task = tasks[id];
     if (task == null) {
       break;
     }
@@ -972,6 +873,12 @@ class CriticalPathMembershipList extends StatelessWidget {
                   if (onRemovePath != null) ...[
                     SizedBox(width: context.spacing.xxs),
                     AxiIconButton.ghost(
+                      semanticLabel: context.l10n.calendarRemoveFromPathLabel(
+                        path.name,
+                      ),
+                      tooltip: context.l10n.calendarRemoveFromPathLabel(
+                        path.name,
+                      ),
                       iconData: Icons.close,
                       color: colors.mutedForeground,
                       onPressed: () => onRemovePath!(path.id),
@@ -1046,102 +953,24 @@ class _CriticalPathPickerList extends StatefulWidget {
 }
 
 class _CriticalPathPickerListState extends State<_CriticalPathPickerList> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final textTheme = context.textTheme;
-    final bool enabled = !widget.isBusy;
-    final RoundedSuperellipseBorder itemShape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
-    );
-    final RoundedSuperellipseBorder decoratedShape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
-      side: BorderSide(color: colors.border, width: context.borderSide.width),
-    );
-    final double iconSize = context.sizing.menuItemIconSize;
-    final double iconContainerSize = context.sizing.menuItemHeight;
-    final BorderRadius iconRadius = context.radius;
-    return Scrollbar(
-      controller: _scrollController,
-      thumbVisibility: true,
-      child: ListView.separated(
-        controller: _scrollController,
-        padding: EdgeInsets.zero,
-        shrinkWrap: true,
-        itemCount: widget.paths.length,
-        separatorBuilder: (_, _) => SizedBox(height: context.spacing.s),
-        itemBuilder: (context, index) {
-          final path = widget.paths[index];
-          return AxiTapBounce(
-            enabled: enabled,
-            child: ShadFocusable(
-              canRequestFocus: enabled,
-              builder: (context, _, _) {
-                return Material(
-                  type: MaterialType.transparency,
-                  shape: itemShape,
-                  clipBehavior: Clip.antiAlias,
-                  child: ShadGestureDetector(
-                    cursor: enabled
-                        ? SystemMouseCursors.click
-                        : SystemMouseCursors.basic,
-                    onTap: enabled
-                        ? () async {
-                            await widget.onPathPressed(path);
-                          }
-                        : null,
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: colors.card,
-                        shape: decoratedShape,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.spacing.m,
-                          vertical: context.spacing.xs,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: iconContainerSize,
-                              height: iconContainerSize,
-                              decoration: BoxDecoration(
-                                color: colors.muted.withValues(alpha: 0.12),
-                                borderRadius: iconRadius,
-                              ),
-                              child: Icon(Icons.route, size: iconSize),
-                            ),
-                            SizedBox(width: context.spacing.s),
-                            Expanded(
-                              child: Text(
-                                path.name,
-                                style: textTheme.small.strong,
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right,
-                              size: iconSize,
-                              color: colors.mutedForeground,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          );
-        },
-      ),
+    return AxiCollectionListView(
+      itemKeys: [for (final path in widget.paths) path.id],
+      itemBuilder: (context, index, focusNode) {
+        final path = widget.paths[index];
+        return AxiListButton(
+          focusNode: focusNode,
+          busy: widget.isBusy,
+          onPressed: () => widget.onPathPressed(path),
+          leading: Icon(Icons.route, size: context.sizing.menuItemIconSize),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: context.sizing.menuItemIconSize,
+          ),
+          child: Text(path.name, style: context.textTheme.small.strong),
+        );
+      },
     );
   }
 }

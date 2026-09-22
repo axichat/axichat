@@ -42,6 +42,7 @@ class EndpointConfigSheet extends StatefulWidget {
     final commandSurface = resolveCommandSurface(context);
     final bool compact = commandSurface == CommandSurface.sheet;
     final sizing = context.sizing;
+    final locate = context.read;
     return showAdaptiveBottomSheet<EndpointConfig>(
       context: context,
       isScrollControlled: true,
@@ -50,10 +51,13 @@ class EndpointConfigSheet extends StatefulWidget {
       showDragHandle: compact,
       dialogMaxWidth: sizing.dialogMaxWidth,
       surfacePadding: EdgeInsets.zero,
-      builder: (_) => EndpointConfigSheet(
-        compact: compact,
-        mode: mode,
-        initialConfig: initialConfig,
+      builder: (_) => BlocProvider<SettingsCubit>.value(
+        value: locate<SettingsCubit>(),
+        child: EndpointConfigSheet(
+          compact: compact,
+          mode: mode,
+          initialConfig: initialConfig,
+        ),
       ),
     );
   }
@@ -65,9 +69,11 @@ class EndpointConfigSheet extends StatefulWidget {
 class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
   late TextEditingController _domainController;
   late TextEditingController _emailProvisioningPublicTokenController;
+  final FocusNode _domainFocusNode = FocusNode();
 
   EndpointConfig? _draftConfig;
   String? _errorText;
+  bool _working = false;
 
   @override
   void initState() {
@@ -93,6 +99,7 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
   void dispose() {
     _domainController.dispose();
     _emailProvisioningPublicTokenController.dispose();
+    _domainFocusNode.dispose();
     super.dispose();
   }
 
@@ -135,13 +142,19 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
       setState(() {
         _errorText = context.l10n.signupCustomServerDomainRequired;
       });
+      _domainFocusNode.requestFocus();
       return;
     }
-    if (!widget.mode.isSignup) {
-      context.read<SettingsCubit>().updateEndpointConfig(updated);
+    setState(() => _working = true);
+    try {
+      if (!widget.mode.isSignup) {
+        await context.read<SettingsCubit>().updateEndpointConfig(updated);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(updated);
+    } finally {
+      if (mounted) setState(() => _working = false);
     }
-    if (!mounted) return;
-    Navigator.of(context).pop(updated);
   }
 
   Future<void> _reset() async {
@@ -149,9 +162,14 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
       Navigator.of(context).pop();
       return;
     }
-    await context.read<SettingsCubit>().resetEndpointConfig();
-    if (!mounted) return;
-    Navigator.of(context).pop(const EndpointConfig());
+    setState(() => _working = true);
+    try {
+      await context.read<SettingsCubit>().resetEndpointConfig();
+      if (!mounted) return;
+      Navigator.of(context).pop(const EndpointConfig());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
   }
 
   @override
@@ -161,95 +179,116 @@ class _EndpointConfigSheetState extends State<EndpointConfigSheet> {
     final config =
         _draftConfig ?? context.watch<SettingsCubit>().state.endpointConfig;
     final placeholderStyle = textTheme.muted;
-    return AxiSheetScaffold.scroll(
-      header: AxiSheetHeader(
-        title: Text(context.l10n.authCustomServerTitle),
-        onClose: () => Navigator.of(context).maybePop(),
-      ),
-      children: [
-        if (widget.mode.isSignup) ...[
-          _AxiImParagraph(text: context.l10n.signupAxiImUnavailableDescription),
-          SizedBox(height: spacing.s),
-          SignupRegisterLink(
-            suffix: context.l10n.signupRegisterSheetSuffix,
-            style: textTheme.muted,
-          ),
-          SizedBox(height: spacing.s),
-          _AxiImParagraph(text: context.l10n.authCustomServerSignupDescription),
-        ] else
-          _AxiImParagraph(text: context.l10n.authCustomServerDescription),
-        if (_errorText != null) ...[
-          SizedBox(height: spacing.s),
-          Text(
-            _errorText!,
-            style: textTheme.small.copyWith(
-              color: context.colorScheme.destructive,
+    return PopScope(
+      canPop: !_working,
+      child: AxiSheetScaffold.scroll(
+        header: AxiSheetHeader(
+          title: Text(context.l10n.authCustomServerTitle),
+          showCloseButton: !_working,
+          onClose: () => Navigator.of(context).maybePop(),
+        ),
+        children: [
+          if (widget.mode.isSignup) ...[
+            _AxiImParagraph(
+              text: context.l10n.signupAxiImUnavailableDescription,
             ),
-          ),
-        ],
-        SizedBox(height: spacing.m),
-        AxiTextFormField(
-          autocorrect: false,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.next,
-          maxLines: 1,
-          placeholderAlignment: Alignment.centerLeft,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9.-]')),
-          ],
-          controller: _domainController,
-          placeholder: Text(
-            context.l10n.authEndpointDomainPlaceholder,
-            style: placeholderStyle,
-          ),
-          placeholderStyle: placeholderStyle,
-        ),
-        SizedBox(height: spacing.s),
-        _ToggleTile(
-          label: context.l10n.authCustomServerSmtpLabel,
-          value: config.smtpEnabled,
-          onChanged: (value) => setState(
-            () => _draftConfig = config.copyWith(smtpEnabled: value),
-          ),
-        ),
-        SizedBox(height: spacing.s),
-        AxiTextFormField(
-          autocorrect: false,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.next,
-          maxLines: 1,
-          enabled: config.smtpEnabled,
-          placeholder: Text(
-            context.l10n.authCustomServerEmailPublicTokenPlaceholder,
-            style: placeholderStyle,
-          ),
-          placeholderStyle: placeholderStyle,
-          controller: _emailProvisioningPublicTokenController,
-        ),
-        SizedBox(height: spacing.m),
-        Row(
-          children: [
-            Expanded(
-              child: AxiButton.secondary(
-                onPressed: _reset,
-                child: Text(
-                  widget.mode.isSignup
-                      ? context.l10n.commonCancel
-                      : context.l10n.authCustomServerReset,
+            SizedBox(height: spacing.s),
+            SignupRegisterLink(
+              suffix: context.l10n.signupRegisterSheetSuffix,
+              style: textTheme.muted,
+            ),
+            SizedBox(height: spacing.s),
+            _AxiImParagraph(
+              text: context.l10n.authCustomServerSignupDescription,
+            ),
+          ] else
+            _AxiImParagraph(text: context.l10n.authCustomServerDescription),
+          if (_errorText != null) ...[
+            SizedBox(height: spacing.s),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _errorText!,
+                style: textTheme.small.copyWith(
+                  color: context.colorScheme.destructive,
                 ),
               ),
             ),
-            SizedBox(width: spacing.s),
-            Expanded(
-              child: AxiButton.primary(
-                onPressed: _save,
-                child: Text(context.l10n.commonSave),
-              ),
-            ),
           ],
-        ),
-        SizedBox(height: spacing.s),
-      ],
+          SizedBox(height: spacing.m),
+          AxiTextFormField(
+            focusNode: _domainFocusNode,
+            autofocus: true,
+            enabled: !_working,
+            semanticsLabel: context.l10n.authEndpointDomainPlaceholder,
+            autocorrect: false,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.next,
+            maxLines: 1,
+            placeholderAlignment: Alignment.centerLeft,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9.-]')),
+            ],
+            controller: _domainController,
+            placeholder: Text(
+              context.l10n.authEndpointDomainPlaceholder,
+              style: placeholderStyle,
+            ),
+            placeholderStyle: placeholderStyle,
+          ),
+          SizedBox(height: spacing.s),
+          _ToggleTile(
+            enabled: !_working,
+            label: context.l10n.authCustomServerSmtpLabel,
+            value: config.smtpEnabled,
+            onChanged: (value) => setState(
+              () => _draftConfig = config.copyWith(smtpEnabled: value),
+            ),
+          ),
+          SizedBox(height: spacing.s),
+          AxiTextFormField(
+            autocorrect: false,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.next,
+            maxLines: 1,
+            enabled: config.smtpEnabled && !_working,
+            semanticsLabel:
+                context.l10n.authCustomServerEmailPublicTokenPlaceholder,
+            onSubmitted: _working ? null : (_) => _save(),
+            placeholder: Text(
+              context.l10n.authCustomServerEmailPublicTokenPlaceholder,
+              style: placeholderStyle,
+            ),
+            placeholderStyle: placeholderStyle,
+            controller: _emailProvisioningPublicTokenController,
+          ),
+          SizedBox(height: spacing.m),
+          Row(
+            children: [
+              Expanded(
+                child: AxiButton.secondary(
+                  busy: _working,
+                  onPressed: _working ? null : _reset,
+                  child: Text(
+                    widget.mode.isSignup
+                        ? context.l10n.commonCancel
+                        : context.l10n.authCustomServerReset,
+                  ),
+                ),
+              ),
+              SizedBox(width: spacing.s),
+              Expanded(
+                child: AxiButton.primary(
+                  busy: _working,
+                  onPressed: _working ? null : _save,
+                  child: Text(context.l10n.commonSave),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: spacing.s),
+        ],
+      ),
     );
   }
 }
@@ -560,16 +599,18 @@ class _ToggleTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    required this.enabled,
   });
 
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     return AxiCheckboxFormField(
-      key: ValueKey('$label-$value'),
+      enabled: enabled,
       initialValue: value,
       inputLabel: Text(label),
       onChanged: onChanged,

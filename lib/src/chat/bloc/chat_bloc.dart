@@ -8658,46 +8658,50 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatMessageForwardRequested event,
     Emitter<ChatState> emit,
   ) async {
-    final message = event.message;
-    if (message.pseudoMessageType != null) {
-      emit(
-        _attachToast(
-          state,
-          const ChatToast(message: ChatMessageKey.chatForwardInviteForbidden),
-        ),
-      );
-      return;
-    }
+    ChatForwardDraft? draft;
+    try {
+      final message = event.message;
+      if (message.pseudoMessageType != null) {
+        emit(
+          _attachToast(
+            state,
+            const ChatToast(message: ChatMessageKey.chatForwardInviteForbidden),
+          ),
+        );
+        return;
+      }
 
-    final rfcEmailGroup = await _loadRfcEmailActionGroupFor(message);
-    final sourceMessage = rfcEmailGroup?.leader ?? message;
-    final content = rfcEmailGroup == null
-        ? _forwardDraftContent(message)
-        : _forwardDraftContentForRfcEmailGroup(rfcEmailGroup);
-    final attachmentMetadataIds = rfcEmailGroup == null
-        ? await _attachmentMetadataIdsForForwardDraft(message)
-        : await _attachmentMetadataIdsForRfcEmailForwardDraft(rfcEmailGroup);
-    emit(
-      state.copyWith(
-        pendingForwardDraft: ChatForwardDraft(
-          sources: [
-            ChatForwardDraftSource(
-              sourceMessageId: sourceMessage.stanzaID,
-              senderJid: sourceMessage.senderJid,
-              resolvedSenderLabel:
-                  sourceMessage.resolveForwardedOriginalSenderLabel() ??
-                  sourceMessage.senderJid,
-              timestamp: sourceMessage.timestamp,
-              originalSubject: content.subject,
-              originalPlainTextBody: content.body,
-              originalHtmlBody: content.htmlBody,
-              attachmentMetadataIds: attachmentMetadataIds,
-              quotedContext: _forwardedQuoteContext(sourceMessage),
-            ),
-          ],
-        ),
-      ),
-    );
+      final rfcEmailGroup = await _loadRfcEmailActionGroupFor(message);
+      final sourceMessage = rfcEmailGroup?.leader ?? message;
+      final content = rfcEmailGroup == null
+          ? _forwardDraftContent(message)
+          : _forwardDraftContentForRfcEmailGroup(rfcEmailGroup);
+      final attachmentMetadataIds = rfcEmailGroup == null
+          ? await _attachmentMetadataIdsForForwardDraft(message)
+          : await _attachmentMetadataIdsForRfcEmailForwardDraft(rfcEmailGroup);
+      draft = ChatForwardDraft(
+        sources: [
+          ChatForwardDraftSource(
+            sourceMessageId: sourceMessage.stanzaID,
+            senderJid: sourceMessage.senderJid,
+            resolvedSenderLabel:
+                sourceMessage.resolveForwardedOriginalSenderLabel() ??
+                sourceMessage.senderJid,
+            timestamp: sourceMessage.timestamp,
+            originalSubject: content.subject,
+            originalPlainTextBody: content.body,
+            originalHtmlBody: content.htmlBody,
+            attachmentMetadataIds: attachmentMetadataIds,
+            quotedContext: _forwardedQuoteContext(sourceMessage),
+          ),
+        ],
+      );
+      if (event.completer == null) {
+        emit(state.copyWith(pendingForwardDraft: draft));
+      }
+    } finally {
+      event.completer?.complete(draft);
+    }
   }
 
   RfcEmailGroup? _rfcEmailActionGroupFor(Message message) {

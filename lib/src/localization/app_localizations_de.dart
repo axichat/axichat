@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -738,14 +737,15 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get chatCrossAccountReplyUnavailableTitle => 'Start a new message?';
+  String get chatCrossAccountReplyUnavailableTitle =>
+      'Neue Nachricht beginnen?';
 
   @override
   String get chatCrossAccountReplyUnavailableMessage =>
-      'This reply cannot keep reliable email threading when sent from the selected account. You can remove the quote and send it as a new message instead.';
+      'Diese Antwort kann beim Senden über das ausgewählte Konto nicht zuverlässig dem bisherigen E-Mail-Verlauf zugeordnet werden. Du kannst das Zitat entfernen und sie stattdessen als neue Nachricht senden.';
 
   @override
-  String get chatCrossAccountReplyStartNew => 'Start new message';
+  String get chatCrossAccountReplyStartNew => 'Neue Nachricht beginnen';
 
   @override
   String get chatComposerEmptyMessage => 'Nachricht darf nicht leer sein.';
@@ -2498,123 +2498,123 @@ class AppLocalizationsDe extends AppLocalizations {
   String get profileLinkedEmailAccounts => 'E-Mail-Konten';
 
   @override
-  String get externalEmailAccountsTitle => 'Connected email accounts';
+  String get externalEmailAccountsTitle => 'Verbundene E-Mail-Konten';
 
   @override
   String get externalEmailAccountsDescription =>
-      'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.';
+      'Verbinde ein bestehendes E-Mail-Konto mit einem App-Passwort. Dieses Gerät empfängt und sendet E-Mails direkt über den Anbieter; OAuth wird nicht verwendet.';
 
   @override
   String get externalEmailAccountsDeviceNotice =>
-      'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.';
+      'Konten werden auf jedem Gerät separat verbunden. Eingehende E-Mails, der Verlauf und über ein externes Postfach gesendete E-Mails erscheinen nur auf Geräten, auf denen dieses Postfach verbunden ist. Über dein primäres Konto gesendete E-Mails werden über dieses Konto synchronisiert.';
 
   @override
   String get externalEmailAccountsEmpty =>
-      'No external email accounts are connected on this device.';
+      'Auf diesem Gerät sind keine externen E-Mail-Konten verbunden.';
 
   @override
-  String get externalEmailAccountAdd => 'Connect email account';
+  String get externalEmailAccountAdd => 'E-Mail-Konto verbinden';
 
   @override
-  String get externalEmailAccountUpdatePassword => 'Update app password';
+  String get externalEmailAccountUpdatePassword => 'App-Passwort aktualisieren';
 
   @override
-  String get externalEmailAccountAddressLabel => 'Email address';
+  String get externalEmailAccountAddressLabel => 'E-Mail-Adresse';
 
   @override
-  String get externalEmailAccountAppPasswordLabel => 'App password';
+  String get externalEmailAccountAppPasswordLabel => 'App-Passwort';
 
   @override
   String get externalEmailAccountAppPasswordDescription =>
-      'Create an app password in your email provider\'s security settings. Your normal account password may not work.';
+      'Erstelle in den Sicherheitseinstellungen deines E-Mail-Anbieters ein App-Passwort. Dein normales Kontopasswort funktioniert möglicherweise nicht.';
 
   @override
   String get externalEmailAccountGmailAppPasswordDescription =>
-      'For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.';
+      'Aktiviere für Gmail die Bestätigung in zwei Schritten und erstelle in den Sicherheitseinstellungen deines Google-Kontos ein 16-stelliges App-Passwort für Axichat.';
 
   @override
-  String get externalEmailAccountStatusConnected => 'Connected';
+  String get externalEmailAccountStatusConnected => 'Verbunden';
 
   @override
   String get externalEmailAccountStatusAuthenticationRequired =>
-      'App password required';
+      'App-Passwort erforderlich';
 
   @override
   String get externalEmailAccountRemoveTitle =>
-      'Remove email account from this device?';
+      'E-Mail-Konto von diesem Gerät entfernen?';
 
   @override
   String externalEmailAccountRemoveMessage(String account) {
-    return 'Axichat will stop connecting to $account on this device. Mail already imported into Axichat stays in your local history. The provider mailbox and connections on your other devices are unchanged.';
+    return 'Axichat stellt auf diesem Gerät keine Verbindung mehr zu $account her. Bereits in Axichat importierte E-Mails bleiben in deinem lokalen Verlauf. Das Postfach beim Anbieter und die Verbindungen auf deinen anderen Geräten bleiben unverändert.';
   }
 
   @override
   String get externalEmailAccountInvalidAddress =>
-      'Enter a valid email address.';
+      'Gib eine gültige E-Mail-Adresse ein.';
 
   @override
-  String get externalEmailAccountMissingPassword => 'Enter an app password.';
+  String get externalEmailAccountMissingPassword => 'Gib ein App-Passwort ein.';
 
   @override
   String get externalEmailAccountDuplicate =>
-      'That email account is already connected on this device.';
+      'Dieses E-Mail-Konto ist bereits auf diesem Gerät verbunden.';
 
   @override
   String get externalEmailAccountPrincipalAddress =>
-      'Connect an account other than your principal Axichat account.';
+      'Verbinde ein anderes Konto als dein primäres Axichat-Konto.';
 
   @override
   String get externalEmailAccountAuthenticationFailed =>
-      'The provider rejected that app password. Create or enter a valid app password and try again.';
+      'Der Anbieter hat dieses App-Passwort abgelehnt. Erstelle ein gültiges App-Passwort oder gib eines ein und versuche es erneut.';
 
   @override
   String get externalEmailAccountConfigurationFailed =>
-      'Axichat could not configure that email account. Check the provider settings and try again.';
+      'Axichat konnte dieses E-Mail-Konto nicht einrichten. Prüfe die Einstellungen des Anbieters und versuche es erneut.';
 
   @override
   String get externalEmailAccountUnavailable =>
-      'Connecting external email accounts is currently unavailable.';
+      'Das Verbinden externer E-Mail-Konten ist derzeit nicht verfügbar.';
 
   @override
   String chatExternalMailboxReceivedAt(String mailbox) {
-    return 'Received at $mailbox';
+    return 'Empfangen bei $mailbox';
   }
 
   @override
   String chatExternalMailboxSender(String mailbox, String sender) {
-    return 'Received at $mailbox · Replying from $sender';
+    return 'Empfangen bei $mailbox · Antwort von $sender';
   }
 
   @override
   String chatExternalMailboxReadOnlyTitle(String mailbox) {
-    return 'Received through $mailbox';
+    return 'Über $mailbox empfangen';
   }
 
   @override
   String get chatExternalMailboxReadOnlyDescription =>
-      'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.';
+      'Zum Senden über ein verbundenes Postfach ist ein kostenpflichtiges axi.im-Konto erforderlich. Du kannst im Chat deines primären Kontos fortfahren, ohne diesen verknüpften Verlauf zu ändern.';
 
   @override
-  String get chatExternalMailboxUpgrade => 'Upgrade';
+  String get chatExternalMailboxUpgrade => 'Tarif upgraden';
 
   @override
   String chatExternalMailboxNotLinked(String mailbox) {
-    return 'Sent messages only · Connect $mailbox on this device for incoming mail and history.';
+    return 'Nur gesendete Nachrichten · Verbinde $mailbox auf diesem Gerät, um eingehende E-Mails und den Verlauf zu erhalten.';
   }
 
   @override
   String chatExternalMailboxReadOnly(String mailbox) {
-    return 'Mail received at $mailbox is read-only on this plan.';
+    return 'Bei $mailbox empfangene E-Mails können mit diesem Tarif nur gelesen werden.';
   }
 
   @override
   String chatExternalMailboxReplyFromPrincipal(String principal) {
-    return 'Reply from $principal';
+    return 'Von $principal antworten';
   }
 
   @override
   String draftExternalSenderUnavailable(String sender, String principal) {
-    return 'Reconnect $sender to send this draft, or switch to $principal.';
+    return 'Verbinde $sender erneut, um diesen Entwurf zu senden, oder wechsle zu $principal.';
   }
 
   @override
@@ -3951,8 +3951,10 @@ class AppLocalizationsDe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Dadurch werden # Chats mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
-      one: 'Dadurch wird 1 Chat mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
+      other:
+          'Dadurch werden # Chats mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
+      one:
+          'Dadurch wird 1 Chat mit allen Nachrichten von diesem Gerät gelöscht. Dies kann hier nicht rückgängig gemacht werden.',
     );
     return '$_temp0';
   }
@@ -4756,11 +4758,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get verificationFingerprintChanged =>
-      'This device key changed. Check the new fingerprint before verifying it.';
+      'Der Schlüssel dieses Geräts hat sich geändert. Prüfe vor der Verifizierung den neuen Fingerabdruck.';
 
   @override
   String get verificationFailed =>
-      'Could not update device verification. Please try again.';
+      'Die Geräteverifizierung konnte nicht aktualisiert werden. Bitte versuche es erneut.';
 
   @override
   String get verificationCurrentDevice => 'Aktuelles Gerät';
@@ -8228,7 +8230,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String meetingExternalMailboxUnavailable(String mailbox) {
-    return 'Meeting actions for $mailbox are unavailable on this device.';
+    return 'Meeting-Aktionen für $mailbox sind auf diesem Gerät nicht verfügbar.';
   }
 
   @override
@@ -8859,27 +8861,27 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chatMessageDetailsSendingFromLabel => 'Gesendet von';
 
   @override
-  String get chatsAllAccounts => 'All accounts';
+  String get chatsAllAccounts => 'Alle Konten';
 
   @override
-  String get chatsFilterAccounts => 'Filter by account';
+  String get chatsFilterAccounts => 'Nach Konto filtern';
 
   @override
   String chatsAccountLabel(String address) {
-    return 'Account: $address';
+    return 'Konto: $address';
   }
 
   @override
   String get chatExternalMailboxAuthenticationRequired =>
-      'Reconnect this mailbox in Settings to send from it, or continue from your principal account.';
+      'Verbinde dieses Postfach in den Einstellungen erneut, um darüber zu senden, oder fahre mit deinem primären Konto fort.';
 
   @override
   String get chatExternalMailboxUnavailable =>
-      'This mailbox is unavailable on this device. You can continue from your principal account.';
+      'Dieses Postfach ist auf diesem Gerät nicht verfügbar. Du kannst mit deinem primären Konto fortfahren.';
 
   @override
   String get chatLinkedContinueFailed =>
-      'Could not open the principal-account chat. Your message has been kept here. Try again.';
+      'Der Chat des primären Kontos konnte nicht geöffnet werden. Deine Nachricht wurde hier beibehalten. Versuche es erneut.';
 
   @override
   String chatLinkedContinueAs(String address) {
@@ -8888,7 +8890,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatLinkedContinueDescription =>
-      'Open the separate principal-account chat for this contact. This linked chat keeps its original account and history.';
+      'Öffne den separaten Chat des primären Kontos für diesen Kontakt. Dieser verknüpfte Chat behält sein ursprüngliches Konto und seinen Verlauf.';
 
   @override
   String get chatLinkedRelatedHistory => 'Zugehöriger verknüpfter Verlauf';
@@ -8910,4 +8912,351 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get omemoFallbackBody =>
       'Ich habe dir eine OMEMO-verschlüsselte Nachricht gesendet, aber dein Client unterstützt sie nicht.';
+
+  @override
+  String get commonWorking => 'Wird bearbeitet';
+
+  @override
+  String get composerPendingRecipientRequired =>
+      'Füge den ausstehenden Empfänger hinzu oder lösche die Eingabe, bevor du fortfährst.';
+
+  @override
+  String get composerPendingRecipientUnsaved =>
+      'Die ausstehende Empfängereingabe wurde nicht gespeichert.';
+
+  @override
+  String get chatsUnreadOnly => 'Nur ungelesene';
+
+  @override
+  String get chatsUnreadFilteredEmpty =>
+      'Keine ungelesenen Unterhaltungen entsprechen diesen Filtern';
+
+  @override
+  String get focusRegionNavigation => 'Navigation';
+
+  @override
+  String get focusRegionList => 'Aktive Liste';
+
+  @override
+  String get focusRegionComposer => 'Nachricht verfassen';
+
+  @override
+  String get calendarMonthViewAllEvents => 'Alle Ereignisse anzeigen';
+
+  @override
+  String calendarMonthDateSummary(
+    String date,
+    int eventCount,
+    int meetingCount,
+  ) {
+    return '$date: $eventCount Ereignisse, $meetingCount Besprechungen';
+  }
+
+  @override
+  String get chatHistoryFirstUnread => 'Erste ungelesene Nachricht';
+
+  @override
+  String get chatHistoryLatest => 'Neueste';
+
+  @override
+  String get chatHistoryLoadOlder => 'Ältere Nachrichten laden';
+
+  @override
+  String get chatHistoryWrite => 'Nachricht schreiben';
+
+  @override
+  String get chatHistoryEnterMessage => 'Nachricht lesen';
+
+  @override
+  String get chatHistoryReturnToMessage => 'Zur Nachricht zurückkehren';
+
+  @override
+  String get chatHistoryTargetUnavailable =>
+      'Diese Nachricht ist nicht mehr verfügbar.';
+
+  @override
+  String contactsRequestsAction(int count) {
+    return 'Kontaktanfragen ($count)';
+  }
+
+  @override
+  String get contactsRequestsTitle => 'Kontaktanfragen';
+
+  @override
+  String get rosterAcceptRequest => 'Annehmen';
+
+  @override
+  String get rosterRejectRequest => 'Ablehnen';
+
+  @override
+  String rosterAcceptRequestLabel(String jid) {
+    return 'Kontaktanfrage von $jid annehmen';
+  }
+
+  @override
+  String rosterRejectRequestLabel(String jid) {
+    return 'Kontaktanfrage von $jid ablehnen';
+  }
+
+  @override
+  String calendarScheduleTaskSummary(
+    String title,
+    String date,
+    String timeRange,
+    String status,
+  ) {
+    return 'Aufgabe: $title, $date, $timeRange, $status';
+  }
+
+  @override
+  String calendarScheduleMeetingSummary(
+    String title,
+    String date,
+    String timeRange,
+  ) {
+    return 'Besprechung: $title, $date, $timeRange';
+  }
+
+  @override
+  String calendarScheduleDayEventSummary(String title, String date) {
+    return 'Ganztägiger Termin: $title, $date';
+  }
+
+  @override
+  String calendarScheduleAllDayMeetingSummary(String title, String date) {
+    return 'Ganztägige Besprechung: $title, $date';
+  }
+
+  @override
+  String get commonPlay => 'Abspielen';
+
+  @override
+  String get commonPause => 'Pause';
+
+  @override
+  String get authShowPassword => 'Passwort anzeigen';
+
+  @override
+  String get authHidePassword => 'Passwort verbergen';
+
+  @override
+  String get debugDeleteStoredCredentials =>
+      'Gespeicherte Zugangsdaten löschen';
+
+  @override
+  String calendarRemoveFromPathLabel(String name) {
+    return 'Aus $name entfernen';
+  }
+
+  @override
+  String get keyboardHelpFocus =>
+      'Tab und Umschalt+Tab wechseln zwischen Steuerelementen. F6 und Umschalt+F6 wechseln zwischen App-Bereichen.';
+
+  @override
+  String get keyboardHelpCollections =>
+      'Verwende Pfeiltasten und Pos1/Ende in Listen und Menüs. Tab verlässt die Liste. Eingabe oder Leertaste aktiviert eine Aktion.';
+
+  @override
+  String get keyboardHelpReading =>
+      'Im Nachrichtenverlauf öffnet Eingabe den Inhalt einer Nachricht. Escape oder Zurück zur Nachricht führt zur Zusammenfassung. Textfelder behalten ihre üblichen Bearbeitungstasten.';
+
+  @override
+  String get keyboardHelpSurfaces =>
+      'Escape schließt das innerste Menü oder Dialogfeld und kehrt zum auslösenden Element zurück. Zurück und Schließen sind ebenfalls verfügbar.';
+
+  @override
+  String get keyboardHelpRecipients =>
+      'Übernimm einen Empfänger mit Eingabe, einem Vorschlag oder Hinzufügen. Tab fügt keinen hinzu. Bestätige oder lösche ausstehenden Empfängertext vor dem Senden oder Speichern.';
+
+  @override
+  String get emailHtmlPreparing => 'Nachricht wird vorbereitet…';
+
+  @override
+  String get emailHtmlPreparationFailed =>
+      'Die Nachricht konnte nicht vorbereitet werden. Versuche es erneut.';
+
+  @override
+  String get emailHtmlBudgetExceeded =>
+      'Diese Nachricht ist zu groß oder komplex, um vollständig angezeigt zu werden.';
+
+  @override
+  String get emailHtmlRowHeader => 'Zeilenüberschrift';
+
+  @override
+  String get recoveryCopySecret => 'Authentifikator-Geheimnis kopieren';
+
+  @override
+  String get recoveryCopySetupUri =>
+      'Einrichtungslink für den Authentifikator kopieren';
+
+  @override
+  String get avatarCropLeftLabel => 'Linke Position (Pixel)';
+
+  @override
+  String get avatarCropTopLabel => 'Obere Position (Pixel)';
+
+  @override
+  String get avatarCropSideLabel => 'Quadratgröße (Pixel)';
+
+  @override
+  String get avatarCropApply => 'Zuschnitt anwenden';
+
+  @override
+  String get avatarCropReset => 'Zuschnitt zentrieren';
+
+  @override
+  String get avatarCropInvalid =>
+      'Gib einen quadratischen Zuschnitt innerhalb der Bildgrenzen ein.';
+
+  @override
+  String get attachmentPdfLoading => 'Dokument wird geladen…';
+
+  @override
+  String get attachmentPdfOpenFailed =>
+      'Dieses Dokument konnte nicht geöffnet werden.';
+
+  @override
+  String get attachmentPdfPasswordRequired =>
+      'Gib das Passwort für das Dokument ein.';
+
+  @override
+  String get attachmentPdfPasswordIncorrect =>
+      'Das Passwort wurde nicht akzeptiert. Versuche es erneut.';
+
+  @override
+  String get attachmentPdfPasswordLabel => 'Dokumentpasswort';
+
+  @override
+  String get attachmentPdfUnlock => 'Dokument entsperren';
+
+  @override
+  String attachmentPdfPageSummary(int page, int pageCount) {
+    return 'Seite $page von $pageCount';
+  }
+
+  @override
+  String get attachmentPdfPreviousPage => 'Vorherige Seite';
+
+  @override
+  String get attachmentPdfNextPage => 'Nächste Seite';
+
+  @override
+  String get attachmentPdfShowText => 'Seitentext lesen';
+
+  @override
+  String get attachmentPdfShowDocument => 'Dokument anzeigen';
+
+  @override
+  String get attachmentPdfPageLoading => 'Seitentext wird geladen…';
+
+  @override
+  String get attachmentPdfPageFailed =>
+      'Der Text dieser Seite konnte nicht gelesen werden.';
+
+  @override
+  String get attachmentPdfImageOnly =>
+      'Diese Seite enthält keinen extrahierbaren Text. Sie enthält möglicherweise ein Bild oder gescannten Text.';
+
+  @override
+  String get attachmentPdfEmpty => 'Dieses Dokument hat keine Seiten.';
+
+  @override
+  String get attachmentPdfPageLinks => 'Links auf dieser Seite';
+
+  @override
+  String attachmentPdfGoToPage(int page) {
+    return 'Zu Seite $page';
+  }
+
+  @override
+  String get attachmentPdfTextTruncated =>
+      'Es wird nur der Anfang dieser Seite angezeigt.';
+
+  @override
+  String get attachmentPlayVideo => 'Video abspielen';
+
+  @override
+  String get attachmentPauseVideo => 'Video pausieren';
+
+  @override
+  String get avatarColorCodeLabel => 'Farbcode (AARRGGBB)';
+
+  @override
+  String get avatarColorCodeInvalid =>
+      'Gib 8 Hexadezimalziffern ein: Alpha, Rot, Grün, Blau.';
+
+  @override
+  String get avatarColorPresetAccent => 'Akzent';
+
+  @override
+  String get avatarColorPresetPrimary => 'Primär';
+
+  @override
+  String get avatarColorPresetSecondary => 'Sekundär';
+
+  @override
+  String get avatarColorPresetCard => 'Karte';
+
+  @override
+  String get avatarColorPresetBackground => 'Hintergrund';
+
+  @override
+  String get avatarColorPresetForeground => 'Gedämpfter Vordergrund';
+
+  @override
+  String get accessibilityMoveUp => 'Nach oben verschieben';
+
+  @override
+  String get accessibilityMoveDown => 'Nach unten verschieben';
+
+  @override
+  String get accessibilityMoveFirst => 'An den Anfang verschieben';
+
+  @override
+  String get accessibilityMoveLast => 'An das Ende verschieben';
+
+  @override
+  String get calendarSidebarWidth => 'Seitenleistenbreite';
+
+  @override
+  String get calendarSidebarWidthNarrow => 'Schmal';
+
+  @override
+  String get calendarSidebarWidthDefault => 'Standard';
+
+  @override
+  String get calendarSidebarWidthWide => 'Breit';
+
+  @override
+  String get calendarDayEventEditSeries => 'Serie bearbeiten';
+
+  @override
+  String get calendarDayEventSeriesScope =>
+      'Änderungen gelten für alle Termine dieser Serie.';
+
+  @override
+  String get calendarDayEventSaveSeries => 'Serie speichern';
+
+  @override
+  String get calendarDayEventDeleteSeries => 'Serie löschen';
+
+  @override
+  String get calendarOccurrenceScopeTitle => 'Zeitplanänderungen anwenden auf';
+
+  @override
+  String get calendarOccurrenceScopeInstance => 'Diesen Termin';
+
+  @override
+  String get calendarOccurrenceScopeFuture => 'Diesen und zukünftige Termine';
+
+  @override
+  String get calendarOccurrenceSeriesScope =>
+      'Der Erledigungsstatus gilt für diesen Termin. Titel, Beschreibung, Ort, Priorität, Checkliste, Frist, Erinnerungen, Wiederholung und weitere Angaben gelten für die gesamte Serie.';
+
+  @override
+  String get calendarTaskUnavailable =>
+      'Diese Aufgabe ist nicht mehr verfügbar. Schließe den Editor und wähle sie erneut aus.';
+
+  @override
+  String get calendarPasteTask => 'Aufgabe einfügen…';
 }

@@ -9,6 +9,7 @@ import 'package:axichat/src/common/bool_tool.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -67,20 +68,25 @@ class FolderMessagesList extends StatelessWidget {
               ),
             );
           }
-          if (items.isEmpty) {
-            return Center(
-              child: Text(emptyLabel, style: context.textTheme.muted),
-            );
-          }
-          return ListView.builder(
+          return AxiCollectionListView(
+            emptyLabel: emptyLabel,
+            empty: ExcludeSemantics(
+              child: Center(
+                child: Text(emptyLabel, style: context.textTheme.muted),
+              ),
+            ),
             padding: EdgeInsets.only(
               top: context.spacing.m,
               bottom: context.spacing.xxl,
             ),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
+            itemKeys: [
+              for (final item in items)
+                (item.collectionId, item.chatId, item.messageReferenceId),
+            ],
+            itemBuilder: (context, index, focusNode) {
               final item = items[index];
               return _FolderMessageTile(
+                focusNode: focusNode,
                 item: item,
                 showChatLabel: showChatLabel,
                 showImportantMarker: showImportantMarker,
@@ -154,6 +160,7 @@ String _folderTimestampLabel(BuildContext context, DateTime timestamp) {
 class _FolderMessageTile extends StatefulWidget {
   const _FolderMessageTile({
     required this.item,
+    required this.focusNode,
     required this.showChatLabel,
     required this.showImportantMarker,
     required this.collapseLongEmails,
@@ -164,6 +171,7 @@ class _FolderMessageTile extends StatefulWidget {
   });
 
   final FolderMessageItem item;
+  final FocusNode focusNode;
   final bool showChatLabel;
   final bool showImportantMarker;
   final bool collapseLongEmails;
@@ -197,7 +205,7 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
     final spacing = context.spacing;
     final sizing = context.sizing;
     final chatTheme = context.chatTheme;
-    final enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null && !widget.removing;
     final highlighted = _hovered || _focused;
     final isEmailMessage = _folderMessageItemIsEmail(widget.item);
     final preview = _folderMessagePreviewText(
@@ -295,18 +303,20 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
         alignment: Alignment.centerLeft,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: sizing.dialogMaxWidth),
-          child: ShadFocusable(
-            canRequestFocus: enabled,
+          child: AxiButtonInteraction(
+            focusNode: widget.focusNode,
+            skipTraversal: true,
+            enabled: enabled,
+            busy: widget.removing,
+            onPressed: widget.onPressed,
             onFocusChange: (value) => setState(() => _focused = value),
-            builder: (context, focused, child) =>
-                child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
               cursor: enabled
                   ? SystemMouseCursors.click
                   : SystemMouseCursors.basic,
               hoverStrategies: ShadTheme.of(context).hoverStrategies,
               onHoverChange: (value) => setState(() => _hovered = value),
-              onTap: widget.onPressed,
+              onTap: enabled ? widget.onPressed : null,
               child: AxiTapBounce(
                 enabled: enabled,
                 child: Material(
@@ -350,6 +360,12 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
       longPressEnabled: false,
       actions: [
         AxiMenuAction(
+          key: (
+            widget.item.collectionId,
+            widget.item.chatId,
+            widget.item.messageReferenceId,
+            'remove',
+          ),
           icon: LucideIcons.folderMinus,
           label: context.l10n.folderRemoveMessage,
           enabled: !widget.removing,

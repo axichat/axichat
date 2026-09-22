@@ -806,7 +806,7 @@ class _AxiTextFieldState extends State<AxiTextField>
   RestorableTextEditingController? _controller;
   TextEditingController get _effectiveController =>
       widget.controller ?? _controller!.value;
-  late TypingTextEditingController _typingController;
+  TypingTextEditingController? _typingController;
 
   FocusNode? _focusNode;
   FocusNode get _effectiveFocusNode =>
@@ -959,9 +959,6 @@ class _AxiTextFieldState extends State<AxiTextField>
     if (widget.controller == null) {
       _createLocalController();
     }
-    _typingController = TypingTextEditingController(
-      source: _effectiveController,
-    );
     _effectiveFocusNode.canRequestFocus = widget.canRequestFocus && _isEnabled;
     _effectiveFocusNode.addListener(_handleFocusChanged);
     _initStatesController();
@@ -979,6 +976,9 @@ class _AxiTextFieldState extends State<AxiTextField>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _typingController ??= TypingTextEditingController(
+      source: _effectiveController,
+    );
     _effectiveFocusNode.canRequestFocus = _canRequestFocus;
   }
 
@@ -992,7 +992,7 @@ class _AxiTextFieldState extends State<AxiTextField>
       _controller!.dispose();
       _controller = null;
     }
-    _typingController.updateSource(_effectiveController, null);
+    _typingController!.updateSource(_effectiveController, null);
 
     if (widget.focusNode != oldWidget.focusNode) {
       (oldWidget.focusNode ?? _focusNode)?.removeListener(_handleFocusChanged);
@@ -1032,6 +1032,7 @@ class _AxiTextFieldState extends State<AxiTextField>
     if (_controller != null) {
       _registerController();
     }
+    _typingController?.updateSource(_effectiveController, null);
   }
 
   void _registerController() {
@@ -1057,7 +1058,7 @@ class _AxiTextFieldState extends State<AxiTextField>
     _effectiveFocusNode.removeListener(_handleFocusChanged);
     _focusNode?.dispose();
     _controller?.dispose();
-    _typingController.dispose();
+    _typingController?.dispose();
     _statesController.removeListener(_handleStatesControllerChange);
     _internalStatesController?.dispose();
     super.dispose();
@@ -1254,7 +1255,7 @@ class _AxiTextFieldState extends State<AxiTextField>
     ).merge(providedStyle);
     final Brightness keyboardAppearance =
         widget.keyboardAppearance ?? theme.brightness;
-    final TypingTextEditingController controller = _typingController;
+    final TypingTextEditingController controller = _typingController!;
     final FocusNode focusNode = _effectiveFocusNode;
     final List<TextInputFormatter> formatters = <TextInputFormatter>[
       ...?widget.inputFormatters,

@@ -286,28 +286,28 @@ class _DraftsListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty && syncIssues.isEmpty) {
-      return Center(
-        child: Text(l10n.draftsEmpty, style: context.textTheme.muted),
-      );
-    }
-
     final spacing = context.spacing;
     final sizing = context.sizing;
     return ColoredBox(
       color: context.colorScheme.background,
-      child: ListView.builder(
+      child: AxiCollectionListView(
         padding: EdgeInsets.only(top: spacing.m, bottom: spacing.xxl),
-        itemCount: items.length + (syncIssues.isEmpty ? 0 : 1),
-        itemBuilder: (context, index) {
-          if (syncIssues.isNotEmpty && index == 0) {
-            return _DraftSyncIssues(
-              issues: syncIssues,
-              retryingItemIds: retryingItemIds,
-              onRetry: onRetryDraftSync,
-            );
-          }
-          final item = items[index - (syncIssues.isEmpty ? 0 : 1)];
+        itemKeys: [for (final item in items) item.id],
+        emptyLabel: l10n.draftsEmpty,
+        empty: ExcludeSemantics(
+          child: Center(
+            child: Text(l10n.draftsEmpty, style: context.textTheme.muted),
+          ),
+        ),
+        header: syncIssues.isEmpty
+            ? null
+            : _DraftSyncIssues(
+                issues: syncIssues,
+                retryingItemIds: retryingItemIds,
+                onRetry: onRetryDraftSync,
+              ),
+        itemBuilder: (context, index, focusNode) {
+          final item = items[index];
           final busy =
               openingDraftIds.contains(item.id) ||
               deletingDraftIds.contains(item.id) ||
@@ -340,12 +340,16 @@ class _DraftsListBody extends StatelessWidget {
           return ListItemPadding(
             child: AxiListTile(
               key: Key(item.id.toString()),
+              focusNode: focusNode,
+              skipTraversal: true,
+              busy: busy,
               onTap: busy ? null : () => onOpenDraft(item.id),
               menuItems: busy
                   ? null
                   : [
                       AxiMenuItem(
                         action: AxiMenuAction(
+                          key: (item.id, 'duplicate'),
                           label: context.l10n.draftDuplicate,
                           leading: const Icon(LucideIcons.copy),
                           enabled:

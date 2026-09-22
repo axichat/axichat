@@ -156,6 +156,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: const <String, String>{},
       searchQuery: '',
       searchActive: false,
+      unreadOnly: false,
       searchFilter: SearchFilterId.all,
       searchSortOrder: SearchSortOrder.newestFirst,
       selectedJids: const <String>{},
@@ -261,6 +262,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   Future<List<Chat>> allChats() => _chatsService.allChats();
 
   Future<void> loadMoreChats() async {
+    if (state.unreadOnly) return;
     final items = state.items;
     if (items == null || items.length < _chatListLimit) {
       return;
@@ -335,6 +337,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       searchFilter: state.searchFilter,
       searchSortOrder: state.searchSortOrder,
       selectedJids: const <String>{},
+      unreadOnly: state.unreadOnly,
       accountFilterJid: accountJid,
     );
     emit(
@@ -374,6 +377,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: state.contactFolderRules,
       searchQuery: normalizedQuery,
       searchActive: active,
+      unreadOnly: state.unreadOnly,
       searchFilter: filterId,
       searchSortOrder: sortOrder,
       selectedJids: state.selectedJids,
@@ -395,6 +399,29 @@ class ChatsCubit extends Cubit<ChatsState> {
             active ||
             state.spamSearchActive ||
             _chatFilterRequiresAllChats(filterId),
+      ),
+    );
+  }
+
+  void setUnreadOnly(bool unreadOnly) {
+    if (state.unreadOnly == unreadOnly) return;
+    final derived = _deriveChatViews(
+      items: state.items ?? const <Chat>[],
+      rosterContacts: state.rosterContacts,
+      contactFolderRules: state.contactFolderRules,
+      searchQuery: state.searchQuery,
+      searchActive: state.searchActive,
+      unreadOnly: unreadOnly,
+      searchFilter: state.searchFilter,
+      searchSortOrder: state.searchSortOrder,
+      selectedJids: state.selectedJids,
+    );
+    emit(
+      state.copyWith(
+        unreadOnly: unreadOnly,
+        visibleItems: derived.visibleItems,
+        archivedItems: derived.archivedItems,
+        selectedChats: derived.selectedChats,
       ),
     );
   }
@@ -449,6 +476,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: state.contactFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
+      unreadOnly: state.unreadOnly,
       searchFilter: state.searchFilter,
       searchSortOrder: state.searchSortOrder,
       selectedJids: state.selectedJids,
@@ -474,6 +502,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: rules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
+      unreadOnly: state.unreadOnly,
       searchFilter: state.searchFilter,
       searchSortOrder: state.searchSortOrder,
       selectedJids: state.selectedJids,
@@ -494,6 +523,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     required Map<String, String> contactFolderRules,
     required String searchQuery,
     required bool searchActive,
+    required bool unreadOnly,
     required SearchFilterId? searchFilter,
     required SearchSortOrder searchSortOrder,
     required Set<String> selectedJids,
@@ -567,6 +597,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         items
             .where((chat) => !chat.archived && !chat.spam)
             .where(matchesFilter)
+            .where((chat) => !unreadOnly || chat.unreadCount > 0)
             .where(matchesQuery)
             .toList(growable: false)
           ..sort(
@@ -683,6 +714,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: state.contactFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
+      unreadOnly: state.unreadOnly,
       searchFilter: state.searchFilter,
       searchSortOrder: state.searchSortOrder,
       selectedJids: retainedSelection,
@@ -1114,6 +1146,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       contactFolderRules: state.contactFolderRules,
       searchQuery: state.searchQuery,
       searchActive: state.searchActive,
+      unreadOnly: state.unreadOnly,
       searchFilter: state.searchFilter,
       searchSortOrder: state.searchSortOrder,
       selectedJids: selectedJids,

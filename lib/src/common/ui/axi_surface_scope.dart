@@ -31,14 +31,9 @@ final class AxiSurfaceController extends ChangeNotifier {
     bool notify = true,
   }) {
     final bool alreadyRegistered = _dismissCallbacks.containsKey(owner);
-    final bool alreadyTop =
-        _surfaceOrder.isNotEmpty && identical(_surfaceOrder.last, owner);
     _dismissCallbacks[owner] = onDismiss;
-    if (alreadyRegistered && alreadyTop) {
-      return;
-    }
     if (alreadyRegistered) {
-      _surfaceOrder.remove(owner);
+      return;
     }
     _surfaceOrder.add(owner);
     if (notify) {
@@ -80,6 +75,23 @@ final class AxiSurfaceController extends ChangeNotifier {
     return true;
   }
 
+  bool hasVisibleKeyboard() {
+    if (!hasFocusedTextInput()) {
+      return false;
+    }
+    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+    return context != null &&
+        (MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0) > 0;
+  }
+
+  bool dismissActiveKeyboard() {
+    if (!hasVisibleKeyboard()) {
+      return false;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    return true;
+  }
+
   bool dismissTopSurface() {
     if (_surfaceOrder.isEmpty) {
       return false;
@@ -93,6 +105,83 @@ final class AxiSurfaceController extends ChangeNotifier {
     }
     dismiss();
     return true;
+  }
+}
+
+class AxiModalFocusScope extends StatefulWidget {
+  const AxiModalFocusScope({
+    super.key,
+    required this.child,
+    this.initialFocusNode,
+    this.requestFocus = true,
+    this.semanticsLabel,
+  });
+
+  final Widget child;
+  final FocusNode? initialFocusNode;
+  final bool requestFocus;
+  final String? semanticsLabel;
+
+  @override
+  State<AxiModalFocusScope> createState() => _AxiModalFocusScopeState();
+}
+
+class _AxiModalFocusScopeState extends State<AxiModalFocusScope> {
+  final FocusScopeNode _focusScopeNode = FocusScopeNode(
+    debugLabel: 'Axi modal',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
+  final AxiSurfaceController _surfaceController = AxiSurfaceController();
+
+  @override
+  void initState() {
+    super.initState();
+    _surfaceController.attachFocusScope(_focusScopeNode);
+    if (widget.requestFocus) {
+      widget.initialFocusNode?.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _surfaceController
+      ..detachFocusScope(_focusScopeNode)
+      ..dispose();
+    _focusScopeNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AxiSurfaceScope(
+      controller: _surfaceController,
+      child: ListenableBuilder(
+        listenable: _surfaceController,
+        builder: (context, child) {
+          final bool canPop = !_surfaceController.hasOpenSurface;
+          return PopScope(
+            canPop: canPop,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && !canPop) {
+                _surfaceController.dismissTopSurface();
+              }
+            },
+            child: child!,
+          );
+        },
+        child: FocusScope(
+          node: _focusScopeNode,
+          autofocus: widget.requestFocus,
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: widget.semanticsLabel != null,
+            label: widget.semanticsLabel,
+            explicitChildNodes: true,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -132,9 +221,12 @@ mixin AxiSurfaceRegistration<T extends StatefulWidget> on State<T> {
   VoidCallback? get onAxiSurfaceDismiss;
 
   @protected
+  AxiSurfaceController? get axiSurfaceController =>
+      AxiSurfaceScope.maybeControllerOf(context);
+
+  @protected
   void syncAxiSurfaceRegistration({bool notify = true}) {
-    final AxiSurfaceController? surfaceController =
-        AxiSurfaceScope.maybeControllerOf(context);
+    final AxiSurfaceController? surfaceController = axiSurfaceController;
     if (_registeredAxiSurfaceController != null &&
         _registeredAxiSurfaceController != surfaceController) {
       unregisterAxiSurfaceRegistration(notify: false);

@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -15,10 +16,14 @@ class AxiCheckboxFormField extends FormField<bool> {
     Widget? inputSublabel,
     ValueChanged<bool>? onChanged,
     super.validator,
+    super.forceErrorText,
     super.autovalidateMode,
+    this.focusNode,
+    this.autofocus = false,
   }) : super(
          initialValue: initialValue,
          builder: (state) {
+           final checkboxState = state as _AxiCheckboxFormFieldState;
            final context = state.context;
            final colors = context.colorScheme;
            final textTheme = context.textTheme;
@@ -57,6 +62,9 @@ class AxiCheckboxFormField extends FormField<bool> {
                color: highlightColor,
                shape: RoundedSuperellipseBorder(
                  borderRadius: BorderRadius.circular(context.radii.squircle),
+                 side: checkboxState.focused
+                     ? context.borderSide.copyWith(color: colors.ring)
+                     : BorderSide.none,
                ),
              ),
              child: Row(
@@ -70,36 +78,42 @@ class AxiCheckboxFormField extends FormField<bool> {
                        scale: value ? 1 : 0.92,
                        duration: baseAnimationDuration,
                        curve: Curves.easeOut,
-                       child: Checkbox(
-                         value: value,
-                         onChanged: isEnabled
-                             ? (checked) => handleChanged(checked ?? !value)
-                             : null,
-                         fillColor: WidgetStateProperty.resolveWith((states) {
-                           if (states.contains(WidgetState.disabled)) {
-                             return colors.mutedForeground.withValues(
-                               alpha: 0.2,
-                             );
-                           }
-                           if (states.contains(WidgetState.selected)) {
-                             return colors.primary;
-                           }
-                           return Colors.transparent;
-                         }),
-                         materialTapTargetSize:
-                             MaterialTapTargetSize.shrinkWrap,
-                         visualDensity: VisualDensity.compact,
-                         shape: RoundedRectangleBorder(
-                           borderRadius: BorderRadius.circular(
-                             context.radii.squircleSm,
+                       child: ExcludeFocus(
+                         child: ExcludeSemantics(
+                           child: Checkbox(
+                             value: value,
+                             onChanged: isEnabled
+                                 ? (checked) => handleChanged(checked ?? !value)
+                                 : null,
+                             fillColor: WidgetStateProperty.resolveWith((
+                               states,
+                             ) {
+                               if (states.contains(WidgetState.disabled)) {
+                                 return colors.mutedForeground.withValues(
+                                   alpha: 0.2,
+                                 );
+                               }
+                               if (states.contains(WidgetState.selected)) {
+                                 return colors.primary;
+                               }
+                               return Colors.transparent;
+                             }),
+                             materialTapTargetSize:
+                                 MaterialTapTargetSize.shrinkWrap,
+                             visualDensity: VisualDensity.compact,
+                             shape: RoundedRectangleBorder(
+                               borderRadius: BorderRadius.circular(
+                                 context.radii.squircleSm,
+                               ),
+                             ),
+                             side: BorderSide(
+                               color: borderColor,
+                               width: context.borderSide.width,
+                             ),
+                             activeColor: colors.primary,
+                             checkColor: colors.primaryForeground,
                            ),
                          ),
-                         side: BorderSide(
-                           color: borderColor,
-                           width: context.borderSide.width,
-                         ),
-                         activeColor: colors.primary,
-                         checkColor: colors.primaryForeground,
                        ),
                      ),
                    ),
@@ -125,18 +139,21 @@ class AxiCheckboxFormField extends FormField<bool> {
              ),
            );
 
-           row = ShadFocusable(
-             canRequestFocus: isEnabled,
-             builder: (context, _, child) => child ?? const SizedBox.shrink(),
+           row = AxiButtonInteraction(
+             enabled: isEnabled,
+             busy: false,
+             checked: value,
+             focusNode: checkboxState.focusNode,
+             autofocus: checkboxState.widget.autofocus,
+             onFocusChange: checkboxState.focusChanged,
+             onPressed: () => handleChanged(!value),
              child: ShadGestureDetector(
                cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
                hoverStrategies: ShadTheme.of(context).hoverStrategies,
                onTap: isEnabled ? () => handleChanged(!value) : null,
-               child: row,
+               child: AxiTapBounce(enabled: isEnabled, child: row),
              ),
            );
-
-           row = AxiTapBounce(enabled: isEnabled, child: row);
 
            return Column(
              crossAxisAlignment: CrossAxisAlignment.start,
@@ -145,13 +162,55 @@ class AxiCheckboxFormField extends FormField<bool> {
                if (state.hasError && state.errorText != null)
                  Padding(
                    padding: EdgeInsets.only(left: spacing.xs, top: spacing.xs),
-                   child: Text(
-                     state.errorText!,
-                     style: textTheme.label.copyWith(color: colors.destructive),
+                   child: Semantics(
+                     liveRegion: true,
+                     child: Text(
+                       state.errorText!,
+                       style: textTheme.label.copyWith(
+                         color: colors.destructive,
+                       ),
+                     ),
                    ),
                  ),
              ],
            );
          },
        );
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  @override
+  FormFieldState<bool> createState() => _AxiCheckboxFormFieldState();
+}
+
+class _AxiCheckboxFormFieldState extends FormFieldState<bool>
+    implements AxiFormFieldFocus {
+  FocusNode? _internalFocusNode;
+  bool focused = false;
+
+  @override
+  AxiCheckboxFormField get widget => super.widget as AxiCheckboxFormField;
+
+  @override
+  FocusNode get focusNode => widget.focusNode ?? _internalFocusNode!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusNode == null) _internalFocusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant AxiCheckboxFormField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode == null) _internalFocusNode ??= FocusNode();
+  }
+
+  void focusChanged(bool value) => setState(() => focused = value);
+
+  @override
+  void dispose() {
+    _internalFocusNode?.dispose();
+    super.dispose();
+  }
 }

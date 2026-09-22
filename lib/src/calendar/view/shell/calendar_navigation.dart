@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
@@ -23,9 +25,9 @@ DateTime shiftedCalendarDate(CalendarState state, int steps) {
   final DateTime base = state.selectedDate;
   switch (state.viewMode) {
     case CalendarView.day:
-      return base.add(Duration(days: steps));
+      return DateUtils.addDaysToDate(base, steps);
     case CalendarView.week:
-      return base.add(Duration(days: 7 * steps));
+      return DateUtils.addDaysToDate(base, DateTime.daysPerWeek * steps);
     case CalendarView.month:
       final DateTime targetMonth = DateTime(base.year, base.month + steps, 1);
       final int maxDay = DateTime(
@@ -181,6 +183,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         children: [
           AxiIconButton.outline(
             iconData: Icons.search,
+            semanticLabel: l10n.commonSearch,
             tooltip: l10n.commonSearch,
             buttonSize: context.sizing.iconButtonSize,
             tapTargetSize: context.sizing.iconButtonSize,
@@ -189,6 +192,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
           SizedBox(width: context.spacing.xxs),
           AxiIconButton.outline(
             iconData: Icons.undo,
+            semanticLabel: l10n.calendarUndo,
             tooltip: l10n.calendarUndo,
             buttonSize: context.sizing.iconButtonSize,
             tapTargetSize: context.sizing.iconButtonSize,
@@ -197,6 +201,7 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
           SizedBox(width: context.spacing.xxs),
           AxiIconButton.outline(
             iconData: Icons.redo,
+            semanticLabel: l10n.calendarRedo,
             tooltip: l10n.calendarRedo,
             buttonSize: context.sizing.iconButtonSize,
             tapTargetSize: context.sizing.iconButtonSize,
@@ -215,6 +220,9 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
             iconData: allCompletedHidden
                 ? Icons.visibility
                 : Icons.visibility_off,
+            semanticLabel: allCompletedHidden
+                ? l10n.calendarShowCompleted
+                : l10n.calendarHideCompleted,
             tooltip: allCompletedHidden
                 ? l10n.calendarShowCompleted
                 : l10n.calendarHideCompleted,
@@ -280,6 +288,7 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
     final List<AxiMenuAction> actions = CalendarTaskListSortMode.values
         .map(
           (mode) => AxiMenuAction(
+            key: mode,
             label: mode.label(l10n),
             icon: mode == widget.mode
                 ? Icons.check
@@ -299,6 +308,7 @@ class _CalendarTaskSortButtonState extends State<CalendarTaskSortButton> {
       child: widget.iconOnly
           ? AxiIconButton.outline(
               iconData: Icons.sort,
+              semanticLabel: l10n.calendarTaskSortTooltip,
               tooltip: l10n.calendarTaskSortTooltip,
               buttonSize: context.sizing.iconButtonSize,
               tapTargetSize: context.sizing.iconButtonSize,
@@ -827,6 +837,7 @@ class _CompactNavButton extends StatelessWidget {
     return AxiIconButton(
       iconData: icon,
       onPressed: active ? onPressed : null,
+      semanticLabel: tooltip,
       tooltip: tooltip,
       color: foreground,
       backgroundColor: background,
@@ -840,16 +851,20 @@ class _CompactNavButton extends StatelessWidget {
 
 class _CalendarDropdownNavButton extends StatelessWidget {
   const _CalendarDropdownNavButton({
+    required this.semanticLabel,
     required this.icon,
     required this.onPressed,
   });
 
   final IconData icon;
+  final String semanticLabel;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return AxiIconButton.outline(
+      semanticLabel: semanticLabel,
+      tooltip: semanticLabel,
       iconData: icon,
       onPressed: onPressed,
       color: calendarSubtitleColor,
@@ -880,6 +895,7 @@ class CalendarNavigationLeadingActions extends StatelessWidget {
         if (showBackButton)
           AxiIconButton.ghost(
             iconData: LucideIcons.arrowLeft,
+            semanticLabel: backTooltip,
             tooltip: backTooltip,
             onPressed: onBackPressed,
           ),
@@ -1497,6 +1513,8 @@ class _SearchButton extends StatelessWidget {
     final double iconSize = context.sizing.menuItemIconSize;
     if (compact) {
       return AxiIconButton.ghost(
+        semanticLabel: context.l10n.commonSearch,
+        tooltip: context.l10n.commonSearch,
         iconData: Icons.search,
         onPressed: onPressed,
         iconSize: iconSize,
@@ -1531,6 +1549,13 @@ class _DateLabel extends StatefulWidget {
 class _DateLabelState extends State<_DateLabel>
     with AxiSurfaceRegistration<_DateLabel> {
   final OverlayPortalController _portalController = OverlayPortalController();
+  final FocusNode _triggerFocusNode = FocusNode(
+    debugLabel: 'Calendar date navigator',
+  );
+  final FocusScopeNode _pickerFocusScope = FocusScopeNode(
+    debugLabel: 'Calendar date navigator picker',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
   bool _isBottomSheetOpen = false;
   late DateTime _visibleMonth;
   late DateFormat _dayFormat;
@@ -1578,6 +1603,8 @@ class _DateLabelState extends State<_DateLabel>
     if (_portalController.isShowing) {
       _portalController.hide();
     }
+    _pickerFocusScope.dispose();
+    _triggerFocusNode.dispose();
     super.dispose();
   }
 
@@ -1602,6 +1629,8 @@ class _DateLabelState extends State<_DateLabel>
       height: context.sizing.buttonHeightRegular,
       child: AxiButton.outline(
         onPressed: _toggleOverlay,
+        focusNode: _triggerFocusNode,
+        semanticLabel: label,
         constrainChild: true,
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1697,20 +1726,37 @@ class _DateLabelState extends State<_DateLabel>
                   color: Colors.transparent,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: maxHeight),
-                    child: InBoundsFadeScale(
-                      child: _CalendarDropdown(
-                        monthFormat: _monthFormat,
-                        month: _visibleMonth,
-                        selectedWeekStart: widget.state.weekStart,
-                        selectedDate: widget.state.selectedDate,
-                        onClose: _removeOverlay,
-                        onMonthChanged: (month) {
-                          setState(() => _visibleMonth = month);
-                        },
-                        onDateSelected: (date) {
-                          widget.onDateSelected(date);
-                          _removeOverlay();
-                        },
+                    child: FocusScope(
+                      node: _pickerFocusScope,
+                      onKeyEvent: (_, event) {
+                        if (event is! KeyDownEvent ||
+                            event.logicalKey != LogicalKeyboardKey.escape) {
+                          return KeyEventResult.ignored;
+                        }
+                        _removeOverlay();
+                        return KeyEventResult.handled;
+                      },
+                      child: Semantics(
+                        scopesRoute: true,
+                        namesRoute: true,
+                        label: label,
+                        explicitChildNodes: true,
+                        child: InBoundsFadeScale(
+                          child: _CalendarDropdown(
+                            monthFormat: _monthFormat,
+                            month: _visibleMonth,
+                            selectedWeekStart: widget.state.weekStart,
+                            selectedDate: widget.state.selectedDate,
+                            onClose: _removeOverlay,
+                            onMonthChanged: (month) {
+                              setState(() => _visibleMonth = month);
+                            },
+                            onDateSelected: (date) {
+                              widget.onDateSelected(date);
+                              _removeOverlay();
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1736,10 +1782,15 @@ class _DateLabelState extends State<_DateLabel>
   }
 
   void _showOverlay() {
+    _visibleMonth = DateTime(
+      widget.state.selectedDate.year,
+      widget.state.selectedDate.month,
+    );
     if (ResponsiveHelper.isCompact(context)) {
       _showBottomSheet();
       return;
     }
+    _pickerFocusScope.requestFocus();
     _portalController.show();
     syncAxiSurfaceRegistration();
     if (mounted) {
@@ -1810,6 +1861,9 @@ class _DateLabelState extends State<_DateLabel>
     if (!_portalController.isShowing) {
       return;
     }
+    if (_pickerFocusScope.hasFocus && _triggerFocusNode.canRequestFocus) {
+      _triggerFocusNode.requestFocus();
+    }
     _portalController.hide();
     syncAxiSurfaceRegistration();
     if (mounted) {
@@ -1847,8 +1901,6 @@ class _CalendarDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final spec = ResponsiveHelper.spec(context);
     final spacing = context.spacing;
-    final days = _monthDays(month);
-    final now = DateTime.now();
     final bool fillWidth = ResponsiveHelper.isCompact(context);
     final double dropdownWidth =
         spec.quickAddMaxWidth ?? calendarQuickAddModalMaxWidth;
@@ -1870,11 +1922,17 @@ class _CalendarDropdown extends StatelessWidget {
                 ),
               ),
               _CalendarDropdownNavButton(
+                semanticLabel: context.l10n.calendarPreviousUnit(
+                  context.l10n.calendarViewMonth,
+                ),
                 icon: Icons.chevron_left,
                 onPressed: () => onMonthChanged(_addMonths(month, -1)),
               ),
               SizedBox(width: spacing.s),
               _CalendarDropdownNavButton(
+                semanticLabel: context.l10n.calendarNextUnit(
+                  context.l10n.calendarViewMonth,
+                ),
                 icon: Icons.chevron_right,
                 onPressed: () => onMonthChanged(_addMonths(month, 1)),
               ),
@@ -1889,92 +1947,17 @@ class _CalendarDropdown extends StatelessWidget {
             ],
           ),
           SizedBox(height: spacing.m),
-          const _DayHeaders(),
-          SizedBox(height: spacing.s),
-          GridView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: DateTime.daysPerWeek,
-              mainAxisSpacing: spacing.xs,
-              crossAxisSpacing: spacing.xs,
-            ),
-            itemCount: days.length,
-            itemBuilder: (context, index) {
-              final date = days[index];
-              final isOtherMonth = date.month != month.month;
-              final isToday = _isSameDay(date, now);
-              final isSelectedWeek = _weekStart(
-                date,
-              ).isAtSameMomentAs(_weekStart(selectedWeekStart));
-              final isSelectedDay = _isSameDay(date, selectedDate);
-
-              final BorderSide baseBorder = context.borderSide;
-              Color textColor = calendarTitleColor;
-              Color backgroundColor = calendarContainerColor;
-              BorderSide border = BorderSide.none;
-
-              if (isOtherMonth) {
-                textColor = calendarSubtitleColor;
-              }
-              if (isSelectedWeek) {
-                backgroundColor = calendarPrimaryColor.withValues(alpha: 0.12);
-                border = baseBorder.copyWith(color: calendarPrimaryColor);
-              }
-              if (isToday && !isSelectedDay) {
-                border = baseBorder.copyWith(
-                  color: calendarPrimaryColor,
-                  width: baseBorder.width * 2,
-                );
-              }
-              if (isSelectedDay) {
-                backgroundColor = calendarPrimaryColor;
-                textColor = context.colorScheme.primaryForeground;
-                border = BorderSide.none;
-              }
-
-              final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-                borderRadius: context.radius,
-                side: border,
-              );
-              return AxiTapBounce(
-                child: ShadFocusable(
-                  canRequestFocus: true,
-                  builder: (context, _, _) {
-                    return Material(
-                      type: MaterialType.transparency,
-                      shape: shape,
-                      clipBehavior: Clip.antiAlias,
-                      child: ShadGestureDetector(
-                        cursor: SystemMouseCursors.click,
-                        onTap: () => onDateSelected(date),
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: backgroundColor,
-                            shape: shape,
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: context.spacing.s,
-                            ),
-                            child: Align(
-                              alignment: Alignment.center,
-                              child: Text(
-                                date.day.toString(),
-                                style: context.textTheme.small
-                                    .strongIf(isToday)
-                                    .copyWith(color: textColor),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
+          CalendarDatePickerGrid(
+            visibleMonth: month,
+            selectedDate: selectedDate,
+            initialDate: selectedDate,
+            minDate: null,
+            maxDate: null,
+            isDateWithinBounds: (_) => true,
+            onDaySelected: onDateSelected,
+            onVisibleMonthChanged: onMonthChanged,
+            showAdjacentDates: true,
+            highlightedWeekStart: selectedWeekStart,
           ),
         ],
       ),
@@ -1997,78 +1980,8 @@ class _CalendarDropdown extends StatelessWidget {
     );
   }
 
-  List<DateTime> _monthDays(DateTime month) {
-    final firstDay = DateTime(month.year, month.month, 1);
-    final leading = firstDay.weekday - DateTime.monday;
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final totalCells = leading + daysInMonth;
-    final trailing = (totalCells % 7 == 0) ? 0 : 7 - (totalCells % 7);
-
-    final dates = <DateTime>[];
-
-    for (var i = 0; i < leading; i++) {
-      dates.add(firstDay.subtract(Duration(days: leading - i)));
-    }
-    for (var day = 0; day < daysInMonth; day++) {
-      dates.add(DateTime(month.year, month.month, day + 1));
-    }
-    for (var i = 0; i < trailing; i++) {
-      dates.add(DateTime(month.year, month.month, daysInMonth + i + 1));
-    }
-
-    while (dates.length < 42) {
-      final last = dates.last;
-      dates.add(last.add(const Duration(days: 1)));
-    }
-
-    return dates;
-  }
-
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
   DateTime _addMonths(DateTime month, int offset) {
     final newMonth = DateTime(month.year, month.month + offset, 1);
     return DateTime(newMonth.year, newMonth.month);
-  }
-
-  DateTime _weekStart(DateTime date) {
-    return DateTime(
-      date.year,
-      date.month,
-      date.day - (date.weekday - DateTime.monday),
-    );
-  }
-}
-
-class _DayHeaders extends StatelessWidget {
-  const _DayHeaders();
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = MaterialLocalizations.of(context).narrowWeekdays;
-    return Row(
-      children: [
-        for (
-          var weekday = DateTime.monday;
-          weekday <= DateTime.sunday;
-          weekday++
-        ) ...[
-          if (weekday != DateTime.monday) SizedBox(width: context.spacing.xs),
-          Expanded(
-            child: Center(
-              child: Text(
-                labels[weekday % DateTime.daysPerWeek],
-                style: context.textTheme.label.strong.copyWith(
-                  color: calendarSubtitleColor,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
   }
 }

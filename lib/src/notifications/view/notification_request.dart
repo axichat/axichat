@@ -113,19 +113,22 @@ class _NotificationRequestBodyState extends State<_NotificationRequestBody> {
               title: l10n.notificationsMessageToggle,
               subtitle: statusSublabel,
               actions: [
-                ShadSwitch(
-                  enabled: canToggle,
-                  value: backgroundMessagingEnabled,
-                  onChanged: canToggle
-                      ? (enabled) {
-                          unawaited(
-                            _handleBackgroundMessagingChanged(
-                              enabled,
-                              state.hasPermissions == true,
-                            ),
-                          );
-                        }
-                      : null,
+                Semantics(
+                  label: l10n.notificationsMessageToggle,
+                  child: ShadSwitch(
+                    enabled: canToggle,
+                    value: backgroundMessagingEnabled,
+                    onChanged: canToggle
+                        ? (enabled) {
+                            unawaited(
+                              _handleBackgroundMessagingChanged(
+                                enabled,
+                                state.hasPermissions == true,
+                              ),
+                            );
+                          }
+                        : null,
+                  ),
                 ),
               ],
             ),

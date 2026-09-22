@@ -912,6 +912,7 @@ class _MessageDetailsInfo extends StatelessWidget {
     final sizing = context.sizing;
     final copyButton = canCopy
         ? AxiIconButton.ghost(
+            semanticLabel: resolvedCopyLabel,
             tooltip: resolvedCopyLabel,
             iconData: LucideIcons.copy,
             iconSize: sizing.menuItemIconSize,
@@ -1009,6 +1010,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
     final actions = <AxiMenuAction>[
       if (widget.onAddRecipient != null)
         AxiMenuAction(
+          key: (widget.chat.chatId, 'add-recipient'),
           label: context.l10n.chatMessageAddRecipients,
           enabled: !_creatingEmailChat,
           onPressed: () {
@@ -1028,6 +1030,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
           },
         ),
       AxiMenuAction(
+        key: (widget.chat.chatId, 'open-chat'),
         label: context.l10n.chatMessageOpenChat,
         enabled: !_creatingEmailChat,
         onPressed: () {
@@ -1037,6 +1040,7 @@ class _RecipientActionsChipState extends State<_RecipientActionsChip> {
       ),
       if (widget.canCreateEmailChat)
         AxiMenuAction(
+          key: (widget.chat.chatId, 'create-email-chat'),
           label: context.l10n.chatMessageCreateChat,
           enabled: !_creatingEmailChat,
           leading: _creatingEmailChat ? const AxiProgressIndicator() : null,

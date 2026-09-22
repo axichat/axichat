@@ -106,6 +106,7 @@ class _RosterListBody extends StatelessWidget {
                   menuItems: [
                     AxiMenuItem(
                       action: AxiMenuAction(
+                        key: (item.jid, 'compose'),
                         label: l10n.rosterCompose,
                         leading: const Icon(LucideIcons.pencilLine),
                         onPressed: () => openComposeDraft(

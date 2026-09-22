@@ -4,7 +4,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
 const String _keyboardScopeFocusLabel = 'CalendarKeyboardScope';
@@ -69,24 +68,14 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
     final Map<ShortcutActivator, Intent> shortcuts =
         Map<ShortcutActivator, Intent>.from(_undoRedoShortcuts);
     if (widget.onNavigatePrevious != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.arrowLeft)] =
-          const CalendarNavigatePreviousIntent();
-      shortcuts[const SingleActivator(LogicalKeyboardKey.arrowUp)] =
-          const CalendarNavigatePreviousIntent();
       shortcuts[const SingleActivator(LogicalKeyboardKey.pageUp)] =
           const CalendarNavigatePreviousIntent();
     }
     if (widget.onNavigateNext != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.arrowRight)] =
-          const CalendarNavigateNextIntent();
-      shortcuts[const SingleActivator(LogicalKeyboardKey.arrowDown)] =
-          const CalendarNavigateNextIntent();
       shortcuts[const SingleActivator(LogicalKeyboardKey.pageDown)] =
           const CalendarNavigateNextIntent();
     }
     if (widget.onJumpToToday != null) {
-      shortcuts[const SingleActivator(LogicalKeyboardKey.home)] =
-          const CalendarNavigateTodayIntent();
       shortcuts[const SingleActivator(LogicalKeyboardKey.keyT, control: true)] =
           const CalendarNavigateTodayIntent();
       shortcuts[const SingleActivator(LogicalKeyboardKey.keyT, meta: true)] =
@@ -127,17 +116,19 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
     if (focusNode == null) {
       return false;
     }
-    final BuildContext? focusContext = focusNode.context;
-    if (focusContext == null) {
-      return false;
-    }
     if (CalendarKeyboardScope._isEditableFocused()) {
       return false;
     }
-    if (focusContext.widget is! FocusableActionDetector) {
-      return false;
+    if (!_focusNode.hasFocus) return false;
+    if (identical(focusNode, _focusNode)) return true;
+    for (final ancestor in focusNode.ancestors) {
+      if (identical(ancestor, _focusNode)) return true;
+      if (ancestor is FocusScopeNode &&
+          ancestor.traversalEdgeBehavior == TraversalEdgeBehavior.closedLoop) {
+        return false;
+      }
     }
-    return focusContext.findAncestorWidgetOfExactType<CalendarGrid>() != null;
+    return false;
   }
 
   @override

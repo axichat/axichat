@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/env.dart';
+import 'package:axichat/src/common/ui/axi_surface_scope.dart';
 import 'package:axichat/src/common/ui/fade_scale_dialog.dart';
 import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/common/ui/modal_close_button.dart';
@@ -22,6 +23,8 @@ Future<T?> showAdaptiveBottomSheet<T>({
   bool isDismissible = true,
   bool showCloseButton = false,
   bool? requestFocus,
+  FocusNode? initialFocusNode,
+  String? semanticsLabel,
   Color? backgroundColor,
   Color? barrierColor,
   EdgeInsets? dialogInsetPadding,
@@ -48,6 +51,12 @@ Future<T?> showAdaptiveBottomSheet<T>({
   final double resolvedDialogMaxWidth = dialogMaxWidth ?? sizing.dialogMaxWidth;
   final double resolvedDialogMaxHeightFraction =
       dialogMaxHeightFraction ?? sizing.dialogMaxHeightFraction;
+  final bool shouldRequestFocus =
+      requestFocus ??
+      Navigator.of(
+        context,
+        rootNavigator: useRootNavigator,
+      ).widget.requestFocus;
 
   if (commandSurface == CommandSurface.sheet) {
     return showModalBottomSheet<T>(
@@ -92,7 +101,12 @@ Future<T?> showAdaptiveBottomSheet<T>({
             ),
           ),
         );
-        return KeyboardPopScope(child: surface);
+        return AxiModalFocusScope(
+          initialFocusNode: initialFocusNode,
+          requestFocus: shouldRequestFocus,
+          semanticsLabel: semanticsLabel,
+          child: KeyboardPopScope(child: surface),
+        );
       },
     );
   }
@@ -104,6 +118,8 @@ Future<T?> showAdaptiveBottomSheet<T>({
     barrierDismissible: isDismissible,
     useSafeArea: useSafeArea,
     requestFocus: requestFocus,
+    initialFocusNode: initialFocusNode,
+    semanticsLabel: semanticsLabel,
     builder: (dialogContext) {
       final mediaQuery = MediaQuery.of(dialogContext);
       final Size size = mediaQuery.size;

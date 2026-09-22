@@ -3386,13 +3386,17 @@ abstract class BaseCalendarBloc
     CalendarDayViewSelected event,
     Emitter<CalendarState> emit,
   ) {
-    final dayDate = state.weekStart.add(Duration(days: event.dayIndex));
+    final DateTime dayDate = DateTime(
+      event.date.year,
+      event.date.month,
+      event.date.day,
+    );
     emit(
       _stateWithDerived(
         state.copyWith(
           viewMode: CalendarView.day,
           selectedDate: dayDate,
-          selectedDayIndex: event.dayIndex,
+          selectedDayIndex: dayDate.weekday - DateTime.monday,
         ),
       ),
     );

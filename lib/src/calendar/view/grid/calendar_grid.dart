@@ -43,6 +43,8 @@ import 'package:flutter/rendering.dart' show RenderBox, RendererBinding;
 import 'package:flutter/scheduler.dart'
     show SchedulerBinding, SchedulerPhase, Ticker;
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
+import 'package:axichat/src/calendar/view/shell/calendar_keyboard_scope.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -217,7 +219,17 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   final GlobalKey _scrollableKey = GlobalKey(
     debugLabel: 'CalendarVerticalScroll',
   );
-  final FocusNode _focusNode = FocusNode(debugLabel: 'CalendarGridFocus');
+  final FocusNode _focusNode = FocusNode(
+    debugLabel: 'Calendar period heading',
+    skipTraversal: true,
+  );
+  final AxiCollectionFocusController _scheduleFocus =
+      AxiCollectionFocusController();
+  final FocusScopeNode _taskEditorFocus = FocusScopeNode(
+    debugLabel: 'Calendar task editor',
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
+  FocusNode? _taskEditorOpener;
   Timer? _clockTimer;
   bool _hasAutoScrolled = false;
   final OverlayPortalController _taskPopoverPortalController =
@@ -910,6 +922,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
     _editCloseControllersByTaskId.clear();
     _focusNode.dispose();
+    _scheduleFocus.dispose();
+    _taskEditorFocus.dispose();
     _zoomControlsController.dispose();
     _edgeAutoScrollTicker?.dispose();
     _edgeAutoPageTimer?.cancel();
@@ -1179,6 +1193,22 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     );
   }
 
+  Future<void> _showPasteDestination() async {
+    final template = _taskInteractionController.clipboardTemplate;
+    if (template == null) return;
+    final destination = await showAdaptiveBottomSheet<DateTime>(
+      context: context.calendarModalContext,
+      isScrollControlled: true,
+      useBottomSafeArea: context.calendarUseSheetBottomSafeArea,
+      builder: (_) => CalendarTaskPasteSheet(
+        taskTitle: template.title,
+        initialValue: widget.state.selectedDate,
+      ),
+    );
+    if (!mounted || destination == null) return;
+    _pasteTemplate(template, destination);
+  }
+
   void _showZoomControls() {}
 
   void _enterSelectionMode(String taskId) {
@@ -1378,6 +1408,15 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   @override
   void didUpdateWidget(covariant CalendarGrid<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if ((oldWidget.state.viewMode != widget.state.viewMode ||
+            !_isSameDay(
+              oldWidget.state.selectedDate,
+              widget.state.selectedDate,
+            )) &&
+        (_focusNode.hasPrimaryFocus || _scheduleFocus.hasPrimaryFocus)) {
+      _scheduleFocus.cancelPendingReveal();
+      _focusNode.requestFocus();
+    }
     if (!identical(
       oldWidget.cancelBucketHoverNotifier,
       widget.cancelBucketHoverNotifier,
@@ -1428,6 +1467,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _dateSlideDirection = deltaDays == 0
           ? 0
           : (deltaDays.isNegative ? -1 : 1);
+    }
+    final activeEditorTaskId = _taskPopoverController.activeTaskId;
+    if (activeEditorTaskId != null &&
+        widget.state.model.resolveTaskInstance(activeEditorTaskId) == null) {
+      _closeTaskPopover(
+        activeEditorTaskId,
+        reason: _taskPopoverCloseReasonMissingTask,
+      );
     }
     if (_waitingForDayView && widget.state.viewMode == CalendarView.day) {
       _waitingForDayView = false;
@@ -1507,34 +1554,28 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
   }
 
-  Future<void> _showTaskEditSheet(CalendarTask task) async {
-    if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
-      return;
-    }
-
-    final String baseId = baseTaskIdFrom(task.id);
-    final CalendarTask latestTask =
-        context.read<T>().state.model.tasks[baseId] ?? task;
-    final CalendarTask? storedTask = context
+  Future<void> _showTaskEditSheet(
+    CalendarTask task, {
+    EditTaskInitialFocus initialFocus = EditTaskInitialFocus.title,
+  }) async {
+    final CalendarTask? displayTask = context
         .read<T>()
         .state
         .model
-        .tasks[task.id];
-    final String? occurrenceKey = occurrenceKeyFrom(task.id);
-    final CalendarTask? occurrenceTask =
-        storedTask == null && occurrenceKey != null
-        ? latestTask.occurrenceForId(task.id)
-        : null;
-    final CalendarTask displayTask = storedTask ?? occurrenceTask ?? latestTask;
+        .resolveTaskInstance(task.id);
+    if (displayTask == null || displayTask.id != task.id) {
+      return;
+    }
+    if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
+      return;
+    }
     final bool shouldUpdateOccurrence =
-        storedTask == null && occurrenceTask != null;
+        !context.read<T>().state.model.tasks.containsKey(task.id) &&
+        displayTask.isOccurrence;
     final scaffoldMessenger = ScaffoldMessenger.maybeOf(context);
     final locate = context.read;
-    final CalendarTask? inlineTask =
-        locate<T>().state.model.tasks[displayTask.id] ??
-        locate<T>().state.model.tasks[displayTask.baseId];
     final List<TaskContextAction> inlineActions = _taskContextActions(
-      task: inlineTask ?? displayTask,
+      task: displayTask,
       state: locate<T>().state,
       includeDeleteAction: false,
       includeCompletionAction: false,
@@ -1547,9 +1588,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final CalendarMethod? collectionMethod =
         locate<T>().state.model.collection?.method;
     final calendarBloc = locate<T>();
-    final AxiSurfaceController? surfaceController = CalendarModalScope.maybeOf(
-      context,
-    )?.surfaceController;
 
     try {
       final BuildContext modalContext = context.calendarModalContext;
@@ -1568,6 +1606,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
             child: Builder(
               builder: (context) => EditTaskDropdown<T>(
                 task: displayTask,
+                initialFocus: initialFocus,
                 maxHeight: maxHeight,
                 isSheet: true,
                 inlineActions: inlineActions,
@@ -1593,7 +1632,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                             completionTouched) {
                           context.read<T>().add(
                             CalendarEvent.taskOccurrenceUpdated(
-                              taskId: baseId,
+                              taskId: displayTask.baseId,
                               occurrenceId: task.id,
                               scheduledTime: scheduleTouched
                                   ? updatedTask.scheduledTime
@@ -1628,7 +1667,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         },
       );
     } finally {
-      surfaceController?.dismissActiveTextInput();
       TaskEditSessionTracker.instance.end(task.id, this);
     }
   }
@@ -2070,7 +2108,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       context,
     );
     final bool hasMouse = _hasMouseInput;
-    final bool enableContextMenus = hasMouse;
     return CalendarTaskEntryBindings(
       isSelectionMode: meeting == null && _isSelectionMode,
       isSelected: meeting == null && _isTaskSelected(task),
@@ -2078,7 +2115,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           meeting == null && _taskPopoverController.isPopoverOpen(task.id),
       splitPreviewAnimationDuration: layoutTheme.splitPreviewAnimationDuration,
       contextMenuGroupId: _contextMenuGroupId,
-      contextMenuBuilderFactory: enableContextMenus && meeting == null
+      contextMenuBuilderFactory: meeting == null
           ? () => _taskContextMenuBuilder(task: task)
           : () => null,
       enableContextMenuLongPress: hasMouse,
@@ -2197,12 +2234,25 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       unawaited(_requestCloseTaskPopover(task.id, reason: 'toggle-close'));
       return;
     }
+    final keys = _scheduleFocus.itemKeys
+        .where(
+          (key) => switch (key) {
+            (CalendarScheduleEntryKind.task, final String id, DateTime _) =>
+              id == task.id,
+            _ => false,
+          },
+        )
+        .toList(growable: false);
+    if (keys.length != 1) return;
+    final opener = _scheduleFocus.itemFocusNode(keys.single);
+    if (opener == null || opener.context == null) return;
     final String? activeId = _taskPopoverController.activeTaskId;
     if (activeId != null && activeId != task.id) {
       unawaited(
         _replaceTaskPopover(
           activeId: activeId,
           task: task,
+          opener: opener,
           layout: _calculateTaskPopoverLayout(bounds),
         ),
       );
@@ -2210,10 +2260,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     }
 
     final layout = _calculateTaskPopoverLayout(bounds);
-    _openTaskPopover(task, layout);
+    _showTaskPopover(task, layout, opener: opener);
   }
 
-  void _closeTaskPopover(String taskId, {String reason = 'manual'}) {
+  void _closeTaskPopover(
+    String taskId, {
+    String reason = 'manual',
+    bool restoreFocus = true,
+  }) {
     _taskPopoverController.removeLayout(taskId);
     if (_taskPopoverController.activeTaskId != taskId) {
       TaskEditSessionTracker.instance.end(taskId, this);
@@ -2221,6 +2275,25 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       return;
     }
 
+    final opener = _taskEditorOpener;
+    _taskEditorOpener = null;
+    if (restoreFocus && _taskEditorFocus.hasFocus) {
+      if (opener != null && opener.context != null && opener.canRequestFocus) {
+        opener.requestFocus();
+      } else {
+        final replacementKey = _scheduleFocus.currentItemKey;
+        final replacement = replacementKey == null
+            ? null
+            : _scheduleFocus.itemFocusNode(replacementKey);
+        if (replacement != null &&
+            replacement.context != null &&
+            replacement.canRequestFocus) {
+          replacement.requestFocus();
+        } else {
+          _focusNode.requestFocus();
+        }
+      }
+    }
     _taskPopoverController.deactivate();
     if (_taskPopoverPortalController.isShowing) {
       _taskPopoverPortalController.hide();
@@ -2230,33 +2303,32 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     _editCloseControllersByTaskId.remove(taskId);
   }
 
-  void _openTaskPopover(CalendarTask task, TaskPopoverLayout layout) {
-    final activeId = _taskPopoverController.activeTaskId;
-    if (activeId != null && activeId != task.id) {
-      unawaited(
-        _replaceTaskPopover(activeId: activeId, task: task, layout: layout),
-      );
-      return;
-    }
-    _showTaskPopover(task, layout);
-  }
-
   Future<void> _replaceTaskPopover({
     required String activeId,
     required CalendarTask task,
     required TaskPopoverLayout layout,
+    required FocusNode opener,
   }) async {
     if (!await _canCloseTaskPopover(activeId) || !mounted) {
       return;
     }
-    _closeTaskPopover(activeId, reason: _taskPopoverCloseReasonSwitchTarget);
-    _showTaskPopover(task, layout);
+    _closeTaskPopover(
+      activeId,
+      reason: _taskPopoverCloseReasonSwitchTarget,
+      restoreFocus: false,
+    );
+    _showTaskPopover(task, layout, opener: opener);
   }
 
-  void _showTaskPopover(CalendarTask task, TaskPopoverLayout layout) {
+  void _showTaskPopover(
+    CalendarTask task,
+    TaskPopoverLayout layout, {
+    required FocusNode opener,
+  }) {
     if (!TaskEditSessionTracker.instance.begin(task.id, this)) {
       return;
     }
+    _taskEditorOpener = opener;
     _taskPopoverController.activate(task.id, layout);
     _ensurePopoverEntry();
     syncAxiSurfaceRegistration();
@@ -2342,32 +2414,14 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                       value: context.read<T>(),
                       child: BlocBuilder<T, CalendarState>(
                         builder: (context, state) {
-                          final String baseId = baseTaskIdFrom(taskId);
-                          final CalendarTask? latestTask =
-                              state.model.tasks[baseId];
-                          if (latestTask == null) {
-                            if (mounted) {
-                              _closeTaskPopover(
-                                taskId,
-                                reason: _taskPopoverCloseReasonMissingTask,
-                              );
-                            }
+                          final CalendarTask? displayTask = state.model
+                              .resolveTaskInstance(taskId);
+                          if (displayTask == null || displayTask.id != taskId) {
                             return const SizedBox.shrink();
                           }
-
-                          final CalendarTask? storedTask =
-                              state.model.tasks[taskId];
-                          final String? occurrenceKey = occurrenceKeyFrom(
-                            taskId,
-                          );
-                          final CalendarTask? occurrenceTask =
-                              storedTask == null && occurrenceKey != null
-                              ? latestTask.occurrenceForId(taskId)
-                              : null;
-                          final CalendarTask displayTask =
-                              storedTask ?? occurrenceTask ?? latestTask;
                           final bool shouldUpdateOccurrence =
-                              storedTask == null && occurrenceTask != null;
+                              !state.model.tasks.containsKey(taskId) &&
+                              displayTask.isOccurrence;
                           final List<TaskContextAction> inlineActions =
                               _taskContextActions(
                                 task: displayTask,
@@ -2383,75 +2437,116 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                                 stripTaskKeyword: true,
                               );
 
-                          return InBoundsFadeScale(
-                            child: EditTaskDropdown<T>(
-                              task: displayTask,
-                              maxHeight: layout.maxHeight,
-                              parentScrollController: _verticalController,
-                              inlineActions: inlineActions,
-                              collectionMethod: state.model.collection?.method,
-                              closeController: _editCloseControllerFor(taskId),
-                              onClose: () => _closeTaskPopover(
-                                taskId,
-                                reason: 'dropdown-close',
-                              ),
-                              scaffoldMessenger: scaffoldMessenger,
-                              locationHelper:
-                                  LocationAutocompleteHelper.fromState(state),
-                              onTaskUpdated: (updatedTask) {
-                                context.read<T>().add(
-                                  CalendarEvent.taskUpdated(task: updatedTask),
-                                );
-                              },
-                              onOccurrenceUpdated: shouldUpdateOccurrence
-                                  ? (
-                                      updatedTask,
-                                      scope, {
-                                      required bool scheduleTouched,
-                                      required bool checklistTouched,
-                                      required bool completionTouched,
-                                    }) {
-                                      if (scheduleTouched ||
-                                          checklistTouched ||
-                                          completionTouched) {
-                                        context.read<T>().add(
-                                          CalendarEvent.taskOccurrenceUpdated(
-                                            taskId: baseId,
-                                            occurrenceId: taskId,
-                                            scheduledTime: scheduleTouched
-                                                ? updatedTask.scheduledTime
-                                                : null,
-                                            duration: scheduleTouched
-                                                ? updatedTask.duration
-                                                : null,
-                                            endDate: scheduleTouched
-                                                ? updatedTask.endDate
-                                                : null,
-                                            isCompleted: completionTouched
-                                                ? updatedTask.isCompleted
-                                                : null,
-                                            checklist: checklistTouched
-                                                ? updatedTask.checklist
-                                                : null,
-                                            range: scheduleTouched
-                                                ? scope.range
-                                                : null,
-                                          ),
-                                        );
-                                      }
-                                    }
-                                  : null,
-                              onTaskDeleted: (deletedTaskId) {
-                                context.read<T>().add(
-                                  CalendarEvent.taskDeleted(
-                                    taskId: deletedTaskId,
+                          return FocusScope(
+                            key: ValueKey(taskId),
+                            node: _taskEditorFocus,
+                            autofocus: true,
+                            onKeyEvent: (node, event) {
+                              if (event.logicalKey !=
+                                      LogicalKeyboardKey.escape ||
+                                  (event is! KeyDownEvent &&
+                                      event is! KeyRepeatEvent)) {
+                                return KeyEventResult.ignored;
+                              }
+                              if (event is KeyDownEvent) {
+                                final surfaces = axiSurfaceController;
+                                if (surfaces == null) {
+                                  unawaited(
+                                    _requestCloseTaskPopover(
+                                      taskId,
+                                      reason: 'escape',
+                                    ),
+                                  );
+                                } else {
+                                  surfaces.dismissTopSurface();
+                                }
+                              }
+                              return KeyEventResult.handled;
+                            },
+                            child: Semantics(
+                              scopesRoute: true,
+                              namesRoute: true,
+                              label: context.l10n.calendarEditTaskTitle,
+                              explicitChildNodes: true,
+                              child: InBoundsFadeScale(
+                                child: EditTaskDropdown<T>(
+                                  task: displayTask,
+                                  maxHeight: layout.maxHeight,
+                                  parentScrollController: _verticalController,
+                                  inlineActions: inlineActions,
+                                  collectionMethod:
+                                      state.model.collection?.method,
+                                  closeController: _editCloseControllerFor(
+                                    taskId,
                                   ),
-                                );
-                                _closeTaskPopover(
-                                  taskId,
-                                  reason: _taskPopoverCloseReasonTaskDeleted,
-                                );
-                              },
+                                  onClose: () => _closeTaskPopover(
+                                    taskId,
+                                    reason: 'dropdown-close',
+                                  ),
+                                  scaffoldMessenger: scaffoldMessenger,
+                                  locationHelper:
+                                      LocationAutocompleteHelper.fromState(
+                                        state,
+                                      ),
+                                  onTaskUpdated: (updatedTask) {
+                                    context.read<T>().add(
+                                      CalendarEvent.taskUpdated(
+                                        task: updatedTask,
+                                      ),
+                                    );
+                                  },
+                                  onOccurrenceUpdated: shouldUpdateOccurrence
+                                      ? (
+                                          updatedTask,
+                                          scope, {
+                                          required bool scheduleTouched,
+                                          required bool checklistTouched,
+                                          required bool completionTouched,
+                                        }) {
+                                          if (scheduleTouched ||
+                                              checklistTouched ||
+                                              completionTouched) {
+                                            context.read<T>().add(
+                                              CalendarEvent.taskOccurrenceUpdated(
+                                                taskId: displayTask.baseId,
+                                                occurrenceId: taskId,
+                                                scheduledTime: scheduleTouched
+                                                    ? updatedTask.scheduledTime
+                                                    : null,
+                                                duration: scheduleTouched
+                                                    ? updatedTask.duration
+                                                    : null,
+                                                endDate: scheduleTouched
+                                                    ? updatedTask.endDate
+                                                    : null,
+                                                isCompleted: completionTouched
+                                                    ? updatedTask.isCompleted
+                                                    : null,
+                                                checklist: checklistTouched
+                                                    ? updatedTask.checklist
+                                                    : null,
+                                                range: scheduleTouched
+                                                    ? scope.range
+                                                    : null,
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      : null,
+                                  onTaskDeleted: (deletedTaskId) {
+                                    context.read<T>().add(
+                                      CalendarEvent.taskDeleted(
+                                        taskId: deletedTaskId,
+                                      ),
+                                    );
+                                    _closeTaskPopover(
+                                      taskId,
+                                      reason:
+                                          _taskPopoverCloseReasonTaskDeleted,
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
                           );
                         },
@@ -2832,9 +2927,8 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       );
       return;
     }
-    final CalendarTask? resolved =
-        _resolveTaskForId(task.id, widget.state) ?? _visibleTasks[task.id];
-    if (resolved == null) {
+    final CalendarTask? resolved = _resolveTaskForId(task.id, widget.state);
+    if (resolved == null || resolved.id != task.id) {
       FeedbackSystem.showError(context, context.l10n.calendarTaskNotFound);
       _handleTaskDragEnded(task);
       return;
@@ -3023,17 +3117,20 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     final l10n = context.l10n;
     final List<TaskContextAction> actions = <TaskContextAction>[
       TaskContextAction(
+        key: (task.id, 'copy'),
         icon: Icons.copy_outlined,
         label: l10n.calendarCopyTask,
         onSelected: () => _copyTaskInstance(task),
       ),
       TaskContextAction(
+        key: (task.id, 'share'),
         icon: Icons.send,
         label: l10n.commonShare,
         onSelected: () => _shareTaskIcs(task),
       ),
       if (widget.meetingSchedulingEnabled)
         TaskContextAction(
+          key: (task.id, 'convert-to-meeting'),
           icon: Icons.groups_outlined,
           label: l10n.meetingConvertAction,
           onSelected: () => showMeetingEditorPage(
@@ -3046,16 +3143,19 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           ),
         ),
       TaskContextAction(
+        key: (task.id, 'export-ics'),
         icon: Icons.file_download_outlined,
         label: context.l10n.calendarExportFormatIcsTitle,
         onSelected: () => _exportTaskIcs(task),
       ),
       TaskContextAction(
+        key: (task.id, 'copy-share-text'),
         icon: Icons.share_outlined,
         label: l10n.calendarCopyToClipboardAction,
         onSelected: () => _copyTaskToClipboard(task),
       ),
       TaskContextAction(
+        key: (task.id, 'add-to-path'),
         icon: Icons.route,
         label: l10n.calendarAddToCriticalPath,
         onSelected: () => _showAddToCriticalPathPicker(task),
@@ -3065,6 +3165,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (includeCompletionAction) {
       actions.add(
         TaskContextAction(
+          key: (task.id, 'toggle-completion'),
           icon: task.isCompleted ? Icons.undo : Icons.check_circle_outline,
           label: task.isCompleted
               ? l10n.calendarTaskMarkIncomplete
@@ -3080,6 +3181,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
       actions.add(
         TaskContextAction(
+          key: (task.id, 'toggle-important'),
           icon: importantFlag ? Icons.label_off : Icons.label_important_outline,
           label: importantFlag
               ? l10n.calendarTaskRemoveImportant
@@ -3094,6 +3196,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
       actions.add(
         TaskContextAction(
+          key: (task.id, 'toggle-urgent'),
           icon: urgentFlag ? Icons.flash_on : Icons.flash_off,
           label: urgentFlag
               ? l10n.calendarTaskRemoveUrgent
@@ -3112,6 +3215,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (clipboardTemplate != null && task.scheduledTime != null) {
       actions.add(
         TaskContextAction(
+          key: (task.id, task.scheduledTime, 'paste'),
           icon: Icons.content_paste_outlined,
           label: context.l10n.calendarPasteTaskHere,
           onSelected: () => _pasteTask(task.scheduledTime!),
@@ -3138,6 +3242,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           : l10n.calendarSelectTask;
       actions.add(
         TaskContextAction(
+          key: (task.id, 'select-occurrence'),
           icon: isOccurrenceSelected
               ? Icons.check_box
               : Icons.check_box_outline_blank,
@@ -3159,6 +3264,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           : l10n.calendarSelectAllRepeats;
       actions.add(
         TaskContextAction(
+          key: (task.id, 'select-series'),
           icon: isSeriesSelected
               ? Icons.check_box
               : Icons.check_box_outline_blank,
@@ -3184,6 +3290,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
           : l10n.calendarSelectTask;
       actions.add(
         TaskContextAction(
+          key: (task.id, 'select'),
           icon: isSelected ? Icons.check_box : Icons.check_box_outline_blank,
           label: selectionLabel,
           onSelected: () {
@@ -3200,6 +3307,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (state.model.tasks.isNotEmpty) {
       actions.add(
         TaskContextAction(
+          key: 'select-all',
           icon: Icons.select_all,
           label: l10n.calendarSelectAllTasks,
           onSelected: () {
@@ -3212,6 +3320,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (selectionModeActive) {
       actions.add(
         TaskContextAction(
+          key: 'exit-selection',
           icon: Icons.highlight_off,
           label: l10n.calendarExitSelectionMode,
           onSelected: _clearSelectionMode,
@@ -3222,6 +3331,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (includeSplitAction) {
       actions.add(
         TaskContextAction(
+          key: (task.id, 'split'),
           icon: Icons.call_split,
           label: l10n.calendarSplitTask,
           onSelected: () => _promptSplitTask(task),
@@ -3232,6 +3342,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (!task.isOccurrence) {
       actions.add(
         TaskContextAction(
+          key: (task.id, 'copy-template'),
           icon: Icons.copy_outlined,
           label: l10n.calendarCopyTemplate,
           onSelected: () => _copyTaskTemplate(task),
@@ -3242,6 +3353,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (includeDeleteAction) {
       actions.add(
         TaskContextAction(
+          key: (task.id, 'delete'),
           icon: Icons.delete_outline,
           label: l10n.calendarDeleteTask,
           destructive: true,
@@ -3259,6 +3371,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     return actions
         .map(
           (action) => TaskContextAction(
+            key: action.key,
             icon: action.icon,
             label: _stripTaskKeyword(action.label),
             onSelected: action.onSelected,
@@ -3279,14 +3392,32 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   TaskContextMenuBuilder _taskContextMenuBuilder({required CalendarTask task}) {
     return (context, request) {
-      final List<TaskContextAction> actions = _taskContextActions(
-        task: task,
-        state: widget.state,
-      );
+      final List<TaskContextAction> actions = [
+        TaskContextAction(
+          key: (task.id, 'edit-schedule'),
+          icon: Icons.event_outlined,
+          label: context.l10n.calendarScheduleLabel,
+          onSelected: () => _showTaskEditSheet(
+            task,
+            initialFocus: EditTaskInitialFocus.schedule,
+          ),
+        ),
+        TaskContextAction(
+          key: (task.id, 'edit-deadline'),
+          icon: Icons.timer_outlined,
+          label: context.l10n.calendarDeadlineLabel,
+          onSelected: () => _showTaskEditSheet(
+            task,
+            initialFocus: EditTaskInitialFocus.deadline,
+          ),
+        ),
+        ..._taskContextActions(task: task, state: widget.state),
+      ];
       final List<Widget> menuItems = actions
           .map(
             (action) => AxiMenuItem(
               action: AxiMenuAction(
+                key: action.key,
                 label: action.label,
                 icon: action.icon,
                 destructive: action.destructive,
@@ -3301,6 +3432,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         menuItems.add(
           AxiMenuItem(
             action: AxiMenuAction(
+              key: (task.id, splitTime, 'split'),
               label: context.l10n.calendarSplitTaskAtTime(
                 TimeFormatter.formatTime(splitTime),
               ),
@@ -3380,8 +3512,11 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   }
 
   List<DateTime> _getWeekDates(DateTime date) {
-    final startOfWeek = date.subtract(Duration(days: date.weekday - 1));
-    return List.generate(7, (index) => startOfWeek.add(Duration(days: index)));
+    final startOfWeek = DateUtils.addDaysToDate(date, 1 - date.weekday);
+    return List.generate(
+      7,
+      (index) => DateUtils.addDaysToDate(startOfWeek, index),
+    );
   }
 
   DateTime _dayKey(DateTime date) => DateTime(date.year, date.month, date.day);
@@ -3485,13 +3620,20 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     required DateTime date,
     DayEvent? existing,
   }) async {
+    final bool editSeries =
+        existing?.recurrence != null && !existing!.recurrence!.isNone;
     final DayEvent? persistedEvent = existing == null
         ? null
-        : widget.state.model.dayEvents[baseTaskIdFrom(existing.id)] ?? existing;
+        : widget.state.model.resolveDayEventEditorTarget(
+            existing,
+            editSeries: editSeries,
+          );
+    if (existing != null && persistedEvent == null) return;
     final DayEventEditorResult? result = await showDayEventEditor<T>(
       context: context,
       initialDate: date,
       existing: persistedEvent,
+      editSeries: editSeries,
       calendarState: widget.state,
       meetingSchedulingEnabled: widget.meetingSchedulingEnabled,
     );
@@ -3544,11 +3686,59 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     ).format(date).toUpperCase();
   }
 
-  void _selectDateAndSwitchToDay(DateTime date) {
-    widget.onDateSelected(date);
-    if (widget.state.viewMode == CalendarView.week) {
-      widget.onViewChanged(CalendarView.day);
+  KeyEventResult _handlePeriodKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
     }
+    if (HardwareKeyboard.instance.isAltPressed) return KeyEventResult.ignored;
+    if (!_focusNode.hasPrimaryFocus && !_scheduleFocus.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      final Intent? intent = switch (key) {
+        LogicalKeyboardKey.keyZ =>
+          HardwareKeyboard.instance.isShiftPressed
+              ? const CalendarRedoIntent()
+              : const CalendarUndoIntent(),
+        LogicalKeyboardKey.keyY => const CalendarRedoIntent(),
+        LogicalKeyboardKey.keyT => const CalendarNavigateTodayIntent(),
+        _ => null,
+      };
+      if (intent == null) return KeyEventResult.ignored;
+      Actions.maybeInvoke(context, intent);
+      return KeyEventResult.handled;
+    }
+    if (!HardwareKeyboard.instance.isShiftPressed &&
+        (key == LogicalKeyboardKey.pageUp ||
+            key == LogicalKeyboardKey.pageDown)) {
+      _handleHeaderNavigate(key == LogicalKeyboardKey.pageUp ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (!_focusNode.hasPrimaryFocus) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.tab) {
+      _scheduleFocus.traverseOutside(!HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final keys = _scheduleFocus.itemKeys;
+      if (keys.isNotEmpty) {
+        unawaited(
+          _scheduleFocus.focusItem(
+            key == LogicalKeyboardKey.arrowDown ? keys.first : keys.last,
+          ),
+        );
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _selectDateAndSwitchToDay(DateTime date) {
+    context.read<T>().add(CalendarEvent.dayViewSelected(date: date));
   }
 
   void _processFocusRequest(TaskFocusRequest? request) {
@@ -3585,7 +3775,10 @@ class _CalendarWeekView extends StatelessWidget {
       animation: gridState._taskPopoverController,
       builder: (context, _) {
         return AnimatedBuilder(
-          animation: gridState._taskInteractionController,
+          animation: Listenable.merge([
+            gridState._taskInteractionController,
+            gridState._taskInteractionController.resizePreviewRevision,
+          ]),
           builder: (context, _) {
             final weekDates = gridState._getWeekDates(
               gridState.widget.state.selectedDate,
@@ -3605,6 +3798,22 @@ class _CalendarWeekView extends StatelessWidget {
             final double horizontalPadding = compact
                 ? 0
                 : responsive.gridHorizontalPadding;
+
+            final schedule = gridState.widget.state.scheduleForDates(
+              dates: headerDates,
+              weekView: isWeekView,
+              hideCompleted: gridState._hideCompletedScheduled,
+              taskPreviews: gridState._taskInteractionController.resizePreviews,
+            );
+            final periodLabel = isWeekView
+                ? context.l10n.calendarWeekOf(
+                    MaterialLocalizations.of(
+                      context,
+                    ).formatFullDate(headerDates.first),
+                  )
+                : MaterialLocalizations.of(
+                    context,
+                  ).formatFullDate(headerDates.single);
 
             final gridBody = LayoutBuilder(
               builder: (context, outerConstraints) {
@@ -3679,20 +3888,41 @@ class _CalendarWeekView extends StatelessWidget {
                         padding: EdgeInsets.symmetric(
                           horizontal: horizontalPadding,
                         ),
-                        child: _CalendarDayHeaderRow(
-                          gridState: gridState,
-                          weekDates: headerDates,
-                          compact: compact,
-                          isWeekView: isWeekView,
-                          showNavigationControls: showHeaderNavigation,
-                          compactWeekDayWidth: compactWeekDayWidth,
-                          timeColumnWidth: timeColumnWidth,
-                          enableHorizontalScroll: enableHorizontalScroll,
-                          horizontalScrollController: enableHorizontalScroll
-                              ? gridState._horizontalHeaderController
-                              : null,
+                        child: _CalendarPeriodHeading(
+                          focusNode: gridState._focusNode,
+                          label: periodLabel,
+                          child: _CalendarDayHeaderRow(
+                            gridState: gridState,
+                            weekDates: headerDates,
+                            compact: compact,
+                            isWeekView: isWeekView,
+                            showNavigationControls: showHeaderNavigation,
+                            compactWeekDayWidth: compactWeekDayWidth,
+                            timeColumnWidth: timeColumnWidth,
+                            enableHorizontalScroll: enableHorizontalScroll,
+                            horizontalScrollController: enableHorizontalScroll
+                                ? gridState._horizontalHeaderController
+                                : null,
+                          ),
                         ),
                       ),
+                      if (gridState
+                              ._taskInteractionController
+                              .clipboardTemplate !=
+                          null)
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPadding,
+                          ),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: AxiButton.outline(
+                              leading: const Icon(Icons.content_paste_outlined),
+                              onPressed: gridState._showPasteDestination,
+                              child: Text(context.l10n.calendarPasteTask),
+                            ),
+                          ),
+                        ),
                       AnimatedSwitcher(
                         duration: baseAnimationDuration,
                         child: gridState._inlineErrorMessage == null
@@ -3746,75 +3976,109 @@ class _CalendarWeekView extends StatelessWidget {
                       ),
                       if (!isWeekView)
                         Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            0,
-                            horizontalPadding,
-                            0,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPadding,
                           ),
-                          child: DayEventsStrip(
-                            events: selectedDayEvents,
-                            meetings: gridState.widget.state.meetingOccurrences
-                                .where(
-                                  (MeetingOccurrence meeting) =>
-                                      meeting.isAllDay &&
-                                      meeting.occursOn(
-                                        gridState.widget.state.selectedDate,
-                                      ),
-                                )
-                                .toList(growable: false),
+                          child: _DayEventsHeader(
                             onAdd: () => gridState._openDayEventEditor(
                               date: gridState.widget.state.selectedDate,
                             ),
-                            onEdit: (DayEvent event) =>
-                                gridState._openDayEventEditor(
-                                  date: event.normalizedStart,
-                                  existing: event,
-                                ),
                           ),
                         ),
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final availableHeight = constraints.maxHeight;
-                            final bool isDayView =
-                                compact ||
-                                gridState.widget.state.viewMode ==
-                                    CalendarView.day;
-                            gridState._resolvedHourHeight = gridState
-                                ._resolveHourHeight(
-                                  availableHeight,
-                                  isDayView: isDayView,
-                                  layoutTheme: layoutTheme,
-                                );
-                            gridState._scheduleViewportRequests();
-                            return Container(
-                              decoration: BoxDecoration(
-                                color: calendarStripedSlotColor,
-                                borderRadius: BorderRadius.zero,
-                              ),
-                              child: SingleChildScrollView(
-                                key: gridState._scrollableKey,
-                                controller: gridState._verticalController,
-                                child: _CalendarGridContent(
-                                  gridState: gridState,
-                                  isWeekView: isWeekView,
-                                  weekDates: weekDates,
-                                  compact: compact,
-                                  compactWeekDayWidth: compactWeekDayWidth,
-                                  layoutTheme: layoutTheme,
-                                  timeColumnWidth: timeColumnWidth,
-                                  enableHorizontalScroll:
-                                      enableHorizontalScroll,
-                                  horizontalScrollController:
-                                      enableHorizontalScroll
-                                      ? gridState._horizontalGridController
-                                      : null,
-                                  hoveredSlot: gridState._hoveredSlot,
+                        child: AxiCollectionFocus(
+                          controller: gridState._scheduleFocus,
+                          emptyLabel: periodLabel,
+                          itemKeys: [
+                            for (final entry in schedule)
+                              (entry.kind, entry.id, entry.date),
+                          ],
+                          child: Column(
+                            children: [
+                              if (!isWeekView)
+                                Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    horizontalPadding,
+                                    0,
+                                    horizontalPadding,
+                                    0,
+                                  ),
+                                  child: DayEventsStrip(
+                                    date: gridState.widget.state.selectedDate,
+                                    focusController: gridState._scheduleFocus,
+                                    events: selectedDayEvents,
+                                    meetings: gridState
+                                        .widget
+                                        .state
+                                        .meetingOccurrences
+                                        .where(
+                                          (MeetingOccurrence meeting) =>
+                                              meeting.isAllDay &&
+                                              meeting.occursOn(
+                                                gridState
+                                                    .widget
+                                                    .state
+                                                    .selectedDate,
+                                              ),
+                                        )
+                                        .toList(growable: false),
+                                    onEdit: (DayEvent event) =>
+                                        gridState._openDayEventEditor(
+                                          date: event.normalizedStart,
+                                          existing: event,
+                                        ),
+                                  ),
+                                ),
+                              Expanded(
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final availableHeight =
+                                        constraints.maxHeight;
+                                    final bool isDayView =
+                                        compact ||
+                                        gridState.widget.state.viewMode ==
+                                            CalendarView.day;
+                                    gridState._resolvedHourHeight = gridState
+                                        ._resolveHourHeight(
+                                          availableHeight,
+                                          isDayView: isDayView,
+                                          layoutTheme: layoutTheme,
+                                        );
+                                    gridState._scheduleViewportRequests();
+                                    return Container(
+                                      decoration: BoxDecoration(
+                                        color: calendarStripedSlotColor,
+                                        borderRadius: BorderRadius.zero,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        key: gridState._scrollableKey,
+                                        controller:
+                                            gridState._verticalController,
+                                        child: _CalendarGridContent(
+                                          gridState: gridState,
+                                          isWeekView: isWeekView,
+                                          weekDates: weekDates,
+                                          compact: compact,
+                                          compactWeekDayWidth:
+                                              compactWeekDayWidth,
+                                          layoutTheme: layoutTheme,
+                                          timeColumnWidth: timeColumnWidth,
+                                          enableHorizontalScroll:
+                                              enableHorizontalScroll,
+                                          horizontalScrollController:
+                                              enableHorizontalScroll
+                                              ? gridState
+                                                    ._horizontalGridController
+                                              : null,
+                                          hoveredSlot: gridState._hoveredSlot,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
-                            );
-                          },
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -3829,58 +4093,69 @@ class _CalendarWeekView extends StatelessWidget {
               },
             );
 
-            return FocusableActionDetector(
-              focusNode: gridState._focusNode,
-              autofocus: true,
-              shortcuts: gridState._zoomShortcuts,
-              actions: {
-                _ZoomIntent: CallbackAction<_ZoomIntent>(
-                  onInvoke: (intent) {
-                    switch (intent.action) {
-                      case _ZoomAction.zoomIn:
-                        gridState.zoomIn();
-                        break;
-                      case _ZoomAction.zoomOut:
-                        gridState.zoomOut();
-                        break;
-                      case _ZoomAction.reset:
-                        gridState.zoomReset();
-                        break;
-                    }
-                    return null;
-                  },
-                ),
-              },
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTapDown: (_) => gridState._focusNode.requestFocus(),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    SizedBox.expand(child: gridBody),
-                    const Positioned(
-                      bottom: 0,
-                      left: 0,
-                      child: CalendarHoverTitleBubble(),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: SafeArea(
-                        top: false,
-                        left: false,
-                        minimum: EdgeInsets.only(
-                          right: compact
-                              ? context.spacing.s
-                              : context.spacing.m,
-                          bottom: compact
-                              ? context.spacing.m
-                              : context.spacing.l,
-                        ),
-                        child: _CalendarZoomControls(gridState: gridState),
+            return FocusRegion(
+              role: FocusRegionRole.content,
+              label: periodLabel,
+              initialFocusNode: gridState._focusNode,
+              child: Focus(
+                canRequestFocus: false,
+                onKeyEvent: gridState._handlePeriodKey,
+                child: Shortcuts(
+                  shortcuts: gridState._zoomShortcuts,
+                  child: Actions(
+                    actions: {
+                      _ZoomIntent: CallbackAction<_ZoomIntent>(
+                        onInvoke: (intent) {
+                          switch (intent.action) {
+                            case _ZoomAction.zoomIn:
+                              gridState.zoomIn();
+                              break;
+                            case _ZoomAction.zoomOut:
+                              gridState.zoomOut();
+                              break;
+                            case _ZoomAction.reset:
+                              gridState.zoomReset();
+                              break;
+                          }
+                          return null;
+                        },
+                      ),
+                    },
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapDown: (_) => gridState._focusNode.requestFocus(),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          SizedBox.expand(child: gridBody),
+                          const Positioned(
+                            bottom: 0,
+                            left: 0,
+                            child: CalendarHoverTitleBubble(),
+                          ),
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: SafeArea(
+                              top: false,
+                              left: false,
+                              minimum: EdgeInsets.only(
+                                right: compact
+                                    ? context.spacing.s
+                                    : context.spacing.m,
+                                bottom: compact
+                                    ? context.spacing.m
+                                    : context.spacing.l,
+                              ),
+                              child: _CalendarZoomControls(
+                                gridState: gridState,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -3891,18 +4166,57 @@ class _CalendarWeekView extends StatelessWidget {
   }
 }
 
+class _DayEventsHeader extends StatelessWidget {
+  const _DayEventsHeader({required this.onAdd});
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final textTheme = context.textTheme;
+    return Container(
+      color: colors.card,
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.m,
+        vertical: context.spacing.xxs,
+      ),
+      child: Row(
+        children: [
+          Text(
+            context.l10n.calendarDayEventsLabel,
+            style: textTheme.label.strong.copyWith(color: colors.foreground),
+          ),
+          const Spacer(),
+          AxiIconButton.ghost(
+            iconData: Icons.add,
+            backgroundColor: colors.primary.withValues(
+              alpha: context.motion.tapHoverAlpha,
+            ),
+            color: colors.primary,
+            semanticLabel: context.l10n.calendarAddDayEvent,
+            tooltip: context.l10n.calendarAddDayEvent,
+            onPressed: onAdd,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class DayEventsStrip extends StatelessWidget {
   const DayEventsStrip({
     super.key,
     required this.events,
     required this.meetings,
-    required this.onAdd,
+    required this.date,
+    required this.focusController,
     required this.onEdit,
   });
 
   final List<DayEvent> events;
   final List<MeetingOccurrence> meetings;
-  final VoidCallback onAdd;
+  final DateTime date;
+  final AxiCollectionFocusController focusController;
   final ValueChanged<DayEvent> onEdit;
 
   @override
@@ -3914,7 +4228,7 @@ class DayEventsStrip extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
         context.spacing.m,
-        context.spacing.xxs,
+        0,
         context.spacing.m,
         context.spacing.s,
       ),
@@ -3922,27 +4236,6 @@ class DayEventsStrip extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                context.l10n.calendarDayEventsLabel,
-                style: textTheme.label.strong.copyWith(
-                  color: colors.foreground,
-                ),
-              ),
-              const Spacer(),
-              AxiIconButton.ghost(
-                iconData: Icons.add,
-                backgroundColor: colors.primary.withValues(
-                  alpha: context.motion.tapHoverAlpha,
-                ),
-                color: colors.primary,
-                tooltip: context.l10n.calendarAddDayEvent,
-                onPressed: onAdd,
-              ),
-            ],
-          ),
-          SizedBox(height: context.spacing.xxs),
           if (!hasEvents)
             Text(
               context.l10n.calendarDayEventsEmpty,
@@ -3950,12 +4243,19 @@ class DayEventsStrip extends StatelessWidget {
             )
           else ...[
             ...meetings.map(
-              (MeetingOccurrence meeting) =>
-                  _AllDayMeetingRow(meeting: meeting),
+              (MeetingOccurrence meeting) => _AllDayMeetingRow(
+                meeting: meeting,
+                date: date,
+                focusController: focusController,
+              ),
             ),
             ...events.map(
-              (DayEvent event) =>
-                  _DayEventBulletRow(event: event, onTap: () => onEdit(event)),
+              (DayEvent event) => _DayEventBulletRow(
+                event: event,
+                date: date,
+                focusController: focusController,
+                onTap: () => onEdit(event),
+              ),
             ),
           ],
         ],
@@ -3965,26 +4265,44 @@ class DayEventsStrip extends StatelessWidget {
 }
 
 class _AllDayMeetingRow extends StatelessWidget {
-  const _AllDayMeetingRow({required this.meeting});
+  const _AllDayMeetingRow({
+    required this.meeting,
+    required this.date,
+    required this.focusController,
+  });
 
   final MeetingOccurrence meeting;
+  final DateTime date;
+  final AxiCollectionFocusController focusController;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: context.spacing.xxs),
-      child: AxiListButton(
-        leading: Icon(
-          Icons.groups_outlined,
-          size: context.sizing.menuItemIconSize,
-        ),
-        onPressed: () =>
-            showMeetingDetailsPage(context, meeting: meeting.details),
-        child: Text(
-          meeting.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.labelSm.strong,
+      child: _CalendarScheduleEntryFocus(
+        kind: CalendarScheduleEntryKind.meeting,
+        id: meeting.id,
+        date: date,
+        controller: focusController,
+        builder: (context, focusNode) => AxiListButton(
+          focusNode: focusNode,
+          skipTraversal: true,
+          semanticLabel: context.l10n.calendarScheduleAllDayMeetingSummary(
+            meeting.title,
+            MaterialLocalizations.of(context).formatFullDate(date),
+          ),
+          leading: Icon(
+            Icons.groups_outlined,
+            size: context.sizing.menuItemIconSize,
+          ),
+          onPressed: () =>
+              showMeetingDetailsPage(context, meeting: meeting.details),
+          child: Text(
+            meeting.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.labelSm.strong,
+          ),
         ),
       ),
     );
@@ -3992,73 +4310,120 @@ class _AllDayMeetingRow extends StatelessWidget {
 }
 
 class _DayEventBulletRow extends StatelessWidget {
-  const _DayEventBulletRow({required this.event, required this.onTap});
+  const _DayEventBulletRow({
+    required this.event,
+    required this.date,
+    required this.focusController,
+    required this.onTap,
+  });
 
   final DayEvent event;
+  final DateTime date;
+  final AxiCollectionFocusController focusController;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final ShadColorScheme colors = context.colorScheme;
-    final ShadTextTheme textTheme = context.textTheme;
-    final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
-    );
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.spacing.xxs),
-      child: AxiTapBounce(
-        child: ShadFocusable(
-          canRequestFocus: true,
-          builder: (context, _, _) {
-            return Material(
-              type: MaterialType.transparency,
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: ShadGestureDetector(
-                cursor: SystemMouseCursors.click,
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                child: Container(
-                  width: double.infinity,
-                  constraints: BoxConstraints(
-                    minHeight: context.sizing.menuItemHeight,
-                  ),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.xs,
-                    vertical: context.spacing.xxs,
-                  ),
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: context.spacing.s,
-                        height: context.spacing.s,
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      SizedBox(width: context.spacing.s),
-                      Expanded(
-                        child: Text(
-                          event.title,
-                          style: textTheme.labelSm.strong.copyWith(
-                            color: colors.foreground,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: context.spacing.xxs),
+    child: _CalendarScheduleEntryFocus(
+      kind: CalendarScheduleEntryKind.dayEvent,
+      id: event.id,
+      date: date,
+      controller: focusController,
+      builder: (context, focusNode) => AxiListButton(
+        focusNode: focusNode,
+        skipTraversal: true,
+        semanticLabel: context.l10n.calendarScheduleDayEventSummary(
+          event.recurrence != null && !event.recurrence!.isNone
+              ? '${event.title} — ${context.l10n.calendarDayEventEditSeries}'
+              : event.title,
+          MaterialLocalizations.of(context).formatFullDate(date),
+        ),
+        onPressed: onTap,
+        leading: Icon(
+          Icons.circle,
+          size: context.sizing.menuItemIconSize,
+          color: context.colorScheme.primary,
+        ),
+        child: Text(
+          event.recurrence != null && !event.recurrence!.isNone
+              ? '${event.title} — ${context.l10n.calendarDayEventEditSeries}'
+              : event.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.labelSm.strong,
         ),
       ),
+    ),
+  );
+}
+
+class _CalendarScheduleEntryFocus extends StatelessWidget {
+  const _CalendarScheduleEntryFocus({
+    required this.kind,
+    required this.id,
+    required this.date,
+    required this.controller,
+    required this.builder,
+  });
+
+  final CalendarScheduleEntryKind kind;
+  final String id;
+  final DateTime date;
+  final AxiCollectionFocusController controller;
+  final Widget Function(BuildContext, FocusNode) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = (kind, id, DateUtils.dateOnly(date));
+    final ordinal = controller.itemKeys.indexOf(key);
+    assert(
+      ordinal >= 0,
+      'A rendered occurrence must be in its schedule projection.',
+    );
+    return Semantics(
+      sortKey: OrdinalSortKey(ordinal.toDouble(), name: 'calendar-schedule'),
+      child: AxiCollectionItem(itemKey: key, builder: builder),
     );
   }
+}
+
+class _CalendarPeriodHeading extends StatelessWidget {
+  const _CalendarPeriodHeading({
+    required this.focusNode,
+    required this.label,
+    required this.child,
+  });
+
+  final FocusNode focusNode;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: focusNode,
+    skipTraversal: true,
+    child: Semantics(
+      header: true,
+      label: label,
+      explicitChildNodes: true,
+      child: AnimatedBuilder(
+        animation: focusNode,
+        child: child,
+        builder: (context, child) => DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: context.radius,
+              side: focusNode.hasPrimaryFocus
+                  ? context.borderSide.copyWith(color: context.colorScheme.ring)
+                  : BorderSide.none,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
 
 class _CalendarDateSlideTransition extends StatelessWidget {
@@ -4170,10 +4535,38 @@ class _CalendarGridContent extends StatelessWidget {
                 key: ValueKey<String>(keyId),
                 task: task,
                 bindings: bindings,
-                child: CalendarTaskSurface(
-                  task: task,
-                  isDayView: isDayView,
-                  bindings: bindings,
+                child: _CalendarScheduleEntryFocus(
+                  kind: CalendarScheduleEntryKind.task,
+                  id: task.id,
+                  date: columnDate,
+                  controller: gridState._scheduleFocus,
+                  builder: (context, focusNode) => CalendarTaskSurface(
+                    task: task,
+                    isDayView: isDayView,
+                    bindings: bindings,
+                    focusNode: focusNode,
+                    semanticLabel: context.l10n.calendarScheduleTaskSummary(
+                      task.title,
+                      MaterialLocalizations.of(
+                        context,
+                      ).formatFullDate(columnDate),
+                      task.effectiveEndDate == null
+                          ? TimeFormatter.formatTime(task.scheduledTime!)
+                          : context.l10n.commonRangeLabel(
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                task.scheduledTime!,
+                              ),
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                task.effectiveEndDate!,
+                              ),
+                            ),
+                      task.isCompleted
+                          ? context.l10n.calendarStatusCompleted
+                          : context.l10n.calendarStatusPending,
+                    ),
+                  ),
                 ),
               ),
             );
@@ -4208,15 +4601,39 @@ class _CalendarGridContent extends StatelessWidget {
                   ),
                   task: task,
                   bindings: bindings,
-                  child: CalendarTaskSurface(
-                    task: task,
-                    isDayView: isDayView,
-                    bindings: bindings,
-                    supportsTaskActions: false,
-                    accentColorOverride: context.colorScheme.mutedForeground,
-                    overlay: Icon(
-                      Icons.groups_outlined,
-                      size: context.sizing.menuItemIconSize,
+                  child: _CalendarScheduleEntryFocus(
+                    kind: CalendarScheduleEntryKind.meeting,
+                    id: meeting.id,
+                    date: date,
+                    controller: gridState._scheduleFocus,
+                    builder: (context, focusNode) => CalendarTaskSurface(
+                      task: task,
+                      isDayView: isDayView,
+                      bindings: bindings,
+                      focusNode: focusNode,
+                      semanticLabel: context.l10n
+                          .calendarScheduleMeetingSummary(
+                            meeting.title,
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatFullDate(date),
+                            context.l10n.commonRangeLabel(
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                meeting.start,
+                              ),
+                              TimeFormatter.formatFriendlyDateTime(
+                                context.l10n,
+                                meeting.end,
+                              ),
+                            ),
+                          ),
+                      supportsTaskActions: false,
+                      accentColorOverride: context.colorScheme.mutedForeground,
+                      overlay: Icon(
+                        Icons.groups_outlined,
+                        size: context.sizing.menuItemIconSize,
+                      ),
                     ),
                   ),
                 ),
@@ -4230,7 +4647,17 @@ class _CalendarGridContent extends StatelessWidget {
                 ),
                 meeting: meeting,
                 date: date,
-                child: _CalendarMeetingSurface(meeting: meeting),
+                child: _CalendarScheduleEntryFocus(
+                  kind: CalendarScheduleEntryKind.meeting,
+                  id: meeting.id,
+                  date: date,
+                  controller: gridState._scheduleFocus,
+                  builder: (context, focusNode) => _CalendarMeetingSurface(
+                    meeting: meeting,
+                    date: date,
+                    focusNode: focusNode,
+                  ),
+                ),
               ),
             );
           }
@@ -4367,13 +4794,29 @@ class _CalendarGridContent extends StatelessWidget {
 }
 
 class _CalendarMeetingSurface extends StatelessWidget {
-  const _CalendarMeetingSurface({required this.meeting});
+  const _CalendarMeetingSurface({
+    required this.meeting,
+    required this.date,
+    required this.focusNode,
+  });
 
   final MeetingOccurrence meeting;
+  final DateTime date;
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
     return AxiListButton(
+      focusNode: focusNode,
+      skipTraversal: true,
+      semanticLabel: context.l10n.calendarScheduleMeetingSummary(
+        meeting.title,
+        MaterialLocalizations.of(context).formatFullDate(date),
+        context.l10n.commonRangeLabel(
+          TimeFormatter.formatFriendlyDateTime(context.l10n, meeting.start),
+          TimeFormatter.formatFriendlyDateTime(context.l10n, meeting.end),
+        ),
+      ),
       backgroundColor: context.colorScheme.mutedForeground.withValues(
         alpha: context.motion.tapHoverAlpha,
       ),
@@ -4750,6 +5193,7 @@ class _CalendarGridContextMenu extends StatelessWidget {
       items.add(
         AxiMenuItem(
           action: AxiMenuAction(
+            key: (targetSlot, 'paste'),
             label: context.l10n.calendarPasteTaskHere,
             leading: const Icon(Icons.content_paste_outlined),
             onPressed: () {
@@ -4764,6 +5208,7 @@ class _CalendarGridContextMenu extends StatelessWidget {
       items.add(
         AxiMenuItem(
           action: AxiMenuAction(
+            key: (targetSlot, 'quick-add'),
             label: context.l10n.calendarQuickAddTask,
             leading: const Icon(Icons.add_circle_outline),
             onPressed: () {
@@ -4937,6 +5382,7 @@ class _HeaderNavButton extends StatelessWidget {
       hoverBackgroundColor: colors.primary.withValues(
         alpha: context.motion.tapHoverAlpha,
       ),
+      semanticLabel: tooltip,
       tooltip: tooltip,
     );
 
@@ -4990,6 +5436,9 @@ class _CalendarDayHeaderState extends State<_CalendarDayHeader> {
         : baseBackground;
 
     return AxiPlainHeaderButton(
+      semanticLabel:
+          '${MaterialLocalizations.of(context).formatFullDate(widget.date)}, '
+          '${context.l10n.calendarDayEventsTitle}: $dayEventCount',
       onPressed: enabled
           ? () => widget.gridState._selectDateAndSwitchToDay(widget.date)
           : null,

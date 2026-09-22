@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/common/ui/buttons/axi_icon_button.dart';
-import 'axi_input.dart';
+import 'package:axichat/src/common/ui/axi_input.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 
 class SearchInputField extends StatelessWidget {
   const SearchInputField({
@@ -60,6 +61,7 @@ class SearchInputField extends StatelessWidget {
           ? null
           : AxiIconButton.ghost(
               iconData: LucideIcons.x,
+              semanticLabel: clearTooltip ?? context.l10n.commonClear,
               tooltip: clearTooltip,
               buttonSize: resolvedButtonSize,
               tapTargetSize: resolvedButtonSize,

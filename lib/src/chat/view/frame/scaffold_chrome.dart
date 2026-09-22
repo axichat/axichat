@@ -674,6 +674,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                     if (showCloseButton)
                       AxiIconButton.ghost(
                         iconData: LucideIcons.arrowLeft,
+                        semanticLabel: context.l10n.commonBack,
                         tooltip: context.l10n.commonBack,
                         onPressed: () {
                           unawaited(
@@ -797,6 +798,9 @@ class _ChatScaffoldAppBar extends StatelessWidget
             iconData: chatEntity!.encryptionProtocol.isOmemo
                 ? LucideIcons.lock
                 : LucideIcons.lockOpen,
+            semanticLabel: chatEntity!.encryptionProtocol.isOmemo
+                ? context.l10n.chatEncryptionDisableAction
+                : context.l10n.chatEncryptionEnableAction,
             tooltip: chatEntity!.encryptionProtocol.isOmemo
                 ? context.l10n.chatEncryptionDisableAction
                 : context.l10n.chatEncryptionEnableAction,
@@ -834,6 +838,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                     (!chatEntity!.defaultTransport.isEmail ||
                         state.emailChatSendingAvailable))
                   AppBarActionItem(
+                    key: 'invite-to-axichat',
                     label: l10n.chatAxichatInviteAction,
                     iconData: LucideIcons.userPlus,
                     enabled:
@@ -844,6 +849,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   ),
                 if (isEmailBacked)
                   AppBarActionItem(
+                    key: 'collapse-long-emails',
                     label: l10n.chatCollapseLongEmails,
                     iconData: LucideIcons.minimize2,
                     selected: owner._collapseLongEmailMessages,
@@ -851,11 +857,13 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   ),
                 if (isGroupChat)
                   AppBarActionItem(
+                    key: 'members',
                     label: l10n.chatRoomMembers,
                     iconData: LucideIcons.users,
                     onPressed: owner._showMembers,
                   ),
                 AppBarActionItem(
+                  key: 'search',
                   label: searchActive
                       ? l10n.chatSearchClose
                       : l10n.chatSearchMessages,
@@ -865,12 +873,14 @@ class _ChatScaffoldAppBar extends StatelessWidget
                       context.read<ChatSearchCubit>().toggleActive(),
                 ),
                 AppBarActionItem(
+                  key: 'attachments',
                   label: l10n.chatAttachmentTooltip,
                   iconData: LucideIcons.image,
                   selected: owner._chatRoute.isGallery,
                   onPressed: owner._openChatAttachments,
                 ),
                 AppBarActionItem(
+                  key: 'important',
                   label: owner._chatRoute.isImportant
                       ? l10n.commonClose
                       : l10n.chatImportantMessagesTooltip,
@@ -884,6 +894,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   onPressed: owner._toggleImportantMessagesRoute,
                 ),
                 AppBarActionItem(
+                  key: 'pinned',
                   label: owner._pinnedPanelVisible
                       ? l10n.commonClose
                       : l10n.chatPinnedMessagesTooltip,
@@ -898,6 +909,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                 ),
                 if (chatCalendarAvailable)
                   AppBarActionItem(
+                    key: 'calendar',
                     label: showingChatCalendar
                         ? l10n.commonClose
                         : l10n.homeRailCalendar,
@@ -913,6 +925,7 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   ),
                 if (canShowSettings)
                   AppBarActionItem(
+                    key: 'settings',
                     label: isSettingsRoute
                         ? l10n.chatCloseSettings
                         : l10n.chatSettings,

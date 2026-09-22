@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -160,14 +161,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   });
 
@@ -178,14 +184,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.primary;
 
@@ -196,14 +207,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.secondary;
 
@@ -214,14 +230,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.outline;
 
@@ -232,14 +253,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.ghost;
 
@@ -250,14 +276,19 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.link;
 
@@ -268,16 +299,62 @@ class AxiButton extends StatefulWidget {
     this.constrainChild = false,
     this.leading,
     this.trailing,
-    this.selected = false,
+    this.selected,
     this.onPressed,
     this.onLongPress,
     this.loading = false,
+    this.busy = false,
+    this.autofocus = false,
+    this.skipTraversal = false,
+    this.focusNode,
     this.widthBehavior = AxiButtonWidth.fit,
     this.width,
     this.tooltip,
     this.semanticLabel,
+    this.semanticLink,
     this.foregroundColor,
   }) : variant = AxiButtonVariant.destructive;
+
+  AxiButton.text({
+    Key? key,
+    required String label,
+    AxiButtonVariant variant = AxiButtonVariant.primary,
+    AxiButtonSize size = AxiButtonSize.regular,
+    Widget? leading,
+    Widget? trailing,
+    bool? selected,
+    VoidCallback? onPressed,
+    VoidCallback? onLongPress,
+    bool loading = false,
+    bool busy = false,
+    FocusNode? focusNode,
+    bool autofocus = false,
+    bool skipTraversal = false,
+    AxiButtonWidth widthBehavior = AxiButtonWidth.fit,
+    double? width,
+    String? tooltip,
+    Color? foregroundColor,
+  }) : this(
+         key: key,
+         variant: variant,
+         size: size,
+         leading: leading,
+         trailing: trailing,
+         selected: selected,
+         onPressed: onPressed,
+         onLongPress: onLongPress,
+         loading: loading,
+         busy: busy,
+         focusNode: focusNode,
+         autofocus: autofocus,
+         skipTraversal: skipTraversal,
+         widthBehavior: widthBehavior,
+         width: width,
+         tooltip: tooltip,
+         foregroundColor: foregroundColor,
+         semanticLabel: label,
+         child: Text(label),
+       );
 
   final AxiButtonVariant variant;
   final AxiButtonSize size;
@@ -285,14 +362,20 @@ class AxiButton extends StatefulWidget {
   final bool constrainChild;
   final Widget? leading;
   final Widget? trailing;
-  final bool selected;
+  final bool? selected;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
   final bool loading;
+
+  final bool busy;
+  final bool autofocus;
+  final bool skipTraversal;
+  final FocusNode? focusNode;
   final AxiButtonWidth widthBehavior;
   final double? width;
   final String? tooltip;
   final String? semanticLabel;
+  final Uri? semanticLink;
   final Color? foregroundColor;
 
   @override
@@ -328,7 +411,8 @@ class _AxiButtonState extends State<AxiButton> {
       builder: (context, states, _) {
         final bool enabled =
             (widget.onPressed != null || widget.onLongPress != null) &&
-            !widget.loading;
+            !widget.loading &&
+            !widget.busy;
         final VoidCallback? onTap = enabled
             ? withSelectionHaptic(widget.onPressed)
             : null;
@@ -345,7 +429,7 @@ class _AxiButtonState extends State<AxiButton> {
         final bool hovered = states.contains(WidgetState.hovered);
         final bool pressed = states.contains(WidgetState.pressed);
         final bool focused = states.contains(WidgetState.focused);
-        final bool hoverOrFocus = hovered || focused || widget.selected;
+        final bool hoverOrFocus = hovered || focused || widget.selected == true;
         final ShadButtonTheme buttonTheme = widget.variant.themeFor(
           ShadTheme.of(context),
         );
@@ -363,8 +447,9 @@ class _AxiButtonState extends State<AxiButton> {
               hovered: hoverOrFocus,
               pressed: pressed,
             );
-        final BorderSide? borderSide =
-            widget.variant == AxiButtonVariant.outline
+        final BorderSide? borderSide = focused
+            ? context.borderSide.copyWith(color: context.colorScheme.ring)
+            : widget.variant == AxiButtonVariant.outline
             ? BorderSide(
                 color: context.borderSide.color,
                 width: context.borderSide.width,
@@ -448,60 +533,52 @@ class _AxiButtonState extends State<AxiButton> {
           color: background,
           shape: shape,
           clipBehavior: Clip.antiAlias,
-          child: ShadFocusable(
-            canRequestFocus: enabled,
-            onFocusChange: enabled
-                ? (value) => _updateState(WidgetState.focused, value)
+          child: ShadGestureDetector(
+            excludeFromSemantics: true,
+            cursor: enabled
+                ? (buttonTheme.cursor ?? SystemMouseCursors.click)
+                : MouseCursor.defer,
+            behavior: HitTestBehavior.opaque,
+            hoverStrategies:
+                buttonTheme.hoverStrategies ??
+                ShadTheme.of(context).hoverStrategies,
+            longPressDuration: buttonTheme.longPressDuration,
+            onHoverChange: enabled
+                ? (value) => _updateState(WidgetState.hovered, value)
                 : null,
-            builder: (context, focused, child) =>
-                child ?? const SizedBox.shrink(),
-            child: ShadGestureDetector(
-              excludeFromSemantics: true,
-              cursor: enabled
-                  ? (buttonTheme.cursor ?? SystemMouseCursors.click)
-                  : MouseCursor.defer,
-              behavior: HitTestBehavior.opaque,
-              hoverStrategies:
-                  buttonTheme.hoverStrategies ??
-                  ShadTheme.of(context).hoverStrategies,
-              longPressDuration: buttonTheme.longPressDuration,
-              onHoverChange: enabled
-                  ? (value) => _updateState(WidgetState.hovered, value)
-                  : null,
-              onTap: onTap,
-              onLongPress: onLongPress,
-              onTapDown: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, true);
-                      _bounceController.handleTapDown(details);
-                    }
-                  : null,
-              onTapUp: enabled
-                  ? (details) {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapUp(details);
-                    }
-                  : null,
-              onTapCancel: enabled
-                  ? () {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.handleTapCancel();
-                    }
-                  : null,
-              onLongPressStart: enabled
-                  ? (_) {
-                      _updateState(WidgetState.pressed, true);
-                      _bounceController.setPressed(true);
-                    }
-                  : null,
-              onLongPressEnd: enabled
-                  ? (_) {
-                      _updateState(WidgetState.pressed, false);
-                      _bounceController.setPressed(false);
-                    }
-                  : null,
-              child: content,
-            ),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onTapDown: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.handleTapDown(details);
+                  }
+                : null,
+            onTapUp: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapUp(details);
+                  }
+                : null,
+            onTapCancel: enabled
+                ? () {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapCancel();
+                  }
+                : null,
+            onLongPressStart: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.setPressed(true);
+                  }
+                : null,
+            onLongPressEnd: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.setPressed(false);
+                  }
+                : null,
+            child: content,
           ),
         );
 
@@ -530,7 +607,9 @@ class _AxiButtonState extends State<AxiButton> {
         }
 
         button = Opacity(
-          opacity: enabled ? 1 : ShadTheme.of(context).disabledOpacity,
+          opacity: enabled || focused
+              ? 1
+              : ShadTheme.of(context).disabledOpacity,
           child: button,
         );
 
@@ -542,12 +621,20 @@ class _AxiButtonState extends State<AxiButton> {
           );
         }
 
-        return Semantics(
-          button: true,
+        return AxiButtonInteraction(
           enabled: enabled,
+          busy: widget.busy || widget.loading,
+          loading: widget.loading,
+          focusNode: widget.focusNode,
+          autofocus: widget.autofocus,
+          skipTraversal: widget.skipTraversal,
+          onFocusChange: (value) => _updateState(WidgetState.focused, value),
           selected: widget.selected,
-          label: widget.semanticLabel ?? widget.tooltip,
-          onTap: onTap,
+          semanticLink: widget.semanticLink,
+          semanticLabel:
+              widget.semanticLabel ??
+              (widget.child == null ? widget.tooltip : null),
+          onPressed: onTap,
           onLongPress: onLongPress,
           child: button,
         );

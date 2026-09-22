@@ -33,8 +33,10 @@ class SignupAvatarEditorPanel extends StatefulWidget {
     this.onCropChanged,
     this.onCropReset,
     this.onCropCommitted,
+    this.processing = false,
   });
 
+  final bool processing;
   final AvatarEditorMode mode;
   final Uint8List? avatarBytes;
   final Future<void> Function() onShuffle;
@@ -62,6 +64,7 @@ class SignupAvatarEditorPanel extends StatefulWidget {
 class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
   bool _shuffling = false;
   bool _shufflingBackground = false;
+  bool _uploading = false;
   int _previewVersion = 0;
   Uint8List? _lastPreviewBytes;
   Rect? _localCropRect;
@@ -109,6 +112,15 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
     }
   }
 
+  Future<void> _handleUpload() async {
+    setState(() => _uploading = true);
+    try {
+      await widget.onUpload();
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
   void _scheduleCropChange(Rect rect) {
     if (!mounted) return;
     widget.onCropChanged?.call(rect);
@@ -116,10 +128,9 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
   }
 
   void _handleCropReset() {
-    final rect = widget.cropRect;
     if (!mounted) return;
     widget.onCropReset?.call();
-    setState(() => _localCropRect = rect);
+    setState(() => _localCropRect = null);
   }
 
   void _handleCropCommit(Rect rect) {
@@ -137,7 +148,8 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
     final avatarActionSpacing = spacing.s;
     final avatarActionIconSize = sizing.iconButtonIconSize;
     final showCrop = widget.mode == AvatarEditorMode.cropOnly;
-    final busy = _shuffling || _shufflingBackground;
+    final busy =
+        widget.processing || _shuffling || _shufflingBackground || _uploading;
     final cropBytes = showCrop ? widget.cropBytes ?? _lastPreviewBytes : null;
     final imageWidth = showCrop ? widget.imageWidth : null;
     final imageHeight = showCrop ? widget.imageHeight : null;
@@ -174,6 +186,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             padding: EdgeInsets.all(spacing.s),
             child: Center(
               child: AxiImageCropper(
+                busy: busy,
                 bytes: safeBytes,
                 imageWidth: safeImageWidth,
                 imageHeight: safeImageHeight,
@@ -190,7 +203,8 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           Align(
             alignment: Alignment.centerRight,
             child: AxiButton.secondary(
-              onPressed: onCropCommitted == null
+              busy: busy,
+              onPressed: busy || onCropCommitted == null
                   ? null
                   : () => _handleCropCommit(
                       _localCropRect ?? widget.cropRect ?? cropFallback,
@@ -246,7 +260,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             AxiButton.secondary(
               size: AxiButtonSize.sm,
               widthBehavior: buttonWidthBehavior,
-              loading: _shuffling,
+              busy: busy,
               onPressed: busy ? null : _handleShuffle,
               leading: Icon(LucideIcons.refreshCw, size: avatarActionIconSize),
               child: Text(
@@ -258,7 +272,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             AxiButton.secondary(
               size: AxiButtonSize.sm,
               widthBehavior: buttonWidthBehavior,
-              loading: _shufflingBackground,
+              busy: busy,
               onPressed: busy || !allowBackgroundShuffle
                   ? null
                   : () async {
@@ -274,11 +288,8 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
             AxiButton.outline(
               size: AxiButtonSize.sm,
               widthBehavior: buttonWidthBehavior,
-              onPressed: busy
-                  ? null
-                  : () async {
-                      await widget.onUpload();
-                    },
+              busy: busy,
+              onPressed: busy ? null : _handleUpload,
               leading: Icon(LucideIcons.upload, size: avatarActionIconSize),
               child: Text(
                 l10n.signupAvatarUploadImage,

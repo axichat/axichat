@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 class AppBarActionItem {
   const AppBarActionItem({
+    required this.key,
     required this.label,
     required this.iconData,
     this.icon,
@@ -20,6 +21,7 @@ class AppBarActionItem {
     this.tooltip,
   });
 
+  final Object key;
   final String label;
   final IconData iconData;
   final Widget? icon;
@@ -35,6 +37,8 @@ class AppBarActionItem {
   AxiMenuAction toMenuAction() {
     final bool isEnabled = enabled && onPressed != null;
     return AxiMenuAction(
+      key: key,
+      loading: loading,
       label: label,
       icon: iconData,
       leading: icon,
@@ -116,13 +120,13 @@ class AppBarActions extends StatelessWidget {
           children: [
             for (var index = 0; index < actions.length; index++) ...[
               KeyedSubtree(
-                key: ValueKey<String>(
-                  'app-bar-action-${actions[index].iconData}',
-                ),
+                key: ValueKey(actions[index].key),
                 child: actions[index].ghost
                     ? AxiIconButton.ghost(
                         iconData: actions[index].iconData,
                         icon: actions[index].icon,
+                        semanticLabel:
+                            actions[index].tooltip ?? actions[index].label,
                         tooltip: actions[index].tooltip ?? actions[index].label,
                         selected: actions[index].selected,
                         loading: actions[index].loading,
@@ -133,6 +137,8 @@ class AppBarActions extends StatelessWidget {
                     : AxiIconButton.outline(
                         iconData: actions[index].iconData,
                         icon: actions[index].icon,
+                        semanticLabel:
+                            actions[index].tooltip ?? actions[index].label,
                         tooltip: actions[index].tooltip ?? actions[index].label,
                         selected: actions[index].selected,
                         loading: actions[index].loading,

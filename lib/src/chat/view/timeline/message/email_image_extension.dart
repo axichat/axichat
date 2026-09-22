@@ -12,6 +12,7 @@ import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/media_decode_safety.dart';
 import 'package:axichat/src/common/network_safety.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/email_html_structure_extension.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -141,6 +142,7 @@ List<HtmlExtension> createEmailHtmlExtensions({
   required bool shouldLoadImages,
 }) {
   return <HtmlExtension>[
+    const EmailHtmlStructureExtension(),
     createEmailImageExtension(shouldLoad: shouldLoadImages),
   ];
 }

@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:axichat/src/storage/credential_store.dart';
@@ -14,6 +15,8 @@ class DeleteCredentialsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AxiIconButton.ghost(
+      semanticLabel: context.l10n.debugDeleteStoredCredentials,
+      tooltip: context.l10n.debugDeleteStoredCredentials,
       iconData: LucideIcons.delete,
       onPressed: () async {
         await context.read<CredentialStore>().deleteAll();

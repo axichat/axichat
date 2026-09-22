@@ -70,6 +70,7 @@ class SelectionSummaryHeader extends StatelessWidget {
         ),
         AxiIconButton(
           iconData: LucideIcons.x,
+          semanticLabel: resolvedTooltip,
           tooltip: resolvedTooltip,
           onPressed: onClear,
         ),

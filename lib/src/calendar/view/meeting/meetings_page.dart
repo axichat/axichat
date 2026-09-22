@@ -220,6 +220,7 @@ class _MeetingsHeader extends StatelessWidget {
         children: [
           AxiIconButton.ghost(
             iconData: Icons.arrow_back,
+            semanticLabel: context.l10n.commonBack,
             tooltip: context.l10n.commonBack,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
@@ -259,6 +260,7 @@ class _NewMeetingButton extends StatelessWidget {
     if (ResponsiveHelper.isCompact(context)) {
       return AxiIconButton(
         iconData: Icons.add,
+        semanticLabel: context.l10n.meetingsNewAction,
         tooltip: context.l10n.meetingsNewAction,
         onPressed: enabled
             ? () => showMeetingEditorPage(
@@ -559,6 +561,7 @@ class _MeetingUnavailable extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: AxiIconButton.ghost(
                 iconData: Icons.arrow_back,
+                semanticLabel: context.l10n.commonBack,
                 tooltip: context.l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
@@ -594,6 +597,7 @@ class _MeetingDetailsHeader extends StatelessWidget {
           if (showBack) ...[
             AxiIconButton.ghost(
               iconData: Icons.arrow_back,
+              semanticLabel: context.l10n.commonBack,
               tooltip: context.l10n.commonBack,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
@@ -632,6 +636,7 @@ class _MeetingEditButton extends StatelessWidget {
         if (ResponsiveHelper.isCompact(context)) {
           return AxiIconButton.outline(
             iconData: Icons.edit_outlined,
+            semanticLabel: context.l10n.meetingEditAction,
             tooltip: context.l10n.meetingEditAction,
             onPressed: canSendFromAccount
                 ? () => showMeetingEditorPage(

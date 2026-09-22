@@ -31,6 +31,103 @@ class ComposeIntent extends Intent {
   const ComposeIntent();
 }
 
+class ComposeSourceScope extends StatefulWidget {
+  const ComposeSourceScope({super.key, required this.child});
+
+  final Widget child;
+
+  static Future<bool> Function()? forWindow(
+    BuildContext context,
+    int windowId,
+  ) => context
+      .dependOnInheritedWidgetOfExactType<_ComposeSources>()
+      ?.sources[windowId];
+
+  static void _register(
+    BuildContext context,
+    int windowId,
+    Future<bool> Function() callback,
+  ) {
+    context.getInheritedWidgetOfExactType<_ComposeSources>()?.owner.register(
+      windowId,
+      callback,
+    );
+  }
+
+  @override
+  State<ComposeSourceScope> createState() => _ComposeSourceScopeState();
+}
+
+class _ComposeSourceScopeState extends State<ComposeSourceScope> {
+  final _sources = <int, Future<bool> Function()>{};
+
+  void register(int windowId, Future<bool> Function() callback) {
+    setState(() => _sources[windowId] = callback);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocListener<ComposeWindowCubit, ComposeWindowState>(
+        listener: (context, state) {
+          final windowIds = state.windows.map((window) => window.id).toSet();
+          if (_sources.keys.every(windowIds.contains)) return;
+          setState(
+            () => _sources.removeWhere((id, _) => !windowIds.contains(id)),
+          );
+        },
+        child: _ComposeSources(
+          owner: this,
+          sources: Map.unmodifiable(_sources),
+          child: widget.child,
+        ),
+      );
+}
+
+class _ComposeSources extends InheritedWidget {
+  const _ComposeSources({
+    required this.owner,
+    required this.sources,
+    required super.child,
+  });
+
+  final _ComposeSourceScopeState owner;
+  final Map<int, Future<bool> Function()> sources;
+
+  @override
+  bool updateShouldNotify(_ComposeSources oldWidget) =>
+      !mapEquals(sources, oldWidget.sources);
+}
+
+class ComposeSourceReturnButton extends StatefulWidget {
+  const ComposeSourceReturnButton({super.key, required this.onReturn});
+
+  final Future<bool> Function() onReturn;
+
+  @override
+  State<ComposeSourceReturnButton> createState() =>
+      _ComposeSourceReturnButtonState();
+}
+
+class _ComposeSourceReturnButtonState extends State<ComposeSourceReturnButton> {
+  bool _returning = false;
+
+  Future<void> _returnToSource() async {
+    setState(() => _returning = true);
+    try {
+      await widget.onReturn();
+    } finally {
+      if (mounted) setState(() => _returning = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AxiButton.ghost(
+    busy: _returning,
+    onPressed: _returning ? null : _returnToSource,
+    child: Text(context.l10n.chatHistoryReturnToMessage),
+  );
+}
+
 class MobileComposeDraftHostScope extends InheritedWidget {
   MobileComposeDraftHostScope({
     super.key,
@@ -94,6 +191,7 @@ void openComposeDraft(
   List<String> forwardedSourceAttachmentMetadataIds = const <String>[],
   Map<String, MessageTransport> recipientTransportOverrides = const {},
   bool autosaveEnabled = false,
+  Future<bool> Function()? onReturnToSource,
 }) {
   final env = EnvScope.maybeOf(context);
   final platform = env?.platform ?? defaultTargetPlatform;
@@ -121,7 +219,12 @@ void openComposeDraft(
   };
   if (isDesktopPlatform ||
       resolveCommandSurface(context) != CommandSurface.sheet) {
-    context.read<ComposeWindowCubit>().openDraft(seed: resolvedSeed);
+    final windowId = context.read<ComposeWindowCubit>().openDraft(
+      seed: resolvedSeed,
+    );
+    if (onReturnToSource != null) {
+      ComposeSourceScope._register(context, windowId, onReturnToSource);
+    }
     return;
   }
   final navigator = Navigator.maybeOf(context, rootNavigator: true);
@@ -138,7 +241,8 @@ void openComposeDraft(
     platform: platform,
     duration: animationDuration,
     opaque: composeRouteOpaque,
-    builder: (_) => ComposeScreen(seed: resolvedSeed),
+    builder: (_) =>
+        ComposeScreen(seed: resolvedSeed, onReturnToSource: onReturnToSource),
   );
   final popped = navigator.push<int>(route);
   if (draftId != null) {

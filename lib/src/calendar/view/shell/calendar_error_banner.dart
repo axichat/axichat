@@ -85,20 +85,21 @@ class ErrorDisplay extends StatelessWidget {
               ),
               const Spacer(),
               if (onDismiss != null)
-                GestureDetector(
-                  onTap: onDismiss,
-                  child: Icon(
-                    Icons.close,
-                    color: scheme.mutedForeground,
-                    size: context.sizing.menuItemIconSize,
-                  ),
+                AxiIconButton.ghost(
+                  onPressed: onDismiss,
+                  iconData: Icons.close,
+                  semanticLabel: l10n.commonDismiss,
+                  tooltip: l10n.commonDismiss,
                 ),
             ],
           ),
           SizedBox(height: spacing.s),
-          Text(
-            _friendlyCalendarErrorMessage(l10n, error),
-            style: context.textTheme.small.copyWith(color: scheme.foreground),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _friendlyCalendarErrorMessage(l10n, error),
+              style: context.textTheme.small.copyWith(color: scheme.foreground),
+            ),
           ),
           if (onRetry != null) ...[
             SizedBox(height: spacing.m),
@@ -154,7 +155,8 @@ class ErrorSnackBar {
     VoidCallback? onRetry,
   }) {
     final scheme = context.colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -172,16 +174,18 @@ class ErrorSnackBar {
                 ),
               ),
             ),
+            if (onRetry != null)
+              AxiButton.secondary(
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  onRetry();
+                },
+                child: Text(context.l10n.commonRetry),
+              ),
           ],
         ),
         backgroundColor: scheme.destructive,
-        action: onRetry != null
-            ? SnackBarAction(
-                label: context.l10n.commonRetry,
-                textColor: scheme.destructiveForeground,
-                onPressed: onRetry,
-              )
-            : null,
+        persist: onRetry != null,
       ),
     );
   }

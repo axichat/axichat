@@ -3977,5 +3977,180 @@
   "chatLinkedViewHistory": "View linked history",
   "chatLinkedUnread": "{count, plural, =1{1 unread linked message} other{{count} unread linked messages}}",
   "@chatLinkedUnread": {"placeholders": {"count": {"type": "int"}}},
-  "omemoFallbackBody": "I sent you an OMEMO-encrypted message, but your client does not support it."
+  "omemoFallbackBody": "I sent you an OMEMO-encrypted message, but your client does not support it.",
+  "commonWorking": "Working",
+  "composerPendingRecipientRequired": "Add or clear the pending recipient before continuing.",
+  "composerPendingRecipientUnsaved": "Pending recipient text has not been saved.",
+  "chatsUnreadOnly": "Unread only",
+  "chatsUnreadFilteredEmpty": "No unread conversations match these filters",
+  "focusRegionNavigation": "Navigation",
+  "focusRegionList": "Active list",
+  "focusRegionComposer": "Message composer",
+  "calendarMonthViewAllEvents": "View all events",
+  "calendarMonthDateSummary": "{date}: {eventCount} events, {meetingCount} meetings",
+  "chatHistoryFirstUnread": "First unread",
+  "chatHistoryLatest": "Latest",
+  "chatHistoryLoadOlder": "Load older messages",
+  "chatHistoryWrite": "Write a message",
+  "chatHistoryEnterMessage": "Read message",
+  "chatHistoryReturnToMessage": "Return to message",
+  "chatHistoryTargetUnavailable": "This message is no longer available.",
+  "@calendarMonthDateSummary": {"placeholders": {"date": {"type": "String"}, "eventCount": {"type": "int"}, "meetingCount": {"type": "int"}}},
+  "contactsRequestsAction": "Contact requests ({count})",
+  "contactsRequestsTitle": "Contact requests",
+  "rosterAcceptRequest": "Accept",
+  "rosterRejectRequest": "Reject",
+  "rosterAcceptRequestLabel": "Accept contact request from {jid}",
+  "rosterRejectRequestLabel": "Reject contact request from {jid}",
+  "@contactsRequestsAction": {"placeholders": {"count": {"type": "int"}}},
+  "@rosterAcceptRequestLabel": {"placeholders": {"jid": {"type": "String"}}},
+  "@rosterRejectRequestLabel": {"placeholders": {"jid": {"type": "String"}}},
+  "calendarScheduleTaskSummary": "Task: {title}, {date}, {timeRange}, {status}",
+  "@calendarScheduleTaskSummary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "timeRange": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarScheduleMeetingSummary": "Meeting: {title}, {date}, {timeRange}",
+  "@calendarScheduleMeetingSummary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "timeRange": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarScheduleDayEventSummary": "All-day event: {title}, {date}",
+  "@calendarScheduleDayEventSummary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarScheduleAllDayMeetingSummary": "All-day meeting: {title}, {date}",
+  "@calendarScheduleAllDayMeetingSummary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "commonPlay": "Play",
+  "commonPause": "Pause",
+  "authShowPassword": "Show password",
+  "authHidePassword": "Hide password",
+  "debugDeleteStoredCredentials": "Delete stored credentials",
+  "calendarRemoveFromPathLabel": "Remove from {name}",
+  "@calendarRemoveFromPathLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keyboardHelpFocus": "Tab and Shift+Tab move between controls. F6 and Shift+F6 move between app regions.",
+  "keyboardHelpCollections": "Use arrow keys and Home/End within lists and menus. Tab leaves the list. Enter or Space activates an action.",
+  "keyboardHelpReading": "In message history, Enter opens a message’s content. Escape or Return to message returns to its summary. Text fields keep their normal editing keys.",
+  "keyboardHelpSurfaces": "Escape closes the innermost menu or dialog and returns to its opener. Back and Close controls are also available.",
+  "keyboardHelpRecipients": "Accept a recipient with Enter, a suggestion, or Add. Tab never adds one. Resolve pending recipient text before sending or saving.",
+  "emailHtmlPreparing": "Preparing message…",
+  "emailHtmlPreparationFailed": "The message could not be prepared. Try again.",
+  "emailHtmlBudgetExceeded": "This message is too large or complex to display completely.",
+  "emailHtmlRowHeader": "Row header",
+  "recoveryCopySecret": "Copy authenticator secret",
+  "recoveryCopySetupUri": "Copy authenticator setup link",
+  "avatarCropLeftLabel": "Left position (pixels)",
+  "avatarCropTopLabel": "Top position (pixels)",
+  "avatarCropSideLabel": "Square size (pixels)",
+  "avatarCropApply": "Apply crop",
+  "avatarCropReset": "Center crop",
+  "avatarCropInvalid": "Enter a square crop within the image bounds.",
+  "attachmentPdfLoading": "Loading document…",
+  "attachmentPdfOpenFailed": "This document could not be opened.",
+  "attachmentPdfPasswordRequired": "Enter the document password.",
+  "attachmentPdfPasswordIncorrect": "The password was not accepted. Try again.",
+  "attachmentPdfPasswordLabel": "Document password",
+  "attachmentPdfUnlock": "Unlock document",
+  "attachmentPdfPageSummary": "Page {page} of {pageCount}",
+  "attachmentPdfPreviousPage": "Previous page",
+  "attachmentPdfNextPage": "Next page",
+  "attachmentPdfShowText": "Read page text",
+  "attachmentPdfShowDocument": "Show document",
+  "attachmentPdfPageLoading": "Loading page text…",
+  "attachmentPdfPageFailed": "Text could not be read from this page.",
+  "attachmentPdfImageOnly": "This page has no extractable text. It may contain an image or scanned text.",
+  "attachmentPdfEmpty": "This document has no pages.",
+  "attachmentPdfPageLinks": "Page links",
+  "attachmentPdfGoToPage": "Go to page {page}",
+  "attachmentPdfTextTruncated": "Only the beginning of this page is shown.",
+  "attachmentPlayVideo": "Play video",
+  "attachmentPauseVideo": "Pause video",
+  "avatarColorCodeLabel": "Color code (AARRGGBB)",
+  "avatarColorCodeInvalid": "Enter 8 hexadecimal digits: alpha, red, green, blue.",
+  "avatarColorPresetAccent": "Accent",
+  "avatarColorPresetPrimary": "Primary",
+  "avatarColorPresetSecondary": "Secondary",
+  "avatarColorPresetCard": "Card",
+  "avatarColorPresetBackground": "Background",
+  "avatarColorPresetForeground": "Muted foreground",
+  "@attachmentPdfPageSummary": {
+    "description": "Current PDF page and total number of pages.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "pageCount": {
+        "type": "int"
+      }
+    }
+  },
+  "@attachmentPdfGoToPage": {
+    "description": "An internal PDF link to a numbered page.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "accessibilityMoveUp": "Move up",
+  "accessibilityMoveDown": "Move down",
+  "accessibilityMoveFirst": "Move to first",
+  "accessibilityMoveLast": "Move to last",
+  "calendarSidebarWidth": "Sidebar width",
+  "calendarSidebarWidthNarrow": "Narrow",
+  "calendarSidebarWidthDefault": "Default",
+  "calendarSidebarWidthWide": "Wide",
+  "calendarDayEventEditSeries": "Edit series",
+  "calendarDayEventSeriesScope": "Changes apply to every occurrence in this series.",
+  "calendarDayEventSaveSeries": "Save series",
+  "calendarDayEventDeleteSeries": "Delete series",
+  "calendarOccurrenceScopeTitle": "Apply schedule changes to",
+  "calendarOccurrenceScopeInstance": "This instance",
+  "calendarOccurrenceScopeFuture": "This and future instances",
+  "calendarOccurrenceSeriesScope": "Completion applies to this instance. Title, description, location, priority, checklist, deadline, reminders, recurrence, and other details apply to the entire series.",
+  "calendarTaskUnavailable": "This task is no longer available. Close the editor and select it again.",
+  "calendarPasteTask": "Paste task…"
 }

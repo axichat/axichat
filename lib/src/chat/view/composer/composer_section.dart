@@ -3,6 +3,26 @@
 
 part of '../chat.dart';
 
+class _ComposerSourceReturn extends StatelessWidget {
+  const _ComposerSourceReturn({required this.child, this.onReturn});
+
+  final Widget child;
+  final Future<bool> Function()? onReturn;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      child,
+      if (onReturn != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ComposeSourceReturnButton(onReturn: onReturn!),
+        ),
+    ],
+  );
+}
+
 class _ComposerModeTransition extends StatelessWidget {
   const _ComposerModeTransition({required this.child});
 
@@ -318,6 +338,10 @@ class _InlineExpandedDraftComposerSectionState
                   const <RosterItem>[];
               return Form(
                 child: DraftComposerView(
+                  recipientInputController:
+                      widget.controller.recipientInputController,
+                  recipientInputFocusNode:
+                      widget.controller.recipientInputFocusNode,
                   enabled: widget.enabled,
                   showValidationMessages: false,
                   recipients: widget.recipients,
@@ -392,6 +416,13 @@ class _InlineExpandedDraftComposerSectionState
 }
 
 class _InlineComposerController {
+  _InlineComposerController({
+    required this.recipientInputController,
+    required this.recipientInputFocusNode,
+  });
+
+  final TextEditingController recipientInputController;
+  final FocusNode recipientInputFocusNode;
   _InlineComposerBinding? _binding;
   TextEditingValue _textValue = const TextEditingValue(
     text: '',
@@ -915,6 +946,8 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                   as List<RosterItem>?) ??
               const <RosterItem>[];
           return RecipientChipsBar(
+            inputController: widget.controller.recipientInputController,
+            inputFocusNode: widget.controller.recipientInputFocusNode,
             recipients: widget.recipients,
             availableChats: widget.availableChats,
             rosterItems: rosterItems,
@@ -956,10 +989,11 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
         ),
       ),
     );
-    if (widget.enabled) {
-      return content;
-    }
-    return IgnorePointer(child: content);
+    return FocusRegion(
+      role: FocusRegionRole.editor,
+      label: context.l10n.focusRegionComposer,
+      child: IgnorePointer(ignoring: !widget.enabled, child: content),
+    );
   }
 }
 
@@ -1339,6 +1373,7 @@ class _PinnedMessageComposerBanner extends StatelessWidget {
           _ComposerBannerTrailing(
             child: AxiIconButton.ghost(
               iconData: LucideIcons.x,
+              semanticLabel: l10n.commonHide,
               tooltip: l10n.commonHide,
               onPressed: onHide,
               color: colors.mutedForeground,
@@ -1708,6 +1743,7 @@ class _ComposerNotice extends StatelessWidget {
             _ComposerBannerTrailing(
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.x,
+                semanticLabel: context.l10n.commonClose,
                 tooltip: context.l10n.commonClose,
                 onPressed: onDismiss,
                 color: foreground,
@@ -1890,6 +1926,7 @@ class AxichatInvitePrompt extends StatelessWidget {
                 },
                 child: AxiIconButton.ghost(
                   iconData: LucideIcons.x,
+                  semanticLabel: l10n.chatAxichatInviteDismiss,
                   tooltip: l10n.chatAxichatInviteDismiss,
                   onPressed: onDismiss,
                 ),

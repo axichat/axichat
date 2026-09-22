@@ -102,7 +102,7 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.errorCleared() = CalendarErrorCleared;
 
-  const factory CalendarEvent.dayViewSelected({required int dayIndex}) =
+  const factory CalendarEvent.dayViewSelected({required DateTime date}) =
       CalendarDayViewSelected;
 
   const factory CalendarEvent.taskDragStarted({required String taskId}) =

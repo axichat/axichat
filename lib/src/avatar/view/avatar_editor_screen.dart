@@ -11,9 +11,9 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/profile/bloc/profile_cubit.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
-import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -69,6 +69,7 @@ class _AvatarEditorBody extends StatelessWidget {
               padding: EdgeInsets.only(left: spacing.s),
               child: AxiIconButton.ghost(
                 iconData: LucideIcons.arrowLeft,
+                semanticLabel: l10n.commonBack,
                 tooltip: l10n.commonBack,
                 onPressed: context.pop,
               ),
@@ -226,7 +227,7 @@ class _AvatarActionButtons extends StatelessWidget {
       spacing: spacing.s,
       children: [
         AxiButton.outline(
-          loading: state.shuffling,
+          busy: state.shuffling,
           onPressed: state.processing || state.publishing || state.shuffling
               ? null
               : () => context.read<AvatarEditorCubit>().shuffleTemplate(colors),
@@ -234,6 +235,7 @@ class _AvatarActionButtons extends StatelessWidget {
           child: Text(l10n.signupAvatarShuffle),
         ),
         AxiButton.outline(
+          busy: state.processing,
           onPressed: state.processing || state.publishing
               ? null
               : context.read<AvatarEditorCubit>().pickImage,
@@ -313,6 +315,7 @@ class _AvatarCenterStage extends StatelessWidget {
               ? ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
                   child: AxiImageCropper(
+                    busy: state.processing || state.publishing,
                     bytes: sourceBytes,
                     imageWidth: imageWidth,
                     imageHeight: imageHeight,
@@ -334,6 +337,7 @@ class _AvatarCenterStage extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(top: spacing.s),
             child: AxiButton.secondary(
+              busy: state.processing,
               onPressed: canCommit
                   ? () => context.read<AvatarEditorCubit>().commitCrop(cropRect)
                   : null,
@@ -362,26 +366,73 @@ class _AvatarCenterStage extends StatelessWidget {
   }
 }
 
-class _BackgroundPicker extends StatelessWidget {
+class _BackgroundPicker extends StatefulWidget {
   const _BackgroundPicker({required this.state});
 
   final AvatarEditorState state;
 
   @override
+  State<_BackgroundPicker> createState() => _BackgroundPickerState();
+}
+
+class _BackgroundPickerState extends State<_BackgroundPicker> {
+  final _formKey = GlobalKey<FormState>();
+  final _colorCode = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _readColor();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BackgroundPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.backgroundColor != widget.state.backgroundColor) {
+      _readColor();
+    }
+  }
+
+  void _readColor() => _colorCode.text = widget.state.backgroundColor
+      .toARGB32()
+      .toRadixString(16)
+      .padLeft(8, '0')
+      .toUpperCase();
+
+  @override
+  void dispose() {
+    _colorCode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _applyColor() async {
+    if (_formKey.currentState?.validateAndFocus() != true) return;
+    final color = Color(int.parse(_colorCode.text, radix: 16));
+    await context.read<AvatarEditorCubit>().setBackgroundColor(
+      color,
+      context.colorScheme,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
     final template = state.draftAvatar?.template;
     final presets = [
-      Colors.transparent,
-      colors.accent,
-      colors.primary,
-      colors.secondary,
-      colors.card,
-      colors.background,
-      colors.foreground.withAlpha((0.65 * 255).round()),
+      (label: l10n.avatarBackgroundTransparent, color: Colors.transparent),
+      (label: l10n.avatarColorPresetAccent, color: colors.accent),
+      (label: l10n.avatarColorPresetPrimary, color: colors.primary),
+      (label: l10n.avatarColorPresetSecondary, color: colors.secondary),
+      (label: l10n.avatarColorPresetCard, color: colors.card),
+      (label: l10n.avatarColorPresetBackground, color: colors.background),
+      (
+        label: l10n.avatarColorPresetForeground,
+        color: colors.foreground.withAlpha((0.65 * 255).round()),
+      ),
     ];
     final needsPicker =
         state.draftAvatar?.source == AvatarSource.template &&
@@ -405,74 +456,106 @@ class _BackgroundPicker extends StatelessWidget {
               color: colors.mutedForeground,
             ),
           ),
+          Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: spacing.s,
+              children: [
+                AxiTextFormField(
+                  controller: _colorCode,
+                  semanticsLabel: l10n.avatarColorCodeLabel,
+                  description: ExcludeSemantics(
+                    child: Text(
+                      l10n.avatarColorCodeLabel,
+                      style: context.textTheme.small,
+                    ),
+                  ),
+                  readOnly: state.isBusy,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.done,
+                  onEditingComplete: () {},
+                  onSubmitted: state.isBusy ? null : (_) => _applyColor(),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9a-fA-F]')),
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  validator: (value) =>
+                      RegExp(r'^[0-9a-fA-F]{8}$').hasMatch(value)
+                      ? null
+                      : l10n.avatarColorCodeInvalid,
+                ),
+                AxiButton.secondary(
+                  busy: state.isBusy,
+                  onPressed: state.isBusy ? null : _applyColor,
+                  child: Text(l10n.commonSave),
+                ),
+              ],
+            ),
+          ),
           Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
-              child: ColorPicker(
-                color: state.backgroundColor,
-                onColorChanged: (color) => context
-                    .read<AvatarEditorCubit>()
-                    .setBackgroundColor(color, colors),
-                pickersEnabled: const {
-                  ColorPickerType.both: false,
-                  ColorPickerType.primary: false,
-                  ColorPickerType.accent: false,
-                  ColorPickerType.bw: false,
-                  ColorPickerType.custom: false,
-                  ColorPickerType.customSecondary: false,
-                  ColorPickerType.wheel: true,
-                },
-                width: sizing.iconButtonSize,
-                height: sizing.iconButtonSize,
-                spacing: spacing.s,
-                runSpacing: spacing.s,
-                hasBorder: true,
-                borderColor: context.borderSide.color,
-                borderRadius: context.radius.topLeft.x,
-                wheelDiameter: sizing.menuMaxWidth * 0.7,
-                wheelWidth: spacing.m,
-                showColorCode: true,
-                colorCodeHasColor: true,
-                colorCodeTextStyle: context.textTheme.small.copyWith(
-                  color: colors.foreground,
-                ),
-                colorCodePrefixStyle: context.textTheme.small.copyWith(
-                  color: colors.mutedForeground,
-                ),
-                heading: Text(
-                  l10n.avatarBackgroundWheelTitle,
-                  style: context.textTheme.small.copyWith(
-                    color: colors.foreground,
+              child: ExcludeFocus(
+                child: ExcludeSemantics(
+                  child: AbsorbPointer(
+                    absorbing: state.isBusy,
+                    child: ColorPicker(
+                      color: state.backgroundColor,
+                      onColorChanged: (color) => context
+                          .read<AvatarEditorCubit>()
+                          .setBackgroundColor(color, colors),
+                      pickersEnabled: const {
+                        ColorPickerType.both: false,
+                        ColorPickerType.primary: false,
+                        ColorPickerType.accent: false,
+                        ColorPickerType.bw: false,
+                        ColorPickerType.custom: false,
+                        ColorPickerType.customSecondary: false,
+                        ColorPickerType.wheel: true,
+                      },
+                      width: sizing.iconButtonSize,
+                      height: sizing.iconButtonSize,
+                      spacing: spacing.s,
+                      runSpacing: spacing.s,
+                      hasBorder: true,
+                      borderColor: context.borderSide.color,
+                      borderRadius: context.radius.topLeft.x,
+                      wheelDiameter: sizing.menuMaxWidth * 0.7,
+                      wheelWidth: spacing.m,
+                      showColorCode: false,
+                      colorCodeHasColor: true,
+                      colorCodeTextStyle: context.textTheme.small.copyWith(
+                        color: colors.foreground,
+                      ),
+                      colorCodePrefixStyle: context.textTheme.small.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                      heading: Text(
+                        l10n.avatarBackgroundWheelTitle,
+                        style: context.textTheme.small.copyWith(
+                          color: colors.foreground,
+                        ),
+                      ),
+                      subheading: Text(
+                        l10n.avatarBackgroundWheelDescription,
+                        style: context.textTheme.small.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                      actionButtons: const ColorPickerActionButtons(
+                        dialogActionButtons: false,
+                        closeButton: false,
+                        okButton: false,
+                      ),
+                      copyPasteBehavior: const ColorPickerCopyPasteBehavior(
+                        longPressMenu: false,
+                        editFieldCopyButton: false,
+                      ),
+                    ),
                   ),
-                ),
-                subheading: Text(
-                  l10n.avatarBackgroundWheelDescription,
-                  style: context.textTheme.small.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                actionButtons: const ColorPickerActionButtons(
-                  dialogActionButtons: false,
-                  closeButton: false,
-                  okButton: false,
-                ),
-                copyPasteBehavior: const ColorPickerCopyPasteBehavior(
-                  longPressMenu: false,
-                  editFieldCopyButton: true,
                 ),
               ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AxiButton.outline(
-              onPressed: state.backgroundColor == Colors.transparent
-                  ? null
-                  : () => context.read<AvatarEditorCubit>().setBackgroundColor(
-                      Colors.transparent,
-                      colors,
-                    ),
-              child: Text(l10n.avatarBackgroundTransparent),
             ),
           ),
           Wrap(
@@ -480,20 +563,25 @@ class _BackgroundPicker extends StatelessWidget {
             runSpacing: spacing.s,
             children: [
               for (final preset in presets)
-                ColorIndicator(
-                  color: preset,
-                  width: sizing.iconButtonSize,
-                  height: sizing.iconButtonSize,
-                  borderRadius: context.radius.topLeft.x,
-                  hasBorder: true,
-                  borderColor: preset == state.backgroundColor
-                      ? colors.primary
-                      : context.borderSide.color,
-                  elevation: preset == state.backgroundColor ? 2 : 0,
-                  isSelected: preset == state.backgroundColor,
-                  onSelect: () => context
-                      .read<AvatarEditorCubit>()
-                      .setBackgroundColor(preset, colors),
+                AxiButton.outline(
+                  selected: preset.color == state.backgroundColor,
+                  busy: state.isBusy,
+                  onPressed: state.isBusy
+                      ? null
+                      : () => context
+                            .read<AvatarEditorCubit>()
+                            .setBackgroundColor(preset.color, colors),
+                  leading: ExcludeSemantics(
+                    child: ColorIndicator(
+                      color: preset.color,
+                      width: sizing.menuItemIconSize,
+                      height: sizing.menuItemIconSize,
+                      borderRadius: context.radius.topLeft.x,
+                      hasBorder: true,
+                      borderColor: context.borderSide.color,
+                    ),
+                  ),
+                  child: Text(preset.label),
                 ),
             ],
           ),
@@ -572,12 +660,12 @@ class _DefaultsSection extends StatelessWidget {
                       width: cardWidth,
                       child: _CategoryCarouselCard(
                         title: entry.key.label(l10n),
+                        busy: state.isBusy,
                         templates: entry.value,
                         selectedId: state.draftAvatar?.template?.id,
                         onSelect: (template) => context
                             .read<AvatarEditorCubit>()
                             .selectTemplate(template, colors),
-                        backgroundColor: state.backgroundColor,
                       ),
                     ),
               ],
@@ -702,22 +790,38 @@ class _CategoryCarouselCard extends StatefulWidget {
     required this.templates,
     required this.selectedId,
     required this.onSelect,
-    required this.backgroundColor,
+    required this.busy,
   });
 
   final String title;
   final List<AvatarTemplate> templates;
   final String? selectedId;
   final void Function(AvatarTemplate) onSelect;
-  final Color backgroundColor;
+  final bool busy;
 
   @override
   State<_CategoryCarouselCard> createState() => _CategoryCarouselCardState();
 }
 
 class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
-  final CarouselSliderController _carouselController =
-      CarouselSliderController();
+  final _collection = AxiCollectionFocusController();
+
+  @override
+  void dispose() {
+    _collection.dispose();
+    super.dispose();
+  }
+
+  Future<void> _navigate(int offset) async {
+    final current = _collection.currentItemKey;
+    if (current == null) return;
+    final index = _collection.itemKeys.indexOf(current);
+    final target = index + offset;
+    if (index < 0 || target < 0 || target >= _collection.itemKeys.length) {
+      return;
+    }
+    await _collection.focusItem(_collection.itemKeys[target]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -727,11 +831,7 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
     final sizing = context.sizing;
     final templates = widget.templates;
     if (templates.isEmpty) return const SizedBox.shrink();
-    final canNavigate = templates.length > 1;
-    final visibleItemCount = templates.length >= 3 ? 3 : templates.length;
     final previewWidth = sizing.buttonHeightLg * 2.5;
-    final minimumSlideWidth = previewWidth + (spacing.xs * 2);
-    final carouselHeight = sizing.buttonHeightLg * 3;
     return ShadCard(
       padding: EdgeInsets.all(spacing.m),
       child: Column(
@@ -741,73 +841,63 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  widget.title,
-                  style: context.textTheme.muted.copyWith(
-                    color: colors.mutedForeground,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    widget.title,
+                    style: context.textTheme.muted.copyWith(
+                      color: colors.mutedForeground,
+                    ),
                   ),
                 ),
               ),
               AxiIconButton(
                 iconData: LucideIcons.chevronLeft,
+                semanticLabel: l10n.commonPrevious,
                 tooltip: l10n.commonPrevious,
-                onPressed: canNavigate
-                    ? () => _carouselController.previousPage(
-                        duration: baseAnimationDuration,
-                        curve: Curves.easeOutCubic,
-                      )
-                    : null,
+                onPressed: templates.length > 1 ? () => _navigate(-1) : null,
               ),
               SizedBox(width: spacing.xs),
               AxiIconButton(
                 iconData: LucideIcons.chevronRight,
+                semanticLabel: l10n.commonNext,
                 tooltip: l10n.commonNext,
-                onPressed: canNavigate
-                    ? () => _carouselController.nextPage(
-                        duration: baseAnimationDuration,
-                        curve: Curves.easeOutCubic,
-                      )
-                    : null,
+                onPressed: templates.length > 1 ? () => _navigate(1) : null,
               ),
             ],
           ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final availableWidth =
-                  constraints.maxWidth.isFinite && constraints.maxWidth > 0
-                  ? constraints.maxWidth
-                  : minimumSlideWidth * visibleItemCount;
-              final viewportFraction = canNavigate
-                  ? (minimumSlideWidth / availableWidth)
-                        .clamp(1 / visibleItemCount, 1.0)
-                        .toDouble()
-                  : 1.0;
-              return CarouselSlider.builder(
-                carouselController: _carouselController,
-                itemCount: templates.length,
-                itemBuilder: (context, index, _) {
-                  final template = templates[index];
-                  return Padding(
-                    padding: EdgeInsets.symmetric(horizontal: spacing.xs),
-                    child: _TemplatePreviewCard(
-                      template: template,
-                      isSelected: template.id == widget.selectedId,
-                      backgroundColor: widget.backgroundColor,
-                      onTap: () => widget.onSelect(template),
+          AxiCollectionFocus(
+            controller: _collection,
+            axis: Axis.horizontal,
+            itemKeys: [for (final template in templates) template.id],
+            initialItemKey:
+                templates.any((template) => template.id == widget.selectedId)
+                ? widget.selectedId
+                : null,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: spacing.s,
+                children: [
+                  for (final template in templates)
+                    AxiCollectionItem(
+                      key: ValueKey(template.id),
+                      itemKey: template.id,
+                      builder: (context, focusNode) => SizedBox(
+                        width: previewWidth,
+                        height: sizing.buttonHeightLg * 3,
+                        child: _TemplatePreviewCard(
+                          focusNode: focusNode,
+                          template: template,
+                          isSelected: template.id == widget.selectedId,
+                          busy: widget.busy,
+                          onTap: () => widget.onSelect(template),
+                        ),
+                      ),
                     ),
-                  );
-                },
-                options: CarouselOptions(
-                  height: carouselHeight,
-                  viewportFraction: viewportFraction,
-                  enlargeCenterPage: canNavigate,
-                  enlargeFactor: 0.22,
-                  enableInfiniteScroll: canNavigate,
-                  clipBehavior: Clip.none,
-                  padEnds: true,
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -817,15 +907,17 @@ class _CategoryCarouselCardState extends State<_CategoryCarouselCard> {
 
 class _TemplatePreviewCard extends StatelessWidget {
   const _TemplatePreviewCard({
+    required this.focusNode,
     required this.template,
     required this.isSelected,
-    required this.backgroundColor,
+    required this.busy,
     required this.onTap,
   });
 
+  final FocusNode focusNode;
   final AvatarTemplate template;
   final bool isSelected;
-  final Color backgroundColor;
+  final bool busy;
   final VoidCallback onTap;
 
   @override
@@ -834,92 +926,50 @@ class _TemplatePreviewCard extends StatelessWidget {
     final colors = context.colorScheme;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final previewBackground = template.hasAlphaBackground
-        ? colors.card
-        : colors.card;
     final assetPath = template.assetPath;
-    final labelStyle = isSelected
-        ? context.textTheme.p.copyWith(
-            color: colors.primary,
-            fontWeight: FontWeight.w700,
-          )
-        : context.textTheme.small.copyWith(color: colors.mutedForeground);
-    final borderWidth = isSelected
-        ? context.borderSide.width * 2
-        : context.borderSide.width;
-    final border = Border.fromBorderSide(
-      context.borderSide.copyWith(
-        color: isSelected ? colors.primary : colors.border,
-        width: borderWidth,
-      ),
-    );
-    final overlayShape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.circular(context.radii.squircle),
-      side: BorderSide.none,
-    );
-    return AxiTapBounce(
-      enabled: true,
-      child: Material(
-        color: Colors.transparent,
-        shape: overlayShape,
-        clipBehavior: Clip.none,
-        child: ShadFocusable(
-          canRequestFocus: true,
-          builder: (context, focused, child) =>
-              child ?? const SizedBox.shrink(),
-          child: ShadGestureDetector(
-            cursor: SystemMouseCursors.click,
-            hoverStrategies: ShadTheme.of(context).hoverStrategies,
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: baseAnimationDuration,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.transparent,
+    return AxiButton.outline(
+      focusNode: focusNode,
+      selected: isSelected,
+      semanticLabel: template.label(l10n),
+      busy: busy,
+      onPressed: busy ? null : onTap,
+      constrainChild: true,
+      widthBehavior: AxiButtonWidth.expand,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: spacing.xs,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.all(spacing.s),
+              child: ClipRRect(
                 borderRadius: context.radius,
-                border: border,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: spacing.xs,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.all(spacing.s),
-                      child: ClipRRect(
-                        borderRadius: context.radius,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(color: previewBackground),
-                          child: assetPath == null
-                              ? Center(
-                                  child: Icon(
-                                    LucideIcons.imageOff,
-                                    size: sizing.iconButtonIconSize,
-                                    color: colors.mutedForeground,
-                                  ),
-                                )
-                              : Image.asset(assetPath, fit: BoxFit.cover),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: colors.card),
+                  child: assetPath == null
+                      ? Center(
+                          child: Icon(
+                            LucideIcons.imageOff,
+                            size: sizing.iconButtonIconSize,
+                            color: colors.mutedForeground,
+                          ),
+                        )
+                      : Image.asset(
+                          assetPath,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
                         ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.s,
-                      vertical: spacing.s,
-                    ),
-                    child: Text(
-                      template.label(l10n),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Text(
+            template.label(l10n),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: isSelected ? context.textTheme.p : context.textTheme.small,
+          ),
+        ],
       ),
     );
   }

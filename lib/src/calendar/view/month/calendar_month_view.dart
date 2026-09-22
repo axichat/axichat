@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -10,16 +13,18 @@ import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/view/meeting/meetings_page.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-class CalendarMonthView extends StatelessWidget {
+class CalendarMonthView extends StatefulWidget {
   const CalendarMonthView({
     super.key,
     required this.state,
     this.visibleEvents,
     required this.compactGrid,
     required this.onDateSelected,
+    required this.onDateActivated,
     required this.onCreateEvent,
     required this.onEditEvent,
   });
@@ -28,16 +33,135 @@ class CalendarMonthView extends StatelessWidget {
   final List<DayEvent>? visibleEvents;
   final bool compactGrid;
   final ValueChanged<DateTime> onDateSelected;
+  final ValueChanged<DateTime> onDateActivated;
   final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
 
   @override
+  State<CalendarMonthView> createState() => _CalendarMonthViewState();
+}
+
+class _CalendarMonthViewState extends State<CalendarMonthView> {
+  final Map<DateTime, FocusNode> _dateFocusNodes = <DateTime, FocusNode>{};
+  late DateTime _focusedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusedDate = DateUtils.dateOnly(widget.state.selectedDate);
+    _synchronizeDateFocusNodes();
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarMonthView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!DateUtils.isSameDay(
+      oldWidget.state.selectedDate,
+      widget.state.selectedDate,
+    )) {
+      final bool ownsFocus = _dateFocusNodes.values.any(
+        (node) => node.hasPrimaryFocus,
+      );
+      _focusedDate = DateUtils.dateOnly(widget.state.selectedDate);
+      _synchronizeDateFocusNodes();
+      if (ownsFocus) {
+        _dateFocusNodes[_focusedDate]!.requestFocus();
+      }
+    }
+  }
+
+  void _synchronizeDateFocusNodes() {
+    final Set<DateTime> dates = _MonthGrid.forMonth(
+      widget.state.selectedDate,
+    ).days.toSet();
+    for (final DateTime date in _dateFocusNodes.keys.toList()) {
+      if (!dates.contains(date)) {
+        _dateFocusNodes.remove(date)!.dispose();
+      }
+    }
+    for (final DateTime date in dates) {
+      _dateFocusNodes.putIfAbsent(
+        date,
+        () => FocusNode(debugLabel: 'Calendar date $date'),
+      );
+    }
+  }
+
+  void _focusDate(DateTime date) {
+    final FocusNode? node = _dateFocusNodes[date];
+    if (node == null) {
+      return;
+    }
+    if (_focusedDate != date) {
+      setState(() => _focusedDate = date);
+    }
+    node.requestFocus();
+  }
+
+  KeyEventResult _handleDateKey(DateTime date, KeyEvent event) {
+    if (!_dateFocusNodes[date]!.hasPrimaryFocus ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) {
+        widget.onDateActivated(date);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageUp ||
+        key == LogicalKeyboardKey.pageDown) {
+      final int offset = key == LogicalKeyboardKey.pageUp ? -1 : 1;
+      final DateTime month = DateTime(
+        widget.state.selectedDate.year,
+        widget.state.selectedDate.month + offset,
+      );
+      final int lastDay = DateUtils.getDaysInMonth(month.year, month.month);
+      widget.onDateSelected(
+        DateTime(month.year, month.month, date.day.clamp(1, lastDay)),
+      );
+      return KeyEventResult.handled;
+    }
+    final int? dayOffset = switch (key) {
+      LogicalKeyboardKey.arrowLeft =>
+        Directionality.of(context) == TextDirection.ltr ? -1 : 1,
+      LogicalKeyboardKey.arrowRight =>
+        Directionality.of(context) == TextDirection.ltr ? 1 : -1,
+      LogicalKeyboardKey.arrowUp => -DateTime.daysPerWeek,
+      LogicalKeyboardKey.arrowDown => DateTime.daysPerWeek,
+      LogicalKeyboardKey.home => DateTime.monday - date.weekday,
+      LogicalKeyboardKey.end => DateTime.sunday - date.weekday,
+      _ => null,
+    };
+    if (dayOffset == null) {
+      return KeyEventResult.ignored;
+    }
+    _focusDate(DateTime(date.year, date.month, date.day + dayOffset));
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    for (final FocusNode node in _dateFocusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final DateTime monthAnchor = state.selectedDate;
+    final DateTime monthAnchor = widget.state.selectedDate;
     final _MonthGrid grid = _MonthGrid.forMonth(monthAnchor);
     final Map<DateTime, List<DayEvent>> eventsByDate = _eventsForGrid(
       grid,
-      visibleEvents,
+      widget.visibleEvents,
     );
     final Map<DateTime, List<MeetingOccurrence>> meetingsByDate =
         _meetingsForGrid(grid);
@@ -47,7 +171,7 @@ class CalendarMonthView extends StatelessWidget {
     );
     final CalendarResponsiveSpec spec = ResponsiveHelper.spec(context);
     final bool chatCalendar =
-        compactGrid && spec.sizeClass != CalendarSizeClass.expanded;
+        widget.compactGrid && spec.sizeClass != CalendarSizeClass.expanded;
     final Border gridBorder = chatCalendar
         ? Border(
             right: BorderSide(color: border.color),
@@ -59,34 +183,53 @@ class CalendarMonthView extends StatelessWidget {
             bottom: BorderSide(color: border.color),
           );
 
-    return Container(
-      decoration: BoxDecoration(color: colors.card, border: gridBorder),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _WeekdayHeaderRow(colors: colors),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: grid.weeks
-                    .map(
-                      (List<DateTime> week) => _MonthWeekRow(
-                        week: week,
-                        month: monthAnchor.month,
-                        selectedDate: state.selectedDate,
-                        today: DateTime.now(),
-                        eventsByDate: eventsByDate,
-                        meetingsByDate: meetingsByDate,
-                        onDateSelected: onDateSelected,
-                        onCreateEvent: onCreateEvent,
-                        onEditEvent: onEditEvent,
-                      ),
-                    )
-                    .toList(growable: false),
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: Container(
+        decoration: BoxDecoration(color: colors.card, border: gridBorder),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AxiButton.secondary(
+                onPressed: () => widget.onCreateEvent(_focusedDate),
+                leading: const Icon(Icons.add),
+                trailing: Text(
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatMediumDate(_focusedDate),
+                ),
+                child: Text(context.l10n.calendarDayEventsAdd),
               ),
             ),
-          ),
-        ],
+            _WeekdayHeaderRow(colors: colors),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: grid.weeks
+                      .map(
+                        (List<DateTime> week) => _MonthWeekRow(
+                          week: week,
+                          month: monthAnchor.month,
+                          selectedDate: widget.state.selectedDate,
+                          focusedDate: _focusedDate,
+                          focusNodes: _dateFocusNodes,
+                          onKeyEvent: _handleDateKey,
+                          onDateFocused: _focusDate,
+                          today: DateTime.now(),
+                          eventsByDate: eventsByDate,
+                          meetingsByDate: meetingsByDate,
+                          onDateSelected: widget.onDateActivated,
+                          onEditEvent: widget.onEditEvent,
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -97,17 +240,17 @@ class CalendarMonthView extends StatelessWidget {
   ) {
     final Map<DateTime, List<DayEvent>> byDate = <DateTime, List<DayEvent>>{};
     final Iterable<DayEvent> sourceEvents =
-        suppliedEvents ?? state.dayEventsInRange(grid.start, grid.end);
+        suppliedEvents ?? widget.state.dayEventsInRange(grid.start, grid.end);
 
     for (final DayEvent event in sourceEvents) {
       DateTime cursor = event.normalizedStart;
       while (!cursor.isAfter(event.normalizedEnd)) {
         if (cursor.isBefore(grid.start) || cursor.isAfter(grid.end)) {
-          cursor = cursor.add(const Duration(days: 1));
+          cursor = DateUtils.addDaysToDate(cursor, 1);
           continue;
         }
         byDate.putIfAbsent(cursor, () => <DayEvent>[]).add(event);
-        cursor = cursor.add(const Duration(days: 1));
+        cursor = DateUtils.addDaysToDate(cursor, 1);
       }
     }
 
@@ -123,7 +266,7 @@ class CalendarMonthView extends StatelessWidget {
   Map<DateTime, List<MeetingOccurrence>> _meetingsForGrid(_MonthGrid grid) {
     final Map<DateTime, List<MeetingOccurrence>> byDate =
         <DateTime, List<MeetingOccurrence>>{};
-    for (final MeetingOccurrence meeting in state.meetingOccurrences) {
+    for (final MeetingOccurrence meeting in widget.state.meetingOccurrences) {
       DateTime cursor = DateTime(
         meeting.start.year,
         meeting.start.month,
@@ -140,7 +283,7 @@ class CalendarMonthView extends StatelessWidget {
             !cursor.isAfter(grid.end)) {
           byDate.putIfAbsent(cursor, () => <MeetingOccurrence>[]).add(meeting);
         }
-        cursor = cursor.add(const Duration(days: 1));
+        cursor = DateUtils.addDaysToDate(cursor, 1);
       }
     }
     for (final List<MeetingOccurrence> meetings in byDate.values) {
@@ -159,11 +302,13 @@ class _MonthGrid {
   factory _MonthGrid.forMonth(DateTime anchor) {
     final DateTime firstOfMonth = DateTime(anchor.year, anchor.month, 1);
     final DateTime lastOfMonth = DateTime(anchor.year, anchor.month + 1, 0);
-    final DateTime start = firstOfMonth.subtract(
-      Duration(days: firstOfMonth.weekday - DateTime.monday),
+    final DateTime start = DateUtils.addDaysToDate(
+      firstOfMonth,
+      DateTime.monday - firstOfMonth.weekday,
     );
-    final DateTime end = lastOfMonth.add(
-      Duration(days: DateTime.sunday - lastOfMonth.weekday),
+    final DateTime end = DateUtils.addDaysToDate(
+      lastOfMonth,
+      DateTime.sunday - lastOfMonth.weekday,
     );
 
     final List<List<DateTime>> weeks = <List<DateTime>>[];
@@ -172,7 +317,7 @@ class _MonthGrid {
       final List<DateTime> week = <DateTime>[];
       for (int i = 0; i < 7; i++) {
         week.add(cursor);
-        cursor = cursor.add(const Duration(days: 1));
+        cursor = DateUtils.addDaysToDate(cursor, 1);
       }
       weeks.add(week);
     }
@@ -257,22 +402,28 @@ class _MonthWeekRow extends StatelessWidget {
     required this.week,
     required this.month,
     required this.selectedDate,
+    required this.focusedDate,
+    required this.focusNodes,
+    required this.onKeyEvent,
+    required this.onDateFocused,
     required this.today,
     required this.eventsByDate,
     required this.meetingsByDate,
     required this.onDateSelected,
-    required this.onCreateEvent,
     required this.onEditEvent,
   });
 
   final List<DateTime> week;
   final int month;
   final DateTime selectedDate;
+  final DateTime focusedDate;
+  final Map<DateTime, FocusNode> focusNodes;
+  final KeyEventResult Function(DateTime date, KeyEvent event) onKeyEvent;
+  final ValueChanged<DateTime> onDateFocused;
   final DateTime today;
   final Map<DateTime, List<DayEvent>> eventsByDate;
   final Map<DateTime, List<MeetingOccurrence>> meetingsByDate;
   final ValueChanged<DateTime> onDateSelected;
-  final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
 
   @override
@@ -282,7 +433,12 @@ class _MonthWeekRow extends StatelessWidget {
           .map(
             (DateTime day) => Expanded(
               child: _MonthDayTile(
+                key: ValueKey(day),
                 date: day,
+                focusNode: focusNodes[day]!,
+                skipTraversal: day != focusedDate,
+                onKeyEvent: (node, event) => onKeyEvent(day, event),
+                onFocused: () => onDateFocused(day),
                 inMonth: day.month == month,
                 isToday: _isSameDay(day, today),
                 isSelected: _isSameDay(day, selectedDate),
@@ -293,7 +449,6 @@ class _MonthWeekRow extends StatelessWidget {
                     meetingsByDate[DateTime(day.year, day.month, day.day)] ??
                     const <MeetingOccurrence>[],
                 onSelected: onDateSelected,
-                onCreateEvent: onCreateEvent,
                 onEditEvent: onEditEvent,
               ),
             ),
@@ -309,25 +464,32 @@ class _MonthWeekRow extends StatelessWidget {
 
 class _MonthDayTile extends StatelessWidget {
   const _MonthDayTile({
+    super.key,
     required this.date,
+    required this.focusNode,
+    required this.skipTraversal,
+    required this.onKeyEvent,
+    required this.onFocused,
     required this.inMonth,
     required this.isToday,
     required this.isSelected,
     required this.events,
     required this.meetings,
     required this.onSelected,
-    required this.onCreateEvent,
     required this.onEditEvent,
   });
 
   final DateTime date;
+  final FocusNode focusNode;
+  final bool skipTraversal;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final VoidCallback onFocused;
   final bool inMonth;
   final bool isToday;
   final bool isSelected;
   final List<DayEvent> events;
   final List<MeetingOccurrence> meetings;
   final ValueChanged<DateTime> onSelected;
-  final ValueChanged<DateTime> onCreateEvent;
   final ValueChanged<DayEvent> onEditEvent;
 
   static const int _maxVisibleEvents = 5;
@@ -373,83 +535,122 @@ class _MonthDayTile extends StatelessWidget {
     );
     return AxiTapBounce(
       child: ShadFocusable(
+        focusNode: focusNode,
+        skipTraversal: skipTraversal,
+        descendantsAreTraversable: false,
         canRequestFocus: true,
-        builder: (context, _, _) {
-          return Material(
-            type: MaterialType.transparency,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: ShadGestureDetector(
-              cursor: SystemMouseCursors.click,
-              onTap: () {
-                onSelected(date);
-                onCreateEvent(date);
-              },
-              onLongPress: () => onSelected(date),
-              child: Container(
-                constraints: BoxConstraints(
-                  minHeight: context.sizing.calendarMonthCellMinHeight,
-                ),
-                decoration: BoxDecoration(
-                  color: background,
-                  border: Border(
-                    right: BorderSide(color: gridColor),
-                    bottom: BorderSide(color: gridColor),
+        includeSemantics: false,
+        onKeyEvent: onKeyEvent,
+        onFocusChange: (focused) {
+          if (!focused || !focusNode.hasPrimaryFocus) {
+            return;
+          }
+          onFocused();
+          unawaited(Scrollable.ensureVisible(focusNode.context!));
+        },
+        builder: (context, focused, _) {
+          return Semantics(
+            label: context.l10n.calendarMonthDateSummary(
+              MaterialLocalizations.of(context).formatFullDate(date),
+              events.length,
+              meetings.length,
+            ),
+            hint: context.l10n.calendarViewDay,
+            button: true,
+            selected: isSelected,
+            focusable: true,
+            focused: focusNode.hasPrimaryFocus,
+            explicitChildNodes: true,
+            onTap: () => onSelected(date),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: ShadGestureDetector(
+                excludeFromSemantics: true,
+                cursor: SystemMouseCursors.click,
+                onTap: () => onSelected(date),
+                child: Container(
+                  constraints: BoxConstraints(
+                    minHeight: context.sizing.calendarMonthCellMinHeight,
                   ),
-                ),
-                padding: EdgeInsets.all(context.spacing.s),
-                child: Opacity(
-                  opacity: contentOpacity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: dayPadding,
-                            decoration: BoxDecoration(
-                              color: badgeBackground,
-                              borderRadius: BorderRadius.circular(
-                                context.radii.container,
+                  decoration: BoxDecoration(
+                    color: background,
+                    border: Border(
+                      right: BorderSide(color: gridColor),
+                      bottom: BorderSide(color: gridColor),
+                    ),
+                  ),
+                  foregroundDecoration: focused
+                      ? BoxDecoration(
+                          border: Border.fromBorderSide(
+                            context.borderSide.copyWith(color: colors.ring),
+                          ),
+                        )
+                      : null,
+                  padding: EdgeInsets.all(context.spacing.s),
+                  child: Opacity(
+                    opacity: contentOpacity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: dayPadding,
+                              decoration: BoxDecoration(
+                                color: badgeBackground,
+                                borderRadius: BorderRadius.circular(
+                                  context.radii.container,
+                                ),
+                              ),
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  date.day.toString(),
+                                  style: textTheme.small.strong.copyWith(
+                                    color: dayColor,
+                                  ),
+                                ),
                               ),
                             ),
-                            child: Text(
-                              date.day.toString(),
-                              style: textTheme.small.strong.copyWith(
-                                color: dayColor,
+                          ],
+                        ),
+                        SizedBox(height: spacing.xs),
+                        ...visibleMeetings.map(
+                          (MeetingOccurrence meeting) => _MeetingBullet(
+                            meeting: meeting,
+                            onTap: () => showMeetingDetailsPage(
+                              context,
+                              meeting: meeting.details,
+                            ),
+                          ),
+                        ),
+                        ...visibleEvents.map(
+                          (DayEvent event) => _DayEventBullet(
+                            event: event,
+                            onTap: () => onEditEvent(event),
+                            dimmed: !inMonth,
+                          ),
+                        ),
+                        if (overflow > 0)
+                          Padding(
+                            padding: EdgeInsets.only(top: spacing.xs),
+                            child: AxiListButton(
+                              onPressed: () => onSelected(date),
+                              semanticLabel:
+                                  context.l10n.calendarMonthViewAllEvents,
+                              child: Text(
+                                context.l10n.calendarMonthOverflowMore(
+                                  overflow,
+                                ),
+                                style: textTheme.labelSm.strong.copyWith(
+                                  color: colors.primary,
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                      SizedBox(height: spacing.xs),
-                      ...visibleMeetings.map(
-                        (MeetingOccurrence meeting) => _MeetingBullet(
-                          meeting: meeting,
-                          onTap: () => showMeetingDetailsPage(
-                            context,
-                            meeting: meeting.details,
-                          ),
-                        ),
-                      ),
-                      ...visibleEvents.map(
-                        (DayEvent event) => _DayEventBullet(
-                          event: event,
-                          onTap: () => onEditEvent(event),
-                          dimmed: !inMonth,
-                        ),
-                      ),
-                      if (overflow > 0)
-                        Padding(
-                          padding: EdgeInsets.only(top: spacing.xs),
-                          child: Text(
-                            context.l10n.calendarMonthOverflowMore(overflow),
-                            style: textTheme.labelSm.strong.copyWith(
-                              color: colors.primary,
-                            ),
-                          ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -478,6 +679,10 @@ class _DayEventBullet extends StatelessWidget {
     final ShadTextTheme textTheme = context.textTheme;
     final spacing = context.spacing;
     final double opacity = dimmed ? 0.6 : 1;
+    final String actionLabel =
+        event.recurrence != null && !event.recurrence!.isNone
+        ? '${event.title} — ${context.l10n.calendarDayEventEditSeries}'
+        : event.title;
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
     );
@@ -486,56 +691,62 @@ class _DayEventBullet extends StatelessWidget {
       opacity: opacity,
       child: Padding(
         padding: EdgeInsets.only(bottom: spacing.xxs),
-        child: AxiTapBounce(
-          child: ShadFocusable(
-            canRequestFocus: true,
-            builder: (context, _, _) {
-              return Material(
-                type: MaterialType.transparency,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: ShadGestureDetector(
-                  cursor: SystemMouseCursors.click,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTap,
-                  child: Container(
-                    width: double.infinity,
-                    constraints: BoxConstraints(
-                      minHeight: context.sizing.menuItemHeight * 0.75,
-                    ),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: spacing.xs,
-                      vertical: spacing.xxs,
-                    ),
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: spacing.s,
-                          height: spacing.s,
-                          decoration: BoxDecoration(
-                            color: colors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        SizedBox(width: spacing.s),
-                        Expanded(
-                          child: Text(
-                            event.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.labelSm.strong.copyWith(
-                              color: colors.foreground,
+        child: AxiButtonInteraction(
+          enabled: true,
+          busy: false,
+          semanticLabel: actionLabel,
+          onPressed: onTap,
+          child: AxiTapBounce(
+            child: Builder(
+              builder: (context) {
+                return Material(
+                  type: MaterialType.transparency,
+                  shape: shape,
+                  clipBehavior: Clip.antiAlias,
+                  child: ShadGestureDetector(
+                    excludeFromSemantics: true,
+                    cursor: SystemMouseCursors.click,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: Container(
+                      width: double.infinity,
+                      constraints: BoxConstraints(
+                        minHeight: context.sizing.menuItemHeight * 0.75,
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: spacing.xs,
+                        vertical: spacing.xxs,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: spacing.s,
+                            height: spacing.s,
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                        ),
-                      ],
+                          SizedBox(width: spacing.s),
+                          Expanded(
+                            child: Text(
+                              actionLabel,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelSm.strong.copyWith(
+                                color: colors.foreground,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

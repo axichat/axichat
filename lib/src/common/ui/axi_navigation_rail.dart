@@ -3,6 +3,7 @@
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -85,6 +86,9 @@ class AxiNavigationRail extends StatelessWidget {
         ? null
         : AxiIconButton.ghost(
             iconData: LucideIcons.menu,
+            semanticLabel: collapsed
+                ? toggleCollapsedTooltip ?? context.l10n.homeRailShowMenu
+                : toggleExpandedTooltip ?? context.l10n.homeRailHideMenu,
             tooltip: collapsed ? toggleCollapsedTooltip : toggleExpandedTooltip,
             onPressed: onToggleCollapse,
             selected: false,

@@ -3,6 +3,7 @@
 
 import 'package:animations/animations.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
+import 'package:axichat/src/common/ui/axi_surface_scope.dart';
 import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,8 @@ Future<T?> showFadeScaleDialog<T>({
   bool useSafeArea = true,
   Duration? transitionDuration,
   bool? requestFocus,
+  FocusNode? initialFocusNode,
+  String? semanticsLabel,
 }) {
   final Color? themeBarrierColor = Theme.of(context).dialogTheme.barrierColor;
   final Color resolvedBarrierColor =
@@ -32,6 +35,12 @@ Future<T?> showFadeScaleDialog<T>({
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
   final Duration resolvedDuration = transitionDuration ?? baseAnimationDuration;
   final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
+  final bool shouldRequestFocus =
+      requestFocus ??
+      Navigator.of(
+        context,
+        rootNavigator: useRootNavigator,
+      ).widget.requestFocus;
   final settingsCubit = context.read<SettingsCubit>();
 
   return showGeneralDialog<T>(
@@ -41,8 +50,13 @@ Future<T?> showFadeScaleDialog<T>({
         value: settingsCubit,
         child: ShadTheme(
           data: shadTheme,
-          child: Builder(
-            builder: (context) => KeyboardPopScope(child: builder(context)),
+          child: AxiModalFocusScope(
+            initialFocusNode: initialFocusNode,
+            requestFocus: shouldRequestFocus,
+            semanticsLabel: semanticsLabel,
+            child: Builder(
+              builder: (context) => KeyboardPopScope(child: builder(context)),
+            ),
           ),
         ),
       );

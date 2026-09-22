@@ -1278,11 +1278,11 @@ _resolveTimelineMessageCutoutData({
     spacing.s,
   );
   final selectionCutoutOffset = Offset(-(spacing.xs), 0);
-  final selectionCutoutThickness = SelectionIndicator.size + spacing.s;
+  final selectionCutoutThickness = SelectionIndicator.size(context) + spacing.s;
   final selectionBubbleInteriorInset = selectionCutoutDepth + spacing.s;
   final selectionBubbleVerticalInset = spacing.xs;
   final selectionOuterInset =
-      selectionCutoutDepth + (SelectionIndicator.size / 2);
+      selectionCutoutDepth + (SelectionIndicator.size(context) / 2);
   final selectionIndicatorInset = spacing.xxs;
   final selectionBubbleInboundExtraGap = spacing.xs;
   final selectionBubbleOutboundExtraGap = spacing.s;

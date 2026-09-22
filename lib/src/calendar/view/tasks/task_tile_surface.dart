@@ -6,6 +6,81 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
+
+List<AxiMenuAction> taskListReorderActions({
+  required BuildContext context,
+  required Object listKey,
+  required List<String> taskIds,
+  required String taskId,
+  required void Function(int oldIndex, int newIndex) onReorder,
+}) {
+  final index = taskIds.indexOf(taskId);
+  if (index < 0) return const <AxiMenuAction>[];
+  final l10n = context.l10n;
+  return [
+    for (final (kind, label, destination) in [
+      ('up', l10n.accessibilityMoveUp, index - 1),
+      ('down', l10n.accessibilityMoveDown, index + 1),
+      ('first', l10n.accessibilityMoveFirst, 0),
+      ('last', l10n.accessibilityMoveLast, taskIds.length - 1),
+    ])
+      AxiMenuAction(
+        key: (listKey, taskId, kind),
+        label: label,
+        enabled:
+            destination >= 0 &&
+            destination < taskIds.length &&
+            destination != index,
+        onPressed: () => onReorder(index, destination),
+      ),
+  ];
+}
+
+class TaskListReorderHandle extends StatelessWidget {
+  const TaskListReorderHandle({
+    super.key,
+    required this.index,
+    required this.requiresLongPress,
+    required this.actions,
+  });
+
+  final int index;
+  final bool requiresLongPress;
+  final List<AxiMenuAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final handle = AxiMore(actions: actions, ghost: true);
+    return requiresLongPress
+        ? ReorderableDelayedDragStartListener(index: index, child: handle)
+        : ReorderableDragStartListener(index: index, child: handle);
+  }
+}
+
+class TaskTileFocus extends InheritedWidget {
+  const TaskTileFocus({
+    super.key,
+    required this.focusNode,
+    this.actions = const <AxiMenuAction>[],
+    this.busy = false,
+    required super.child,
+  });
+
+  final FocusNode focusNode;
+  final List<AxiMenuAction> actions;
+  final bool busy;
+
+  static TaskTileFocus? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TaskTileFocus>();
+
+  @override
+  bool updateShouldNotify(TaskTileFocus oldWidget) =>
+      focusNode != oldWidget.focusNode ||
+      actions != oldWidget.actions ||
+      busy != oldWidget.busy;
+}
 
 class TaskTileSurface extends StatefulWidget {
   const TaskTileSurface({
@@ -14,6 +89,8 @@ class TaskTileSurface extends StatefulWidget {
     required this.decoration,
     required this.child,
     this.onTap,
+    this.focusNode,
+    this.onLongPress,
     this.hoverColor,
     this.splashColor,
     this.highlightColor,
@@ -27,6 +104,8 @@ class TaskTileSurface extends StatefulWidget {
   final BoxDecoration decoration;
   final Widget child;
   final VoidCallback? onTap;
+  final FocusNode? focusNode;
+  final VoidCallback? onLongPress;
   final Color? hoverColor;
   final Color? splashColor;
   final Color? highlightColor;
@@ -43,6 +122,7 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   bool _hovered = false;
   bool _pressed = false;
+  bool _focused = false;
 
   void _setHovered(bool value) {
     if (_hovered == value) return;
@@ -87,7 +167,9 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
     );
-    final bool enabled = widget.onTap != null;
+    final scope = TaskTileFocus.maybeOf(context);
+    final bool busy = scope?.busy ?? false;
+    final bool enabled = widget.onTap != null && !busy;
     final MouseCursor effectiveCursor =
         widget.mouseCursor ??
         (enabled ? SystemMouseCursors.click : MouseCursor.defer);
@@ -97,7 +179,12 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
     final BorderSide? uniformSide = border == null || !border.isUniform
         ? null
         : border.top;
-    final RoundedSuperellipseBorder decoratedShape = uniformSide == null
+    final RoundedSuperellipseBorder decoratedShape = _focused
+        ? RoundedSuperellipseBorder(
+            borderRadius: context.radius,
+            side: context.borderSide.copyWith(color: context.colorScheme.ring),
+          )
+        : uniformSide == null
         ? shape
         : RoundedSuperellipseBorder(
             borderRadius: BorderRadius.circular(context.radii.squircle),
@@ -124,60 +211,73 @@ class _TaskTileSurfaceState extends State<TaskTileSurface> {
 
     return Container(
       margin: widget.margin,
-      child: AxiTapBounce(
-        enabled: enabled,
-        controller: _bounceController,
-        child: ShadFocusable(
-          canRequestFocus: enabled,
-          builder: (context, focused, _) {
-            final Color? overlayColor = _resolveOverlayColor(focused: focused);
-            final Widget overlay = overlayColor == null
-                ? const SizedBox.shrink()
-                : DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: overlayColor,
-                      shape: decoratedShape,
-                    ),
-                  );
-            final Widget decoratedContent = Stack(
-              fit: StackFit.passthrough,
-              children: [
-                DecoratedBox(decoration: shapedDecoration, child: content),
-                if (overlayColor != null)
-                  Positioned.fill(child: IgnorePointer(child: overlay)),
-              ],
-            );
+      child: AxiButtonInteraction(
+        enabled: widget.onTap != null,
+        busy: busy,
+        focusNode: widget.onTap != null
+            ? widget.focusNode ?? scope?.focusNode
+            : null,
+        onPressed: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        child: AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          child: Builder(
+            builder: (context) {
+              final Color? overlayColor = _resolveOverlayColor(
+                focused: _focused,
+              );
+              final Widget overlay = overlayColor == null
+                  ? const SizedBox.shrink()
+                  : DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: overlayColor,
+                        shape: decoratedShape,
+                      ),
+                    );
+              final Widget decoratedContent = Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  DecoratedBox(decoration: shapedDecoration, child: content),
+                  if (overlayColor != null)
+                    Positioned.fill(child: IgnorePointer(child: overlay)),
+                ],
+              );
 
-            return Material(
-              type: MaterialType.transparency,
-              shape: decoratedShape,
-              clipBehavior: Clip.antiAlias,
-              child: ShadGestureDetector(
-                cursor: effectiveCursor,
-                onHoverChange: enabled ? _setHovered : null,
-                onTap: enabled ? widget.onTap : null,
-                onTapDown: enabled
-                    ? (details) {
-                        _setPressed(true);
-                        _bounceController.handleTapDown(details);
-                      }
-                    : null,
-                onTapUp: enabled
-                    ? (details) {
-                        _setPressed(false);
-                        _bounceController.handleTapUp(details);
-                      }
-                    : null,
-                onTapCancel: enabled
-                    ? () {
-                        _setPressed(false);
-                        _bounceController.handleTapCancel();
-                      }
-                    : null,
-                child: decoratedContent,
-              ),
-            );
-          },
+              return Material(
+                type: MaterialType.transparency,
+                shape: decoratedShape,
+                clipBehavior: Clip.antiAlias,
+                child: ShadGestureDetector(
+                  excludeFromSemantics: true,
+                  cursor: effectiveCursor,
+                  onHoverChange: enabled ? _setHovered : null,
+                  onTap: enabled ? widget.onTap : null,
+                  onLongPress: enabled ? widget.onLongPress : null,
+                  onTapDown: enabled
+                      ? (details) {
+                          _setPressed(true);
+                          _bounceController.handleTapDown(details);
+                        }
+                      : null,
+                  onTapUp: enabled
+                      ? (details) {
+                          _setPressed(false);
+                          _bounceController.handleTapUp(details);
+                        }
+                      : null,
+                  onTapCancel: enabled
+                      ? () {
+                          _setPressed(false);
+                          _bounceController.handleTapCancel();
+                        }
+                      : null,
+                  child: decoratedContent,
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

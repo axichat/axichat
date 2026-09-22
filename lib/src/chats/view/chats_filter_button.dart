@@ -61,6 +61,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
           trigger = AxiIconButton.outline(
             iconData: LucideIcons.listFilter,
             iconSize: iconSize,
+            semanticLabel: tooltip,
             tooltip: tooltip,
             onPressed: popoverController.toggle,
           );
@@ -85,6 +86,7 @@ class _ChatsFilterButtonState extends State<ChatsFilterButton> {
               actions: [
                 for (final option in filters)
                   AxiMenuAction(
+                    key: option.id,
                     leading: Icon(_chatsFilterIconData(option.id)),
                     trailing: option.id == selectedFilter.id
                         ? const Icon(LucideIcons.check)
@@ -159,6 +161,9 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
     bloc: widget.locate<ChatsCubit>(),
     builder: (context, state) {
       final l10n = context.l10n;
+      final tooltip = state.accountFilterJid == null
+          ? l10n.chatsFilterAccounts
+          : l10n.chatsAccountLabel(state.accountFilterJid!);
       return AxiPopover(
         controller: _controller,
         closeOnTapOutside: true,
@@ -166,6 +171,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
           maxHeight: _chatsFilterMenuMaxHeight(context),
           actions: [
             AxiMenuAction(
+              key: 'all-accounts',
               label: l10n.chatsAllAccounts,
               trailing: state.accountFilterJid == null
                   ? const Icon(LucideIcons.check)
@@ -177,6 +183,7 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
             ),
             for (final accountJid in state.accountJids)
               AxiMenuAction(
+                key: accountJid,
                 label: accountJid,
                 trailing: state.accountFilterJid == accountJid
                     ? const Icon(LucideIcons.check)
@@ -190,9 +197,8 @@ class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
         ),
         child: AxiIconButton.ghost(
           iconData: LucideIcons.atSign,
-          tooltip: state.accountFilterJid == null
-              ? l10n.chatsFilterAccounts
-              : l10n.chatsAccountLabel(state.accountFilterJid!),
+          semanticLabel: tooltip,
+          tooltip: tooltip,
           selected: state.accountFilterJid != null,
           onPressed: _controller.toggle,
         ),

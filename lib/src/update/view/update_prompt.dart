@@ -22,102 +22,163 @@ class UpdatePromptOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<UpdateCubit, UpdateState>(
-      builder: (context, state) {
-        final pendingOffer = state.pendingOffer;
-        if (!canPresentPrompt || pendingOffer == null) {
-          return child;
-        }
-        final spacing = context.spacing;
-        final colors = context.colorScheme;
-        return Stack(
-          children: [
-            child,
-            ModalBarrier(
-              dismissible: false,
-              color: colors.background.withValues(alpha: 0.9),
+      builder: (context, state) => _UpdatePromptPresentation(
+        state: state,
+        offer: canPresentPrompt ? state.pendingOffer : null,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _UpdatePromptPresentation extends StatefulWidget {
+  const _UpdatePromptPresentation({
+    required this.state,
+    required this.offer,
+    required this.child,
+  });
+
+  final UpdateState state;
+  final UpdateOffer? offer;
+  final Widget child;
+
+  @override
+  State<_UpdatePromptPresentation> createState() =>
+      _UpdatePromptPresentationState();
+}
+
+class _UpdatePromptPresentationState extends State<_UpdatePromptPresentation> {
+  final _backgroundFocus = FocusNode(debugLabel: 'Update prompt background');
+  final _promptFocus = FocusNode(debugLabel: 'Update prompt');
+  final _initialFocus = FocusNode(debugLabel: 'Defer update');
+  final _modalShortcuts = ShortcutManager(
+    modal: true,
+    shortcuts: WidgetsApp.defaultShortcuts,
+  );
+  FocusScopeNode? _enclosingScope;
+  FocusNode? _returnFocus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_enclosingScope == null) {
+      _enclosingScope = FocusScope.of(context);
+      if (widget.offer != null) _enterPrompt();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _UpdatePromptPresentation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.offer == null && widget.offer != null) {
+      _enterPrompt();
+    } else if (oldWidget.offer != null && widget.offer == null) {
+      _leavePrompt();
+    }
+  }
+
+  void _enterPrompt() {
+    _returnFocus = _enclosingScope?.focusedControlInTree;
+    _backgroundFocus.descendantsAreFocusable = false;
+    _initialFocus.requestFocus();
+  }
+
+  void _leavePrompt() {
+    final current = _promptFocus.focusedControlInTree;
+    final ownsFocus =
+        _promptFocus.hasFocus &&
+        (current == _promptFocus || _promptFocus.descendants.contains(current));
+    _backgroundFocus.descendantsAreFocusable = true;
+    final target = _returnFocus;
+    _returnFocus = null;
+    if (ownsFocus &&
+        target?.context?.mounted == true &&
+        target!.canRequestFocus) {
+      target.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _backgroundFocus.dispose();
+    _promptFocus.dispose();
+    _initialFocus.dispose();
+    _modalShortcuts.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offer = widget.offer;
+    return Stack(
+      children: [
+        Focus(
+          focusNode: _backgroundFocus,
+          canRequestFocus: false,
+          includeSemantics: false,
+          descendantsAreFocusable: offer == null,
+          child: ExcludeSemantics(
+            excluding: offer != null,
+            child: widget.child,
+          ),
+        ),
+        if (offer != null) ...[
+          ModalBarrier(
+            dismissible: false,
+            color: context.colorScheme.background.withValues(
+              alpha: context.motion.compactPaneSwipeScrimOpacityFactor,
             ),
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: context.sizing.dialogMaxWidth,
-                ),
-                child: AxiModalSurface(
-                  padding: EdgeInsets.all(spacing.l),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: spacing.m,
-                    children: [
-                      Text(
-                        _dialogTitle(context, pendingOffer),
-                        style: context.modalHeaderTextStyle,
+          ),
+          Focus(
+            focusNode: _promptFocus,
+            canRequestFocus: false,
+            includeSemantics: false,
+            child: AxiModalFocusScope(
+              initialFocusNode: _initialFocus,
+              semanticsLabel: _UpdatePromptContent.title(context, offer),
+              child: Shortcuts.manager(
+                manager: _modalShortcuts,
+                child: PopScope(
+                  canPop: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: context.sizing.dialogMaxWidth,
                       ),
-                      Text(
-                        _dialogMessage(context, pendingOffer),
-                        style: context.textTheme.p,
+                      child: _UpdatePromptContent(
+                        state: widget.state,
+                        offer: offer,
+                        initialFocusNode: _initialFocus,
                       ),
-                      if (state.actionFailure != null)
-                        Text(
-                          _actionFailureLabel(context, state.actionFailure!),
-                          style: context.textTheme.small,
-                        ),
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: spacing.s,
-                        runSpacing: spacing.s,
-                        children: _actions(context, state, pendingOffer),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ],
     );
   }
+}
 
-  List<Widget> _actions(
-    BuildContext context,
-    UpdateState state,
-    UpdateOffer pendingOffer,
-  ) {
-    if (pendingOffer.kind == UpdateOfferKind.shorebirdRestart) {
-      return [
-        AxiButton.primary(
-          onPressed: state.isPerformingAction
-              ? null
-              : () => context.read<UpdateCubit>().dismissCurrentOffer(),
-          child: Text(context.l10n.updateActionOk),
-        ),
-      ];
-    }
-    return [
-      AxiButton.secondary(
-        onPressed: state.isPerformingAction
-            ? null
-            : () => context.read<UpdateCubit>().dismissCurrentOffer(),
-        child: Text(context.l10n.updateActionLater),
-      ),
-      AxiButton.primary(
-        loading: state.isPerformingAction,
-        onPressed: state.isPerformingAction
-            ? null
-            : () {
-                context.read<UpdateCubit>().startUpdate();
-              },
-        child: Text(context.l10n.updateActionUpdate),
-      ),
-    ];
-  }
+class _UpdatePromptContent extends StatelessWidget {
+  const _UpdatePromptContent({
+    required this.state,
+    required this.offer,
+    required this.initialFocusNode,
+  });
 
-  String _dialogTitle(BuildContext context, UpdateOffer offer) =>
+  final UpdateState state;
+  final UpdateOffer offer;
+  final FocusNode initialFocusNode;
+
+  static String title(BuildContext context, UpdateOffer offer) =>
       offer.kind == UpdateOfferKind.shorebirdRestart
       ? context.l10n.updatePromptPatchReadyTitle
       : context.l10n.updatePromptTitle;
 
-  String _dialogMessage(BuildContext context, UpdateOffer offer) {
+  String _dialogMessage(BuildContext context) {
     if (offer.kind == UpdateOfferKind.shorebirdRestart) {
       return context.l10n.updatePromptPatchReadyMessage;
     }
@@ -136,6 +197,64 @@ class UpdatePromptOverlay extends StatelessWidget {
     UpdateActionFailure.startUpdateFailed => context.l10n.updateActionFailed,
     UpdateActionFailure.userDeclined => context.l10n.updateActionDeclined,
   };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AxiModalSurface(
+      padding: EdgeInsets.all(context.spacing.l),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.m,
+        children: [
+          Text(title(context, offer), style: context.modalHeaderTextStyle),
+          Text(_dialogMessage(context), style: context.textTheme.p),
+          if (state.actionFailure != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _actionFailureLabel(context, state.actionFailure!),
+                style: context.textTheme.small,
+              ),
+            ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: context.spacing.s,
+            runSpacing: context.spacing.s,
+            children: [
+              if (offer.kind == UpdateOfferKind.shorebirdRestart)
+                AxiButton.primary(
+                  focusNode: initialFocusNode,
+                  busy: state.isPerformingAction,
+                  onPressed: state.isPerformingAction
+                      ? null
+                      : () => context.read<UpdateCubit>().dismissCurrentOffer(),
+                  child: Text(l10n.updateActionOk),
+                )
+              else ...[
+                AxiButton.secondary(
+                  focusNode: initialFocusNode,
+                  busy: state.isPerformingAction,
+                  onPressed: state.isPerformingAction
+                      ? null
+                      : () => context.read<UpdateCubit>().dismissCurrentOffer(),
+                  child: Text(l10n.updateActionLater),
+                ),
+                AxiButton.primary(
+                  loading: state.isPerformingAction,
+                  onPressed: state.isPerformingAction
+                      ? null
+                      : () => context.read<UpdateCubit>().startUpdate(),
+                  child: Text(l10n.updateActionUpdate),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class UpdateStatusBanner extends StatelessWidget {

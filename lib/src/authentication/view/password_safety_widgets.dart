@@ -110,8 +110,10 @@ class AuthPasswordRiskNotice extends StatelessWidget {
     required this.animationDuration,
     required this.resetTick,
     required this.onChanged,
+    this.autofocus = false,
   });
 
+  final bool autofocus;
   final AuthPasswordRisk? risk;
   final bool allowed;
   final bool enabled;
@@ -122,14 +124,9 @@ class AuthPasswordRiskNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    final destructiveTextStyle = context.textTheme.small.copyWith(
-      color: context.colorScheme.destructive,
-    );
-    return AnimatedSwitcher(
+    return AxiAnimatedSize(
       duration: animationDuration,
-      switchInCurve: Curves.easeIn,
-      switchOutCurve: Curves.easeOut,
+      curve: Curves.easeInOut,
       child: risk == null
           ? const SizedBox.shrink()
           : Column(
@@ -139,23 +136,18 @@ class AuthPasswordRiskNotice extends StatelessWidget {
                 AxiCheckboxFormField(
                   key: ValueKey('${risk!.name}-$resetTick'),
                   enabled: enabled,
+                  autofocus: autofocus,
                   initialValue: allowed,
+                  forceErrorText: showError && !allowed
+                      ? context.l10n.authPasswordRiskError
+                      : null,
+                  validator: (value) =>
+                      value == true ? null : context.l10n.authPasswordRiskError,
                   inputLabel: Text(
                     context.l10n.authPasswordRiskAcknowledgement,
                   ),
                   inputSublabel: Text(risk!.resolve(context.l10n)),
                   onChanged: onChanged,
-                ),
-                AnimatedOpacity(
-                  opacity: showError && !allowed ? 1 : 0,
-                  duration: animationDuration,
-                  child: Padding(
-                    padding: EdgeInsets.only(left: spacing.xs, top: spacing.xs),
-                    child: Text(
-                      context.l10n.authPasswordRiskError,
-                      style: destructiveTextStyle,
-                    ),
-                  ),
                 ),
               ],
             ),

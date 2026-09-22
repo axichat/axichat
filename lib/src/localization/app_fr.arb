@@ -1743,6 +1743,8 @@
   "emailDemoStatusSent": "Message de démo envoyé (id={id})",
   "emailDemoTitle": "Démo du transport e-mail",
   "verificationAddLabelPlaceholder": "Ajouter un libellé",
+  "verificationFingerprintChanged": "La clé de cet appareil a changé. Contrôlez la nouvelle empreinte avant de vérifier la clé.",
+  "verificationFailed": "Impossible de mettre à jour la vérification de l’appareil. Veuillez réessayer.",
   "verificationCurrentDevice": "Appareil actuel",
   "verificationDeviceIdLabel": "ID : {id}",
   "verificationNotTrusted": "Non fiable",
@@ -3750,9 +3752,222 @@
   "chatSendingFromLabel": "Envoi depuis {address}",
   "chatMessageDetailsReceivedThroughLabel": "Reçu via",
   "chatMessageDetailsSendingFromLabel": "Envoyé depuis",
+  "chatsAllAccounts": "Tous les comptes",
+  "chatsFilterAccounts": "Filtrer par compte",
+  "chatsAccountLabel": "Compte : {address}",
+  "@chatsAccountLabel": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxAuthenticationRequired": "Reconnectez cette boîte aux lettres dans les paramètres pour envoyer des messages depuis celle-ci, ou continuez depuis votre compte principal.",
+  "chatExternalMailboxUnavailable": "Cette boîte aux lettres est indisponible sur cet appareil. Vous pouvez continuer depuis votre compte principal.",
+  "chatLinkedContinueFailed": "Impossible d’ouvrir le chat du compte principal. Votre message a été conservé ici. Réessayez.",
   "chatLinkedContinueAs": "Continuer en tant que {address}",
   "chatLinkedRelatedHistory": "Historique lié associé",
   "chatLinkedViewHistory": "Voir l’historique lié",
   "chatLinkedUnread": "{count, plural, =1{1 message lié non lu} other{{count} messages liés non lus}}",
-  "omemoFallbackBody": "Je vous ai envoyé un message chiffré avec OMEMO, mais votre client ne le prend pas en charge."
+  "omemoFallbackBody": "Je vous ai envoyé un message chiffré avec OMEMO, mais votre client ne le prend pas en charge.",
+  "commonWorking": "En cours",
+  "composerPendingRecipientRequired": "Ajoutez ou effacez le destinataire en attente avant de continuer.",
+  "composerPendingRecipientUnsaved": "Le texte du destinataire en attente n’a pas été enregistré.",
+  "chatsUnreadOnly": "Non lues uniquement",
+  "chatsUnreadFilteredEmpty": "Aucune conversation non lue ne correspond à ces filtres",
+  "focusRegionNavigation": "Navigation",
+  "focusRegionList": "Liste active",
+  "focusRegionComposer": "Rédaction du message",
+  "calendarMonthViewAllEvents": "Voir tous les événements",
+  "calendarMonthDateSummary": "{date} : {eventCount} événements, {meetingCount} réunions",
+  "chatHistoryFirstUnread": "Premier non lu",
+  "chatHistoryLatest": "Le plus récent",
+  "chatHistoryLoadOlder": "Charger les anciens messages",
+  "chatHistoryWrite": "Écrire un message",
+  "chatHistoryEnterMessage": "Lire le message",
+  "chatHistoryReturnToMessage": "Revenir au message",
+  "chatHistoryTargetUnavailable": "Ce message n’est plus disponible.",
+  "contactsRequestsAction": "Demandes de contact ({count})",
+  "contactsRequestsTitle": "Demandes de contact",
+  "rosterAcceptRequest": "Accepter",
+  "rosterRejectRequest": "Refuser",
+  "rosterAcceptRequestLabel": "Accepter la demande de contact de {jid}",
+  "rosterRejectRequestLabel": "Refuser la demande de contact de {jid}",
+  "calendarScheduleTaskSummary": "Tâche : {title}, {date}, {timeRange}, {status}",
+  "calendarScheduleMeetingSummary": "Réunion : {title}, {date}, {timeRange}",
+  "calendarScheduleDayEventSummary": "Événement sur toute la journée : {title}, {date}",
+  "calendarScheduleAllDayMeetingSummary": "Réunion sur toute la journée : {title}, {date}",
+  "commonPlay": "Lire",
+  "commonPause": "Mettre en pause",
+  "authShowPassword": "Afficher le mot de passe",
+  "authHidePassword": "Masquer le mot de passe",
+  "debugDeleteStoredCredentials": "Supprimer les identifiants enregistrés",
+  "calendarRemoveFromPathLabel": "Retirer de {name}",
+  "keyboardHelpFocus": "Tab et Maj+Tab parcourent les commandes. F6 et Maj+F6 parcourent les zones de l’application.",
+  "keyboardHelpCollections": "Utilisez les flèches et Début/Fin dans les listes et menus. Tab quitte la liste. Entrée ou Espace active une action.",
+  "keyboardHelpReading": "Dans l’historique, Entrée ouvre le contenu d’un message. Échap ou Revenir au message retourne au résumé. Les champs de texte gardent leurs touches de modification habituelles.",
+  "keyboardHelpSurfaces": "Échap ferme le menu ou dialogue le plus imbriqué et revient à la commande qui l’a ouvert. Retour et Fermer sont aussi disponibles.",
+  "keyboardHelpRecipients": "Acceptez un destinataire avec Entrée, une suggestion ou Ajouter. Tab n’en ajoute jamais. Confirmez ou effacez le texte de destinataire en attente avant d’envoyer ou d’enregistrer.",
+  "emailHtmlPreparing": "Préparation du message…",
+  "emailHtmlPreparationFailed": "Le message n’a pas pu être préparé. Réessayez.",
+  "emailHtmlBudgetExceeded": "Ce message est trop volumineux ou complexe pour être affiché entièrement.",
+  "emailHtmlRowHeader": "En-tête de ligne",
+  "recoveryCopySecret": "Copier le secret d’authentification",
+  "recoveryCopySetupUri": "Copier le lien de configuration de l’authentificateur",
+  "avatarCropLeftLabel": "Position gauche (pixels)",
+  "avatarCropTopLabel": "Position supérieure (pixels)",
+  "avatarCropSideLabel": "Taille du carré (pixels)",
+  "avatarCropApply": "Appliquer le recadrage",
+  "avatarCropReset": "Centrer le recadrage",
+  "avatarCropInvalid": "Saisissez un recadrage carré dans les limites de l’image.",
+  "attachmentPdfLoading": "Chargement du document…",
+  "attachmentPdfOpenFailed": "Ce document n’a pas pu être ouvert.",
+  "attachmentPdfPasswordRequired": "Saisissez le mot de passe du document.",
+  "attachmentPdfPasswordIncorrect": "Le mot de passe n’a pas été accepté. Réessayez.",
+  "attachmentPdfPasswordLabel": "Mot de passe du document",
+  "attachmentPdfUnlock": "Déverrouiller le document",
+  "attachmentPdfPageSummary": "Page {page} sur {pageCount}",
+  "attachmentPdfPreviousPage": "Page précédente",
+  "attachmentPdfNextPage": "Page suivante",
+  "attachmentPdfShowText": "Lire le texte de la page",
+  "attachmentPdfShowDocument": "Afficher le document",
+  "attachmentPdfPageLoading": "Chargement du texte de la page…",
+  "attachmentPdfPageFailed": "Le texte de cette page n’a pas pu être lu.",
+  "attachmentPdfImageOnly": "Cette page ne contient aucun texte extractible. Elle peut contenir une image ou du texte numérisé.",
+  "attachmentPdfEmpty": "Ce document ne contient aucune page.",
+  "attachmentPdfPageLinks": "Liens de la page",
+  "attachmentPdfGoToPage": "Aller à la page {page}",
+  "attachmentPdfTextTruncated": "Seul le début de cette page est affiché.",
+  "attachmentPlayVideo": "Lire la vidéo",
+  "attachmentPauseVideo": "Mettre la vidéo en pause",
+  "avatarColorCodeLabel": "Code couleur (AARRGGBB)",
+  "avatarColorCodeInvalid": "Saisissez 8 chiffres hexadécimaux : alpha, rouge, vert, bleu.",
+  "avatarColorPresetAccent": "Accentuation",
+  "avatarColorPresetPrimary": "Principale",
+  "avatarColorPresetSecondary": "Secondaire",
+  "avatarColorPresetCard": "Carte",
+  "avatarColorPresetBackground": "Arrière-plan",
+  "avatarColorPresetForeground": "Premier plan atténué",
+  "accessibilityMoveUp": "Déplacer vers le haut",
+  "accessibilityMoveDown": "Déplacer vers le bas",
+  "accessibilityMoveFirst": "Placer en premier",
+  "accessibilityMoveLast": "Placer en dernier",
+  "calendarSidebarWidth": "Largeur de la barre latérale",
+  "calendarSidebarWidthNarrow": "Étroite",
+  "calendarSidebarWidthDefault": "Par défaut",
+  "calendarSidebarWidthWide": "Large",
+  "calendarDayEventEditSeries": "Modifier la série",
+  "calendarDayEventSeriesScope": "Les modifications s’appliquent à toutes les occurrences de cette série.",
+  "calendarDayEventSaveSeries": "Enregistrer la série",
+  "calendarDayEventDeleteSeries": "Supprimer la série",
+  "calendarOccurrenceScopeTitle": "Appliquer les changements d’horaire à",
+  "calendarOccurrenceScopeInstance": "Cette occurrence",
+  "calendarOccurrenceScopeFuture": "Cette occurrence et les suivantes",
+  "calendarOccurrenceSeriesScope": "L’état terminé s’applique à cette occurrence. Le titre, la description, le lieu, la priorité, la liste de contrôle, l’échéance, les rappels, la récurrence et les autres détails s’appliquent à toute la série.",
+  "calendarTaskUnavailable": "Cette tâche n’est plus disponible. Fermez l’éditeur et sélectionnez-la à nouveau.",
+  "calendarPasteTask": "Coller une tâche…",
+  "chatCrossAccountReplyUnavailableTitle": "Commencer un nouveau message ?",
+  "chatCrossAccountReplyUnavailableMessage": "Cette réponse ne peut pas conserver de manière fiable le fil de discussion si elle est envoyée depuis le compte sélectionné. Vous pouvez supprimer la citation et l’envoyer comme un nouveau message.",
+  "chatCrossAccountReplyStartNew": "Commencer un nouveau message",
+  "externalEmailAccountsTitle": "Comptes de messagerie connectés",
+  "externalEmailAccountsDescription": "Connectez un compte de messagerie existant à l’aide d’un mot de passe d’application. Cet appareil reçoit et envoie les e-mails directement auprès du fournisseur ; OAuth n’est pas utilisé.",
+  "externalEmailAccountsDeviceNotice": "Les comptes sont connectés séparément sur chaque appareil. Les e-mails reçus, l’historique et les e-mails envoyés depuis une boîte externe n’apparaissent que sur les appareils où cette boîte est connectée. Les e-mails envoyés depuis votre compte principal sont synchronisés par ce compte.",
+  "externalEmailAccountsEmpty": "Aucun compte de messagerie externe n’est connecté sur cet appareil.",
+  "externalEmailAccountAdd": "Connecter un compte de messagerie",
+  "externalEmailAccountUpdatePassword": "Mettre à jour le mot de passe d’application",
+  "externalEmailAccountAddressLabel": "Adresse e-mail",
+  "externalEmailAccountAppPasswordLabel": "Mot de passe d’application",
+  "externalEmailAccountAppPasswordDescription": "Créez un mot de passe d’application dans les paramètres de sécurité de votre fournisseur de messagerie. Le mot de passe habituel de votre compte peut ne pas fonctionner.",
+  "externalEmailAccountGmailAppPasswordDescription": "Pour Gmail, activez la validation en deux étapes et créez un mot de passe d’application de 16 caractères pour Axichat dans les paramètres de sécurité de votre compte Google.",
+  "externalEmailAccountStatusConnected": "Connecté",
+  "externalEmailAccountStatusAuthenticationRequired": "Mot de passe d’application requis",
+  "externalEmailAccountRemoveTitle": "Retirer le compte de messagerie de cet appareil ?",
+  "externalEmailAccountRemoveMessage": "Axichat cessera de se connecter à {account} sur cet appareil. Les e-mails déjà importés dans Axichat resteront dans votre historique local. La boîte chez le fournisseur et les connexions sur vos autres appareils resteront inchangées.",
+  "@externalEmailAccountRemoveMessage": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "externalEmailAccountInvalidAddress": "Saisissez une adresse e-mail valide.",
+  "externalEmailAccountMissingPassword": "Saisissez un mot de passe d’application.",
+  "externalEmailAccountDuplicate": "Ce compte de messagerie est déjà connecté sur cet appareil.",
+  "externalEmailAccountPrincipalAddress": "Connectez un compte différent de votre compte Axichat principal.",
+  "externalEmailAccountAuthenticationFailed": "Le fournisseur a refusé ce mot de passe d’application. Créez ou saisissez un mot de passe d’application valide, puis réessayez.",
+  "externalEmailAccountConfigurationFailed": "Axichat n’a pas pu configurer ce compte de messagerie. Vérifiez les paramètres du fournisseur, puis réessayez.",
+  "externalEmailAccountUnavailable": "La connexion de comptes de messagerie externes est actuellement indisponible.",
+  "chatExternalMailboxReceivedAt": "Reçu à l’adresse {mailbox}",
+  "@chatExternalMailboxReceivedAt": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxSender": "Reçu à l’adresse {mailbox} · Réponse depuis {sender}",
+  "@chatExternalMailboxSender": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      },
+      "sender": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyTitle": "Reçu via {mailbox}",
+  "@chatExternalMailboxReadOnlyTitle": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnlyDescription": "L’envoi depuis une boîte connectée nécessite un compte axi.im payant. Vous pouvez continuer dans le chat du compte principal sans modifier cet historique lié.",
+  "chatExternalMailboxUpgrade": "Passer à une offre supérieure",
+  "chatExternalMailboxNotLinked": "Messages envoyés uniquement · Connectez {mailbox} sur cet appareil pour recevoir les e-mails entrants et accéder à l’historique.",
+  "@chatExternalMailboxNotLinked": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReadOnly": "Les e-mails reçus à l’adresse {mailbox} sont en lecture seule avec cette offre.",
+  "@chatExternalMailboxReadOnly": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatExternalMailboxReplyFromPrincipal": "Répondre depuis {principal}",
+  "@chatExternalMailboxReplyFromPrincipal": {
+    "placeholders": {
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "draftExternalSenderUnavailable": "Reconnectez {sender} pour envoyer ce brouillon, ou passez à {principal}.",
+  "@draftExternalSenderUnavailable": {
+    "placeholders": {
+      "sender": {
+        "type": "String"
+      },
+      "principal": {
+        "type": "String"
+      }
+    }
+  },
+  "meetingExternalMailboxUnavailable": "Les actions de réunion pour {mailbox} ne sont pas disponibles sur cet appareil.",
+  "@meetingExternalMailboxUnavailable": {
+    "placeholders": {
+      "mailbox": {
+        "type": "String"
+      }
+    }
+  },
+  "chatLinkedContinueDescription": "Ouvrez le chat distinct du compte principal pour ce contact. Ce chat lié conserve son compte et son historique d’origine."
 }

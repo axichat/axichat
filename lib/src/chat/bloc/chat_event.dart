@@ -858,12 +858,13 @@ final class ChatMessageReactionToggled extends ChatEvent {
 }
 
 final class ChatMessageForwardRequested extends ChatEvent {
-  const ChatMessageForwardRequested({required this.message});
+  const ChatMessageForwardRequested({required this.message, this.completer});
 
   final Message message;
+  final Completer<ChatForwardDraft?>? completer;
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, completer];
 }
 
 final class ChatForwardDraftConsumed extends ChatEvent {

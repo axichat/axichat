@@ -23,6 +23,9 @@ class ScheduleRangeFields extends StatelessWidget {
     this.minDate,
     this.maxDate,
     this.enabled = true,
+    this.startFocusNode,
+    this.endFocusNode,
+    this.allowClear = true,
   });
 
   final DateTime? start;
@@ -37,6 +40,9 @@ class ScheduleRangeFields extends StatelessWidget {
   final DateTime? minDate;
   final DateTime? maxDate;
   final bool enabled;
+  final FocusNode? startFocusNode;
+  final FocusNode? endFocusNode;
+  final bool allowClear;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +58,8 @@ class ScheduleRangeFields extends StatelessWidget {
         final bool shouldStack = constraints.maxWidth < 420;
         final spacing = context.spacing;
         final Widget startField = _ScheduleField(
+          focusNode: startFocusNode,
+          allowClear: allowClear,
           label: resolvedStartLabel,
           placeholder: resolvedStartPlaceholder,
           value: start,
@@ -62,6 +70,8 @@ class ScheduleRangeFields extends StatelessWidget {
           enabled: enabled,
         );
         final Widget endField = _ScheduleField(
+          focusNode: endFocusNode,
+          allowClear: allowClear,
           label: resolvedEndLabel,
           placeholder: resolvedEndPlaceholder,
           value: end,
@@ -105,6 +115,8 @@ class _ScheduleField extends StatelessWidget {
     this.minDate,
     this.maxDate,
     required this.enabled,
+    required this.focusNode,
+    required this.allowClear,
   });
 
   final String label;
@@ -115,6 +127,8 @@ class _ScheduleField extends StatelessWidget {
   final DateTime? minDate;
   final DateTime? maxDate;
   final bool enabled;
+  final FocusNode? focusNode;
+  final bool allowClear;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +139,8 @@ class _ScheduleField extends StatelessWidget {
         Text(label.toUpperCase(), style: context.textTheme.labelSm.strong),
         SizedBox(height: spacing.s),
         CalendarDateTimeField(
+          focusNode: focusNode,
+          allowClear: allowClear,
           value: value,
           placeholder: placeholder,
           showStatusColors: false,

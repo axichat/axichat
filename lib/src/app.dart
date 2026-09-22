@@ -1256,7 +1256,11 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                   },
                 ),
               ],
-              child: child ?? const SizedBox.shrink(),
+              child: switch (child) {
+                ShadToaster(:final child) => child,
+                final child? => child,
+                null => const SizedBox.shrink(),
+              },
             );
             final authenticatedOperationsAllowed = context
                 .select<AuthenticationCubit, bool>(
@@ -1264,7 +1268,7 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 );
             Widget content = AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayStyle,
-              child: routedContent,
+              child: AxiToaster(child: routedContent),
             );
             content = KeyboardDismissScope(child: content);
             content = ScrollConfiguration(
@@ -1761,7 +1765,7 @@ class _ShortcutBindings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) {
-      return child;
+      return FocusRegionTraversal(child: child);
     }
     final env = EnvScope.of(context);
     final routedChild = resolveCommandSurface(context) == CommandSurface.sheet
@@ -1783,7 +1787,9 @@ class _ShortcutBindings extends StatelessWidget {
     final shortcuts = <ShortcutActivator, Intent>{
       composeShortcutActivator(env.platform): const ComposeIntent(),
     };
-    return Shortcuts(shortcuts: shortcuts, child: routedChild);
+    return FocusRegionTraversal(
+      child: Shortcuts(shortcuts: shortcuts, child: routedChild),
+    );
   }
 }
 

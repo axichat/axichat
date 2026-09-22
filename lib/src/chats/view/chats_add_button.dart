@@ -240,6 +240,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                                   AbsorbPointer(
                                     absorbing: loading,
                                     child: SignupAvatarEditorPanel(
+                                      processing: avatarState.isBusy || loading,
                                       mode: avatarState.editorMode,
                                       avatarBytes: avatarState.previewBytes,
                                       showRotationTimer:
@@ -297,6 +298,7 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                                     right: spacing.xs,
                                     child: AxiIconButton(
                                       iconData: LucideIcons.x,
+                                      semanticLabel: l10n.commonClose,
                                       tooltip: l10n.commonClose,
                                       onPressed: loading
                                           ? null

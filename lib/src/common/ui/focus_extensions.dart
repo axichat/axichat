@@ -4,6 +4,27 @@
 import 'package:axichat/src/common/ui/axi_editable_text.dart' as axi;
 import 'package:flutter/material.dart';
 
+abstract interface class AxiFormFieldFocus {
+  FocusNode get focusNode;
+}
+
+extension AxiFormValidation on FormState {
+  bool validateAndFocus() {
+    final invalidFields = validateGranularly();
+    if (invalidFields.isEmpty) return true;
+    final nodes = invalidFields
+        .whereType<AxiFormFieldFocus>()
+        .map((field) => field.focusNode)
+        .where((node) => node.canRequestFocus && node.context != null);
+    final ordered = ReadingOrderTraversalPolicy().sortDescendants(
+      nodes,
+      FocusScope.of(context),
+    );
+    if (ordered.isNotEmpty) ordered.first.requestFocus();
+    return false;
+  }
+}
+
 extension TextInputFocusManager on FocusManager {
   bool get isTextInputFocused {
     final FocusNode? focusNode = primaryFocus;

@@ -68,7 +68,14 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
   DayEvent? existing,
   CalendarState? calendarState,
   bool meetingSchedulingEnabled = false,
+  bool editSeries = false,
 }) {
+  if (existing != null &&
+      existing.recurrence != null &&
+      !existing.recurrence!.isNone &&
+      !editSeries) {
+    return Future<DayEventEditorResult?>.value();
+  }
   final DateTime normalized = DateTime(
     initialDate.year,
     initialDate.month,
@@ -89,6 +96,7 @@ Future<DayEventEditorResult?> showDayEventEditor<B extends BaseCalendarBloc>({
         child: _DayEventEditorForm<B>(
           initialDate: normalized,
           existing: existing,
+          editSeries: editSeries,
           meetingSchedulingEnabled: meetingSchedulingEnabled,
           calendarCollection: calendarState?.model.collection,
           locate: locate,
@@ -104,12 +112,14 @@ class _DayEventEditorForm<B extends BaseCalendarBloc> extends StatefulWidget {
     required this.locate,
     required this.meetingSchedulingEnabled,
     required this.calendarCollection,
+    required this.editSeries,
     this.existing,
   });
 
   final DateTime initialDate;
   final DayEvent? existing;
   final bool meetingSchedulingEnabled;
+  final bool editSeries;
   final CalendarCollection? calendarCollection;
   final T Function<T>() locate;
 
@@ -198,7 +208,9 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
           children: [
             if (isEditing)
               TaskDestructiveButton(
-                label: context.l10n.commonDelete,
+                label: widget.editSeries
+                    ? l10n.calendarDayEventDeleteSeries
+                    : l10n.commonDelete,
                 icon: Icons.delete_outline,
                 onPressed: () => Navigator.of(
                   context,
@@ -214,7 +226,9 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             TaskPrimaryButton(
-              label: isEditing ? l10n.commonSave : l10n.commonAdd,
+              label: widget.editSeries
+                  ? l10n.calendarDayEventSaveSeries
+                  : (isEditing ? l10n.commonSave : l10n.commonAdd),
               onPressed: canSubmit ? _submit : null,
             ),
           ],
@@ -232,7 +246,9 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
         child: AxiSheetScaffold.sections(
           header: AxiSheetHeader(
             title: Text(
-              isEditing
+              widget.editSeries
+                  ? l10n.calendarDayEventEditSeries
+                  : isEditing
                   ? l10n.calendarEditDayEventTitle
                   : l10n.calendarNewDayEventTitle,
             ),
@@ -240,6 +256,13 @@ class _DayEventEditorFormState<B extends BaseCalendarBloc>
           ),
           footer: actions,
           sections: [
+            if (widget.editSeries)
+              AxiSheetSection(
+                child: Text(
+                  l10n.calendarDayEventSeriesScope,
+                  style: context.textTheme.p,
+                ),
+              ),
             if (widget.meetingSchedulingEnabled)
               AxiSheetSection(
                 child: TaskMeetingTypeChoice(

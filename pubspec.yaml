@@ -128,6 +128,7 @@ dependency_overrides:
       ref: v0.2.0
 
 dev_dependencies:
+  analyzer: ^8.4.1
   flutter_driver:
     sdk: flutter
   flutter_test:

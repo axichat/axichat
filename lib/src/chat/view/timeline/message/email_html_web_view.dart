@@ -10,6 +10,7 @@ import 'package:axichat/src/common/email_html_logging.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/common/url_safety.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -2049,6 +2050,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
 
   InAppWebViewController? _controller;
   bool _isLoading = true;
+  bool _contentFailed = false;
   String? _preparedHtmlData;
   _PreparedEmailHtmlInput? _preparedHtmlInputKey;
   double? _contentHeight;
@@ -2570,6 +2572,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       _loadEpoch++;
       setState(() {
         _isLoading = true;
+        _contentFailed = false;
         if (!reload) {
           _preparedHtmlData = null;
         }
@@ -2711,28 +2714,37 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       webViewGeneration: webViewGeneration,
       preparedHtmlLength: preparedHtmlData.length,
     );
-    await controller.setSettings(settings: _webViewSettings());
-    if (!_canUseController(controller, webViewGeneration)) {
-      _traceMeasurement(
-        'load-html-skip',
-        webViewGeneration: webViewGeneration,
-        details: 'stale-controller-after-settings',
+    try {
+      await controller.setSettings(settings: _webViewSettings());
+      if (!_canUseController(controller, webViewGeneration)) {
+        _traceMeasurement(
+          'load-html-skip',
+          webViewGeneration: webViewGeneration,
+          details: 'stale-controller-after-settings',
+        );
+        return;
+      }
+      _scheduleLoadCompletionFallback(
+        controller,
+        webViewGeneration: webViewGeneration!,
       );
-      return;
+      await controller.loadData(
+        data: preparedHtmlData,
+        baseUrl: _emailWebViewUri,
+        historyUrl: _emailWebViewUri,
+      );
+      _traceMeasurement(
+        'load-html-requested',
+        webViewGeneration: webViewGeneration,
+      );
+    } on PlatformException {
+      if (_canUseController(controller, webViewGeneration)) {
+        setState(() {
+          _contentFailed = true;
+          _isLoading = false;
+        });
+      }
     }
-    _scheduleLoadCompletionFallback(
-      controller,
-      webViewGeneration: webViewGeneration!,
-    );
-    await controller.loadData(
-      data: preparedHtmlData,
-      baseUrl: _emailWebViewUri,
-      historyUrl: _emailWebViewUri,
-    );
-    _traceMeasurement(
-      'load-html-requested',
-      webViewGeneration: webViewGeneration,
-    );
   }
 
   Object? _webViewIdForController(InAppWebViewController controller) =>
@@ -3041,7 +3053,17 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     _traceMeasurement('mark-loaded');
     setState(() {
       _isLoading = false;
+      _contentFailed = false;
     });
+  }
+
+  Future<void> _retryHtml() async {
+    if (_controller == null) {
+      _preparedHtmlInputKey = null;
+      _refreshPreparedHtml(reload: false);
+      return;
+    }
+    await _loadHtml();
   }
 
   void _finishWebViewLoad(
@@ -4244,11 +4266,11 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                 details:
                     'mainFrame=${request.isForMainFrame} type=${error.type}',
               );
-              if (_preparedHtmlData != null || request.isForMainFrame == true) {
-                _finishWebViewLoad(
-                  controller,
-                  webViewGeneration: webViewGeneration!,
-                );
+              if (request.isForMainFrame == true) {
+                setState(() {
+                  _contentFailed = true;
+                  _isLoading = false;
+                });
               }
             },
             onReceivedHttpError: (controller, request, errorResponse) {
@@ -4263,11 +4285,11 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
                     'mainFrame=${request.isForMainFrame} '
                     'status=${errorResponse.statusCode}',
               );
-              if (_preparedHtmlData != null || request.isForMainFrame == true) {
-                _finishWebViewLoad(
-                  controller,
-                  webViewGeneration: webViewGeneration!,
-                );
+              if (request.isForMainFrame == true) {
+                setState(() {
+                  _contentFailed = true;
+                  _isLoading = false;
+                });
               }
             },
           );
@@ -4281,12 +4303,25 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     );
     final webViewVisibility = _resolveEmailHtmlWebViewVisibility(
       hasWebView: webView != null,
-      paintWebView: loadingLayout.paintWebView,
+      paintWebView: !_contentFailed && loadingLayout.paintWebView,
       paintContent: widget.paintContent,
     );
     final webViewStack = Stack(
       children: [
-        if (loadingLayout.paintLoadingFallback)
+        if (_contentFailed)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _EmailHtmlLoadError(),
+              AxiButton.ghost(
+                loading: _isLoading,
+                onPressed: _retryHtml,
+                child: Text(context.l10n.commonRetry),
+              ),
+              if (widget.loadingFallback != null) widget.loadingFallback!,
+            ],
+          )
+        else if (loadingLayout.paintLoadingFallback)
           widget.loadingFallback!
         else if (loadingLayout.preserveLoadingFallback)
           Visibility(
@@ -4309,7 +4344,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               ),
             ),
           ),
-        if (loadingLayout.showLoadingOverlay) loadingOverlay,
+        if (!_contentFailed && loadingLayout.showLoadingOverlay) loadingOverlay,
       ],
     );
     final preservedMinHeight = loadingLayout.preserveMeasuredHeight
@@ -4319,11 +4354,26 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     return SizedBox(
       key: _platformViewSizeKey,
       width: double.infinity,
-      height: loadingLayout.useFixedHeight ? _resolvedHeight : null,
+      height: !_contentFailed && loadingLayout.useFixedHeight
+          ? _resolvedHeight
+          : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: preservedMinHeight),
         child: ClipRect(child: webViewStack),
       ),
     );
   }
+}
+
+class _EmailHtmlLoadError extends StatelessWidget {
+  const _EmailHtmlLoadError();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      context.l10n.emailHtmlPreparationFailed,
+      style: context.textTheme.muted,
+    ),
+  );
 }

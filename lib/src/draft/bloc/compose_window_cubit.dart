@@ -15,9 +15,15 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
   int _nextId = 0;
   int _nextSession = 0;
 
-  void openDraft({required ComposeDraftSeed seed}) {
+  int openDraft({required ComposeDraftSeed seed}) {
     final draftId = seed.id;
-    if (draftId != null && requestReopenDraft(draftId)) return;
+    if (draftId != null && requestReopenDraft(draftId)) {
+      return state.windows
+          .singleWhere(
+            (entry) => entry.seed.id == draftId && !entry.isMinimized,
+          )
+          .id;
+    }
     if (draftId != null) {
       final existingIndex = state.windows.indexWhere(
         (entry) => entry.seed.id == draftId,
@@ -33,7 +39,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
           ),
         );
         emit(state.copyWith(windows: windows));
-        return;
+        return existing.id;
       }
     }
     final entry = ComposeWindowEntry(
@@ -43,6 +49,7 @@ class ComposeWindowCubit extends Cubit<ComposeWindowState> {
       session: _nextSession++,
     );
     emit(state.copyWith(windows: [...state.windows, entry]));
+    return entry.id;
   }
 
   bool requestReopenDraft(int draftId) {
