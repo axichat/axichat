@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/common/email_validation.dart';
@@ -86,6 +87,7 @@ final class ConvItem {
   ConvItem.email({
     required String peer,
     required this.lastTimestamp,
+    String? accountJid,
     this.lastId,
     this.pinned = false,
     this.archived = false,
@@ -93,7 +95,9 @@ final class ConvItem {
     this.mutedUntil,
   }) : kind = ConvItemKind.email,
        peer = _normalizeEmailPeer(peer),
-       accountJid = null;
+       accountJid = accountJid == null
+           ? null
+           : _requiredEmailAddress(accountJid);
 
   ConvItem.group({
     required mox.JID peerBare,
@@ -152,9 +156,28 @@ final class ConvItem {
 
   mox.JID get peerBare => mox.JID.fromString(peer).toBare();
 
-  String get itemId => isLinked
-      ? linkedItemId(accountJid: accountJid!, peer: peer)
-      : itemIdFor(kind: kind, peer: peer);
+  String get itemId {
+    if (isLinked) {
+      return linkedItemId(accountJid: accountJid!, peer: peer);
+    }
+    if (isEmail && accountJid != null) {
+      final identity = base64Url
+          .encode(
+            utf8.encode('${_requiredEmailAddress(accountJid!)}\u0000$peer'),
+          )
+          .replaceAll('=', '');
+      return 'email-account:$identity';
+    }
+    return itemIdFor(kind: kind, peer: peer);
+  }
+
+  static String _requiredEmailAddress(String address) {
+    final normalized = validatedBareAddress(address)?.toLowerCase();
+    if (normalized == null || !normalized.isValidEmailAddress) {
+      throw const FormatException('Invalid email account address.');
+    }
+    return normalized;
+  }
 
   static String linkedItemId({
     required String accountJid,
@@ -186,7 +209,17 @@ final class ConvItem {
     Object? accountJid = _convItemFieldUnset,
   }) {
     final nextKind = kind ?? this.kind;
-    final nextPeer = peerBare?.toBare().toString() ?? peer ?? this.peer;
+    if (peerBare != null && peer != null) {
+      throw ArgumentError('Only one peer identity may be supplied.');
+    }
+    final String nextPeer;
+    if (peerBare != null) {
+      nextPeer = peerBare.toBare().toString();
+    } else if (peer != null) {
+      nextPeer = peer;
+    } else {
+      nextPeer = this.peer;
+    }
     return ConvItem._(
       peer: _normalizePeerForKind(nextKind, nextPeer),
       kind: nextKind,
@@ -288,9 +321,12 @@ final class ConvItem {
       return null;
     }
 
-    final kind = ConvItemKind.fromWireValue(
-      node.attributes[_kindAttr]?.toString(),
-    );
+    final rawKind = node.attributes[_kindAttr]?.toString();
+    if (rawKind != null &&
+        !{'direct', 'email', 'group', 'muc', 'linked'}.contains(rawKind)) {
+      return null;
+    }
+    final kind = ConvItemKind.fromWireValue(rawKind);
     final peer = _parsePeerForKind(rawPeer, kind);
     if (peer == null || peer.isEmpty) {
       return null;
@@ -309,19 +345,20 @@ final class ConvItem {
     final mutedUntilRaw = node.attributes[_mutedUntilAttr]?.toString();
     final mutedUntil = _parseTimestamp(mutedUntilRaw)?.toUtc();
     final String? accountJid;
-    if (kind == ConvItemKind.linked) {
-      accountJid = _parsePeerForKind(
-        node.attributes[_linkedAccountAttr]?.toString() ?? '',
-        ConvItemKind.linked,
-      );
-      if (accountJid == null) {
+    final rawAccount = node.attributes[_linkedAccountAttr]?.toString();
+    if (kind == ConvItemKind.linked ||
+        (kind == ConvItemKind.email && rawAccount != null)) {
+      if (rawAccount == null) return null;
+      accountJid = _parsePeerForKind(rawAccount, kind);
+      if (accountJid == null || accountJid.isEmpty) {
         return null;
       }
     } else {
+      if (rawAccount != null) return null;
       accountJid = null;
     }
 
-    return ConvItem._(
+    final item = ConvItem._(
       peer: peer,
       kind: kind,
       lastTimestamp: lastTimestamp,
@@ -332,6 +369,8 @@ final class ConvItem {
       mutedUntil: mutedUntil,
       accountJid: accountJid,
     );
+    if (itemId != null && itemId != item.itemId) return null;
+    return item;
   }
 
   mox.XMLNode toXml({String xmlns = conversationIndexNode}) {

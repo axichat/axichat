@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/address_tools.dart';
+import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
@@ -23,6 +24,7 @@ const String _entryTag = 'entry';
 const String _collectionTag = 'collection';
 const String _collectionIdAttr = 'collection_id';
 const String _chatJidAttr = 'chat_jid';
+const String _emailAccountAttr = 'email_account';
 const String _messageReferenceIdAttr = 'message_reference_id';
 const String _messageStanzaIdAttr = 'message_stanza_id';
 const String _messageOriginIdAttr = 'message_origin_id';
@@ -55,6 +57,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     required this.updatedAt,
     required this.active,
     required this.sourceId,
+    this.emailAccountJid,
     this.messageStanzaId,
     this.messageOriginId,
     this.messageMucStanzaId,
@@ -63,6 +66,8 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   @override
   final String collectionId;
   final String chatId;
+
+  final String? emailAccountJid;
   final String messageReferenceId;
   final String? messageStanzaId;
   final String? messageOriginId;
@@ -77,6 +82,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
   String get itemId => itemIdFor(
     collectionId: collectionId,
     chatId: chatId,
+    emailAccountJid: emailAccountJid,
     messageReferenceId: messageReferenceId,
   );
 
@@ -91,10 +97,12 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     required String collectionId,
     required String chatId,
     required String messageReferenceId,
+    String? emailAccountJid,
   }) {
-    final digest = crypto.sha256.convert(
-      utf8.encode('$collectionId\n$chatId\n$messageReferenceId'),
-    );
+    final identity = emailAccountJid == null
+        ? '$collectionId\n$chatId\n$messageReferenceId'
+        : 'email\n$collectionId\n$emailAccountJid\n$chatId\n$messageReferenceId';
+    final digest = crypto.sha256.convert(utf8.encode(identity));
     return digest.toString();
   }
 
@@ -110,6 +118,14 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       node.attributes[_collectionIdAttr]?.toString(),
     );
     final chatId = _normalizeChatJid(node.attributes[_chatJidAttr]?.toString());
+    final rawEmailAccount = node.attributes[_emailAccountAttr]?.toString();
+    final emailAccountJid = rawEmailAccount == null
+        ? null
+        : _normalizeChatJid(rawEmailAccount)?.toLowerCase();
+    if (rawEmailAccount != null &&
+        (emailAccountJid == null || !emailAccountJid.isValidEmailAddress)) {
+      return null;
+    }
     final rawMessageReferenceId = node.attributes[_messageReferenceIdAttr]
         ?.toString();
     final rawMessageStanzaId = node.attributes[_messageStanzaIdAttr]
@@ -140,6 +156,14 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
         parsedUpdatedAt == null) {
       return null;
     }
+    if (emailAccountJid != null &&
+        (messageStanzaId != null ||
+            messageMucStanzaId != null ||
+            _parseEmailMessageReference(messageReferenceId) !=
+                messageReferenceId ||
+            messageOriginId != messageReferenceId)) {
+      return null;
+    }
     final active = _parseBoolAttr(node.attributes[_activeAttr]) ?? true;
     final sourceId = _normalizeSourceId(
       node.attributes[_sourceIdAttr]?.toString(),
@@ -147,6 +171,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
     final payload = MessageCollectionSyncPayload(
       collectionId: collectionId,
       chatId: chatId,
+      emailAccountJid: emailAccountJid,
       messageReferenceId: messageReferenceId,
       messageStanzaId: messageStanzaId,
       messageOriginId: messageOriginId,
@@ -247,6 +272,7 @@ final class MessageCollectionSyncPayload extends MessageCollectionSyncItem {
       attributes: {
         _collectionIdAttr: collectionId,
         _chatJidAttr: chatId,
+        _emailAccountAttr: ?emailAccountJid,
         _messageReferenceIdAttr: messageReferenceId,
         _updatedAtAttr: updatedAt.toUtc().toIso8601String(),
         _activeAttr: active ? '1' : '0',
@@ -458,6 +484,23 @@ final class MessageCollectionsPubSubManager
   @override
   void emitUpdatePayload(MessageCollectionSyncItem payload) {
     getAttributes().sendEvent(MessageCollectionSyncUpdatedEvent(payload));
+  }
+
+  void cacheSnapshot(
+    Iterable<MessageCollectionSyncItem> items, {
+    required bool isComplete,
+  }) {
+    final previous = Map<String, MessageCollectionSyncItem>.of(cache);
+    if (isComplete) cache.clear();
+    for (final item in items) {
+      final cached = previous[item.itemId];
+      cache[item.itemId] =
+          cached != null &&
+              (cached.updatedAt.isAfter(item.updatedAt) ||
+                  (cached.updatedAt == item.updatedAt && !cached.active))
+          ? cached
+          : item;
+    }
   }
 
   @override

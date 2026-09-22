@@ -1123,6 +1123,8 @@ abstract interface class XmppDatabase implements Database {
 
   Stream<List<Chat>> watchAllChats();
 
+  Stream<List<String>> watchDirectChatIds();
+
   Future<List<Chat>> getAllChats();
 
   Stream<List<Chat>> watchUnreadChatsForFolderBadges();
@@ -9898,6 +9900,22 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   @override
   Stream<List<Chat>> watchAllChats() {
     return chatsAccessor.watchAll();
+  }
+
+  @override
+  Stream<List<String>> watchDirectChatIds() {
+    final query = selectOnly(chats)
+      ..addColumns([chats.chatId])
+      ..where(
+        chats.type.equals(ChatType.chat.index) &
+            chats.accountJid.isNotNull() &
+            chats.peerJid.isNotNull(),
+      )
+      ..orderBy([OrderingTerm.asc(chats.chatId)]);
+    return query
+        .map((row) => row.read(chats.chatId)!)
+        .watch()
+        .distinct(listEquals);
   }
 
   @override

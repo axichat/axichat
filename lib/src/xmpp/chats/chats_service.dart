@@ -135,6 +135,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   final Map<String, _TypingParticipantsSession> _typingParticipantSessions = {};
   final Map<String, int> _openChatUnreadBoundarySeedByChatId = {};
   final Set<String> _pendingConversationIndexSeeds = <String>{};
+  static final _conversationIndexPendingPublishesKey =
+      XmppStateStore.registerKey('conversation_index_pending_publishes');
+  AsyncQueue _conversationMetadataOperations = AsyncQueue();
+  StreamSubscription<void>? _conversationMetadataSubscription;
   Future<List<ConvItem>>? _conversationIndexLoginSync;
   int? _conversationIndexLoginSyncEpoch;
   Future<List<ChatSettingsSyncPayload>>? _chatSettingsLoginSync;
@@ -562,7 +566,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return pendingSync;
     }
     final syncEpoch = _bootstrapOperationEpoch;
-    final task = _syncConversationIndexSnapshot(syncEpoch);
+    final task = _runConversationMetadataOperation(
+      () => _syncConversationIndexSnapshot(syncEpoch),
+    );
     _conversationIndexLoginSync = task;
     _conversationIndexLoginSyncEpoch = syncEpoch;
     return task.whenComplete(() {
@@ -575,7 +581,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   Future<List<ConvItem>> _syncConversationIndexSnapshot(int syncEpoch) async {
     try {
-      await database;
+      final db = await database;
+      if (_bootstrapRunAborted(syncEpoch)) throw XmppAbortedException();
+      await _watchConversationMetadata(db, syncEpoch);
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(
         supported: support.canUsePepNodes,
@@ -610,7 +618,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (_bootstrapRunAborted(syncEpoch)) {
         throw XmppAbortedException();
       }
-      await applyConversationIndexSnapshot(
+      await _applyConversationIndexSnapshot(
         snapshot,
         annotationsSnapshot: annotationsSnapshot,
       );
@@ -1157,6 +1165,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
 
   @override
   Future<void> _reset() async {
+    await _conversationMetadataSubscription?.cancel();
+    _conversationMetadataSubscription = null;
+    _conversationMetadataOperations = AsyncQueue();
     for (final session in _typingParticipantSessions.values.toList(
       growable: false,
     )) {
@@ -1379,7 +1390,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       jid: jid,
       value: behavior?.name,
     );
-    await _syncConversationIndexMeta(jid: jid);
+    await _runConversationMetadataOperation(
+      () => _syncConversationIndexMeta(jid: jid),
+    );
     return published;
   }
 
@@ -1508,7 +1521,9 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           published =
               await _publishChatSettingsState(update.syncState) && published;
           if (settingId == ChatSettingId.notificationBehavior) {
-            await _syncConversationIndexMeta(jid: update.chatId);
+            await _runConversationMetadataOperation(
+              () => _syncConversationIndexMeta(jid: update.chatId),
+            );
           }
         }
         return (localApplied: localApplied, published: published);
@@ -1723,33 +1738,31 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   Future<void> toggleChatFavorited({
     required String jid,
     required bool favorited,
-  }) async {
+  }) => _runConversationMetadataOperation(() async {
     await _dbOp<XmppDatabase>(
       (db) => db.markChatFavorited(jid: jid, favorited: favorited),
     );
     await _syncConversationIndexMeta(jid: jid);
-  }
+  });
 
   Future<void> toggleChatArchived({
     required String jid,
     required bool archived,
-  }) async {
+  }) => _runConversationMetadataOperation(() async {
     final stored = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) => db.markChatArchived(jid: jid, archived: archived),
     );
     if (stored == null) return;
     await _syncConversationIndexMetaForChat(stored);
-  }
+  });
 
-  Future<void> toggleChatHidden({
-    required String jid,
-    required bool hidden,
-  }) async {
-    await _dbOp<XmppDatabase>(
-      (db) => db.markChatHidden(jid: jid, hidden: hidden),
-    );
-    await _syncConversationIndexMeta(jid: jid);
-  }
+  Future<void> toggleChatHidden({required String jid, required bool hidden}) =>
+      _runConversationMetadataOperation(() async {
+        await _dbOp<XmppDatabase>(
+          (db) => db.markChatHidden(jid: jid, hidden: hidden),
+        );
+        await _syncConversationIndexMeta(jid: jid);
+      });
 
   Future<void> toggleChatSpam({required String jid, required bool spam}) async {
     await _dbOp<XmppDatabase>((db) => db.markChatSpam(jid: jid, spam: spam));
@@ -1853,13 +1866,22 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     });
   }
 
-  Future<void> applyConversationIndexItems(List<ConvItem> items) async {
+  Future<void> applyConversationIndexItems(List<ConvItem> items) =>
+      _runConversationMetadataOperation(
+        () => _applyConversationIndexItems(items),
+      );
+
+  Future<void> _applyConversationIndexItems(List<ConvItem> items) async {
     if (items.isEmpty) return;
+    final epoch = _bootstrapOperationEpoch;
+    final pending = await _pendingConversationIndexPublishes();
+    if (epoch != _bootstrapOperationEpoch) return;
     final principalJid = normalizedBareAddressValue(myJid);
     if (principalJid == null) return;
     final now = DateTime.timestamp();
     await _dbOp<XmppDatabase>((db) async {
       for (final item in items) {
+        if (pending.contains(item.itemId)) continue;
         final peer = _conversationIndexPeerForItem(item);
         if (peer == null || peer.isEmpty) continue;
         if ((item.isDirect || item.isGroup) &&
@@ -2035,6 +2057,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     ({List<ConvItem> items, bool isSuccess, bool isComplete}) snapshot, {
     ({List<ConvItem> items, bool isSuccess, bool isComplete})?
     annotationsSnapshot,
+  }) => _runConversationMetadataOperation(
+    () => _applyConversationIndexSnapshot(
+      snapshot,
+      annotationsSnapshot: annotationsSnapshot,
+    ),
+  );
+
+  Future<void> _applyConversationIndexSnapshot(
+    ({List<ConvItem> items, bool isSuccess, bool isComplete}) snapshot, {
+    ({List<ConvItem> items, bool isSuccess, bool isComplete})?
+    annotationsSnapshot,
   }) async {
     if (!snapshot.isSuccess) return;
     final items = snapshot.items
@@ -2062,7 +2095,8 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       _conversationAnnotationsSnapshotResolved = true;
     }
     final combinedItems = <ConvItem>[...items, ...annotationItems];
-    await applyConversationIndexItems(combinedItems);
+    await _applyConversationIndexItems(combinedItems);
+    await _flushPendingConversationIndexPublishes();
     if (snapshot.isComplete) {
       await _queueMissingLocalConversationIndexSeeds(
         items,
@@ -2178,30 +2212,121 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }
 
   Future<void> _syncConversationIndexMetaForChat(Chat chat) async {
+    final epoch = _bootstrapOperationEpoch;
     final principalJid = normalizedBareAddressValue(myJid);
     if (principalJid == null) return;
     final item = _conversationIndexItemForLocalChat(
       _applyStoredChatSettingsFrom(chat, await _loadChatSettingsStates()),
     );
-    if (item == null) return;
+    if (item == null || epoch != _bootstrapOperationEpoch) return;
+    final pending = await _pendingConversationIndexPublishes();
+    if (epoch != _bootstrapOperationEpoch) return;
+    pending.add(item.itemId);
+    await _storePendingConversationIndexPublishes(pending);
     final manager = item.isDirect
         ? await _conversationIndexManagerForSync()
         : await _conversationAnnotationsManagerForSync();
-    if (manager == null) return;
+    if (manager == null || epoch != _bootstrapOperationEpoch) return;
     final cached = manager.cachedForItem(item);
     final lastTimestamp = cached?.lastTimestamp ?? item.lastTimestamp.toUtc();
     final published = await manager.upsert(
-      item.copyWith(lastTimestamp: lastTimestamp, lastId: cached?.lastId),
+      item.copyWith(
+        lastTimestamp: lastTimestamp,
+        lastId: item.isEmail ? null : cached?.lastId,
+      ),
     );
+    if (epoch != _bootstrapOperationEpoch) return;
     if (published && !item.isDirect) {
       await conversationIndexManager?.retract(item.itemId);
     }
+    if (published) {
+      final remaining = await _pendingConversationIndexPublishes();
+      if (epoch != _bootstrapOperationEpoch) return;
+      remaining.remove(item.itemId);
+      await _storePendingConversationIndexPublishes(remaining);
+    }
+  }
+
+  Future<T> _runConversationMetadataOperation<T>(
+    Future<T> Function() operation,
+  ) {
+    final epoch = lifecycleEpoch;
+    return _conversationMetadataOperations.run(() async {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      return await operation();
+    });
+  }
+
+  Future<Set<String>> _pendingConversationIndexPublishes() async =>
+      await _dbOpReturning<XmppStateStore, Set<String>>((store) {
+        final raw = store.read(key: _conversationIndexPendingPublishesKey);
+        if (raw == null) return <String>{};
+        return (raw as List).cast<String>().toSet();
+      });
+
+  Future<void> _storePendingConversationIndexPublishes(Set<String> itemIds) =>
+      _dbOp<XmppStateStore>(
+        (store) => store.write(
+          key: _conversationIndexPendingPublishesKey,
+          value: itemIds.toList(growable: false),
+        ),
+      );
+
+  Future<void> _flushPendingConversationIndexPublishes() async {
+    final epoch = lifecycleEpoch;
+    for (final itemId in await _pendingConversationIndexPublishes()) {
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+        (db) => _findLocalConversationIndexChatByItemId(db, itemId),
+      );
+      if (epoch != lifecycleEpoch) throw XmppAbortedException();
+      if (chat != null) await _syncConversationIndexMetaForChat(chat);
+    }
+  }
+
+  Future<void> _watchConversationMetadata(XmppDatabase db, int epoch) async {
+    await _conversationMetadataSubscription?.cancel();
+    if (_bootstrapRunAborted(epoch)) return;
+    var previous = <String>{};
+    _conversationMetadataSubscription = db
+        .watchDirectChatIds()
+        .asyncMap((chatIds) async {
+          try {
+            final current = chatIds.toSet();
+            final added = current.difference(previous);
+            previous = current;
+            for (final chatId in added) {
+              if (_bootstrapRunAborted(epoch)) return;
+              await _runConversationMetadataOperation(() async {
+                if (_bootstrapRunAborted(epoch)) return;
+                final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+                  (db) => db.getChat(chatId),
+                );
+                if (chat == null) return;
+                final item = _conversationIndexItemForLocalChat(chat);
+                if (item == null) return;
+                final cached = item.isDirect
+                    ? conversationIndexManager?.cachedForItem(item)
+                    : _conversationAnnotationsManager?.cachedForItem(item);
+                if (cached != null) {
+                  await _applyConversationIndexItems([cached]);
+                }
+                await _applyCachedMessageCollectionsForChat(chat);
+                await _enqueueConversationIndexSeed(chatId);
+              });
+            }
+          } on XmppAbortedException {
+            return;
+          }
+        })
+        .listen(null);
   }
 
   @override
-  Future<void> _seedConversationIndexForDirectChatCreation(String jid) async {
-    await _enqueueConversationIndexSeed(jid);
-  }
+  Future<void> _seedConversationIndexForDirectChatCreation(String jid) =>
+      _runConversationMetadataOperation(
+        () => _enqueueConversationIndexSeed(jid),
+      );
 
   Future<void> _enqueueConversationIndexSeed(String jid) async {
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
@@ -2326,6 +2451,19 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (accountJid == null) return null;
       return db.getXmppChat(accountJid: accountJid, peerJid: peer);
     }
+    if (item.isEmail) {
+      final String accountJid;
+      if (item.accountJid == null) {
+        accountJid = principalJid;
+      } else {
+        final address = validatedBareAddress(item.accountJid)?.toLowerCase();
+        if (address == null || sameBareAddress(address, principalJid)) {
+          return null;
+        }
+        accountJid = address;
+      }
+      return db.getDirectChat(accountJid: accountJid, peerJid: peer);
+    }
     if (item.isDirect) {
       final existing = await db.getXmppChat(
         accountJid: principalJid,
@@ -2404,6 +2542,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       ),
       ConvItemKind.email => ConvItem.email(
         peer: identity.peer,
+        accountJid: identity.accountJid,
         lastTimestamp: chat.lastChangeTimestamp.toUtc(),
         lastId: null,
         pinned: chat.favorited,
@@ -2440,9 +2579,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
   }) {
     if (chat.type == ChatType.note) return null;
     if (chat.type == ChatType.chat && chat.defaultTransport.isEmail) {
-      final peer = _conversationIndexEmailPeerForLocalChat(chat);
-      if (peer == null) return null;
-      return (kind: ConvItemKind.email, peer: peer, accountJid: null);
+      final peer = _normalizeEmailConversationPeer(chat.peerJid);
+      final accountJid = validatedBareAddress(chat.accountJid)?.toLowerCase();
+      final principalJid = validatedBareAddress(myJid)?.toLowerCase();
+      if (peer == null || accountJid == null || principalJid == null) {
+        return null;
+      }
+      return (
+        kind: ConvItemKind.email,
+        peer: peer,
+        accountJid: accountJid == principalJid ? null : accountJid,
+      );
     }
     if (chat.type == ChatType.chat) {
       if (!chat.defaultTransport.isXmpp) return null;
@@ -2471,16 +2618,6 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (normalized == null || normalized.isEmpty) return null;
       if (_isConversationIndexLocalOnlyChatJid(normalized)) return null;
       return (kind: ConvItemKind.group, peer: normalized, accountJid: null);
-    }
-    return null;
-  }
-
-  String? _conversationIndexEmailPeerForLocalChat(Chat chat) {
-    for (final candidate in [chat.emailAddress, chat.contactJid, chat.chatId]) {
-      final normalized = _normalizeEmailConversationPeer(candidate);
-      if (normalized != null) {
-        return normalized;
-      }
     }
     return null;
   }

@@ -3106,6 +3106,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               entry,
       };
 
+      manager.cacheSnapshot(snapshot.items, isComplete: snapshot.isComplete);
       for (final remote in snapshot.items) {
         switch (remote) {
           case MessageCollectionRecordSyncPayload():
@@ -6461,13 +6462,27 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   Future<bool> setMessageCollectionMembership({
     required String collectionId,
-    required Chat chat,
-    required Message message,
+    required String chatId,
+    required String messageId,
     required bool active,
   }) async {
     final normalizedCollectionId = collectionId.trim();
-    final normalizedChatId = chat.chatId.trim();
+    final normalizedChatId = chatId.trim();
     if (normalizedCollectionId.isEmpty || normalizedChatId.isEmpty) {
+      return false;
+    }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(normalizedChatId),
+    );
+    final message = await _dbOpReturning<XmppDatabase, Message?>(
+      (db) => db.getMessageByStanzaID(messageId),
+    );
+    final principalJid = validatedBareAddress(myJid);
+    if (principalJid == null ||
+        chat == null ||
+        message == null ||
+        message.chatId != chat.chatId ||
+        chat.isLinkedXmppChat(principalJid)) {
       return false;
     }
     final isGroupChat = chat.type == ChatType.groupChat;
@@ -6514,7 +6529,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (entry == null) {
       return false;
     }
-    await _publishMessageCollectionSyncEntry(entry, ownerChat: chat);
+    await _publishMessageCollectionSyncEntry(entry);
     return true;
   }
 
@@ -6530,18 +6545,35 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         normalizedReferenceId.isEmpty) {
       return false;
     }
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(normalizedChatId),
+    );
+    final principalJid = validatedBareAddress(myJid);
+    if (chat == null ||
+        principalJid == null ||
+        chat.isLinkedXmppChat(principalJid)) {
+      return false;
+    }
+    final stored =
+        await _dbOpReturning<XmppDatabase, MessageCollectionMembershipEntry?>(
+          (db) => db.getMessageCollectionMembership(
+            collectionId: normalizedCollectionId,
+            chatId: normalizedChatId,
+            messageReferenceId: normalizedReferenceId,
+          ),
+        );
+    if (stored == null) return false;
     final removedAt = DateTime.timestamp().toUtc();
-    final emailBacked = item.message?.isEmailBacked ?? item.deltaMsgId != null;
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
         collectionId: normalizedCollectionId,
         chatId: normalizedChatId,
         messageReferenceId: normalizedReferenceId,
-        messageStanzaId: emailBacked ? null : item.messageStanzaId,
-        messageOriginId: item.messageOriginId,
-        messageMucStanzaId: item.messageMucStanzaId,
-        deltaAccountId: item.deltaMsgId == null ? null : item.deltaAccountId,
-        deltaMsgId: item.deltaMsgId,
+        messageStanzaId: stored.messageStanzaId,
+        messageOriginId: stored.messageOriginId,
+        messageMucStanzaId: stored.messageMucStanzaId,
+        deltaAccountId: stored.deltaAccountId,
+        deltaMsgId: stored.deltaMsgId,
         addedAt: removedAt,
         active: false,
       ),
@@ -6557,7 +6589,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (entry == null) {
       return false;
     }
-    await _publishMessageCollectionSyncEntry(entry, ownerChat: item.chat);
+    await _publishMessageCollectionSyncEntry(entry);
     return true;
   }
 
@@ -7186,13 +7218,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     MessageCollectionMembershipEntry entry, {
     MessageCollectionsPubSubManager? managerOverride,
     bool managerReady = false,
-    Chat? ownerChat,
   }) async {
     final localItemId = _localMessageCollectionSyncItemId(entry);
-    final payload = await _buildMessageCollectionPayload(
-      entry,
-      ownerChat: ownerChat,
-    );
+    final payload = await _buildMessageCollectionPayload(entry);
     if (payload == null) {
       await _clearPendingMessageCollectionPublish(localItemId);
       return;
@@ -7368,22 +7396,54 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     });
   }
 
+  Future<void> _applyCachedMessageCollectionsForChat(Chat chat) async {
+    final manager = _messageCollectionsManager;
+    if (manager == null) return;
+    final principalJid = validatedBareAddress(myJid)?.toLowerCase();
+    final accountJid = validatedBareAddress(chat.accountJid)?.toLowerCase();
+    final peerJid = validatedBareAddress(chat.peerJid)?.toLowerCase();
+    if (principalJid == null || accountJid == null || peerJid == null) return;
+    for (final payload in manager.cache.values.toList(growable: false)) {
+      if (payload is! MessageCollectionSyncPayload ||
+          payload.chatId != peerJid) {
+        continue;
+      }
+      if (payload.emailAccountJid == null) {
+        if (accountJid != principalJid) continue;
+      } else if (payload.emailAccountJid != accountJid) {
+        continue;
+      }
+      await _applyMessageCollectionSyncUpdate(payload);
+    }
+  }
+
   Future<String?> _messageCollectionChatId(
     XmppDatabase db,
     MessageCollectionSyncPayload payload,
   ) async {
-    final accountJid = normalizedBareAddressValue(myJid);
+    final principalJid = validatedBareAddress(myJid)?.toLowerCase();
     final peerJid = normalizedBareAddressValue(payload.chatId);
-    if (accountJid == null ||
+    if (principalJid == null ||
         peerJid == null ||
         isInternalArchiveStorageJid(peerJid)) {
       return null;
     }
-    final direct = await db.getXmppChat(
+    final String accountJid;
+    if (payload.emailAccountJid == null) {
+      accountJid = principalJid;
+    } else {
+      final address = validatedBareAddress(
+        payload.emailAccountJid,
+      )?.toLowerCase();
+      if (address == null || address == principalJid) return null;
+      accountJid = address;
+    }
+    final direct = await db.getDirectChat(
       accountJid: accountJid,
       peerJid: peerJid,
     );
-    if (direct == null) {
+    if (direct == null ||
+        (payload.emailAccountJid != null && !direct.defaultTransport.isEmail)) {
       return null;
     }
     final messages = await db.getMessagesByProtocolReferenceIds(
@@ -7413,10 +7473,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       });
       return candidates.first.chatId;
     }
-    if (!direct.archived) {
-      return direct.chatId;
-    }
-    return null;
+    return direct.chatId;
   }
 
   _MessageCollectionSyncDecision _resolveMessageCollectionSyncDecision(
@@ -7501,34 +7558,51 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<MessageCollectionSyncPayload?> _buildMessageCollectionPayload(
-    MessageCollectionMembershipEntry entry, {
-    Chat? ownerChat,
-  }) async {
-    final wireReference = _wireMessageCollectionReferenceForEntry(entry);
-    if (wireReference == null) {
+    MessageCollectionMembershipEntry entry,
+  ) async {
+    final chat = await _dbOpReturning<XmppDatabase, Chat?>(
+      (db) => db.getChat(entry.chatId),
+    );
+    final principalJid = validatedBareAddress(myJid)?.toLowerCase();
+    final accountJid = validatedBareAddress(chat?.accountJid)?.toLowerCase();
+    final wireChatJid = validatedBareAddress(chat?.peerJid)?.toLowerCase();
+    if (chat == null ||
+        principalJid == null ||
+        accountJid == null ||
+        wireChatJid == null ||
+        isInternalArchiveStorageJid(wireChatJid) ||
+        chat.isLinkedXmppChat(principalJid)) {
       return null;
     }
-    final suppliedOwner = ownerChat;
-    final chat = suppliedOwner != null && suppliedOwner.chatId == entry.chatId
-        ? suppliedOwner
-        : await _dbOpReturning<XmppDatabase, Chat?>(
-            (db) => db.getChat(entry.chatId),
-          );
-    final wireChatJid = normalizedBareAddressValue(chat?.peerJid);
-    if (wireChatJid == null || isInternalArchiveStorageJid(wireChatJid)) {
+    final emailReference = _wireMessageCollectionEmailReference(
+      entry.messageReferenceId,
+    );
+    final isEmail =
+        chat.defaultTransport.isEmail ||
+        entry.deltaMsgId != null ||
+        entry.deltaAccountId != null ||
+        (entry.messageStanzaId == null &&
+            entry.messageMucStanzaId == null &&
+            emailReference != null &&
+            entry.messageOriginId == emailReference);
+    final wireReference = isEmail
+        ? emailReference
+        : _wireMessageCollectionReferenceForEntry(entry);
+    if (wireReference == null) {
       return null;
     }
     return MessageCollectionSyncPayload(
       collectionId: entry.collectionId,
       chatId: wireChatJid,
+      emailAccountJid: accountJid == principalJid ? null : accountJid,
       messageReferenceId: wireReference,
-      messageStanzaId: entry.deltaMsgId == null
+      messageStanzaId: !isEmail
           ? _wireMessageCollectionXmppReference(entry.messageStanzaId)
           : null,
-      messageOriginId: _wireMessageCollectionOriginReference(entry),
-      messageMucStanzaId: _wireMessageCollectionXmppReference(
-        entry.messageMucStanzaId,
-      ),
+      messageOriginId: isEmail ? wireReference : null,
+      messageMucStanzaId: isEmail
+          ? null
+          : _wireMessageCollectionXmppReference(entry.messageMucStanzaId),
       updatedAt: entry.addedAt.toUtc(),
       active: entry.active,
       sourceId: await _ensureMessageCollectionSyncSourceId(),
@@ -7556,21 +7630,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return _wireMessageCollectionXmppReference(reference);
     }
     return _wireMessageCollectionXmppReference(stanzaId);
-  }
-
-  String? _wireMessageCollectionOriginReference(
-    MessageCollectionMembershipEntry entry,
-  ) {
-    if (entry.deltaMsgId != null || entry.deltaAccountId != null) {
-      final originReference = _wireMessageCollectionEmailReference(
-        entry.messageOriginId,
-      );
-      if (originReference != null) {
-        return originReference;
-      }
-      return _wireMessageCollectionEmailReference(entry.messageReferenceId);
-    }
-    return null;
   }
 
   String? _wireMessageCollectionXmppReference(String? value) {
@@ -7795,6 +7854,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         priority: 0,
         triggers: const <XmppBootstrapTrigger>{
           XmppBootstrapTrigger.fullNegotiation,
+          XmppBootstrapTrigger.resumedNegotiation,
           XmppBootstrapTrigger.manualRefresh,
         },
         operationName: _messageCollectionSyncSnapshotBootstrapOperationName,

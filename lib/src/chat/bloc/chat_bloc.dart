@@ -8463,8 +8463,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     try {
       final changed = await _messageService.setMessageCollectionMembership(
         collectionId: collectionId,
-        chat: chat,
-        message: event.message,
+        chatId: chat.chatId,
+        messageId: event.message.stanzaID,
         active: event.active,
       );
       if (!changed) {
