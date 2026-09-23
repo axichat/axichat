@@ -1462,7 +1462,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   String? _draftSourceId;
   AsyncQueue _draftSyncOperations = AsyncQueue();
   Set<String> _scheduledDraftSyncIds = <String>{};
-  bool _messageCollectionSnapshotInFlight = false;
+  ({int epoch, Future<void> future})? _messageCollectionSnapshotTask;
   String? _messageCollectionSourceId;
   bool _pendingMessageCollectionSyncLoaded = false;
   final Set<String> _pendingMessageCollectionPublishes = <String>{};
@@ -3044,13 +3044,49 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     await _publishMessageCollectionDefinitionSyncEntry(entry);
   }
 
-  Future<void> syncMessageCollectionsSnapshot() async {
-    if (_messageCollectionSnapshotInFlight) {
-      return;
+  void requestMessageCollectionsRefreshAfterLink() {
+    if (!protocolActionsReady || myJid == null) return;
+    final epoch = lifecycleEpoch;
+    final active = _messageCollectionSnapshotTask;
+    fireAndForget(() async {
+      if (active != null && active.epoch == epoch) {
+        try {
+          await active.future;
+        } on XmppException catch (error, stackTrace) {
+          _log.fine(
+            'Previous message collection sync failed before post-link refresh.',
+            error,
+            stackTrace,
+          );
+        }
+      }
+      if (epoch != lifecycleEpoch || !protocolActionsReady || myJid == null) {
+        return;
+      }
+      await syncMessageCollectionsSnapshot();
+    }, operationName: 'MessageService.refreshMessageCollectionsAfterLink');
+  }
+
+  Future<void> syncMessageCollectionsSnapshot() {
+    final epoch = lifecycleEpoch;
+    final active = _messageCollectionSnapshotTask;
+    if (active != null && active.epoch == epoch) {
+      return active.future;
     }
-    _messageCollectionSnapshotInFlight = true;
+    late final Future<void> task;
+    task = _syncMessageCollectionsSnapshot(epoch).whenComplete(() {
+      if (identical(_messageCollectionSnapshotTask?.future, task)) {
+        _messageCollectionSnapshotTask = null;
+      }
+    });
+    _messageCollectionSnapshotTask = (epoch: epoch, future: task);
+    return task;
+  }
+
+  Future<void> _syncMessageCollectionsSnapshot(int epoch) async {
     try {
       await database;
+      if (epoch != lifecycleEpoch) return;
       await _ensurePendingMessageCollectionSyncLoaded();
       final support = await refreshPubSubSupport();
       final decision = decidePubSubSupport(
@@ -3071,7 +3107,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         managerReady: true,
       );
       final snapshot = await manager.fetchAllWithStatus();
-      if (!snapshot.isSuccess) {
+      if (epoch != lifecycleEpoch || !snapshot.isSuccess) {
         return;
       }
 
@@ -3172,8 +3208,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
     } on XmppAbortedException {
       return;
-    } finally {
-      _messageCollectionSnapshotInFlight = false;
     }
   }
 

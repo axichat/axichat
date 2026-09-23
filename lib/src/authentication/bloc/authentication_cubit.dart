@@ -642,6 +642,9 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
             clearFailure: true,
           ),
         );
+        if (action == ExternalEmailAccountAction.connecting) {
+          _xmppService.requestMessageCollectionsRefreshAfterLink();
+        }
       }
       return true;
     } on ExternalEmailAccountFailure catch (failure) {
