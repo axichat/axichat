@@ -10326,8 +10326,10 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     final normalizedAccountJid = _normalizeXmppAccountJid(accountJid);
     final normalizedPeerJid = _normalizeXmppAccountJid(peerJid);
     return transaction(() async {
-      if (transport.isXmpp && normalizedAccountJid == principalAccountJid) {
-        await _markDirectChatsXmppCapable([normalizedPeerJid]);
+      if (transport.isXmpp) {
+        await _markDirectChatsXmppCapable([
+          normalizedPeerJid,
+        ], accountJid: normalizedAccountJid);
       }
       final existing = await getDirectChat(
         accountJid: normalizedAccountJid,
@@ -10401,6 +10403,9 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     )..where((row) => row.chatId.equals(candidate.chatId))).write(
       ChatsCompanion(accountJid: Value(accountJid), peerJid: Value(peerJid)),
     );
+    if (transport.isXmpp) {
+      await _markDirectChatsXmppCapable([peerJid], accountJid: accountJid);
+    }
     return getDirectChat(accountJid: accountJid, peerJid: peerJid);
   }
 
@@ -10480,8 +10485,17 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
-  Future<void> markDirectChatXmppCapable(String jid) async {
-    await _markDirectChatsXmppCapable([jid]);
+  Future<void> markDirectChatXmppCapable(String chatId) async {
+    final chat = await getChat(chatId);
+    if (chat == null || chat.type != ChatType.chat) {
+      return;
+    }
+    final accountJid = chat.accountJid;
+    final peerJid = chat.peerJid;
+    if (accountJid == null || peerJid == null) {
+      throw StateError('Chat has no canonical account and peer identity.');
+    }
+    await _markDirectChatsXmppCapable([peerJid], accountJid: accountJid);
   }
 
   Future<void> repairMixedChatTransports() async {
@@ -10493,7 +10507,7 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         .map((item) => bareAddress(item.jid) ?? item.jid.trim())
         .where((jid) => jid.isNotEmpty)
         .toList(growable: false);
-    await _markDirectChatsXmppCapable(jids);
+    await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
   }
 
   Future<int> _repairOverpromotedEmailChatTransports() {
@@ -10552,10 +10566,14 @@ WHERE transport = ?
     );
   }
 
-  Future<void> _markDirectChatsXmppCapable(Iterable<String> jids) async {
+  Future<void> _markDirectChatsXmppCapable(
+    Iterable<String> jids, {
+    required String accountJid,
+  }) async {
+    final account = _normalizeXmppAccountJid(accountJid);
     final normalizedJids = jids
-        .map((jid) => bareAddress(jid) ?? jid.trim())
-        .where((jid) => jid.isNotEmpty)
+        .map(normalizedBareAddressValue)
+        .whereType<String>()
         .toSet()
         .toList(growable: false);
     if (normalizedJids.isEmpty) return;
@@ -10566,25 +10584,22 @@ WHERE transport = ?
         '''
 UPDATE chats
 SET transport = ?,
-    account_jid = ?,
-    peer_jid = jid,
     encryption_protocol = CASE
       WHEN encryption_protocol = ? THEN ?
       ELSE encryption_protocol
     END
 WHERE type = ?
   AND transport = ?
-  AND account_jid IS NULL
-  AND peer_jid IS NULL
-  AND jid IN ($jidPlaceholders)
+  AND account_jid = ?
+  AND peer_jid IN ($jidPlaceholders)
 ''',
         variables: <Variable<Object>>[
           Variable<int>(MessageTransport.xmpp.index),
-          Variable<String>(principalAccountJid),
           Variable<int>(EncryptionProtocol.none.index),
           Variable<int>(EncryptionProtocol.defaultDirectXmpp.index),
           Variable<int>(ChatType.chat.index),
           Variable<int>(MessageTransport.email.index),
+          Variable<String>(account),
           ...batch.map(Variable<String>.new),
         ],
         updates: {chats},
@@ -10604,7 +10619,7 @@ WHERE type = ?
   }) async {
     await transaction(() async {
       if (markDirectXmppCapable) {
-        await _markDirectChatsXmppCapable([jid]);
+        await markDirectChatXmppCapable(jid);
       }
       final hiddenSql = hidden == null ? '' : ',\n    hidden = ?';
       final contactJidSql = contactJid == null ? '' : ',\n    contact_jid = ?';
@@ -12610,7 +12625,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         peerJid: item.jid,
         lastChangeTimestamp: emptyTimestamp,
       );
-      await _markDirectChatsXmppCapable([item.jid]);
+      await _markDirectChatsXmppCapable([
+        item.jid,
+      ], accountJid: principalAccountJid);
       await rosterAccessor.insertOrUpdateOne(item);
       await invitesAccessor.deleteOne(item.jid);
     });
@@ -12620,7 +12637,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> saveRosterItemOnly(RosterItem item) async {
     _log.info('Saving roster item without creating chat');
     await transaction(() async {
-      await _markDirectChatsXmppCapable([item.jid]);
+      await _markDirectChatsXmppCapable([
+        item.jid,
+      ], accountJid: principalAccountJid);
       await rosterAccessor.insertOrUpdateOne(item);
       await invitesAccessor.deleteOne(item.jid);
     });
@@ -12634,7 +12653,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids);
+      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
       for (final batch in _chunked(jids, batchSize: 900)) {
         await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
       }
@@ -12648,28 +12667,18 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       _emptyTimestampMillis,
     );
     await transaction(() async {
-      await batch((batch) {
-        batch.insertAll(
-          chats,
-          items
-              .map(
-                (item) => ChatsCompanion.insert(
-                  chatId: _normalizeXmppAccountJid(item.jid),
-                  title: _chatTitleForIdentifier(item.jid),
-                  type: ChatType.chat,
-                  lastChangeTimestamp: emptyTimestamp,
-                  contactJid: Value(item.jid),
-                  accountJid: Value(principalAccountJid),
-                  peerJid: Value(_normalizeXmppAccountJid(item.jid)),
-                ),
-              )
-              .toList(growable: false),
-          mode: InsertMode.insertOrIgnore,
+      for (final item in items) {
+        await ensureXmppChat(
+          accountJid: principalAccountJid,
+          peerJid: item.jid,
+          lastChangeTimestamp: emptyTimestamp,
         );
+      }
+      await batch((batch) {
         batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids);
+      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
       for (final batch in _chunked(jids, batchSize: 900)) {
         await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
       }
@@ -12680,7 +12689,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   Future<void> updateRosterItem(RosterItem item) async {
     _log.info('Updating roster item');
     await transaction(() async {
-      await _markDirectChatsXmppCapable([item.jid]);
+      await _markDirectChatsXmppCapable([
+        item.jid,
+      ], accountJid: principalAccountJid);
       await rosterAccessor.updateOne(item);
       await invitesAccessor.deleteOne(item.jid);
     });
@@ -12694,7 +12705,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
         batch.insertAll(roster, items, mode: InsertMode.insertOrReplace);
       });
       final jids = items.map((item) => item.jid).toList(growable: false);
-      await _markDirectChatsXmppCapable(jids);
+      await _markDirectChatsXmppCapable(jids, accountJid: principalAccountJid);
       for (final batch in _chunked(jids, batchSize: 900)) {
         await (delete(invites)..where((tbl) => tbl.jid.isIn(batch))).go();
       }

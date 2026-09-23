@@ -1215,7 +1215,7 @@ extension ChatTransportExtension on Chat {
     if (peer == null) {
       return false;
     }
-    if (peer.isAxiJid) {
+    if (isEmailBacked || peer.isAxiJid) {
       return true;
     }
     return isAxiJid(peer, axiDomain: domain);

@@ -2796,7 +2796,17 @@ class EmailService {
   }
 
   Future<bool> canSendInChat(String chatId) async {
-    final chat = await _storedEmailOutboundChat(chatId: chatId);
+    final principalAddress = normalizedAddressValue(_activeAccount?.address);
+    if (principalAddress == null) {
+      return false;
+    }
+    final chat = await _storedDirectChat(chatId: chatId);
+    if (!chat.defaultTransport.isEmail &&
+        !chat.supportsEmailOutboundOverrideForDomain(
+          addressDomainPart(principalAddress),
+        )) {
+      return false;
+    }
     final accountJid = normalizedAddressValue(chat.accountJid);
     if (accountJid == null) {
       return false;
@@ -12258,8 +12268,8 @@ class EmailService {
 
   Future<Chat> _storedEmailChat({required String chatId}) async {
     final chat = await _storedDirectChat(chatId: chatId);
-    if (!chat.defaultTransport.isEmail) {
-      throw StateError('Chat is not a direct email conversation.');
+    if (!chat.supportsEmail) {
+      throw StateError('Chat has no email support.');
     }
     return chat;
   }
@@ -12270,11 +12280,10 @@ class EmailService {
       return chat;
     }
     final principalAddress = _requiredPrincipalAddress();
-    if (!sameBareAddress(chat.accountJid, principalAddress) ||
-        !chat.supportsEmailOutboundOverrideForDomain(
-          addressDomainPart(principalAddress),
-        )) {
-      throw StateError('Chat does not support principal email sending.');
+    if (!chat.supportsEmailOutboundOverrideForDomain(
+      addressDomainPart(principalAddress),
+    )) {
+      throw StateError('Chat does not support email sending.');
     }
     return chat;
   }

@@ -374,14 +374,10 @@ extension ChatStateSettingsSync on ChatState {
 
   bool get canOfferEmailOutboundOverride {
     final currentChat = chat;
-    final trimmedSelfJid = emailSelfJid?.trim();
     return emailServiceAvailable &&
-        trimmedSelfJid != null &&
-        trimmedSelfJid.isNotEmpty &&
         currentChat != null &&
-        sameBareAddress(currentChat.accountJid, trimmedSelfJid) &&
         currentChat.supportsEmailOutboundOverrideForDomain(
-          addressDomainPart(trimmedSelfJid),
+          addressDomainPart(emailSelfJid),
         );
   }
 

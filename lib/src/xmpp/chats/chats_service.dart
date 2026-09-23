@@ -1909,13 +1909,22 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
             accountJid: accountJid,
           );
           if (existing == null && linkedAccount == null) continue;
-          existing ??= await db.ensureXmppChat(
+          existing = await db.ensureXmppChat(
             accountJid: accountJid,
             peerJid: peer,
             lastChangeTimestamp: item.lastTimestamp,
           );
         } else {
           existing = await _findConversationIndexChatForItem(db, item);
+          if (item.isDirect &&
+              existing != null &&
+              existing.type == ChatType.chat) {
+            existing = await db.ensureXmppChat(
+              accountJid: principalJid,
+              peerJid: peer,
+              lastChangeTimestamp: item.lastTimestamp,
+            );
+          }
         }
         if (existing == null) {
           if (!item.isDirect) {
@@ -1949,9 +1958,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         }
 
         if (item.isDirect && existing.type != ChatType.chat) continue;
-        if (item.isEmail &&
-            (existing.type != ChatType.chat ||
-                !existing.defaultTransport.isEmail)) {
+        if (item.isEmail && existing.type != ChatType.chat) {
           continue;
         }
         if (item.isGroup && existing.type != ChatType.groupChat) continue;

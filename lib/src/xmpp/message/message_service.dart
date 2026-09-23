@@ -1570,7 +1570,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (principalJid == null) {
       throw const FormatException('The principal XMPP account is unavailable.');
     }
-    final chats = await db.getAllChats();
     final resolved = <ResolvedDraftRecipient>[];
     for (final recipient in recipients) {
       switch (recipient.kind) {
@@ -1644,16 +1643,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               !transport.isEmail) {
             throw const FormatException('Invalid email draft recipient.');
           }
-          final chat = chats
-              .where(
-                (candidate) =>
-                    candidate.defaultTransport.isEmail &&
-                    normalizedAddressValue(candidate.emailFromAddress) ==
-                        accountAddress &&
-                    normalizedAddressValue(candidate.emailAddress) ==
-                        peerAddress,
-              )
-              .firstOrNull;
+          final chat = await db.getDirectChat(
+            accountJid: accountAddress,
+            peerJid: peerAddress,
+          );
           resolved.add(
             ResolvedDraftRecipient(
               recipient: DraftRecipientData.email(
@@ -6482,7 +6475,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         chat == null ||
         message == null ||
         message.chatId != chat.chatId ||
-        chat.isLinkedXmppChat(principalJid)) {
+        (chat.isLinkedXmppChat(principalJid) && !message.isEmailBacked)) {
       return false;
     }
     final isGroupChat = chat.type == ChatType.groupChat;
@@ -6549,9 +6542,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       (db) => db.getChat(normalizedChatId),
     );
     final principalJid = validatedBareAddress(myJid);
-    if (chat == null ||
-        principalJid == null ||
-        chat.isLinkedXmppChat(principalJid)) {
+    if (chat == null || principalJid == null) {
       return false;
     }
     final stored =
@@ -6562,7 +6553,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             messageReferenceId: normalizedReferenceId,
           ),
         );
-    if (stored == null) return false;
+    if (stored == null ||
+        (chat.isLinkedXmppChat(principalJid) &&
+            !_isEmailMessageCollectionEntry(chat, stored))) {
+      return false;
+    }
     final removedAt = DateTime.timestamp().toUtc();
     await _dbOp<XmppDatabase>(
       (db) => db.applyMessageCollectionMembershipMutation(
@@ -7438,42 +7433,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       if (address == null || address == principalJid) return null;
       accountJid = address;
     }
-    final direct = await db.getDirectChat(
+    final chat = await db.getDirectChat(
       accountJid: accountJid,
       peerJid: peerJid,
     );
-    if (direct == null ||
-        (payload.emailAccountJid != null && !direct.defaultTransport.isEmail)) {
-      return null;
-    }
-    final messages = await db.getMessagesByProtocolReferenceIds(
-      payload.aliases,
-      chatId: direct.chatId,
-    );
-    final candidates = <Chat>[];
-    final seenChatIds = <String>{};
-    for (final message in messages) {
-      if (!seenChatIds.add(message.chatId)) {
-        continue;
-      }
-      final owner = await db.getChat(message.chatId);
-      if (owner == null ||
-          !sameBareAddress(owner.accountJid, accountJid) ||
-          !sameBareAddress(owner.peerJid, peerJid)) {
-        continue;
-      }
-      candidates.add(owner);
-    }
-    if (candidates.isNotEmpty) {
-      candidates.sort((left, right) {
-        if (left.archived != right.archived) {
-          return left.archived ? 1 : -1;
-        }
-        return right.lastChangeTimestamp.compareTo(left.lastChangeTimestamp);
-      });
-      return candidates.first.chatId;
-    }
-    return direct.chatId;
+    return chat?.chatId;
   }
 
   _MessageCollectionSyncDecision _resolveMessageCollectionSyncDecision(
@@ -7570,24 +7534,19 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         principalJid == null ||
         accountJid == null ||
         wireChatJid == null ||
-        isInternalArchiveStorageJid(wireChatJid) ||
-        chat.isLinkedXmppChat(principalJid)) {
+        isInternalArchiveStorageJid(wireChatJid)) {
       return null;
     }
     final emailReference = _wireMessageCollectionEmailReference(
       entry.messageReferenceId,
     );
-    final isEmail =
-        chat.defaultTransport.isEmail ||
-        entry.deltaMsgId != null ||
-        entry.deltaAccountId != null ||
-        (entry.messageStanzaId == null &&
-            entry.messageMucStanzaId == null &&
-            emailReference != null &&
-            entry.messageOriginId == emailReference);
+    final isEmail = _isEmailMessageCollectionEntry(chat, entry);
     final wireReference = isEmail
         ? emailReference
         : _wireMessageCollectionReferenceForEntry(entry);
+    if (!isEmail && accountJid != principalJid) {
+      return null;
+    }
     if (wireReference == null) {
       return null;
     }
@@ -7607,6 +7566,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       active: entry.active,
       sourceId: await _ensureMessageCollectionSyncSourceId(),
     );
+  }
+
+  bool _isEmailMessageCollectionEntry(
+    Chat chat,
+    MessageCollectionMembershipEntry entry,
+  ) {
+    final emailReference = _wireMessageCollectionEmailReference(
+      entry.messageReferenceId,
+    );
+    return chat.defaultTransport.isEmail ||
+        entry.deltaMsgId != null ||
+        entry.deltaAccountId != null ||
+        (entry.messageStanzaId == null &&
+            entry.messageMucStanzaId == null &&
+            emailReference != null &&
+            entry.messageOriginId == emailReference);
   }
 
   String? _wireMessageCollectionReferenceForEntry(
@@ -11557,7 +11532,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     final localCount = await countLocalMessages(
-      jid: jid,
+      jid: chat.chatId,
       filter: filter,
       includePseudoMessages: false,
     );
@@ -11808,7 +11783,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     if (jid == null) {
       return const <MamPageResult>[];
     }
-    final lastSeen = await loadArchiveCursorTimestamp(jid);
+    final lastSeen = await loadArchiveCursorTimestamp(chat.chatId);
     if (lastSeen == null) {
       return const <MamPageResult>[];
     }
@@ -11886,7 +11861,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
 
     List<MamPageResult> catchUpResults = const <MamPageResult>[];
-    final lastSeen = await loadArchiveCursorTimestamp(jid);
+    final lastSeen = await loadArchiveCursorTimestamp(chat.chatId);
     if (lastSeen != null && currentLocalCount > 0 && !catchUpCompleted) {
       catchUpResults = await _catchUpChatFromMam(
         chat: chat,
@@ -11894,7 +11869,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pageSize: pageSize,
       );
       final refreshedCount = await countLocalMessages(
-        jid: jid,
+        jid: chat.chatId,
         filter: filter,
         includePseudoMessages: false,
       );
@@ -11928,7 +11903,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     var localCount = await countLocalMessages(
-      jid: jid,
+      jid: chat.chatId,
       filter: filter,
       includePseudoMessages: false,
     );
@@ -11943,7 +11918,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pageSize: pageSize,
       );
       localCount = await countLocalMessages(
-        jid: jid,
+        jid: chat.chatId,
         filter: filter,
         includePseudoMessages: false,
       );
@@ -11962,7 +11937,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         pageSize: pageSize,
       );
       final refreshed = await countLocalMessages(
-        jid: jid,
+        jid: chat.chatId,
         filter: filter,
         includePseudoMessages: false,
       );
@@ -12018,7 +11993,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     while (!session.complete && _chatMamSessionIsCurrent(sessionId, session)) {
       final previousCount = await countLocalMessages(
-        jid: jid,
+        jid: chat.chatId,
         filter: filter,
         includePseudoMessages: false,
       );
@@ -12038,7 +12013,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         return target;
       }
       final nextCount = await countLocalMessages(
-        jid: jid,
+        jid: chat.chatId,
         filter: filter,
         includePseudoMessages: false,
       );
@@ -12154,7 +12129,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return;
     }
     final localCount = await countLocalMessages(
-      jid: jid,
+      jid: chat.chatId,
       filter: filter,
       includePseudoMessages: false,
     );
@@ -13616,23 +13591,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         (summary?.flags.contains(_OutboundMessageFlag.oob) ?? false) ||
         (summary?.flags.contains(_OutboundMessageFlag.uploadNotification) ??
             false);
-    final bool isChatStateOnlyError =
-        event.extensions.get<mox.ChatState>() != null &&
-        !summaryDisplayable &&
-        !event.displayable;
     Message? persistedMessage;
     try {
       persistedMessage = await _dbOpReturning<XmppDatabase, Message?>((
         db,
       ) async {
-        final chatId = summary?.chatId;
-        if (chatId == null) return null;
-        final message = await db.getMessageByProtocolReferenceId(
-          stanzaId,
-          chatId: chatId,
-          senderJid: expectedAccountJid,
-        );
-        if (message == null) return null;
+        final message = await db.getMessageByStanzaID(stanzaId);
+        if (message == null ||
+            message.isEmailBacked ||
+            !message.isFromAccount(expectedAccountJid)) {
+          return null;
+        }
         final chat = await db.getChat(message.chatId);
         return sameBareAddress(chat?.accountJid, expectedAccountJid)
             ? message
@@ -13641,10 +13610,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     } on XmppException {
       persistedMessage = null;
     }
-    final bool shouldPersistError =
-        persistedMessage != null &&
-        !persistedMessage.isEmailBacked &&
-        !isChatStateOnlyError;
+    final bool isChatStateOnlyError =
+        persistedMessage == null &&
+        event.extensions.get<mox.ChatState>() != null &&
+        !summaryDisplayable &&
+        !event.displayable;
+    final bool shouldPersistError = persistedMessage != null;
 
     if (outboundReaction != null) {
       await _dbOp<XmppDatabase>(

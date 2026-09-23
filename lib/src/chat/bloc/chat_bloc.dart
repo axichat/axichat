@@ -2453,15 +2453,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Chat chat,
     Emitter<ChatState> emit,
   ) async {
-    if (!chat.defaultTransport.isEmail) {
-      if (!state.emailChatSendingAvailable) {
-        emit(state.copyWith(emailChatSendingAvailable: true));
-      }
-      return;
-    }
     final emailService = _emailService;
     final available =
-        emailService != null && await emailService.canSendInChat(chat.chatId);
+        emailService != null &&
+        chat.type == ChatType.chat &&
+        (chat.supportsEmail ||
+            chat.supportsEmailOutboundOverrideForDomain(
+              addressDomainPart(state.emailSelfJid),
+            )) &&
+        await emailService.canSendInChat(chat.chatId);
     if (_isClosing || emit.isDone || state.chat?.chatId != chat.chatId) {
       return;
     }
@@ -8414,7 +8414,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (chat == null ||
         chat.chatId != event.chat.chatId ||
         event.message.chatId != chat.chatId ||
-        _isLinkedXmppChat(chat)) {
+        (_isLinkedXmppChat(chat) && !event.message.isEmailBacked)) {
       return;
     }
     final collectionId = event.collectionId.trim();
