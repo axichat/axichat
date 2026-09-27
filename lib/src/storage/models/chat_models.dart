@@ -284,6 +284,20 @@ enum ChatNotificationBehavior {
   bool get isAlwaysNotify => this == alwaysNotify;
 }
 
+enum ChatConversationSetting {
+  favorited,
+  archived,
+  hidden;
+
+  String get syncKey => name;
+
+  bool valueFrom(Chat chat) => switch (this) {
+    favorited => chat.favorited,
+    archived => chat.archived,
+    hidden => chat.hidden,
+  };
+}
+
 enum ChatSettingId {
   readReceipts,
   typingIndicators,

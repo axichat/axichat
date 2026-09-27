@@ -114,6 +114,10 @@ final class ChatSettingsSyncPayload {
     final settings = <String, dynamic>{};
     for (final entry in raw.entries) {
       final key = entry.key.toString();
+      if (ChatConversationSetting.values.any((field) => field.syncKey == key)) {
+        if (entry.value is bool) settings[key] = entry.value;
+        continue;
+      }
       final settingId = settingIdForKey(key);
       if (settingId == null) {
         continue;
@@ -160,6 +164,12 @@ final class ChatSettingsSyncPayload {
     if (settings == null) {
       return null;
     }
+    if (accountJid == null &&
+        ChatConversationSetting.values.any(
+          (field) => settings[field.syncKey] is bool,
+        )) {
+      return null;
+    }
     final payload = ChatSettingsSyncPayload(
       accountJid: accountJid,
       addressKey: addressKey,
@@ -177,6 +187,12 @@ final class ChatSettingsSyncPayload {
   }
 
   mox.XMLNode toXml() {
+    if (accountJid == null &&
+        ChatConversationSetting.values.any(
+          (field) => settings[field.syncKey] is bool,
+        )) {
+      throw StateError('Conversation settings require an account JID.');
+    }
     final encodedSettings = this.encodedSettings;
     if (encodedSettings == null) {
       throw StateError('Chat settings sync payload is not serializable.');
@@ -202,6 +218,9 @@ final class ChatSettingsSyncPayload {
         settingId.syncKey: settings.containsKey(settingId.syncKey)
             ? settings[settingId.syncKey]
             : null,
+      for (final field in ChatConversationSetting.values)
+        if (settings[field.syncKey] is bool)
+          field.syncKey: settings[field.syncKey],
     });
   }
 

@@ -1244,9 +1244,11 @@ abstract interface class XmppDatabase implements Database {
     required String jid,
     required DateTime lastChangeTimestamp,
     required bool muted,
-    required bool favorited,
+    bool? favorited,
     bool? hidden,
     String? contactJid,
+    String? title,
+    bool replaceLastChangeTimestamp = false,
     bool markDirectXmppCapable = true,
   });
 
@@ -10612,35 +10614,41 @@ WHERE type = ?
     required String jid,
     required DateTime lastChangeTimestamp,
     required bool muted,
-    required bool favorited,
+    bool? favorited,
     bool? hidden,
     String? contactJid,
+    String? title,
+    bool replaceLastChangeTimestamp = false,
     bool markDirectXmppCapable = true,
   }) async {
     await transaction(() async {
       if (markDirectXmppCapable) {
         await markDirectChatXmppCapable(jid);
       }
+      final timestampSql = replaceLastChangeTimestamp
+          ? '?'
+          : 'CASE WHEN last_change_timestamp IS NULL OR '
+                'last_change_timestamp < ? THEN ? ELSE last_change_timestamp END';
+      final favoritedSql = favorited == null ? '' : ',\n    favorited = ?';
       final hiddenSql = hidden == null ? '' : ',\n    hidden = ?';
       final contactJidSql = contactJid == null ? '' : ',\n    contact_jid = ?';
+      final titleSql = title == null ? '' : ',\n    title = ?';
       final variables = <Variable>[
         Variable<DateTime>(lastChangeTimestamp),
-        Variable<DateTime>(lastChangeTimestamp),
+        if (!replaceLastChangeTimestamp)
+          Variable<DateTime>(lastChangeTimestamp),
         Variable<bool>(muted),
-        Variable<bool>(favorited),
+        if (favorited != null) Variable<bool>(favorited),
         if (hidden != null) Variable<bool>(hidden),
         if (contactJid != null) Variable<String>(contactJid),
+        if (title != null) Variable<String>(title),
         Variable<String>(jid),
       ];
       await customUpdate(
         '''
 UPDATE chats
-SET last_change_timestamp = CASE
-      WHEN last_change_timestamp IS NULL OR last_change_timestamp < ? THEN ?
-      ELSE last_change_timestamp
-    END,
-    muted = ?,
-    favorited = ?$hiddenSql$contactJidSql
+SET last_change_timestamp = $timestampSql,
+    muted = ?$favoritedSql$hiddenSql$contactJidSql$titleSql
 WHERE jid = ?
 ''',
         variables: variables,
