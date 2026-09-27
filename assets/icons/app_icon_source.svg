@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>Axichat</title>
-  <desc>Approved thicker v2 geometry, enlarged uniformly by 15%. Three straight polygons with reflection symmetry. Platform padding is applied by tool/generate_icons.dart.</desc>
+  <desc>Approved wider-gap geometry: gaps increased by 50%, with the main V and outer tips unchanged. Three straight polygons with reflection symmetry. Platform padding is applied by tool/generate_icons.dart.</desc>
   <rect width="1024" height="1024" fill="#000000"/>
   <polygon fill="#ffffff" points="138.660714285714286,295.142857142857143 512.000000000000000,488.958928571428571 885.339285714285714,295.142857142857143 512.000000000000000,631.517857142857143"/>
-  <polygon fill="#ffffff" points="303.324335544100979,511.612011892646846 370.725668697055345,572.339945723526618 121.410714285714286,728.857142857142857"/>
-  <polygon fill="#ffffff" points="720.675664455899021,511.612011892646846 653.274331302944655,572.339945723526618 902.589285714285714,728.857142857142857"/>
+  <polygon fill="#ffffff" points="286.389248603710,530.408097397916 353.790581756664,591.136031228796 121.410714285714,728.857142857143"/>
+  <polygon fill="#ffffff" points="737.610751396290,530.408097397916 670.209418243336,591.136031228796 902.589285714286,728.857142857143"/>
 </svg>

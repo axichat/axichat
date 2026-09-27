@@ -31,6 +31,7 @@ class AxichatAppIconAvatar extends StatelessWidget {
 class _AxichatAppIconPainter extends CustomPainter {
   const _AxichatAppIconPainter();
 
+  // BEGIN GENERATED AXICHAT MARK
   static const double _sourceExtent = 1024.0;
   static Path get _markPath => Path()
     ..moveTo(138.66071428571428, 295.14285714285717)
@@ -38,14 +39,15 @@ class _AxichatAppIconPainter extends CustomPainter {
     ..lineTo(885.3392857142857, 295.14285714285717)
     ..lineTo(512.0, 631.5178571428571)
     ..close()
-    ..moveTo(303.32433554410096, 511.6120118926468)
-    ..lineTo(370.72566869705537, 572.3399457235266)
-    ..lineTo(121.41071428571429, 728.8571428571429)
+    ..moveTo(286.38924860371, 530.408097397916)
+    ..lineTo(353.790581756664, 591.136031228796)
+    ..lineTo(121.410714285714, 728.857142857143)
     ..close()
-    ..moveTo(720.675664455899, 511.6120118926468)
-    ..lineTo(653.2743313029447, 572.3399457235266)
-    ..lineTo(902.5892857142857, 728.8571428571429)
+    ..moveTo(737.61075139629, 530.408097397916)
+    ..lineTo(670.209418243336, 591.136031228796)
+    ..lineTo(902.589285714286, 728.857142857143)
     ..close();
+  // END GENERATED AXICHAT MARK
 
   @override
   void paint(Canvas canvas, Size size) {

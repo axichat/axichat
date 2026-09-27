@@ -98,13 +98,11 @@ void main(List<String> args) {
   png('assets/icons/generated/app_icon_linux_256.png', desktop(256, 3.4, 0.1));
 
   for (final size in [16, 32]) {
-    final favicon = File('assets/icons/favicon-$size.png').readAsBytesSync();
+    final favicon = img.encodePng(artwork.render(size, pixelWeight: 8 / size));
+    bytes('assets/icons/favicon-$size.png', favicon);
     bytes('web/favicon-$size.png', favicon);
+    if (size == 32) bytes('web/favicon.png', favicon);
   }
-  bytes(
-    'web/favicon.png',
-    File('assets/icons/favicon-32.png').readAsBytesSync(),
-  );
   for (final size in [192, 512]) {
     png('web/icons/Icon-$size.png', artwork.render(size));
     png('web/icons/Icon-maskable-$size.png', artwork.render(size, scale: 0.82));
