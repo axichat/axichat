@@ -3071,7 +3071,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     final epoch = lifecycleEpoch;
     final active = _messageCollectionSnapshotTask;
     if (active != null && active.epoch == epoch) {
-      return active.future;
+      return Future<void>.value();
     }
     late final Future<void> task;
     task = _syncMessageCollectionsSnapshot(epoch).whenComplete(() {
