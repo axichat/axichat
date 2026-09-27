@@ -617,14 +617,7 @@ abstract interface class XmppDatabase implements Database {
     required bool identityVerified,
   });
 
-  Future<void> saveMessage(
-    Message message, {
-    ChatType chatType = ChatType.chat,
-    String? selfJid,
-    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
-  });
-
-  Future<MessageSaveResult> saveMessageWithResult(
+  Future<MessageSaveResult> saveMessage(
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
@@ -1150,11 +1143,6 @@ abstract interface class XmppDatabase implements Database {
     required String peerJid,
   });
 
-  Future<Chat?> getXmppChat({
-    required String accountJid,
-    required String peerJid,
-  });
-
   Future<Chat?> getOpenChat();
 
   Future<Chat?> getChatByDeltaChatId(int deltaChatId, {required int accountId});
@@ -1231,7 +1219,10 @@ abstract interface class XmppDatabase implements Database {
     DateTime? lastChangeTimestamp,
   });
 
-  Future<void> updateChat(Chat chat);
+  Future<void> updateChat({
+    required String chatId,
+    required ChatsCompanion changes,
+  });
 
   Future<void> updateChatContactDisplayName({
     required String jid,
@@ -1250,11 +1241,6 @@ abstract interface class XmppDatabase implements Database {
     String? title,
     bool replaceLastChangeTimestamp = false,
     bool markDirectXmppCapable = true,
-  });
-
-  Future<void> updateConversationIndexArchived({
-    required String jid,
-    required bool archived,
   });
 
   Future<void> repairChatSummaryFromMessages(
@@ -5352,22 +5338,7 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> saveMessage(
-    Message message, {
-    ChatType chatType = ChatType.chat,
-    String? selfJid,
-    EncryptionProtocol? newDirectXmppChatEncryptionProtocol,
-  }) async {
-    await saveMessageWithResult(
-      message,
-      chatType: chatType,
-      selfJid: selfJid,
-      newDirectXmppChatEncryptionProtocol: newDirectXmppChatEncryptionProtocol,
-    );
-  }
-
-  @override
-  Future<MessageSaveResult> saveMessageWithResult(
+  Future<MessageSaveResult> saveMessage(
     Message message, {
     ChatType chatType = ChatType.chat,
     String? selfJid,
@@ -10047,12 +10018,6 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
-  Future<Chat?> getXmppChat({
-    required String accountJid,
-    required String peerJid,
-  }) => getDirectChat(accountJid: accountJid, peerJid: peerJid);
-
-  @override
   Future<Chat?> getOpenChat() => chatsAccessor.selectOpen();
 
   @override
@@ -10447,27 +10412,42 @@ ORDER BY pinned_at DESC, message_reference_id DESC
   }
 
   @override
-  Future<void> updateChat(Chat chat) async {
+  Future<void> updateChat({
+    required String chatId,
+    required ChatsCompanion changes,
+  }) async {
+    if (chatId.trim().isEmpty) {
+      throw ArgumentError.value(chatId, 'chatId', 'Chat ID must not be empty.');
+    }
+    if (changes.chatId.present ||
+        changes.rowid.present ||
+        changes.accountJid.present ||
+        changes.peerJid.present ||
+        changes.archiveSourceChatId.present) {
+      throw ArgumentError('Chat identity cannot be changed by a field update.');
+    }
+    final fields = changes.copyWith(archived: const Value.absent());
+    if (fields.toColumns(true).isEmpty && !changes.archived.present) {
+      return;
+    }
     await transaction(() async {
-      final persisted = await chatsAccessor.selectOne(chat.chatId);
+      final persisted = await chatsAccessor.selectOne(chatId);
       if (persisted == null) {
         return;
       }
-      final normalizedPersisted = await _normalizeXmppChatStorageIdentity(
-        persisted,
-      );
-      final normalizedUpdate = _canonicalChatIdentity(chat);
-      if (normalizedUpdate.accountJid != normalizedPersisted.accountJid ||
-          normalizedUpdate.peerJid != normalizedPersisted.peerJid) {
-        throw StateError('Chat ownership and peer are immutable.');
+      var updated = await _normalizeXmppChatStorageIdentity(persisted);
+      if (fields.toColumns(true).isNotEmpty) {
+        final rows =
+            await (update(chats)..where((table) => table.chatId.equals(chatId)))
+                .writeReturning(fields);
+        updated = _canonicalChatIdentity(rows.single);
       }
-      final updated = normalizedUpdate.copyWith(
-        chatId: normalizedPersisted.chatId,
-        archived: normalizedPersisted.archived,
-        archiveSourceChatId: normalizedPersisted.archiveSourceChatId,
+      await _transitionChatArchive(
+        chat: updated,
+        archived: changes.archived.present
+            ? changes.archived.value
+            : updated.archived,
       );
-      await update(chats).replace(updated);
-      await _transitionChatArchive(chat: updated, archived: chat.archived);
     });
   }
 
@@ -10655,14 +10635,6 @@ WHERE jid = ?
         updates: {chats},
       );
     });
-  }
-
-  @override
-  Future<void> updateConversationIndexArchived({
-    required String jid,
-    required bool archived,
-  }) async {
-    await markChatArchived(jid: jid, archived: archived);
   }
 
   Future<int> collapseDuplicateDeltaPairRows() async {

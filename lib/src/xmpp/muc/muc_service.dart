@@ -4439,12 +4439,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           existing.contactJid != roomJid ||
           existing.archived) {
         await db.updateChat(
-          existing.copyWith(
-            type: ChatType.groupChat,
-            title: title,
-            myNickname: resolvedNickname,
-            contactJid: roomJid,
-            archived: false,
+          chatId: existing.chatId,
+          changes: ChatsCompanion(
+            type: const Value(ChatType.groupChat),
+            title: Value(title),
+            myNickname: Value(resolvedNickname),
+            contactJid: Value(roomJid),
+            archived: const Value(false),
           ),
         );
       }
@@ -5576,11 +5577,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           }
 
           await db.updateChat(
-            existing.copyWith(
-              type: ChatType.groupChat,
-              title: shouldUpdateTitle ? title : existing.title,
-              myNickname: shouldUpdateNickname ? nickname : existing.myNickname,
-              contactJid: roomJid,
+            chatId: existing.chatId,
+            changes: ChatsCompanion(
+              type: const Value(ChatType.groupChat),
+              title: shouldUpdateTitle ? Value(title) : const Value.absent(),
+              myNickname: shouldUpdateNickname
+                  ? Value(nickname)
+                  : const Value.absent(),
+              contactJid: Value(roomJid),
             ),
           );
         }, awaitDatabase: true);
@@ -5763,7 +5767,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     await _dbOp<XmppDatabase>((db) async {
       final chat = await db.getChat(roomJid);
       if (chat != null && chat.myNickname != nextNick) {
-        await db.updateChat(chat.copyWith(myNickname: nextNick));
+        await db.updateChat(
+          chatId: chat.chatId,
+          changes: ChatsCompanion(myNickname: Value(nextNick)),
+        );
       }
     }, awaitDatabase: true);
   }
@@ -6180,7 +6187,13 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
         return;
       }
       if (!chat.archived || chat.open) {
-        await db.updateChat(chat.copyWith(archived: true, open: false));
+        await db.updateChat(
+          chatId: chat.chatId,
+          changes: const ChatsCompanion(
+            archived: Value(true),
+            open: Value(false),
+          ),
+        );
       }
     }, awaitDatabase: true);
   }
@@ -6407,7 +6420,10 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
     await _dbOp<XmppDatabase>((db) async {
       final chat = await db.getChat(roomJid);
       if (chat != null && chat.myNickname != nickname) {
-        await db.updateChat(chat.copyWith(myNickname: nickname));
+        await db.updateChat(
+          chatId: chat.chatId,
+          changes: ChatsCompanion(myNickname: Value(nickname)),
+        );
       }
     });
   }

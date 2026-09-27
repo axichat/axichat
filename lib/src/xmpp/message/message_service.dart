@@ -1608,7 +1608,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             accountAvailable = linkedAccount?.enabled == true;
           }
           final chat = accountAvailable
-              ? await db.getXmppChat(accountJid: accountJid, peerJid: peerJid)
+              ? await db.getDirectChat(accountJid: accountJid, peerJid: peerJid)
               : null;
           final exactChat =
               chat != null &&
@@ -1685,7 +1685,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final peerJid = normalizedBareAddressValue(legacyJid);
     if (peerJid != null && recipient.transport?.isEmail != true) {
-      final chat = await db.getXmppChat(
+      final chat = await db.getDirectChat(
         accountJid: principalJid,
         peerJid: peerJid,
       );
@@ -4412,7 +4412,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final chat = await db.getChat(chatId);
       if (chat == null) return;
       await db.updateChat(
-        chat.copyWith(lastMessage: lastMessage, lastChangeTimestamp: timestamp),
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          lastMessage: Value(lastMessage),
+          lastChangeTimestamp: Value(timestamp),
+        ),
       );
     });
   }
@@ -4518,7 +4522,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final peerJid = normalizedBareAddressValue(event.data.stanza.to);
       if (stanzaId == null || stanzaId.isEmpty || peerJid == null) return;
       final message = await _dbOpReturning<XmppDatabase, Message?>((db) async {
-        final chat = await db.getXmppChat(
+        final chat = await db.getDirectChat(
           accountJid: normalizedAccountJid,
           peerJid: peerJid,
         );
@@ -4565,7 +4569,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           return;
         }
         final chatId = await _dbOpReturning<XmppDatabase, String?>((db) async {
-          final chat = await db.getXmppChat(
+          final chat = await db.getDirectChat(
             accountJid: normalizedAccountJid,
             peerJid: peerJid!,
           );
@@ -4601,7 +4605,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) =>
-          db.getXmppChat(accountJid: normalizedAccountJid, peerJid: peerJid!),
+          db.getDirectChat(accountJid: normalizedAccountJid, peerJid: peerJid!),
     );
     if (chat == null) return;
     await _applyPeerOutboundMessageStatus(
@@ -4640,7 +4644,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }) {
     return Future<Chat>.value(
       _dbOpReturning<XmppDatabase, Chat>((db) async {
-        final existing = await db.getXmppChat(
+        final existing = await db.getDirectChat(
           accountJid: accountJid,
           peerJid: peerJid,
         );
@@ -4656,7 +4660,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           peerJid: peerJid,
         ).copyWith(type: chatType);
         await db.createChat(created);
-        final persisted = await db.getXmppChat(
+        final persisted = await db.getDirectChat(
           accountJid: accountJid,
           peerJid: peerJid,
         );
@@ -5250,7 +5254,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         return chat.chatId;
       }
-      final chat = await db.getXmppChat(
+      final chat = await db.getDirectChat(
         accountJid: accountJid,
         peerJid: peerJid,
       );
@@ -5266,7 +5270,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
       (db) =>
-          db.getXmppChat(accountJid: accountJid, peerJid: normalizedPeerJid),
+          db.getDirectChat(accountJid: accountJid, peerJid: normalizedPeerJid),
     );
     return chat?.chatId;
   }
@@ -14042,7 +14046,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       return true;
     }
     final chat = await _dbOpReturning<XmppDatabase, Chat?>(
-      (db) => db.getXmppChat(accountJid: accountJid, peerJid: peerJid),
+      (db) => db.getDirectChat(accountJid: accountJid, peerJid: peerJid),
     );
     if (chat == null) {
       return true;

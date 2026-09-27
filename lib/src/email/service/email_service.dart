@@ -33,6 +33,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:delta_ffi/delta_safe.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/email/models/email_account.dart';
@@ -7137,13 +7138,6 @@ class EmailService {
     }
   }
 
-  Future<EmailCoreBlockStateResult> applyEmailCoreBlockState({
-    required String address,
-    required bool blocked,
-  }) {
-    return applyEmailBlocklistCoreState(address: address, blocked: blocked);
-  }
-
   Future<void> _applyEmailReceiveCoreBlock({required String address}) async {
     await _ensureReady();
     final scope = _requireActiveScope();
@@ -7333,7 +7327,17 @@ class EmailService {
         emailAddress: address,
       );
       if (updated != chat) {
-        await db.updateChat(updated);
+        await db.updateChat(
+          chatId: chat.chatId,
+          changes: ChatsCompanion(
+            title: trimmedName?.isNotEmpty == true
+                ? Value(trimmedName!)
+                : const Value.absent(),
+            contactID: Value(address),
+            contactJid: Value(address),
+            emailAddress: Value(address),
+          ),
+        );
       }
     }
   }
@@ -12464,10 +12468,11 @@ class EmailService {
     await _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
       await db.updateChat(
-        chat.copyWith(
-          deltaChatId: deltaChatId,
-          emailAddress: peerJid,
-          emailFromAddress: accountJid,
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          deltaChatId: Value(deltaChatId),
+          emailAddress: Value(peerJid),
+          emailFromAddress: Value(accountJid),
         ),
       );
     });

@@ -2895,11 +2895,17 @@ class XmppService extends XmppBase
           final existingChat = await db.getChat(script.chat.chatId);
           if (existingChat != null) {
             var updated = existingChat;
+            var changes = const ChatsCompanion();
             if (existingChat.chatId == 'eliot@gmail.com') {
               updated = updated.copyWith(
                 title: script.chat.title,
                 contactDisplayName: script.chat.contactDisplayName,
                 emailAddress: script.chat.emailAddress,
+              );
+              changes = changes.copyWith(
+                title: Value(script.chat.title),
+                contactDisplayName: Value(script.chat.contactDisplayName),
+                emailAddress: Value(script.chat.emailAddress),
               );
             }
             if (script.chat.defaultTransport.isEmail &&
@@ -2907,6 +2913,10 @@ class XmppService extends XmppBase
               updated = updated.copyWith(
                 transport: MessageTransport.email,
                 emailAddress: script.chat.emailAddress,
+              );
+              changes = changes.copyWith(
+                transport: const Value(MessageTransport.email),
+                emailAddress: Value(script.chat.emailAddress),
               );
             }
             final latestSeededMessage = await _seedDemoMessagesForChat(
@@ -2920,9 +2930,16 @@ class XmppService extends XmppBase
                 lastChangeTimestamp: latestSeededTimestamp,
                 lastMessage: latestSeededMessage?.body,
               );
+              changes = changes.copyWith(
+                lastChangeTimestamp: Value(latestSeededTimestamp),
+                lastMessage: Value(latestSeededMessage?.body),
+              );
             }
             if (updated != existingChat) {
-              await db.updateChat(updated);
+              await db.updateChat(
+                chatId: existingChat.chatId,
+                changes: changes,
+              );
             }
             continue;
           }
@@ -2957,11 +2974,13 @@ class XmppService extends XmppBase
     );
     if (latestMessage != null) {
       await db.updateChat(
-        chat.copyWith(
-          unreadCount: 0,
-          lastChangeTimestamp:
-              latestMessage.timestamp ?? chat.lastChangeTimestamp,
-          lastMessage: latestMessage.body,
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          unreadCount: const Value(0),
+          lastChangeTimestamp: latestMessage.timestamp == null
+              ? const Value.absent()
+              : Value(latestMessage.timestamp!),
+          lastMessage: Value(latestMessage.body),
         ),
       );
     }

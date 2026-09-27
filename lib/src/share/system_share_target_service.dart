@@ -25,11 +25,7 @@ final class SystemShareTarget {
   final String? avatarPath;
   final int rank;
 
-  Map<String, Object?> toChannelValue() {
-    return toChannelValueWithAvatarBytes();
-  }
-
-  Map<String, Object?> toChannelValueWithAvatarBytes({Uint8List? avatarBytes}) {
+  Map<String, Object?> toChannelValue({Uint8List? avatarBytes}) {
     return <String, Object?>{
       'jid': jid,
       'label': label,
@@ -285,9 +281,7 @@ class SystemShareTargetService {
                 return null;
               }
             });
-      values.add(
-        target.toChannelValueWithAvatarBytes(avatarBytes: avatarBytes),
-      );
+      values.add(target.toChannelValue(avatarBytes: avatarBytes));
     }
     return List<Map<String, Object?>>.unmodifiable(values);
   }

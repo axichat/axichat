@@ -30,6 +30,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:logging/logging.dart';
 
 const int _deltaChatLastSpecialId = DeltaChatId.lastSpecial;
@@ -997,7 +998,24 @@ class DeltaEventConsumer {
       );
     }
     if (changed) {
-      await db.updateChat(updated);
+      await db.updateChat(
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          archived: updated.archived != chat.archived
+              ? Value(updated.archived)
+              : const Value.absent(),
+          lastChangeTimestamp:
+              lastTimestamp != null &&
+                  !lastTimestamp.isBefore(chat.lastChangeTimestamp)
+              ? Value(lastTimestamp)
+              : const Value.absent(),
+          lastMessage:
+              lastTimestamp != null &&
+                  !lastTimestamp.isBefore(chat.lastChangeTimestamp)
+              ? Value(lastPreview)
+              : const Value.absent(),
+        ),
+      );
     }
   }
 
@@ -1248,7 +1266,23 @@ class DeltaEventConsumer {
               ? updated
               : updated.copyWith(unreadCount: unreadCount);
           if (nextUpdated != chat) {
-            await db.updateChat(nextUpdated);
+            await db.updateChat(
+              chatId: chat.chatId,
+              changes: ChatsCompanion(
+                archived: Value(nextUpdated.archived),
+                unreadCount: Value(unreadCount),
+                lastChangeTimestamp:
+                    lastTimestamp != null &&
+                        !lastTimestamp.isBefore(chat.lastChangeTimestamp)
+                    ? Value(lastTimestamp)
+                    : const Value.absent(),
+                lastMessage:
+                    lastTimestamp != null &&
+                        !lastTimestamp.isBefore(chat.lastChangeTimestamp)
+                    ? Value(lastPreview)
+                    : const Value.absent(),
+              ),
+            );
           }
         } else {
           var merged = refreshed;
@@ -1266,7 +1300,27 @@ class DeltaEventConsumer {
             );
           }
           if (merged != refreshed) {
-            await db.updateChat(merged);
+            await db.updateChat(
+              chatId: refreshed.chatId,
+              changes: ChatsCompanion(
+                archived: merged.archived != refreshed.archived
+                    ? Value(merged.archived)
+                    : const Value.absent(),
+                unreadCount: merged.unreadCount != refreshed.unreadCount
+                    ? Value(merged.unreadCount)
+                    : const Value.absent(),
+                lastChangeTimestamp:
+                    lastTimestamp != null &&
+                        !lastTimestamp.isBefore(refreshed.lastChangeTimestamp)
+                    ? Value(lastTimestamp)
+                    : const Value.absent(),
+                lastMessage:
+                    lastTimestamp != null &&
+                        !lastTimestamp.isBefore(refreshed.lastChangeTimestamp)
+                    ? Value(lastPreview)
+                    : const Value.absent(),
+              ),
+            );
           }
         }
       }
@@ -1861,7 +1915,10 @@ class DeltaEventConsumer {
       await db.clearChatDeltaChatId(chat.chatId);
       return;
     }
-    await db.updateChat(chat.copyWith(deltaChatId: nextDeltaChatId));
+    await db.updateChat(
+      chatId: chat.chatId,
+      changes: ChatsCompanion(deltaChatId: Value(nextDeltaChatId)),
+    );
   }
 
   Future<void> _updateUnreadCount(int chatId) async {
@@ -4069,7 +4126,17 @@ class DeltaEventConsumer {
       deltaChatId: chatId,
     );
     if (updated != chat) {
-      await db.updateChat(updated);
+      await db.updateChat(
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          title: Value(title),
+          contactID: Value(peerJid),
+          contactJid: Value(peerJid),
+          emailAddress: Value(peerJid),
+          emailFromAddress: Value(_selfJid),
+          deltaChatId: Value(chatId),
+        ),
+      );
     }
     await db.upsertEmailChatAccount(
       chatId: updated.chatId,
@@ -4098,7 +4165,10 @@ class DeltaEventConsumer {
     final archivedChatIds = await _resolveArchivedChatIds();
     final isArchived = archivedChatIds.contains(chatId);
     if (chat.archived != isArchived) {
-      await db.updateChat(chat.copyWith(archived: isArchived));
+      await db.updateChat(
+        chatId: chat.chatId,
+        changes: ChatsCompanion(archived: Value(isArchived)),
+      );
     }
   }
 
@@ -4493,7 +4563,7 @@ class DeltaEventConsumer {
     required XmppDatabase db,
     required Message message,
   }) async {
-    return db.saveMessageWithResult(message, selfJid: _selfJid);
+    return db.saveMessage(message, selfJid: _selfJid);
   }
 
   Future<void> _reconcileReconnectedEmailRfcGroup({

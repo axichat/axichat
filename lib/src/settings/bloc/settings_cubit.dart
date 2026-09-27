@@ -446,10 +446,6 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     }
   }
 
-  Future<void> activateBackgroundMessagingAccount(String? accountJid) async {
-    await activateAccountSettings(accountJid);
-  }
-
   Future<void> clearAccountLocalData(String accountJid) async {
     final normalizedAccountJid = _normalizedAccountJid(accountJid);
     final accountKey = _accountKeyForJid(accountJid);

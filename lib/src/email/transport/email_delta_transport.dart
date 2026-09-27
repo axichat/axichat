@@ -19,6 +19,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
@@ -2766,7 +2767,17 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       deltaChatId: chatId,
     );
     if (updated != chat) {
-      await db.updateChat(updated);
+      await db.updateChat(
+        chatId: chat.chatId,
+        changes: ChatsCompanion(
+          title: Value(title),
+          contactID: Value(peerJid),
+          contactJid: Value(peerJid),
+          emailAddress: Value(peerJid),
+          emailFromAddress: Value(accountJid),
+          deltaChatId: Value(chatId),
+        ),
+      );
     }
     await db.upsertEmailChatAccount(
       chatId: updated.chatId,

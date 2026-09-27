@@ -279,9 +279,10 @@ mixin DemoScriptService on XmppBase, MessageService {
           message.timestamp != null &&
           chat.lastChangeTimestamp.isBefore(message.timestamp!)) {
         await db.updateChat(
-          chat.copyWith(
-            lastChangeTimestamp: message.timestamp!,
-            lastMessage: body,
+          chatId: chat.chatId,
+          changes: ChatsCompanion(
+            lastChangeTimestamp: Value(message.timestamp!),
+            lastMessage: Value(body),
           ),
         );
       }

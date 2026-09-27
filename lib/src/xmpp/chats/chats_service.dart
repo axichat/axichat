@@ -562,14 +562,15 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           (shouldSyncLastMessage &&
               existingChat.lastMessage != lastMessagePreview)) {
         await db.updateChat(
-          existingChat.copyWith(
-            title: title,
+          chatId: existingChat.chatId,
+          changes: ChatsCompanion(
+            title: Value(title),
             lastMessage: shouldSyncLastMessage
-                ? lastMessagePreview
-                : existingChat.lastMessage,
-            contactDisplayName: title,
-            contactJid: _signupWelcomeChatJid,
-            encryptionProtocol: EncryptionProtocol.none,
+                ? Value(lastMessagePreview)
+                : const Value.absent(),
+            contactDisplayName: Value(title),
+            contactJid: const Value(_signupWelcomeChatJid),
+            encryptionProtocol: const Value(EncryptionProtocol.none),
           ),
         );
       }
@@ -2233,7 +2234,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
           if (accountJid == null || sameBareAddress(accountJid, principalJid)) {
             continue;
           }
-          existing = await db.getXmppChat(
+          existing = await db.getDirectChat(
             accountJid: accountJid,
             peerJid: peer,
           );
@@ -2284,21 +2285,25 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                   ?.settings
                   .current;
           await db.updateChat(
-            created.copyWith(
-              title: isSelfChat ? 'Saved Messages' : created.title,
-              muted: muted,
-              favorited:
-                  settings?[ChatConversationSetting.favorited.syncKey]
-                      as bool? ??
-                  item.pinned,
-              archived:
-                  settings?[ChatConversationSetting.archived.syncKey]
-                      as bool? ??
-                  item.archived,
-              hidden:
-                  settings?[ChatConversationSetting.hidden.syncKey] as bool? ??
-                  item.hidden ??
-                  false,
+            chatId: created.chatId,
+            changes: ChatsCompanion(
+              title: isSelfChat
+                  ? const Value('Saved Messages')
+                  : const Value.absent(),
+              muted: Value(muted),
+              favorited: Value(
+                settings?[ChatConversationSetting.favorited.syncKey] as bool? ??
+                    item.pinned,
+              ),
+              archived: Value(
+                settings?[ChatConversationSetting.archived.syncKey] as bool? ??
+                    item.archived,
+              ),
+              hidden: Value(
+                settings?[ChatConversationSetting.hidden.syncKey] as bool? ??
+                    item.hidden ??
+                    false,
+              ),
             ),
           );
           continue;
@@ -2343,7 +2348,18 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
                 item.hidden ??
                 target.hidden,
           );
-          await db.updateChat(target);
+          await db.updateChat(
+            chatId: target.chatId,
+            changes: ChatsCompanion(
+              favorited: Value(target.favorited),
+              archived: Value(target.archived),
+              hidden:
+                  settings?[ChatConversationSetting.hidden.syncKey] != null ||
+                      item.hidden != null
+                  ? Value(target.hidden)
+                  : const Value.absent(),
+            ),
+          );
         }
         final archived = target.type == ChatType.chat
             ? target.archived
@@ -2530,10 +2546,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
         if (chat.chatSettingsSyncIdentity?.accountJid != null) continue;
         if (knownPeers.contains(identity.peer)) continue;
         if (chat.archived) continue;
-        await db.updateConversationIndexArchived(
-          jid: chat.chatId,
-          archived: true,
-        );
+        await db.markChatArchived(jid: chat.chatId, archived: true);
       }
     }, awaitDatabase: true);
   }
@@ -2553,10 +2566,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       if (existing == null || existing.type != ChatType.chat) return;
       if (existing.chatSettingsSyncIdentity?.accountJid != null) return;
       if (existing.archived) return;
-      await db.updateConversationIndexArchived(
-        jid: existing.chatId,
-        archived: true,
-      );
+      await db.markChatArchived(jid: existing.chatId, archived: true);
     }, awaitDatabase: true);
   }
 
@@ -2842,7 +2852,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     if (item.isLinked) {
       final accountJid = normalizedBareAddressValue(item.accountJid);
       if (accountJid == null) return null;
-      return db.getXmppChat(accountJid: accountJid, peerJid: peer);
+      return db.getDirectChat(accountJid: accountJid, peerJid: peer);
     }
     if (item.isEmail) {
       final String accountJid;
@@ -2858,7 +2868,7 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       return db.getDirectChat(accountJid: accountJid, peerJid: peer);
     }
     if (item.isDirect) {
-      final existing = await db.getXmppChat(
+      final existing = await db.getDirectChat(
         accountJid: principalJid,
         peerJid: peer,
       );
