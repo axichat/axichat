@@ -590,7 +590,7 @@ double _bubbleCornerClearance(BorderRadius baseRadius) =>
 
 BorderRadius _bubbleBorderRadius({
   required BorderRadius baseRadius,
-  required bool isSelf,
+  required bool alignRight,
   required bool chainedPrevious,
   required bool chainedNext,
   bool isSelected = false,
@@ -601,7 +601,7 @@ BorderRadius _bubbleBorderRadius({
   var bottomLeading = baseRadius.bottomLeft;
   var bottomTrailing = baseRadius.bottomRight;
   if (!isSelected) {
-    if (isSelf) {
+    if (alignRight) {
       if (chainedPrevious) topTrailing = Radius.zero;
       if (chainedNext) bottomTrailing = Radius.zero;
     } else {
@@ -610,7 +610,7 @@ BorderRadius _bubbleBorderRadius({
     }
   }
   if (flattenBottom) {
-    if (isSelf) {
+    if (alignRight) {
       bottomTrailing = Radius.zero;
     } else {
       bottomLeading = Radius.zero;
@@ -2517,7 +2517,7 @@ class _ChatState extends State<Chat> {
   void _appendInviteBubbleContent({
     required BuildContext context,
     required ChatTimelineMessageItem timelineMessageItem,
-    required bool isSelfBubble,
+    required bool alignRight,
     required Message messageModel,
     required String? selfXmppJid,
     required Object bubbleContentKey,
@@ -2555,7 +2555,7 @@ class _ChatState extends State<Chat> {
         : inviteLabel;
     final inviteCardShape = _attachmentSurfaceShape(
       context: context,
-      isSelf: isSelfBubble,
+      alignRight: alignRight,
       chainedPrevious: bubbleTextChildren.isNotEmpty,
       chainedNext: false,
     );
@@ -2595,6 +2595,7 @@ class _ChatState extends State<Chat> {
     required bool chainsFromPreviousMessage,
     required bool chainsIntoNextMessage,
     required bool isSelfBubble,
+    required bool alignRight,
     required bool isEmailChat,
     required bool attachmentsBlockedForChat,
     required String? renderedMeetingAttachmentId,
@@ -2674,7 +2675,7 @@ class _ChatState extends State<Chat> {
           (chainsIntoNextMessage && index == visibleAttachmentIds.length - 1);
       final attachmentShape = _attachmentSurfaceShape(
         context: context,
-        isSelf: isSelfBubble,
+        alignRight: alignRight,
         chainedPrevious: hasAttachmentAbove,
         chainedNext: hasAttachmentBelow,
       );
@@ -3950,6 +3951,11 @@ class _ChatState extends State<Chat> {
     required bool chainsFromPreviousMessage,
     required bool chainsIntoNextMessage,
   }) {
+    final alignRight = context
+        .watch<SettingsCubit>()
+        .state
+        .messageAlignment
+        .alignsRight(isSelf: self);
     final bubbleContentKey = detailId;
     final bubbleTextChildren = <Widget>[];
     final bubbleExtraChildren = <Widget>[];
@@ -4008,7 +4014,7 @@ class _ChatState extends State<Chat> {
       _appendInviteBubbleContent(
         context: context,
         timelineMessageItem: timelineMessageItem,
-        isSelfBubble: self,
+        alignRight: alignRight,
         messageModel: messageModel,
         selfXmppJid: selfXmppJid,
         bubbleContentKey: bubbleContentKey,
@@ -4065,6 +4071,7 @@ class _ChatState extends State<Chat> {
         chainsFromPreviousMessage: chainsFromPreviousMessage,
         chainsIntoNextMessage: chainsIntoNextMessage,
         isSelfBubble: self,
+        alignRight: alignRight,
         isEmailChat: isEmailChat,
         attachmentsBlockedForChat: attachmentsBlockedForChat,
         renderedMeetingAttachmentId:

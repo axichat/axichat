@@ -970,6 +970,9 @@
   "settingsAppIconWhiteOnBlack": "Weiß auf Schwarz",
   "settingsAppIconBlackOnWhite": "Schwarz auf Weiß",
   "settingsAppIconChangeFailure": "Das App-Symbol konnte nicht geändert werden.",
+  "settingsMessageAlignment": "Nachrichtenausrichtung",
+  "settingsMessageAlignmentAlternating": "Links und rechts",
+  "settingsMessageAlignmentLeft": "Alle links",
   "settingsMessageTextSize": "Nachrichtentextgröße",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

@@ -2751,6 +2751,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAppIconChangeFailure => 'Couldn’t change the app icon.';
 
   @override
+  String get settingsMessageAlignment => 'Message alignment';
+
+  @override
+  String get settingsMessageAlignmentAlternating => 'Left and right';
+
+  @override
+  String get settingsMessageAlignmentLeft => 'All left';
+
+  @override
   String get settingsMessageTextSize => 'Message text size';
 
   @override

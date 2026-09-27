@@ -1139,6 +1139,9 @@
   "settingsAppIconWhiteOnBlack": "White on black",
   "settingsAppIconBlackOnWhite": "Black on white",
   "settingsAppIconChangeFailure": "Couldn’t change the app icon.",
+  "settingsMessageAlignment": "Message alignment",
+  "settingsMessageAlignmentAlternating": "Left and right",
+  "settingsMessageAlignmentLeft": "All left",
   "settingsMessageTextSize": "Message text size",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

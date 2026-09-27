@@ -333,6 +333,11 @@ class _MessageExtrasColumn extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: crossAxisAlignment,
+      textDirection:
+          context.watch<SettingsCubit>().state.messageAlignment ==
+              MessageAlignment.left
+          ? TextDirection.ltr
+          : null,
       children: decoratedChildren,
     );
   }
@@ -1799,13 +1804,13 @@ class _QuotedMessagePreview extends StatelessWidget {
     required this.message,
     required this.attachmentPreviewText,
     required this.senderLabel,
-    required this.isSelf,
+    required this.alignRight,
   });
 
   final Message message;
   final String? attachmentPreviewText;
   final String senderLabel;
-  final bool isSelf;
+  final bool alignRight;
 
   @override
   Widget build(BuildContext context) {
@@ -1821,7 +1826,14 @@ class _QuotedMessagePreview extends StatelessWidget {
         return ReplyingToPreviewText(
           senderLabel: senderLabelTrimmed,
           quoteText: previewText,
-          isSelf: isSelf,
+          alignRight: alignRight,
+          textAlign:
+              context.watch<SettingsCubit>().state.messageAlignment ==
+                  MessageAlignment.left
+              ? TextAlign.left
+              : alignRight
+              ? TextAlign.end
+              : TextAlign.start,
         );
       },
     );
@@ -1831,15 +1843,21 @@ class _QuotedMessagePreview extends StatelessWidget {
 class _ForwardedPreviewText extends StatelessWidget {
   const _ForwardedPreviewText({
     required this.senderLabel,
-    required this.isSelf,
+    required this.alignRight,
   });
 
   final String senderLabel;
-  final bool isSelf;
+  final bool alignRight;
 
   @override
   Widget build(BuildContext context) {
-    final textAlign = isSelf ? TextAlign.end : TextAlign.start;
+    final textAlign =
+        context.watch<SettingsCubit>().state.messageAlignment ==
+            MessageAlignment.left
+        ? TextAlign.left
+        : alignRight
+        ? TextAlign.end
+        : TextAlign.start;
     final colors = context.colorScheme;
     final baseStyle = context.textTheme.small;
     final prefixStyle = context.textTheme.sectionLabelM;
@@ -1871,7 +1889,7 @@ class _ReplyPreviewBubbleColumn extends MultiChildRenderObjectWidget {
     required this.previewMaxWidth,
     required this.spacing,
     required this.previewSpacing,
-    required this.alignEnd,
+    required this.alignRight,
   });
 
   final Widget? forwardedPreview;
@@ -1881,7 +1899,7 @@ class _ReplyPreviewBubbleColumn extends MultiChildRenderObjectWidget {
   final double previewMaxWidth;
   final double spacing;
   final double previewSpacing;
-  final bool alignEnd;
+  final bool alignRight;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -1892,7 +1910,7 @@ class _ReplyPreviewBubbleColumn extends MultiChildRenderObjectWidget {
         hasForwardedPreview: forwardedPreview != null,
         hasQuotedPreview: quotedPreview != null,
         hasSenderLabel: senderLabel != null,
-        alignEnd: alignEnd,
+        alignRight: alignRight,
       );
 
   @override
@@ -1907,7 +1925,7 @@ class _ReplyPreviewBubbleColumn extends MultiChildRenderObjectWidget {
       ..hasForwardedPreview = forwardedPreview != null
       ..hasQuotedPreview = quotedPreview != null
       ..hasSenderLabel = senderLabel != null
-      ..alignEnd = alignEnd;
+      ..alignRight = alignRight;
   }
 
   @override
@@ -1937,14 +1955,14 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
     required bool hasForwardedPreview,
     required bool hasQuotedPreview,
     required bool hasSenderLabel,
-    required bool alignEnd,
+    required bool alignRight,
   }) : _previewMaxWidth = previewMaxWidth,
        _spacing = spacing,
        _previewSpacing = previewSpacing,
        _hasForwardedPreview = hasForwardedPreview,
        _hasQuotedPreview = hasQuotedPreview,
        _hasSenderLabel = hasSenderLabel,
-       _alignEnd = alignEnd;
+       _alignRight = alignRight;
 
   double _previewMaxWidth;
   double _spacing;
@@ -1952,7 +1970,7 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
   bool _hasForwardedPreview;
   bool _hasQuotedPreview;
   bool _hasSenderLabel;
-  bool _alignEnd;
+  bool _alignRight;
 
   double get previewMaxWidth => _previewMaxWidth;
 
@@ -2002,11 +2020,11 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
     markNeedsLayout();
   }
 
-  bool get alignEnd => _alignEnd;
+  bool get alignRight => _alignRight;
 
-  set alignEnd(bool value) {
-    if (_alignEnd == value) return;
-    _alignEnd = value;
+  set alignRight(bool value) {
+    if (_alignRight == value) return;
+    _alignRight = value;
     markNeedsLayout();
   }
 
@@ -2072,12 +2090,12 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
       quotedPreviewHeight = quotedPreviewChild.size.height;
       layoutWidth = math.max(layoutWidth, quotedPreviewWidth);
     }
-    final bubbleOffsetX = alignEnd ? layoutWidth - bubbleWidth : 0.0;
+    final bubbleOffsetX = alignRight ? layoutWidth - bubbleWidth : 0.0;
     if (senderLabelChild != null) {
       final senderLabelParentData =
           senderLabelChild.parentData as _ReplyPreviewBubbleParentData;
       senderLabelParentData.offset = Offset(
-        alignEnd ? bubbleOffsetX + bubbleWidth - senderLabelWidth : 0,
+        alignRight ? bubbleOffsetX + bubbleWidth - senderLabelWidth : 0,
         0,
       );
     }
@@ -2086,7 +2104,7 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
       final forwardedPreviewParentData =
           forwardedPreviewChild.parentData as _ReplyPreviewBubbleParentData;
       forwardedPreviewParentData.offset = Offset(
-        alignEnd ? layoutWidth - forwardedPreviewWidth : 0,
+        alignRight ? layoutWidth - forwardedPreviewWidth : 0,
         currentY,
       );
       currentY += forwardedPreviewHeight;
@@ -2096,7 +2114,7 @@ class _RenderReplyPreviewBubbleColumn extends RenderBox
       final quotedPreviewParentData =
           quotedPreviewChild.parentData as _ReplyPreviewBubbleParentData;
       quotedPreviewParentData.offset = Offset(
-        alignEnd ? layoutWidth - quotedPreviewWidth : 0,
+        alignRight ? layoutWidth - quotedPreviewWidth : 0,
         currentY,
       );
       currentY += quotedPreviewHeight + spacing;
@@ -2123,12 +2141,12 @@ class _MessageArrivalAnimator extends StatefulWidget {
     super.key,
     required this.child,
     required this.animate,
-    required this.isSelf,
+    required this.alignRight,
   });
 
   final Widget child;
   final bool animate;
-  final bool isSelf;
+  final bool alignRight;
 
   @override
   State<_MessageArrivalAnimator> createState() =>
@@ -2156,7 +2174,7 @@ class _MessageArrivalAnimatorState extends State<_MessageArrivalAnimator>
     );
     opacity = curve;
     slide = Tween<Offset>(
-      begin: Offset(widget.isSelf ? 0.22 : -0.22, 0.0),
+      begin: Offset(widget.alignRight ? 0.22 : -0.22, 0.0),
       end: Offset.zero,
     ).animate(curve);
     controller0.addStatusListener(handleStatus);
@@ -2170,7 +2188,10 @@ class _MessageArrivalAnimatorState extends State<_MessageArrivalAnimator>
   @override
   void didUpdateWidget(_MessageArrivalAnimator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate && !oldWidget.animate) {
+    if (widget.alignRight != oldWidget.alignRight) {
+      completed = true;
+      controller0.value = 1;
+    } else if (widget.animate && !oldWidget.animate) {
       completed = false;
       controller0
         ..value = 0

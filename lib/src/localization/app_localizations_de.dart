@@ -2812,6 +2812,15 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das App-Symbol konnte nicht geändert werden.';
 
   @override
+  String get settingsMessageAlignment => 'Nachrichtenausrichtung';
+
+  @override
+  String get settingsMessageAlignmentAlternating => 'Links und rechts';
+
+  @override
+  String get settingsMessageAlignmentLeft => 'Alle links';
+
+  @override
   String get settingsMessageTextSize => 'Nachrichtentextgröße';
 
   @override

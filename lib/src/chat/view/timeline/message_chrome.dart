@@ -19,7 +19,7 @@ EdgeInsets _bubblePadding(BuildContext context) => EdgeInsets.symmetric(
 
 OutlinedBorder _attachmentSurfaceShape({
   required BuildContext context,
-  required bool isSelf,
+  required bool alignRight,
   required bool chainedPrevious,
   required bool chainedNext,
 }) {
@@ -32,7 +32,7 @@ OutlinedBorder _attachmentSurfaceShape({
   var topTrailing = radius;
   var bottomLeading = radius;
   var bottomTrailing = radius;
-  if (isSelf) {
+  if (alignRight) {
     if (chainedPrevious) topTrailing = Radius.zero;
     if (chainedNext) bottomTrailing = Radius.zero;
   } else {
@@ -53,6 +53,7 @@ Widget? _senderLabelForTimelineMessage({
   required BuildContext context,
   required bool shouldShow,
   required bool isSelfBubble,
+  required bool alignRight,
   required bool hasAvatarSlot,
   required double avatarContentInset,
   required ChatUser user,
@@ -68,6 +69,7 @@ Widget? _senderLabelForTimelineMessage({
   return _MessageSenderLabel(
     user: user,
     isSelf: isSelfBubble,
+    alignRight: alignRight,
     selfLabel: selfLabel,
     leftInset: leftInset,
   );
@@ -158,7 +160,7 @@ Widget? _timelineQuotedPreview({
   required String? currentUserId,
   required String? chatDisplayName,
   required AppLocalizations l10n,
-  required bool isSelfBubble,
+  required bool alignRight,
 }) {
   if (quotedMessage == null) {
     return null;
@@ -185,7 +187,7 @@ Widget? _timelineQuotedPreview({
             chatDisplayName: chatDisplayName,
             l10n: l10n,
           ),
-    isSelf: isSelfBubble,
+    alignRight: alignRight,
   );
 }
 
@@ -240,7 +242,7 @@ Widget? _timelineForwardedPreview({
   required RoomState? roomState,
   required String? currentUserId,
   required AppLocalizations l10n,
-  required bool isSelfBubble,
+  required bool alignRight,
 }) {
   if (!isForwarded) {
     return null;
@@ -261,7 +263,7 @@ Widget? _timelineForwardedPreview({
   );
   return _ForwardedPreviewText(
     senderLabel: preferredPreviewSenderLabel ?? resolvedForwardedSenderLabel,
-    isSelf: isSelfBubble,
+    alignRight: alignRight,
   );
 }
 
@@ -1021,6 +1023,11 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       inviteRevoked: inviteRevoked,
       showRecipientCutout: showRecipientCutout,
     ) = interactionData;
+    final alignRight = context
+        .watch<SettingsCubit>()
+        .state
+        .messageAlignment
+        .alignsRight(isSelf: self);
     final messageUser = ChatUser(
       id: timelineMessageItem.authorId,
       firstName: timelineMessageItem.authorDisplayName,
@@ -1047,6 +1054,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
       currentUserId: currentUserId,
       isGroupChat: isGroupChat,
       self: self,
+      alignRight: alignRight,
       l10n: context.l10n,
     );
     final (
@@ -1110,6 +1118,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
           )
         : null;
     return _ChatTimelineMessageShellView(
+      alignRight: alignRight,
       currentItem: currentItem,
       previous: previous,
       next: next,
@@ -1412,6 +1421,7 @@ _resolveTimelineMessageBubbleLayout({
   required ChatTimelineItem? previous,
   required ChatTimelineItem? next,
   required bool self,
+  required bool alignRight,
   required bool isSelected,
   required bool isSingleSelection,
   required bool showCompactReactions,
@@ -1459,8 +1469,8 @@ _resolveTimelineMessageBubbleLayout({
   if (selectionOverlayVisible) {
     bubblePadding = bubblePadding.add(
       EdgeInsets.only(
-        left: self ? selectionBubbleOutboundSpacing : 0,
-        right: self ? 0 : selectionBubbleInboundSpacing,
+        left: alignRight ? selectionBubbleOutboundSpacing : 0,
+        right: alignRight ? 0 : selectionBubbleInboundSpacing,
       ),
     );
     bubblePadding = bubblePadding.add(
@@ -1481,7 +1491,7 @@ _resolveTimelineMessageBubbleLayout({
   final chainedNext = chatTimelineItemsShouldChain(currentItem, next);
   final bubbleBorderRadius = _bubbleBorderRadius(
     baseRadius: bubbleBaseRadius,
-    isSelf: self,
+    alignRight: alignRight,
     chainedPrevious: chainedPrev,
     chainedNext: chainedNext,
     isSelected: isSelected,
@@ -1638,6 +1648,7 @@ _resolveTimelineMessageBubbleContent({
 })
 _resolveTimelineMessageShellData({
   required BuildContext context,
+  required bool alignRight,
   required ChatTimelineItem currentItem,
   required ChatTimelineItem? previous,
   required ChatTimelineItem? next,
@@ -1730,6 +1741,7 @@ _resolveTimelineMessageShellData({
     previous: previous,
     next: next,
     self: self,
+    alignRight: alignRight,
     isSelected: interactionData.isSelected,
     isSingleSelection: interactionData.isSingleSelection,
     showCompactReactions: interactionData.showCompactReactions,
@@ -1777,7 +1789,7 @@ _resolveTimelineMessageShellData({
     borderColor: viewData.borderColor,
   );
   final bubble = _ChatTimelineBubbleView(
-    self: self,
+    alignRight: alignRight,
     isSelected: interactionData.isSelected,
     showBubbleSurface: showBubbleSurface,
     bubbleSurfaceColor: bubbleSurfaceColor,
@@ -1822,6 +1834,7 @@ _resolveTimelineMessagePreviews({
   required String? currentUserId,
   required bool isGroupChat,
   required bool self,
+  required bool alignRight,
   required AppLocalizations l10n,
 }) {
   final quotedPreview = _timelineQuotedPreview(
@@ -1832,7 +1845,7 @@ _resolveTimelineMessagePreviews({
     currentUserId: currentUserId,
     chatDisplayName: resolvedDirectChatDisplayName,
     l10n: l10n,
-    isSelfBubble: self,
+    alignRight: alignRight,
   );
   final forwardedPreview = _timelineForwardedPreview(
     isForwarded: timelineMessageItem.isForwarded,
@@ -1847,7 +1860,7 @@ _resolveTimelineMessagePreviews({
     roomState: roomState,
     currentUserId: currentUserId,
     l10n: l10n,
-    isSelfBubble: self,
+    alignRight: alignRight,
   );
   return (quotedPreview: quotedPreview, forwardedPreview: forwardedPreview);
 }

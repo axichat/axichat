@@ -1209,6 +1209,13 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
     );
   }
 
+  Future<void> updateMessageAlignment(MessageAlignment alignment) async {
+    await _emitLocalSettingsState(
+      state.copyWith(messageAlignment: alignment),
+      changedSettingIds: const {GlobalSettingId.messageAlignment},
+    );
+  }
+
   Future<void> toggleAutoLoadEmailImages(bool enabled) async {
     await _emitLocalSettingsState(
       state.copyWith(autoLoadEmailImages: enabled),
@@ -2061,6 +2068,10 @@ class SettingsCubit extends HydratedCubit<SettingsState> {
   SettingsState _settingsStateFromStoredJson(Map<String, dynamic> json) {
     try {
       final migrated = Map<String, dynamic>.from(json);
+      final alignmentKey = GlobalSettingId.messageAlignment.jsonKey!;
+      if (!MessageAlignment.acceptsStoredValue(migrated[alignmentKey])) {
+        migrated.remove(alignmentKey);
+      }
       const keyMap = <String, String>{
         'themeMode': 'theme_mode',
         'shadColor': 'shad_color',

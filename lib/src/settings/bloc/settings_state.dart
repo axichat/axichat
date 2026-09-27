@@ -30,6 +30,24 @@ enum MessageTextSize {
   double get fontSize => pixels.toDouble();
 }
 
+enum MessageAlignment {
+  alternating,
+  left;
+
+  bool alignsRight({required bool isSelf}) => switch (this) {
+    MessageAlignment.alternating => isSelf,
+    MessageAlignment.left => false,
+  };
+
+  String label(AppLocalizations l10n) => switch (this) {
+    MessageAlignment.alternating => l10n.settingsMessageAlignmentAlternating,
+    MessageAlignment.left => l10n.settingsMessageAlignmentLeft,
+  };
+
+  static bool acceptsStoredValue(Object? value) =>
+      values.any((alignment) => alignment.name == value);
+}
+
 enum CalendarTaskListSortMode {
   manual,
   dateAdded,
@@ -77,6 +95,7 @@ enum GlobalSettingId {
   reminderSidebarOrder,
   calendarTaskListSortMode,
   messageTextSize,
+  messageAlignment,
   emailImageAutoload,
   emailComposerWatermark,
   emailEncryptionBeta,
@@ -101,6 +120,7 @@ enum GlobalSettingId {
     unscheduledSidebarOrder,
     reminderSidebarOrder,
     messageTextSize,
+    messageAlignment,
     emailImageAutoload,
     emailComposerWatermark,
     attachmentAutoDownloadImages,
@@ -161,6 +181,7 @@ enum GlobalSettingId {
     GlobalSettingId.reminderSidebarOrder => 'reminder_sidebar_order',
     GlobalSettingId.calendarTaskListSortMode => 'calendar_task_list_sort_mode',
     GlobalSettingId.messageTextSize => 'message_text_size',
+    GlobalSettingId.messageAlignment => 'message_alignment',
     GlobalSettingId.emailImageAutoload => 'auto_load_email_images',
     GlobalSettingId.emailComposerWatermark =>
       'email_composer_watermark_enabled',
@@ -210,6 +231,7 @@ abstract class SettingsState with _$SettingsState {
     @Default(CalendarTaskListSortMode.manual)
     CalendarTaskListSortMode calendarTaskListSortMode,
     @Default(MessageTextSize.px16) MessageTextSize messageTextSize,
+    @Default(MessageAlignment.alternating) MessageAlignment messageAlignment,
     @Default(false) bool autoLoadEmailImages,
     @Default(true) bool emailComposerWatermarkEnabled,
     DateTime? feedbackPromptNextDisplayAt,
@@ -283,6 +305,10 @@ extension SettingsStateSync on SettingsState {
     var mergedState = this;
     for (final key in GlobalSettingId.syncedJsonKeys) {
       if (!incoming.containsKey(key)) continue;
+      if (key == GlobalSettingId.messageAlignment.jsonKey &&
+          !MessageAlignment.acceptsStoredValue(incoming[key])) {
+        continue;
+      }
       final merged = Map<String, dynamic>.from(mergedState.toJson())
         ..[key] = incoming[key];
       try {
@@ -309,6 +335,7 @@ extension SettingsStateSync on SettingsState {
   SettingsState replaceSyncedSettingsJson(Map<String, dynamic> incoming) {
     return mergeSyncedSettingsJson(<String, dynamic>{
       ...const SettingsState().syncedSettingsJson,
+      GlobalSettingId.messageAlignment.jsonKey!: messageAlignment.name,
       ...incoming,
     });
   }

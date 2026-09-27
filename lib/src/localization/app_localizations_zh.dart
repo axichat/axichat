@@ -2632,6 +2632,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAppIconChangeFailure => '无法更改应用图标。';
 
   @override
+  String get settingsMessageAlignment => '消息对齐方式';
+
+  @override
+  String get settingsMessageAlignmentAlternating => '左右对齐';
+
+  @override
+  String get settingsMessageAlignmentLeft => '全部靠左';
+
+  @override
   String get settingsMessageTextSize => '消息文字大小';
 
   @override
@@ -10750,6 +10759,15 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get settingsAppIconChangeFailure => '無法更改應用程式圖示。';
+
+  @override
+  String get settingsMessageAlignment => '訊息對齊方式';
+
+  @override
+  String get settingsMessageAlignmentAlternating => '左右對齊';
+
+  @override
+  String get settingsMessageAlignmentLeft => '全部靠左';
 
   @override
   String get settingsMessageTextSize => '訊息文字大小';

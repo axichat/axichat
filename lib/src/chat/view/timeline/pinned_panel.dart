@@ -592,6 +592,7 @@ class _PinnedMessageTile extends StatelessWidget {
       message: effectiveMessage,
       isSelf: isSelf,
     );
+    final alignRight = settings.messageAlignment.alignsRight(isSelf: isSelf);
     final bubbleColor = isSelf ? colors.primary : colors.card;
     final borderColor = isSelf ? Colors.transparent : chatTokens.recvEdge;
     final textColor = isSelf ? colors.primaryForeground : colors.foreground;
@@ -823,7 +824,7 @@ class _PinnedMessageTile extends StatelessWidget {
             : inviteLabel;
         final OutlinedBorder inviteCardShape = _attachmentSurfaceShape(
           context: context,
-          isSelf: isSelf,
+          alignRight: alignRight,
           chainedPrevious: contentChildren.isNotEmpty,
           chainedNext: false,
         );
@@ -1036,7 +1037,7 @@ class _PinnedMessageTile extends StatelessWidget {
             metadataReloadDelegate: metadataReloadDelegate,
             surfaceShape: _attachmentSurfaceShape(
               context: context,
-              isSelf: isSelf,
+              alignRight: alignRight,
               chainedPrevious: hasAttachmentAbove,
               chainedNext: hasAttachmentBelow,
             ),
@@ -1174,7 +1175,7 @@ class _PinnedMessageTile extends StatelessWidget {
               context.l10n,
             ),
             senderLabel: resolveQuotedSenderLabel(context, quotedMessage),
-            isSelf: isSelf,
+            alignRight: alignRight,
           );
     final forwardedPreview = !isForwarded
         ? null
@@ -1187,15 +1188,15 @@ class _PinnedMessageTile extends StatelessWidget {
               forwardedOriginalSenderLabel: forwardedOriginalSenderLabel,
               forwardedSubjectSenderLabel: forwardedSubjectSenderLabel,
             ),
-            isSelf: isSelf,
+            alignRight: alignRight,
           );
     final bubble = ChatBubbleSurface(
-      isSelf: isSelf,
+      alignRight: alignRight,
       backgroundColor: bubbleColor,
       borderColor: borderColor,
       borderRadius: _bubbleBorderRadius(
         baseRadius: bubbleBaseRadius,
-        isSelf: isSelf,
+        alignRight: alignRight,
         chainedPrevious: false,
         chainedNext: false,
         flattenBottom: extraChildren.isNotEmpty,
@@ -1252,7 +1253,7 @@ class _PinnedMessageTile extends StatelessWidget {
       senderLabel: _SenderLabelBlock(
         primaryLabel: senderLabel,
         secondaryLabel: null,
-        isSelf: isSelf,
+        alignRight: alignRight,
         leftInset: 0.0,
       ),
       bubble: ConstrainedBox(
@@ -1265,11 +1266,14 @@ class _PinnedMessageTile extends StatelessWidget {
       previewMaxWidth: previewMaxWidth,
       spacing: spacing.s,
       previewSpacing: spacing.xxs,
-      alignEnd: isSelf,
+      alignRight: alignRight,
     );
     final bubbleColumn = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: isSelf
+      textDirection: settings.messageAlignment == MessageAlignment.left
+          ? TextDirection.ltr
+          : null,
+      crossAxisAlignment: alignRight
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
@@ -1297,7 +1301,7 @@ class _PinnedMessageTile extends StatelessWidget {
         vertical: spacing.xs,
       ),
       child: Align(
-        alignment: isSelf ? Alignment.centerRight : Alignment.centerLeft,
+        alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
           child: tileContent,

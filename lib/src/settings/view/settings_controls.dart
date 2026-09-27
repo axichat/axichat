@@ -451,6 +451,43 @@ class SettingsControls extends StatelessWidget {
               ),
             ),
             _SettingsControlRow(
+              title: context.l10n.settingsMessageAlignment,
+              state: state,
+              settingId: GlobalSettingId.messageAlignment,
+              chats: chatItems,
+              minTileHeight: sizing.listButtonHeight,
+              contentPadding: compactTilePadding,
+              trailing: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
+                child: AxiDropdown<MessageAlignment>(
+                  value: state.messageAlignment,
+                  maxWidth: sizing.menuMaxWidth,
+                  enabled: !state.isGlobalSettingLoading(
+                    GlobalSettingId.messageAlignment,
+                  ),
+                  onChanged: (alignment) => context
+                      .read<SettingsCubit>()
+                      .updateMessageAlignment(alignment),
+                  options: MessageAlignment.values
+                      .map(
+                        (alignment) => AxiDropdownOption<MessageAlignment>(
+                          value: alignment,
+                          label: alignment.label(context.l10n),
+                          child: Text(
+                            alignment.label(context.l10n),
+                            style: context.textTheme.small,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  selectedBuilder: (context, alignment) => Text(
+                    alignment.label(context.l10n),
+                    style: context.textTheme.small,
+                  ),
+                ),
+              ),
+            ),
+            _SettingsControlRow(
               title: context.l10n.settingsLanguage,
               state: state,
               settingId: GlobalSettingId.language,

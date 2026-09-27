@@ -4,12 +4,14 @@ class _MessageSenderLabel extends StatelessWidget {
   const _MessageSenderLabel({
     required this.user,
     required this.isSelf,
+    required this.alignRight,
     required this.selfLabel,
     required this.leftInset,
   });
 
   final ChatUser user;
   final bool isSelf;
+  final bool alignRight;
   final String selfLabel;
   final double leftInset;
 
@@ -31,7 +33,7 @@ class _MessageSenderLabel extends StatelessWidget {
       return _SenderLabelBlock(
         primaryLabel: trimmedSelfLabel,
         secondaryLabel: null,
-        isSelf: isSelf,
+        alignRight: alignRight,
         leftInset: leftInset,
       );
     }
@@ -44,7 +46,7 @@ class _MessageSenderLabel extends StatelessWidget {
     return _SenderLabelBlock(
       primaryLabel: primaryLabel,
       secondaryLabel: null,
-      isSelf: isSelf,
+      alignRight: alignRight,
       leftInset: leftInset,
     );
   }
@@ -54,21 +56,21 @@ class _SenderLabelBlock extends StatelessWidget {
   const _SenderLabelBlock({
     required this.primaryLabel,
     required this.secondaryLabel,
-    required this.isSelf,
+    required this.alignRight,
     required this.leftInset,
   });
 
   final String primaryLabel;
   final String? secondaryLabel;
-  final bool isSelf;
+  final bool alignRight;
   final double leftInset;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final spacing = context.spacing;
-    final textAlign = isSelf ? TextAlign.right : TextAlign.left;
-    final crossAxis = isSelf
+    final textAlign = alignRight ? TextAlign.right : TextAlign.left;
+    final crossAxis = alignRight
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
     final secondaryLabel = this.secondaryLabel?.trim();
@@ -96,6 +98,11 @@ class _SenderLabelBlock extends StatelessWidget {
         spacing: spacing.xxs,
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: crossAxis,
+        textDirection:
+            context.watch<SettingsCubit>().state.messageAlignment ==
+                MessageAlignment.left
+            ? TextDirection.ltr
+            : null,
         children: labelChildren,
       ),
     );
@@ -107,12 +114,11 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     required this.messageId,
     required this.rowKey,
     required this.readOnly,
-    required this.self,
+    required this.alignRight,
     required this.isSingleSelection,
     required this.messageRowMaxWidth,
     required this.bubblePreviewWidth,
     required this.replyPreviewMaxWidth,
-    required this.messageRowAlignment,
     required this.outerPadding,
     required this.bubble,
     required this.senderLabel,
@@ -135,12 +141,11 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   final String messageId;
   final Key? rowKey;
   final bool readOnly;
-  final bool self;
+  final bool alignRight;
   final bool isSingleSelection;
   final double messageRowMaxWidth;
   final double bubblePreviewWidth;
   final double replyPreviewMaxWidth;
-  final AlignmentGeometry messageRowAlignment;
   final EdgeInsetsGeometry outerPadding;
   final Widget bubble;
   final Widget? senderLabel;
@@ -162,7 +167,12 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final messageColumnAlignment = self
+    final layoutDirection =
+        context.watch<SettingsCubit>().state.messageAlignment ==
+            MessageAlignment.left
+        ? TextDirection.ltr
+        : null;
+    final messageColumnAlignment = alignRight
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
     final interactiveBubble = MouseRegion(
@@ -205,13 +215,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
       previewMaxWidth: replyPreviewMaxWidth,
       spacing: spacing.s,
       previewSpacing: spacing.xxs,
-      alignEnd: self,
+      alignRight: alignRight,
     );
     final animatedBubbleStackWithReply = AxiAnimatedSize(
       duration: _bubbleFocusDuration,
       reverseDuration: _bubbleFocusDuration,
       curve: _bubbleFocusCurve,
-      alignment: self ? Alignment.topRight : Alignment.topLeft,
+      alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
       clipBehavior: Clip.none,
       onEnd: onBubbleLayoutAnimationEnd,
       child: bubbleStackWithReply,
@@ -219,6 +229,7 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     final stableMessageContent = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: messageColumnAlignment,
+      textDirection: layoutDirection,
       children: [
         _MessageBubbleTopAnchor(
           messageId: messageId,
@@ -231,12 +242,13 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     final messageBody = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: messageColumnAlignment,
+      textDirection: layoutDirection,
       children: [stableMessageContent, attachmentsAligned],
     );
     final messageArrival = _MessageArrivalAnimator(
       key: ValueKey<String>('arrival-$messageId'),
       animate: animate,
-      isSelf: self,
+      alignRight: alignRight,
       child: messageBody,
     );
     final selectionRegion = TapRegion(
@@ -246,10 +258,8 @@ class _ChatTimelineMessageRowView extends StatelessWidget {
     );
     final alignedMessage = SizedBox(
       width: messageRowMaxWidth,
-      child: AnimatedAlign(
-        duration: _bubbleFocusDuration,
-        curve: _bubbleFocusCurve,
-        alignment: messageRowAlignment,
+      child: Align(
+        alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
         child: selectionRegion,
       ),
     );
@@ -320,7 +330,7 @@ class _MessageTextSelectionAreaState extends State<_MessageTextSelectionArea> {
 
 class _ChatTimelineBubbleView extends StatelessWidget {
   const _ChatTimelineBubbleView({
-    required this.self,
+    required this.alignRight,
     required this.isSelected,
     required this.showBubbleSurface,
     required this.bubbleSurfaceColor,
@@ -342,7 +352,7 @@ class _ChatTimelineBubbleView extends StatelessWidget {
     this.selectionStyle,
   });
 
-  final bool self;
+  final bool alignRight;
   final bool isSelected;
   final bool showBubbleSurface;
   final Color bubbleSurfaceColor;
@@ -375,7 +385,7 @@ class _ChatTimelineBubbleView extends StatelessWidget {
         return ConstrainedBox(
           constraints: textConstraints,
           child: ChatBubbleSurface(
-            isSelf: self,
+            alignRight: alignRight,
             backgroundColor: bubbleSurfaceColor,
             borderColor: bubbleSurfaceBorder,
             borderRadius: bubbleBorderRadius,
@@ -396,7 +406,7 @@ class _ChatTimelineBubbleView extends StatelessWidget {
             avatarAnchor: avatarAnchor,
             selectionOverlay: selectionOverlay,
             selectionStyle: selectionStyle,
-            selectionFollowsSelfEdge: false,
+            selectionFollowsAlignmentEdge: false,
           ),
         );
       },
@@ -407,7 +417,7 @@ class _ChatTimelineBubbleView extends StatelessWidget {
 class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
   const _ChatTimelineMessageSelectionExtras({
     required this.messageId,
-    required this.self,
+    required this.alignRight,
     required this.isSingleSelection,
     required this.actionBar,
     required this.reactionManager,
@@ -422,7 +432,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
   });
 
   final String messageId;
-  final bool self;
+  final bool alignRight;
   final bool isSingleSelection;
   final Widget actionBar;
   final Widget? reactionManager;
@@ -464,7 +474,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
         (actionWrapRows * context.sizing.buttonHeightRegular) +
         ((actionWrapRows - 1) * actionWrapSpacing);
     final selectionExtrasChild = Align(
-      alignment: self ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
       child: SizedBox(
         width: selectionExtrasMaxWidth,
         child: Padding(
@@ -519,7 +529,7 @@ class _ChatTimelineMessageSelectionExtras extends StatelessWidget {
 
 class _ChatTimelineMessageExtrasView extends StatelessWidget {
   const _ChatTimelineMessageExtrasView({
-    required this.self,
+    required this.alignRight,
     required this.isSelected,
     required this.bubbleBottomCutoutPadding,
     required this.bubbleContentKey,
@@ -529,7 +539,7 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
     this.onTap,
   });
 
-  final bool self;
+  final bool alignRight;
   final bool isSelected;
   final double bubbleBottomCutoutPadding;
   final Object bubbleContentKey;
@@ -559,7 +569,7 @@ class _ChatTimelineMessageExtrasView extends StatelessWidget {
           child: _MessageExtrasColumn(
             shadowValue: shadowValue,
             shadows: extraShadows,
-            crossAxisAlignment: self
+            crossAxisAlignment: alignRight
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
             onItemTap: onTap,

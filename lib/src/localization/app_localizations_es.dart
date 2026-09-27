@@ -2798,6 +2798,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo cambiar el icono de la aplicación.';
 
   @override
+  String get settingsMessageAlignment => 'Alineación de mensajes';
+
+  @override
+  String get settingsMessageAlignmentAlternating => 'Izquierda y derecha';
+
+  @override
+  String get settingsMessageAlignmentLeft => 'Todos a la izquierda';
+
+  @override
   String get settingsMessageTextSize => 'Tamaño del texto de los mensajes';
 
   @override

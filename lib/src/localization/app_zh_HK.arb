@@ -965,6 +965,9 @@
   "settingsAppIconWhiteOnBlack": "黑底白色",
   "settingsAppIconBlackOnWhite": "白底黑色",
   "settingsAppIconChangeFailure": "無法更改應用程式圖示。",
+  "settingsMessageAlignment": "訊息對齊方式",
+  "settingsMessageAlignmentAlternating": "左右對齊",
+  "settingsMessageAlignmentLeft": "全部靠左",
   "settingsMessageTextSize": "訊息文字大小",
   "settingsMessageTextSizeOption": "{size}px",
   "@settingsMessageTextSizeOption": {

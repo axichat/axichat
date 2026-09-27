@@ -268,7 +268,7 @@ class _FolderMessageTileState extends State<_FolderMessageTile> {
             ],
           );
     final bubble = ChatBubbleSurface(
-      isSelf: false,
+      alignRight: false,
       backgroundColor: highlighted ? colors.secondary : colors.card,
       borderColor: highlighted ? colors.primary : chatTheme.recvEdge,
       borderRadius: context.radius,

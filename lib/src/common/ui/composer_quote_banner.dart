@@ -47,7 +47,8 @@ class ComposerQuoteBanner extends StatelessWidget {
                 ? ReplyingToPreviewText(
                     senderLabel: normalizedSenderLabel,
                     quoteText: previewText,
-                    isSelf: isSelf,
+                    alignRight: isSelf,
+                    textAlign: isSelf ? TextAlign.end : TextAlign.start,
                     replyPrefix: context.l10n.chatReplyingToComposer,
                     baseStyleOverride: baseStyle,
                     prefixStyleOverride: textTheme.sectionLabelLg,
@@ -96,7 +97,8 @@ class ReplyingToPreviewText extends StatelessWidget {
     super.key,
     required this.senderLabel,
     required this.quoteText,
-    required this.isSelf,
+    required this.alignRight,
+    this.textAlign,
     this.replyPrefix,
     this.baseStyleOverride,
     this.prefixStyleOverride,
@@ -105,7 +107,8 @@ class ReplyingToPreviewText extends StatelessWidget {
 
   final String senderLabel;
   final String quoteText;
-  final bool isSelf;
+  final bool alignRight;
+  final TextAlign? textAlign;
   final String? replyPrefix;
   final TextStyle? baseStyleOverride;
   final TextStyle? prefixStyleOverride;
@@ -122,7 +125,8 @@ class ReplyingToPreviewText extends StatelessWidget {
     return _ReplyingToPreviewTextRenderWidget(
       senderLabel: senderLabel,
       quoteText: quoteText,
-      isSelf: isSelf,
+      alignRight: alignRight,
+      textAlign: textAlign ?? (alignRight ? TextAlign.right : TextAlign.left),
       quoteMaxWidth: null,
       replyPrefix: replyPrefix ?? context.l10n.chatReplyingTo.toUpperCase(),
       baseStyle: baseStyle,
@@ -167,7 +171,8 @@ class _ReplyingToPreviewTextRenderWidget extends LeafRenderObjectWidget {
   const _ReplyingToPreviewTextRenderWidget({
     required this.senderLabel,
     required this.quoteText,
-    required this.isSelf,
+    required this.alignRight,
+    required this.textAlign,
     required this.replyPrefix,
     required this.baseStyle,
     required this.prefixStyle,
@@ -180,7 +185,8 @@ class _ReplyingToPreviewTextRenderWidget extends LeafRenderObjectWidget {
 
   final String senderLabel;
   final String quoteText;
-  final bool isSelf;
+  final bool alignRight;
+  final TextAlign textAlign;
   final String replyPrefix;
   final TextStyle baseStyle;
   final TextStyle prefixStyle;
@@ -195,7 +201,8 @@ class _ReplyingToPreviewTextRenderWidget extends LeafRenderObjectWidget {
       _RenderReplyingToPreviewText(
         senderLabel: senderLabel,
         quoteText: quoteText,
-        isSelf: isSelf,
+        alignRight: alignRight,
+        textAlign: textAlign,
         replyPrefix: replyPrefix,
         baseStyle: baseStyle,
         prefixStyle: prefixStyle,
@@ -214,7 +221,8 @@ class _ReplyingToPreviewTextRenderWidget extends LeafRenderObjectWidget {
     renderObject
       ..senderLabel = senderLabel
       ..quoteText = quoteText
-      ..isSelf = isSelf
+      ..alignRight = alignRight
+      ..textAlign = textAlign
       ..replyPrefix = replyPrefix
       ..baseStyle = baseStyle
       ..prefixStyle = prefixStyle
@@ -230,7 +238,8 @@ class _RenderReplyingToPreviewText extends RenderBox {
   _RenderReplyingToPreviewText({
     required String senderLabel,
     required String quoteText,
-    required bool isSelf,
+    required bool alignRight,
+    required TextAlign textAlign,
     required String replyPrefix,
     required TextStyle baseStyle,
     required TextStyle prefixStyle,
@@ -241,7 +250,8 @@ class _RenderReplyingToPreviewText extends RenderBox {
     required double? quoteMaxWidth,
   }) : _senderLabel = senderLabel,
        _quoteText = quoteText,
-       _isSelf = isSelf,
+       _alignRight = alignRight,
+       _textAlign = textAlign,
        _replyPrefix = replyPrefix,
        _baseStyle = baseStyle,
        _prefixStyle = prefixStyle,
@@ -253,7 +263,7 @@ class _RenderReplyingToPreviewText extends RenderBox {
 
   String _senderLabel;
   String _quoteText;
-  bool _isSelf;
+  bool _alignRight;
   String _replyPrefix;
   TextStyle _baseStyle;
   TextStyle _prefixStyle;
@@ -284,11 +294,11 @@ class _RenderReplyingToPreviewText extends RenderBox {
     markNeedsLayout();
   }
 
-  bool get isSelf => _isSelf;
+  bool get alignRight => _alignRight;
 
-  set isSelf(bool value) {
-    if (_isSelf == value) return;
-    _isSelf = value;
+  set alignRight(bool value) {
+    if (_alignRight == value) return;
+    _alignRight = value;
     markNeedsLayout();
   }
 
@@ -356,7 +366,13 @@ class _RenderReplyingToPreviewText extends RenderBox {
     markNeedsLayout();
   }
 
-  TextAlign get _textAlign => isSelf ? TextAlign.end : TextAlign.start;
+  TextAlign _textAlign;
+
+  set textAlign(TextAlign value) {
+    if (_textAlign == value) return;
+    _textAlign = value;
+    markNeedsLayout();
+  }
 
   TextSpan get _headerSpan => TextSpan(
     children: [
@@ -430,19 +446,19 @@ class _RenderReplyingToPreviewText extends RenderBox {
   void paint(PaintingContext context, Offset offset) {
     if (_canInline) {
       final inlineOffset = Offset(
-        isSelf ? size.width - _inlinePainter.width : 0,
+        alignRight ? size.width - _inlinePainter.width : 0,
         0,
       );
       _inlinePainter.paint(context.canvas, offset + inlineOffset);
       return;
     }
     final headerOffset = Offset(
-      isSelf ? size.width - _headerPainter.width : 0,
+      alignRight ? size.width - _headerPainter.width : 0,
       0,
     );
     _headerPainter.paint(context.canvas, offset + headerOffset);
     final quoteOffset = Offset(
-      isSelf ? size.width - _quotePainter.width : 0,
+      alignRight ? size.width - _quotePainter.width : 0,
       _headerPainter.height + spacing,
     );
     _quotePainter.paint(context.canvas, offset + quoteOffset);

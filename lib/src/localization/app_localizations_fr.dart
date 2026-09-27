@@ -2809,6 +2809,15 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de modifier l’icône de l’application.';
 
   @override
+  String get settingsMessageAlignment => 'Alignement des messages';
+
+  @override
+  String get settingsMessageAlignmentAlternating => 'À gauche et à droite';
+
+  @override
+  String get settingsMessageAlignmentLeft => 'Tous à gauche';
+
+  @override
   String get settingsMessageTextSize => 'Taille du texte des messages';
 
   @override

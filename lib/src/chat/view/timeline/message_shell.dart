@@ -256,6 +256,7 @@ _resolveTimelineMessageRowDecorations({
   required String messageId,
   required ChatUser messageUser,
   required bool self,
+  required bool alignRight,
   required bool isSelected,
   required bool isSingleSelection,
   required bool canReact,
@@ -291,7 +292,7 @@ _resolveTimelineMessageRowDecorations({
   );
   final attachmentsAligned = _ChatTimelineMessageSelectionExtras(
     messageId: messageId,
-    self: self,
+    alignRight: alignRight,
     isSingleSelection: isSingleSelection,
     actionBar: actionBar,
     reactionManager: reactionManager,
@@ -307,7 +308,7 @@ _resolveTimelineMessageRowDecorations({
   final extrasAligned = bubbleExtraChildren.isEmpty
       ? const SizedBox.shrink()
       : _ChatTimelineMessageExtrasView(
-          self: self,
+          alignRight: alignRight,
           isSelected: isSelected,
           bubbleBottomCutoutPadding: bubbleBottomCutoutPadding,
           bubbleContentKey: bubbleContentKey,
@@ -320,6 +321,7 @@ _resolveTimelineMessageRowDecorations({
     context: context,
     shouldShow: !chatTimelineItemsShouldChain(currentItem, previous),
     isSelfBubble: self,
+    alignRight: alignRight,
     hasAvatarSlot: hasAvatarSlot,
     avatarContentInset: avatarContentInset,
     user: messageUser,
@@ -335,6 +337,7 @@ _resolveTimelineMessageRowDecorations({
 class _ChatTimelineMessageShellView extends StatelessWidget {
   const _ChatTimelineMessageShellView({
     required this.currentItem,
+    required this.alignRight,
     required this.previous,
     required this.next,
     required this.timelineMessageItem,
@@ -373,6 +376,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
   });
 
   final ChatTimelineItem currentItem;
+  final bool alignRight;
   final ChatTimelineItem? previous;
   final ChatTimelineItem? next;
   final ChatTimelineMessageItem timelineMessageItem;
@@ -449,6 +453,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
     final self = viewData.self;
     final shellData = _resolveTimelineMessageShellData(
       context: context,
+      alignRight: alignRight,
       currentItem: currentItem,
       previous: previous,
       next: next,
@@ -474,6 +479,7 @@ class _ChatTimelineMessageShellView extends StatelessWidget {
       messageUser: messageUser,
       readOnly: readOnly,
       self: self,
+      alignRight: alignRight,
       isSelected: interactionData.isSelected,
       isSingleSelection: interactionData.isSingleSelection,
       isEmailMessage: viewData.isEmailMessage,
@@ -513,6 +519,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
     required this.messageUser,
     required this.readOnly,
     required this.self,
+    required this.alignRight,
     required this.isSelected,
     required this.isSingleSelection,
     required this.isEmailMessage,
@@ -548,6 +555,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
   final ChatUser messageUser;
   final bool readOnly;
   final bool self;
+  final bool alignRight;
   final bool isSelected;
   final bool isSingleSelection;
   final bool isEmailMessage;
@@ -604,6 +612,7 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       messageId: messageModel.stanzaID,
       messageUser: messageUser,
       self: self,
+      alignRight: alignRight,
       isSelected: isSelected,
       isSingleSelection: isSingleSelection,
       canReact: canReact,
@@ -629,12 +638,11 @@ class _ChatTimelineMessageDecorationsView extends StatelessWidget {
       messageId: messageModel.stanzaID,
       rowKey: rowKey,
       readOnly: readOnly,
-      self: self,
+      alignRight: alignRight,
       isSingleSelection: isSingleSelection,
       messageRowMaxWidth: messageRowMaxWidth,
       bubblePreviewWidth: shellData.bubbleMaxWidthForLayout,
       replyPreviewMaxWidth: shellData.replyPreviewMaxWidth,
-      messageRowAlignment: self ? Alignment.centerRight : Alignment.centerLeft,
       outerPadding: shellData.outerPadding,
       bubble: bubbleWrapper?.call(shellData.bubble) ?? shellData.bubble,
       senderLabel: senderLabel,

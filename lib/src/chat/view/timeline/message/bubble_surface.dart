@@ -73,7 +73,7 @@ _CutoutAnchor _toInternalAnchor(ChatBubbleCutoutAnchor anchor) =>
 class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   ChatBubbleSurface({
     super.key,
-    required this.isSelf,
+    required this.alignRight,
     required this.backgroundColor,
     required this.borderColor,
     required this.borderRadius,
@@ -88,7 +88,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
     this.recipientStyle,
     this.selectionOverlay,
     this.selectionStyle,
-    this.selectionFollowsSelfEdge = true,
+    this.selectionFollowsAlignmentEdge = true,
     this.recipientAnchor = ChatBubbleCutoutAnchor.bottom,
     this.avatarOverlay,
     this.avatarStyle,
@@ -119,7 +119,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
          ],
        );
 
-  final bool isSelf;
+  final bool alignRight;
   final Color backgroundColor;
   final Color borderColor;
   final BorderRadius borderRadius;
@@ -133,7 +133,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   final CutoutStyle? recipientStyle;
   final Widget? selectionOverlay;
   final CutoutStyle? selectionStyle;
-  final bool selectionFollowsSelfEdge;
+  final bool selectionFollowsAlignmentEdge;
   final ChatBubbleCutoutAnchor recipientAnchor;
   final Widget? avatarOverlay;
   final CutoutStyle? avatarStyle;
@@ -142,7 +142,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       RenderChatBubbleSurface(
-        isSelf: isSelf,
+        alignRight: alignRight,
         backgroundColor: backgroundColor,
         borderColor: borderColor,
         borderRadius: borderRadius,
@@ -153,7 +153,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
         reactionStyle: reactionStyle,
         recipientStyle: recipientStyle,
         selectionStyle: selectionStyle,
-        selectionFollowsSelfEdge: selectionFollowsSelfEdge,
+        selectionFollowsAlignmentEdge: selectionFollowsAlignmentEdge,
         recipientAnchor: recipientAnchor,
         avatarStyle: avatarStyle,
         avatarAnchor: avatarAnchor,
@@ -165,7 +165,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
     covariant RenderChatBubbleSurface renderObject,
   ) {
     renderObject
-      ..isSelf = isSelf
+      ..alignRight = alignRight
       ..backgroundColor = backgroundColor
       ..borderColor = borderColor
       ..borderRadius = borderRadius
@@ -176,7 +176,7 @@ class ChatBubbleSurface extends MultiChildRenderObjectWidget {
       ..reactionStyle = reactionStyle
       ..recipientStyle = recipientStyle
       ..selectionStyle = selectionStyle
-      ..selectionFollowsSelfEdge = selectionFollowsSelfEdge
+      ..selectionFollowsAlignmentEdge = selectionFollowsAlignmentEdge
       ..recipientAnchor = recipientAnchor
       ..avatarStyle = avatarStyle
       ..avatarAnchor = avatarAnchor;
@@ -188,7 +188,7 @@ class RenderChatBubbleSurface extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _ChatBubbleParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ChatBubbleParentData> {
   RenderChatBubbleSurface({
-    required bool isSelf,
+    required bool alignRight,
     required Color backgroundColor,
     required Color borderColor,
     required BorderRadius borderRadius,
@@ -199,11 +199,11 @@ class RenderChatBubbleSurface extends RenderBox
     CutoutStyle? reactionStyle,
     CutoutStyle? recipientStyle,
     CutoutStyle? selectionStyle,
-    bool selectionFollowsSelfEdge = true,
+    bool selectionFollowsAlignmentEdge = true,
     ChatBubbleCutoutAnchor recipientAnchor = ChatBubbleCutoutAnchor.bottom,
     CutoutStyle? avatarStyle,
     ChatBubbleCutoutAnchor avatarAnchor = ChatBubbleCutoutAnchor.left,
-  }) : _isSelf = isSelf,
+  }) : _alignRight = alignRight,
        _backgroundColor = backgroundColor,
        _borderColor = borderColor,
        _borderRadius = borderRadius,
@@ -214,16 +214,16 @@ class RenderChatBubbleSurface extends RenderBox
        _reactionStyle = reactionStyle,
        _recipientStyle = recipientStyle,
        _selectionStyle = selectionStyle,
-       _selectionFollowsSelfEdge = selectionFollowsSelfEdge,
+       _selectionFollowsAlignmentEdge = selectionFollowsAlignmentEdge,
        _recipientAnchor = _toInternalAnchor(recipientAnchor),
        _avatarStyle = avatarStyle,
        _avatarAnchor = _toInternalAnchor(avatarAnchor);
 
-  bool _isSelf;
-  bool get isSelf => _isSelf;
-  set isSelf(bool value) {
-    if (value == _isSelf) return;
-    _isSelf = value;
+  bool _alignRight;
+  bool get alignRight => _alignRight;
+  set alignRight(bool value) {
+    if (value == _alignRight) return;
+    _alignRight = value;
     markNeedsLayout();
     markNeedsPaint();
   }
@@ -322,11 +322,11 @@ class RenderChatBubbleSurface extends RenderBox
     markNeedsPaint();
   }
 
-  bool _selectionFollowsSelfEdge;
-  bool get selectionFollowsSelfEdge => _selectionFollowsSelfEdge;
-  set selectionFollowsSelfEdge(bool value) {
-    if (value == _selectionFollowsSelfEdge) return;
-    _selectionFollowsSelfEdge = value;
+  bool _selectionFollowsAlignmentEdge;
+  bool get selectionFollowsAlignmentEdge => _selectionFollowsAlignmentEdge;
+  set selectionFollowsAlignmentEdge(bool value) {
+    if (value == _selectionFollowsAlignmentEdge) return;
+    _selectionFollowsAlignmentEdge = value;
     markNeedsLayout();
   }
 
@@ -471,9 +471,9 @@ class RenderChatBubbleSurface extends RenderBox
       type: _CutoutType.avatar,
       anchor: _avatarAnchor,
     );
-    final selectionAnchor = selectionFollowsSelfEdge
-        ? (isSelf ? _CutoutAnchor.right : _CutoutAnchor.left)
-        : (isSelf ? _CutoutAnchor.left : _CutoutAnchor.right);
+    final selectionAnchor = selectionFollowsAlignmentEdge
+        ? (alignRight ? _CutoutAnchor.right : _CutoutAnchor.left)
+        : (alignRight ? _CutoutAnchor.left : _CutoutAnchor.right);
     _layoutCutoutChild(
       child: _selectionChild,
       style: selectionStyle,
@@ -578,7 +578,7 @@ class RenderChatBubbleSurface extends RenderBox
       rectLeft = _horizontalCutoutLeft(
         bubbleWidth: size.width,
         requestedThickness: resolvedThickness,
-        isSelf: isSelf,
+        alignRight: alignRight,
         cornerClearance: styleCornerClearance,
         alignment: style.alignment,
       );
@@ -776,7 +776,7 @@ double _resolveCutoutLimit({
 double _reactionAlignmentForBubble({
   required double? bubbleWidth,
   required double thickness,
-  required bool isSelf,
+  required bool alignRight,
   required double cornerClearance,
 }) {
   const alignmentHint = 0.76;
@@ -784,7 +784,7 @@ double _reactionAlignmentForBubble({
       !bubbleWidth.isFinite ||
       bubbleWidth <= 0 ||
       bubbleWidth.isNaN) {
-    return isSelf ? -alignmentHint : alignmentHint;
+    return alignRight ? -alignmentHint : alignmentHint;
   }
   final safeInset = cornerClearance;
   final halfThickness = thickness / 2;
@@ -793,7 +793,7 @@ double _reactionAlignmentForBubble({
   if (maxCenter <= minCenter) {
     return 0;
   }
-  final targetCenter = isSelf ? minCenter : maxCenter;
+  final targetCenter = alignRight ? minCenter : maxCenter;
   final fraction = (targetCenter / bubbleWidth).clamp(0.0, 1.0);
   return (fraction * 2) - 1;
 }
@@ -801,7 +801,7 @@ double _reactionAlignmentForBubble({
 double _horizontalCutoutLeft({
   required double? bubbleWidth,
   required double requestedThickness,
-  required bool isSelf,
+  required bool alignRight,
   required double cornerClearance,
   double? alignment,
 }) {
@@ -816,7 +816,7 @@ double _horizontalCutoutLeft({
               _reactionAlignmentForBubble(
                 bubbleWidth: bubbleWidth,
                 thickness: requestedThickness,
-                isSelf: isSelf,
+                alignRight: alignRight,
                 cornerClearance: cornerClearance,
               ))
           .clamp(-1.0, 1.0);
