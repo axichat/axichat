@@ -1,4 +1,10 @@
 {
+  "chatAxichatInviteAction": "邀请使用 Axichat",
+  "chatAxichatInvitePrompt": "邀请 {name} 使用 Axichat",
+  "chatAxichatInviteAdd": "添加邀请",
+  "chatAxichatInviteDismiss": "关闭邀请提示",
+  "chatAxichatInviteBody": "我正在使用 Axichat 聊天、收发邮件和管理日历。想试试吗？从这里开始：{url}",
+  "chatAxichatInvitePreferenceFailed": "无法更新你的邀请偏好设置。请重试。",
   "notificationsPermissionEnabled": "此设备已允许通知。",
   "notificationsPermissionDisabled": "此设备未允许通知。",
   "notificationsPermissionEnable": "启用通知",

@@ -77,6 +77,7 @@ import 'package:axichat/src/common/endpoint_config.dart';
 import 'package:axichat/src/common/env.dart';
 import 'package:axichat/src/common/file_metadata_tools.dart';
 import 'package:axichat/src/common/html_content.dart';
+import 'package:axichat/src/common/legal_urls.dart';
 import 'package:axichat/src/common/message_links.dart';
 import 'package:axichat/src/common/message_content_limits.dart';
 import 'package:axichat/src/common/notification_privacy.dart';
@@ -1320,19 +1321,84 @@ class _ChatState extends State<Chat> {
     if (text.trim().isEmpty) {
       return;
     }
-    final String existing = _inlineComposerController.text;
+    var existing = _inlineComposerController.text;
+    var footer = _emptyText;
+    final chatState = context.read<ChatBloc>().state;
+    if (chatState.chat?.defaultTransport.isEmail == true &&
+        (chatState.chat?.emailComposerWatermarkEnabled ??
+            context
+                .read<SettingsCubit>()
+                .state
+                .emailComposerWatermarkEnabled)) {
+      final watermarkSuffix = _emailComposerWatermarkSuffix();
+      final legacyWatermarkSuffix = _legacyEmailComposerWatermarkSuffix();
+      if (existing == _emailComposerWatermarkLabel()) {
+        existing = _emptyText;
+        footer = watermarkSuffix;
+      } else if (existing.endsWith(legacyWatermarkSuffix)) {
+        existing = existing.substring(
+          0,
+          existing.length - legacyWatermarkSuffix.length,
+        );
+        footer = watermarkSuffix;
+      } else if (existing.endsWith(watermarkSuffix)) {
+        existing = existing.substring(
+          0,
+          existing.length - watermarkSuffix.length,
+        );
+        footer = watermarkSuffix;
+      }
+    }
     final String separator = existing.trim().isEmpty
         ? _emptyText
         : _composerShareSeparator;
-    final String nextText = '$existing$separator$text';
+    final String body = '$existing$separator$text';
+    final String nextText = '$body$footer';
     _inlineComposerController.setTextValue(
       TextEditingValue(
         text: nextText,
-        selection: TextSelection.collapsed(offset: nextText.length),
+        selection: TextSelection.collapsed(offset: body.length),
         composing: TextRange.empty,
       ),
     );
+    setState(() {
+      _composerHasText =
+          _isEmailComposerWatermarkOnly(text: nextText, chatState: chatState)
+          ? false
+          : nextText.trim().isNotEmpty;
+    });
     _inlineComposerController.requestTextFocus();
+  }
+
+  bool get _canPrepareAxichatInvitation =>
+      !widget.readOnly &&
+      !_inlineSendDispatching &&
+      !_savingInlineDraft &&
+      !_discardingInlineDraft &&
+      !_multiSelectActive;
+
+  void _prepareAxichatInvitation() {
+    final state = context.read<ChatBloc>().state;
+    final chat = state.chat;
+    if (chat == null ||
+        !state.canInviteToAxichat ||
+        !_canPrepareAxichatInvitation ||
+        state.composerSendStatus.isLoading ||
+        state.axichatInvitePromptStatus.isLoading) {
+      return;
+    }
+    if (_chatRoute != ChatRouteIndex.main) {
+      _setChatRoute(ChatRouteIndex.main);
+    }
+    final invitation = context.l10n.chatAxichatInviteBody(axichatHomeUrl);
+    if (_inlineComposerController.text.contains(invitation)) {
+      _inlineComposerController.requestTextFocus();
+    } else {
+      _appendInlineComposerText(invitation);
+    }
+    context.read<ChatBloc>().add(
+      ChatAxichatInvitePromptDismissed(chatId: chat.chatId),
+    );
   }
 
   void _handleTaskDrop(CalendarDragPayload payload) {
@@ -8722,6 +8788,13 @@ class _ChatState extends State<Chat> {
                 final int navigationActionCount = navigationActions.length;
                 final int chatActionCount =
                     _chatBaseActionCount +
+                    (state.canInviteToAxichat &&
+                            !readOnly &&
+                            !isChatBlocked &&
+                            (!chatEntity.defaultTransport.isEmail ||
+                                state.emailChatSendingAvailable)
+                        ? 1
+                        : 0) +
                     (isEmailBacked ? 1 : 0) +
                     (isGroupChat ? 1 : 0) +
                     (chatCalendarAvailable ? 1 : 0) +

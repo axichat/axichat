@@ -106,7 +106,8 @@ class ChatCutoutComposer extends StatelessWidget {
     );
     final shortcuts = enabled && sendEnabled && sendOnEnter
         ? const <ShortcutActivator, Intent>{
-            SingleActivator(LogicalKeyboardKey.enter): _SendMessageIntent(),
+            SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
+                _SendMessageIntent(),
           }
         : const <ShortcutActivator, Intent>{};
     final actionsMap = {

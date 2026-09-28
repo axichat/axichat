@@ -221,6 +221,7 @@ final class ChatCollectionActionFailure extends ChatCollectionActionState {
 abstract class ChatState with _$ChatState {
   const factory ChatState({
     required List<Message> items,
+    @Default(ChatSessionMode.live) ChatSessionMode sessionMode,
     @Default(false) bool messagesLoaded,
     @Default(<String, List<String>>{})
     Map<String, List<String>> attachmentMetadataIdsByMessageId,
@@ -292,6 +293,7 @@ abstract class ChatState with _$ChatState {
     @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
     @Default(RequestStatus.none) RequestStatus chatEncryptionStatus,
     @Default(false) bool canAddContact,
+    @Default(RequestStatus.none) RequestStatus axichatInvitePromptStatus,
     @Default(RequestStatus.none) RequestStatus contactAddStatus,
     @Default(false) bool canReportSpam,
     @Default(false) bool canManageBlock,
@@ -308,6 +310,35 @@ abstract class ChatState with _$ChatState {
     @Default(ChatCollectionActionIdle())
     ChatCollectionActionState collectionActionState,
   }) = _ChatState;
+}
+
+extension ChatStateAxichatInvitation on ChatState {
+  bool get canInviteToAxichat {
+    final chat = this.chat;
+    if (chat == null ||
+        !sessionMode.allowsRemoteActivity ||
+        chat.type != ChatType.chat ||
+        chat.spam ||
+        chat.isDetachedArchive ||
+        chat.isAxichatWelcomeThread ||
+        chat.isAxiImServerAnnouncementThread) {
+      return false;
+    }
+    final accountJid = validatedBareAddress(chat.accountJid);
+    final peerJid = validatedBareAddress(chat.peerJid);
+    if (accountJid == null ||
+        peerJid == null ||
+        addressLocalPart(accountJid)?.isNotEmpty != true ||
+        addressLocalPart(peerJid)?.isNotEmpty != true ||
+        !sameFullAddress(accountJid, chat.accountJid) ||
+        !sameFullAddress(peerJid, chat.peerJid)) {
+      return false;
+    }
+    return !peerJid.isAxiJid && !sameBareAddress(accountJid, peerJid);
+  }
+
+  bool get showAxichatInvitePrompt =>
+      canInviteToAxichat && chat?.invitePromptDismissed == false;
 }
 
 extension ChatStateHistoryPagination on ChatState {

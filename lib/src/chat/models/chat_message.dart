@@ -53,6 +53,7 @@ enum ChatMessageKey {
   settingsSyncFailure,
   chatAttachmentSendFailed,
   chatComposerSendFailed,
+  chatAxichatInvitePreferenceFailed,
   draftConflictSendBlocked,
   chatComposerPartialSendWarning,
   chatEmailResendFailedDetails,
@@ -184,6 +185,8 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.settingsSyncFailure => l10n.settingsSyncFailureMessage,
     ChatMessageKey.chatAttachmentSendFailed => l10n.chatAttachmentSendFailed,
     ChatMessageKey.chatComposerSendFailed => l10n.chatComposerSendFailed,
+    ChatMessageKey.chatAxichatInvitePreferenceFailed =>
+      l10n.chatAxichatInvitePreferenceFailed,
     ChatMessageKey.draftConflictSendBlocked => l10n.draftConflictSendBlocked,
     ChatMessageKey.chatComposerPartialSendWarning =>
       l10n.chatComposerPartialSendWarning,

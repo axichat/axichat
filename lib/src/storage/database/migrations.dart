@@ -1005,6 +1005,7 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.accountJid);
     await m.addColumn(schema.chats, schema.chats.peerJid);
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
+    await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
     for (final table in <TableInfo<Table, Object?>>[
       schema.legacyOmemoStates,

@@ -3347,6 +3347,20 @@
             "dsl_features": []
           },
           {
+            "name": "invite_prompt_dismissed",
+            "getter_name": "invitePromptDismissed",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"invite_prompt_dismissed\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "favorited",
             "getter_name": "favorited",
             "moor_type": "bool",
@@ -5860,7 +5874,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"last_message\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"chats\" (\"jid\" TEXT NOT NULL, \"title\" TEXT NOT NULL, \"type\" INTEGER NOT NULL, \"transport\" INTEGER NOT NULL DEFAULT 0, \"my_nickname\" TEXT NULL, \"avatar_path\" TEXT NULL, \"avatar_hash\" TEXT NULL, \"last_message\" TEXT NULL, \"alert\" TEXT NULL, \"last_change_timestamp\" TEXT NOT NULL, \"unread_count\" INTEGER NOT NULL DEFAULT 0, \"open\" INTEGER NOT NULL DEFAULT 0 CHECK (\"open\" IN (0, 1)), \"muted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"muted\" IN (0, 1)), \"invite_prompt_dismissed\" INTEGER NOT NULL DEFAULT 0 CHECK (\"invite_prompt_dismissed\" IN (0, 1)), \"favorited\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorited\" IN (0, 1)), \"archived\" INTEGER NOT NULL DEFAULT 0 CHECK (\"archived\" IN (0, 1)), \"archive_source_jid\" TEXT NULL, \"hidden\" INTEGER NOT NULL DEFAULT 0 CHECK (\"hidden\" IN (0, 1)), \"spam\" INTEGER NOT NULL DEFAULT 0 CHECK (\"spam\" IN (0, 1)), \"spam_updated_at\" TEXT NULL, \"encryption_protocol\" INTEGER NOT NULL DEFAULT 1, \"contact_i_d\" TEXT NULL, \"contact_display_name\" TEXT NULL, \"contact_avatar_path\" TEXT NULL, \"contact_avatar_hash\" TEXT NULL, \"contact_jid\" TEXT NULL, \"account_jid\" TEXT NULL, \"peer_jid\" TEXT NULL, \"chat_state\" TEXT NULL, \"delta_chat_id\" INTEGER NULL, \"email_address\" TEXT NULL, \"email_from_address\" TEXT NULL, PRIMARY KEY (\"jid\"), CHECK ((account_jid IS NULL AND peer_jid IS NULL) OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)), CHECK (transport != 0 OR type = 2 OR (account_jid IS NOT NULL AND peer_jid IS NOT NULL)));"
         }
       ]
     },

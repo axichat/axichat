@@ -671,6 +671,13 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   }
 
   KeyEventResult _handleComposerKeyEvent(FocusNode node, KeyEvent event) {
+    if (widget.sendOnEnter &&
+        event is KeyRepeatEvent &&
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+        ).accepts(event, HardwareKeyboard.instance)) {
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
@@ -1792,6 +1799,94 @@ class _ComposerNotices extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: notices,
+    );
+  }
+}
+
+class AxichatInvitePrompt extends StatelessWidget {
+  const AxichatInvitePrompt({
+    super.key,
+    required this.peerLabel,
+    required this.onPrepare,
+    required this.onDismiss,
+  });
+
+  final String peerLabel;
+  final VoidCallback? onPrepare;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final spacing = context.spacing;
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: spacing.m,
+          vertical: spacing.s,
+        ),
+        child: AxiModalSurface(
+          padding: EdgeInsets.all(spacing.s),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: spacing.m,
+                  runSpacing: spacing.s,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l10n.chatAxichatInvitePrompt(peerLabel),
+                      style: context.textTheme.p,
+                    ),
+                    CallbackShortcuts(
+                      bindings: {
+                        if (onPrepare case final prepare?) ...{
+                          const SingleActivator(
+                            LogicalKeyboardKey.enter,
+                            includeRepeats: false,
+                          ): prepare,
+                          const SingleActivator(
+                            LogicalKeyboardKey.space,
+                            includeRepeats: false,
+                          ): prepare,
+                        },
+                      },
+                      child: AxiButton.outline(
+                        onPressed: onPrepare,
+                        constrainChild: true,
+                        child: Text(l10n.chatAxichatInviteAdd),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: spacing.s),
+              CallbackShortcuts(
+                bindings: {
+                  if (onDismiss case final dismiss?) ...{
+                    const SingleActivator(
+                      LogicalKeyboardKey.enter,
+                      includeRepeats: false,
+                    ): dismiss,
+                    const SingleActivator(
+                      LogicalKeyboardKey.space,
+                      includeRepeats: false,
+                    ): dismiss,
+                  },
+                },
+                child: AxiIconButton.ghost(
+                  iconData: LucideIcons.x,
+                  tooltip: l10n.chatAxichatInviteDismiss,
+                  onPressed: onDismiss,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

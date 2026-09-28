@@ -1224,6 +1224,8 @@ abstract interface class XmppDatabase implements Database {
     required ChatsCompanion changes,
   });
 
+  Future<bool> dismissChatInvitePrompt({required String chatId});
+
   Future<void> updateChatContactDisplayName({
     required String jid,
     required String? displayName,
@@ -10448,6 +10450,13 @@ ORDER BY pinned_at DESC, message_reference_id DESC
             : updated.archived,
       );
     });
+  }
+
+  @override
+  Future<bool> dismissChatInvitePrompt({required String chatId}) async {
+    return await (update(chats)..where((table) => table.chatId.equals(chatId)))
+            .write(const ChatsCompanion(invitePromptDismissed: Value(true))) ==
+        1;
   }
 
   @override

@@ -105,6 +105,18 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  String get chatAxichatInviteAction;
+
+  String chatAxichatInvitePrompt(String name);
+
+  String get chatAxichatInviteAdd;
+
+  String get chatAxichatInviteDismiss;
+
+  String chatAxichatInviteBody(String url);
+
+  String get chatAxichatInvitePreferenceFailed;
+
   String get calendarReminderInactiveStart;
 
   String get calendarReminderInactiveDeadline;

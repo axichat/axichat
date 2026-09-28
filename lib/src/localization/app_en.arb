@@ -1,4 +1,24 @@
 {
+  "chatAxichatInviteAction": "Invite to Axichat",
+  "chatAxichatInvitePrompt": "Invite {name} to Axichat",
+  "chatAxichatInviteAdd": "Add invitation",
+  "chatAxichatInviteDismiss": "Dismiss invitation prompt",
+  "chatAxichatInviteBody": "I’m using Axichat for chat, email, and calendar. Want to try it? Get started at {url}",
+  "chatAxichatInvitePreferenceFailed": "Couldn't update your invitation preference. Please try again.",
+  "@chatAxichatInvitePrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@chatAxichatInviteBody": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
   "calendarReminderInactiveStart": "Inactive until a start time is set.",
   "calendarReminderInactiveDeadline": "Inactive until a deadline is set.",
   "calendarReminderSelectionInactive": "Reminders stay inactive on tasks without the corresponding start or deadline.",

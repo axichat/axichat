@@ -9,6 +9,28 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get chatAxichatInviteAction => '邀请使用 Axichat';
+
+  @override
+  String chatAxichatInvitePrompt(String name) {
+    return '邀请 $name 使用 Axichat';
+  }
+
+  @override
+  String get chatAxichatInviteAdd => '添加邀请';
+
+  @override
+  String get chatAxichatInviteDismiss => '关闭邀请提示';
+
+  @override
+  String chatAxichatInviteBody(String url) {
+    return '我正在使用 Axichat 聊天、收发邮件和管理日历。想试试吗？从这里开始：$url';
+  }
+
+  @override
+  String get chatAxichatInvitePreferenceFailed => '无法更新你的邀请偏好设置。请重试。';
+
+  @override
   String get calendarReminderInactiveStart => '设置开始时间后才会生效。';
 
   @override
@@ -8271,6 +8293,28 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
 class AppLocalizationsZhHk extends AppLocalizationsZh {
   AppLocalizationsZhHk() : super('zh_HK');
+
+  @override
+  String get chatAxichatInviteAction => '邀請使用 Axichat';
+
+  @override
+  String chatAxichatInvitePrompt(String name) {
+    return '邀請 $name 使用 Axichat';
+  }
+
+  @override
+  String get chatAxichatInviteAdd => '加入邀請';
+
+  @override
+  String get chatAxichatInviteDismiss => '關閉邀請提示';
+
+  @override
+  String chatAxichatInviteBody(String url) {
+    return '我正在使用 Axichat 聊天、收發電郵和管理日曆。想試試嗎？從這裏開始：$url';
+  }
+
+  @override
+  String get chatAxichatInvitePreferenceFailed => '無法更新你的邀請偏好設定。請重試。';
 
   @override
   String get calendarReminderInactiveStart => '設定開始時間後才會生效。';

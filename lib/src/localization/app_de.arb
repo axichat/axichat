@@ -1,4 +1,10 @@
 {
+  "chatAxichatInviteAction": "Zu Axichat einladen",
+  "chatAxichatInvitePrompt": "{name} zu Axichat einladen",
+  "chatAxichatInviteAdd": "Einladung hinzufügen",
+  "chatAxichatInviteDismiss": "Einladungshinweis ausblenden",
+  "chatAxichatInviteBody": "Ich nutze Axichat für Chats, E-Mails und meinen Kalender. Möchtest du es ausprobieren? Hier geht’s los: {url}",
+  "chatAxichatInvitePreferenceFailed": "Deine Einladungseinstellung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
   "notificationsPermissionEnabled": "Benachrichtigungen sind auf diesem Gerät erlaubt.",
   "notificationsPermissionDisabled": "Benachrichtigungen sind auf diesem Gerät nicht erlaubt.",
   "notificationsPermissionEnable": "Benachrichtigungen aktivieren",

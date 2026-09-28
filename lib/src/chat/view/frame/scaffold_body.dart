@@ -936,9 +936,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                               ? owner._handleTaskDrop
                               : null,
                         );
-                        bottomContent = _ComposerModeTransition(
-                          child: composerChild,
-                        );
                       } else {
                         composerChild = _ChatComposerSection(
                           key: owner._inlineComposerKey,
@@ -1044,9 +1041,6 @@ class _ChatScaffoldBody extends StatelessWidget {
                                 composerHadInputFocus: composerHadInputFocus,
                               ),
                         );
-                        bottomContent = _ComposerModeTransition(
-                          child: composerChild,
-                        );
                         if (roomBootstrapInProgress) {
                           composerOverlayBanner =
                               const _RoomBootstrapComposerBanner();
@@ -1063,6 +1057,31 @@ class _ChatScaffoldBody extends StatelessWidget {
                               const _BlockedContactComposerBanner();
                         }
                       }
+                      bottomContent = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (state.showAxichatInvitePrompt && !isChatBlocked)
+                            AxichatInvitePrompt(
+                              peerLabel: chatEntity!.displayName,
+                              onPrepare:
+                                  owner._canPrepareAxichatInvitation &&
+                                      !state.composerSendStatus.isLoading &&
+                                      !state.axichatInvitePromptStatus.isLoading
+                                  ? owner._prepareAxichatInvitation
+                                  : null,
+                              onDismiss:
+                                  state.axichatInvitePromptStatus.isLoading
+                                  ? null
+                                  : () => context.read<ChatBloc>().add(
+                                      ChatAxichatInvitePromptDismissed(
+                                        chatId: chatEntity!.chatId,
+                                      ),
+                                    ),
+                            ),
+                          _ComposerModeTransition(child: composerChild),
+                        ],
+                      );
                     }
                     composerOverlayBanner ??=
                         _ChatState._debugShowAllComposerBanners

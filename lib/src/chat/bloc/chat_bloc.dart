@@ -412,6 +412,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
        super(
          ChatState(
            items: const [],
+           sessionMode: sessionMode,
            emailServiceAvailable:
                sessionMode.allowsRemoteActivity && emailService != null,
            emailSelfJid: sessionMode.allowsRemoteActivity
@@ -501,6 +502,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       transformer: _dedupeConcurrentChatMessageSends(),
     );
     on<ChatMuted>(_onChatMuted);
+    on<ChatAxichatInvitePromptDismissed>(
+      _onAxichatInvitePromptDismissed,
+      transformer: droppable(),
+    );
     on<ChatNotificationPreviewSettingChanged>(
       _onChatNotificationPreviewSettingChanged,
     );
@@ -1193,6 +1198,45 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       ),
       chat,
     );
+  }
+
+  Future<void> _onAxichatInvitePromptDismissed(
+    ChatAxichatInvitePromptDismissed event,
+    Emitter<ChatState> emit,
+  ) async {
+    if (!state.canInviteToAxichat ||
+        state.chat?.chatId != event.chatId ||
+        state.chat?.invitePromptDismissed == true) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        axichatInvitePromptStatus: RequestStatus.loading,
+        composerError:
+            state.composerError ==
+                ChatMessageKey.chatAxichatInvitePreferenceFailed
+            ? null
+            : state.composerError,
+      ),
+    );
+    try {
+      await _chatsService.dismissAxichatInvitePrompt(chatId: event.chatId);
+      emit(state.copyWith(axichatInvitePromptStatus: RequestStatus.success));
+    } on XmppAbortedException {
+      emit(
+        state.copyWith(
+          axichatInvitePromptStatus: RequestStatus.failure,
+          composerError: ChatMessageKey.chatAxichatInvitePreferenceFailed,
+        ),
+      );
+    } on XmppUnknownException {
+      emit(
+        state.copyWith(
+          axichatInvitePromptStatus: RequestStatus.failure,
+          composerError: ChatMessageKey.chatAxichatInvitePreferenceFailed,
+        ),
+      );
+    }
   }
 
   ChatState _withRosterContactAvailability(ChatState source, Chat chat) {

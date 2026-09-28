@@ -1,4 +1,10 @@
 {
+  "chatAxichatInviteAction": "邀請使用 Axichat",
+  "chatAxichatInvitePrompt": "邀請 {name} 使用 Axichat",
+  "chatAxichatInviteAdd": "加入邀請",
+  "chatAxichatInviteDismiss": "關閉邀請提示",
+  "chatAxichatInviteBody": "我正在使用 Axichat 聊天、收發電郵和管理日曆。想試試嗎？從這裏開始：{url}",
+  "chatAxichatInvitePreferenceFailed": "無法更新你的邀請偏好設定。請重試。",
   "notificationsPermissionEnabled": "此裝置已允許通知。",
   "notificationsPermissionDisabled": "此裝置未允許通知。",
   "notificationsPermissionEnable": "啟用通知",

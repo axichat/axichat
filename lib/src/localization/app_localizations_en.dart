@@ -9,6 +9,29 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get chatAxichatInviteAction => 'Invite to Axichat';
+
+  @override
+  String chatAxichatInvitePrompt(String name) {
+    return 'Invite $name to Axichat';
+  }
+
+  @override
+  String get chatAxichatInviteAdd => 'Add invitation';
+
+  @override
+  String get chatAxichatInviteDismiss => 'Dismiss invitation prompt';
+
+  @override
+  String chatAxichatInviteBody(String url) {
+    return 'I’m using Axichat for chat, email, and calendar. Want to try it? Get started at $url';
+  }
+
+  @override
+  String get chatAxichatInvitePreferenceFailed =>
+      'Couldn\'t update your invitation preference. Please try again.';
+
+  @override
   String get calendarReminderInactiveStart =>
       'Inactive until a start time is set.';
 

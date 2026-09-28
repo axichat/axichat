@@ -9,6 +9,29 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get chatAxichatInviteAction => 'Zu Axichat einladen';
+
+  @override
+  String chatAxichatInvitePrompt(String name) {
+    return '$name zu Axichat einladen';
+  }
+
+  @override
+  String get chatAxichatInviteAdd => 'Einladung hinzufügen';
+
+  @override
+  String get chatAxichatInviteDismiss => 'Einladungshinweis ausblenden';
+
+  @override
+  String chatAxichatInviteBody(String url) {
+    return 'Ich nutze Axichat für Chats, E-Mails und meinen Kalender. Möchtest du es ausprobieren? Hier geht’s los: $url';
+  }
+
+  @override
+  String get chatAxichatInvitePreferenceFailed =>
+      'Deine Einladungseinstellung konnte nicht aktualisiert werden. Bitte versuche es erneut.';
+
+  @override
   String get calendarReminderInactiveStart =>
       'Inaktiv, bis eine Startzeit festgelegt ist.';
 

@@ -1251,6 +1251,17 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     );
   }
 
+  Future<void> dismissAxichatInvitePrompt({required String chatId}) async {
+    if (chatId.trim().isEmpty) {
+      throw ArgumentError.value(chatId, 'chatId', 'Chat ID must not be empty.');
+    }
+    await _dbOpReturning<XmppDatabase, void>((db) async {
+      if (!await db.dismissChatInvitePrompt(chatId: chatId)) {
+        throw XmppAbortedException();
+      }
+    });
+  }
+
   Future<MessageTimelineFilter> loadChatViewFilter(String jid) async {
     try {
       return await _dbOpReturning<XmppStateStore, MessageTimelineFilter>(

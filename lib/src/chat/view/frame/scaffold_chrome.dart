@@ -828,6 +828,20 @@ class _ChatScaffoldAppBar extends StatelessWidget
                   ? colors.primary
                   : colors.foreground;
               final chatActions = <AppBarActionItem>[
+                if (state.canInviteToAxichat &&
+                    !owner.widget.readOnly &&
+                    !isChatBlocked &&
+                    (!chatEntity!.defaultTransport.isEmail ||
+                        state.emailChatSendingAvailable))
+                  AppBarActionItem(
+                    label: l10n.chatAxichatInviteAction,
+                    iconData: LucideIcons.userPlus,
+                    enabled:
+                        owner._canPrepareAxichatInvitation &&
+                        !state.composerSendStatus.isLoading &&
+                        !state.axichatInvitePromptStatus.isLoading,
+                    onPressed: owner._prepareAxichatInvitation,
+                  ),
                 if (isEmailBacked)
                   AppBarActionItem(
                     label: l10n.chatCollapseLongEmails,

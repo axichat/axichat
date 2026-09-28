@@ -1,4 +1,10 @@
 {
+  "chatAxichatInviteAction": "Inviter sur Axichat",
+  "chatAxichatInvitePrompt": "Inviter {name} sur Axichat",
+  "chatAxichatInviteAdd": "Ajouter une invitation",
+  "chatAxichatInviteDismiss": "Masquer la suggestion d’invitation",
+  "chatAxichatInviteBody": "J’utilise Axichat pour discuter, envoyer des e-mails et gérer mon calendrier. Tu veux essayer ? Pour commencer : {url}",
+  "chatAxichatInvitePreferenceFailed": "Impossible de mettre à jour votre préférence d’invitation. Veuillez réessayer.",
   "notificationsPermissionEnabled": "Les notifications sont autorisées sur cet appareil.",
   "notificationsPermissionDisabled": "Les notifications ne sont pas autorisées sur cet appareil.",
   "notificationsPermissionEnable": "Activer les notifications",

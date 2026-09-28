@@ -20,6 +20,15 @@ final class _ChatEmailTimelineBodiesRequested extends ChatEvent {
   List<Object?> get props => [messages, fullHtml];
 }
 
+final class ChatAxichatInvitePromptDismissed extends ChatEvent {
+  const ChatAxichatInvitePromptDismissed({required this.chatId});
+
+  final String chatId;
+
+  @override
+  List<Object?> get props => [chatId];
+}
+
 final class _ChatUpdated extends ChatEvent {
   const _ChatUpdated(this.chat);
 

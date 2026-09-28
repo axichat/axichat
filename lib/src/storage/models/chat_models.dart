@@ -418,6 +418,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     @Default(0) int unreadCount,
     @Default(false) bool open,
     @Default(false) bool muted,
+    @Default(false) bool invitePromptDismissed,
     NotificationPreviewSetting? notificationPreviewSetting,
     ChatNotificationBehavior? notificationBehavior,
     @Default(false) bool favorited,
@@ -463,6 +464,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
     required int unreadCount,
     required bool open,
     required bool muted,
+    required bool invitePromptDismissed,
     @Default(null) NotificationPreviewSetting? notificationPreviewSetting,
     @Default(null) ChatNotificationBehavior? notificationBehavior,
     required bool favorited,
@@ -539,6 +541,7 @@ abstract class Chat with _$Chat implements Insertable<Chat> {
       'unread_count': Variable<int>(unreadCount),
       'open': Variable<bool>(open),
       'muted': Variable<bool>(muted),
+      'invite_prompt_dismissed': Variable<bool>(invitePromptDismissed),
       'favorited': Variable<bool>(favorited),
       'archived': Variable<bool>(archived),
       'hidden': Variable<bool>(hidden),
@@ -634,6 +637,9 @@ class Chats extends Table {
   BoolColumn get open => boolean().withDefault(const Constant(false))();
 
   BoolColumn get muted => boolean().withDefault(const Constant(false))();
+
+  BoolColumn get invitePromptDismissed =>
+      boolean().withDefault(const Constant(false))();
 
   BoolColumn get favorited => boolean().withDefault(const Constant(false))();
 
