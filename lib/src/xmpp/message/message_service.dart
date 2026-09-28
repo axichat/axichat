@@ -8188,9 +8188,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         syncOwner: syncOwner,
       );
       DateTime? start = after == null ? anchor : null;
-      String? before = after == null && start == null
-          ? ''
-          : null; // Seed last page only on first-run.
+      String? before = after == null && start == null ? '' : null;
       _log.info(
         'Global MAM sync started: '
         'pageSize=$pageSize '
@@ -11768,8 +11766,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         after: afterId,
       );
       if (result.complete) {
-        // A bounded timestamp window can prove delivery when ingestion finds
-        // the stanza, but a miss is only negative evidence.
         return;
       }
       final nextAfterId = result.lastId ?? afterId;
@@ -15819,13 +15815,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  /// Rehydrates calendar data from MAM (Message Archive Management).
-  ///
-  /// Queries MAM for recent self-messages containing calendar sync data.
-  /// Messages are processed through normal event handlers, which dispatch
-  /// each valid sync message through the calendar sync stream.
-  ///
-  /// Returns the non-fatal calendar archive recovery outcome.
   Future<CalendarMamOutcome> rehydrateCalendarFromMam() async {
     final selfJid = myJid;
     if (selfJid == null) {
@@ -18809,7 +18798,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       // Best-effort: real attachment errors are reflected on the message.
     }
   }
-
   //   if (!(await Permission.storage.status).isGranted) return false;
   //   if ((await _connection.getConnectionState()) !=
   //       mox.XmppConnectionState.connected) return false;

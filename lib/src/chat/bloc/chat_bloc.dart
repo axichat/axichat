@@ -15,6 +15,7 @@ import 'package:axichat/src/calendar/interop/calendar_snapshot_metadata.dart';
 import 'package:axichat/src/calendar/interop/calendar_task_attachment_import_source.dart';
 import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/chat/models/chat_message.dart';
+import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/chat/models/pending_attachment.dart';
 import 'package:axichat/src/chat/models/pinned_message_item.dart';
 import 'package:axichat/src/chat/models/rfc_email_group.dart';
@@ -423,6 +424,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<_ChatMessagesUpdated>(
       _onChatMessagesUpdated,
       transformer: restartable(),
+    );
+    on<_ChatEmailTimelineBodiesRequested>(
+      _onChatEmailTimelineBodiesRequested,
+      transformer: sequential(),
     );
     on<_RelatedChatHistoryUpdated>(_onRelatedChatHistoryUpdated);
     on<_ExternalEmailAccountsUpdated>(_onExternalEmailAccountsUpdated);
@@ -3698,6 +3703,57 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     return byMessageId.values
         .where((message) => _emailContentJobKey(message) != null)
         .toList(growable: false);
+  }
+
+  @override
+  void onChange(Change<ChatState> change) {
+    super.onChange(change);
+    if (!EmailTimelineBody.sameSources(
+          change.currentState.items,
+          change.nextState.items,
+        ) ||
+        !mapEquals(
+          change.currentState.emailFullHtmlByDeltaId,
+          change.nextState.emailFullHtmlByDeltaId,
+        )) {
+      add(
+        _ChatEmailTimelineBodiesRequested(
+          messages: change.nextState.items,
+          fullHtml: change.nextState.emailFullHtmlByDeltaId,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onChatEmailTimelineBodiesRequested(
+    _ChatEmailTimelineBodiesRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    final messages = event.messages;
+    final fullHtml = event.fullHtml;
+    if (!EmailTimelineBody.sameSources(messages, state.items) ||
+        !mapEquals(fullHtml, state.emailFullHtmlByDeltaId)) {
+      return;
+    }
+    final bodies = messages.any((message) => message.isEmailBacked)
+        ? await compute(
+            (input) => EmailTimelineBody.deriveAll((
+              messages: input.messages,
+              fullHtml: input.fullHtml,
+            ), previous: input.previous),
+            (
+              messages: messages,
+              fullHtml: fullHtml,
+              previous: state.emailTimelineBodies,
+            ),
+          )
+        : const <String, EmailTimelineBody>{};
+    if (emit.isDone ||
+        !EmailTimelineBody.sameSources(messages, state.items) ||
+        !mapEquals(fullHtml, state.emailFullHtmlByDeltaId)) {
+      return;
+    }
+    emit(state.copyWith(emailTimelineBodies: bodies));
   }
 
   ChatState _withEmailContentPreparationProjection(ChatState base) {

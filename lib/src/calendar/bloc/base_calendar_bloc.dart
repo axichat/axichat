@@ -431,8 +431,6 @@ abstract class BaseCalendarBloc
     CalendarDataChanged event,
     Emitter<CalendarState> emit,
   ) async {
-    // When hydration restores or an explicit refresh is requested, recompute
-    // reminder snapshots without mutating the model.
     emitModel(state.model, emit, selectedDate: state.selectedDate);
     await _synchronizeReminders(emit);
   }
@@ -3884,31 +3882,24 @@ abstract class BaseCalendarBloc
     if (source != null) await _reminderController?.releaseSource(source);
   }
 
-  /// Called when any critical path changes. Override for bulk sync fallback.
   @protected
   Future<void> onCriticalPathsChanged(CalendarModel model) async {}
 
-  /// Called when availability windows change.
   @protected
   Future<void> onAvailabilityChanged(CalendarModel model) async {}
 
-  /// Called when a new critical path is created.
   @protected
   Future<void> onCriticalPathAdded(CalendarCriticalPath path) async {}
 
-  /// Called when a critical path is updated (renamed, tasks added/removed/reordered).
   @protected
   Future<void> onCriticalPathUpdated(CalendarCriticalPath path) async {}
 
-  /// Called when a critical path is deleted.
   @protected
   Future<void> onCriticalPathDeleted(CalendarCriticalPath path) async {}
 
-  /// Called when a full calendar model is imported.
   @protected
   Future<void> onModelImported(CalendarModel model) async {}
 
-  // Abstract methods for subclasses to implement
   Future<void> onTaskAdded(CalendarTask task);
   Future<void> onTaskUpdated(CalendarTask task);
   Future<void> onTaskDeleted(CalendarTask task);

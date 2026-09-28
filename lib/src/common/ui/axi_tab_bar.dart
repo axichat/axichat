@@ -5,7 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_badge.dart';
 import 'package:flutter/material.dart';
 
-/// Shared tab bar used across Axichat surfaces so styling stays consistent.
 class AxiTabBar extends StatelessWidget {
   const AxiTabBar({
     super.key,

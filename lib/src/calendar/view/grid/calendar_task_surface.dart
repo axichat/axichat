@@ -15,7 +15,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.da
 import 'package:axichat/src/calendar/view/tasks/resizable_task_widget.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_draggable.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
-// Completion checkbox intentionally omitted on scheduled grid items.
 
 typedef CalendarTaskContextMenuBuilderFactory =
     TaskContextMenuBuilder? Function();

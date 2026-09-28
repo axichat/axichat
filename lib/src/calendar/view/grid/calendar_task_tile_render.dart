@@ -478,7 +478,6 @@ class RenderCalendarTaskTile extends RenderMouseRegion {
         return;
       }
     } else if (_hitHandle(event.localPosition) != null && _canResize) {
-      // Secondary drag shouldn't initiate resize; ensure cursor updates only.
       _updateCursor(event.localPosition);
     }
   }

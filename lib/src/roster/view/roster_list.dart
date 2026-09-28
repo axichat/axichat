@@ -151,8 +151,6 @@ class _RosterListBody extends StatelessWidget {
                       loading: false,
                     ),
                     subscription: item.subscription,
-                    // Presence is parsed for MUC/identity purposes but not shown
-                    // in the contacts UI because it is unreliable across servers.
                     presence: null,
                     status: item.status,
                   ),

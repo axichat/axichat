@@ -7,6 +7,19 @@ sealed class ChatEvent extends Equatable {
   const ChatEvent();
 }
 
+final class _ChatEmailTimelineBodiesRequested extends ChatEvent {
+  const _ChatEmailTimelineBodiesRequested({
+    required this.messages,
+    required this.fullHtml,
+  });
+
+  final List<Message> messages;
+  final Map<int, String> fullHtml;
+
+  @override
+  List<Object?> get props => [messages, fullHtml];
+}
+
 final class _ChatUpdated extends ChatEvent {
   const _ChatUpdated(this.chat);
 

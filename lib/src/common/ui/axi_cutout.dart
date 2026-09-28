@@ -5,9 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/squircle_border.dart';
 import 'package:flutter/material.dart';
 
-/// Wraps [child] with a squircle surface that appears to "cut into"
-/// another surface by drawing a thick border using the surrounding
-/// background color.
 class AxiCutout extends StatelessWidget {
   const AxiCutout({
     super.key,

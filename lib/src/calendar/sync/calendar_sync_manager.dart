@@ -86,7 +86,6 @@ class CalendarSyncManager {
   CalendarSnapshotPublishStatus get snapshotPublishStatus =>
       _readSyncState().snapshotPublishStatus;
 
-  /// Handles an incoming calendar sync message.
   Future<bool> onCalendarMessage(CalendarSyncInbound inbound) async {
     final message = inbound.message;
     try {
@@ -128,7 +127,6 @@ class CalendarSyncManager {
     }
   }
 
-  /// Handles a snapshot message by merging the attached model.
   Future<bool> _handleSnapshotMessage(
     CalendarSyncMessage message, {
     required CalendarSyncInbound inbound,
@@ -276,7 +274,6 @@ class CalendarSyncManager {
       }
       final localModel = _readModel();
 
-      // Use checksum for conflict detection
       final localChecksum = _calculateChecksum(localModel.toJson());
       final remoteChecksum =
           message.checksum ?? _calculateChecksum(message.data!);
@@ -417,7 +414,6 @@ class CalendarSyncManager {
     }
   }
 
-  /// Records that an archive envelope was deterministically handled.
   Future<void> _recordHandledMessage({
     required CalendarSyncInbound inbound,
   }) async {
@@ -499,7 +495,6 @@ class CalendarSyncManager {
     await notify(status);
   }
 
-  /// Request a calendar snapshot from other devices.
   Future<bool> requestFullSync() async {
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
     if (refreshCalendarSnapshot == null) {

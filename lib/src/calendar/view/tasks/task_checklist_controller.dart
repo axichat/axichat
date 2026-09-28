@@ -8,7 +8,6 @@ import 'package:uuid/uuid.dart';
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 
-/// Declarative controller for managing inline task checklists across forms.
 class TaskChecklistController extends ChangeNotifier {
   TaskChecklistController({List<TaskChecklistItem> initialItems = const []})
     : _items = List<TaskChecklistItem>.from(

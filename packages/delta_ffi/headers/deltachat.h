@@ -311,6 +311,7 @@ void dc_delete_msgs(dc_context_t* ctx, const uint32_t* msg_ids, int msg_cnt);
 
 void dc_msg_set_quote(dc_msg_t* msg, const dc_msg_t* quote);
 dc_msg_t* dc_msg_get_quoted_msg(const dc_msg_t* msg);
+dc_msg_t* dc_msg_get_parent(const dc_msg_t* msg);
 char* dc_msg_get_quoted_text(const dc_msg_t* msg);
 
 void dc_forward_msgs(dc_context_t* ctx, const uint32_t* msg_ids, int msg_cnt, uint32_t chat_id);

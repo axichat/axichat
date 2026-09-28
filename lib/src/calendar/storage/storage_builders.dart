@@ -53,7 +53,6 @@ Future<Storage> buildAuthCalendarStorage({
   );
 }
 
-/// Derives a 32-byte AES key from the provided secret string using SHA-256.
 List<int> deriveCalendarEncryptionKey(String secret) {
   final digest = sha256.convert(utf8.encode(secret));
   return digest.bytes;

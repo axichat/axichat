@@ -4,7 +4,6 @@
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 
-/// Describes a location suggestion along with its source metadata.
 class LocationSuggestion {
   const LocationSuggestion({required this.label, this.isHistory = false});
 

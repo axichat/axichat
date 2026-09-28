@@ -11,8 +11,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 const double _taskTitleLimitWarningBottomPadding = 4;
 
-/// Displays a live-updating character count for title fields and surfaces a
-/// warning when the task title exceeds the configured limit.
 class TaskFieldCharacterHint extends StatelessWidget {
   const TaskFieldCharacterHint({
     super.key,

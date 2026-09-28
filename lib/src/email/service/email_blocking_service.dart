@@ -7,7 +7,6 @@ import 'package:axichat/src/common/address_tools.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 
-/// Callback type for syncing blocking state to DeltaChat core.
 final class DeltaChatBlockCallback {
   const DeltaChatBlockCallback(this._callback);
 
@@ -41,7 +40,6 @@ class EmailBlockingService {
     if (normalized == null || normalized.isEmpty) return;
     final db = await _db;
     await db.addEmailBlock(normalized);
-    // Sync to DeltaChat core to stop downloading messages from this contact
     await _onBlock?.call(normalized);
   }
 
@@ -50,7 +48,6 @@ class EmailBlockingService {
     if (normalized == null || normalized.isEmpty) return;
     final db = await _db;
     await db.removeEmailBlock(normalized);
-    // Sync to DeltaChat core to resume downloading messages from this contact
     await _onUnblock?.call(normalized);
   }
 

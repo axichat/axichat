@@ -6,10 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
-/// High level responsive buckets used across the calendar surfaces.
 enum CalendarSizeClass { compact, medium, expanded }
 
-/// Describes breakpoints and layout metrics for a given width range.
 class CalendarResponsiveSpec {
   const CalendarResponsiveSpec({
     required this.sizeClass,
@@ -80,7 +78,6 @@ class CalendarSidebarDimensions {
   final double defaultWidth;
 }
 
-/// Helper class for responsive layout decisions based on shared descriptors.
 class ResponsiveHelper {
   static List<CalendarResponsiveSpec> _specs(AxiSpacing spacing) => [
     CalendarResponsiveSpec(
@@ -130,11 +127,9 @@ class ResponsiveHelper {
     ),
   ];
 
-  /// Returns the responsive specification for the current screen width.
   static CalendarResponsiveSpec spec(BuildContext context) =>
       specForWidth(MediaQuery.of(context).size.width, context.spacing);
 
-  /// Returns the responsive specification for an arbitrary width.
   static CalendarResponsiveSpec specForWidth(double width, AxiSpacing spacing) {
     final specs = _specs(spacing);
     for (final candidate in specs) {
@@ -145,7 +140,6 @@ class ResponsiveHelper {
     return specs.last;
   }
 
-  /// Returns the descriptor for a specific size class.
   static CalendarResponsiveSpec specForSizeClass(
     BuildContext context,
     CalendarSizeClass sizeClass,
@@ -157,28 +151,21 @@ class ResponsiveHelper {
     );
   }
 
-  /// Whether the current width maps to the compact (mobile) size class.
   static bool isCompact(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.compact;
 
-  /// Whether the current width maps to the medium (tablet) size class.
   static bool isMedium(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.medium;
 
-  /// Whether the current width maps to the expanded (desktop) size class.
   static bool isExpanded(BuildContext context) =>
       spec(context).sizeClass == CalendarSizeClass.expanded;
 
-  /// Legacy alias retained while the codebase migrates to the new helpers.
   static bool isMobile(BuildContext context) => isCompact(context);
 
-  /// Legacy alias retained while the codebase migrates to the new helpers.
   static bool isTablet(BuildContext context) => isMedium(context);
 
-  /// Legacy alias retained while the codebase migrates to the new helpers.
   static bool isDesktop(BuildContext context) => isExpanded(context);
 
-  /// Returns appropriate layout based on the active size class.
   static T layoutBuilder<T>(
     BuildContext context, {
     required T mobile,

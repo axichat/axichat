@@ -311,8 +311,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   @override
   void initState() {
     super.initState();
-    // Preserve an explicitly chosen day view when the grid is rebuilt
-    // (e.g., after coming from the month surface).
     _desktopDayPinned = widget.state.viewMode == CalendarView.day;
     _viewTransitionController = AnimationController(
       duration: calendarViewTransitionDuration,
@@ -322,7 +320,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       parent: _viewTransitionController,
       curve: Curves.easeInOut,
     );
-    _viewTransitionController.value = 1.0; // Start fully visible
+    _viewTransitionController.value = 1.0;
     _verticalController = _CalendarScrollController(
       onAttached: _handleScrollAttach,
     );
@@ -1449,7 +1447,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
         _desktopDayPinned = false;
       }
     }
-    // Detect view mode changes and animate transitions
     if (oldWidget.state.viewMode != widget.state.viewMode) {
       _viewTransitionController.reset();
       _viewTransitionController.forward();

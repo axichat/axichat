@@ -22,7 +22,6 @@ import 'package:axichat/src/calendar/view/grid/calendar_task_geometry.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_task_surface.dart';
 import 'package:axichat/src/calendar/view/availability/calendar_free_busy_style.dart';
 
-/// Controller that exposes geometry computed by [RenderCalendarSurface].
 class CalendarSurfaceController {
   RenderCalendarSurface? _renderObject;
   final List<VoidCallback> _geometryListeners = <VoidCallback>[];
@@ -155,7 +154,6 @@ class CalendarSurfaceController {
   }
 }
 
-/// Describes the visible day columns rendered inside [CalendarRenderSurface].
 @immutable
 class CalendarDayColumn {
   const CalendarDayColumn({required this.date});
@@ -1933,7 +1931,6 @@ class RenderCalendarSurface extends RenderBox
       ..strokeWidth = calendarBorderStroke;
     final double top = offset.dy;
     final double bottom = offset.dy + size.height;
-    // Time column divider.
     canvas.drawLine(
       Offset(offset.dx + _timeColumnWidth, top),
       Offset(offset.dx + _timeColumnWidth, bottom),

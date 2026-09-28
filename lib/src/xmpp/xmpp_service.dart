@@ -1176,8 +1176,6 @@ class XmppService extends XmppBase
       );
       return false;
     } on XmppAbortedException {
-      // Account/session reset won the race; the next connect/settings update
-      // will publish a fresh snapshot if the foreground task is still running.
       return false;
     }
   }
@@ -1864,7 +1862,6 @@ class XmppService extends XmppBase
           ? XmppBootstrapTrigger.resumedNegotiation
           : XmppBootstrapTrigger.fullNegotiation,
     );
-    // Connection handling is automatic in moxxmpp v0.5.0.
   }
 
   Future<void> _runAutomaticPostNegotiationWork(
@@ -4566,8 +4563,6 @@ class XmppService extends XmppBase
     _automaticReconnectPaused = false;
     _consecutiveConnectTimeouts = 0;
 
-    // Only disable session reconnect for fatal errors (auth/database).
-    // Network errors should allow reconnection attempts.
     final isFatalError =
         e == null ||
         e is XmppAuthenticationException ||
@@ -5175,8 +5170,6 @@ abstract class XmppTrafficTracker {
   DateTime? get lastOutgoingAt;
 }
 
-/// Stream management negotiator that tolerates missing managers and avoids null
-/// dereferences during feature matching.
 enum _SocketConnectResult { connected, failed, tlsFailed, superseded }
 
 enum _XmppConnectOperationState { active, cancelled, completed }
@@ -6170,17 +6163,6 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
   }
 }
 
-/// Custom Stream Management manager that adds persistent state storage.
-///
-/// This wrapper extends the base StreamManagementManager to persist stream state
-/// to the database, enabling:
-/// - Stream resumption after app restarts
-/// - Reliable message delivery tracking across sessions
-/// - Persistence of acknowledgment counters (c2s/s2c)
-/// - Storage of stream resumption ID and location
-///
-/// This is essential for maintaining XMPP stream continuity and preventing
-/// message loss during network disruptions or app lifecycle changes.
 class XmppStreamManagementManager extends mox.StreamManagementManager {
   XmppStreamManagementManager({required this.owner})
     : super(ackTimeout: ackTimeoutDuration);
@@ -6344,7 +6326,6 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
     await super.onXmppEvent(event);
   }
 
-  // This is for delivery receipts in UI, not XEP-0198.
   @override
   bool shouldTriggerAckedEvent(mox.Stanza stanza) {
     return stanza.tag == 'message' &&
@@ -6363,15 +6344,6 @@ class XmppStreamManagementManager extends mox.StreamManagementManager {
   }
 }
 
-// PubSubManager wrapper lives in pubsub/pubsub_manager.dart.
-
-/// Custom SASL SCRAM negotiator that adds support for pre-hashed passwords.
-///
-/// This wrapper is necessary for the app's security model where passwords can be
-/// stored in a pre-hashed format rather than plaintext. This allows for:
-/// - Secure password storage without keeping plaintext
-/// - Faster reconnection using cached salted passwords
-/// - Compatibility with the app's credential management system
 class SaslScramNegotiator extends mox.SaslScramNegotiator {
   SaslScramNegotiator({this.preHashed = false})
     : super(10, '', '', mox.ScramHashType.sha512);

@@ -537,8 +537,7 @@ class _ActionFeedbackState extends State<ActionFeedback>
     if (widget.onTap == null) {
       return;
     }
-    if (widget.hapticFeedback) {
-      // HapticFeedback.lightImpact();
+    if (widget.hapticFeedback) {      // HapticFeedback.lightImpact();
     }
 
     _runTapAnimation();

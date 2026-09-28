@@ -3379,6 +3379,8 @@
   "settingsEmailComposerWatermarkDescription": "Füllt neue E-Mails mit dem Text \"Gesendet von Axichat\" vor, den du bearbeiten oder löschen kannst.",
   "chatEmailInteractiveContentBlockedLabel": "Interaktive Inhalte aus Sicherheitsgründen blockiert",
   "chatEmailUnblockInteractiveContentButton": "Entsperren",
+  "chatEmailExpandQuoted": "Zitierten Text einblenden",
+  "chatEmailCollapseQuoted": "Zitierten Text ausblenden",
   "chatEmailViewOriginalButton": "Original anzeigen",
   "chatEmailViewingOriginalButton": "Original wird angezeigt",
   "chatEmailOriginalContentConfirmTitle": "Original-E-Mail anzeigen?",

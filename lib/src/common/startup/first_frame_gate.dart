@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// Holds the first frame until the UI is ready to paint.
 class FirstFrameGate {
   FirstFrameGate({this.fallbackDelay = const Duration(seconds: 1)});
 

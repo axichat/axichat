@@ -8,9 +8,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
-/// Shared calendar text field with consistent styling across the quick add
-/// modal, popover editor, and sidebar forms. It routes through the shared Axi
-/// input stack so padding, caret geometry, and typing motion stay consistent.
 class TaskTextField extends StatelessWidget {
   const TaskTextField({
     super.key,

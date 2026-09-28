@@ -3,8 +3,6 @@
 
 import 'package:flutter/material.dart';
 
-/// AnimatedSize that snaps instantly when the duration is zero to avoid
-/// re-marking layout during the same pass.
 class AxiAnimatedSize extends StatelessWidget {
   const AxiAnimatedSize({
     super.key,

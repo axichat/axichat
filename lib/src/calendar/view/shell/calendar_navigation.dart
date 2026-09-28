@@ -2016,7 +2016,6 @@ class _CalendarDropdown extends StatelessWidget {
       dates.add(DateTime(month.year, month.month, daysInMonth + i + 1));
     }
 
-    // Ensure six rows for layout stability
     while (dates.length < 42) {
       final last = dates.last;
       dates.add(last.add(const Duration(days: 1)));

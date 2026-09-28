@@ -59,7 +59,6 @@ class XmppConnection extends mox.XmppConnection {
   @override
   XmppReconnectionPolicy get reconnectionPolicy => _reconnectionPolicy;
 
-  // Check if we have a connectionSettings as it is marked [late] in mox.
   bool get hasConnectionSettings => _hasConnectionSettings;
   bool _hasConnectionSettings = false;
 
@@ -556,16 +555,13 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
   void register(mox.PerformReconnectFunction performReconnect) =>
       this.performReconnect = performReconnect;
 
-  // Have to do Future based API to match mox implementation.
   @override
   Future<bool> getIsReconnecting() async => _reconnectionInProgress;
 
-  // Have to do Future based API to match mox implementation.
   @override
   Future<bool> canTryReconnecting() async =>
       !_quiesced && !_reconnectionInProgress;
 
-  // Have to do Future based API to match mox implementation.
   @override
   Future<bool> getShouldReconnect() async => _shouldReconnect;
 
@@ -609,7 +605,6 @@ class XmppReconnectionPolicy implements mox.ReconnectionPolicy {
     return true;
   }
 
-  // Have to do Future based API to match mox implementation.
   @override
   Future<void> setShouldReconnect(bool value) async {
     if (_quiesced) {
@@ -928,19 +923,19 @@ class XmppConnectivityManager extends mox.ConnectivityManager {
 
   static const timeoutDuration = Duration(seconds: 2);
   static const _offlineErrnos = <int>{
-    50, // ENETDOWN (macOS)
-    51, // ENETUNREACH (macOS)
-    60, // ETIMEDOUT (macOS)
-    64, // EHOSTDOWN (macOS)
-    65, // EHOSTUNREACH (macOS)
-    103, // ECONNABORTED (Linux)
-    101, // ENETUNREACH (Linux)
-    110, // ETIMEDOUT (Linux)
-    113, // EHOSTUNREACH (Linux)
-    10050, // WSAENETDOWN (Windows)
-    10051, // WSAENETUNREACH (Windows)
-    10060, // WSAETIMEDOUT (Windows)
-    10065, // WSAEHOSTUNREACH (Windows)
+    50,
+    51,
+    60,
+    64,
+    65,
+    103,
+    101,
+    110,
+    113,
+    10050,
+    10051,
+    10060,
+    10065,
   };
 
   @override

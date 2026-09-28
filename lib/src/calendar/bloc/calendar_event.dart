@@ -102,7 +102,6 @@ abstract class CalendarEvent with _$CalendarEvent {
 
   const factory CalendarEvent.errorCleared() = CalendarErrorCleared;
 
-  // Enhanced events for weekly schedule
   const factory CalendarEvent.dayViewSelected({required int dayIndex}) =
       CalendarDayViewSelected;
 

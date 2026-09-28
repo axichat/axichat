@@ -15,6 +15,7 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:mime/mime.dart';
 
@@ -119,7 +120,6 @@ class _EmailImageByteCache {
   }
 }
 
-/// Creates a flutter_html extension for inline email images.
 TagExtension createEmailImageExtension({required bool shouldLoad}) {
   return TagExtension(
     tagsToExtend: {'img'},
@@ -699,7 +699,6 @@ bool _isRedirectStatusCode(int statusCode) => switch (statusCode) {
   _ => false,
 };
 
-/// Placeholder widget shown when external images are blocked.
 class EmailImagePlaceholder extends StatefulWidget {
   const EmailImagePlaceholder({super.key, this.onTap, this.isError = false});
 
@@ -796,6 +795,39 @@ enum EmailOriginalContentAction {
   bool get isAvailable => this == available;
 
   bool get isActive => this == active;
+}
+
+class EmailQuotedHistoryToggle extends StatelessWidget {
+  const EmailQuotedHistoryToggle({
+    super.key,
+    required this.expanded,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final bool expanded;
+  final VoidCallback onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): onPressed,
+        const SingleActivator(LogicalKeyboardKey.space): onPressed,
+      },
+      child: AxiButton.link(
+        size: AxiButtonSize.sm,
+        foregroundColor: foregroundColor,
+        onPressed: onPressed,
+        child: Text(
+          expanded
+              ? context.l10n.chatEmailCollapseQuoted
+              : context.l10n.chatEmailExpandQuoted,
+        ),
+      ),
+    );
+  }
 }
 
 class EmailActionButtonRow extends StatelessWidget {

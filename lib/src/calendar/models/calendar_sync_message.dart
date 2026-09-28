@@ -19,7 +19,6 @@ const int _calendarSyncOperationMaxLength = 64;
 const int _calendarSyncSnapshotUrlMaxLength = 2048;
 const int _calendarSyncDataMaxLength = 200000;
 
-/// Valid message types for calendar sync.
 abstract final class CalendarSyncType {
   static const String request = 'calendar_request';
   static const String full = 'calendar_full';
@@ -51,7 +50,6 @@ class CalendarSyncInbound {
 abstract class CalendarSyncMessage with _$CalendarSyncMessage {
   static const int maxEnvelopeLength = _calendarSyncEnvelopeMaxLength;
   const factory CalendarSyncMessage({
-    /// Message type: request, full, update, or snapshot.
     required String type,
     Map<String, dynamic>? data,
     String? checksum,
@@ -60,16 +58,12 @@ abstract class CalendarSyncMessage with _$CalendarSyncMessage {
     String? operation,
     @Default('task') String entity,
 
-    /// True if this message references an attachment-based snapshot.
     @Default(false) bool isSnapshot,
 
-    /// Checksum of the snapshot file (for integrity verification).
     String? snapshotChecksum,
 
-    /// Snapshot format version for compatibility checks.
     int? snapshotVersion,
 
-    /// URL of the snapshot attachment (for file-based snapshots).
     String? snapshotUrl,
   }) = _CalendarSyncMessage;
 

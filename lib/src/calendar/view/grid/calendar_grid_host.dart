@@ -11,8 +11,6 @@ import 'package:axichat/src/calendar/models/calendar_task.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 
-/// Shared CalendarGrid wrapper that wires the bloc callbacks for both guest
-/// and authenticated surfaces.
 class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
   const CalendarGridHost({
     super.key,

@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:axichat/src/calendar/constants.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 
-/// Shared helpers for validating calendar task titles so inline inputs,
-/// quick-add surfaces, and full editors stay consistent.
 class TaskTitleValidation {
   const TaskTitleValidation._();
 

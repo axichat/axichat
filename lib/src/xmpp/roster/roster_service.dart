@@ -252,8 +252,6 @@ mixin RosterService
     }
   }
 
-  //To simplify the end user experience, allow either bidirectional presence
-  // subscription or none at all.
   Future<void> _acceptSubscriptionRequest(RosterItem item) async {
     try {
       final accepted = await _connection.acceptSubscriptionRequest(item.jid);
@@ -341,8 +339,6 @@ class XmppRosterManager extends mox.RosterManager {
 
     logger.fine('Received roster push');
 
-    // Axichat keeps the bound resource in connectionSettings; roster pushes
-    // from the server are still addressed from the bare account JID.
     if (from != null && mox.JID.fromString(from) != selfJid) {
       logger.warning(
         'Roster push invalid! Unexpected from attribute: ${stanza.toXml()}',

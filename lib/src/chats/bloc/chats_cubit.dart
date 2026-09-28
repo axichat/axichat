@@ -730,7 +730,6 @@ class ChatsCubit extends Cubit<ChatsState> {
       await closeAllChats();
       return;
     }
-    // Close calendar when opening chat
     if (state.openCalendar) {
       emit(
         state.copyWith(

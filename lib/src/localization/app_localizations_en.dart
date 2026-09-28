@@ -3076,6 +3076,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatEmailUnblockInteractiveContentButton => 'Unblock';
 
   @override
+  String get chatEmailExpandQuoted => 'Expand quoted';
+
+  @override
+  String get chatEmailCollapseQuoted => 'Collapse quoted';
+
+  @override
   String get chatEmailViewOriginalButton => 'View original';
 
   @override

@@ -3379,6 +3379,8 @@
   "settingsEmailComposerWatermarkDescription": "为新邮件预填“由 Axichat 发送”文本，你可以编辑或删除。",
   "chatEmailInteractiveContentBlockedLabel": "为安全起见，互动内容已被屏蔽",
   "chatEmailUnblockInteractiveContentButton": "解除屏蔽",
+  "chatEmailExpandQuoted": "展开引用",
+  "chatEmailCollapseQuoted": "收起引用",
   "chatEmailViewOriginalButton": "查看原始邮件",
   "chatEmailViewingOriginalButton": "正在查看原始邮件",
   "chatEmailOriginalContentConfirmTitle": "查看原始邮件？",

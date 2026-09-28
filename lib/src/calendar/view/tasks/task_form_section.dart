@@ -14,8 +14,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 
 enum TaskSectionLabelSize { small, medium, large }
 
-/// Standard section title used across the calendar task forms. Keeps typography
-/// and spacing consistent while allowing trailing actions or custom padding.
 class TaskSectionHeader extends StatelessWidget {
   const TaskSectionHeader({
     super.key,
@@ -67,7 +65,6 @@ class TaskSectionHeader extends StatelessWidget {
   }
 }
 
-/// Expandable task form section with a toggleable header and animated body.
 class TaskSectionExpander extends StatelessWidget {
   const TaskSectionExpander({
     super.key,
@@ -147,8 +144,6 @@ class TaskSectionExpander extends StatelessWidget {
   }
 }
 
-/// Divider that matches the legacy calendar form styling (subtle grey line with
-/// pill radius). Used between logical sections in sidebars and modals.
 class TaskSectionDivider extends StatelessWidget {
   const TaskSectionDivider({super.key, this.verticalPadding, this.color});
 
@@ -172,8 +167,6 @@ class TaskSectionDivider extends StatelessWidget {
   }
 }
 
-/// Shared priority toggle row used by quick add, edit popovers, and the task
-/// sidebar to keep layout identical.
 class TaskPriorityToggles extends StatelessWidget {
   const TaskPriorityToggles({
     super.key,
@@ -224,9 +217,6 @@ class TaskPriorityToggles extends StatelessWidget {
   }
 }
 
-/// Shared completion toggle used by all calendar task forms. Wraps the
-/// primary-styled [PriorityCheckboxTile] and supports indeterminate state for
-/// multi-selection scenarios.
 class TaskCompletionToggle extends StatelessWidget {
   const TaskCompletionToggle({
     super.key,
@@ -257,9 +247,6 @@ class TaskCompletionToggle extends StatelessWidget {
   }
 }
 
-/// Styled [TextFormField] counterpart to [TaskTextField] for use inside forms
-/// that require validation. Mirrors the calendar styling so validators can be
-/// added without reimplementing decoration logic everywhere.
 class TaskTextFormField extends StatefulWidget {
   const TaskTextFormField({
     super.key,
@@ -387,8 +374,6 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
   }
 }
 
-/// Shared task title field that matches the sidebar styling and supports
-/// validation for modal forms.
 class TaskTitleField extends StatelessWidget {
   const TaskTitleField({
     super.key,
@@ -448,9 +433,6 @@ class TaskTitleField extends StatelessWidget {
   }
 }
 
-/// Outline-styled button used for auxiliary task actions (date/time pickers,
-/// secondary toolbar buttons). Keeps icon/text spacing consistent across
-/// inline/guest and dialog surfaces.
 class TaskToolbarButton extends StatelessWidget {
   const TaskToolbarButton({
     super.key,
@@ -478,7 +460,6 @@ class TaskToolbarButton extends StatelessWidget {
   }
 }
 
-/// Small ghost icon button used for dismiss/secondary actions in toolbars.
 class TaskGhostIconButton extends StatelessWidget {
   const TaskGhostIconButton({
     super.key,
@@ -505,8 +486,6 @@ class TaskGhostIconButton extends StatelessWidget {
   }
 }
 
-/// Standard header + range picker wrapper so schedule sections render
-/// consistently across sidebars, dialogs, and popovers.
 class TaskScheduleSection extends StatelessWidget {
   const TaskScheduleSection({
     super.key,
@@ -621,7 +600,6 @@ class TaskScheduleSection extends StatelessWidget {
   }
 }
 
-/// Shared recurrence editor section with standardized spacing and header.
 class TaskRecurrenceSection extends StatelessWidget {
   const TaskRecurrenceSection({
     super.key,
@@ -726,9 +704,6 @@ class TaskRecurrenceSection extends StatelessWidget {
   }
 }
 
-/// Configuration for a single date/time control rendered by
-/// [TaskDateTimeToolbar]. Allows callers to customise the empty-state labels,
-/// formatting, icons, and whether a time selector should be shown.
 @immutable
 class TaskDateTimeToolbarField {
   const TaskDateTimeToolbarField({
@@ -807,9 +782,6 @@ class TaskDateTimeToolbarField {
   }
 }
 
-/// Standardised toolbar that renders one or two [TaskDateTimeToolbarField]
-/// configurations side-by-side. Used by inline, quick add, sidebar, and dialog
-/// editors to keep date/time affordances consistent across the calendar.
 class TaskDateTimeToolbar extends StatelessWidget {
   const TaskDateTimeToolbar({
     super.key,
@@ -941,8 +913,6 @@ class _TaskDateTimeToolbarButton extends StatelessWidget {
   }
 }
 
-/// Primary calendar action button (e.g., Add/Save) with consistent sizing and
-/// hover behaviour.
 class TaskPrimaryButton extends StatelessWidget {
   const TaskPrimaryButton({
     super.key,
@@ -1038,8 +1008,6 @@ class _EnterKeyIndicator extends StatelessWidget {
   }
 }
 
-/// Secondary outline-styled button for calendar forms. Provides consistent
-/// hover colours and optional busy state handling.
 class TaskSecondaryButton extends StatelessWidget {
   const TaskSecondaryButton({
     super.key,
@@ -1074,7 +1042,6 @@ class TaskSecondaryButton extends StatelessWidget {
   }
 }
 
-/// Destructive-styled button for delete flows in calendar forms.
 class TaskDestructiveButton extends StatelessWidget {
   const TaskDestructiveButton({
     super.key,
@@ -1109,9 +1076,6 @@ class TaskDestructiveButton extends StatelessWidget {
   }
 }
 
-/// Shared multiline description field used across calendar task editors. Keeps
-/// padding, capitalization, and sizing consistent while allowing callers to
-/// tweak labels or styling when necessary.
 class TaskDescriptionField extends StatelessWidget {
   const TaskDescriptionField({
     super.key,
@@ -1167,8 +1131,6 @@ class TaskDescriptionField extends StatelessWidget {
   }
 }
 
-/// Shared single-line location field for task editors. Applies consistent
-/// padding and defaults while allowing callers to override styling knobs.
 class TaskLocationField extends StatefulWidget {
   const TaskLocationField({
     super.key,
@@ -1374,9 +1336,6 @@ class _TaskLocationTextInput extends StatelessWidget {
   }
 }
 
-/// Shared row wrapper for task form actions (cancel/save/delete). Allows each
-/// surface to supply its own buttons while keeping spacing and optional top
-/// border consistent.
 class TaskFormActionsRow extends StatelessWidget {
   const TaskFormActionsRow({
     super.key,

@@ -84,10 +84,6 @@ enum CalendarSnapshotPublishStatus {
   }
 }
 
-/// Local-only state for calendar sync, stored in [XmppStateStore].
-///
-/// Tracks counters and markers to avoid redundant MAM paging and
-/// prevent blind overwrites during calendar rehydration.
 class CalendarSyncState {
   const CalendarSyncState({
     this.schemaVersion = 5,
@@ -110,43 +106,31 @@ class CalendarSyncState {
     this.snapshotPublishStatus = CalendarSnapshotPublishStatus.idle,
   });
 
-  /// Legacy registered key for calendar sync state persisted outside the
-  /// account-scoped calendar store.
   static final stateKey = XmppStateStore.registerKey('calendar_sync_state_v1');
   static const Duration _futureTimestampTolerance = Duration(minutes: 2);
 
   final int schemaVersion;
 
-  /// Number of locally published updates since the last snapshot.
   final int updatesSinceSnapshot;
 
-  /// Legacy mutation cursor. Kept for migration and old callers only.
   final DateTime? lastAppliedTimestamp;
 
-  /// Legacy mutation cursor. Kept for migration and old callers only.
   final String? lastAppliedStanzaId;
 
-  /// Timestamp of the most recently handled archive envelope.
   final DateTime? lastHandledTimestamp;
 
-  /// Stanza ID or MAM ID of the most recently handled archive envelope.
   final String? lastHandledStanzaId;
 
-  /// RSM UID of the newest MAM page boundary that was fully handled.
   final String? lastArchiveResumeId;
 
-  /// Time when this calendar last reached a MAM completion boundary.
   final DateTime? lastCoverageCompletedAt;
 
-  /// Normalized bare JID of the calendar this state belongs to.
   final String? calendarJid;
 
-  /// Normalized bare JID of the archive scope that produced the cursor.
   final String? archiveJid;
 
   final CalendarArchiveCoverageStatus coverageStatus;
 
-  /// Checksum of the most recently applied snapshot.
   final String? lastSnapshotChecksum;
 
   final CalendarSnapshotCoverageStatus snapshotCoverageStatus;
@@ -172,7 +156,6 @@ class CalendarSyncState {
   DateTime? get recoveryTimestamp =>
       lastHandledTimestamp ?? lastAppliedTimestamp;
 
-  /// Creates a copy with the specified fields replaced.
   CalendarSyncState copyWith({
     int? schemaVersion,
     int? updatesSinceSnapshot,
@@ -251,12 +234,10 @@ class CalendarSyncState {
     );
   }
 
-  /// Increments the update counter by one.
   CalendarSyncState incrementCounter() {
     return copyWith(updatesSinceSnapshot: updatesSinceSnapshot + 1);
   }
 
-  /// Resets the update counter to zero (typically after a snapshot).
   CalendarSyncState resetCounter() {
     return copyWith(updatesSinceSnapshot: 0);
   }
@@ -418,7 +399,6 @@ class CalendarSyncState {
     );
   }
 
-  /// Clears the timestamp and stanza ID fields for nullable replacement.
   CalendarSyncState clearTimestamp() {
     return CalendarSyncState(
       schemaVersion: schemaVersion,
@@ -438,7 +418,6 @@ class CalendarSyncState {
     );
   }
 
-  /// Serializes this state to a JSON-encoded string.
   String toJson() {
     return jsonEncode(<String, dynamic>{
       'schemaVersion': schemaVersion,
@@ -466,7 +445,6 @@ class CalendarSyncState {
     });
   }
 
-  /// Deserializes from a JSON-encoded string.
   factory CalendarSyncState.fromJson(String source) {
     final map = jsonDecode(source) as Map<String, dynamic>;
     final schemaVersion = map['schemaVersion'] as int? ?? 1;
@@ -528,13 +506,10 @@ class CalendarSyncState {
     );
   }
 
-  /// Reads the current personal calendar sync state from account-scoped
-  /// calendar storage.
   static CalendarSyncState read() {
     return const PersonalCalendarSyncStateStore().read();
   }
 
-  /// Reads the legacy split sync state from [XmppStateStore].
   static CalendarSyncState readLegacy() {
     final raw = XmppStateStore().read(key: stateKey);
     if (raw == null || raw is! String) {
@@ -547,22 +522,18 @@ class CalendarSyncState {
     }
   }
 
-  /// Writes this state to account-scoped calendar storage.
   Future<void> write() async {
     await const PersonalCalendarSyncStateStore().write(this);
   }
 
-  /// Writes this state to the legacy split [XmppStateStore].
   Future<void> writeLegacy() async {
     await XmppStateStore().write(key: stateKey, value: toJson());
   }
 
-  /// Deletes the persisted state from account-scoped calendar storage.
   static Future<void> clear() async {
     await const PersonalCalendarSyncStateStore().delete();
   }
 
-  /// Deletes the legacy split state from [XmppStateStore].
   static Future<void> clearLegacy() async {
     await XmppStateStore().delete(key: stateKey);
   }

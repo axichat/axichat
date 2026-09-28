@@ -2809,10 +2809,10 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
     final DateTime soonThreshold = now.add(const Duration(hours: 24));
     tasksCopy.sort((a, b) {
       int getDeadlineCategory(DateTime? deadline) {
-        if (deadline == null) return 4; // No deadline
-        if (deadline.isBefore(now)) return 1; // Overdue
+        if (deadline == null) return 4;
+        if (deadline.isBefore(now)) return 1;
         if (deadline.isBefore(soonThreshold)) return 2;
-        return 3; // Future
+        return 3;
       }
 
       final categoryA = getDeadlineCategory(a.deadline);

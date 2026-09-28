@@ -3,9 +3,6 @@
 
 import 'package:flutter/material.dart';
 
-/// Shared scaffold for the mobile calendar view. Hosts the tab header, the
-/// drag overlays, and the schedule/tasks TabBarView panes so both the guest
-/// and authenticated experiences can reuse the same chrome.
 class CalendarMobileSplitScaffold extends StatelessWidget {
   const CalendarMobileSplitScaffold({
     super.key,
@@ -89,9 +86,6 @@ class _CalendarMobilePane extends StatelessWidget {
   }
 }
 
-/// Shared scaffold for the desktop calendar view. Keeps the sidebar and grid
-/// layout identical for the guest and authenticated surfaces while allowing
-/// each host to inject its own navigation/error chrome.
 class CalendarDesktopSplitScaffold extends StatelessWidget {
   const CalendarDesktopSplitScaffold({
     super.key,

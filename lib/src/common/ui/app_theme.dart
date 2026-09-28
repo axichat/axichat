@@ -13,7 +13,6 @@ import 'package:axichat/src/settings/bloc/settings_cubit.dart' show ShadColor;
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-/// Neutral palette that mirrors the designer-provided CSS tokens.
 class ChatNeutrals {
   const ChatNeutrals({
     this.backgroundLight = const Color(0xFFFAFBFC),
@@ -119,8 +118,6 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
   }
 }
 
-/// Centralizes how the app builds Shad themes so visual updates stay in sync
-/// with the persisted settings state.
 class AppTheme {
   const AppTheme._();
 

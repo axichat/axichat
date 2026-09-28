@@ -32,9 +32,6 @@ class _RailBadge extends StatelessWidget {
   }
 }
 
-/// Desktop-friendly navigation rail that matches Axichat styling instead of the
-/// stock Material rail. Labels stay horizontal and spacing is roomy enough to
-/// avoid cramped layouts.
 class AxiNavigationRail extends StatelessWidget {
   const AxiNavigationRail({
     super.key,

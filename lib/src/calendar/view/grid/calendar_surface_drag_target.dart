@@ -7,7 +7,6 @@ import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart'
 import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'calendar_render_surface.dart';
 
-/// Bridges Flutter's [DragTarget] events into the [RenderCalendarSurface].
 class CalendarSurfaceDragTarget extends StatefulWidget {
   const CalendarSurfaceDragTarget({
     super.key,

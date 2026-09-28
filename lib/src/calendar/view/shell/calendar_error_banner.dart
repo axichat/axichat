@@ -9,8 +9,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 
-/// Shared error banner wrapper for calendar surfaces (full calendar + guest)
-/// so the ErrorDisplay layout and margin logic stay consistent.
 class CalendarErrorBanner extends StatelessWidget {
   const CalendarErrorBanner({
     super.key,

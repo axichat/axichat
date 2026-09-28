@@ -11,7 +11,6 @@ const Duration _demoTaskDuration = Duration(minutes: 60);
 const Duration _demoReminderLeadShort = Duration(minutes: 15);
 const Duration _demoReminderLeadMedium = Duration(hours: 1);
 
-/// Seeds a dense, feature-rich schedule for the demo account.
 class DemoCalendar {
   DemoCalendar._();
 
@@ -126,7 +125,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
 
   final List<CalendarTask> tasks = <CalendarTask>[];
 
-  // Monday (0)
   tasks
     ..add(
       _scheduledTask(
@@ -228,7 +226,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Tuesday (1): show overlaps in the grid.
   tasks
     ..add(
       _scheduledTask(
@@ -338,7 +335,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Wednesday (2)
   tasks
     ..add(
       _scheduledTask(
@@ -383,7 +379,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Thursday (3)
   tasks
     ..add(
       _scheduledTask(
@@ -420,7 +415,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Friday (4): longer day + critical task.
   tasks
     ..add(
       _scheduledTask(
@@ -455,7 +449,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Saturday (5): errands + leisure + late evening.
   tasks
     ..add(
       _scheduledTask(
@@ -512,7 +505,6 @@ List<CalendarTask> _scheduledWeekTasks(DateTime weekStart) {
       ),
     );
 
-  // Sunday (6): lighter day with a few anchors.
   tasks
     ..add(
       _scheduledTask(

@@ -10,9 +10,6 @@ import 'package:axichat/src/calendar/view/tasks/recurrence_editor.dart';
 import 'package:axichat/src/calendar/models/reminder_preferences.dart';
 import 'package:axichat/src/calendar/view/tasks/schedule_range_utils.dart';
 
-/// Reusable controller that owns the mutable state for composing a task draft.
-/// Widgets can listen to this controller to rebuild when priority, schedule,
-/// deadline, or recurrence inputs change.
 class TaskDraftController extends ChangeNotifier {
   static const List<String> _emptyCategories = <String>[];
   static const List<CalendarAlarm> _emptyAdvancedAlarms = <CalendarAlarm>[];
@@ -244,8 +241,6 @@ class TaskDraftController extends ChangeNotifier {
     return normalized.toRule(start: reference);
   }
 
-  /// Resets the draft back to an empty state. Returns `true` if listeners were
-  /// notified because at least one field changed.
   bool reset() {
     final bool didChange =
         _isImportant ||

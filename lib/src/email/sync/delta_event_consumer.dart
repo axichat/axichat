@@ -326,7 +326,7 @@ abstract interface class DeltaEventCore {
   Future<String?> getMessageMimeHeaders(int messageId);
   Future<String?> getMessageDebugInfo(int messageId);
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(int messageId);
-  Future<DeltaQuotedMessage?> getQuotedMessage(int messageId);
+  Future<int?> getMessageParentId(int messageId);
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
     required String address,
     required String displayName,
@@ -449,8 +449,8 @@ final class DeltaContextEventCore implements DeltaEventCore {
       _context.getMessageRfc822Body(messageId);
 
   @override
-  Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
-      _context.getQuotedMessage(messageId);
+  Future<int?> getMessageParentId(int messageId) =>
+      _context.getMessageParentId(messageId);
 
   @override
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
@@ -2503,18 +2503,10 @@ class DeltaEventConsumer {
         ),
         (elapsedMs) => timing.contentMs += elapsedMs,
       );
-      if (isOutgoing) {
-        message = await _timedDeltaTraceStep(
-          () => _withReconstructedQuote(
-            db: db,
-            message: message,
-            msg: msg,
-            deltaAccountId: deltaAccountId,
-            chatId: chatId,
-          ),
-          (elapsedMs) => timing.quoteMs += elapsedMs,
-        );
-      }
+      message = await _timedDeltaTraceStep(
+        () => _withReplyParent(db: db, message: message, msg: msg),
+        (elapsedMs) => timing.quoteMs += elapsedMs,
+      );
       await _timedDeltaTraceStep(
         () => _logEmailPartDiagnostic(
           stage: 'ingest-new-before-store',
@@ -3311,6 +3303,7 @@ class DeltaEventConsumer {
       existing: existing,
       msg: msg,
     );
+    next = await _withReplyParent(db: db, message: next, msg: msg);
     if (reuseDecision.reuse) {
       final statusUpdate = await _persistStatusOnlyUpdate(
         db: db,
@@ -3973,37 +3966,47 @@ class DeltaEventConsumer {
     return parsedHeaderMessageId;
   }
 
-  Future<Message> _withReconstructedQuote({
+  Future<Message> _withReplyParent({
     required XmppDatabase db,
     required Message message,
     required DeltaMessage msg,
-    required int deltaAccountId,
-    required int chatId,
   }) async {
     if (message.replyStanzaId != null ||
         message.replyOriginId != null ||
         message.replyMucStanzaId != null) {
       return message;
     }
-    final DeltaQuotedMessage? quoted;
+    if (message.deltaAccountId != _deltaAccountId ||
+        message.deltaMsgId != msg.id ||
+        message.isForwarded) {
+      return message;
+    }
+    final int? parentId;
     try {
-      quoted = await _core.getQuotedMessage(msg.id);
-    } on Exception catch (error, stackTrace) {
-      _log.fine('Failed to load Delta quote.', error, stackTrace);
+      parentId = await _core.getMessageParentId(msg.id);
+    } on DeltaSafeException catch (error, stackTrace) {
+      _log.fine('Failed to load email reply parent.', error, stackTrace);
+      return message;
+    } on TimeoutException catch (error, stackTrace) {
+      _log.fine('Failed to load email reply parent.', error, stackTrace);
       return message;
     }
-    final quotedDeltaId = quoted?.id;
-    if (quotedDeltaId == null) {
+    if (parentId == null ||
+        parentId <= _deltaMessageIdUnset ||
+        parentId == msg.id) {
       return message;
     }
-    final quotedRow = await db.getMessageByDeltaId(
-      quotedDeltaId,
-      deltaAccountId: deltaAccountId,
+    final parent = await db.getMessageByDeltaId(
+      parentId,
+      deltaAccountId: _deltaAccountId,
     );
-    if (quotedRow == null) {
+    if (parent == null ||
+        parent.deltaAccountId != _deltaAccountId ||
+        parent.chatId != message.chatId ||
+        parent.retracted) {
       return message;
     }
-    return message.copyWith(replyStanzaId: quotedRow.stanzaID);
+    return message.copyWith(replyStanzaId: parent.stanzaID);
   }
 
   Future<String?> _resolveNativeOriginId(DeltaMessage msg) async {

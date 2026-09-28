@@ -21,7 +21,6 @@ const String _availabilityIcsExportPrefix = 'calendar_availability';
 const int _calendarImportMaxBytes = 20 * 1024 * 1024;
 const String _calendarImportTooLargeError = 'Calendar import file too large.';
 
-/// Result of importing a calendar file.
 class CalendarImportResult {
   const CalendarImportResult({
     this.tasks = const [],
@@ -31,19 +30,14 @@ class CalendarImportResult {
     this.isFullModel = false,
   });
 
-  /// Imported tasks (for legacy format or tasks-only JSON).
   final List<CalendarTask> tasks;
 
-  /// Imported day events (for full-model formats).
   final List<DayEvent> dayEvents;
 
-  /// Imported critical paths (for full-model formats).
   final List<CalendarCriticalPath> criticalPaths;
 
-  /// Full calendar model (for v2+ JSON or iCalendar formats).
   final CalendarModel? model;
 
-  /// True if this was imported from a full-model format.
   final bool isFullModel;
 }
 
@@ -55,7 +49,6 @@ class CalendarTransferService {
   final Future<Directory> Function() _tempDirectoryProvider;
   static const CalendarIcsCodec _icsCodec = CalendarIcsCodec();
 
-  /// Exports tasks only for share flows.
   Future<File> exportTasksIcs({
     required Iterable<CalendarTask> tasks,
     String? fileNamePrefix,
@@ -147,7 +140,6 @@ class CalendarTransferService {
     );
   }
 
-  /// Exports the full calendar model in iCalendar format.
   Future<File> exportIcs({
     required CalendarModel model,
     String? fileNamePrefix,
@@ -245,11 +237,6 @@ class CalendarTransferService {
     return model.copyWith(checksum: model.calculateChecksum());
   }
 
-  /// Imports a calendar file.
-  ///
-  /// Returns a [CalendarImportResult] containing either:
-  /// - A full [CalendarModel] (for v2+ JSON format)
-  /// - A list of tasks (for v1 JSON format)
   Future<CalendarImportResult> importFromFile(File file) async {
     final String extension = p.extension(file.path).toLowerCase();
     final int sizeBytes = await file.length();
@@ -276,9 +263,6 @@ class CalendarTransferService {
     throw const FormatException('Unsupported calendar format');
   }
 
-  /// Legacy method for importing tasks only.
-  ///
-  /// Prefer [importFromFile] which returns a [CalendarImportResult].
   Future<List<CalendarTask>> importTasksFromFile(File file) async {
     final result = await importFromFile(file);
     if (result.isFullModel && result.model != null) {
@@ -293,7 +277,6 @@ class CalendarTransferService {
     if (decoded is Map<String, dynamic>) {
       final version = decoded['version'] as int?;
 
-      // Version 2+: Full model format
       if (version != null &&
           version >= 2 &&
           decoded['calendar_model'] != null) {
@@ -308,7 +291,6 @@ class CalendarTransferService {
         );
       }
 
-      // Version 1: Tasks-only format
       if (decoded['tasks'] is List) {
         final List<dynamic> tasks = decoded['tasks'] as List<dynamic>;
         return CalendarImportResult(
@@ -320,7 +302,6 @@ class CalendarTransferService {
       }
     }
 
-    // Legacy: Plain array of tasks
     if (decoded is List) {
       return CalendarImportResult(
         tasks: decoded

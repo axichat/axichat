@@ -2943,6 +2943,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatEmailUnblockInteractiveContentButton => '解除屏蔽';
 
   @override
+  String get chatEmailExpandQuoted => '展开引用';
+
+  @override
+  String get chatEmailCollapseQuoted => '收起引用';
+
+  @override
   String get chatEmailViewOriginalButton => '查看原始邮件';
 
   @override
@@ -11070,6 +11076,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmailUnblockInteractiveContentButton => '解除封鎖';
+
+  @override
+  String get chatEmailExpandQuoted => '展開引用';
+
+  @override
+  String get chatEmailCollapseQuoted => '收起引用';
 
   @override
   String get chatEmailViewOriginalButton => '查看原始電郵';

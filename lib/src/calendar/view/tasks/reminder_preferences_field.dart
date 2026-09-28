@@ -107,9 +107,6 @@ class CalendarItemReminderField<B extends BaseCalendarBloc>
       );
 }
 
-/// Declarative reminder selector that exposes start/deadline offsets as a set
-/// of toggleable chips. Designed to be reused by quick add, sidebar, and
-/// day-event composers.
 class ReminderPreferencesField extends StatefulWidget {
   const ReminderPreferencesField({
     super.key,

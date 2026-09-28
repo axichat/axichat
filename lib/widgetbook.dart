@@ -26,7 +26,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-// Widgetbook is only used by this development entrypoint.
 // ignore: depend_on_referenced_packages
 import 'package:widgetbook/widgetbook.dart';
 

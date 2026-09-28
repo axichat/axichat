@@ -705,8 +705,16 @@ final class _EmailRuntimeEventCore implements DeltaEventCore {
       _transport.getMessageRfc822Body(messageId, accountId: _accountId);
 
   @override
-  Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) =>
-      _transport.getQuotedMessage(messageId, accountId: _accountId);
+  Future<int?> getMessageParentId(int messageId) async {
+    try {
+      return await _transport.getMessageParentId(
+        messageId,
+        accountId: _accountId,
+      );
+    } on EmailDeltaWorkerRuntimeException catch (error) {
+      throw DeltaOperationException(error.message);
+    }
+  }
 
   @override
   Future<DeltaContactPublicKeyImport> importContactPublicKey({
@@ -3847,7 +3855,6 @@ class EmailService {
         );
       }
     }
-    // Always verify with transport - credential store may be stale after cold start
     if (!shouldForceProvisioning) {
       try {
         transportConfigured = await _transport.isConfigured(
@@ -7100,7 +7107,6 @@ class EmailService {
     if (normalized.isEmpty || !normalized.isValidEmailAddress) {
       return;
     }
-    // XMPP owns spam state; EmailService has no transport-side work for spam.
   }
 
   Future<EmailCoreBlockStateResult> applyEmailBlocklistCoreState({
@@ -7824,8 +7830,6 @@ class EmailService {
         if (!sessionIsCurrent()) {
           return;
         }
-        // Warning events are captured through the service Delta queue; wait for
-        // currently delivered events before deciding whether the import completed.
         await _deltaOperationQueue;
         if (!sessionIsCurrent()) {
           return;
@@ -13557,9 +13561,6 @@ class EmailService {
     }
   }
 
-  /// Marks messages as seen, triggering MDN if enabled.
-  ///
-  /// Call this when messages are displayed to the user.
   Future<bool> markSeenMessages(
     List<Message> messages, {
     required bool sendReadReceipts,
@@ -13837,7 +13838,6 @@ class EmailService {
     return groupedSiblings;
   }
 
-  /// Deletes messages from core and server.
   Future<bool> deleteMessages(List<Message> messages) async {
     final deltaMessages = messages
         .where((message) => message.deltaMsgId != null)
@@ -13915,7 +13915,6 @@ class EmailService {
     return success;
   }
 
-  /// Sets chat visibility (normal, archived, pinned) in core.
   Future<bool> setChatVisibility({
     required Chat chat,
     required int visibility,
@@ -13936,7 +13935,6 @@ class EmailService {
     );
   }
 
-  /// Triggers download of full message content for partial messages.
   Future<bool> downloadFullMessage(Message message) async {
     try {
       return await _downloadFullMessage(message);
@@ -15723,7 +15721,6 @@ class EmailService {
     }
   }
 
-  /// Resends failed messages using core retry.
   Future<bool> resendMessages({
     required String chatId,
     required List<Message> messages,
@@ -15780,8 +15777,6 @@ class EmailService {
     return sent;
   }
 
-  /// Sends a message as a reply to another message.
-  ///
   Future<int> sendReply({
     required String chatId,
     required String body,
@@ -15818,7 +15813,6 @@ class EmailService {
     );
   }
 
-  /// Gets the quoted message info for a message.
   Future<DeltaQuotedMessage?> getQuotedMessage(Message message) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null) return null;
@@ -15830,7 +15824,6 @@ class EmailService {
     return _transport.getQuotedMessage(deltaId, accountId: accountId);
   }
 
-  /// Gets raw RFC822 headers for a message, if available.
   Future<String?> getMessageRawHeaders(int messageId, {int? accountId}) async {
     if (messageId <= _deltaMessageIdUnset) return null;
     await _ensureReady();
@@ -15856,7 +15849,6 @@ class EmailService {
     return sanitizeRawEmailHeaders(headers);
   }
 
-  /// Gets HTML synthesized from the stored MIME for a message, if available.
   Future<String?> getMessageFullHtml(Message message) async {
     final result = await _getMessageFullHtmlWithBudget(message);
     return result.html;
@@ -16114,7 +16106,6 @@ class EmailService {
     }
   }
 
-  /// Gets body-only content parsed from the stored RFC822 MIME, if available.
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(Message message) async {
     final deltaId = message.deltaMsgId;
     if (deltaId == null || deltaId <= _deltaMessageIdUnset) return null;
@@ -16591,7 +16582,6 @@ class EmailService {
         derivation.containsRemoteImages;
   }
 
-  /// Saves a draft to core.
   Future<void> mirrorDraftForFallback({
     required List<DraftRecipientData> recipients,
     required String text,
@@ -16650,7 +16640,6 @@ class EmailService {
     );
   }
 
-  /// Clears a draft from core.
   Future<void> clearMirroredDraftForFallback(
     List<DraftRecipientData> recipients,
   ) async {
@@ -16682,7 +16671,6 @@ class EmailService {
     );
   }
 
-  /// Gets a draft from core.
   Future<DeltaMessage?> getDraftFromCore(String chatId) async {
     await _ensureReady();
     final chat = await _storedEmailChat(chatId: chatId);
@@ -16720,9 +16708,6 @@ class EmailService {
     return ensureChatForEmailChat(existing.chatId);
   }
 
-  /// Gets all contact IDs from core.
-  ///
-  /// Use flags from [DeltaContactListFlags] to filter results.
   Future<List<int>> getContactIds({int flags = 0, String? query}) async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();
@@ -16733,16 +16718,12 @@ class EmailService {
     );
   }
 
-  /// Gets all blocked contact IDs from core.
   Future<List<int>> getBlockedContactIds() async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();
     return _transport.getBlockedContactIds(accountId: accountId);
   }
 
-  /// Deletes a contact from core.
-  ///
-  /// Returns true if the contact was deleted.
   Future<bool> deleteContact(int contactId) async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();
@@ -16765,10 +16746,6 @@ class EmailService {
     await syncContactsFromCore();
   }
 
-  /// Deletes a contact by address from core.
-  ///
-  /// Returns true if the contact was deleted.
-  /// Gets a contact by ID from core.
   Future<DeltaContact?> getContact(int contactId) async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();
@@ -16806,9 +16783,6 @@ class EmailService {
     return contacts;
   }
 
-  /// Gets all contacts from core as a list.
-  ///
-  /// Use flags from [DeltaContactListFlags] to filter results.
   Future<List<DeltaContact>> getContacts({int flags = 0, String? query}) async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();
@@ -16820,7 +16794,6 @@ class EmailService {
     return _hydrateContactsByIds(ids, accountId: accountId);
   }
 
-  /// Gets all blocked contacts from core as a list.
   Future<List<DeltaContact>> getBlockedContacts() async {
     await _ensureReady();
     final accountId = await _principalDeltaAccountId();

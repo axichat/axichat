@@ -636,10 +636,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     redirect: (context, routerState) {
       if (context.read<AuthenticationCubit>().state
           is! AuthenticationComplete) {
-        // Check if the current route allows guest access
         final location = resolveRouteLocation(routerState.matchedLocation);
         if (location?.authenticationRequired == false) {
-          return null; // Allow access to guest routes
+          return null;
         }
         final loginLocation = const LoginRoute().location;
         if (context.read<AuthenticationCubit>().state
@@ -1338,8 +1337,6 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
     context.read<ServiceAdvisoryCubit>().backgrounded();
   }
 
-  // Desktop exit requests do not wait for normal widget disposal. Use the
-  // platform exit hook to shut down network and storage services explicitly.
   Future<AppExitResponse> _handleExitRequested() async {
     _exitCleanupFuture ??= _runExitCleanup();
     try {

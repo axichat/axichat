@@ -1050,7 +1050,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
   }
 
   void _emit(AuthenticationState state, {EndpointConfig? config}) {
-    // Always allow transitions away from an authenticated session (e.g. logout).
     _updateLoginBackoff(state);
     var nextState = state.copyWithConfig(config ?? endpointConfig);
     final emailService = _emailService;
@@ -4469,8 +4468,6 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
-  // Full unregister removes local secrets/resume state and account-scoped
-  // storage reachable from auth.
   Future<void> _finishAccountLocalDataCleanup({
     required _UnregisterCleanupContext cleanupContext,
   }) async {

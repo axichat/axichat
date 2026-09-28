@@ -137,8 +137,13 @@ String? forwardedBodySenderLabel(String? body) {
   return email == null || email.isEmpty ? rawValue : email;
 }
 
-({String? subject, String body}) splitForwardedBodyContent(String body) {
-  final normalizedBody = _normalizedForwardedBody(body);
+({String? subject, String body}) splitForwardedBodyContent(
+  String body, {
+  bool decodeQuotedPrintable = true,
+}) {
+  final normalizedBody = decodeQuotedPrintable
+      ? _normalizedForwardedBody(body)
+      : body.replaceAll('\r\n', '\n');
   if (normalizedBody == null || normalizedBody.trim().isEmpty) {
     return splitSyntheticForwardBody(body);
   }

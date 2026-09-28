@@ -206,7 +206,6 @@ String _resolveMessageNotificationBody({
   return sanitizedBody;
 }
 
-///Call [init].
 class NotificationService {
   NotificationService([FlutterLocalNotificationsPlugin? plugin])
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();

@@ -3189,9 +3189,6 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       mox.JID.fromString(roomJid).toBare(),
     );
     if (managerState == null) return;
-    // moxxmpp only marks a room joined after a subject stanza. Subjectless
-    // rooms would otherwise keep its MUC pre-handler dropping live groupchat
-    // messages as join history after Axichat has confirmed self-presence.
     managerState
       ..joined = true
       ..nick = nickname;

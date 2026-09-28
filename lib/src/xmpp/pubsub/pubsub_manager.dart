@@ -32,11 +32,6 @@ class CapabilityDecision {
   bool get isError => kind == CapabilityDecisionKind.error;
 }
 
-/// Axichat wrapper around moxxmpp's [mox.PubSubManager].
-///
-/// Some servers return an empty `<iq type='result'/>` for publish requests. The
-/// base implementation currently treats that as a malformed response even though
-/// the publish succeeded at the IQ level.
 class PubSubManager extends mox.PubSubManager {
   PubSubManager();
 

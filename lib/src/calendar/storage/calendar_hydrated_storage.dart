@@ -10,13 +10,9 @@ import 'package:logging/logging.dart';
 import 'package:axichat/src/storage/hive_extensions.dart';
 import 'calendar_hive_adapters.dart';
 
-/// Hive-backed [Storage] implementation that namespaces keys so multiple
-/// hydrated blocs can share the same box without collisions.
 class CalendarHydratedStorage implements Storage {
   CalendarHydratedStorage._(this._box, this._prefix);
 
-  /// Opens (or reuses) the Hive box identified by [boxName] and returns a
-  /// storage wrapper that scopes all keys using [prefix].
   static Future<CalendarHydratedStorage> open({
     required String boxName,
     required String prefix,

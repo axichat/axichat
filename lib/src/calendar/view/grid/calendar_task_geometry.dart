@@ -3,7 +3,6 @@
 
 import 'dart:ui';
 
-/// Describes the layout geometry of a calendar task entry.
 class CalendarTaskGeometry {
   const CalendarTaskGeometry({
     required this.rect,

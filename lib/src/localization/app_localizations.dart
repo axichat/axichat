@@ -5073,6 +5073,10 @@ abstract class AppLocalizations {
   /// **'Unblock'**
   String get chatEmailUnblockInteractiveContentButton;
 
+  String get chatEmailExpandQuoted;
+
+  String get chatEmailCollapseQuoted;
+
   /// No description provided for @chatEmailViewOriginalButton.
   ///
   /// In en, this message translates to:

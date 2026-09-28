@@ -462,8 +462,6 @@ class AxiInputState extends State<AxiInput>
   }
 
   bool _shouldShowSelectionHandles(SelectionChangedCause? cause) {
-    // When the text field is activated by something that doesn't trigger the
-    // selection overlay, we shouldn't show the handles either.
     if (!_selectionGestureDetectorBuilder.shouldShowSelectionToolbar) {
       return false;
     }
@@ -714,15 +712,11 @@ class AxiInputState extends State<AxiInput>
                         child: ConstrainedBox(
                           constraints: effectiveConstraints,
                           child: AbsorbPointer(
-                            // AbsorbPointer is needed when the input is
-                            // readOnly so the onTap callback is fired on
-                            // each part of the input
                             absorbing: widget.readOnly,
                             child: Padding(
                               padding: effectiveInputPadding,
                               child: Stack(
                                 children: [
-                                  // placeholder
                                   if (textEditingValue.text.isEmpty &&
                                       widget.placeholder != null)
                                     Positioned.fill(
@@ -747,7 +741,6 @@ class AxiInputState extends State<AxiInput>
                                             widget.obscuringCharacter,
                                         readOnly: widget.readOnly,
                                         focusNode: effectiveFocusNode,
-                                        // ! Selection handler section here
                                         onSelectionChanged:
                                             _handleSelectionChanged,
                                         selectionColor: focused
@@ -762,8 +755,6 @@ class AxiInputState extends State<AxiInput>
                                             effectiveContextMenuBuilder,
                                         selectionControls:
                                             effectiveSelectionControls,
-                                        // ! End of selection handler
-                                        // ! section
                                         mouseCursor: effectiveMouseCursor,
                                         enableInteractiveSelection:
                                             widget.enableInteractiveSelection,
@@ -885,9 +876,7 @@ class _AxiInputSelectionGestureDetectorBuilder
   }
 
   @override
-  void onForcePressEnd(ForcePressDetails details) {
-    // Not required.
-  }
+  void onForcePressEnd(ForcePressDetails details) {}
 
   @override
   void onUserTap() {

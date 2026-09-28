@@ -57,7 +57,6 @@ class _CalendarEventWidgetState extends State<CalendarEventWidget>
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
 
-  // Resize tracking
   double _resizeAccumulatedDelta = 0;
   DateTime? _resizeStartTime;
   Duration? _resizeStartDuration;
@@ -241,7 +240,7 @@ class _CalendarEventWidgetState extends State<CalendarEventWidget>
       return;
     }
 
-    const double quarterHeight = 15.0; // Height per 15 minutes
+    const double quarterHeight = 15.0;
 
     if (direction == ResizeDirection.left ||
         direction == ResizeDirection.right) {
@@ -400,7 +399,6 @@ class _CalendarEventWidgetState extends State<CalendarEventWidget>
       _tempEndDate = null;
     }
 
-    // Clean up tracking variables
     _resizeAccumulatedDelta = 0;
     _resizeStartTime = null;
     _resizeStartDuration = null;

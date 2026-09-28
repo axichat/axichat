@@ -333,8 +333,6 @@ abstract class CalendarTask
 }
 
 extension CalendarTaskExtensions on CalendarTask {
-  /// Computes the start hour from scheduledTime. Use this instead of the
-  /// legacy stored startHour field.
   double? get computedStartHour => scheduledTime != null
       ? scheduledTime!.hour + (scheduledTime!.minute / 60.0)
       : null;

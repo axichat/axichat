@@ -8,8 +8,6 @@ import 'package:axichat/src/calendar/view/grid/calendar_drag_payload.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/sidebar/task_sidebar.dart';
 
-/// Wraps [TaskSidebar] with the provided [BaseCalendarBloc] so drag sessions
-/// can be handled consistently in both authenticated and guest calendars.
 class CalendarSidebarHost<B extends BaseCalendarBloc> extends StatelessWidget {
   const CalendarSidebarHost({
     super.key,

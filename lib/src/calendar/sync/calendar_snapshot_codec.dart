@@ -8,7 +8,6 @@ import 'dart:typed_data';
 
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 
-/// Codec for single-file calendar snapshots.
 class CalendarSnapshotCodec {
   CalendarSnapshotCodec._();
 

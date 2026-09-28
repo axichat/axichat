@@ -10,9 +10,6 @@ import 'package:flutter/material.dart';
 
 import 'package:axichat/src/calendar/models/calendar_task.dart';
 
-/// Centralized layout constants for the calendar grid. Keeping these values in
-/// one place eliminates scattered magic numbers while preserving the legacy
-/// visual design.
 class CalendarLayoutTheme {
   const CalendarLayoutTheme({
     this.timeColumnWidth = 44.0,
@@ -100,7 +97,6 @@ class CalendarLayoutTheme {
   }
 }
 
-/// Describes a zoom configuration used by the calendar grid.
 class CalendarZoomLevel {
   const CalendarZoomLevel({
     required this.hourHeight,
@@ -165,7 +161,6 @@ const String _calendarZoomLabelExpanded = 'expanded';
 
 const Duration _overlapFallbackDuration = Duration(hours: 1);
 
-/// Immutable layout metrics resolved for the active viewport.
 class CalendarLayoutMetrics {
   const CalendarLayoutMetrics({
     required this.hourHeight,
@@ -195,8 +190,6 @@ class CalendarLayoutMetrics {
   }
 }
 
-/// Immutable geometry describing how a calendar task should be rendered within
-/// a day column.
 class CalendarTaskLayout {
   const CalendarTaskLayout({
     required this.left,
@@ -234,8 +227,6 @@ CalendarLayoutMetrics resolveCalendarLayoutMetrics({
       ? theme.dayViewSubdivisions
       : zoom.daySubdivisions;
   final double baseSlotHeight = desiredHourHeight / subdivisions;
-  // Render the 24 actual hour rows; the renderer still paints the 24:00
-  // boundary line at the bottom edge.
   final int totalSlots = theme.visibleHourRows * subdivisions;
 
   if (!availableHeight.isFinite || availableHeight <= 0) {
@@ -464,8 +455,6 @@ bool _isExactMidnight(DateTime value) =>
     value.millisecond == 0 &&
     value.microsecond == 0;
 
-/// Simple immutable description of how overlapping events should be rendered
-/// in the same column.
 class OverlapInfo {
   const OverlapInfo({required this.columnIndex, required this.totalColumns});
 

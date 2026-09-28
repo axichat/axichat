@@ -355,6 +355,7 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
     bool skipAutocrypt = false,
   });
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId, {int? accountId});
+  Future<int?> getMessageParentId(int messageId, {required int accountId});
   Future<bool> setDraft({
     required int chatId,
     DeltaMessage? message,
@@ -750,8 +751,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
             await context.stopOngoingProcess();
             await terminal.future;
           })().timeout(_configurationCancellationTimeout);
-        } on TimeoutException {
-        }
+        } on TimeoutException {}
         if (waitForNativeCompletion) {
           await configured;
           return;
@@ -2944,9 +2944,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     await _resetAccountsStorage(normalizedPrefix);
   }
 
-  /// Blocks an email contact in DeltaChat core.
-  ///
-  /// Returns true when the contact is found or created and blocked.
   @override
   Future<bool> blockContact(String address, {int? accountId}) async {
     final normalized = normalizedAddressValueOrEmpty(address);
@@ -2979,9 +2976,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return (await _matchingBlockedContactIds(context, normalized)).isNotEmpty;
   }
 
-  /// Unblocks an email contact in DeltaChat core.
-  ///
-  /// Returns true when the contact is unblocked or no Core contact exists.
   @override
   Future<bool> unblockContact(String address, {int? accountId}) async {
     final normalized = normalizedAddressValueOrEmpty(address);
@@ -3054,9 +3048,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return normalizedAddressValueOrEmpty(address) == normalizedAddress;
   }
 
-  /// Marks a chat as noticed in core, clearing unread badges.
-  ///
-  /// Returns true if the operation succeeded.
   @override
   Future<bool> markNoticedChat(int chatId, {int? accountId}) async {
     await _ensureContextReady();
@@ -3068,9 +3059,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.markNoticedChat(chatId);
   }
 
-  /// Marks messages as seen, triggering MDN if enabled.
-  ///
-  /// Returns true if the operation succeeded.
   @override
   Future<bool> markSeenMessages(List<int> messageIds, {int? accountId}) async {
     if (messageIds.isEmpty) return true;
@@ -3122,7 +3110,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getChat(chatId);
   }
 
-  /// Returns all fresh (unread) message IDs across all chats.
   @override
   Future<List<int>> getFreshMessageIds({int? accountId}) async {
     await _ensureContextReady();
@@ -3160,9 +3147,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.messageIdsAfter(afterId: afterId, limit: limit);
   }
 
-  /// Deletes messages from core and server.
-  ///
-  /// Returns true if the operation succeeded.
   @override
   Future<bool> deleteMessages(List<int> messageIds, {int? accountId}) async {
     if (messageIds.isEmpty) return true;
@@ -3212,9 +3196,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
   }
 
-  /// Sets the visibility of a chat (normal, archived, pinned).
-  ///
-  /// Returns true if the operation succeeded.
   @override
   Future<bool> setChatVisibility({
     required int chatId,
@@ -3230,9 +3211,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.setChatVisibility(chatId: chatId, visibility: visibility);
   }
 
-  /// Triggers download of full message content for partial messages.
-  ///
-  /// Returns true if the download was initiated.
   @override
   Future<bool> downloadFullMessage(int messageId, {int? accountId}) async {
     await _ensureContextReady();
@@ -3244,9 +3222,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.downloadFullMessage(messageId);
   }
 
-  /// Resends failed messages.
-  ///
-  /// Returns true if the resend was initiated.
   @override
   Future<bool> resendMessages(List<int> messageIds, {int? accountId}) async {
     if (messageIds.isEmpty) return true;
@@ -3259,9 +3234,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.resendMessages(messageIds);
   }
 
-  /// Sends a text message with a quote reference to another message.
-  ///
-  /// Returns the new message ID.
   @override
   Future<int> sendTextWithQuote({
     required int chatId,
@@ -3318,7 +3290,21 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     );
   }
 
-  /// Gets the quoted message info for a message.
+  @override
+  Future<int?> getMessageParentId(
+    int messageId, {
+    required int accountId,
+  }) async {
+    await _ensureContextReady();
+    if (accountId <= DeltaAccountDefaults.legacyId ||
+        (!_useAccounts && accountId != DeltaAccountDefaults.singleContextId)) {
+      return null;
+    }
+    final session = await _ensureSession(accountId: accountId);
+    if (session == null || session.accountId != accountId) return null;
+    return session.context.getMessageParentId(messageId);
+  }
+
   @override
   Future<DeltaQuotedMessage?> getQuotedMessage(
     int messageId, {
@@ -3333,9 +3319,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getQuotedMessage(messageId);
   }
 
-  /// Sets the draft for a chat.
-  ///
-  /// Pass null message to clear the draft.
   @override
   Future<bool> setDraft({
     required int chatId,
@@ -3351,7 +3334,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.setDraft(chatId: chatId, message: message);
   }
 
-  /// Gets the draft for a chat.
   @override
   Future<DeltaMessage?> getDraft(int chatId, {int? accountId}) async {
     await _ensureContextReady();
@@ -3363,7 +3345,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getDraft(chatId);
   }
 
-  /// Gets a message by ID from core.
   @override
   Future<DeltaMessage?> getMessage(int messageId, {int? accountId}) async {
     await _ensureContextReady();
@@ -3448,7 +3429,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return statuses;
   }
 
-  /// Gets raw MIME headers by message ID from core.
   @override
   Future<String?> getMessageMimeHeaders(int messageId, {int? accountId}) async {
     if (messageId <= _deltaMessageIdUnset) return null;
@@ -3459,7 +3439,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getMessageMimeHeaders(messageId);
   }
 
-  /// Gets the RFC 724 Message-ID stored by Delta Core.
   @override
   Future<String?> getMessageRfc724Mid(int messageId, {int? accountId}) async {
     if (messageId <= _deltaMessageIdUnset) return null;
@@ -3503,7 +3482,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getMessageDebugInfo(messageId);
   }
 
-  /// Gets HTML synthesized from the stored raw MIME for a message.
   @override
   Future<String?> getMessageFullHtml(int messageId, {int? accountId}) async {
     if (messageId <= _deltaMessageIdUnset) return null;
@@ -3514,7 +3492,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getMessageFullHtml(messageId);
   }
 
-  /// Gets body-only plain text and HTML parsed from the stored RFC822 MIME.
   @override
   Future<DeltaMessageRfc822Body?> getMessageRfc822Body(
     int messageId, {
@@ -3528,9 +3505,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getMessageRfc822Body(messageId);
   }
 
-  /// Gets contact IDs from core.
-  ///
-  /// Use flags from [DeltaContactListFlags] to filter results.
   @override
   Future<List<int>> getContactIds({
     int flags = 0,
@@ -3546,7 +3520,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getContactIds(flags: flags, query: query);
   }
 
-  /// Gets blocked contact IDs from core.
   @override
   Future<List<int>> getBlockedContactIds({int? accountId}) async {
     await _ensureContextReady();
@@ -3558,9 +3531,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.getBlockedContactIds();
   }
 
-  /// Deletes a contact from core.
-  ///
-  /// Returns true if the contact was deleted.
   @override
   Future<bool> deleteContact(int contactId, {int? accountId}) async {
     await _ensureContextReady();
@@ -3572,7 +3542,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     return context.deleteContact(contactId);
   }
 
-  /// Gets a contact by ID from core.
   @override
   Future<DeltaContact?> getContact(int contactId, {int? accountId}) async {
     await _ensureContextReady();

@@ -7,7 +7,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
 
-// package:image Image objects are not isolate-sendable, so decode on the current isolate.
 Future<img.Image?> decodeImageBytes(Uint8List bytes) async =>
     img.decodeImage(bytes);
 

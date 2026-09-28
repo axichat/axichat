@@ -2419,6 +2419,25 @@ class DeltaContextHandle {
     }
   }
 
+  Future<int?> getMessageParentId(int messageId) async {
+    _ensureState(_opened, 'get message parent');
+    if (messageId <= _zeroValue) return null;
+    final message = _bindings.dc_get_msg(_context, messageId);
+    if (message == ffi.nullptr) return null;
+    try {
+      final parent = _bindings.dc_msg_get_parent(message);
+      if (parent == ffi.nullptr) return null;
+      try {
+        final parentId = _bindings.dc_msg_get_id(parent);
+        return parentId > _zeroValue ? parentId : null;
+      } finally {
+        _bindings.dc_msg_unref(parent);
+      }
+    } finally {
+      _bindings.dc_msg_unref(message);
+    }
+  }
+
   Future<DeltaQuotedMessage?> getQuotedMessage(int messageId) async {
     if (_supportsQuote == false) return null;
     final msgPtr = _bindings.dc_get_msg(_context, messageId);

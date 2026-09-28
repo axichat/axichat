@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/chat/models/chat_timeline.dart';
+import 'package:axichat/src/chat/models/email_timeline_body.dart';
 import 'package:axichat/src/common/html_content.dart';
 import 'package:axichat/src/common/chat_subject_codec.dart';
 import 'package:axichat/src/common/address_tools.dart';
@@ -265,8 +266,6 @@ RoomMemberEntry? _betterRoomMemberEntry(
   if (candidate == null) {
     return current;
   }
-  // Room state can hold both the live room/nick occupant and the
-  // affiliation-backed member entry for the same person.
   final currentHasAvatar = _roomMemberEntryHasAvatar(current);
   final candidateHasAvatar = _roomMemberEntryHasAvatar(candidate);
   if (candidateHasAvatar != currentHasAvatar) {
@@ -422,6 +421,7 @@ resolveMainChatTimelineMessageAuthor({
 }
 
 List<ChatTimelineItem> buildMainChatTimelineItems({
+  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required List<Message> messages,
   required bool loadingMessages,
   required String? unreadBoundaryMessageId,
@@ -510,6 +510,7 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
     RfcEmailGroup? rfcEmailGroup,
   ) {
     return buildMainChatTimelineMessageItem(
+      emailTimelineBodies: emailTimelineBodies,
       message: message,
       rfcEmailGroup: rfcEmailGroup,
       includeRfcEmailBodyBlocks: rfcEmailGroup?.isLeader(message) == true,
@@ -579,7 +580,6 @@ List<ChatTimelineItem> buildMainChatTimelineItems({
         .where((groupMessage) => groupMessage.stanzaID != group.leader.stanzaID)
         .where((groupMessage) => !group.shouldHideTimelineMessage(groupMessage))
         .toList(growable: false);
-    // MessageList is reversed, so emit grouped rows bottom-up.
     return [
       ...visibleRowsBelowLeader.reversed,
       if (!group.shouldHideTimelineMessage(group.leader)) group.leader,
@@ -736,6 +736,7 @@ resolveActiveInviteLifecycleTokens({
 }
 
 ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
+  Map<String, EmailTimelineBody> emailTimelineBodies = const {},
   required Message message,
   RfcEmailGroup? rfcEmailGroup,
   bool includeRfcEmailBodyBlocks = false,
@@ -894,7 +895,10 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
       forwardedBodySenderLabel(rawBodyText) ??
       forwardedBodySenderLabel(forwardedHtmlText);
   if (forwardedSubjectSenderLabel != null) {
-    final forwardedContent = splitForwardedBodyContent(bodyText);
+    final forwardedContent = splitForwardedBodyContent(
+      bodyText,
+      decodeQuotedPrintable: false,
+    );
     if (forwardedContent.subject != null || forwardedContent.body != bodyText) {
       subjectLabel = forwardedContent.subject;
       bodyText = forwardedContent.body;
@@ -954,6 +958,19 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
         bodyText: rawBodyText,
         subjectLabel: rawSubjectLabel,
       );
+  final candidateEmailDisplay = emailTimelineBodies[message.stanzaID];
+  final emailDisplayBody =
+      !suppressRfcEmailBody &&
+          (bodyText.trim().isNotEmpty || resolvedForwardHtml != null) &&
+          !(hasRealEmailAttachment && bodyText.trim().isEmpty) &&
+          (!isForwardedMessage ||
+              candidateEmailDisplay?.originalText
+                      .replaceAll(RegExp(r'\s+'), ' ')
+                      .trim() ==
+                  bodyText.replaceAll(RegExp(r'\s+'), ' ').trim()) &&
+          candidateEmailDisplay?.matches(message, resolvedForwardHtml) == true
+      ? candidateEmailDisplay
+      : null;
   final isSubjectOnlyBody =
       showSubjectHeader &&
       subjectText.isNotEmpty &&
@@ -1006,12 +1023,13 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
             : errorLabel(message.error)
       : emailSourceFallbackText.isNotEmpty
       ? emailSourceFallbackText
-      : displayedBody;
+      : emailDisplayBody?.text ?? displayedBody;
   final validatedAvailabilityMessage = message
       .validatedCalendarAvailabilityMessage(ownerJidForShare: ownerJidForShare);
   final emailBodyBlocks = !includeRfcEmailBodyBlocks || rfcEmailGroup == null
       ? const <ChatTimelineEmailBodyBlock>[]
       : _rfcEmailBodyBlocksForGroup(
+          emailTimelineBodies: emailTimelineBodies,
           group: rfcEmailGroup,
           emailFullHtmlByDeltaId: emailFullHtmlByDeltaId,
           deriveHtmlIfMissing: deriveEmailHtmlIfMissing,
@@ -1019,7 +1037,10 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   final resolvedRenderedText = emailBodyBlocks.isEmpty
       ? renderedText
       : emailBodyBlocks
-            .map((block) => block.plainText.trim())
+            .map(
+              (block) =>
+                  (block.emailDisplayBody?.text ?? block.plainText).trim(),
+            )
             .where((text) => text.isNotEmpty)
             .join('\n\n');
   final emailVisualKind = _emailVisualKindForTimelineItem(
@@ -1101,6 +1122,7 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
     inviteRoomName: inviteRoomName,
     resolvedHtmlBody: suppressRfcEmailBody ? null : resolvedForwardHtml,
     emailBodyBlocks: emailBodyBlocks,
+    emailDisplayBody: emailDisplayBody,
   );
 }
 
@@ -1364,6 +1386,7 @@ bool _messageFullMessageIsLoading(
 }
 
 List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
+  required Map<String, EmailTimelineBody> emailTimelineBodies,
   required RfcEmailGroup group,
   required Map<int, String> emailFullHtmlByDeltaId,
   required bool deriveHtmlIfMissing,
@@ -1380,6 +1403,30 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
       resolvedHtmlBody: resolvedHtmlBody,
       deriveHtmlIfMissing: deriveHtmlIfMissing,
     );
+    final candidateEmailDisplay = emailTimelineBodies[source.stanzaID];
+    final isForwarded =
+        hasSyntheticForwardHtmlMarker(html: resolvedHtmlBody) ||
+        hasForwardedBodyHeader(
+          emailHtmlVisibleBodyText(
+            resolvedHtmlBody,
+            deriveIfMissing: deriveHtmlIfMissing,
+          ),
+        ) ||
+        looksForwardedMessage(
+          message: source,
+          bodyText: source.body ?? '',
+          subjectLabel: source.subject,
+        );
+    final emailDisplayBody =
+        plainText.trim().isNotEmpty &&
+            (!isForwarded ||
+                candidateEmailDisplay?.originalText
+                        .replaceAll(RegExp(r'\s+'), ' ')
+                        .trim() ==
+                    plainText.replaceAll(RegExp(r'\s+'), ' ').trim()) &&
+            candidateEmailDisplay?.matches(source, resolvedHtmlBody) == true
+        ? candidateEmailDisplay
+        : null;
     if (plainText.trim().isEmpty &&
         HtmlContentCodec.normalizeHtml(resolvedHtmlBody) == null) {
       continue;
@@ -1388,8 +1435,9 @@ List<ChatTimelineEmailBodyBlock> _rfcEmailBodyBlocksForGroup({
       ChatTimelineEmailBodyBlock(
         sourceMessageId: source.stanzaID,
         sourceDeltaMsgId: source.deltaMsgId,
-        plainText: plainText,
+        plainText: emailDisplayBody?.originalText ?? plainText,
         resolvedHtmlBody: resolvedHtmlBody,
+        emailDisplayBody: emailDisplayBody,
       ),
     );
   }

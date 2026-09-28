@@ -7,9 +7,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 
-/// Shared container used by both the authenticated and guest calendar mobile
-/// layouts. Handles painting the background/border shell around the draggable
-/// TabBar + cancel bucket so they stay visually consistent.
 class CalendarMobileTabShell extends StatelessWidget {
   const CalendarMobileTabShell({
     super.key,
@@ -65,8 +62,6 @@ class CalendarMobileTabShell extends StatelessWidget {
   }
 }
 
-/// Animated "Tasks" Tab label with pulsing badge. Used by both calendar
-/// surfaces to highlight when attention is required on the tasks tab.
 class TasksTabLabel extends StatelessWidget {
   const TasksTabLabel({
     super.key,

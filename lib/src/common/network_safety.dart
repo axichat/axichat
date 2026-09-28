@@ -54,10 +54,9 @@ bool _isPrivateIpv4(List<int> rawAddress) {
   final second = rawAddress[1];
 
   final tenDot = first == 10;
-  final oneSevenTwoDot =
-      first == 172 && second >= 16 && second <= 31; // 172.16.0.0/12
-  final oneNineTwoDot = first == 192 && second == 168; // 192.168.0.0/16
-  final cgnat = first == 100 && second >= 64 && second <= 127; // 100.64.0.0/10
+  final oneSevenTwoDot = first == 172 && second >= 16 && second <= 31;
+  final oneNineTwoDot = first == 192 && second == 168;
+  final cgnat = first == 100 && second >= 64 && second <= 127;
 
   return tenDot || oneSevenTwoDot || oneNineTwoDot || cgnat;
 }
@@ -72,9 +71,9 @@ bool _isPrivateIpv6(List<int> rawAddress) {
   final first = rawAddress[0];
   final second = rawAddress[1];
 
-  final uniqueLocal = (first & 0xFE) == 0xFC; // fc00::/7
-  final linkLocal = first == 0xFE && (second & 0xC0) == 0x80; // fe80::/10
-  final siteLocal = first == 0xFE && (second & 0xC0) == 0xC0; // fec0::/10
+  final uniqueLocal = (first & 0xFE) == 0xFC;
+  final linkLocal = first == 0xFE && (second & 0xC0) == 0x80;
+  final siteLocal = first == 0xFE && (second & 0xC0) == 0xC0;
   return uniqueLocal || linkLocal || siteLocal;
 }
 

@@ -170,7 +170,6 @@ const largeScreen = 1200.0;
 const compactDeviceBreakpoint = 600.0;
 const appBarActionOverflowBreakpoint = compactDeviceBreakpoint;
 
-/// Duration for cross-fading calendar view transitions.
 const calendarViewTransitionDuration = Duration(milliseconds: 400);
 const calendarViewMobileEnterOffset = Offset(0.0, 1 / 24);
 const double calendarViewModeMinWidth = 160.0;
@@ -383,37 +382,22 @@ Color get calendarNeutralColor => CalendarPalette.neutral;
 
 Color get sidebarBackgroundColor => CalendarPalette.sidebarBackground;
 
-// Complete shadow system for visual hierarchy
 const calendarLightShadow = [
-  BoxShadow(
-    color: Color(0x10000000), // rgba(0,0,0,0.06)
-    blurRadius: 6,
-    offset: Offset(0, 1),
-  ),
+  BoxShadow(color: Color(0x10000000), blurRadius: 6, offset: Offset(0, 1)),
 ];
 
 const calendarMediumShadow = [
-  BoxShadow(
-    color: Color(0x18000000), // rgba(0,0,0,0.09)
-    blurRadius: 12,
-    offset: Offset(0, 2),
-  ),
+  BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 2)),
 ];
 
 const calendarStrongShadow = [
-  BoxShadow(
-    color: Color(0x20000000), // rgba(0,0,0,0.12)
-    blurRadius: 16,
-    offset: Offset(0, 4),
-  ),
+  BoxShadow(color: Color(0x20000000), blurRadius: 16, offset: Offset(0, 4)),
 ];
 
-// Elevation levels
-const calendarElevation1 = calendarLightShadow; // Cards, containers
-const calendarElevation2 = calendarMediumShadow; // Floating elements
-const calendarElevation3 = calendarStrongShadow; // Modals, dropdowns
+const calendarElevation1 = calendarLightShadow;
+const calendarElevation2 = calendarMediumShadow;
+const calendarElevation3 = calendarStrongShadow;
 
-// Clean spacing constants
 const calendarBorderRadius = 6.0;
 const calendarEventRadius = 4.0;
 const calendarHeaderHeight = 44.0;
@@ -439,50 +423,35 @@ const calendarDayHeaderLetterSpacing = 0.5;
 const calendarCheckboxTapTarget = 36.0;
 const calendarCompactDayColumnWidth = 120.0;
 
-// Event layout constraints
 const calendarEventMinHeight = 20.0;
 const calendarEventMinWidth = 32.0;
 const calendarDayViewDefaultHourHeight = 192.0;
 const calendarDayViewDefaultSubdivisions = 4;
 const calendarVisibleHourRows = 24;
 
-// Structural layout metrics
 const calendarWeekHeaderHeight = 40.0;
 const calendarMonthCellMinHeight = 120.0;
 const calendarBorderStroke = 1.0;
 const calendarSubSlotBorderStroke = 0.5;
 
-// Popover and overlay geometry
-/// Fixed width for task popovers so layout matches legacy design.
 const calendarTaskPopoverWidth = 360.0;
 
-/// Maximum height before scrollbars appear for calendar grid popovers.
 const calendarGridPopoverMaxHeight = 728.0;
 
-/// Maximum height for sidebar popovers which have a slightly smaller viewport.
 const calendarSidebarPopoverMaxHeight = 644.0;
 
-/// Fallback height while popover size is measured asynchronously.
 const calendarTaskPopoverFallbackHeight = 560.0;
 
-/// Minimum usable height for popovers to prevent truncated controls.
 const calendarTaskPopoverMinHeight = 160.0;
 
-// Quick add modal sizing
-/// Maximum width the quick add modal can occupy on desktop breakpoints.
 const calendarQuickAddModalMaxWidth = 400.0;
 
-/// Maximum height the quick add modal can occupy before scrolling.
 const calendarQuickAddModalMaxHeight = 540.0;
 
-/// Maximum width for the quick add modal on compact layouts.
 const calendarQuickAddModalCompactMaxWidth = 360.0;
 
-// Device-specific layout tokens
-/// Collapsed task sidebar height when rendered on phones.
 const calendarMobileSidebarHeight = 200.0;
 
-// Sidebar layout metrics
 const calendarSidebarMinWidth = 220.0;
 const calendarSidebarWidthMinFraction = 0.25;
 const calendarSidebarWidthDefaultFraction = 0.33;
@@ -491,16 +460,13 @@ const calendarSidebarScrollbarThickness = 6.0;
 const calendarSidebarScrollbarRadius = 8.0;
 const calendarSidebarAdvancedAnimationDuration = Duration(milliseconds: 220);
 
-// Hover title preview
 const calendarHoverTitleSettleDuration = Duration.zero;
 
-// Sidebar completion tile metrics
 const calendarCompletionTileBorderRadius = 10.0;
 const calendarCompletionTileActiveBorderWidth = 2.0;
 const calendarCompletionTileInactiveBorderWidth = 1.0;
 const calendarSidebarToggleDuration = Duration(milliseconds: 180);
 
-// Zoom control metrics
 const calendarZoomControlsElevation = 3.0;
 const calendarZoomControlsBorderRadius = 24.0;
 const calendarZoomControlsIconSize = 18.0;
@@ -509,7 +475,6 @@ const calendarZoomLabelTextStyle = TextStyle(
   fontWeight: FontWeight.w600,
 );
 
-// Typography constants - Complete hierarchy system
 TextStyle get calendarTitleTextStyle => TextStyle(
   fontSize: 22,
   fontWeight: FontWeight.w600,
@@ -534,7 +499,6 @@ TextStyle get calendarMinorTimeLabelTextStyle => TextStyle(
   color: calendarTimeLabelColor,
 );
 
-// Additional typography hierarchy
 TextStyle get calendarHeaderTextStyle => TextStyle(
   fontSize: 16,
   fontWeight: FontWeight.w600,
@@ -553,7 +517,6 @@ TextStyle get calendarCaptionTextStyle => TextStyle(
   color: calendarSubtitleColor,
 );
 
-// Task-specific typography - updated to match target design
 const taskTitleTextStyle = TextStyle(
   fontSize: 12,
   fontWeight: FontWeight.w600,
@@ -578,14 +541,12 @@ TextStyle get taskMetadataTextStyle => TextStyle(
   color: calendarTimeLabelColor,
 );
 
-// Section headers - uppercase with proper letter-spacing
 TextStyle get sectionHeaderTextStyle => TextStyle(
   fontSize: 14,
   fontWeight: FontWeight.w600,
   color: calendarTitleColor,
 );
 
-// Legacy gradient definitions (to be removed in favor of clean design)
 const calendarPrimaryGradient = LinearGradient(
   colors: [Color(0xff80ffa0), Color(0xff40e0a0)],
   begin: Alignment.topLeft,
@@ -596,19 +557,14 @@ const calendarCardShadow = [
   BoxShadow(color: Color(0x1f000000), blurRadius: 8, offset: Offset(0, 2)),
 ];
 
-// Task-specific constants - updated to match target design
 Color get taskCompletedColor => calendarPrimaryColor;
 const calendarCardRadius = 6.0;
 
-// Task priority colors matching target HTML design exactly
-const taskCriticalColor = Color(
-  0xFFDC3545,
-); // Red - critical (important + urgent)
-const taskImportantColor = Color(0xFF28A745); // Green - important only
-const taskUrgentColor = Color(0xFFFD7E14); // Orange - urgent only
-const taskNormalColor = Color(0xFF0969DA); // Blue - normal
+const taskCriticalColor = Color(0xFFDC3545);
+const taskImportantColor = Color(0xFF28A745);
+const taskUrgentColor = Color(0xFFFD7E14);
+const taskNormalColor = Color(0xFF0969DA);
 
-// Legacy colors (kept for backward compatibility)
 const taskHighPriorityColor = Color(0xffff3b30);
 const taskMediumPriorityColor = Color(0xffff9500);
 const taskLowPriorityColor = Color(0xff34c759);

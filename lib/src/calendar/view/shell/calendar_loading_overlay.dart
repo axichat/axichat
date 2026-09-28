@@ -9,8 +9,6 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Semi-transparent overlay with a centered [CalendarLoadingIndicator].
-/// Used when the calendar or guest calendar blocks interactions during syncs.
 class CalendarLoadingOverlay extends StatelessWidget {
   const CalendarLoadingOverlay({super.key, this.color, this.indicator});
 

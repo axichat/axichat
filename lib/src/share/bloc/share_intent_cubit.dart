@@ -100,7 +100,6 @@ class ShareIntentCubit extends Cubit<ShareIntentState> {
     } on PlatformException {
       await _subscription?.cancel();
       _subscription = null;
-      // Share handler not available on this platform; ignore.
     }
   }
 

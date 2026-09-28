@@ -36,8 +36,6 @@ final class RoomVCardAvatarUpdatedEvent extends mox.XmppEvent {
   final String hash;
 }
 
-/// Avatar manager override that skips room-avatar JIDs and repairs metadata
-/// parsing plus unsubscribe behavior for XEP-0084 notifications.
 class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
   RoomAwareUserAvatarManager({this.shouldSkipJid});
 
@@ -208,8 +206,6 @@ class RoomAwareUserAvatarManager extends mox.UserAvatarManager {
   }
 }
 
-/// vCard avatar manager override that routes room avatar updates to a room-
-/// specific event instead of the contact-avatar path.
 class RoomAwareVCardManager extends mox.VCardManager {
   RoomAwareVCardManager({this.isRoomJid});
 

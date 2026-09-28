@@ -16,39 +16,25 @@ class GuestCalendarBloc extends BaseCalendarBloc {
       );
 
   @override
-  Future<void> onTaskAdded(CalendarTask task) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onTaskAdded(CalendarTask task) async {}
 
   @override
-  Future<void> onTaskUpdated(CalendarTask task) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onTaskUpdated(CalendarTask task) async {}
 
   @override
-  Future<void> onTaskDeleted(CalendarTask task) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onTaskDeleted(CalendarTask task) async {}
 
   @override
-  Future<void> onTaskCompleted(CalendarTask task) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onTaskCompleted(CalendarTask task) async {}
 
   @override
-  Future<void> onDayEventAdded(DayEvent event) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onDayEventAdded(DayEvent event) async {}
 
   @override
-  Future<void> onDayEventUpdated(DayEvent event) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onDayEventUpdated(DayEvent event) async {}
 
   @override
-  Future<void> onDayEventDeleted(DayEvent event) async {
-    // Guest mode: no sync required
-  }
+  Future<void> onDayEventDeleted(DayEvent event) async {}
 
   @override
   void logError(String message, Object error) {

@@ -36,8 +36,6 @@ Future<File> _deltaDatabaseFileFor(String databasePrefix) {
   return dbFileFor('${databasePrefix}_email');
 }
 
-// Aligned with Delta Chat's public deltachat-jsonrpc envelope so this bridge
-// can delegate to upstream dc_jsonrpc_* methods where that becomes practical.
 const String _emailDeltaRpcMethodPrefix = 'axichat.email.';
 const String _emailDeltaRpcEventMethod = 'axichat.email.event';
 const String _emailDeltaRpcTypeKey = r'$type';
@@ -1875,6 +1873,13 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   });
 
   @override
+  Future<int?> getMessageParentId(int messageId, {required int accountId}) =>
+      _invoke<int?>('getMessageParentId', {
+        'messageId': messageId,
+        'accountId': accountId,
+      });
+
+  @override
   Future<bool> setDraft({
     required int chatId,
     DeltaMessage? message,
@@ -2554,6 +2559,11 @@ final class _EmailDeltaWorkerServer {
         return _transport.getQuotedMessage(
           payload['messageId'] as int,
           accountId: payload['accountId'] as int?,
+        );
+      case 'getMessageParentId':
+        return _transport.getMessageParentId(
+          payload['messageId'] as int,
+          accountId: payload['accountId'] as int,
         );
       case 'setDraft':
         return _transport.setDraft(

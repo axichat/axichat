@@ -1565,6 +1565,17 @@ class DeltaChatBindings {
   late final _dc_msg_get_quoted_msg = _dc_msg_get_quoted_msgPtr
       .asFunction<ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_msg_t>)>();
 
+  ffi.Pointer<dc_msg_t> dc_msg_get_parent(ffi.Pointer<dc_msg_t> msg) {
+    return _dc_msg_get_parent(msg);
+  }
+
+  late final _dc_msg_get_parentPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.Pointer<dc_msg_t> Function(
+              ffi.Pointer<dc_msg_t>)>>('dc_msg_get_parent');
+  late final _dc_msg_get_parent = _dc_msg_get_parentPtr
+      .asFunction<ffi.Pointer<dc_msg_t> Function(ffi.Pointer<dc_msg_t>)>();
+
   ffi.Pointer<ffi.Char> dc_msg_get_quoted_text(ffi.Pointer<dc_msg_t> msg) {
     return _dc_msg_get_quoted_text(msg);
   }

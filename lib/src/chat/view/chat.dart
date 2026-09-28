@@ -713,7 +713,6 @@ final class _RenderedHydrationSnapshot {
         other.emailFullHtmlUnavailableCount == emailFullHtmlUnavailableCount &&
         other.emailQuotedTextUnavailableCount ==
             emailQuotedTextUnavailableCount &&
-        // listEquals delegates to each message snapshot's ==, so this is deep equality.
         listEquals(other.messages, messages);
   }
 
@@ -819,6 +818,7 @@ class _ChatState extends State<Chat> {
   final _oneTimeAllowedAttachmentMessageIds = <String>{};
   final _loadedEmailImageMessageIds = <String>{};
   final _originalEmailContentKeys = <String>{};
+  final _expandedEmailQuoteMessageIds = <String>{};
   final _animatedMessageIds = <String>{};
   var _hydratedAnimatedMessages = false;
   static final Map<String, double> _scrollOffsetCache = {};
@@ -1005,6 +1005,14 @@ class _ChatState extends State<Chat> {
       return;
     }
     _clearOutsideTapTracking();
+  }
+
+  void _toggleEmailQuotedHistory(String messageId) {
+    setState(() {
+      if (!_expandedEmailQuoteMessageIds.remove(messageId)) {
+        _expandedEmailQuoteMessageIds.add(messageId);
+      }
+    });
   }
 
   void _handleEmailImagesApproved(String messageId) {
@@ -3050,6 +3058,9 @@ class _ChatState extends State<Chat> {
         .toList(growable: false);
     for (var index = 0; index < visibleBlocks.length; index += 1) {
       final block = visibleBlocks[index];
+      final quotedHistoryExpanded = _expandedEmailQuoteMessageIds.contains(
+        block.sourceMessageId,
+      );
       if (index > 0) {
         bubbleTextChildren.add(SizedBox(height: context.spacing.s));
       }
@@ -3063,8 +3074,11 @@ class _ChatState extends State<Chat> {
       );
       final visibleSanitizedHtmlText = emailDerivation?.visibleBodyText;
       final normalizedHtmlText = visibleSanitizedHtmlText;
-      final renderedText = block.plainText.trim().isNotEmpty
-          ? block.plainText
+      final blockText = quotedHistoryExpanded
+          ? (block.emailDisplayBody?.originalText ?? block.plainText)
+          : (block.emailDisplayBody?.text ?? block.plainText);
+      final renderedText = blockText.trim().isNotEmpty
+          ? blockText
           : (visibleSanitizedHtmlText ?? _emptyText);
       final shouldRenderHtmlBody =
           normalizedHtmlBody != null &&
@@ -3073,12 +3087,16 @@ class _ChatState extends State<Chat> {
               HtmlContentCodec.shouldRenderRichEmailHtml(
                 normalizedHtmlBody: normalizedHtmlBody,
                 normalizedHtmlText: normalizedHtmlText,
-                renderedText: renderedText,
+                renderedText:
+                    block.emailDisplayBody?.originalText ?? renderedText,
                 derivation: emailDerivation,
               ));
       final blockDetails = index == visibleBlocks.length - 1
           ? messageDetails
           : const <InlineSpan>[];
+      final displayMessageText = quotedHistoryExpanded
+          ? (block.emailDisplayBody?.expandedText ?? renderedText)
+          : renderedText;
       if (shouldRenderHtmlBody) {
         _appendInlineEmailHtmlBubbleContent(
           context: context,
@@ -3087,10 +3105,20 @@ class _ChatState extends State<Chat> {
           autoLoadEmailImages: autoLoadEmailImages,
           hasRemoteHtmlImages: emailDerivation.containsRemoteImages,
           rawHtmlBody: block.resolvedHtmlBody,
-          normalizedHtmlBody: normalizedHtmlBody,
-          normalizedHtmlText: visibleSanitizedHtmlText,
+          normalizedHtmlBody: quotedHistoryExpanded
+              ? (block.emailDisplayBody?.expandedHtml ?? normalizedHtmlBody)
+              : (block.emailDisplayBody?.collapsedHtml ??
+                    block.emailDisplayBody?.expandedHtml ??
+                    normalizedHtmlBody),
+          normalizedHtmlText: block.emailDisplayBody == null
+              ? visibleSanitizedHtmlText
+              : displayMessageText,
           emailDerivation: emailDerivation,
-          preparedHtmlBody: emailDerivation.preparedFlutterHtml,
+          preparedHtmlBody: quotedHistoryExpanded
+              ? (block.emailDisplayBody?.expandedPreparedHtml ??
+                    emailDerivation.preparedFlutterHtml)
+              : (block.emailDisplayBody?.preparedHtml ??
+                    emailDerivation.preparedFlutterHtml),
           timelineMessageId: timelineMessageId,
           sourceMessageId: block.sourceMessageId,
           originalContentKey: blockOriginalContentKey,
@@ -3104,20 +3132,36 @@ class _ChatState extends State<Chat> {
           detailOpticalOffsetFactors: detailOpticalOffsetFactors,
           bubbleTextChildren: bubbleTextChildren,
         );
-        continue;
+      } else {
+        _appendTextBodyBubbleContent(
+          context: context,
+          bubbleContentKey:
+              '${bubbleContentKey}_email_block_${block.sourceMessageId}',
+          displayMessageText: displayMessageText,
+          trimmedDisplayMessageText: displayMessageText.trim(),
+          baseTextStyle: baseTextStyle,
+          linkStyle: linkStyle,
+          messageDetails: blockDetails,
+          detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+          bubbleTextChildren: bubbleTextChildren,
+        );
       }
-      _appendTextBodyBubbleContent(
-        context: context,
-        bubbleContentKey:
-            '${bubbleContentKey}_email_block_${block.sourceMessageId}',
-        displayMessageText: renderedText,
-        trimmedDisplayMessageText: renderedText.trim(),
-        baseTextStyle: baseTextStyle,
-        linkStyle: linkStyle,
-        messageDetails: blockDetails,
-        detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-        bubbleTextChildren: bubbleTextChildren,
-      );
+      if (block.emailDisplayBody?.hasCollapsedHistory == true &&
+          (quotedHistoryExpanded ||
+              block.emailDisplayBody?.hasCollapsedHistoryFor(
+                    useHtml:
+                        shouldRenderHtmlBody &&
+                        (!emailPlainTextBubbleExperiment || isSingleSelection),
+                  ) ==
+                  true)) {
+        bubbleTextChildren.add(
+          EmailQuotedHistoryToggle(
+            expanded: quotedHistoryExpanded,
+            foregroundColor: linkStyle.color,
+            onPressed: () => _toggleEmailQuotedHistory(block.sourceMessageId),
+          ),
+        );
+      }
     }
   }
 
@@ -3384,9 +3428,16 @@ class _ChatState extends State<Chat> {
         bubbleTextChildren: bubbleTextChildren,
       );
     }
-    final rawRenderedText = timelineMessageItem.renderedText;
+    final quotedHistoryExpanded = _expandedEmailQuoteMessageIds.contains(
+      messageModel.stanzaID,
+    );
+    final rawRenderedText = quotedHistoryExpanded
+        ? (timelineMessageItem.emailDisplayBody?.originalText ??
+              timelineMessageItem.renderedText)
+        : timelineMessageItem.renderedText;
     final groupedEmailBodyBlocks = timelineMessageItem.emailBodyBlocks;
-    final messageText = isEmailMessage
+    final messageText =
+        isEmailMessage && timelineMessageItem.emailDisplayBody == null
         ? ChatSubjectCodec.previewBodyText(rawRenderedText)
         : rawRenderedText;
     final trimmedRenderedText = messageText.trim();
@@ -3420,7 +3471,9 @@ class _ChatState extends State<Chat> {
           normalizedHtmlText: visibleSanitizedHtmlText,
           derivation: emailDerivation,
         );
-    final displayMessageText = messageText;
+    final displayMessageText = quotedHistoryExpanded
+        ? (timelineMessageItem.emailDisplayBody?.expandedText ?? messageText)
+        : messageText;
     final trimmedDisplayMessageText = displayMessageText.trim();
     final textBubbleMessageText =
         isEmailMessage && trimmedDisplayMessageText.isEmpty
@@ -3486,6 +3539,7 @@ class _ChatState extends State<Chat> {
         shouldRenderTextContent &&
         !showsAttachmentOnlySurface &&
         !isSingleSelection &&
+        !quotedHistoryExpanded &&
         collapsedEmailPreviewText.isNotEmpty &&
         collapsedEmailPreviewText != fullEmailPreviewText;
     final shouldPreferRichEmailHtml =
@@ -3494,7 +3548,8 @@ class _ChatState extends State<Chat> {
         HtmlContentCodec.shouldRenderRichEmailHtml(
           normalizedHtmlBody: normalizedHtmlBody,
           normalizedHtmlText: normalizedHtmlText,
-          renderedText: displayMessageText,
+          renderedText:
+              timelineMessageItem.emailDisplayBody?.originalText ?? messageText,
           derivation: emailDerivation,
         );
     final hasEmailHtmlBody = isEmailMessage && normalizedHtmlBody != null;
@@ -3558,10 +3613,21 @@ class _ChatState extends State<Chat> {
           autoLoadEmailImages: autoLoadEmailImages,
           hasRemoteHtmlImages: inlineEmailDerivation.containsRemoteImages,
           rawHtmlBody: resolvedHtmlBody,
-          normalizedHtmlBody: normalizedHtmlBody,
-          normalizedHtmlText: visibleSanitizedHtmlText,
+          normalizedHtmlBody: quotedHistoryExpanded
+              ? (timelineMessageItem.emailDisplayBody?.expandedHtml ??
+                    normalizedHtmlBody)
+              : (timelineMessageItem.emailDisplayBody?.collapsedHtml ??
+                    timelineMessageItem.emailDisplayBody?.expandedHtml ??
+                    normalizedHtmlBody),
+          normalizedHtmlText: timelineMessageItem.emailDisplayBody == null
+              ? visibleSanitizedHtmlText
+              : displayMessageText,
           emailDerivation: inlineEmailDerivation,
-          preparedHtmlBody: inlineEmailDerivation.preparedFlutterHtml,
+          preparedHtmlBody: quotedHistoryExpanded
+              ? (timelineMessageItem.emailDisplayBody?.expandedPreparedHtml ??
+                    inlineEmailDerivation.preparedFlutterHtml)
+              : (timelineMessageItem.emailDisplayBody?.preparedHtml ??
+                    inlineEmailDerivation.preparedFlutterHtml),
           timelineMessageId: messageModel.stanzaID,
           sourceMessageId: messageModel.stanzaID,
           originalContentKey: originalEmailContentKey,
@@ -3586,6 +3652,24 @@ class _ChatState extends State<Chat> {
         messageDetails: messageDetails,
         detailOpticalOffsetFactors: detailOpticalOffsetFactors,
         bubbleTextChildren: bubbleTextChildren,
+      );
+    }
+    if (groupedEmailBodyBlocks.isEmpty &&
+        shouldRenderTextContent &&
+        timelineMessageItem.emailDisplayBody?.hasCollapsedHistory == true &&
+        (quotedHistoryExpanded ||
+            timelineMessageItem.emailDisplayBody?.hasCollapsedHistoryFor(
+                  useHtml:
+                      shouldRenderInlineEmailHtmlBody &&
+                      (!emailPlainTextBubbleExperiment || isSingleSelection),
+                ) ==
+                true)) {
+      bubbleTextChildren.add(
+        EmailQuotedHistoryToggle(
+          expanded: quotedHistoryExpanded,
+          foregroundColor: linkStyle.color,
+          onPressed: () => _toggleEmailQuotedHistory(messageModel.stanzaID),
+        ),
       );
     }
     if (!timelineMessageItem.retracted &&
@@ -4652,9 +4736,7 @@ class _ChatState extends State<Chat> {
     return true;
   }
 
-  void _ensureRecipientBarHeightCleared() {
-    // No-op now that recipient bar height is derived from layout constraints.
-  }
+  void _ensureRecipientBarHeightCleared() {}
 
   FileMetadataData? _metadataFor({
     required ChatState state,
@@ -7190,6 +7272,8 @@ class _ChatState extends State<Chat> {
       required EmailHtmlDerivation emailDerivation,
       required String originalContentKey,
       required String? messageDatabaseId,
+      required String? collapsedHtml,
+      required String? expandedHtml,
     }) {
       final originalContentApproved = _originalEmailContentKeys.contains(
         originalContentKey,
@@ -7206,7 +7290,9 @@ class _ChatState extends State<Chat> {
       contentKeys.add(
         _emailWebViewHeightCacheKey(
           bubbleContentKey: bubbleContentKey,
-          html: normalizedHtmlBody,
+          html: _expandedEmailQuoteMessageIds.contains(messageDatabaseId)
+              ? (expandedHtml ?? normalizedHtmlBody)
+              : (collapsedHtml ?? expandedHtml ?? normalizedHtmlBody),
           contentMode: emailHtmlContentMode,
           shouldLoadImages: shouldLoadImages,
           baseFontSize: webViewBaseFontSize,
@@ -7232,6 +7318,8 @@ class _ChatState extends State<Chat> {
         emailDerivation: emailDerivation,
         originalContentKey: _emailOriginalContentKeyForBlock(block),
         messageDatabaseId: block.sourceMessageId,
+        collapsedHtml: block.emailDisplayBody?.collapsedHtml,
+        expandedHtml: block.emailDisplayBody?.expandedHtml,
       );
     }
     if (contentKeys.isNotEmpty) {
@@ -7265,6 +7353,8 @@ class _ChatState extends State<Chat> {
         timelineItem.messageModel,
       ),
       messageDatabaseId: timelineItem.messageModel.stanzaID,
+      collapsedHtml: timelineItem.emailDisplayBody?.collapsedHtml,
+      expandedHtml: timelineItem.emailDisplayBody?.expandedHtml,
     );
     return contentKeys;
   }

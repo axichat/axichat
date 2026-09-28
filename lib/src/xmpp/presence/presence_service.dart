@@ -316,7 +316,6 @@ class XmppPresenceManager extends mox.PresenceManager {
     mox.JID? to,
     bool trackDirected = false,
   }) async {
-    // Convert show string to Presence enum for backward compatibility
     final presence = show != null ? Presence.fromString(show) : null;
 
     await _ensureDirectedRecipientsLoaded();

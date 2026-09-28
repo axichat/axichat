@@ -5,8 +5,6 @@ import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 
-/// Shared checkbox used by calendar controls to keep a compact visual while
-/// still providing a comfortable tap target inside the surrounding tile.
 class CalendarCheckbox extends StatelessWidget {
   const CalendarCheckbox({
     super.key,

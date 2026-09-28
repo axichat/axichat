@@ -154,7 +154,6 @@ class _TaskTargetAwareLongPressDraggable<T extends Object>
   }
 }
 
-/// Wraps a task tile with Flutter's [Draggable] infrastructure.
 class CalendarTaskDraggable extends StatefulWidget {
   const CalendarTaskDraggable({
     super.key,

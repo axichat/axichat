@@ -9,10 +9,6 @@ import 'package:axichat/src/common/ui/modal_close_button.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-/// Shows a bottom sheet on mobile form factors and a dialog on desktop/tablet.
-///
-/// Keeps the builder API identical to `showModalBottomSheet` so existing sheet
-/// content can be reused without branching at call sites.
 Future<T?> showAdaptiveBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,

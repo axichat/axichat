@@ -3,7 +3,6 @@
 
 import 'package:axichat/src/localization/app_localizations.dart';
 
-/// Shared filter ids used by search surfaces so we keep naming aligned.
 enum SearchFilterId {
   all,
   contacts,
@@ -19,7 +18,6 @@ enum SearchFilterId {
   contactFolderNewsletters,
 }
 
-/// Shared sort order used by search surfaces so we keep naming aligned.
 enum SearchSortOrder {
   newestFirst,
   oldestFirst;

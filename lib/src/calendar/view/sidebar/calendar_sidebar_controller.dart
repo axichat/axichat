@@ -10,9 +10,6 @@ class TaskPopoverAnchorToken {
   TaskPopoverAnchorToken();
 }
 
-/// Declarative UI controller for the calendar sidebar. This controller keeps
-/// purely-presentational sidebar state out of the app-wide blocs while still
-/// enabling widgets to rebuild reactively.
 class CalendarSidebarController extends ChangeNotifier {
   CalendarSidebarController({
     required double width,

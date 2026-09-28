@@ -311,7 +311,10 @@ String _plainEmailBodyCandidateFromValues({String? body, String? subject}) {
         )
       : split.body;
   final previewBody = ChatSubjectCodec.previewBodyText(resolvedBody).trim();
-  final forwardedContent = splitForwardedBodyContent(resolvedBody);
+  final forwardedContent = splitForwardedBodyContent(
+    resolvedBody,
+    decodeQuotedPrintable: false,
+  );
   if (forwardedContent.body.trim().isEmpty) {
     return previewBody;
   }

@@ -6523,7 +6523,7 @@ WHERE delta_account_id = ?
 
   @override
   Future<void> removeChatMessages(String jid) async {
-    const int deleteBatchSize = 900; // stays under SQLite's 999-variable limit
+    const int deleteBatchSize = 900;
     Iterable<List<T>> chunked<T>(List<T> items) sync* {
       for (var index = 0; index < items.length; index += deleteBatchSize) {
         final end = index + deleteBatchSize;
@@ -8159,8 +8159,7 @@ WHERE stanza_i_d = ?
   }
 
   @override
-  Future<void> setLastPreKeyRotationTime(String jid, DateTime time) async {
-    // TODO: Add lastPreKeyRotation column to omemo_devices table
+  Future<void> setLastPreKeyRotationTime(String jid, DateTime time) async {    // TODO: Add lastPreKeyRotation column to omemo_devices table
     // For now, this is a no-op
     // You'll need to update the database schema to properly store this
   }
@@ -14496,8 +14495,7 @@ String? _trimmedReferenceValue(String? value) {
 QueryExecutor _openDatabase(File file, String passphrase) {
   return LazyDatabase(() async {
     final token = RootIsolateToken.instance!;
-    if (kDebugMode) {
-      // await file.delete();
+    if (kDebugMode) {      // await file.delete();
     }
     return NativeDatabase.createInBackground(
       file,
@@ -14516,7 +14514,6 @@ QueryExecutor _openDatabase(File file, String passphrase) {
           throw UnsupportedError('SQLCipher library unavailable');
         }
 
-        // This will be used with PBKDF2 to get the actual key.
         final escapedKey = passphrase.replaceAll("'", "''");
         rawDb.execute("PRAGMA key = '$escapedKey'");
       },

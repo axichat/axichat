@@ -1244,6 +1244,8 @@
   "chatEmailLoadImagesButton": "Load images",
   "chatEmailInteractiveContentBlockedLabel": "Interactive content blocked for safety",
   "chatEmailUnblockInteractiveContentButton": "Unblock",
+  "chatEmailExpandQuoted": "Expand quoted",
+  "chatEmailCollapseQuoted": "Collapse quoted",
   "chatEmailViewOriginalButton": "View original",
   "chatEmailViewingOriginalButton": "Viewing original",
   "chatEmailOriginalContentConfirmTitle": "View original email?",

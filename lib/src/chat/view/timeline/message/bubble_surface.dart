@@ -7,7 +7,6 @@ import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// Slots managed by [ChatBubbleSurface].
 enum _ChatBubbleSlot { body, reaction, recipients, avatar, selection }
 
 class _ChatBubbleSlotWidget extends ParentDataWidget<_ChatBubbleParentData> {
@@ -499,8 +498,6 @@ class RenderChatBubbleSurface extends RenderBox
     final horizontalAnchor =
         anchor == _CutoutAnchor.top || anchor == _CutoutAnchor.bottom;
     if (type == _CutoutType.avatar && anchor == _CutoutAnchor.left) {
-      // Avatar: carve a quarter cutout at the top-left corner and center the
-      // avatar over the bubble origin.
       final avatarSize = math.max(style.minThickness, style.depth * 2);
       child.layout(
         BoxConstraints.tight(Size.square(avatarSize)),

@@ -3146,6 +3146,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get chatEmailUnblockInteractiveContentButton => 'Débloquer';
 
   @override
+  String get chatEmailExpandQuoted => 'Développer le texte cité';
+
+  @override
+  String get chatEmailCollapseQuoted => 'Réduire le texte cité';
+
+  @override
   String get chatEmailViewOriginalButton => 'Voir l’original';
 
   @override

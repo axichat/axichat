@@ -1067,7 +1067,6 @@ class _QuickAddActions extends StatelessWidget {
   }
 }
 
-// Helper function to show the modal
 Future<void> showQuickAddModal({
   required BuildContext context,
   required T Function<T>() locate,

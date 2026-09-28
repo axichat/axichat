@@ -39,8 +39,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_task_drag_onboarding.da
 
 const bool _calendarLoadingOverlayEnabled = false;
 
-/// Base [State] used by both the authenticated and guest calendar surfaces to
-/// host the shared drag/tab interactions, sidebars, and layout switching.
 abstract class CalendarExperienceState<
   W extends StatefulWidget,
   B extends BaseCalendarBloc
@@ -710,14 +708,10 @@ abstract class CalendarExperienceState<
   @protected
   void onCalendarDragSessionEnded() {}
 
-  /// Hook for subclasses to react to bloc state changes.
   void handleStateChanges(BuildContext context, CalendarState state);
 
-  /// Allows subclasses to react whenever the responsive layout switches.
   void onLayoutModeResolved(CalendarState state, bool usesDesktopLayout) {}
 
-  /// Builds the navigation header. Subclasses can wrap the base navigation in
-  /// additional chrome (padding, background, etc.).
   @protected
   Widget buildNavigation(
     BuildContext context,
@@ -771,8 +765,6 @@ abstract class CalendarExperienceState<
     return Padding(padding: padding, child: base);
   }
 
-  /// Margins for the navigation wrapper, allowing guest mode to provide layout
-  /// spacing.
   EdgeInsets? navigationPadding(
     CalendarResponsiveSpec spec,
     bool usesDesktopLayout,
@@ -813,7 +805,6 @@ abstract class CalendarExperienceState<
     bool usesDesktopLayout,
   ) => null;
 
-  /// Builds the error banner shown above the content, if any.
   Widget? buildErrorBanner(
     BuildContext context,
     CalendarState state,
@@ -836,8 +827,6 @@ abstract class CalendarExperienceState<
     bool usesDesktopLayout,
   ) => null;
 
-  /// Builds the tab label for the schedule pane. Subclasses can override to
-  /// customize text/style.
   Widget buildScheduleTabLabel(BuildContext context) {
     return AxiNowTicker(
       interval: calendarClockTickInterval,
@@ -881,7 +870,6 @@ abstract class CalendarExperienceState<
     return mediaQuery.viewInsets.bottom > 0 ? 0 : mediaQuery.viewPadding.bottom;
   }
 
-  /// Builds the tasks tab label so guests can tint it differently.
   Widget buildTasksTabLabel(
     BuildContext context,
     bool highlight,
@@ -933,20 +921,16 @@ abstract class CalendarExperienceState<
     );
   }
 
-  /// Wraps the tab/cancel bucket chrome for mobile layouts.
   CalendarMobileTabShell buildMobileTabShell(
     BuildContext context,
     Widget tabSwitcher,
     Widget cancelBucket,
   );
 
-  /// Optional top header displayed above the desktop layout.
   Widget? buildDesktopTopHeader(Widget navigation, Widget? errorBanner);
 
-  /// Optional header inserted between the desktop chrome and the calendar grid.
   Widget? buildDesktopBodyHeader(Widget navigation, Widget? errorBanner);
 
-  /// Header builder for the mobile split scaffold.
   Widget buildMobileHeader(
     BuildContext context,
     CalendarState state,
@@ -955,7 +939,6 @@ abstract class CalendarExperienceState<
     Widget? errorBanner,
   );
 
-  /// Builds the body placed underneath the Stack inside the Scaffold.
   Widget buildScaffoldBody(
     BuildContext context,
     CalendarState state,
@@ -963,46 +946,34 @@ abstract class CalendarExperienceState<
     Widget layout,
   );
 
-  /// Allows subclasses to provide loading overlays with custom tinting.
   Widget buildLoadingOverlay(BuildContext context) =>
       const CalendarLoadingOverlay();
 
-  /// Whether account-level XMPP operation progress should float over this
-  /// calendar surface.
   bool get showXmppOperationOverlay => false;
 
-  /// Only show the blocking overlay when the calendar is empty and bootstrapping.
   bool shouldShowLoadingOverlay(CalendarState state) =>
       _calendarLoadingOverlayEnabled &&
       state.isLoading &&
       state.model.tasks.isEmpty &&
       state.model.dayEvents.isEmpty;
 
-  /// Wraps the Scaffold with additional chrome (like task feedback observers).
   Widget wrapWithTaskFeedback(BuildContext context, Widget child) => child;
 
-  /// Background color for the scaffold + keyboard scope.
   Color resolveSurfaceColor(BuildContext context);
 
-  /// Whether the scaffold should resize when the keyboard is shown.
   bool shouldResizeForKeyboard(bool usesDesktopLayout) => usesDesktopLayout;
 
-  /// Whether the mobile split scaffold should respect top safe area insets.
   bool get useMobileSafeAreaTop => false;
 
-  /// Whether the mobile split scaffold should respect bottom safe area insets.
   bool get useMobileSafeAreaBottom => false;
 
-  /// Used in drag cancel logging to distinguish surfaces.
   String get dragLogTag;
 
-  /// Computes whether desktop layout should be used for the given size class.
   bool shouldUseDesktopLayout(
     CalendarSizeClass sizeClass,
     MediaQueryData mediaQuery,
   );
 
-  /// Allows guests to adapt the resolved size class for landscape phones.
   CalendarSizeClass resolveLayoutSizeClass(
     CalendarResponsiveSpec spec,
     MediaQueryData mediaQuery,

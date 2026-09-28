@@ -589,6 +589,137 @@ pre, code {
     }
   }
 
+  static bool isBlockTagForText(String? tag) => _blockTags.contains(tag);
+
+  static bool containsRecognizedHtml(String text) {
+    final openingTags = <String>{};
+    final tags = RegExp(
+      r'<(/?)([a-z][a-z0-9:-]*)(?=[\s/>])[^>]*>',
+      caseSensitive: false,
+    ).allMatches(text);
+    for (final match in tags) {
+      final tag = match.group(2)!.toLowerCase();
+      if (_blockTags.contains(tag) ||
+          _sanitizedAllowedTags.contains(tag) ||
+          _plainTextHtmlTags.contains(tag) ||
+          _plainTextHtmlIgnoredTags.contains(tag) ||
+          _webViewRemovedTags.contains(tag)) {
+        return true;
+      }
+      if (match.group(1)!.isEmpty) {
+        openingTags.add(tag);
+      } else if (openingTags.contains(tag)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static String toEmailBodyDisplayText(String html) {
+    final document = html_parser.parse(_truncateHtmlInput(html));
+    _limitEmailBodyNodes(
+      document.nodes,
+      _HtmlNodeBudget(
+        maxNodes: _maxHtmlNodeCount,
+        maxDepth: _maxHtmlDepth,
+        maxDuration: _maxHtmlParseDuration,
+      ),
+      0,
+    );
+    for (final element in document.querySelectorAll(
+      _emailRecoveryContainerTags.join(','),
+    )) {
+      if (_isHiddenEmailElement(element) ||
+          _hasRecoverableEmailHidingStyle(element.attributes['style'])) {
+        continue;
+      }
+      element.replaceWith(
+        dom.Element.tag(_blockTags.contains(element.localName) ? 'div' : 'span')
+          ..attributes.addAll(element.attributes)
+          ..nodes.addAll(element.nodes.toList()),
+      );
+    }
+    _prepareStaticEmailContentNodes(
+      document.nodes,
+      _HtmlNodeBudget(
+        maxNodes: _maxHtmlNodeCount,
+        maxDepth: _maxHtmlDepth,
+        maxDuration: _maxHtmlParseDuration,
+      ),
+      0,
+      restoreSubstantialHiddenEmailBody:
+          _visibleEmailTextLooksLikeForwardedEnvelopeOnly(document.nodes),
+    );
+    for (final element in document.querySelectorAll('*')) {
+      if (_isBlockedWebViewElement(element) ||
+          _plainTextHtmlIgnoredTags.contains(element.localName) ||
+          element.localName == 'img' ||
+          _isHiddenEmailElement(element) ||
+          _hasRecoverableEmailHidingStyle(element.attributes['style'])) {
+        element.replaceWith(dom.Text(' '));
+      } else if (_flutterTableCellTags.contains(element.localName)) {
+        element.replaceWith(
+          dom.Element.tag('div')..nodes.addAll(element.nodes.toList()),
+        );
+      }
+    }
+    return _emailDisplayTextFromNodes(document.body?.nodes ?? const []);
+  }
+
+  static void _limitEmailBodyNodes(
+    List<dom.Node> nodes,
+    _HtmlNodeBudget budget,
+    int depth,
+  ) {
+    for (var index = 0; index < nodes.length; index++) {
+      if (!budget.allow(depth)) {
+        nodes.removeRange(index, nodes.length);
+        return;
+      }
+      _limitEmailBodyNodes(nodes[index].nodes, budget, depth + 1);
+    }
+  }
+
+  static String toEmailDisplayText(
+    String preparedHtml, {
+    bool includeLinkTargets = true,
+  }) {
+    final fragment = html_parser.parseFragment(
+      _truncateHtmlInput(preparedHtml),
+    );
+    return _emailDisplayTextFromNodes(
+      fragment.nodes,
+      includeLinkTargets: includeLinkTargets,
+    );
+  }
+
+  static String _emailDisplayTextFromNodes(
+    List<dom.Node> nodes, {
+    bool includeLinkTargets = true,
+  }) {
+    final buffer = StringBuffer();
+    _appendPlainText(
+      buffer,
+      nodes,
+      _HtmlNodeBudget(
+        maxNodes: _maxHtmlNodeCount,
+        maxDepth: _maxHtmlDepth,
+        maxDuration: _maxHtmlParseDuration,
+      ),
+      0,
+      includeLinkTargets: includeLinkTargets,
+      preserveParagraphs: true,
+    );
+    return buffer
+        .toString()
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .join('\n')
+        .trim();
+  }
+
   static const int _maxEmailDerivationEntries = 256;
   static const int _maxEmailDerivationCacheBytes = 4 * 1024 * 1024;
   static final LinkedHashMap<
@@ -3504,6 +3635,7 @@ pre, code {
     _HtmlNodeBudget budget,
     int depth, {
     required bool includeLinkTargets,
+    bool preserveParagraphs = false,
   }) {
     for (final node in nodes) {
       if (!budget.allow(depth)) {
@@ -3526,12 +3658,19 @@ pre, code {
             budget,
             depth + 1,
             includeLinkTargets: includeLinkTargets,
+            preserveParagraphs: preserveParagraphs,
           );
           continue;
         }
-        final isBlock = _blockTags.contains(tag);
+        final isBlock = isBlockTagForText(tag);
         if (isBlock) {
           _appendLineBreak(buffer);
+          if (preserveParagraphs &&
+              tag == 'p' &&
+              buffer.isNotEmpty &&
+              !buffer.toString().endsWith('\n\n')) {
+            buffer.write('\n');
+          }
         }
         _appendPlainText(
           buffer,
@@ -3539,9 +3678,16 @@ pre, code {
           budget,
           depth + 1,
           includeLinkTargets: includeLinkTargets,
+          preserveParagraphs: preserveParagraphs,
         );
         if (isBlock) {
           _appendLineBreak(buffer);
+          if (preserveParagraphs &&
+              tag == 'p' &&
+              buffer.isNotEmpty &&
+              !buffer.toString().endsWith('\n\n')) {
+            buffer.write('\n');
+          }
         }
         continue;
       }
@@ -3552,6 +3698,7 @@ pre, code {
           budget,
           depth + 1,
           includeLinkTargets: includeLinkTargets,
+          preserveParagraphs: preserveParagraphs,
         );
       }
     }
@@ -3563,6 +3710,7 @@ pre, code {
     _HtmlNodeBudget budget,
     int depth, {
     required bool includeLinkTargets,
+    bool preserveParagraphs = false,
   }) {
     final labelBuffer = StringBuffer();
     _appendPlainText(
@@ -3571,6 +3719,7 @@ pre, code {
       budget,
       depth,
       includeLinkTargets: includeLinkTargets,
+      preserveParagraphs: preserveParagraphs,
     );
     final label = labelBuffer.toString();
     buffer.write(label);

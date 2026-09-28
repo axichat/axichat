@@ -93,19 +93,13 @@ extension CalendarTaskInstanceX on CalendarTask {
     return end.isAfter(rangeStart) && start.isBefore(rangeEnd);
   }
 
-  /// True if this task represents a generated occurrence rather than the
-  /// persisted base record.
   bool get isOccurrence =>
       id.contains(_occurrenceSeparator) && hasRecurrenceData;
 
-  /// True for any task whose identifier encodes a derived instance (recurrence
-  /// occurrence or split segment).
   bool get hasDerivedInstance => id.contains(_occurrenceSeparator);
 
-  /// True when the task participates in a recurring series.
   bool get isSeries => hasRecurrenceData;
 
-  /// The persistent task identifier associated with this instance.
   String get baseId {
     if (!hasDerivedInstance) {
       return id;
@@ -117,10 +111,8 @@ extension CalendarTaskInstanceX on CalendarTask {
     return id.substring(0, separatorIndex);
   }
 
-  /// Identifier suffix for this occurrence, if applicable.
   String? get occurrenceKey => isOccurrence ? occurrenceKeyFrom(id) : null;
 
-  /// Unique key for the base (template) occurrence when this task repeats.
   String? get baseOccurrenceKey {
     final scheduled = scheduledTime;
     if (scheduled == null) {
@@ -135,9 +127,6 @@ extension CalendarTaskInstanceX on CalendarTask {
     return scheduled.microsecondsSinceEpoch.toString();
   }
 
-  /// Returns the base occurrence (the first scheduled instance) for recurring
-  /// tasks, applying any overrides. Returns `null` if the base occurrence has
-  /// been cancelled or the task is unscheduled.
   CalendarTask? baseOccurrenceInstance() =>
       _baseOccurrenceInstance(_occurrenceOverrideProjection);
 
@@ -171,7 +160,6 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
   }
 
-  /// Resolves a specific occurrence instance, applying overrides when present.
   CalendarTask? occurrenceForId(String occurrenceId) {
     final key = occurrenceKeyFrom(occurrenceId);
     if (key == null) {
@@ -213,7 +201,6 @@ extension CalendarTaskInstanceX on CalendarTask {
     );
   }
 
-  /// Resolves the original scheduled start for a given occurrence key.
   DateTime? originalStartForOccurrenceKey(String key) =>
       _originalStartForKey(key);
 
@@ -233,7 +220,6 @@ extension CalendarTaskInstanceX on CalendarTask {
     return overrides;
   }
 
-  /// Creates a concrete occurrence instance for UI/state consumption.
   CalendarTask createOccurrenceInstance({
     required DateTime originalStart,
     required String occurrenceKey,

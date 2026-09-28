@@ -3,8 +3,6 @@
 
 import 'package:shorebird_code_push/shorebird_code_push.dart';
 
-/// F-Droid and other non-Play Android builds pass
-/// `--dart-define=ENABLE_SHOREBIRD=false` to disable OTA patching.
 const bool kEnableShorebird = bool.fromEnvironment(
   'ENABLE_SHOREBIRD',
   defaultValue: true,

@@ -417,7 +417,7 @@ extension CalendarStateExtensions on CalendarState {
 
   DateTime get weekStart {
     final date = selectedDate;
-    final weekday = date.weekday; // Monday = 1, Sunday = 7
+    final weekday = date.weekday;
     final daysFromMonday = weekday - DateTime.monday;
     return DateTime(
       date.year,
