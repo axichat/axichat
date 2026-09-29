@@ -61,6 +61,7 @@ class _AxiMoreState extends State<AxiMore> {
           (action) => AxiMenuAction(
             key: action.key,
             loading: action.loading,
+            selected: action.selected,
             label: action.label,
             child: action.child,
             icon: action.icon,

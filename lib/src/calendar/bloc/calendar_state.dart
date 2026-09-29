@@ -23,19 +23,6 @@ import 'package:axichat/src/localization/app_localizations.dart';
 part 'calendar_state.freezed.dart';
 
 @immutable
-class TaskFocusRequest {
-  const TaskFocusRequest({
-    required this.taskId,
-    required this.anchor,
-    required this.token,
-  });
-
-  final String taskId;
-  final DateTime anchor;
-  final int token;
-}
-
-@immutable
 class CalendarSyncWarning {
   const CalendarSyncWarning({required this.type});
 
@@ -134,7 +121,6 @@ abstract class CalendarState with _$CalendarState {
     @Default(<String>{}) Set<String> acknowledgedCalendarAlertKeys,
     @Default(false) bool canUndo,
     @Default(false) bool canRedo,
-    TaskFocusRequest? pendingFocus,
     String? focusedCriticalPathId,
     @Default(false) bool isTaskCreationSubmitting,
     CalendarTaskCreationError? taskCreationError,

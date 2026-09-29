@@ -1275,24 +1275,38 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
               behavior: const AxiDragScrollBehavior(),
               child: content,
             );
-            content = EnvScope(
-              child: _ShortcutBindings(
-                enabled: authenticatedOperationsAllowed,
-                child: ListenableBuilder(
-                  listenable: _router.routerDelegate,
-                  child: content,
-                  builder: (context, child) => DesktopMenuShell(
-                    actionsEnabled: authenticatedOperationsAllowed,
-                    homeActionsAvailable: _isOnHomeRoute(),
-                    onOpenSettings: authenticatedOperationsAllowed
-                        ? () => _router.go(const ProfileRoute().location)
-                        : null,
-                    child: child!,
+            final routedApp = content;
+            content = Builder(
+              builder: (context) {
+                final updatePromptPresented =
+                    UpdatePromptNavigationScope.isPresentedOf(context);
+                return EnvScope(
+                  child: _ShortcutBindings(
+                    enabled:
+                        authenticatedOperationsAllowed &&
+                        !updatePromptPresented,
+                    child: ListenableBuilder(
+                      listenable: _router.routerDelegate,
+                      child: routedApp,
+                      builder: (context, child) => DesktopMenuShell(
+                        actionsEnabled:
+                            authenticatedOperationsAllowed &&
+                            !updatePromptPresented,
+                        homeActionsAvailable: _isOnHomeRoute(),
+                        onOpenSettings:
+                            authenticatedOperationsAllowed &&
+                                !updatePromptPresented
+                            ? () => _router.go(const ProfileRoute().location)
+                            : null,
+                        child: child!,
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             );
             content = UpdatePromptOverlay(
+              backButtonDispatcher: _router.backButtonDispatcher,
               canPresentPrompt: _canPresentUpdatePrompt(
                 authComplete: authenticatedOperationsAllowed,
               ),
@@ -1449,6 +1463,9 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
                 .read<AuthenticationCubit>()
                 .state
                 .allowsAuthenticatedOperations) {
+          return;
+        }
+        if (_pendingNotificationIntent != intent) {
           return;
         }
         _pendingNotificationIntent = null;
@@ -1677,23 +1694,69 @@ class _MaterialAxichatState extends State<MaterialAxichat> {
   }
 }
 
-class _AxiMotionPreferenceScope extends InheritedWidget {
+class _AxiMotionPreferenceScope extends StatefulWidget {
   const _AxiMotionPreferenceScope({
+    required this.reduceOrnamentalMotion,
+    required this.child,
+  });
+
+  final bool reduceOrnamentalMotion;
+  final Widget child;
+
+  static bool of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceData>()
+            ?.reduceOrnamentalMotion ??
+        (MediaQuery.disableAnimationsOf(context) ||
+            View.maybeOf(
+                  context,
+                )?.platformDispatcher.accessibilityFeatures.reduceMotion ==
+                true);
+  }
+
+  @override
+  State<_AxiMotionPreferenceScope> createState() =>
+      _AxiMotionPreferenceScopeState();
+}
+
+class _AxiMotionPreferenceScopeState extends State<_AxiMotionPreferenceScope>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _AxiMotionPreferenceData(
+    reduceOrnamentalMotion:
+        widget.reduceOrnamentalMotion ||
+        View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion,
+    child: widget.child,
+  );
+}
+
+class _AxiMotionPreferenceData extends InheritedWidget {
+  const _AxiMotionPreferenceData({
     required this.reduceOrnamentalMotion,
     required super.child,
   });
 
   final bool reduceOrnamentalMotion;
 
-  static bool of(BuildContext context) {
-    return context
-            .dependOnInheritedWidgetOfExactType<_AxiMotionPreferenceScope>()
-            ?.reduceOrnamentalMotion ??
-        MediaQuery.disableAnimationsOf(context);
-  }
-
   @override
-  bool updateShouldNotify(_AxiMotionPreferenceScope oldWidget) {
+  bool updateShouldNotify(_AxiMotionPreferenceData oldWidget) {
     return reduceOrnamentalMotion != oldWidget.reduceOrnamentalMotion;
   }
 }

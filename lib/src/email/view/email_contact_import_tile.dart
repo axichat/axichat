@@ -101,8 +101,24 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
   EmailContactImportFormat _format = EmailContactImportFormat.gmail;
   File? _selectedFile;
   String? _selectedFileName;
+  Future<void>? _filePicker;
+  String? _fileError;
 
   Future<void> _pickFile() async {
+    if (_filePicker != null) return;
+    final picker = _selectFile();
+    setState(() {
+      _filePicker = picker;
+      _fileError = null;
+    });
+    try {
+      await picker;
+    } finally {
+      if (mounted) setState(() => _filePicker = null);
+    }
+  }
+
+  Future<void> _selectFile() async {
     final FilePickerResult? pickerResult;
     try {
       pickerResult = await FilePicker.platform.pickFiles(
@@ -128,18 +144,13 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
     setState(() {
       _selectedFile = File(path);
       _selectedFileName = p.basename(path);
+      _fileError = null;
     });
   }
 
   void _showFileAccessError() {
-    final showToast = ShadToaster.maybeOf(context)?.show;
-    if (showToast == null) {
-      return;
-    }
-    showToast(
-      FeedbackToast.error(
-        message: context.l10n.emailContactsImportFileAccessError,
-      ),
+    setState(
+      () => _fileError = context.l10n.emailContactsImportFileAccessError,
     );
   }
 
@@ -161,31 +172,18 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
     return BlocConsumer<EmailContactImportCubit, EmailContactImportState>(
       listener: (context, state) {
         final showToast = ShadToaster.maybeOf(context)?.show;
-        if (showToast == null) {
-          return;
-        }
-        if (state is EmailContactImportFailure) {
-          final tone = _toneForFailure(state.reason);
-          showToast(
-            FeedbackToast(
-              tone: tone,
-              message: _failureMessage(l10n, state.reason),
-            ),
-          );
-          return;
-        }
         if (state is EmailContactImportSuccess) {
           final summary = state.summary;
           if (summary.hasImported) {
-            showToast(
+            showToast?.call(
               FeedbackToast.success(message: _successMessage(l10n, summary)),
             );
-            if (context.canPop()) {
+            if (ModalRoute.of(context)?.isCurrent == true) {
               context.pop();
             }
             return;
           }
-          showToast(
+          showToast?.call(
             FeedbackToast.info(
               message: l10n.emailContactsImportNoValidContacts,
             ),
@@ -194,7 +192,8 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
       },
       builder: (context, state) {
         final bool loading = state is EmailContactImportInProgress;
-        final bool importEnabled = _selectedFile != null && !loading;
+        final bool busy = loading || _filePicker != null;
+        final bool importEnabled = _selectedFile != null && !busy;
         final String fileLabel =
             _selectedFileName ?? l10n.emailContactsImportNoFile;
         final TextStyle fileStyle = _selectedFileName == null
@@ -206,6 +205,7 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
         return AxiInputDialog(
           title: Text(l10n.emailContactsImportTitle),
           loading: loading,
+          canPop: !busy,
           callbackText: l10n.emailContactsImportAction,
           callback: importEnabled ? _startImport : null,
           content: Column(
@@ -223,16 +223,19 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
               ),
               SizedBox(height: spacing.s),
               AxiDropdown<EmailContactImportFormat>(
+                semanticLabel: l10n.emailContactsImportFormatLabel,
                 value: _format,
                 widthBehavior: AxiButtonWidth.expand,
-                onChanged: loading
+                onChanged: busy
                     ? null
                     : (value) {
                         setState(() {
                           _format = value;
                           _selectedFile = null;
                           _selectedFileName = null;
+                          _fileError = null;
                         });
+                        context.read<EmailContactImportCubit>().reset();
                       },
                 options: EmailContactImportFormat.values
                     .map(
@@ -255,25 +258,40 @@ class _EmailContactImportDialogState extends State<EmailContactImportDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      fileLabel,
-                      style: fileStyle,
-                      overflow: TextOverflow.ellipsis,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        fileLabel,
+                        style: fileStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                   AxiButton.outline(
-                    onPressed: loading ? null : _pickFile,
+                    onPressed: busy ? null : _pickFile,
                     child: Text(l10n.emailContactsImportChooseFile),
                   ),
                 ],
               ),
-              if (failureReason != null) ...[
+              if (_fileError != null || failureReason != null) ...[
                 SizedBox(height: spacing.m),
-                Text(
-                  _failureMessage(l10n, failureReason),
-                  style: context.textTheme.small,
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _fileError ?? _failureMessage(l10n, failureReason!),
+                    style: context.textTheme.small,
+                  ),
                 ),
               ],
+              if (state is EmailContactImportSuccess &&
+                  !state.summary.hasImported)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l10n.emailContactsImportNoValidContacts,
+                    style: context.textTheme.small,
+                  ),
+                ),
             ],
           ),
         );
@@ -296,22 +314,6 @@ extension EmailContactImportFormatLabel on EmailContactImportFormat {
       case EmailContactImportFormat.vcard:
         return l10n.emailContactsImportFormatVcard;
     }
-  }
-}
-
-FeedbackTone _toneForFailure(EmailContactImportFailureReason reason) {
-  switch (reason) {
-    case EmailContactImportFailureReason.emptyFile:
-    case EmailContactImportFailureReason.noContacts:
-      return FeedbackTone.info;
-    case EmailContactImportFailureReason.fileTooLarge:
-    case EmailContactImportFailureReason.tooManyContacts:
-    case EmailContactImportFailureReason.unsupportedFileType:
-      return FeedbackTone.warning;
-    case EmailContactImportFailureReason.noEmailAccount:
-    case EmailContactImportFailureReason.readFailure:
-    case EmailContactImportFailureReason.importFailed:
-      return FeedbackTone.error;
   }
 }
 

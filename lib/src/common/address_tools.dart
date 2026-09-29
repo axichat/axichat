@@ -174,6 +174,25 @@ String? validatedBareAddress(String? raw, {int? maxBytes}) {
   return parsed.toBare().toString();
 }
 
+String? validatedMucRoomAddress(String? raw) {
+  final parsed = parseJid(raw);
+  if (parsed == null ||
+      parsed.local.isEmpty ||
+      parsed.domain.isEmpty ||
+      parsed.domain.trim() != parsed.domain ||
+      parsed.resource.isNotEmpty ||
+      parsed.local.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f) ||
+      RegExp(r'''["&'/:<>@]''').hasMatch(parsed.local)) {
+    return null;
+  }
+  try {
+    final domain = xmppDomainToAscii(parsed.domain);
+    return mox.JID(parsed.local, domain, '').toString();
+  } on FormatException {
+    return null;
+  }
+}
+
 String? fullAddress(String? raw) {
   final normalized = normalizeAddress(raw);
   if (normalized == null) return null;

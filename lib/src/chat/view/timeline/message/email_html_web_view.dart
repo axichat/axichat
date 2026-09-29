@@ -2055,6 +2055,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
   _PreparedEmailHtmlInput? _preparedHtmlInputKey;
   double? _contentHeight;
   int _webViewGeneration = 0;
+  int _webViewRetryGeneration = 0;
   int _loadEpoch = 0;
   int _heightMeasurementEpoch = 0;
   Object? _activeWebViewId;
@@ -2568,8 +2569,8 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     required Brightness brightness,
     required bool preserveMeasuredHeight,
   }) async {
+    final loadEpoch = ++_loadEpoch;
     if (mounted) {
-      _loadEpoch++;
       setState(() {
         _isLoading = true;
         _contentFailed = false;
@@ -2638,7 +2639,9 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
         preparedHtmlLength: preparedHtmlData.length,
       );
     }
-    if (!mounted || _preparedHtmlInputKey != inputKey) {
+    if (!mounted ||
+        loadEpoch != _loadEpoch ||
+        _preparedHtmlInputKey != inputKey) {
       _traceMeasurement(
         'prepare-discarded',
         elapsedMs: prepareTimer.elapsedMilliseconds,
@@ -2775,6 +2778,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
   ) {
     final webViewId = _webViewIdForController(controller);
     return mounted &&
+        identical(controller.platform, _controller?.platform) &&
         webViewGeneration != null &&
         webViewGeneration == _webViewGeneration &&
         webViewId == _activeWebViewId &&
@@ -3057,13 +3061,30 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     });
   }
 
-  Future<void> _retryHtml() async {
-    if (_controller == null) {
+  void _retryHtml() {
+    _controller = null;
+    _activeWebViewId = null;
+    _webViewGenerationsById.clear();
+    _webViewGeneration++;
+    _webViewRetryGeneration++;
+    _loadEpoch++;
+    _heightMeasurementEpoch++;
+    _documentHeightObserverInstalled = false;
+    _wheelBridgeInstalled = false;
+    _reloadPreparedHtmlWhenControllerReady = false;
+    _scheduledMeasurementWebViewGeneration = null;
+    _scheduledMeasurementLoadEpoch = null;
+    _linuxFitLockedHeight = null;
+    _lastLinuxPlatformViewId = null;
+    _lastLinuxPlatformViewSize = null;
+    _lastLinuxPlatformViewOffset = null;
+    _resetHeightGrowthDiagnostics();
+    if (_preparedHtmlData == null) {
       _preparedHtmlInputKey = null;
       _refreshPreparedHtml(reload: false);
       return;
     }
-    await _loadHtml();
+    setState(() => _isLoading = true);
   }
 
   void _finishWebViewLoad(
@@ -3964,12 +3985,14 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
       widget._mode.name,
       widget.simplifyLayout,
       widget.useHybridComposition,
+      _webViewRetryGeneration,
     ].join(':'),
   );
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
+    final webViewKey = _webViewSettingsKey;
     if (defaultTargetPlatform == TargetPlatform.linux && _controller != null) {
       _scheduleLinuxPlatformViewResize();
     }
@@ -3991,7 +4014,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
     final webView = _preparedHtmlData == null
         ? null
         : InAppWebView(
-            key: _webViewSettingsKey,
+            key: webViewKey,
             gestureRecognizers: !widget._usesInternalScroll
                 ? _tapOnlyGestureRecognizers
                 : null,
@@ -4002,6 +4025,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
             ),
             initialSettings: _webViewSettings(),
             onWebViewCreated: (controller) {
+              if (!mounted || webViewKey != _webViewSettingsKey) return;
               final webViewGeneration = _beginWebViewGeneration(controller);
               _traceMeasurement(
                 'created',
@@ -4169,7 +4193,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               final webViewGeneration = _webViewGenerationForController(
                 controller,
               );
-              if (webViewGeneration == null) {
+              if (!_canUseController(controller, webViewGeneration)) {
                 return;
               }
               final progressLogBucket = progress >= 100 ? 100 : progress ~/ 25;
@@ -4185,7 +4209,7 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               if (progress >= 100) {
                 _finishWebViewLoad(
                   controller,
-                  webViewGeneration: webViewGeneration,
+                  webViewGeneration: webViewGeneration!,
                 );
               }
             },
@@ -4213,6 +4237,12 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
               );
             },
             shouldOverrideUrlLoading: (controller, navigationAction) async {
+              if (!_canUseController(
+                controller,
+                _webViewGenerationForController(controller),
+              )) {
+                return NavigationActionPolicy.CANCEL;
+              }
               final url = navigationAction.request.url?.toString().trim() ?? '';
               if (url.isEmpty ||
                   url == 'about:blank' ||
@@ -4224,7 +4254,12 @@ class _EmailHtmlWebViewState extends State<EmailHtmlWebView> {
             },
             onDownloadStarting: (controller, downloadStartRequest) {
               final url = downloadStartRequest.url.toString().trim();
-              if (url.isNotEmpty && !url.startsWith(_emailWebViewBaseUrl)) {
+              if (_canUseController(
+                    controller,
+                    _webViewGenerationForController(controller),
+                  ) &&
+                  url.isNotEmpty &&
+                  !url.startsWith(_emailWebViewBaseUrl)) {
                 widget.onLinkTap(url);
               }
               return DownloadStartResponse(

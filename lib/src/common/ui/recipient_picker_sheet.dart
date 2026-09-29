@@ -39,6 +39,8 @@ class RecipientPickerSheet extends StatefulWidget {
     required this.onSubmit,
     this.primaryIconData,
     this.initialRecipients = const <ComposerRecipient>[],
+    this.recipients,
+    this.onRecipientsChanged,
     this.maxRecipients,
     this.loading = false,
     this.errorText,
@@ -50,7 +52,7 @@ class RecipientPickerSheet extends StatefulWidget {
     this.recipientKeyBuilder,
     this.recipientAddError,
     this.canSubmit,
-  });
+  }) : assert(recipients == null || onRecipientsChanged != null);
 
   final Widget title;
   final String primaryLabel;
@@ -58,6 +60,9 @@ class RecipientPickerSheet extends StatefulWidget {
   final VoidCallback onClose;
   final RecipientPickerSubmit onSubmit;
   final List<ComposerRecipient> initialRecipients;
+
+  final List<ComposerRecipient>? recipients;
+  final ValueChanged<List<ComposerRecipient>>? onRecipientsChanged;
   final int? maxRecipients;
   final bool loading;
   final String? errorText;
@@ -75,13 +80,60 @@ class RecipientPickerSheet extends StatefulWidget {
 }
 
 class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
-  late List<ComposerRecipient> _recipients;
+  late List<ComposerRecipient> _localRecipients;
+  final TextEditingController _inputController = TextEditingController();
+  final FocusNode _inputFocus = FocusNode(debugLabel: 'Recipient picker input');
+  bool _showPendingInputError = false;
   final Object _recipientTextInputTapRegionGroup = Object();
+
+  List<ComposerRecipient> get _recipients =>
+      widget.recipients ?? _localRecipients;
 
   @override
   void initState() {
     super.initState();
-    _recipients = List<ComposerRecipient>.from(widget.initialRecipients);
+    _localRecipients = List<ComposerRecipient>.from(widget.initialRecipients);
+    _inputController.addListener(_handleInputChanged);
+  }
+
+  @override
+  void dispose() {
+    _inputController
+      ..removeListener(_handleInputChanged)
+      ..dispose();
+    _inputFocus.dispose();
+    super.dispose();
+  }
+
+  void _handleInputChanged() {
+    if (_showPendingInputError && _inputController.text.trim().isEmpty) {
+      setState(() => _showPendingInputError = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (widget.loading) return;
+    if (_inputController.text.trim().isNotEmpty) {
+      setState(() => _showPendingInputError = true);
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(_inputFocus);
+      return;
+    }
+    if (_recipients.isEmpty || !(widget.canSubmit?.call(_recipients) ?? true)) {
+      return;
+    }
+    await widget.onSubmit(
+      context,
+      List<ComposerRecipient>.unmodifiable(_recipients),
+    );
+  }
+
+  void _updateRecipients(List<ComposerRecipient> recipients) {
+    if (widget.recipients == null) {
+      setState(() => _localRecipients = recipients);
+    }
+    widget.onRecipientsChanged?.call(
+      List<ComposerRecipient>.unmodifiable(recipients),
+    );
   }
 
   @override
@@ -126,7 +178,10 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
     final primaryIconData = widget.primaryIconData;
 
     return AxiSheetScaffold.sections(
-      header: AxiSheetHeader(title: widget.title, onClose: widget.onClose),
+      header: AxiSheetHeader(
+        title: widget.title,
+        onClose: widget.loading ? null : widget.onClose,
+      ),
       footer: AxiSheetActions(
         children: [
           AxiButton.outline(
@@ -138,12 +193,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
           SizedBox(width: spacing.s),
           AxiButton.primary(
             loading: widget.loading,
-            onPressed: submitEnabled
-                ? () => widget.onSubmit(
-                    context,
-                    List<ComposerRecipient>.unmodifiable(_recipients),
-                  )
-                : null,
+            onPressed: submitEnabled ? _submit : null,
             leading: primaryIconData == null
                 ? null
                 : Icon(
@@ -163,6 +213,13 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RecipientChipsBar(
+                  autofocus: true,
+                  inputController: _inputController,
+                  inputFocusNode: _inputFocus,
+                  inputError: _showPendingInputError
+                      ? l10n.composerPendingRecipientRequired
+                      : null,
+                  editingEnabled: !widget.loading,
                   recipients: _recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,
@@ -181,7 +238,10 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
                   SizedBox(height: spacing.s),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: spacing.m),
-                    child: AxiErrorText(widget.errorText!),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: AxiErrorText(widget.errorText!),
+                    ),
                   ),
                 ],
               ],
@@ -193,6 +253,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
   }
 
   Future<bool> _handleRecipientAdded(Contact target) async {
+    if (widget.loading) return false;
     Contact? resolved = target;
     final resolveRecipient = widget.resolveRecipient;
     if (resolveRecipient != null) {
@@ -202,7 +263,7 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
         context.read<ChatsCubit>().selfJid,
       );
     }
-    if (!mounted || resolved == null) {
+    if (!mounted || widget.loading || resolved == null) {
       return false;
     }
     final recipientTarget = resolved;
@@ -210,39 +271,40 @@ class _RecipientPickerSheetState extends State<RecipientPickerSheet> {
       target: recipientTarget,
       recipientKey: widget.recipientKeyBuilder?.call(recipientTarget),
     );
-    setState(() {
-      final maxRecipients = widget.maxRecipients;
-      if (maxRecipients == 1) {
-        _recipients = <ComposerRecipient>[candidate];
-        return;
-      }
-      final existingIndex = _recipients.indexWhere(
-        (recipient) => recipient.key == candidate.key,
+    final maxRecipients = widget.maxRecipients;
+    if (maxRecipients == 1) {
+      _updateRecipients(<ComposerRecipient>[candidate]);
+      return true;
+    }
+    final existingIndex = _recipients.indexWhere(
+      (recipient) => recipient.key == candidate.key,
+    );
+    if (existingIndex >= 0) {
+      final recipients = List<ComposerRecipient>.of(_recipients);
+      recipients[existingIndex] = recipients[existingIndex].copyWith(
+        target: recipientTarget,
+        included: true,
       );
-      if (existingIndex >= 0) {
-        _recipients[existingIndex] = _recipients[existingIndex].copyWith(
-          target: recipientTarget,
-          included: true,
-        );
-        return;
-      }
-      if (maxRecipients != null && _recipients.length >= maxRecipients) {
-        _recipients = <ComposerRecipient>[
-          ..._recipients.skip(_recipients.length - maxRecipients + 1),
-          candidate,
-        ];
-        return;
-      }
-      _recipients = <ComposerRecipient>[..._recipients, candidate];
-    });
+      _updateRecipients(recipients);
+      return true;
+    }
+    if (maxRecipients != null && _recipients.length >= maxRecipients) {
+      _updateRecipients(<ComposerRecipient>[
+        ..._recipients.skip(_recipients.length - maxRecipients + 1),
+        candidate,
+      ]);
+      return true;
+    }
+    _updateRecipients(<ComposerRecipient>[..._recipients, candidate]);
     return true;
   }
 
   void _removeRecipient(String key) {
-    setState(() {
-      _recipients = _recipients
+    if (widget.loading) return;
+    _updateRecipients(
+      _recipients
           .where((recipient) => recipient.key != key)
-          .toList(growable: false);
-    });
+          .toList(growable: false),
+    );
   }
 }

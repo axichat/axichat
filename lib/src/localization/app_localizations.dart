@@ -1092,7 +1092,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatInviteDomainRestricted.
   ///
   /// In en, this message translates to:
-  /// **'Invites are limited to the default domain.'**
+  /// **'Invitations are limited to your account’s domain.'**
   String get chatInviteDomainRestricted;
 
   /// No description provided for @chatInviteAlreadyMember.
@@ -1484,6 +1484,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Emoji picker'**
   String get chatEmojiPicker;
+
+  /// No description provided for @emojiSkinTone.
+  ///
+  /// In en, this message translates to:
+  /// **'Skin tone'**
+  String get emojiSkinTone;
+
+  /// No description provided for @emojiSkinToneAsShown.
+  ///
+  /// In en, this message translates to:
+  /// **'As shown'**
+  String get emojiSkinToneAsShown;
+
+  /// No description provided for @emojiSkinToneLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get emojiSkinToneLight;
+
+  /// No description provided for @emojiSkinToneMediumLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium light'**
+  String get emojiSkinToneMediumLight;
+
+  /// No description provided for @emojiSkinToneMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get emojiSkinToneMedium;
+
+  /// No description provided for @emojiSkinToneMediumDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium dark'**
+  String get emojiSkinToneMediumDark;
+
+  /// No description provided for @emojiSkinToneDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get emojiSkinToneDark;
+
+  /// No description provided for @emojiNoRecents.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent emoji'**
+  String get emojiNoRecents;
+
+  /// No description provided for @emojiCategoryRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get emojiCategoryRecent;
+
+  /// No description provided for @emojiCategorySmileys.
+  ///
+  /// In en, this message translates to:
+  /// **'Smileys and people'**
+  String get emojiCategorySmileys;
+
+  /// No description provided for @emojiCategoryAnimals.
+  ///
+  /// In en, this message translates to:
+  /// **'Animals and nature'**
+  String get emojiCategoryAnimals;
+
+  /// No description provided for @emojiCategoryFoods.
+  ///
+  /// In en, this message translates to:
+  /// **'Food and drink'**
+  String get emojiCategoryFoods;
+
+  /// No description provided for @emojiCategoryActivities.
+  ///
+  /// In en, this message translates to:
+  /// **'Activities'**
+  String get emojiCategoryActivities;
+
+  /// No description provided for @emojiCategoryTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel and places'**
+  String get emojiCategoryTravel;
+
+  /// No description provided for @emojiCategoryObjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Objects'**
+  String get emojiCategoryObjects;
+
+  /// No description provided for @emojiCategorySymbols.
+  ///
+  /// In en, this message translates to:
+  /// **'Symbols'**
+  String get emojiCategorySymbols;
+
+  /// No description provided for @emojiCategoryFlags.
+  ///
+  /// In en, this message translates to:
+  /// **'Flags'**
+  String get emojiCategoryFlags;
+
+  /// No description provided for @emojiBackspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Backspace'**
+  String get emojiBackspace;
+
+  /// No description provided for @calendarLocationHistorySuggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'From your tasks'**
+  String get calendarLocationHistorySuggestion;
+
+  /// No description provided for @calendarLocationSuggestedSuggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested'**
+  String get calendarLocationSuggestedSuggestion;
 
   /// No description provided for @chatShowingDirectOnly.
   ///
@@ -1946,6 +2066,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to send draft.'**
   String get draftSendFailed;
+
+  /// No description provided for @draftSendInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft is still sending. Wait for the current send to finish before reopening or changing it.'**
+  String get draftSendInProgress;
 
   /// No description provided for @draftConflictTitle.
   ///
@@ -2502,6 +2628,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add...'**
   String get recipientsAddHint;
+
+  /// No description provided for @recipientsRemoveLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {recipient}'**
+  String recipientsRemoveLabel(String recipient);
 
   /// No description provided for @chatGuestScriptWelcome.
   ///
@@ -5928,6 +6060,18 @@ abstract class AppLocalizations {
   /// **'Patch ready: restart app to apply it'**
   String get updateStatusPatchReady;
 
+  /// No description provided for @updateStatusInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Update in progress.'**
+  String get updateStatusInProgress;
+
+  /// No description provided for @updateActionShowStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Show update status'**
+  String get updateActionShowStatus;
+
   /// No description provided for @updateActionUpdate.
   ///
   /// In en, this message translates to:
@@ -6525,7 +6669,7 @@ abstract class AppLocalizations {
   /// No description provided for @mucInviteEligibleRecipientsOnly.
   ///
   /// In en, this message translates to:
-  /// **'Only 1:1 XMPP contacts on your domain or axi.im can be invited to rooms.'**
+  /// **'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms.'**
   String get mucInviteEligibleRecipientsOnly;
 
   /// No description provided for @mucChangeNicknameTitle.
@@ -11966,6 +12110,18 @@ abstract class AppLocalizations {
   /// **'Unknown'**
   String get commonUnknownLabel;
 
+  /// No description provided for @commonYesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get commonYesLabel;
+
+  /// No description provided for @commonNoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get commonNoLabel;
+
   /// No description provided for @commonBadgeOverflowLabel.
   ///
   /// In en, this message translates to:
@@ -11983,6 +12139,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sender address'**
   String get chatMessageDetailsSenderLabel;
+
+  /// No description provided for @chatMessageEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted message'**
+  String get chatMessageEncrypted;
+
+  /// No description provided for @chatMessageUnencrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Unencrypted message'**
+  String get chatMessageUnencrypted;
 
   /// No description provided for @chatMessageDetailsMetadataLabel.
   ///
@@ -15674,6 +15842,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Paste task…'**
   String get calendarPasteTask;
+
+  /// No description provided for @attachmentZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get attachmentZoomIn;
+
+  /// No description provided for @attachmentZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get attachmentZoomOut;
+
+  /// No description provided for @attachmentResetView.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset view'**
+  String get attachmentResetView;
+
+  /// No description provided for @attachmentImageNavigationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.'**
+  String get attachmentImageNavigationHint;
 }
 
 class _AppLocalizationsDelegate

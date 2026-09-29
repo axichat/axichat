@@ -219,6 +219,7 @@ class DraftFormState extends State<DraftForm> {
       return null;
     }
     if (widget.reopening ||
+        _preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
@@ -627,7 +628,10 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleForwardConvert(DraftForwardedBlock block) {
-    if (_savingDraft || _discardingDraft || block.isConverted) {
+    if (_preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        block.isConverted) {
       return;
     }
     final text = DraftForwardedContent.plainForwardedBlock(block);
@@ -650,7 +654,10 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleForwardRestore(DraftForwardedBlock block) async {
-    if (_savingDraft || _discardingDraft || !block.isConverted) {
+    if (_preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        !block.isConverted) {
       return;
     }
     final restore = await showFadeScaleDialog<bool>(
@@ -680,7 +687,11 @@ class DraftFormState extends State<DraftForm> {
         );
       },
     );
-    if (!mounted || restore != true || _savingDraft || _discardingDraft) {
+    if (!mounted ||
+        restore != true ||
+        _preparingSend ||
+        _savingDraft ||
+        _discardingDraft) {
       return;
     }
     _removeConvertedForwardText(block.blockId);
@@ -1220,7 +1231,8 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<bool> _handleRecipientAdded(Contact target) async {
-    if (_savingDraft ||
+    if (_preparingSend ||
+        _savingDraft ||
         _discardingDraft ||
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
@@ -1230,7 +1242,11 @@ class DraftFormState extends State<DraftForm> {
         address != null &&
         address.isNotEmpty) {
       final transport = await _resolveAddressTransport(address);
-      if (!mounted || transport == null || _savingDraft || _discardingDraft) {
+      if (!mounted ||
+          transport == null ||
+          _preparingSend ||
+          _savingDraft ||
+          _discardingDraft) {
         return false;
       }
       return _applyRecipient(target.withTransport(transport));
@@ -1286,7 +1302,8 @@ class DraftFormState extends State<DraftForm> {
   }
 
   bool _applyRecipient(Contact target) {
-    if (_savingDraft ||
+    if (_preparingSend ||
+        _savingDraft ||
         _discardingDraft ||
         isAxiImServerAnnouncementRecipientTarget(target)) {
       return false;
@@ -1327,7 +1344,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handleRecipientRemoved(String key) {
-    if (_savingDraft || _discardingDraft) {
+    if (_preparingSend || _savingDraft || _discardingDraft) {
       return;
     }
     setState(() {
@@ -1343,7 +1360,15 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleAttachmentAdded() async {
-    if (_savingDraft || _discardingDraft || _loadingAttachments) {
+    final pending = _attachmentPreparationOperation;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    if (_preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        _loadingAttachments) {
       return;
     }
     final cancellation = CancelableCompleter<void>();
@@ -1368,7 +1393,10 @@ class DraftFormState extends State<DraftForm> {
   Future<void> _handleAttachmentsDropped(
     DroppedAttachmentSourceResult result,
   ) async {
-    if (_savingDraft || _discardingDraft || _addingAttachment) {
+    if (_preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        _addingAttachment) {
       return;
     }
     if (result.hasSkippedItems) {
@@ -1714,7 +1742,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handlePendingAttachmentRemoved(String id) {
-    if (_savingDraft || _discardingDraft) {
+    if (_preparingSend || _savingDraft || _discardingDraft) {
       return;
     }
     final removed = _pendingAttachments
@@ -1776,7 +1804,9 @@ class DraftFormState extends State<DraftForm> {
       return true;
     }
     setState(() => _showPendingRecipientError = true);
-    _recipientInputFocusNode.requestFocus();
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      _recipientInputFocusNode,
+    );
     return false;
   }
 
@@ -1820,9 +1850,13 @@ class DraftFormState extends State<DraftForm> {
       if (mounted) {
         _showToast(context.l10n.chatDraftSaveFailed);
       }
-    } on DraftMutationException {
+    } on DraftMutationException catch (error) {
       if (mounted) {
-        _showToast(context.l10n.draftConflictChanged);
+        _showToast(
+          error == DraftMutationException.sendInProgress
+              ? context.l10n.draftSendInProgress
+              : context.l10n.draftConflictChanged,
+        );
       }
     } finally {
       if (mounted) {
@@ -2084,7 +2118,7 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _scheduleAutosave() {
-    if (!mounted || widget.reopening) {
+    if (!mounted || widget.reopening || _preparingSend) {
       return;
     }
     if (!_autosaveEnabled) {
@@ -2314,6 +2348,7 @@ class DraftFormState extends State<DraftForm> {
   Future<void> _handleAutosaveTick() async {
     if (!mounted ||
         widget.reopening ||
+        _preparingSend ||
         _autosaveInFlight ||
         _savingDraft ||
         _discardingDraft ||
@@ -2340,6 +2375,30 @@ class DraftFormState extends State<DraftForm> {
     Draft? savedDraft;
     try {
       savedDraft = await operation;
+    } on DraftAttachmentHydrationException {
+      if (mounted) {
+        _showToast(context.l10n.draftAttachmentFailed);
+      }
+    } on XmppException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+    } on ComposerAttachmentStagingException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+    } on FileSystemException {
+      if (mounted) {
+        _showToast(context.l10n.chatDraftSaveFailed);
+      }
+    } on DraftMutationException catch (error) {
+      if (mounted) {
+        _showToast(
+          error == DraftMutationException.sendInProgress
+              ? context.l10n.draftSendInProgress
+              : context.l10n.draftConflictChanged,
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _autosaveInFlight = false);
@@ -2697,6 +2756,7 @@ class DraftFormState extends State<DraftForm> {
 
   Future<bool> handleCloseRequest() async {
     if (widget.reopening ||
+        _preparingSend ||
         _savingDraft ||
         _discardingDraft ||
         context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
@@ -2980,6 +3040,13 @@ class DraftFormState extends State<DraftForm> {
   }
 
   Future<void> _handleSendDraft({bool forceEmail = false}) async {
+    if (_preparingSend ||
+        _savingDraft ||
+        _discardingDraft ||
+        _duplicatingDraft ||
+        context.read<DraftCubit>().isSendOwnerActive(_sendOwnerId)) {
+      return;
+    }
     if (!_requireResolvedRecipientInput()) {
       return;
     }
@@ -3089,6 +3156,7 @@ class DraftFormState extends State<DraftForm> {
       });
       return;
     }
+    final submittedSignature = _currentDraftSignature();
     if (partition.email.isNotEmpty) {
       final shouldSend = await _confirmEmailSendIfNeeded(
         emailSendConfirmationEnabled:
@@ -3109,6 +3177,11 @@ class DraftFormState extends State<DraftForm> {
         return;
       }
     }
+    if (!_requireResolvedRecipientInput()) return;
+    if (!_sameDraftSignature(submittedSignature, _currentDraftSignature())) {
+      setState(() => _sendErrorMessage = context.l10n.draftConflictChanged);
+      return;
+    }
     _syncConvertedForwardBlocksFromBody();
     final submittedAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
@@ -3119,9 +3192,11 @@ class DraftFormState extends State<DraftForm> {
         );
     final sendEpoch = _saveEpoch;
     _markDraftAttachmentsSubmittedForSend(submittedAttachments);
+    final accepted = Completer<Draft?>();
+    final Draft? acceptedDraft;
     final DraftSendOutcome outcome;
     try {
-      outcome = await sendComposerDraft(
+      final operation = sendComposerDraft(
         id: id,
         autosaveEnabled: _autosaveEnabled,
         causalToken: _baseCausalToken,
@@ -3141,9 +3216,33 @@ class DraftFormState extends State<DraftForm> {
           _forwardedBlocks,
           growable: false,
         ),
+        accepted: accepted,
       );
+      acceptedDraft = await accepted.future;
+      if (acceptedDraft != null) {
+        _persistedAttachmentMetadataIds = _normalizedMetadataIds([
+          ..._persistedAttachmentMetadataIds,
+          ...acceptedDraft.attachmentMetadata.values,
+        ]);
+        if (mounted && sendEpoch == _saveEpoch) {
+          setState(() {
+            _pendingAttachments = const [];
+            _seedAttachmentMetadataIds = const [];
+            _seedAttachmentCleanupHandled = true;
+          });
+          _closeComposer();
+        }
+      }
+      outcome = await operation;
     } finally {
       _releaseDraftAttachmentsSubmittedForSend(submittedAttachments);
+    }
+    if (acceptedDraft != null) {
+      await _releaseUnmountedSendAttachments(
+        deleteDraftAttachmentMetadata: deleteDraftAttachmentMetadata,
+        pendingAttachments: submittedAttachments,
+      );
+      return;
     }
     if (!mounted) {
       await _releaseUnmountedSendAttachments(
@@ -3180,9 +3279,6 @@ class DraftFormState extends State<DraftForm> {
           draft: remainingDraft,
           saveEpoch: sendEpoch,
         );
-      }
-      if (mounted) {
-        _bodyFocusNode.requestFocus();
       }
       return;
     }
@@ -3467,6 +3563,7 @@ class DraftFormState extends State<DraftForm> {
       DraftSendFailureType.noRecipients => l10n.draftNoRecipients,
       DraftSendFailureType.noContent => l10n.draftValidationNoContent,
       DraftSendFailureType.draftConflict => l10n.draftConflictSendBlocked,
+      DraftSendFailureType.sendInProgress => l10n.draftSendInProgress,
       DraftSendFailureType.sendFailed => l10n.draftSendFailed,
     };
   }
@@ -3477,7 +3574,8 @@ class DraftFormState extends State<DraftForm> {
   }
 
   void _handlePendingAttachmentRetry(PendingAttachment pending) {
-    if (_savingDraft ||
+    if (_preparingSend ||
+        _savingDraft ||
         _discardingDraft ||
         pending.status != PendingAttachmentStatus.failed) {
       return;

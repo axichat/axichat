@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
@@ -15,6 +17,26 @@ import 'package:axichat/src/calendar/models/calendar_alarm.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_state.dart';
 
 part 'calendar_event.freezed.dart';
+
+sealed class CalendarTaskCreationResult {
+  const CalendarTaskCreationResult();
+}
+
+final class CalendarTaskCreationAccepted extends CalendarTaskCreationResult {
+  const CalendarTaskCreationAccepted(
+    this.taskId, {
+    this.criticalPathWarning = false,
+  });
+
+  final String taskId;
+  final bool criticalPathWarning;
+}
+
+final class CalendarTaskCreationRejected extends CalendarTaskCreationResult {
+  const CalendarTaskCreationRejected(this.error);
+
+  final CalendarTaskCreationError error;
+}
 
 @freezed
 abstract class CalendarEvent with _$CalendarEvent {
@@ -39,6 +61,7 @@ abstract class CalendarEvent with _$CalendarEvent {
     @Default(<String>[]) List<String> queuedCriticalPathIds,
     ReminderPreferences? reminders,
     CalendarIcsMeta? icsMeta,
+    Completer<CalendarTaskCreationResult>? result,
   }) = CalendarTaskAdded;
 
   const factory CalendarEvent.taskUpdated({required CalendarTask task}) =
@@ -246,11 +269,6 @@ abstract class CalendarEvent with _$CalendarEvent {
   const factory CalendarEvent.undoRequested() = CalendarUndoRequested;
 
   const factory CalendarEvent.redoRequested() = CalendarRedoRequested;
-
-  const factory CalendarEvent.taskFocusRequested({required String taskId}) =
-      CalendarTaskFocusRequested;
-
-  const factory CalendarEvent.taskFocusCleared() = CalendarTaskFocusCleared;
 
   const factory CalendarEvent.criticalPathCreated({
     required String name,

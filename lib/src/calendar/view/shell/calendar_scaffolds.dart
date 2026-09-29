@@ -39,10 +39,14 @@ class CalendarMobileSplitScaffold extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _CalendarMobilePane(
+                    tabController: tabController,
+                    index: 0,
                     header: headerBuilder(context, true),
                     child: primaryPane,
                   ),
                   _CalendarMobilePane(
+                    tabController: tabController,
+                    index: 1,
                     header: headerBuilder(context, false),
                     child: secondaryPane,
                   ),
@@ -69,19 +73,36 @@ class CalendarMobileSplitScaffold extends StatelessWidget {
 }
 
 class _CalendarMobilePane extends StatelessWidget {
-  const _CalendarMobilePane({required this.header, required this.child});
+  const _CalendarMobilePane({
+    required this.tabController,
+    required this.index,
+    required this.header,
+    required this.child,
+  });
 
+  final TabController tabController;
+  final int index;
   final Widget header;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        Expanded(child: child),
-      ],
+    return AnimatedBuilder(
+      animation: tabController,
+      builder: (context, child) => ExcludeFocus(
+        excluding: tabController.index != index,
+        child: ExcludeSemantics(
+          excluding: tabController.index != index,
+          child: child!,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(child: child),
+        ],
+      ),
     );
   }
 }

@@ -7,9 +7,14 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
 class ContactRenameDialog extends StatefulWidget {
-  const ContactRenameDialog({required this.initialValue, super.key});
+  const ContactRenameDialog({
+    required this.initialValue,
+    this.onSave,
+    super.key,
+  });
 
   final String initialValue;
+  final Future<bool> Function(String value)? onSave;
 
   @override
   State<ContactRenameDialog> createState() => _ContactRenameDialogState();
@@ -19,6 +24,8 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
   var _canSubmit = false;
+  ({String value, Future<bool> completion})? _submission;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -46,40 +53,59 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_canSubmit) return;
-    Navigator.of(context).pop(_controller.text.trim());
+    await _save(_controller.text.trim());
   }
 
-  void _reset() {
-    Navigator.of(context).pop('');
+  Future<void> _reset() => _save('');
+
+  Future<void> _save(String value) async {
+    if (_submission != null) return;
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.of(context).pop(value);
+      return;
+    }
+    final completion = onSave(value);
+    setState(() {
+      _submission = (value: value, completion: completion);
+      _failed = false;
+    });
+    try {
+      final success = await completion;
+      if (!mounted) return;
+      if (success && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(value);
+      } else if (!success) {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _submission = null);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final spacing = context.spacing;
-    return AxiDialog(
-      constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+    return AxiInputDialog(
+      canPop: _submission == null,
+      callback: _canSubmit && _submission == null ? _submit : null,
+      callbackText: l10n.chatContactRenameSave,
+      loading: _submission?.value.isNotEmpty == true,
       title: Text(
         l10n.chatContactRenameTitle,
         style: context.modalHeaderTextStyle,
       ),
       actions: [
         AxiButton.outline(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.commonCancel),
-        ),
-        AxiButton.outline(
-          onPressed: _reset,
+          onPressed: _submission == null ? _reset : null,
+          loading: _submission?.value.isEmpty == true,
           child: Text(l10n.chatContactRenameReset),
         ),
-        AxiButton.primary(
-          onPressed: _canSubmit ? _submit : null,
-          child: Text(l10n.chatContactRenameSave),
-        ),
       ],
-      child: Column(
+      content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -89,11 +115,23 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
             controller: _controller,
             focusNode: _focusNode,
             autofocus: true,
+            readOnly: _submission != null,
+            semanticsLabel: l10n.chatContactRenamePlaceholder,
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.done,
             placeholder: Text(l10n.chatContactRenamePlaceholder),
-            onSubmitted: (_) => _submit(),
+            onSubmitted: _submission == null ? (_) => _submit() : null,
           ),
+          if (_failed) ...[
+            SizedBox(height: spacing.s),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.chatContactRenameFailure,
+                style: context.textTheme.small,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -103,9 +141,11 @@ class _ContactRenameDialogState extends State<ContactRenameDialog> {
 Future<String?> showContactRenameDialog({
   required BuildContext context,
   required String initialValue,
+  Future<bool> Function(String value)? onSave,
 }) {
   return showFadeScaleDialog<String>(
     context: context,
-    builder: (dialogContext) => ContactRenameDialog(initialValue: initialValue),
+    builder: (dialogContext) =>
+        ContactRenameDialog(initialValue: initialValue, onSave: onSave),
   );
 }

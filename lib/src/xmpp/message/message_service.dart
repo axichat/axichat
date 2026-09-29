@@ -3,6 +3,24 @@
 
 part of 'package:axichat/src/xmpp/xmpp_service.dart';
 
+enum _DraftMutationPhase { queued, executing, settled }
+
+class DraftMutationOperation {
+  DraftMutationOperation._(
+    this._epoch,
+    this._sending,
+    this._draftId,
+    this._owner,
+  );
+
+  final int _epoch;
+  final bool _sending;
+  final Object? _owner;
+  int? _draftId;
+  final Completer<void> _completion = Completer<void>();
+  _DraftMutationPhase _phase = _DraftMutationPhase.queued;
+}
+
 enum LinkedXmppMessageDelivery {
   historical,
   catchUp,
@@ -1461,6 +1479,106 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
 
   String? _draftSourceId;
   AsyncQueue _draftSyncOperations = AsyncQueue();
+  final Map<Object, DraftMutationOperation> _draftMutationTails = {};
+
+  Future<void> settleDraftMutations({required Object owner}) => Future.wait(
+    _draftMutationTails.values
+        .toSet()
+        .where((operation) => identical(operation._owner, owner))
+        .map((operation) => operation._completion.future),
+  );
+
+  Future<T> runDraftMutation<T>({
+    required int? draftId,
+    required Future<T> Function() operation,
+    Object? owner,
+  }) => _runDraftOperation(
+    draftId: draftId,
+    sending: false,
+    owner: owner,
+    operation: (_) => operation(),
+  );
+
+  Future<T> runDraftSend<T>({
+    required int? draftId,
+    required Future<T> Function(DraftMutationOperation operation) operation,
+    Object? owner,
+  }) => _runDraftOperation(
+    draftId: draftId,
+    sending: true,
+    owner: owner,
+    operation: operation,
+  );
+
+  Future<T> _runDraftOperation<T>({
+    required int? draftId,
+    required bool sending,
+    required Object? owner,
+    required Future<T> Function(DraftMutationOperation) operation,
+  }) async {
+    final epoch = lifecycleEpoch;
+    _requireDraftSession(epoch);
+    final key = draftId == null ? null : (epoch: epoch, draftId: draftId);
+    final previous = key == null ? null : _draftMutationTails[key];
+    if (previous?._sending == true) throw DraftMutationException.sendInProgress;
+    final tail = DraftMutationOperation._(epoch, sending, draftId, owner);
+    _draftMutationTails[tail] = tail;
+    if (key != null) _draftMutationTails[key] = tail;
+    try {
+      if (previous != null) await previous._completion.future;
+      _requireDraftSession(epoch);
+      tail._phase = _DraftMutationPhase.executing;
+      return await operation(tail);
+    } finally {
+      tail._phase = _DraftMutationPhase.settled;
+      tail._completion.complete();
+      _draftMutationTails.removeWhere(
+        (_, operation) => identical(operation, tail),
+      );
+    }
+  }
+
+  void _requireActiveDraftSendOperation(
+    DraftMutationOperation operation, {
+    required int? draftId,
+  }) {
+    if (!identical(_draftMutationTails[operation], operation) ||
+        !operation._sending ||
+        operation._phase != _DraftMutationPhase.executing ||
+        operation._draftId != draftId) {
+      throw StateError(
+        'The draft send operation is not active for this service and draft.',
+      );
+    }
+    _requireDraftSession(operation._epoch);
+  }
+
+  void _requireDraftNotSending(
+    int id, {
+    DraftMutationOperation? sendOperation,
+  }) {
+    if (sendOperation != null) {
+      if (sendOperation._draftId == null) {
+        _requireActiveDraftSendOperation(sendOperation, draftId: null);
+      } else {
+        _requireActiveDraftSendOperation(sendOperation, draftId: id);
+      }
+    }
+    final pending = _draftMutationTails[(epoch: lifecycleEpoch, draftId: id)];
+    if (pending?._sending == true &&
+        pending!._phase == _DraftMutationPhase.executing &&
+        !identical(pending, sendOperation)) {
+      throw DraftMutationException.sendInProgress;
+    }
+  }
+
+  void _claimPreparedDraftSend(int id, DraftMutationOperation? operation) {
+    if (operation == null) return;
+    _requireDraftNotSending(id, sendOperation: operation);
+    operation._draftId = id;
+    _draftMutationTails[(epoch: operation._epoch, draftId: id)] = operation;
+  }
+
   Set<String> _scheduledDraftSyncIds = <String>{};
   ({int epoch, Future<void> future})? _messageCollectionSnapshotTask;
   String? _messageCollectionSourceId;
@@ -1514,6 +1632,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   }
 
   Future<ResolvedDraft?> prepareDraftForEditing(int id) async {
+    if (_draftMutationTails[(epoch: lifecycleEpoch, draftId: id)]?._sending ==
+        true) {
+      throw DraftMutationException.sendInProgress;
+    }
+    _requireDraftNotSending(id);
     var draft = await loadDraft(id);
     if (draft == null) {
       return null;
@@ -2293,6 +2416,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autosaveEnabled = false,
+    DraftMutationOperation? sendOperation,
   }) => _saveDraft(
     basePolicy: _DraftSaveBasePolicy.requireCurrent,
     id: id,
@@ -2309,6 +2433,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     preservedAttachmentMetadata: preservedAttachmentMetadata,
     forwardedBlocks: forwardedBlocks,
     autosaveEnabled: autosaveEnabled,
+    sendOperation: sendOperation,
   );
 
   Future<Draft> _saveDraft({
@@ -2329,7 +2454,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     bool preserveBaseDocumentFields = false,
     required List<DraftForwardedBlock> forwardedBlocks,
     required bool autosaveEnabled,
+    DraftMutationOperation? sendOperation,
   }) async {
+    if (sendOperation != null) {
+      _requireActiveDraftSendOperation(sendOperation, draftId: id);
+    }
+    if (id != null) _requireDraftNotSending(id, sendOperation: sendOperation);
     emitXmppOperation(_draftSaveStartEvent);
     var draftSaveSucceeded = false;
     try {
@@ -2390,6 +2520,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
               })
             >(
               (db) => db.transaction(() async {
+                if (id != null) {
+                  _requireDraftNotSending(id, sendOperation: sendOperation);
+                }
                 final draftRecipients = await _portableDraftRecipientsInDb(
                   db,
                   recipients,
@@ -2521,6 +2654,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   for (final metadata in attachmentMetadataRows) {
                     await db.saveFileMetadata(metadata);
                   }
+                  _requireDraftNotSending(
+                    current.id,
+                    sendOperation: sendOperation,
+                  );
+                  _claimPreparedDraftSend(current.id, sendOperation);
                   return (
                     attachmentMetadata: attachmentMetadata,
                     createdRevision: false,
@@ -2549,6 +2687,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   attachmentMetadata: attachmentMetadataRows,
                   autosaveEnabled: current?.autosaveEnabled ?? autosaveEnabled,
                 );
+                _requireDraftNotSending(
+                  result.draft.id,
+                  sendOperation: sendOperation,
+                );
+                _claimPreparedDraftSend(result.draft.id, sendOperation);
                 return (
                   attachmentMetadata: attachmentMetadata,
                   createdRevision: true,
@@ -2577,6 +2720,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         rethrow;
       }
       final attachmentMetadata = draftSave.attachmentMetadata;
+      if (sendOperation != null) _requireDraftSession(sendOperation._epoch);
       final staleMetadataIds = draftSave.createdRevision
           ? (existingDraft?.attachmentMetadata ??
                     DraftAttachmentMetadataIds(const <String>[]))
@@ -2600,7 +2744,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     }
   }
 
-  Future<void> markDraftSent(Draft preparedDraft) async {
+  Future<void> markDraftSent(
+    Draft preparedDraft, {
+    DraftMutationOperation? sendOperation,
+  }) async {
+    if (sendOperation != null) {
+      _requireActiveDraftSendOperation(
+        sendOperation,
+        draftId: preparedDraft.id,
+      );
+    }
     final causalToken = preparedDraft.causalToken;
     if (causalToken == null) {
       throw const FormatException('Prepared draft has no causal token.');
@@ -2610,8 +2763,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         id: preparedDraft.id,
         kind: DraftReplicaKind.sent,
         baseCausalToken: causalToken,
+        sendOperation: sendOperation,
       );
-    } on DraftMutationException {}
+    } on DraftMutationException catch (error) {
+      if (error != DraftMutationException.staleEditor) rethrow;
+    }
   }
 
   Future<Draft?> appendDraftAttachment({
@@ -2619,6 +2775,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required DraftCausalToken causalToken,
     required Attachment attachment,
   }) async {
+    _requireDraftNotSending(draftId);
     emitXmppOperation(_draftSaveStartEvent);
     final committedAttachments = <ComposerAttachmentCommit>[];
     var draftPersisted = false;
@@ -2649,6 +2806,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final sourceId = await _ensureDraftSourceId();
       final draft = await _dbOpReturning<XmppDatabase, Draft>(
         (db) => db.transaction(() async {
+          _requireDraftNotSending(draftId);
           if (!await db.draftCausalTokenIsCurrent(
             id: draftId,
             token: causalToken,
@@ -2696,6 +2854,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
             attachmentMetadata: attachmentMetadata,
             autosaveEnabled: base.autosaveEnabled,
           );
+          _requireDraftNotSending(draftId);
           return updated.draft;
         }),
       );
@@ -2733,7 +2892,11 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required bool enabled,
   }) async {
     await _dbOp<XmppDatabase>(
-      (db) => db.updateDraftAutosaveEnabled(id: id, enabled: enabled),
+      (db) => db.transaction(() async {
+        _requireDraftNotSending(id);
+        await db.updateDraftAutosaveEnabled(id: id, enabled: enabled);
+        _requireDraftNotSending(id);
+      }),
     );
   }
 
@@ -2800,7 +2963,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int id,
     DraftReplicaKind kind = DraftReplicaKind.discarded,
     DraftCausalToken? baseCausalToken,
+    DraftMutationOperation? sendOperation,
   }) async {
+    if (sendOperation != null) {
+      _requireActiveDraftSendOperation(sendOperation, draftId: id);
+    }
+    _requireDraftNotSending(id, sendOperation: sendOperation);
     final draft = await loadDraft(id);
     if (draft == null) {
       return null;
@@ -2820,18 +2988,23 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ({Draft? draft, DraftReplicaValue value})?
         >(
           syncId: draft.syncMetadata.normalizedId,
-          operation: (db) => db.removeDraftWithReplicaValue(
-            id: id,
-            draftSyncId: draft.syncMetadata.normalizedId,
-            itemId: DraftReplicaValue.itemIdFor(
+          operation: (db) async {
+            _requireDraftNotSending(id, sendOperation: sendOperation);
+            final removed = await db.removeDraftWithReplicaValue(
+              id: id,
               draftSyncId: draft.syncMetadata.normalizedId,
+              itemId: DraftReplicaValue.itemIdFor(
+                draftSyncId: draft.syncMetadata.normalizedId,
+                actorId: actorId,
+              ),
               actorId: actorId,
-            ),
-            actorId: actorId,
-            createdAt: DateTime.timestamp().toUtc(),
-            kind: kind,
-            observedToken: baseCausalToken,
-          ),
+              createdAt: DateTime.timestamp().toUtc(),
+              kind: kind,
+              observedToken: baseCausalToken,
+            );
+            _requireDraftNotSending(id, sendOperation: sendOperation);
+            return removed;
+          },
         );
     if (result == null) {
       return null;
@@ -2848,6 +3021,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int id,
     required DraftCausalToken causalToken,
   }) async {
+    if (_draftMutationTails[(epoch: lifecycleEpoch, draftId: id)]?._sending ==
+        true) {
+      return false;
+    }
     return await _dbOpReturning<XmppDatabase, bool>(
       (db) => db.draftCausalTokenIsCurrent(id: id, token: causalToken),
     );
@@ -2878,17 +3055,22 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           ({Draft? draft, DraftReplicaValue value})?
         >(
           syncId: draft.syncMetadata.normalizedId,
-          operation: (db) => db.resolveDraftConflict(
-            id: id,
-            selectedItemId: selectedItemId,
-            expectedHeads: expectedHeads,
-            localItemId: DraftReplicaValue.itemIdFor(
-              draftSyncId: draft.syncMetadata.normalizedId,
+          operation: (db) async {
+            _requireDraftNotSending(id);
+            final resolved = await db.resolveDraftConflict(
+              id: id,
+              selectedItemId: selectedItemId,
+              expectedHeads: expectedHeads,
+              localItemId: DraftReplicaValue.itemIdFor(
+                draftSyncId: draft.syncMetadata.normalizedId,
+                actorId: actorId,
+              ),
+              createdAt: DateTime.timestamp().toUtc(),
               actorId: actorId,
-            ),
-            createdAt: DateTime.timestamp().toUtc(),
-            actorId: actorId,
-          ),
+            );
+            _requireDraftNotSending(id);
+            return resolved;
+          },
         );
     if (result == null) {
       return (resolved: false, draft: null);

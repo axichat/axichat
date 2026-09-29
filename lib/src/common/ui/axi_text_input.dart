@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/common/ui/axi_input.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-
-import 'axi_input.dart';
 
 const int _axiTextInputDefaultMaxLines = 1;
 
@@ -16,6 +15,7 @@ class AxiTextInput extends StatelessWidget {
     this.focusNode,
     this.initialValue,
     this.placeholder,
+    this.semanticsLabel,
     this.enabled = true,
     this.readOnly = false,
     this.autocorrect = true,
@@ -50,6 +50,7 @@ class AxiTextInput extends StatelessWidget {
   final FocusNode? focusNode;
   final String? initialValue;
   final Widget? placeholder;
+  final String? semanticsLabel;
   final bool enabled;
   final bool readOnly;
   final bool autocorrect;
@@ -85,7 +86,10 @@ class AxiTextInput extends StatelessWidget {
       controller: controller,
       focusNode: focusNode,
       initialValue: initialValue,
-      placeholder: placeholder,
+      semanticsLabel: semanticsLabel,
+      placeholder: semanticsLabel != null && placeholder != null
+          ? ExcludeSemantics(child: placeholder!)
+          : placeholder,
       enabled: enabled,
       readOnly: readOnly,
       autocorrect: autocorrect,

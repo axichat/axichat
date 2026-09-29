@@ -15,10 +15,12 @@ class LanguageSelector extends StatelessWidget {
   const LanguageSelector({
     super.key,
     this.compact = false,
+    this.busy = false,
     this.labelStyle = LanguageLabelStyle.full,
   });
 
   final bool compact;
+  final bool busy;
   final LanguageLabelStyle labelStyle;
 
   @override
@@ -30,6 +32,7 @@ class LanguageSelector extends StatelessWidget {
         return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: AxiDropdown<AppLanguage>(
+            busy: busy,
             value: language,
             onChanged: (value) =>
                 context.read<SettingsCubit>().updateLanguage(value),
@@ -120,7 +123,7 @@ class _LanguageLabel extends StatelessWidget {
         children: [
           Text(resolvedLanguage.flag(l10n)),
           SizedBox(width: context.spacing.xs),
-          Text(text),
+          Flexible(child: Text(text)),
         ],
       ),
     );

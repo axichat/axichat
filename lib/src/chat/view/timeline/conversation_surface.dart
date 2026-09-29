@@ -407,6 +407,7 @@ class _ChatMainConversationSection extends StatelessWidget {
   })
   shouldAllowAttachment;
   final Future<bool> Function({
+    required String chatId,
     required String senderJid,
     required bool isSelf,
     String? senderEmail,
@@ -577,8 +578,7 @@ class _ChatMainConversationSection extends StatelessWidget {
     required RoomState? roomState,
   })
   onPinToggleRequested;
-  final void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested;
+  final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
   final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
@@ -989,6 +989,7 @@ class _ChatPinnedPanelSection extends StatelessWidget {
   })
   shouldAllowAttachment;
   final Future<bool> Function({
+    required String chatId,
     required String senderJid,
     required bool isSelf,
     String? senderEmail,

@@ -337,7 +337,7 @@ mixin PersonalCalendarPubSubService
       final remote = snapshot.items.isEmpty ? null : snapshot.items.last;
       final remoteSnapshotFound = remote != null;
       final localModel = normalizeCalendarModelForSync(request.readModel());
-      final CalendarModel mergedModel;
+      CalendarModel mergedModel;
       if (remote == null || remote.checksum == localModel.checksum) {
         mergedModel = localModel;
       } else {
@@ -347,6 +347,7 @@ mixin PersonalCalendarPubSubService
       }
       if (mergedModel.checksum != localModel.checksum) {
         await request.applyModel(mergedModel);
+        mergedModel = normalizeCalendarModelForSync(request.readModel());
       }
       final shouldPublish =
           publishIfChanged &&
@@ -366,6 +367,7 @@ mixin PersonalCalendarPubSubService
         updatedAt: DateTime.timestamp().toUtc(),
         sourceId: await _ensurePersonalCalendarSnapshotSourceId(),
       );
+      request.readModel();
       if (payload == null) {
         await _notifyPersonalCalendarSnapshotStatus(
           request,
@@ -407,6 +409,15 @@ mixin PersonalCalendarPubSubService
         remoteSnapshotFound: false,
       );
     } on XmppAbortedException {
+      await _notifyPersonalCalendarSnapshotStatus(
+        request,
+        CalendarSnapshotPublishStatus.pending,
+      );
+      return const _PersonalCalendarSnapshotSyncResult(
+        status: CalendarSnapshotPublishStatus.pending,
+        remoteSnapshotFound: false,
+      );
+    } on TimeoutException {
       await _notifyPersonalCalendarSnapshotStatus(
         request,
         CalendarSnapshotPublishStatus.pending,

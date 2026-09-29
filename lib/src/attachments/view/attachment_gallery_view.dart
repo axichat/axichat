@@ -398,6 +398,8 @@ class AttachmentGallerySearchRow extends StatelessWidget {
         Expanded(
           child: SearchInputField(
             controller: searchController,
+            semanticsLabel:
+                context.l10n.attachmentGalleryOnDeviceSearchPlaceholder,
             placeholder: Text(
               context.l10n.attachmentGalleryOnDeviceSearchPlaceholder,
             ),
@@ -650,11 +652,17 @@ class AttachmentGalleryTile extends StatelessWidget {
     if (metadata == null) {
       return AttachmentPreviewTapTarget(
         onTap: null,
-        label: context.l10n.chatAttachmentUnavailable,
+        label: metadataPending
+            ? context.l10n.chatAttachmentLoading
+            : context.l10n.chatAttachmentUnavailable,
         busy: metadataPending,
-        child: Text(
-          context.l10n.chatAttachmentUnavailable,
-          style: context.textTheme.muted,
+        child: ExcludeSemantics(
+          child: Text(
+            metadataPending
+                ? context.l10n.chatAttachmentLoading
+                : context.l10n.chatAttachmentUnavailable,
+            style: context.textTheme.muted,
+          ),
         ),
       );
     }
@@ -713,12 +721,17 @@ class AttachmentGalleryFileTile extends StatefulWidget {
       _AttachmentGalleryFileTileState();
 }
 
-class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
+class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile>
+    with AutomaticKeepAliveClientMixin<AttachmentGalleryFileTile> {
   final AxiPopoverController _actionsController = AxiPopoverController();
   _FileTileAction? _activeAction;
   String? _downloadedLocalPath;
+  String? _error;
 
   bool get _busy => _activeAction != null;
+
+  @override
+  bool get wantKeepAlive => _busy || _error != null;
 
   String? get _effectiveLocalPath {
     final metadataPath = widget.metadata.path?.trim();
@@ -749,6 +762,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final metadata = widget.metadata;
     final l10n = context.l10n;
     final spacing = context.spacing;
@@ -905,6 +919,8 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (_error case final error?)
+                    Semantics(liveRegion: true, child: AxiErrorText(error)),
                   if (widget.metaText != null)
                     Text(
                       widget.metaText!,
@@ -983,6 +999,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
         context,
         file: file,
         filename: widget.metadata.filename,
+        onFailure: _reportFailure,
       );
     });
   }
@@ -1004,6 +1021,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
         context,
         file: file,
         filename: widget.metadata.filename,
+        onFailure: _reportFailure,
       );
     });
   }
@@ -1031,11 +1049,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
       );
       if (!mounted) return;
       if (previewData == null || !previewData.kind.opensDialog) {
-        _showGalleryAttachmentToast(
-          context,
-          context.l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(context.l10n.chatAttachmentUnavailable);
         return;
       }
       await showAttachmentPreviewDialog(
@@ -1084,11 +1098,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     final downloaded = await widget.downloadDelegate?.download() ?? false;
     if (!mounted || !downloaded) {
       if (mounted) {
-        _showGalleryAttachmentToast(
-          context,
-          context.l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(context.l10n.chatAttachmentUnavailable);
       }
       return null;
     }
@@ -1096,11 +1106,7 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     final refreshedPath = refreshed?.path?.trim();
     if (refreshedPath == null || refreshedPath.isEmpty) {
       if (mounted) {
-        _showGalleryAttachmentToast(
-          context,
-          context.l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(context.l10n.chatAttachmentUnavailable);
       }
       return null;
     }
@@ -1110,13 +1116,15 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
       return file;
     }
     if (mounted) {
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     }
     return null;
+  }
+
+  void _reportFailure(String message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    updateKeepAlive();
   }
 
   Future<void> _withAction(
@@ -1126,49 +1134,32 @@ class _AttachmentGalleryFileTileState extends State<AttachmentGalleryFileTile> {
     if (_busy) return;
     setState(() {
       _activeAction = action;
+      _error = null;
     });
+    updateKeepAlive();
     try {
       await operation();
     } on XmppFileTooBigException {
       if (!mounted) return;
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on XmppMessageException {
       if (!mounted) return;
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on EmailServiceException {
       if (!mounted) return;
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on PlatformException {
       if (!mounted) return;
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } on FileSystemException {
       if (!mounted) return;
-      _showGalleryAttachmentToast(
-        context,
-        context.l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(context.l10n.chatAttachmentUnavailable);
     } finally {
       if (mounted) {
         setState(() {
           _activeAction = null;
         });
+        updateKeepAlive();
       }
     }
   }
@@ -1204,17 +1195,4 @@ String _galleryFileTileSizeLabel({
       ? size.toStringAsFixed(0)
       : size.toStringAsFixed(size >= 10 ? 0 : 1);
   return '$status • $formatted ${units[unit]}';
-}
-
-void _showGalleryAttachmentToast(
-  BuildContext context,
-  String message, {
-  bool destructive = false,
-}) {
-  final l10n = context.l10n;
-  final toaster = ShadToaster.maybeOf(context);
-  final toast = destructive
-      ? FeedbackToast.error(title: l10n.toastWhoopsTitle, message: message)
-      : FeedbackToast.info(title: l10n.toastHeadsUpTitle, message: message);
-  toaster?.show(toast);
 }

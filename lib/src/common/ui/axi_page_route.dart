@@ -45,24 +45,34 @@ class AxiPageTransition extends StatelessWidget {
     if (platform == TargetPlatform.iOS) {
       if (_axis == Axis.vertical) {
         return CupertinoFullscreenDialogTransition(
-          primaryRouteAnimation: animation,
-          secondaryRouteAnimation: secondaryAnimation,
+          primaryRouteAnimation: context.reduceOrnamentalMotion
+              ? const AlwaysStoppedAnimation<double>(1)
+              : animation,
+          secondaryRouteAnimation: context.reduceOrnamentalMotion
+              ? const AlwaysStoppedAnimation<double>(0)
+              : secondaryAnimation,
           linearTransition: false,
           child: child,
         );
       }
       return CupertinoPageTransition(
-        primaryRouteAnimation: animation,
-        secondaryRouteAnimation: secondaryAnimation,
+        primaryRouteAnimation: context.reduceOrnamentalMotion
+            ? const AlwaysStoppedAnimation<double>(1)
+            : animation,
+        secondaryRouteAnimation: context.reduceOrnamentalMotion
+            ? const AlwaysStoppedAnimation<double>(0)
+            : secondaryAnimation,
         linearTransition: false,
         child: child,
       );
     }
-    final curvedAnimation = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
+    final curvedAnimation = context.reduceOrnamentalMotion
+        ? const AlwaysStoppedAnimation<double>(1)
+        : CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
     final begin = _axis == Axis.horizontal
         ? context.motion.pageHorizontalSlideOffset
         : context.motion.pageVerticalSlideOffset;
@@ -83,7 +93,7 @@ PageRoute<T> axiHorizontalPageRoute<T>({
   RouteSettings? settings,
 }) {
   if (!kIsWeb && platform == TargetPlatform.iOS) {
-    return CupertinoPageRoute<T>(builder: builder, settings: settings);
+    return _AxiCupertinoPageRoute<T>(builder: builder, settings: settings);
   }
   return _AxiPageRoute<T>.horizontal(
     platform: platform,
@@ -106,6 +116,40 @@ PageRoute<T> axiVerticalPageRoute<T>({
   settings: settings,
   opaque: opaque,
 );
+
+class _AxiCupertinoPageRoute<T> extends CupertinoPageRoute<T> {
+  _AxiCupertinoPageRoute({required super.builder, super.settings});
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => super.buildTransitions(
+    context,
+    context.reduceOrnamentalMotion && !popGestureInProgress
+        ? const AlwaysStoppedAnimation<double>(1)
+        : animation,
+    context.reduceOrnamentalMotion && !popGestureInProgress
+        ? const AlwaysStoppedAnimation<double>(0)
+        : secondaryAnimation,
+    child,
+  );
+
+  @override
+  DelegatedTransitionBuilder get delegatedTransition =>
+      (context, animation, secondaryAnimation, allowSnapshotting, child) =>
+          CupertinoPageTransition.delegatedTransition(
+            context,
+            animation,
+            context.reduceOrnamentalMotion && !popGestureInProgress
+                ? const AlwaysStoppedAnimation<double>(0)
+                : secondaryAnimation,
+            allowSnapshotting,
+            child,
+          );
+}
 
 class _AxiPageRoute<T> extends PageRouteBuilder<T> {
   _AxiPageRoute.horizontal({

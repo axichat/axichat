@@ -132,96 +132,105 @@ class ChatCutoutComposer extends StatelessWidget {
     final defaultCutoutDepth = (iconButtonSize / 2) + cutoutGap;
     final defaultCutoutCornerRadius = context.radii.squircle;
 
-    return CutoutSurface(
-      backgroundColor: colors.card,
-      borderColor: context.borderSide.color,
-      shape: SquircleBorder(
-        cornerRadius: defaultCutoutCornerRadius,
-        side: BorderSide(
-          color: context.borderSide.color,
-          width: context.borderSide.width,
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: CutoutSurface(
+        backgroundColor: colors.card,
+        borderColor: context.borderSide.color,
+        shape: SquircleBorder(
+          cornerRadius: defaultCutoutCornerRadius,
+          side: BorderSide(
+            color: context.borderSide.color,
+            width: context.borderSide.width,
+          ),
         ),
-      ),
-      cutouts: actions
-          .map(
-            (action) => CutoutSpec(
-              edge: action.edge,
-              alignment: action.alignment ?? _alignmentFor(action.edge),
-              depth: action.depth ?? defaultCutoutDepth,
-              thickness: action.thickness ?? defaultCutoutThickness,
-              cornerRadius: action.cornerRadius ?? defaultCutoutCornerRadius,
-              child: action.child,
-            ),
-          )
-          .toList(),
-      child: Padding(
-        padding: padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (header != null) ...[
-              Padding(
-                padding: EdgeInsets.only(bottom: spacing.xxs),
-                child: header!,
+        cutouts: actions
+            .map(
+              (action) => CutoutSpec(
+                edge: action.edge,
+                alignment: action.alignment ?? _alignmentFor(action.edge),
+                depth: action.depth ?? defaultCutoutDepth,
+                thickness: action.thickness ?? defaultCutoutThickness,
+                cornerRadius: action.cornerRadius ?? defaultCutoutCornerRadius,
+                child: action.child,
               ),
-              ShadSeparator.horizontal(
-                thickness: context.borderSide.width,
-                color: context.borderSide.color,
-                margin: EdgeInsets.zero,
-              ),
-              SizedBox(height: spacing.s),
-            ],
-            Shortcuts(
-              shortcuts: shortcuts,
-              child: Actions(
-                actions: actionsMap,
-                child: Semantics(
-                  label: semanticsLabel ?? hintText,
-                  textField: true,
-                  child: AxiTextField(
-                    groupId: groupId,
-                    controller: controller,
-                    focusNode: focusNode,
-                    enabled: true,
-                    readOnly: !enabled,
-                    showCursor: enabled,
-                    enableInteractiveSelection: enabled,
-                    minLines: minLines,
-                    maxLines: maxLines,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: sendOnEnter
-                        ? TextInputAction.send
-                        : TextInputAction.newline,
-                    style: textStyle,
-                    strutStyle: textStrutStyle,
-                    cursorHeight: textStyle.fontSize,
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      isCollapsed: true,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: hintText,
-                      hintStyle: context.textTheme.muted.copyWith(
-                        color: colors.mutedForeground,
+            )
+            .toList(),
+        child: Padding(
+          padding: padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header != null) ...[
+                Padding(
+                  padding: EdgeInsets.only(bottom: spacing.xxs),
+                  child: FocusTraversalOrder(
+                    order: const NumericFocusOrder(0),
+                    child: header!,
+                  ),
+                ),
+                ShadSeparator.horizontal(
+                  thickness: context.borderSide.width,
+                  color: context.borderSide.color,
+                  margin: EdgeInsets.zero,
+                ),
+                SizedBox(height: spacing.s),
+              ],
+              FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: Shortcuts(
+                  shortcuts: shortcuts,
+                  child: Actions(
+                    actions: actionsMap,
+                    child: Semantics(
+                      label: semanticsLabel ?? hintText,
+                      textField: true,
+                      child: AxiTextField(
+                        groupId: groupId,
+                        controller: controller,
+                        focusNode: focusNode,
+                        enabled: true,
+                        readOnly: !enabled,
+                        showCursor: enabled,
+                        enableInteractiveSelection: enabled,
+                        minLines: minLines,
+                        maxLines: maxLines,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: sendOnEnter
+                            ? TextInputAction.send
+                            : TextInputAction.newline,
+                        style: textStyle,
+                        strutStyle: textStrutStyle,
+                        cursorHeight: textStyle.fontSize,
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
+                          isCollapsed: true,
+                          contentPadding: EdgeInsets.zero,
+                          hintText: hintText,
+                          hintStyle: context.textTheme.muted.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                        onEditingComplete: sendOnEnter
+                            ? controller.clearComposing
+                            : null,
+                        onTapOutside: (_) {},
+                        onSubmitted: (_) {
+                          if (enabled && sendEnabled && sendOnEnter) onSend();
+                        },
                       ),
                     ),
-                    onEditingComplete: sendOnEnter
-                        ? controller.clearComposing
-                        : null,
-                    onTapOutside: (_) {},
-                    onSubmitted: (_) {
-                      if (enabled && sendEnabled && sendOnEnter) onSend();
-                    },
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

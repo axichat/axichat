@@ -19,6 +19,7 @@ class AxiInputDialog extends StatelessWidget {
     this.showCloseButton = true,
     this.actions = const [],
     this.showPrimaryButton = true,
+    this.autofocusCancel = false,
     this.maxWidth,
   });
 
@@ -31,6 +32,7 @@ class AxiInputDialog extends StatelessWidget {
   final bool showCloseButton;
   final List<Widget> actions;
   final bool showPrimaryButton;
+  final bool autofocusCancel;
   final double? maxWidth;
 
   @override
@@ -42,6 +44,8 @@ class AxiInputDialog extends StatelessWidget {
     );
     final List<Widget> actionButtons = <Widget>[
       AxiButton.outline(
+        key: const ValueKey('input-dialog-cancel'),
+        autofocus: autofocusCancel,
         onPressed: canPop
             ? () => closeSheetWithKeyboardDismiss(context, () => context.pop())
             : null,
@@ -50,6 +54,7 @@ class AxiInputDialog extends StatelessWidget {
       ...actions,
       if (showPrimaryButton)
         AxiButton.primary(
+          key: const ValueKey('input-dialog-primary'),
           onPressed: loading ? null : callback,
           loading: loading,
           child: Text(resolvedCallbackText),

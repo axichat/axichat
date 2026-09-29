@@ -59,9 +59,31 @@ class _PdfPreviewState extends State<_PdfPreview> {
     super.dispose();
   }
 
-  void _goToPage(int pageNumber) {
+  Future<void> _goToPage(int pageNumber) async {
+    final state = context.read<AttachmentPdfCubit>().state;
+    if (state.status != AttachmentPdfStatus.ready ||
+        pageNumber < 1 ||
+        pageNumber > state.pageCount) {
+      return;
+    }
     _pageHeading.requestFocus();
-    context.read<AttachmentPdfCubit>().readPage(pageNumber);
+    await Future.wait([
+      context.read<AttachmentPdfCubit>().readPage(pageNumber),
+      if (_viewer.isReady && _viewer.documentRef == state.documentRef)
+        _viewer.goToPage(pageNumber: pageNumber, duration: Duration.zero),
+    ]);
+  }
+
+  Future<void> _toggleTextView() async {
+    setState(() => _showText = !_showText);
+    if (_showText) return;
+    final state = context.read<AttachmentPdfCubit>().state;
+    final pageNumber = state.pageNumber;
+    if (pageNumber != null &&
+        _viewer.isReady &&
+        _viewer.documentRef == state.documentRef) {
+      await _viewer.goToPage(pageNumber: pageNumber, duration: Duration.zero);
+    }
   }
 
   KeyEventResult _handlePageKey(FocusNode node, KeyEvent event) {
@@ -91,14 +113,7 @@ class _PdfPreviewState extends State<_PdfPreview> {
   @override
   Widget build(
     BuildContext context,
-  ) => BlocConsumer<AttachmentPdfCubit, AttachmentPdfState>(
-    listenWhen: (before, after) => before.pageNumber != after.pageNumber,
-    listener: (context, state) async {
-      final pageNumber = state.pageNumber;
-      if (pageNumber != null && _viewer.isReady) {
-        await _viewer.goToPage(pageNumber: pageNumber, duration: Duration.zero);
-      }
-    },
+  ) => BlocBuilder<AttachmentPdfCubit, AttachmentPdfState>(
     builder: (context, state) {
       final l10n = context.l10n;
       final spacing = context.spacing;
@@ -201,7 +216,8 @@ class _PdfPreviewState extends State<_PdfPreview> {
                     : null,
               ),
               AxiButton.outline(
-                onPressed: () => setState(() => _showText = !_showText),
+                constrainChild: true,
+                onPressed: _toggleTextView,
                 child: Text(
                   _showText
                       ? l10n.attachmentPdfShowDocument
@@ -233,12 +249,13 @@ class _PdfPreviewState extends State<_PdfPreview> {
                           margin: spacing.s,
                           pageDropShadow: null,
                           onPageChanged: (page) {
-                            if (page == null || !mounted) return;
-                            if (context
-                                    .read<AttachmentPdfCubit>()
-                                    .state
-                                    .pageNumber !=
-                                page) {
+                            if (page == null || !mounted || _showText) return;
+                            final current = context
+                                .read<AttachmentPdfCubit>()
+                                .state;
+                            if (current.sessionIdentity ==
+                                    state.sessionIdentity &&
+                                current.pageNumber != page) {
                               context.read<AttachmentPdfCubit>().readPage(page);
                             }
                           },
@@ -374,14 +391,23 @@ class _PdfPageReading extends StatelessWidget {
               ),
             ],
             if (state.pageStatus == AttachmentPdfPageStatus.imageOnly)
-              Text(l10n.attachmentPdfImageOnly, style: context.textTheme.p),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  l10n.attachmentPdfImageOnly,
+                  style: context.textTheme.p,
+                ),
+              ),
             if (page != null) ...[
               if (page.text.isNotEmpty)
                 SelectableText(page.text, style: context.textTheme.p),
               if (page.truncated)
-                Text(
-                  l10n.attachmentPdfTextTruncated,
-                  style: context.textTheme.muted,
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l10n.attachmentPdfTextTruncated,
+                    style: context.textTheme.muted,
+                  ),
                 ),
               if (page.links.isNotEmpty) ...[
                 SizedBox(height: context.spacing.m),
@@ -408,6 +434,7 @@ class _PdfPageReading extends StatelessWidget {
                             final uri = link.uri;
                             final destination = link.destinationPage;
                             return AxiButton.link(
+                              constrainChild: true,
                               focusNode: focusNode,
                               skipTraversal: true,
                               semanticLink: uri,

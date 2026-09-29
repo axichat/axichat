@@ -47,14 +47,18 @@ class _ProfileFingerprintState extends State<ProfileFingerprint> {
           onPressed: () => showAdaptiveBottomSheet<void>(
             context: context,
             showCloseButton: true,
+            semanticsLabel: context.l10n.profileDeviceFingerprint,
             builder: (context) => Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.spacing.m,
               children: [
-                Text(
-                  context.l10n.profileDeviceFingerprint,
-                  style: context.textTheme.large,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    context.l10n.profileDeviceFingerprint,
+                    style: context.textTheme.large,
+                  ),
                 ),
                 Text(
                   context.l10n.verificationDeviceIdLabel(fingerprint.deviceID),

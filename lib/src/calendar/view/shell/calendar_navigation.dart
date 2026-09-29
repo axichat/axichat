@@ -18,7 +18,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_modal_scope.dart';
 import 'package:axichat/src/calendar/view/shell/sync_controls.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:axichat/src/calendar/view/tasks/task_form_section.dart';
 import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 
 DateTime shiftedCalendarDate(CalendarState state, int steps) {
@@ -176,66 +175,82 @@ class _CalendarTaskPageAppBarState extends State<CalendarTaskPageAppBar> {
         settings.hideCompletedReminders &&
         settings.hideCompletedCriticalPaths;
     final l10n = context.l10n;
+    final actions = <Widget>[
+      AxiIconButton.outline(
+        iconData: Icons.search,
+        semanticLabel: l10n.commonSearch,
+        tooltip: l10n.commonSearch,
+        buttonSize: context.sizing.iconButtonSize,
+        tapTargetSize: context.sizing.iconButtonSize,
+        onPressed: widget.onSearchRequested,
+      ),
+      AxiIconButton.outline(
+        iconData: Icons.undo,
+        semanticLabel: l10n.calendarUndo,
+        tooltip: l10n.calendarUndo,
+        buttonSize: context.sizing.iconButtonSize,
+        tapTargetSize: context.sizing.iconButtonSize,
+        onPressed: widget.state.canUndo ? widget.onUndo : null,
+      ),
+      AxiIconButton.outline(
+        iconData: Icons.redo,
+        semanticLabel: l10n.calendarRedo,
+        tooltip: l10n.calendarRedo,
+        buttonSize: context.sizing.iconButtonSize,
+        tapTargetSize: context.sizing.iconButtonSize,
+        onPressed: widget.state.canRedo ? widget.onRedo : null,
+      ),
+      CalendarTaskSortButton(
+        mode: settings.calendarTaskListSortMode,
+        iconOnly: true,
+        onChanged: (mode) =>
+            context.read<SettingsCubit>().updateCalendarTaskListSortMode(mode),
+      ),
+      AxiIconButton.outline(
+        iconData: allCompletedHidden ? Icons.visibility : Icons.visibility_off,
+        semanticLabel: allCompletedHidden
+            ? l10n.calendarShowCompleted
+            : l10n.calendarHideCompleted,
+        tooltip: allCompletedHidden
+            ? l10n.calendarShowCompleted
+            : l10n.calendarHideCompleted,
+        buttonSize: context.sizing.iconButtonSize,
+        tapTargetSize: context.sizing.iconButtonSize,
+        selected: allCompletedHidden,
+        onPressed: _updatingCompletedVisibility
+            ? null
+            : _toggleCompletedVisibility,
+      ),
+      widget.transferMenu,
+    ];
     return AxiAppBar(
       showTitle: false,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AxiIconButton.outline(
-            iconData: Icons.search,
-            semanticLabel: l10n.commonSearch,
-            tooltip: l10n.commonSearch,
-            buttonSize: context.sizing.iconButtonSize,
-            tapTargetSize: context.sizing.iconButtonSize,
-            onPressed: widget.onSearchRequested,
-          ),
-          SizedBox(width: context.spacing.xxs),
-          AxiIconButton.outline(
-            iconData: Icons.undo,
-            semanticLabel: l10n.calendarUndo,
-            tooltip: l10n.calendarUndo,
-            buttonSize: context.sizing.iconButtonSize,
-            tapTargetSize: context.sizing.iconButtonSize,
-            onPressed: widget.state.canUndo ? widget.onUndo : null,
-          ),
-          SizedBox(width: context.spacing.xxs),
-          AxiIconButton.outline(
-            iconData: Icons.redo,
-            semanticLabel: l10n.calendarRedo,
-            tooltip: l10n.calendarRedo,
-            buttonSize: context.sizing.iconButtonSize,
-            tapTargetSize: context.sizing.iconButtonSize,
-            onPressed: widget.state.canRedo ? widget.onRedo : null,
-          ),
-          SizedBox(width: context.spacing.xxs),
-          CalendarTaskSortButton(
-            mode: settings.calendarTaskListSortMode,
-            iconOnly: true,
-            onChanged: (mode) => context
-                .read<SettingsCubit>()
-                .updateCalendarTaskListSortMode(mode),
-          ),
-          SizedBox(width: context.spacing.xxs),
-          AxiIconButton.outline(
-            iconData: allCompletedHidden
-                ? Icons.visibility
-                : Icons.visibility_off,
-            semanticLabel: allCompletedHidden
-                ? l10n.calendarShowCompleted
-                : l10n.calendarHideCompleted,
-            tooltip: allCompletedHidden
-                ? l10n.calendarShowCompleted
-                : l10n.calendarHideCompleted,
-            buttonSize: context.sizing.iconButtonSize,
-            tapTargetSize: context.sizing.iconButtonSize,
-            selected: allCompletedHidden,
-            onPressed: _updatingCompletedVisibility
-                ? null
-                : _toggleCompletedVisibility,
-          ),
-          SizedBox(width: context.spacing.xxs),
-          widget.transferMenu,
-        ],
+      trailing: LayoutBuilder(
+        builder: (context, constraints) {
+          final minimumWidth =
+              actions.length * context.sizing.iconButtonTapTarget;
+          final showGaps =
+              constraints.maxWidth >=
+              minimumWidth + (actions.length - 1) * context.spacing.xxs;
+          final row = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < actions.length; index++) ...[
+                if (index > 0 && showGaps) SizedBox(width: context.spacing.xxs),
+                actions[index],
+              ],
+            ],
+          );
+          return Align(
+            alignment: Alignment.centerRight,
+            child: constraints.maxWidth < minimumWidth
+                ? SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: row,
+                  )
+                : row,
+          );
+        },
       ),
     );
   }
@@ -348,6 +363,7 @@ class CalendarNavigation extends StatefulWidget {
     this.chatAcl,
     this.chatTitle,
     this.onLayoutStateChanged,
+    this.dateFocusNode,
   });
 
   final CalendarState state;
@@ -365,6 +381,7 @@ class CalendarNavigation extends StatefulWidget {
   final CalendarChatAcl? chatAcl;
   final String? chatTitle;
   final ValueChanged<CalendarNavigationLayoutState>? onLayoutStateChanged;
+  final FocusNode? dateFocusNode;
 
   @override
   State<CalendarNavigation> createState() => _CalendarNavigationState();
@@ -372,6 +389,11 @@ class CalendarNavigation extends StatefulWidget {
 
 class _CalendarNavigationState extends State<CalendarNavigation> {
   static const double _measurementWidthEpsilon = 1.0;
+  final FocusNode _internalDateTriggerFocusNode = FocusNode(
+    debugLabel: 'Calendar date navigator',
+  );
+  FocusNode get _dateTriggerFocusNode =>
+      widget.dateFocusNode ?? _internalDateTriggerFocusNode;
 
   final GlobalKey _navRowKey = GlobalKey(debugLabel: 'calendar-nav-row');
   final GlobalKey _viewToggleKey = GlobalKey(
@@ -381,6 +403,12 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
   bool _measurementScheduled = false;
   double? _lastMeasuredViewToggleWidth;
   CalendarNavigationLayoutState? _lastNotifiedLayoutState;
+
+  @override
+  void dispose() {
+    _internalDateTriggerFocusNode.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant CalendarNavigation oldWidget) {
@@ -426,162 +454,173 @@ class _CalendarNavigationState extends State<CalendarNavigation> {
       canRedo: widget.canRedo,
     );
     final colors = context.colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double safeMaxWidth = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : MediaQuery.of(context).size.width;
-        final double availableWidth = (safeMaxWidth - (horizontalPadding * 2))
-            .clamp(0.0, double.infinity);
-        final bool useCompactViewControls =
-            calendarNavigationUsesCompactViewControls(
-              context: context,
-              maxWidth: safeMaxWidth,
-              sidebarVisible: widget.sidebarVisible,
-            );
-        final bool useHeaderDateControls =
-            calendarNavigationUsesHeaderDateControls(
-              context: context,
-              maxWidth: safeMaxWidth,
-              sidebarVisible: widget.sidebarVisible,
-            );
-        final bool supportsWeekView = calendarNavigationSupportsWeekView(
-          context,
-        );
-        final bool canShowInlineViewControls = !useCompactViewControls;
-        final bool shouldProbeInlineViewControls =
-            canShowInlineViewControls && _shouldProbeViewToggle(availableWidth);
-        final bool showInlineViewControls =
-            canShowInlineViewControls &&
-            (!_viewToggleOverflowed || shouldProbeInlineViewControls);
-        final layoutState = CalendarNavigationLayoutState(
-          showInlineViewControls: showInlineViewControls,
-          showOverflowViewActions: !showInlineViewControls,
-          includeWeekViewAction: supportsWeekView,
-          useHeaderDateControls: useHeaderDateControls,
-        );
-        _notifyLayoutStateChanged(context, layoutState);
-        final bool showNavChevrons = !layoutState.useHeaderDateControls;
-        final Widget? scopedTrailingActions = widget.trailingActions == null
-            ? null
-            : CalendarNavigationOverflowScope(
-                showViewActions: layoutState.showOverflowViewActions,
-                includeWeekViewAction: layoutState.includeWeekViewAction,
-                child: widget.trailingActions!,
+    return FocusRegion(
+      role: FocusRegionRole.navigation,
+      label: l10n.focusRegionNavigation,
+      initialFocusNode: _dateTriggerFocusNode,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final double safeMaxWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.of(context).size.width;
+          final double availableWidth = (safeMaxWidth - (horizontalPadding * 2))
+              .clamp(0.0, double.infinity);
+          final bool useCompactViewControls =
+              calendarNavigationUsesCompactViewControls(
+                context: context,
+                maxWidth: safeMaxWidth,
+                sidebarVisible: widget.sidebarVisible,
               );
-        final List<Widget> navButtons = [
-          if (showNavChevrons)
-            _IconNavButton(
-              icon: Icons.chevron_left,
-              tooltip: l10n.calendarPreviousUnit(unitLabel),
-              onPressed: () => _jumpRelative(-1),
+          final bool useHeaderDateControls =
+              calendarNavigationUsesHeaderDateControls(
+                context: context,
+                maxWidth: safeMaxWidth,
+                sidebarVisible: widget.sidebarVisible,
+              );
+          final bool supportsWeekView = calendarNavigationSupportsWeekView(
+            context,
+          );
+          final bool canShowInlineViewControls = !useCompactViewControls;
+          final bool shouldProbeInlineViewControls =
+              canShowInlineViewControls &&
+              _shouldProbeViewToggle(availableWidth);
+          final bool showInlineViewControls =
+              canShowInlineViewControls &&
+              (!_viewToggleOverflowed || shouldProbeInlineViewControls);
+          final layoutState = CalendarNavigationLayoutState(
+            showInlineViewControls: showInlineViewControls,
+            showOverflowViewActions: !showInlineViewControls,
+            includeWeekViewAction: supportsWeekView,
+            useHeaderDateControls: useHeaderDateControls,
+          );
+          _notifyLayoutStateChanged(context, layoutState);
+          final bool showNavChevrons = !layoutState.useHeaderDateControls;
+          final Widget? scopedTrailingActions = widget.trailingActions == null
+              ? null
+              : CalendarNavigationOverflowScope(
+                  showViewActions: layoutState.showOverflowViewActions,
+                  includeWeekViewAction: layoutState.includeWeekViewAction,
+                  child: widget.trailingActions!,
+                );
+          final List<Widget> navButtons = [
+            if (showNavChevrons)
+              _IconNavButton(
+                icon: Icons.chevron_left,
+                tooltip: l10n.calendarPreviousUnit(unitLabel),
+                onPressed: () => _jumpRelative(-1),
+              ),
+            Flexible(
+              child: _NavigationButton(
+                label: l10n.calendarToday,
+                icon: null,
+                highlighted: !_isToday(widget.state.selectedDate),
+                tooltip: l10n.calendarToday,
+                compact: useCompactViewControls,
+                showLabelInCompact: true,
+                onPressed: _isToday(widget.state.selectedDate)
+                    ? null
+                    : () => widget.onDateSelected(DateTime.now()),
+              ),
             ),
-          _NavigationButton(
-            label: l10n.calendarToday,
-            icon: null,
-            highlighted: !_isToday(widget.state.selectedDate),
-            tooltip: l10n.calendarToday,
-            compact: useCompactViewControls,
-            showLabelInCompact: true,
-            onPressed: _isToday(widget.state.selectedDate)
-                ? null
-                : () => widget.onDateSelected(DateTime.now()),
-          ),
-          if (showNavChevrons)
-            _IconNavButton(
-              icon: Icons.chevron_right,
-              tooltip: l10n.calendarNextUnit(unitLabel),
-              onPressed: () => _jumpRelative(1),
-            ),
-        ];
-        final bool collapseDateText =
-            useCompactViewControls ||
-            availableWidth < _compactDateLabelCollapseWidth;
-        final double navSpacing = useCompactViewControls
-            ? spacing.s
-            : spacing.m;
-        final Widget navRow = _NavigationButtonRow(
-          navButtons: navButtons,
-          rowKey: _navRowKey,
-          viewToggleKey: _viewToggleKey,
-          spacing: navSpacing,
-          state: widget.state,
-          onDateSelected: widget.onDateSelected,
-          collapseDateText: collapseDateText,
-          isCompact: useCompactViewControls,
-          onViewChanged: widget.onViewChanged,
-          availableWidth: availableWidth,
-          showViewToggle: layoutState.showInlineViewControls,
-        );
-        if (layoutState.showInlineViewControls) {
-          _scheduleViewToggleMeasurement(context, availableWidth);
-        }
-        final Widget trailingRow = _TrailingControls(
-          isCompact: useCompactViewControls,
-          hasUndoRedo: hasUndoRedo,
-          undoRedoGroup: undoRedoGroup,
-          onSearchRequested: widget.onSearchRequested,
-        );
+            if (showNavChevrons)
+              _IconNavButton(
+                icon: Icons.chevron_right,
+                tooltip: l10n.calendarNextUnit(unitLabel),
+                onPressed: () => _jumpRelative(1),
+              ),
+          ];
+          final bool collapseDateText =
+              useCompactViewControls ||
+              availableWidth < _compactDateLabelCollapseWidth;
+          final double navSpacing = useCompactViewControls
+              ? spacing.s
+              : spacing.m;
+          final Widget navRow = _NavigationButtonRow(
+            dateFocusNode: _dateTriggerFocusNode,
+            navButtons: navButtons,
+            rowKey: _navRowKey,
+            viewToggleKey: _viewToggleKey,
+            spacing: navSpacing,
+            state: widget.state,
+            onDateSelected: widget.onDateSelected,
+            collapseDateText: collapseDateText,
+            isCompact: useCompactViewControls,
+            onViewChanged: widget.onViewChanged,
+            availableWidth: availableWidth,
+            showViewToggle: layoutState.showInlineViewControls,
+          );
+          if (layoutState.showInlineViewControls) {
+            _scheduleViewToggleMeasurement(context, availableWidth);
+          }
+          final Widget trailingRow = _TrailingControls(
+            isCompact: useCompactViewControls,
+            hasUndoRedo: hasUndoRedo,
+            undoRedoGroup: undoRedoGroup,
+            onSearchRequested: widget.onSearchRequested,
+          );
 
-        final Border border = Border(bottom: BorderSide(color: colors.border));
-        const List<BoxShadow> navShadows = [];
-        final brightness = context.brightness;
-        final Color navBackground = brightness == Brightness.dark
-            ? colors.card
-            : calendarSidebarBackgroundColor;
-        return SizedBox(
-          height: context.sizing.appBarHeight,
-          child: ColoredBox(
-            color: navBackground,
-            child: Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                verticalPadding,
-                horizontalPadding,
-                verticalPadding,
-              ),
-              decoration: BoxDecoration(
-                color: navBackground,
-                border: border,
-                boxShadow: navShadows,
-              ),
-              child: DefaultTextStyle.merge(
-                style: context.textTheme.label.copyWith(
-                  color: colors.mutedForeground,
+          final Border border = Border(
+            bottom: BorderSide(color: colors.border),
+          );
+          const List<BoxShadow> navShadows = [];
+          final brightness = context.brightness;
+          final Color navBackground = brightness == Brightness.dark
+              ? colors.card
+              : calendarSidebarBackgroundColor;
+          return SizedBox(
+            height: context.sizing.appBarHeight,
+            child: ColoredBox(
+              color: navBackground,
+              child: Container(
+                width: double.infinity,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  verticalPadding,
+                  horizontalPadding,
+                  verticalPadding,
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (widget.leadingActions != null) ...[
-                      widget.leadingActions!,
-                      SizedBox(width: navSpacing),
-                    ],
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: navRow,
+                decoration: BoxDecoration(
+                  color: navBackground,
+                  border: border,
+                  boxShadow: navShadows,
+                ),
+                child: DefaultTextStyle.merge(
+                  style: context.textTheme.label.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (widget.leadingActions != null) ...[
+                        widget.leadingActions!,
+                        SizedBox(width: navSpacing),
+                      ],
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: navRow,
+                        ),
                       ),
-                    ),
-                    SizedBox(width: navSpacing),
-                    Flexible(
-                      flex: 0,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: trailingRow,
-                      ),
-                    ),
-                    if (scopedTrailingActions != null) ...[
                       SizedBox(width: navSpacing),
-                      scopedTrailingActions,
+                      Flexible(
+                        flex: 0,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: trailingRow,
+                        ),
+                      ),
+                      if (scopedTrailingActions != null) ...[
+                        SizedBox(width: navSpacing),
+                        scopedTrailingActions,
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -729,15 +768,28 @@ class _NavigationButton extends StatelessWidget {
         enabled: onPressed != null,
       );
     }
-    final Widget button = highlighted
-        ? TaskPrimaryButton(
-            label: label,
-            onPressed: onPressed,
-            isBusy: false,
-            icon: icon,
-          )
-        : TaskSecondaryButton(label: label, onPressed: onPressed, icon: icon);
-    return SizedBox(height: context.sizing.buttonHeightRegular, child: button);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: context.sizing.iconButtonTapTarget),
+      child: SizedBox(
+        height: math.max(
+          context.sizing.buttonHeightRegular,
+          context.sizing.iconButtonTapTarget,
+        ),
+        child: AxiButton(
+          variant: highlighted
+              ? AxiButtonVariant.primary
+              : AxiButtonVariant.outline,
+          semanticLabel: label,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          constrainChild: true,
+          leading: icon == null
+              ? null
+              : Icon(icon, size: context.sizing.menuItemIconSize),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    );
   }
 }
 
@@ -955,6 +1007,7 @@ class _UndoRedoGroup extends StatelessWidget {
 
 class _NavigationButtonRow extends StatelessWidget {
   const _NavigationButtonRow({
+    required this.dateFocusNode,
     required this.navButtons,
     required this.rowKey,
     required this.viewToggleKey,
@@ -969,6 +1022,7 @@ class _NavigationButtonRow extends StatelessWidget {
   });
 
   final List<Widget> navButtons;
+  final FocusNode dateFocusNode;
   final GlobalKey rowKey;
   final GlobalKey viewToggleKey;
   final double spacing;
@@ -988,6 +1042,7 @@ class _NavigationButtonRow extends StatelessWidget {
     final Widget dateLabel = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxDateLabelWidth),
       child: _DateLabel(
+        focusNode: dateFocusNode,
         state: state,
         onDateSelected: onDateSelected,
         collapseText: collapseDateText,
@@ -1271,12 +1326,14 @@ class _CalendarTab extends ShadTab<CalendarView> {
          foregroundColor: foregroundColor,
          selectedForegroundColor: selectedForegroundColor,
          decoration: decoration,
-         child: Text(
-           label,
-           style: textStyle,
-           maxLines: 1,
-           softWrap: false,
-           overflow: TextOverflow.ellipsis,
+         child: Flexible(
+           child: Text(
+             label,
+             style: textStyle,
+             maxLines: 1,
+             softWrap: false,
+             overflow: TextOverflow.ellipsis,
+           ),
          ),
          content: const SizedBox.shrink(),
        );
@@ -1533,12 +1590,14 @@ class _SearchButton extends StatelessWidget {
 
 class _DateLabel extends StatefulWidget {
   const _DateLabel({
+    required this.focusNode,
     required this.state,
     required this.onDateSelected,
     this.collapseText = false,
   });
 
   final CalendarState state;
+  final FocusNode focusNode;
   final void Function(DateTime date) onDateSelected;
   final bool collapseText;
 
@@ -1549,9 +1608,7 @@ class _DateLabel extends StatefulWidget {
 class _DateLabelState extends State<_DateLabel>
     with AxiSurfaceRegistration<_DateLabel> {
   final OverlayPortalController _portalController = OverlayPortalController();
-  final FocusNode _triggerFocusNode = FocusNode(
-    debugLabel: 'Calendar date navigator',
-  );
+  FocusNode get _triggerFocusNode => widget.focusNode;
   final FocusScopeNode _pickerFocusScope = FocusScopeNode(
     debugLabel: 'Calendar date navigator picker',
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
@@ -1604,7 +1661,6 @@ class _DateLabelState extends State<_DateLabel>
       _portalController.hide();
     }
     _pickerFocusScope.dispose();
-    _triggerFocusNode.dispose();
     super.dispose();
   }
 
@@ -1625,47 +1681,59 @@ class _DateLabelState extends State<_DateLabel>
         ? calendarPrimaryColor
         : calendarSubtitleColor;
 
-    final Widget trigger = SizedBox(
-      height: context.sizing.buttonHeightRegular,
-      child: AxiButton.outline(
-        onPressed: _toggleOverlay,
-        focusNode: _triggerFocusNode,
-        semanticLabel: label,
-        constrainChild: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.calendar_today_outlined,
-              size: context.sizing.menuItemIconSize,
-              color: iconColor,
-            ),
-            if (!hideText) ...[
-              SizedBox(width: context.spacing.s),
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: context.sizing.menuMaxWidth,
+    final Widget trigger = hideText
+        ? AxiIconButton.outline(
+            iconData: Icons.calendar_today_outlined,
+            semanticLabel: label,
+            tooltip: label,
+            focusNode: _triggerFocusNode,
+            selected: isOpen,
+            onPressed: _toggleOverlay,
+            color: iconColor,
+          )
+        : SizedBox(
+            height: context.sizing.buttonHeightRegular,
+            child: AxiButton.outline(
+              onPressed: _toggleOverlay,
+              focusNode: _triggerFocusNode,
+              semanticLabel: label,
+              constrainChild: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: context.sizing.menuItemIconSize,
+                    color: iconColor,
                   ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  if (!hideText) ...[
+                    SizedBox(width: context.spacing.s),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: context.sizing.menuMaxWidth,
+                        ),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  SizedBox(width: context.spacing.s),
+                  Icon(
+                    isOpen
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: context.sizing.iconButtonIconSize,
+                    color: iconColor,
                   ),
-                ),
+                ],
               ),
-            ],
-            SizedBox(width: context.spacing.s),
-            Icon(
-              isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-              size: context.sizing.iconButtonIconSize,
-              color: iconColor,
             ),
-          ],
-        ),
-      ),
-    );
+          );
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _portalController,
       overlayChildBuilder: (overlayContext, info) {

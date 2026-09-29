@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -82,6 +83,11 @@ class CalendarSyncManager {
   final Future<void> Function(CalendarSyncState) _writeSyncState;
   final Future<void> Function(CalendarSnapshotPublishStatus status)?
   _onSnapshotPublishStatusChanged;
+  final Completer<void> _detached = Completer<void>();
+
+  void detach() {
+    if (!_detached.isCompleted) _detached.complete();
+  }
 
   CalendarSnapshotPublishStatus get snapshotPublishStatus =>
       _readSyncState().snapshotPublishStatus;
@@ -470,6 +476,7 @@ class CalendarSyncManager {
   Future<void> _markSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
+    if (_detached.isCompleted) return;
     final current = _readSyncState();
     if (current.snapshotPublishStatus == status) {
       return;
@@ -488,6 +495,7 @@ class CalendarSyncManager {
   Future<void> _notifySnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
+    if (_detached.isCompleted) return;
     final notify = _onSnapshotPublishStatusChanged;
     if (notify == null) {
       return;
@@ -496,32 +504,54 @@ class CalendarSyncManager {
   }
 
   Future<bool> requestFullSync() async {
+    if (_detached.isCompleted) return false;
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
     if (refreshCalendarSnapshot == null) {
       return false;
     }
-    return refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.userInteraction);
+    return Future.any([
+      refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.userInteraction),
+      _detached.future.then((_) => false),
+    ]);
   }
 
-  Future<bool> publishCurrentSnapshot() =>
-      _publishCurrentSnapshot(CalendarSnapshotSyncOrigin.userInteraction);
+  Future<bool> publishCurrentSnapshot() async {
+    if (_detached.isCompleted) return false;
+    return publishPersistedSnapshot(_readModel());
+  }
+
+  Future<bool> publishPersistedSnapshot(CalendarModel model) => Future.any([
+    _publishSnapshot(model, CalendarSnapshotSyncOrigin.userInteraction),
+    _detached.future.then((_) => false),
+  ]);
 
   Future<void> flushPending() async {
+    if (_detached.isCompleted) return;
     final refreshCalendarSnapshot = _refreshCalendarSnapshot;
     if (refreshCalendarSnapshot != null) {
-      await refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background);
+      await Future.any([
+        refreshCalendarSnapshot(CalendarSnapshotSyncOrigin.background),
+        _detached.future.then((_) => false),
+      ]);
     }
   }
 
-  Future<bool> _publishCurrentSnapshot(
+  Future<bool> _publishSnapshot(
+    CalendarModel model,
     CalendarSnapshotSyncOrigin origin,
   ) async {
+    if (_detached.isCompleted) return false;
     final publishCalendarSnapshot = _publishCalendarSnapshot;
     if (publishCalendarSnapshot == null) {
       return false;
     }
-    final model = normalizeCalendarModelForSync(_readModel());
-    final status = await publishCalendarSnapshot(model, origin);
+    await _markSnapshotPublishStatus(CalendarSnapshotPublishStatus.pending);
+    if (_detached.isCompleted) return false;
+    final status = await Future.any<CalendarSnapshotPublishStatus?>([
+      publishCalendarSnapshot(normalizeCalendarModelForSync(model), origin),
+      _detached.future.then((_) => null),
+    ]);
+    if (status == null || _detached.isCompleted) return false;
     await _markSnapshotPublishStatus(status);
     return status == CalendarSnapshotPublishStatus.idle;
   }

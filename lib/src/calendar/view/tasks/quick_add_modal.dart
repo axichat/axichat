@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -45,7 +47,10 @@ class QuickAddModal extends StatefulWidget {
   final DateTime? prefilledDateTime;
   final String? prefilledText;
   final VoidCallback? onDismiss;
-  final void Function(CalendarTask task, List<String> queuedCriticalPathIds)
+  final Future<CalendarTaskCreationResult> Function(
+    CalendarTask task,
+    List<String> queuedCriticalPathIds,
+  )
   onTaskAdded;
   final QuickAddModalSurface surface;
   final LocationAutocompleteHelper locationHelper;
@@ -84,7 +89,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
 
   late final TaskDraftController _formController;
   String? _formError;
-  bool _awaitingTaskCreation = false;
+  Future<CalendarTaskCreationResult>? _submission;
   bool _awaitingCriticalPathCreate = false;
 
   @override
@@ -126,10 +131,10 @@ class _QuickAddModalState extends State<QuickAddModal> {
       formKey: _formKey,
       hasCalendarBloc: widget.hasCalendarBloc,
       onCalendarStateChanged: _handleCalendarStateChanged,
-      contentBuilder: (context, isSubmitting, state) => _QuickAddModalContent(
+      contentBuilder: (context, state) => _QuickAddModalContent(
         isSheet: widget.surface == QuickAddModalSurface.bottomSheet,
         formController: _formController,
-        isSubmitting: isSubmitting,
+        isSubmitting: _submission != null,
         taskNameController: _taskNameController,
         descriptionController: _descriptionController,
         locationController: _locationController,
@@ -188,30 +193,37 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   void _onUserStartChanged(DateTime? value) {
+    if (_submission != null) return;
     _formController.updateStart(value);
   }
 
   void _onUserEndChanged(DateTime? value) {
+    if (_submission != null) return;
     _formController.updateEnd(value);
   }
 
   void _onUserScheduleCleared() {
+    if (_submission != null) return;
     _formController.clearSchedule();
   }
 
   void _onUserDeadlineChanged(DateTime? value) {
+    if (_submission != null) return;
     _formController.setDeadline(value);
   }
 
   void _onUserRecurrenceChanged(RecurrenceFormValue value) {
+    if (_submission != null) return;
     _formController.setRecurrence(value);
   }
 
   void _onUserImportantChanged(bool value) {
+    if (_submission != null) return;
     _formController.setImportant(value);
   }
 
   void _onUserUrgentChanged(bool value) {
+    if (_submission != null) return;
     _formController.setUrgent(value);
   }
 
@@ -219,10 +231,12 @@ class _QuickAddModalState extends State<QuickAddModal> {
     ReminderPreferences value,
     List<CalendarAlarm> alarms,
   ) {
+    if (_submission != null) return;
     _formController.setReminders(value, alarms: alarms);
   }
 
   void _requestReminderPermissions() {
+    if (_submission != null) return;
     if (widget.hasCalendarBloc) {
       context.read<BaseCalendarBloc>().add(
         const CalendarEvent.reminderPermissionsRequested(),
@@ -231,14 +245,17 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   void _onCategoriesChanged(List<String> value) {
+    if (_submission != null) return;
     _formController.setCategories(value);
   }
 
   void _onUrlChanged(String? value) {
+    if (_submission != null) return;
     _formController.setUrl(value);
   }
 
   void _onGeoChanged(CalendarGeo? value) {
+    if (_submission != null) return;
     _formController.setGeo(value);
   }
 
@@ -253,6 +270,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   void _addQueuedCriticalPath(String pathId) {
+    if (_submission != null) return;
     if (_queuedCriticalPathIds.contains(pathId)) {
       return;
     }
@@ -262,6 +280,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   void _removeQueuedCriticalPath(String pathId) {
+    if (_submission != null) return;
     if (!_queuedCriticalPathIds.contains(pathId)) {
       return;
     }
@@ -272,31 +291,6 @@ class _QuickAddModalState extends State<QuickAddModal> {
 
   void _handleCalendarStateChanged(BuildContext context, CalendarState state) {
     final l10n = context.l10n;
-    if (_awaitingTaskCreation && !state.isTaskCreationSubmitting) {
-      _awaitingTaskCreation = false;
-      final CalendarTaskCreationError? error = state.taskCreationError;
-      if (error != null) {
-        _setFormError(error.resolve(l10n));
-        return;
-      }
-      final String? createdTaskId = state.lastCreatedTaskId;
-      if (createdTaskId == null) {
-        _setFormError(l10n.calendarCriticalPathAddAfterSaveFailed);
-        return;
-      }
-      if (_queuedCriticalPathIds.isNotEmpty) {
-        setState(() => _queuedCriticalPathIds.clear());
-      }
-      if (state.criticalPathMutationError != null) {
-        FeedbackSystem.showError(
-          context,
-          l10n.calendarCriticalPathAddAfterSaveFailed,
-        );
-      }
-      _dismissModal();
-      return;
-    }
-
     if (!state.isCriticalPathMutating) {
       if (_awaitingCriticalPathCreate) {
         _awaitingCriticalPathCreate = false;
@@ -314,6 +308,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   Future<void> _queueCriticalPathForDraft() async {
+    if (_submission != null) return;
     _setFormError(null);
     if (!widget.hasCalendarBloc) {
       _setFormError(context.l10n.calendarCriticalPathUnavailable);
@@ -353,6 +348,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   Future<void> _submitTask() async {
+    if (_submission != null) return;
     _setFormError(null);
     _checklistController.commitPendingEntry();
     final bool isValid = _formKey.currentState?.validate() ?? false;
@@ -406,6 +402,7 @@ class _QuickAddModalState extends State<QuickAddModal> {
       title: taskTitle,
       description: description.isNotEmpty ? description : null,
       scheduledTime: scheduledTime,
+      endDate: _formController.endTime,
       duration: duration,
       priority: _formController.selectedPriority,
       isCompleted: false,
@@ -422,14 +419,34 @@ class _QuickAddModalState extends State<QuickAddModal> {
       icsMeta: icsMeta,
     );
 
-    _awaitingTaskCreation = true;
-    widget.onTaskAdded(task, queuedPathIds);
-    if (!widget.hasCalendarBloc) {
-      _dismissModal();
+    final dismiss = _captureDismiss();
+    final submission = Completer<CalendarTaskCreationResult>();
+    setState(() {
+      _submission = submission.future;
+    });
+    try {
+      submission.complete(widget.onTaskAdded(task, queuedPathIds));
+      final result = await submission.future;
+      if (!mounted) return;
+      switch (result) {
+        case CalendarTaskCreationRejected(:final error):
+          _setFormError(error.resolve(context.l10n));
+        case CalendarTaskCreationAccepted(:final criticalPathWarning):
+          if (criticalPathWarning) {
+            FeedbackSystem.showError(
+              context,
+              context.l10n.calendarCriticalPathAddAfterSaveFailed,
+            );
+          }
+          dismiss();
+      }
+    } finally {
+      if (mounted) setState(() => _submission = null);
     }
   }
 
   void _openMeetingEditor(CalendarCollection? collection) {
+    if (_submission != null) return;
     final String title = _taskNameController.text.trim();
     final String description = _descriptionController.text.trim();
     final DateTime? start = _formController.startTime;
@@ -481,24 +498,28 @@ class _QuickAddModalState extends State<QuickAddModal> {
   }
 
   void _dismissModal() {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
+    _captureDismiss()();
+  }
 
-    widget.onDismiss?.call();
-
-    if (!mounted) {
-      return;
-    }
+  VoidCallback _captureDismiss() {
+    final onDismiss = widget.onDismiss;
+    if (onDismiss != null) return onDismiss;
     final navigator = Navigator.maybeOf(context);
     final route = ModalRoute.of(context);
-    if (navigator == null || !navigator.canPop()) {
-      return;
-    }
-    if (route is! PopupRoute<dynamic> || !route.isCurrent) {
-      return;
-    }
-    navigator.pop();
+    return () {
+      if (navigator == null ||
+          !navigator.mounted ||
+          route is! PopupRoute<dynamic> ||
+          !route.isActive) {
+        return;
+      }
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
+    };
   }
 
   void _requestDismiss() {
@@ -531,11 +552,7 @@ class _QuickAddModalShell extends StatelessWidget {
   final bool hasCalendarBloc;
   final void Function(BuildContext context, CalendarState state)
   onCalendarStateChanged;
-  final Widget Function(
-    BuildContext context,
-    bool isSubmitting,
-    CalendarState? state,
-  )
+  final Widget Function(BuildContext context, CalendarState? state)
   contentBuilder;
 
   @override
@@ -548,21 +565,13 @@ class _QuickAddModalShell extends StatelessWidget {
         autovalidateMode: ShadAutovalidateMode.disabled,
         fieldIdSeparator: null,
         child: !hasCalendarBloc
-            ? contentBuilder(context, false, null)
+            ? contentBuilder(context, null)
             : BlocConsumer<BaseCalendarBloc, CalendarState>(
                 listenWhen: (previous, current) =>
-                    previous.isTaskCreationSubmitting !=
-                        current.isTaskCreationSubmitting ||
-                    previous.taskCreationErrorRevision !=
-                        current.taskCreationErrorRevision ||
                     previous.isCriticalPathMutating !=
-                        current.isCriticalPathMutating,
+                    current.isCriticalPathMutating,
                 listener: onCalendarStateChanged,
-                builder: (context, state) => contentBuilder(
-                  context,
-                  state.isTaskCreationSubmitting,
-                  state,
-                ),
+                builder: (context, state) => contentBuilder(context, state),
               ),
       ),
     );
@@ -688,50 +697,54 @@ class _QuickAddModalContent extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AnimatedSwitcher(
-                    duration: baseAnimationDuration,
-                    child: formError == null
-                        ? const SizedBox.shrink()
-                        : Container(
-                            key: const ValueKey('quick-add-error'),
-                            margin: EdgeInsets.only(bottom: spacing.s),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: spacing.m,
-                              vertical: spacing.xs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: calendarDangerColor.withValues(
-                                alpha: context.motion.tapHoverAlpha,
+                  Semantics(
+                    liveRegion: true,
+                    child: AnimatedSwitcher(
+                      duration: baseAnimationDuration,
+                      child: formError == null
+                          ? const SizedBox.shrink()
+                          : Container(
+                              key: const ValueKey('quick-add-error'),
+                              margin: EdgeInsets.only(bottom: spacing.s),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: spacing.m,
+                                vertical: spacing.xs,
                               ),
-                              borderRadius: context.radius,
-                              border: Border.fromBorderSide(
-                                context.borderSide.copyWith(
-                                  color: calendarDangerColor.withValues(
-                                    alpha: context.motion.tapFocusAlpha,
+                              decoration: BoxDecoration(
+                                color: calendarDangerColor.withValues(
+                                  alpha: context.motion.tapHoverAlpha,
+                                ),
+                                borderRadius: context.radius,
+                                border: Border.fromBorderSide(
+                                  context.borderSide.copyWith(
+                                    color: calendarDangerColor.withValues(
+                                      alpha: context.motion.tapFocusAlpha,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  color: calendarDangerColor,
-                                  size: context.sizing.menuItemIconSize,
-                                ),
-                                SizedBox(width: spacing.xxs),
-                                Expanded(
-                                  child: Text(
-                                    formError!,
-                                    style: context.textTheme.label.strong
-                                        .copyWith(color: calendarDangerColor),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    color: calendarDangerColor,
+                                    size: context.sizing.menuItemIconSize,
                                   ),
-                                ),
-                              ],
+                                  SizedBox(width: spacing.xxs),
+                                  Expanded(
+                                    child: Text(
+                                      formError!,
+                                      style: context.textTheme.label.strong
+                                          .copyWith(color: calendarDangerColor),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                   _QuickAddTaskNameField(
+                    readOnly: isSubmitting,
                     controller: taskNameController,
                     focusNode: taskNameFocusNode,
                     validator: titleValidator,
@@ -740,14 +753,19 @@ class _QuickAddModalContent extends StatelessWidget {
                   ),
                   SizedBox(height: spacing.m),
                   _QuickAddPriorityToggles(
+                    enabled: !isSubmitting,
                     formController: formController,
                     onImportantChanged: onImportantChanged,
                     onUrgentChanged: onUrgentChanged,
                   ),
                   SizedBox(height: spacing.m),
-                  _QuickAddDescriptionField(controller: descriptionController),
+                  _QuickAddDescriptionField(
+                    controller: descriptionController,
+                    readOnly: isSubmitting,
+                  ),
                   SizedBox(height: spacing.m),
                   _QuickAddLocationField(
+                    readOnly: isSubmitting,
                     controller: locationController,
                     helper: locationHelper,
                   ),
@@ -756,12 +774,14 @@ class _QuickAddModalContent extends StatelessWidget {
             ),
             AxiSheetSection(
               child: TaskChecklist(
+                enabled: !isSubmitting,
                 controller: checklistController,
                 showDivider: false,
               ),
             ),
             AxiSheetSection(
               child: _QuickAddScheduleSection(
+                enabled: !isSubmitting,
                 formController: formController,
                 onStartChanged: onStartChanged,
                 onEndChanged: onEndChanged,
@@ -770,6 +790,7 @@ class _QuickAddModalContent extends StatelessWidget {
             ),
             AxiSheetSection(
               child: _QuickAddDeadlineSection(
+                enabled: !isSubmitting,
                 formController: formController,
                 onChanged: onDeadlineChanged,
               ),
@@ -777,6 +798,7 @@ class _QuickAddModalContent extends StatelessWidget {
             if (formController.canHaveReminders)
               AxiSheetSection(
                 child: ReminderPreferencesField(
+                  enabled: !isSubmitting,
                   value: formController.reminders,
                   onChanged: onRemindersChanged,
                   onPermissionRequested: onReminderPermissionsRequested,
@@ -794,6 +816,7 @@ class _QuickAddModalContent extends StatelessWidget {
                 animation: formController,
                 builder: (context, _) {
                   return TaskRecurrenceSection(
+                    enabled: !isSubmitting,
                     title: context.l10n.calendarRepeatLabel,
                     value: formController.recurrence,
                     onChanged: onRecurrenceChanged,
@@ -817,6 +840,7 @@ class _QuickAddModalContent extends StatelessWidget {
                 animation: formController,
                 builder: (context, _) {
                   return CalendarCategoriesField(
+                    enabled: !isSubmitting,
                     categories: formController.categories,
                     onChanged: onCategoriesChanged,
                     surfaceColor: context.colorScheme.card,
@@ -829,6 +853,7 @@ class _QuickAddModalContent extends StatelessWidget {
                 animation: formController,
                 builder: (context, _) {
                   return CalendarLinkGeoFields(
+                    enabled: !isSubmitting,
                     url: formController.url,
                     geo: formController.geo,
                     onUrlChanged: onUrlChanged,
@@ -847,7 +872,7 @@ class _QuickAddModalContent extends StatelessWidget {
                       : onAddToCriticalPath,
                 ),
                 paths: queuedPaths,
-                onRemovePath: onRemoveQueuedPath,
+                onRemovePath: isSubmitting ? null : onRemoveQueuedPath,
               ),
             ),
           ],
@@ -864,6 +889,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
     required this.validator,
     required this.autovalidateMode,
     required this.onChanged,
+    required this.readOnly,
   });
 
   final TextEditingController controller;
@@ -871,6 +897,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
   final FormFieldValidator<String> validator;
   final AutovalidateMode autovalidateMode;
   final ValueChanged<String> onChanged;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -879,6 +906,7 @@ class _QuickAddTaskNameField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TaskTitleField(
+          readOnly: readOnly,
           controller: controller,
           focusNode: focusNode,
           autofocus: false,
@@ -895,14 +923,19 @@ class _QuickAddTaskNameField extends StatelessWidget {
 }
 
 class _QuickAddDescriptionField extends StatelessWidget {
-  const _QuickAddDescriptionField({required this.controller});
+  const _QuickAddDescriptionField({
+    required this.controller,
+    required this.readOnly,
+  });
 
   final TextEditingController controller;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return TaskDescriptionField(
+      readOnly: readOnly,
       controller: controller,
       hintText: l10n.calendarDescriptionHint,
       textCapitalization: TextCapitalization.sentences,
@@ -914,15 +947,18 @@ class _QuickAddLocationField extends StatelessWidget {
   const _QuickAddLocationField({
     required this.controller,
     required this.helper,
+    required this.readOnly,
   });
 
   final TextEditingController controller;
   final LocationAutocompleteHelper helper;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return TaskLocationField(
+      readOnly: readOnly,
       controller: controller,
       hintText: l10n.calendarLocationHint,
       textCapitalization: TextCapitalization.words,
@@ -936,11 +972,13 @@ class _QuickAddPriorityToggles extends StatelessWidget {
     required this.formController,
     required this.onImportantChanged,
     required this.onUrgentChanged,
+    required this.enabled,
   });
 
   final TaskDraftController formController;
   final ValueChanged<bool> onImportantChanged;
   final ValueChanged<bool> onUrgentChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -951,8 +989,8 @@ class _QuickAddPriorityToggles extends StatelessWidget {
           isImportant: formController.isImportant,
           isUrgent: formController.isUrgent,
           spacing: context.spacing.s,
-          onImportantChanged: onImportantChanged,
-          onUrgentChanged: onUrgentChanged,
+          onImportantChanged: enabled ? onImportantChanged : null,
+          onUrgentChanged: enabled ? onUrgentChanged : null,
         );
       },
     );
@@ -965,12 +1003,14 @@ class _QuickAddScheduleSection extends StatelessWidget {
     required this.onStartChanged,
     required this.onEndChanged,
     required this.onClear,
+    required this.enabled,
   });
 
   final TaskDraftController formController;
   final ValueChanged<DateTime?> onStartChanged;
   final ValueChanged<DateTime?> onEndChanged;
   final VoidCallback onClear;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -979,6 +1019,7 @@ class _QuickAddScheduleSection extends StatelessWidget {
       animation: formController,
       builder: (context, _) {
         return TaskScheduleSection(
+          enabled: enabled,
           title: l10n.calendarScheduleLabel,
           headerSize: TaskSectionLabelSize.medium,
           spacing: context.spacing.s,
@@ -997,10 +1038,12 @@ class _QuickAddDeadlineSection extends StatelessWidget {
   const _QuickAddDeadlineSection({
     required this.formController,
     required this.onChanged,
+    required this.enabled,
   });
 
   final TaskDraftController formController;
   final ValueChanged<DateTime?> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1017,6 +1060,7 @@ class _QuickAddDeadlineSection extends StatelessWidget {
             ),
             SizedBox(height: context.spacing.s),
             CalendarDateTimeField(
+              enabled: enabled,
               value: formController.deadline,
               onChanged: onChanged,
             ),
@@ -1050,7 +1094,7 @@ class _QuickAddActions extends StatelessWidget {
         Expanded(
           child: TaskSecondaryButton(
             label: l10n.calendarCancel,
-            onPressed: isSubmitting ? null : onCancel,
+            onPressed: onCancel,
             widthBehavior: AxiButtonWidth.expand,
           ),
         ),
@@ -1072,7 +1116,10 @@ Future<void> showQuickAddModal({
   required T Function<T>() locate,
   DateTime? prefilledDateTime,
   String? prefilledText,
-  required void Function(CalendarTask task, List<String> queuedCriticalPathIds)
+  required Future<CalendarTaskCreationResult> Function(
+    CalendarTask task,
+    List<String> queuedCriticalPathIds,
+  )
   onTaskAdded,
   required LocationAutocompleteHelper locationHelper,
   String? initialValidationMessage,
@@ -1098,6 +1145,8 @@ Future<void> showQuickAddModal({
     showCloseButton: false,
     useRootNavigator: _calendarUseRootNavigator,
     builder: (sheetContext) {
+      final route = ModalRoute.of(sheetContext);
+      final navigator = Navigator.of(sheetContext);
       final modal = QuickAddModal(
         surface: surface,
         prefilledDateTime: prefilledDateTime,
@@ -1109,8 +1158,11 @@ Future<void> showQuickAddModal({
         meetingSchedulingEnabled: meetingSchedulingEnabled,
         locate: locate,
         onDismiss: () {
-          if (Navigator.of(sheetContext).canPop()) {
-            Navigator.of(sheetContext).maybePop();
+          if (!navigator.mounted || route == null || !route.isActive) return;
+          if (route.isCurrent) {
+            navigator.pop();
+          } else {
+            navigator.removeRoute(route);
           }
         },
       );

@@ -206,7 +206,7 @@ class _AxiEmailHtmlPreviewState extends State<AxiEmailHtmlPreview> {
                 contentMode: emailHtmlContentMode,
                 backgroundColor: context.colorScheme.card,
                 textColor: context.colorScheme.foreground,
-                linkColor: context.colorScheme.primary,
+                linkColor: context.colorScheme.foreground,
                 baseFontSize: widget.baseFontSize,
                 loadingFallback: isOriginalEmailContent
                     ? null
@@ -285,7 +285,7 @@ class _EmailHtmlFallback extends StatelessWidget {
                 style: createEmailHtmlStyles(
                   fallbackFontSize: baseFontSize,
                   textColor: context.colorScheme.foreground,
-                  linkColor: context.colorScheme.primary,
+                  linkColor: context.colorScheme.foreground,
                 ),
                 onLinkTap: (url, _, _) {
                   if (url == null) {

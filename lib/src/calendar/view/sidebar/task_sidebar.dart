@@ -85,6 +85,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
     this.onNonGridDragRegionHoverChanged,
     this.taskClipboardController,
     this.meetingSchedulingEnabled = false,
+    this.onFocusTask,
   });
 
   final VoidCallback? onDragSessionStarted;
@@ -94,6 +95,7 @@ class TaskSidebar<B extends BaseCalendarBloc> extends StatefulWidget {
   final ValueChanged<bool>? onNonGridDragRegionHoverChanged;
   final CalendarTaskClipboardController? taskClipboardController;
   final bool meetingSchedulingEnabled;
+  final ValueChanged<CalendarTask>? onFocusTask;
 
   @override
   State<TaskSidebar<B>> createState() => TaskSidebarState<B>();
@@ -559,562 +561,138 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
       defaultWidth: sidebarDimensions.defaultWidth,
     );
 
-    return AnimatedBuilder(
-      animation: _sidebarController,
-      builder: (context, _) {
-        final CalendarSidebarState uiState = _sidebarController.state;
-        final mediaQuery = MediaQuery.of(context);
-        final double keyboardInset = mediaQuery.viewInsets.bottom;
-        final EdgeInsetsGeometry scrollPadding = EdgeInsets.only(
-          bottom: context.spacing.l,
-        ).add(EdgeInsets.only(bottom: keyboardInset));
-        return Container(
-          width: uiState.width,
-          decoration: BoxDecoration(color: sidebarBackgroundColor),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: BlocListener<B, CalendarState>(
-                  listenWhen: (previous, current) =>
-                      _submittedReminderEdit != null &&
-                      previous
-                          .reminderEditsForTaskIds(
-                            _submittedReminderEdit!.taskIds,
-                          )
-                          .saving &&
-                      !current
-                          .reminderEditsForTaskIds(
-                            _submittedReminderEdit!.taskIds,
-                          )
-                          .saving,
-                  listener: (context, state) {
-                    if (_submittedReminderEdit case final submitted?) {
-                      final result = state.reminderEditsForTaskIds(
-                        submitted.taskIds,
-                      );
-                      if (!result.saving && result.failures.isEmpty) {
-                        setState(() {
-                          _selectionReminderOffsets.clear();
-                          _submittedReminderEdit = null;
-                        });
-                        _setSelectionMessage(
-                          context.l10n.calendarSelectionChangesApplied,
+    return FocusRegion(
+      role: FocusRegionRole.collection,
+      label: context.l10n.focusRegionList,
+      child: AnimatedBuilder(
+        animation: _sidebarController,
+        builder: (context, _) {
+          final CalendarSidebarState uiState = _sidebarController.state;
+          final mediaQuery = MediaQuery.of(context);
+          final double keyboardInset = mediaQuery.viewInsets.bottom;
+          final EdgeInsetsGeometry scrollPadding = EdgeInsets.only(
+            bottom: context.spacing.l,
+          ).add(EdgeInsets.only(bottom: keyboardInset));
+          return Container(
+            width: uiState.width,
+            decoration: BoxDecoration(color: sidebarBackgroundColor),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: BlocListener<B, CalendarState>(
+                    listenWhen: (previous, current) =>
+                        _submittedReminderEdit != null &&
+                        previous
+                            .reminderEditsForTaskIds(
+                              _submittedReminderEdit!.taskIds,
+                            )
+                            .saving &&
+                        !current
+                            .reminderEditsForTaskIds(
+                              _submittedReminderEdit!.taskIds,
+                            )
+                            .saving,
+                    listener: (context, state) {
+                      if (_submittedReminderEdit case final submitted?) {
+                        final result = state.reminderEditsForTaskIds(
+                          submitted.taskIds,
                         );
-                        if (_closeSelectionAfterReminders) {
-                          _closeSelectionAfterReminders = false;
-                          context.read<B>().add(
-                            const CalendarEvent.selectionCleared(),
+                        if (!result.saving && result.failures.isEmpty) {
+                          setState(() {
+                            _selectionReminderOffsets.clear();
+                            _submittedReminderEdit = null;
+                          });
+                          _setSelectionMessage(
+                            context.l10n.calendarSelectionChangesApplied,
                           );
+                          if (_closeSelectionAfterReminders) {
+                            _closeSelectionAfterReminders = false;
+                            context.read<B>().add(
+                              const CalendarEvent.selectionCleared(),
+                            );
+                          }
                         }
                       }
-                    }
-                  },
-                  child: BlocListener<B, CalendarState>(
-                    listenWhen: (previous, current) => !setEquals(
-                      previous.selectedTaskIds,
-                      current.selectedTaskIds,
-                    ),
-                    listener: (context, state) => setState(() {
-                      _selectionReminderOffsets.clear();
-                      _closeSelectionAfterReminders = false;
-                    }),
-                    child: BlocConsumer<B, CalendarState>(
-                      listener: _handleCalendarStateChanged,
-                      builder: (context, state) {
-                        final Set<String> reminderFeedbackTaskIds;
-                        if (_submittedReminderEdit case final submitted?) {
-                          reminderFeedbackTaskIds = submitted.taskIds;
-                        } else {
-                          reminderFeedbackTaskIds = state.selectedTaskIds;
-                        }
-                        final locationHelper =
-                            LocationAutocompleteHelper.fromState(state);
-                        final SettingsState settingsState = context
-                            .watch<SettingsCubit>()
-                            .state;
-                        final CalendarTaskListSortMode taskListSortMode =
-                            settingsState.calendarTaskListSortMode;
-                        List<CalendarTask> selectionTasks = const [];
-                        if (state.isSelectionMode) {
-                          selectionTasks = state.selectedTasks;
-                          _syncSelectionFieldControllers(selectionTasks);
-                          _syncSelectionRecurrenceState(selectionTasks);
-                          selectionTasks = selectionTasks.where((task) {
-                            if (!state.isTaskInFocusedPath(task)) {
-                              return false;
-                            }
-                            if (settingsState.hideCompletedCriticalPaths &&
-                                _isTaskOnlyInCompletedPaths(task, state)) {
-                              return false;
-                            }
-                            if (task.scheduledTime != null &&
-                                settingsState.hideCompletedScheduled &&
-                                task.isCompleted) {
-                              return false;
-                            }
-                            if (task.scheduledTime == null &&
-                                task.deadline != null &&
-                                settingsState.hideCompletedReminders &&
-                                task.isCompleted) {
-                              return false;
-                            }
-                            if (task.scheduledTime == null &&
-                                task.deadline == null &&
-                                settingsState.hideCompletedUnscheduled &&
-                                task.isCompleted) {
-                              return false;
-                            }
-                            return true;
-                          }).toList();
-                        }
-                        final String? activeOrderingPathId =
-                            state.model.criticalPaths[_activeCriticalPathId] !=
-                                null
-                            ? _activeCriticalPathId
-                            : null;
-                        final bool showAddTaskSection = !_criticalPathsExpanded;
-                        final Widget criticalPathsPanel = CriticalPathPanel(
-                          paths: state.criticalPaths,
-                          tasks: state.model.tasks,
-                          focusedPathId: state.focusedCriticalPathId,
-                          orderingPathId: activeOrderingPathId,
-                          onCreatePath: _handleCreateCriticalPath,
-                          onRenamePath: _handleRenameCriticalPath,
-                          onDeletePath: _handleDeleteCriticalPath,
-                          onSharePath: _handleShareCriticalPath,
-                          onFocusPath: _handleFocusCriticalPath,
-                          onOpenPath: _handleOpenCriticalPath,
-                          onReorderPath: _handleCriticalPathReorder,
-                          taskTileBuilder:
-                              (
-                                task,
-                                trailing, {
-                                bool requiresLongPress = false,
-                              }) => _SidebarDraggableTaskTile<B>(
-                                host: this,
-                                task: task,
-                                uiState: uiState,
-                                trailing: trailing,
-                                requiresLongPress: requiresLongPress,
-                              ),
-                          isExpanded: _criticalPathsExpanded,
-                          onToggleExpanded: _toggleCriticalPathsExpanded,
-                          requiresLongPressForReorder: _isTouchOnlyInput,
-                          hideCompleted:
-                              settingsState.hideCompletedCriticalPaths,
-                          onToggleHideCompleted: (value) => context
-                              .read<SettingsCubit>()
-                              .toggleHideCompletedCriticalPaths(value),
-                          onCloseOrdering: _closeActiveCriticalPath,
-                          onAddTaskToFocusedPath: _openCriticalPathSearch,
-                          onAddTaskToPath: _openCriticalPathSearchForPath,
-                        );
-
-                        List<CalendarTask> unscheduledTasks = const [];
-                        List<CalendarTask> reminderTasks = const [];
-                        List<CalendarTask> orderedUnscheduled = const [];
-                        List<CalendarTask> orderedReminders = const [];
-                        final List<CalendarCriticalPath> queuedCriticalPaths =
-                            _queuedPathsForState(state);
-                        Widget contentBody;
-                        if (state.isSelectionMode) {
-                          contentBody = _SelectionPanel<B>(
-                            tasks: selectionTasks,
-                            uiState: uiState,
-                            locationHelper: locationHelper,
-                            selectionMessage: _selectionMessage,
-                            onExitSelection: () => unawaited(
-                              _requestClearSelection(
-                                selectionTasks
-                                    .map((task) => task.baseId)
-                                    .toSet(),
-                              ),
-                            ),
-                            onClearSelection: () => unawaited(
-                              _requestClearSelection(
-                                selectionTasks
-                                    .map((task) => task.baseId)
-                                    .toSet(),
-                              ),
-                            ),
-                            onExportSelected: () =>
-                                _exportSelectedTasks(selectionTasks),
-                            onDeleteSelected: () => context.read<B>().add(
-                              const CalendarEvent.selectionDeleted(),
-                            ),
-                            selectionTitleController: _selectionTitleController,
-                            selectionDescriptionController:
-                                _selectionDescriptionController,
-                            selectionLocationController:
-                                _selectionLocationController,
-                            selectionChecklistController:
-                                _selectionChecklistController,
-                            onSelectionTitleChanged:
-                                _handleSelectionTitleChanged,
-                            onSelectionDescriptionChanged:
-                                _handleSelectionDescriptionChanged,
-                            onSelectionLocationChanged:
-                                _handleSelectionLocationChanged,
-                            hasPendingSelectionEdits: _hasPendingSelectionEdits,
-                            onApplySelectionChanges:
-                                state
-                                    .reminderEditsForTaskIds(
-                                      reminderFeedbackTaskIds,
-                                    )
-                                    .saving
-                                ? null
-                                : () => _applySelectionBatchChanges(
-                                    reminderTaskIds: selectionTasks
-                                        .map((task) => task.baseId)
-                                        .toSet(),
-                                  ),
-                            timeAdjustCallbacks: _SelectionTimeAdjustCallbacks(
-                              onStartMinus: () => _shiftSelectionTime(
-                                startDelta: -_selectionTimeStep,
-                              ),
-                              onStartPlus: () => _shiftSelectionTime(
-                                startDelta: _selectionTimeStep,
-                              ),
-                              onEndMinus: () => _shiftSelectionTime(
-                                endDelta: -_selectionTimeStep,
-                              ),
-                              onEndPlus: () => _shiftSelectionTime(
-                                endDelta: _selectionTimeStep,
-                              ),
-                            ),
-                            pendingPriority: _selectionPendingPriority,
-                            onPriorityChanged: _stageSelectionPriority,
-                            pendingCompleted: _selectionPendingCompletion,
-                            onCompletionChanged: _stageSelectionCompletion,
-                            reminders: state
-                                .reminderSelectionForTaskIds(
-                                  selectionTasks.map((task) => task.id),
-                                )
-                                .preferences
-                                .withOffsets(_selectionReminderOffsets),
-                            remindersMixed: state
-                                .reminderSelectionForTaskIds(
-                                  selectionTasks.map((task) => task.id),
-                                )
-                                .mixedAnchors
-                                .difference(
-                                  _selectionReminderOffsets.keys.toSet(),
-                                ),
-                            reminderTaskIds: reminderFeedbackTaskIds,
-                            remindersSaving: state
-                                .reminderEditsForTaskIds(
-                                  reminderFeedbackTaskIds,
-                                )
-                                .saving,
-                            onRemindersChanged:
-                                _handleSelectionRemindersChanged,
-                            onReminderPermissionsRequested: () =>
-                                context.read<B>().add(
-                                  const CalendarEvent.reminderPermissionsRequested(),
-                                ),
-                            recurrenceNotifier: _selectionRecurrenceNotifier,
-                            recurrenceMixedNotifier:
-                                _selectionRecurrenceMixedNotifier,
-                            recurrenceReferenceStart: _selectionReferenceStart(
-                              selectionTasks,
-                            ),
-                            fallbackWeekday: _defaultSelectionWeekday(
-                              selectionTasks,
-                            ),
-                            onRecurrenceChanged:
-                                _handleSelectionRecurrenceChanged,
-                            scheduleLabelBuilder: _selectionScheduleLabel,
-                            onFocusTask: _focusTask,
-                            onRemoveTask: (task) => context.read<B>().add(
-                              CalendarEvent.selectionIdsRemoved(
-                                taskIds: {task.id},
-                              ),
-                            ),
-                            onToggleCompletion: _toggleSidebarTaskCompletion,
-                          );
-                        } else {
-                          final List<CalendarTask> allUnscheduledTasks =
-                              _sortTasksByDeadline(
-                                state.unscheduledTasks.where((task) {
-                                  if (!state.isTaskInFocusedPath(task)) {
-                                    return false;
-                                  }
-                                  return true;
-                                }).toList(),
-                              );
-                          unscheduledTasks = allUnscheduledTasks.where((task) {
-                            if (settingsState.hideCompletedUnscheduled &&
-                                task.isCompleted) {
-                              return false;
-                            }
-                            return true;
-                          }).toList();
-                          if (taskListSortMode.allowsManualReorder) {
-                            final List<String> settingsUnscheduledOrder =
-                                settingsState.unscheduledSidebarOrder;
-                            if (!listEquals(
-                              settingsUnscheduledOrder,
-                              _unscheduledOrder,
-                            )) {
-                              _unscheduledOrder = List<String>.from(
-                                settingsUnscheduledOrder,
-                              );
-                            }
-                            final List<String> unscheduledOrder = _deriveOrder(
-                              allUnscheduledTasks,
-                              _unscheduledOrder,
-                            );
-                            if (!listEquals(
-                              _unscheduledOrder,
-                              unscheduledOrder,
-                            )) {
-                              _unscheduledOrder = List<String>.from(
-                                unscheduledOrder,
-                              );
-                            }
-                            orderedUnscheduled = _orderedTasksFromOrder(
-                              unscheduledTasks,
-                              unscheduledOrder,
-                            );
+                    },
+                    child: BlocListener<B, CalendarState>(
+                      listenWhen: (previous, current) => !setEquals(
+                        previous.selectedTaskIds,
+                        current.selectedTaskIds,
+                      ),
+                      listener: (context, state) => setState(() {
+                        _selectionReminderOffsets.clear();
+                        _closeSelectionAfterReminders = false;
+                      }),
+                      child: BlocConsumer<B, CalendarState>(
+                        listener: _handleCalendarStateChanged,
+                        builder: (context, state) {
+                          final Set<String> reminderFeedbackTaskIds;
+                          if (_submittedReminderEdit case final submitted?) {
+                            reminderFeedbackTaskIds = submitted.taskIds;
                           } else {
-                            orderedUnscheduled = _sortTaskList(
-                              unscheduledTasks,
-                              taskListSortMode,
-                            );
+                            reminderFeedbackTaskIds = state.selectedTaskIds;
                           }
-                          final List<CalendarTask> allReminderTasks =
-                              _sortTasksByDeadline(
-                                state.reminderTasks.where((task) {
-                                  if (!state.isTaskInFocusedPath(task)) {
-                                    return false;
-                                  }
-                                  return true;
-                                }).toList(),
-                              );
-                          reminderTasks = allReminderTasks.where((task) {
-                            if (settingsState.hideCompletedReminders &&
-                                task.isCompleted) {
-                              return false;
-                            }
-                            return true;
-                          }).toList();
-                          if (taskListSortMode.allowsManualReorder) {
-                            final List<String> settingsReminderOrder =
-                                settingsState.reminderSidebarOrder;
-                            if (!listEquals(
-                              settingsReminderOrder,
-                              _reminderOrder,
-                            )) {
-                              _reminderOrder = List<String>.from(
-                                settingsReminderOrder,
-                              );
-                            }
-                            final List<String> reminderOrder = _deriveOrder(
-                              allReminderTasks,
-                              _reminderOrder,
-                            );
-                            if (!listEquals(_reminderOrder, reminderOrder)) {
-                              _reminderOrder = List<String>.from(reminderOrder);
-                            }
-                            orderedReminders = _orderedTasksFromOrder(
-                              reminderTasks,
-                              reminderOrder,
-                            );
-                          } else {
-                            orderedReminders = _sortTaskList(
-                              reminderTasks,
-                              taskListSortMode,
-                            );
+                          final locationHelper =
+                              LocationAutocompleteHelper.fromState(state);
+                          final SettingsState settingsState = context
+                              .watch<SettingsCubit>()
+                              .state;
+                          final CalendarTaskListSortMode taskListSortMode =
+                              settingsState.calendarTaskListSortMode;
+                          List<CalendarTask> selectionTasks = const [];
+                          if (state.isSelectionMode) {
+                            selectionTasks = state.selectedTasks;
+                            _syncSelectionFieldControllers(selectionTasks);
+                            _syncSelectionRecurrenceState(selectionTasks);
+                            selectionTasks = selectionTasks.where((task) {
+                              if (!state.isTaskInFocusedPath(task)) {
+                                return false;
+                              }
+                              if (settingsState.hideCompletedCriticalPaths &&
+                                  _isTaskOnlyInCompletedPaths(task, state)) {
+                                return false;
+                              }
+                              if (task.scheduledTime != null &&
+                                  settingsState.hideCompletedScheduled &&
+                                  task.isCompleted) {
+                                return false;
+                              }
+                              if (task.scheduledTime == null &&
+                                  task.deadline != null &&
+                                  settingsState.hideCompletedReminders &&
+                                  task.isCompleted) {
+                                return false;
+                              }
+                              if (task.scheduledTime == null &&
+                                  task.deadline == null &&
+                                  settingsState.hideCompletedUnscheduled &&
+                                  task.isCompleted) {
+                                return false;
+                              }
+                              return true;
+                            }).toList();
                           }
-                          unscheduledTasks = orderedUnscheduled;
-                          reminderTasks = orderedReminders;
-                          contentBody = _UnscheduledSidebarContent(
-                            uiState: uiState,
-                            locationHelper: locationHelper,
-                            formActivityListenable: _formActivityListenable,
-                            hasSidebarFormValues: () => _hasSidebarFormValues,
-                            onClearFieldsPressed: _handleClearFieldsPressed,
-                            titleController: _titleController,
-                            titleFocusNode: _titleFocusNode,
-                            addTaskFormKey: _addTaskFormKey,
-                            quickTaskValidator: _validateQuickTaskTitle,
-                            quickTaskAutovalidateMode:
-                                _quickTaskAutovalidateMode,
-                            onQuickTaskChanged: _handleQuickTaskInputChanged,
-                            draftController: _draftController,
-                            onImportantChanged: _onUserImportantChanged,
-                            onUrgentChanged: _onUserUrgentChanged,
-                            sidebarController: _sidebarController,
-                            onAdvancedToggle: _handleAdvancedToggle,
-                            onAdvancedOptionsClosed:
-                                _handleAdvancedOptionsClosed,
-                            descriptionController: _descriptionController,
-                            locationController: _locationController,
-                            checklistController: _checklistController,
-                            onDeadlineChanged: _onUserDeadlineChanged,
-                            onStartChanged: _onUserStartChanged,
-                            onEndChanged: _onUserEndChanged,
-                            onScheduleCleared: _onUserScheduleCleared,
-                            onRecurrenceChanged: _onUserRecurrenceChanged,
-                            onRemindersChanged: _onRemindersChanged,
-                            onReminderPermissionsRequested: () =>
-                                context.read<B>().add(
-                                  const CalendarEvent.reminderPermissionsRequested(),
-                                ),
-                            onCategoriesChanged: _onCategoriesChanged,
-                            onUrlChanged: _onUrlChanged,
-                            onGeoChanged: _onGeoChanged,
-                            meetingSchedulingEnabled:
-                                widget.meetingSchedulingEnabled,
-                            onMeetingSelected: () =>
-                                _openMeetingEditor(state.model.collection),
-                            queuedCriticalPaths: queuedCriticalPaths,
-                            onRemoveQueuedCriticalPath:
-                                _removeQueuedCriticalPath,
-                            onAddTask: (restoreTitleFocus) =>
-                                _addTask(restoreTitleFocus: restoreTitleFocus),
-                            isTaskFormActionLocked: _isTaskFormActionLocked,
-                            isTaskCreationSubmitting:
-                                state.isTaskCreationSubmitting,
-                            onAddToCriticalPath: _queueCriticalPathForDraft,
-                            onShowAddTaskSection: _showAddTaskSection,
-                            onHideAddTaskSection: _hideAddTaskSection,
-                            showAddTaskSection: showAddTaskSection,
-                            unscheduledTasks: orderedUnscheduled,
-                            reminderTasks: orderedReminders,
-                            unscheduledInlineTitleController:
-                                _unscheduledInlineTitleController,
-                            unscheduledInlineTitleFocusNode:
-                                _unscheduledInlineTitleFocusNode,
-                            reminderInlineTitleController:
-                                _reminderInlineTitleController,
-                            reminderInlineTitleFocusNode:
-                                _reminderInlineTitleFocusNode,
-                            reminderInlineDeadline: _reminderInlineDeadline,
-                            reminderInlineDeadlineMissing:
-                                _reminderInlineDeadlineMissing,
-                            onReminderInlineDeadlineChanged:
-                                _updateReminderInlineDeadline,
-                            onAddUnscheduledInline: (restoreTitleFocus) =>
-                                _addInlineTask(
-                                  _TaskCreationOrigin.unscheduledInline,
-                                  restoreTitleFocus: restoreTitleFocus,
-                                ),
-                            onAddReminderInline: (restoreTitleFocus) =>
-                                _addInlineTask(
-                                  _TaskCreationOrigin.reminderInline,
-                                  restoreTitleFocus: restoreTitleFocus,
-                                ),
-                            inlineAddLocked:
-                                _pendingTaskCreation != null ||
-                                state.isTaskCreationSubmitting,
-                            unscheduledInlineSubmitting:
-                                _pendingTaskCreation?.origin ==
-                                    _TaskCreationOrigin.unscheduledInline &&
-                                state.isTaskCreationSubmitting,
-                            reminderInlineSubmitting:
-                                _pendingTaskCreation?.origin ==
-                                    _TaskCreationOrigin.reminderInline &&
-                                state.isTaskCreationSubmitting,
-                            hideCompletedUnscheduled:
-                                settingsState.hideCompletedUnscheduled,
-                            hideCompletedReminders:
-                                settingsState.hideCompletedReminders,
-                            unscheduledOrderNotSynced: settingsState
-                                .isGlobalSettingNotSynced(
-                                  GlobalSettingId.unscheduledSidebarOrder,
-                                ),
-                            reminderOrderNotSynced: settingsState
-                                .isGlobalSettingNotSynced(
-                                  GlobalSettingId.reminderSidebarOrder,
-                                ),
-                            unscheduledOrderSyncing: settingsState
-                                .isGlobalSettingLoading(
-                                  GlobalSettingId.unscheduledSidebarOrder,
-                                ),
-                            reminderOrderSyncing: settingsState
-                                .isGlobalSettingLoading(
-                                  GlobalSettingId.reminderSidebarOrder,
-                                ),
-                            taskListSortMode: taskListSortMode,
-                            onTaskListSortModeChanged: (mode) => context
-                                .read<SettingsCubit>()
-                                .updateCalendarTaskListSortMode(mode),
-                            onToggleHideCompletedUnscheduled: (value) => context
-                                .read<SettingsCubit>()
-                                .toggleHideCompletedUnscheduled(value),
-                            onToggleHideCompletedReminders: (value) => context
-                                .read<SettingsCubit>()
-                                .toggleHideCompletedReminders(value),
-                            sectionKeys: _sectionKeys,
-                            onToggleSection: _sidebarController.toggleSection,
-                            onSectionDragEnter: _handleSidebarSectionDragEnter,
-                            onSectionDragLeave: () {
-                              widget.onNonGridDragRegionHoverChanged?.call(
-                                false,
-                              );
-                            },
-                            onTaskDropped: _handleTaskDroppedIntoSidebar,
-                            onTaskPayloadDropped: (payload) {
-                              widget.onNonGridDragRegionHoverChanged?.call(
-                                false,
-                              );
-                              widget.onDragPayloadConsumed?.call(payload);
-                            },
-                            onTaskListHover: _handleSidebarDragTargetHover,
-                            onTaskListLeave: () {
-                              widget.onNonGridDragRegionHoverChanged?.call(
-                                false,
-                              );
-                              _stopSidebarAutoScroll();
-                            },
-                            onTaskListDrop: (details) {
-                              widget.onNonGridDragRegionHoverChanged?.call(
-                                false,
-                              );
-                              _stopSidebarAutoScroll();
-                              _forwardSidebarGlobalPosition(
-                                details.globalPosition,
-                                notifyParent: false,
-                              );
-                              _handleTaskDroppedIntoSidebar(
-                                details.payload.task,
-                              );
-                              widget.onDragPayloadConsumed?.call(
-                                details.payload,
-                              );
-                            },
-                            onUnscheduledReorder: (oldIndex, newIndex) {
-                              _handleTaskListReorder(
-                                visibleTasks: orderedUnscheduled,
-                                allTasks: allUnscheduledTasks,
-                                cache: _unscheduledOrder,
-                                updateCache: (next) {
-                                  _unscheduledOrder = next;
-                                  context
-                                      .read<SettingsCubit>()
-                                      .saveUnscheduledSidebarOrder(next);
-                                },
-                                oldIndex: oldIndex,
-                                newIndex: newIndex,
-                              );
-                            },
-                            onReminderReorder: (oldIndex, newIndex) {
-                              _handleTaskListReorder(
-                                visibleTasks: orderedReminders,
-                                allTasks: allReminderTasks,
-                                cache: _reminderOrder,
-                                updateCache: (next) {
-                                  _reminderOrder = next;
-                                  context
-                                      .read<SettingsCubit>()
-                                      .saveReminderSidebarOrder(next);
-                                },
-                                oldIndex: oldIndex,
-                                newIndex: newIndex,
-                              );
-                            },
-                            requiresLongPressForReorder: _isTouchOnlyInput,
+                          final String? activeOrderingPathId =
+                              state
+                                      .model
+                                      .criticalPaths[_activeCriticalPathId] !=
+                                  null
+                              ? _activeCriticalPathId
+                              : null;
+                          final bool showAddTaskSection =
+                              !_criticalPathsExpanded;
+                          final Widget criticalPathsPanel = CriticalPathPanel(
+                            paths: state.criticalPaths,
+                            tasks: state.model.tasks,
+                            focusedPathId: state.focusedCriticalPathId,
+                            orderingPathId: activeOrderingPathId,
+                            onCreatePath: _handleCreateCriticalPath,
+                            onRenamePath: _handleRenameCriticalPath,
+                            onDeletePath: _handleDeleteCriticalPath,
+                            onSharePath: _handleShareCriticalPath,
+                            onFocusPath: _handleFocusCriticalPath,
+                            onOpenPath: _handleOpenCriticalPath,
+                            onReorderPath: _handleCriticalPathReorder,
                             taskTileBuilder:
                                 (
                                   task,
@@ -1126,77 +704,518 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                                   uiState: uiState,
                                   trailing: trailing,
                                   requiresLongPress: requiresLongPress,
-                                  compact: true,
                                 ),
+                            isExpanded: _criticalPathsExpanded,
+                            onToggleExpanded: _toggleCriticalPathsExpanded,
+                            requiresLongPressForReorder: _isTouchOnlyInput,
+                            hideCompleted:
+                                settingsState.hideCompletedCriticalPaths,
+                            onToggleHideCompleted: (value) => context
+                                .read<SettingsCubit>()
+                                .toggleHideCompletedCriticalPaths(value),
+                            onCloseOrdering: _closeActiveCriticalPath,
+                            onAddTaskToFocusedPath: _openCriticalPathSearch,
+                            onAddTaskToPath: _openCriticalPathSearchForPath,
                           );
-                        }
 
-                        final Widget content = Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (ResponsiveHelper.isExpanded(context))
-                              _SidebarWidthControl(
-                                controller: _sidebarController,
-                                defaultWidth: sidebarDimensions.defaultWidth,
+                          List<CalendarTask> unscheduledTasks = const [];
+                          List<CalendarTask> reminderTasks = const [];
+                          List<CalendarTask> orderedUnscheduled = const [];
+                          List<CalendarTask> orderedReminders = const [];
+                          final List<CalendarCriticalPath> queuedCriticalPaths =
+                              _queuedPathsForState(state);
+                          Widget contentBody;
+                          if (state.isSelectionMode) {
+                            contentBody = _SelectionPanel<B>(
+                              tasks: selectionTasks,
+                              uiState: uiState,
+                              locationHelper: locationHelper,
+                              selectionMessage: _selectionMessage,
+                              onExitSelection: () => unawaited(
+                                _requestClearSelection(
+                                  selectionTasks
+                                      .map((task) => task.baseId)
+                                      .toSet(),
+                                ),
                               ),
-                            ValueListenableBuilder<TaskClipboardState>(
-                              valueListenable: _taskClipboardController,
-                              builder: (context, clipboard, _) =>
-                                  clipboard.template == null
-                                  ? const SizedBox.shrink()
-                                  : Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: context.spacing.s,
-                                      ),
-                                      child: AxiButton.outline(
-                                        leading: const Icon(
-                                          Icons.content_paste_outlined,
-                                        ),
-                                        onPressed: _showPasteDestination,
-                                        child: Text(
-                                          context.l10n.calendarPasteTask,
-                                        ),
-                                      ),
+                              onClearSelection: () => unawaited(
+                                _requestClearSelection(
+                                  selectionTasks
+                                      .map((task) => task.baseId)
+                                      .toSet(),
+                                ),
+                              ),
+                              onExportSelected: () =>
+                                  _exportSelectedTasks(selectionTasks),
+                              onDeleteSelected: () => context.read<B>().add(
+                                const CalendarEvent.selectionDeleted(),
+                              ),
+                              selectionTitleController:
+                                  _selectionTitleController,
+                              selectionDescriptionController:
+                                  _selectionDescriptionController,
+                              selectionLocationController:
+                                  _selectionLocationController,
+                              selectionChecklistController:
+                                  _selectionChecklistController,
+                              onSelectionTitleChanged:
+                                  _handleSelectionTitleChanged,
+                              onSelectionDescriptionChanged:
+                                  _handleSelectionDescriptionChanged,
+                              onSelectionLocationChanged:
+                                  _handleSelectionLocationChanged,
+                              hasPendingSelectionEdits:
+                                  _hasPendingSelectionEdits,
+                              onApplySelectionChanges:
+                                  state
+                                      .reminderEditsForTaskIds(
+                                        reminderFeedbackTaskIds,
+                                      )
+                                      .saving
+                                  ? null
+                                  : () => _applySelectionBatchChanges(
+                                      reminderTaskIds: selectionTasks
+                                          .map((task) => task.baseId)
+                                          .toSet(),
                                     ),
-                            ),
-                            criticalPathsPanel,
-                            contentBody,
-                          ],
-                        );
+                              timeAdjustCallbacks:
+                                  _SelectionTimeAdjustCallbacks(
+                                    onStartMinus: () => _shiftSelectionTime(
+                                      startDelta: -_selectionTimeStep,
+                                    ),
+                                    onStartPlus: () => _shiftSelectionTime(
+                                      startDelta: _selectionTimeStep,
+                                    ),
+                                    onEndMinus: () => _shiftSelectionTime(
+                                      endDelta: -_selectionTimeStep,
+                                    ),
+                                    onEndPlus: () => _shiftSelectionTime(
+                                      endDelta: _selectionTimeStep,
+                                    ),
+                                  ),
+                              pendingPriority: _selectionPendingPriority,
+                              onPriorityChanged: _stageSelectionPriority,
+                              pendingCompleted: _selectionPendingCompletion,
+                              onCompletionChanged: _stageSelectionCompletion,
+                              reminders: state
+                                  .reminderSelectionForTaskIds(
+                                    selectionTasks.map((task) => task.id),
+                                  )
+                                  .preferences
+                                  .withOffsets(_selectionReminderOffsets),
+                              remindersMixed: state
+                                  .reminderSelectionForTaskIds(
+                                    selectionTasks.map((task) => task.id),
+                                  )
+                                  .mixedAnchors
+                                  .difference(
+                                    _selectionReminderOffsets.keys.toSet(),
+                                  ),
+                              reminderTaskIds: reminderFeedbackTaskIds,
+                              remindersSaving: state
+                                  .reminderEditsForTaskIds(
+                                    reminderFeedbackTaskIds,
+                                  )
+                                  .saving,
+                              onRemindersChanged:
+                                  _handleSelectionRemindersChanged,
+                              onReminderPermissionsRequested: () =>
+                                  context.read<B>().add(
+                                    const CalendarEvent.reminderPermissionsRequested(),
+                                  ),
+                              recurrenceNotifier: _selectionRecurrenceNotifier,
+                              recurrenceMixedNotifier:
+                                  _selectionRecurrenceMixedNotifier,
+                              recurrenceReferenceStart:
+                                  _selectionReferenceStart(selectionTasks),
+                              fallbackWeekday: _defaultSelectionWeekday(
+                                selectionTasks,
+                              ),
+                              onRecurrenceChanged:
+                                  _handleSelectionRecurrenceChanged,
+                              scheduleLabelBuilder: _selectionScheduleLabel,
+                              onFocusTask: _focusTask,
+                              onRemoveTask: (task) => context.read<B>().add(
+                                CalendarEvent.selectionIdsRemoved(
+                                  taskIds: {task.id},
+                                ),
+                              ),
+                              onToggleCompletion: _toggleSidebarTaskCompletion,
+                            );
+                          } else {
+                            final List<CalendarTask> allUnscheduledTasks =
+                                _sortTasksByDeadline(
+                                  state.unscheduledTasks.where((task) {
+                                    if (!state.isTaskInFocusedPath(task)) {
+                                      return false;
+                                    }
+                                    return true;
+                                  }).toList(),
+                                );
+                            unscheduledTasks = allUnscheduledTasks.where((
+                              task,
+                            ) {
+                              if (settingsState.hideCompletedUnscheduled &&
+                                  task.isCompleted) {
+                                return false;
+                              }
+                              return true;
+                            }).toList();
+                            if (taskListSortMode.allowsManualReorder) {
+                              final List<String> settingsUnscheduledOrder =
+                                  settingsState.unscheduledSidebarOrder;
+                              if (!listEquals(
+                                settingsUnscheduledOrder,
+                                _unscheduledOrder,
+                              )) {
+                                _unscheduledOrder = List<String>.from(
+                                  settingsUnscheduledOrder,
+                                );
+                              }
+                              final List<String> unscheduledOrder =
+                                  _deriveOrder(
+                                    allUnscheduledTasks,
+                                    _unscheduledOrder,
+                                  );
+                              if (!listEquals(
+                                _unscheduledOrder,
+                                unscheduledOrder,
+                              )) {
+                                _unscheduledOrder = List<String>.from(
+                                  unscheduledOrder,
+                                );
+                              }
+                              orderedUnscheduled = _orderedTasksFromOrder(
+                                unscheduledTasks,
+                                unscheduledOrder,
+                              );
+                            } else {
+                              orderedUnscheduled = _sortTaskList(
+                                unscheduledTasks,
+                                taskListSortMode,
+                              );
+                            }
+                            final List<CalendarTask> allReminderTasks =
+                                _sortTasksByDeadline(
+                                  state.reminderTasks.where((task) {
+                                    if (!state.isTaskInFocusedPath(task)) {
+                                      return false;
+                                    }
+                                    return true;
+                                  }).toList(),
+                                );
+                            reminderTasks = allReminderTasks.where((task) {
+                              if (settingsState.hideCompletedReminders &&
+                                  task.isCompleted) {
+                                return false;
+                              }
+                              return true;
+                            }).toList();
+                            if (taskListSortMode.allowsManualReorder) {
+                              final List<String> settingsReminderOrder =
+                                  settingsState.reminderSidebarOrder;
+                              if (!listEquals(
+                                settingsReminderOrder,
+                                _reminderOrder,
+                              )) {
+                                _reminderOrder = List<String>.from(
+                                  settingsReminderOrder,
+                                );
+                              }
+                              final List<String> reminderOrder = _deriveOrder(
+                                allReminderTasks,
+                                _reminderOrder,
+                              );
+                              if (!listEquals(_reminderOrder, reminderOrder)) {
+                                _reminderOrder = List<String>.from(
+                                  reminderOrder,
+                                );
+                              }
+                              orderedReminders = _orderedTasksFromOrder(
+                                reminderTasks,
+                                reminderOrder,
+                              );
+                            } else {
+                              orderedReminders = _sortTaskList(
+                                reminderTasks,
+                                taskListSortMode,
+                              );
+                            }
+                            unscheduledTasks = orderedUnscheduled;
+                            reminderTasks = orderedReminders;
+                            contentBody = _UnscheduledSidebarContent(
+                              uiState: uiState,
+                              locationHelper: locationHelper,
+                              formActivityListenable: _formActivityListenable,
+                              hasSidebarFormValues: () => _hasSidebarFormValues,
+                              onClearFieldsPressed: _handleClearFieldsPressed,
+                              titleController: _titleController,
+                              titleFocusNode: _titleFocusNode,
+                              addTaskFormKey: _addTaskFormKey,
+                              quickTaskValidator: _validateQuickTaskTitle,
+                              quickTaskAutovalidateMode:
+                                  _quickTaskAutovalidateMode,
+                              onQuickTaskChanged: _handleQuickTaskInputChanged,
+                              draftController: _draftController,
+                              onImportantChanged: _onUserImportantChanged,
+                              onUrgentChanged: _onUserUrgentChanged,
+                              sidebarController: _sidebarController,
+                              onAdvancedToggle: _handleAdvancedToggle,
+                              onAdvancedOptionsClosed:
+                                  _handleAdvancedOptionsClosed,
+                              descriptionController: _descriptionController,
+                              locationController: _locationController,
+                              checklistController: _checklistController,
+                              onDeadlineChanged: _onUserDeadlineChanged,
+                              onStartChanged: _onUserStartChanged,
+                              onEndChanged: _onUserEndChanged,
+                              onScheduleCleared: _onUserScheduleCleared,
+                              onRecurrenceChanged: _onUserRecurrenceChanged,
+                              onRemindersChanged: _onRemindersChanged,
+                              onReminderPermissionsRequested: () =>
+                                  context.read<B>().add(
+                                    const CalendarEvent.reminderPermissionsRequested(),
+                                  ),
+                              onCategoriesChanged: _onCategoriesChanged,
+                              onUrlChanged: _onUrlChanged,
+                              onGeoChanged: _onGeoChanged,
+                              meetingSchedulingEnabled:
+                                  widget.meetingSchedulingEnabled,
+                              onMeetingSelected: () =>
+                                  _openMeetingEditor(state.model.collection),
+                              queuedCriticalPaths: queuedCriticalPaths,
+                              onRemoveQueuedCriticalPath:
+                                  _removeQueuedCriticalPath,
+                              onAddTask: (restoreTitleFocus) => _addTask(
+                                restoreTitleFocus: restoreTitleFocus,
+                              ),
+                              isTaskFormActionLocked: _isTaskFormActionLocked,
+                              isTaskCreationSubmitting:
+                                  state.isTaskCreationSubmitting,
+                              onAddToCriticalPath: _queueCriticalPathForDraft,
+                              onShowAddTaskSection: _showAddTaskSection,
+                              onHideAddTaskSection: _hideAddTaskSection,
+                              showAddTaskSection: showAddTaskSection,
+                              unscheduledTasks: orderedUnscheduled,
+                              reminderTasks: orderedReminders,
+                              unscheduledInlineTitleController:
+                                  _unscheduledInlineTitleController,
+                              unscheduledInlineTitleFocusNode:
+                                  _unscheduledInlineTitleFocusNode,
+                              reminderInlineTitleController:
+                                  _reminderInlineTitleController,
+                              reminderInlineTitleFocusNode:
+                                  _reminderInlineTitleFocusNode,
+                              reminderInlineDeadline: _reminderInlineDeadline,
+                              reminderInlineDeadlineMissing:
+                                  _reminderInlineDeadlineMissing,
+                              onReminderInlineDeadlineChanged:
+                                  _updateReminderInlineDeadline,
+                              onAddUnscheduledInline: (restoreTitleFocus) =>
+                                  _addInlineTask(
+                                    _TaskCreationOrigin.unscheduledInline,
+                                    restoreTitleFocus: restoreTitleFocus,
+                                  ),
+                              onAddReminderInline: (restoreTitleFocus) =>
+                                  _addInlineTask(
+                                    _TaskCreationOrigin.reminderInline,
+                                    restoreTitleFocus: restoreTitleFocus,
+                                  ),
+                              inlineAddLocked:
+                                  _pendingTaskCreation != null ||
+                                  state.isTaskCreationSubmitting,
+                              unscheduledInlineSubmitting:
+                                  _pendingTaskCreation?.origin ==
+                                      _TaskCreationOrigin.unscheduledInline &&
+                                  state.isTaskCreationSubmitting,
+                              reminderInlineSubmitting:
+                                  _pendingTaskCreation?.origin ==
+                                      _TaskCreationOrigin.reminderInline &&
+                                  state.isTaskCreationSubmitting,
+                              hideCompletedUnscheduled:
+                                  settingsState.hideCompletedUnscheduled,
+                              hideCompletedReminders:
+                                  settingsState.hideCompletedReminders,
+                              unscheduledOrderNotSynced: settingsState
+                                  .isGlobalSettingNotSynced(
+                                    GlobalSettingId.unscheduledSidebarOrder,
+                                  ),
+                              reminderOrderNotSynced: settingsState
+                                  .isGlobalSettingNotSynced(
+                                    GlobalSettingId.reminderSidebarOrder,
+                                  ),
+                              unscheduledOrderSyncing: settingsState
+                                  .isGlobalSettingLoading(
+                                    GlobalSettingId.unscheduledSidebarOrder,
+                                  ),
+                              reminderOrderSyncing: settingsState
+                                  .isGlobalSettingLoading(
+                                    GlobalSettingId.reminderSidebarOrder,
+                                  ),
+                              taskListSortMode: taskListSortMode,
+                              onTaskListSortModeChanged: (mode) => context
+                                  .read<SettingsCubit>()
+                                  .updateCalendarTaskListSortMode(mode),
+                              onToggleHideCompletedUnscheduled: (value) =>
+                                  context
+                                      .read<SettingsCubit>()
+                                      .toggleHideCompletedUnscheduled(value),
+                              onToggleHideCompletedReminders: (value) => context
+                                  .read<SettingsCubit>()
+                                  .toggleHideCompletedReminders(value),
+                              sectionKeys: _sectionKeys,
+                              onToggleSection: _sidebarController.toggleSection,
+                              onSectionDragEnter:
+                                  _handleSidebarSectionDragEnter,
+                              onSectionDragLeave: () {
+                                widget.onNonGridDragRegionHoverChanged?.call(
+                                  false,
+                                );
+                              },
+                              onTaskDropped: _handleTaskDroppedIntoSidebar,
+                              onTaskPayloadDropped: (payload) {
+                                widget.onNonGridDragRegionHoverChanged?.call(
+                                  false,
+                                );
+                                widget.onDragPayloadConsumed?.call(payload);
+                              },
+                              onTaskListHover: _handleSidebarDragTargetHover,
+                              onTaskListLeave: () {
+                                widget.onNonGridDragRegionHoverChanged?.call(
+                                  false,
+                                );
+                                _stopSidebarAutoScroll();
+                              },
+                              onTaskListDrop: (details) {
+                                widget.onNonGridDragRegionHoverChanged?.call(
+                                  false,
+                                );
+                                _stopSidebarAutoScroll();
+                                _forwardSidebarGlobalPosition(
+                                  details.globalPosition,
+                                  notifyParent: false,
+                                );
+                                _handleTaskDroppedIntoSidebar(
+                                  details.payload.task,
+                                );
+                                widget.onDragPayloadConsumed?.call(
+                                  details.payload,
+                                );
+                              },
+                              onUnscheduledReorder: (oldIndex, newIndex) {
+                                _handleTaskListReorder(
+                                  visibleTasks: orderedUnscheduled,
+                                  allTasks: allUnscheduledTasks,
+                                  cache: _unscheduledOrder,
+                                  updateCache: (next) {
+                                    _unscheduledOrder = next;
+                                    context
+                                        .read<SettingsCubit>()
+                                        .saveUnscheduledSidebarOrder(next);
+                                  },
+                                  oldIndex: oldIndex,
+                                  newIndex: newIndex,
+                                );
+                              },
+                              onReminderReorder: (oldIndex, newIndex) {
+                                _handleTaskListReorder(
+                                  visibleTasks: orderedReminders,
+                                  allTasks: allReminderTasks,
+                                  cache: _reminderOrder,
+                                  updateCache: (next) {
+                                    _reminderOrder = next;
+                                    context
+                                        .read<SettingsCubit>()
+                                        .saveReminderSidebarOrder(next);
+                                  },
+                                  oldIndex: oldIndex,
+                                  newIndex: newIndex,
+                                );
+                              },
+                              requiresLongPressForReorder: _isTouchOnlyInput,
+                              taskTileBuilder:
+                                  (
+                                    task,
+                                    trailing, {
+                                    bool requiresLongPress = false,
+                                  }) => _SidebarDraggableTaskTile<B>(
+                                    host: this,
+                                    task: task,
+                                    uiState: uiState,
+                                    trailing: trailing,
+                                    requiresLongPress: requiresLongPress,
+                                    compact: true,
+                                  ),
+                            );
+                          }
 
-                        return Scrollbar(
-                          controller: _scrollController,
-                          radius: const Radius.circular(
-                            calendarSidebarScrollbarRadius,
-                          ),
-                          thickness: _layoutTheme.sidebarScrollbarThickness,
-                          child: SingleChildScrollView(
-                            key: _scrollViewportKey,
+                          final Widget content = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (ResponsiveHelper.isExpanded(context))
+                                _SidebarWidthControl(
+                                  controller: _sidebarController,
+                                  defaultWidth: sidebarDimensions.defaultWidth,
+                                ),
+                              ValueListenableBuilder<TaskClipboardState>(
+                                valueListenable: _taskClipboardController,
+                                builder: (context, clipboard, _) =>
+                                    clipboard.template == null
+                                    ? const SizedBox.shrink()
+                                    : Padding(
+                                        padding: EdgeInsets.only(
+                                          bottom: context.spacing.s,
+                                        ),
+                                        child: AxiButton.outline(
+                                          leading: const Icon(
+                                            Icons.content_paste_outlined,
+                                          ),
+                                          onPressed: _showPasteDestination,
+                                          child: Text(
+                                            context.l10n.calendarPasteTask,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                              criticalPathsPanel,
+                              contentBody,
+                            ],
+                          );
+
+                          return Scrollbar(
                             controller: _scrollController,
-                            padding: scrollPadding,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.manual,
-                            physics: const ClampingScrollPhysics(),
-                            child: content,
-                          ),
-                        );
-                      },
+                            radius: const Radius.circular(
+                              calendarSidebarScrollbarRadius,
+                            ),
+                            thickness: _layoutTheme.sidebarScrollbarThickness,
+                            child: SingleChildScrollView(
+                              key: _scrollViewportKey,
+                              controller: _scrollController,
+                              padding: scrollPadding,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.manual,
+                              physics: const ClampingScrollPhysics(),
+                              child: content,
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (ResponsiveHelper.isExpanded(context))
-                _SidebarResizeHandle(
-                  uiState: uiState,
-                  onPointerDown: _handleResizePointerDown,
-                  onPointerMove: _handleResizePointerMove,
-                  onPointerUp: _handleResizePointerUp,
-                  onPointerCancel: _handleResizePointerCancel,
-                ),
-            ],
-          ),
-        );
-      },
+                if (ResponsiveHelper.isExpanded(context))
+                  _SidebarResizeHandle(
+                    uiState: uiState,
+                    onPointerDown: _handleResizePointerDown,
+                    onPointerMove: _handleResizePointerMove,
+                    onPointerUp: _handleResizePointerUp,
+                    onPointerCancel: _handleResizePointerCancel,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -2043,7 +2062,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
   }
 
   void _focusTask(CalendarTask task) {
-    context.read<B>().add(CalendarEvent.taskFocusRequested(taskId: task.id));
+    widget.onFocusTask?.call(task);
   }
 
   String _selectionScheduleLabel(CalendarTask task) {
@@ -2807,7 +2826,7 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
           void closeSheet() {
             _sidebarController.setActivePopoverTaskId(null);
             TaskEditSessionTracker.instance.end(task.id, this);
-            Navigator.of(sheetContext).maybePop();
+            Navigator.of(sheetContext).pop();
           }
 
           return BlocProvider.value(
@@ -2868,8 +2887,6 @@ class TaskSidebarState<B extends BaseCalendarBloc> extends State<TaskSidebar<B>>
                   context.read<B>().add(
                     CalendarEvent.taskDeleted(taskId: taskId),
                   );
-                  _closeTaskPopover(taskId);
-                  Navigator.of(sheetContext).maybePop();
                 },
               ),
             ),
@@ -6513,7 +6530,6 @@ class _SidebarTaskTileState<B extends BaseCalendarBloc>
                           context.read<B>().add(
                             CalendarEvent.taskDeleted(taskId: taskId),
                           );
-                          host._closeTaskPopover(taskId);
                         },
                       );
                     },

@@ -38,6 +38,7 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
     ShadDecoration? decoration,
     AxiInputVariant variant = AxiInputVariant.ghost,
     Widget? placeholder,
+    String? semanticsLabel,
     TextMagnifierConfiguration magnifierConfiguration =
         TextMagnifierConfiguration.disabled,
     TextInputType? keyboardType,
@@ -116,6 +117,7 @@ class AxiInputFormField extends ShadFormBuilderField<String> {
            return AxiInput(
              key: state.inputKey,
              controller: state.controller,
+             semanticsLabel: semanticsLabel,
              restorationId: restorationId,
              enabled: state.enabled,
              focusNode: state.focusNode,

@@ -561,6 +561,8 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
   final _passwordFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _codeFocusNode = FocusNode();
   bool _focusStep = true;
   late final TextEditingController _emailController;
   final _codeController = TextEditingController();
@@ -584,6 +586,8 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
     _passwordController.clear();
     _passwordController.dispose();
     _passwordFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _codeFocusNode.dispose();
     _emailController.dispose();
     _codeController.dispose();
     super.dispose();
@@ -613,6 +617,12 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
       _codeController.clear();
       _errorText = null;
     });
+    if (widget.allowPasswordPrompt &&
+        (_passwordOverrideRequired || widget.currentPassword == null)) {
+      _passwordFocusNode.requestFocus();
+    } else {
+      _emailFocusNode.requestFocus();
+    }
   }
 
   Future<void> _submit() async {
@@ -645,6 +655,13 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
           _focusStep = focusScope.focusedControlInTree == origin;
           _challenge = started?.challenge;
         });
+        if (_focusStep && _challenge != null) {
+          if (widget.allowPasswordPrompt && _passwordOverrideRequired) {
+            _passwordFocusNode.requestFocus();
+          } else {
+            _codeFocusNode.requestFocus();
+          }
+        }
         return;
       }
       await context.read<SettingsCubit>().confirmRecoveryEmailSetup(
@@ -666,6 +683,9 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
+      if (_focusStep && _passwordOverrideRequired) {
+        _passwordFocusNode.requestFocus();
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -709,6 +729,9 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
+      if (_focusStep && _passwordOverrideRequired) {
+        _passwordFocusNode.requestFocus();
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -736,11 +759,13 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
       actions: [
         if (_challenge != null)
           AxiButton.secondary(
+            key: const ValueKey('recovery-email-back'),
             onPressed: operation == null ? _goBack : null,
             child: Text(context.l10n.commonBack),
           ),
         if (widget.recoveryEmailConfigured)
           AxiButton.destructive(
+            key: const ValueKey('recovery-email-remove'),
             loading: operation == _RecoveryMutationOperation.remove,
             onPressed: operation == null ? _remove : null,
             child: Text(context.l10n.commonRemove),
@@ -749,6 +774,8 @@ class _RecoveryEmailSetupDialogState extends State<_RecoveryEmailSetupDialog> {
       content: _RecoveryEmailSetupFields(
         autofocus: _focusStep,
         passwordFocusNode: _passwordFocusNode,
+        emailFocusNode: _emailFocusNode,
+        codeFocusNode: _codeFocusNode,
         onSubmit: operation == null ? _submit : null,
         formKey: _formKey,
         passwordController: _passwordController,
@@ -770,6 +797,8 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
   const _RecoveryEmailSetupFields({
     required this.autofocus,
     required this.passwordFocusNode,
+    required this.emailFocusNode,
+    required this.codeFocusNode,
     required this.onSubmit,
     required this.formKey,
     required this.passwordController,
@@ -783,6 +812,8 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
 
   final bool autofocus;
   final FocusNode passwordFocusNode;
+  final FocusNode emailFocusNode;
+  final FocusNode codeFocusNode;
   final VoidCallback? onSubmit;
   final GlobalKey<FormState> formKey;
   final TextEditingController passwordController;
@@ -818,6 +849,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             ] else
               _RecoverySettingsErrorText(errorText: errorText),
             AxiTextFormField(
+              focusNode: emailFocusNode,
               autofocus: autofocus && !showPasswordField,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => onSubmit?.call(),
@@ -852,6 +884,7 @@ class _RecoveryEmailSetupFields extends StatelessWidget {
             ] else
               _RecoverySettingsErrorText(errorText: errorText),
             AxiOtpFormField(
+              focusNode: codeFocusNode,
               autofocus: autofocus && !showPasswordField,
               onSubmitted: (_) => onSubmit?.call(),
               enabled: true,
@@ -897,6 +930,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
   final _passwordFocusNode = FocusNode();
+  final _instructionFocusNode = FocusNode();
   bool _focusStep = true;
   final _codeController = TextEditingController();
   provisioning.RecoveryTotpSetup? _setup;
@@ -909,6 +943,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
     _passwordController.clear();
     _passwordController.dispose();
     _passwordFocusNode.dispose();
+    _instructionFocusNode.dispose();
     _codeController.dispose();
     super.dispose();
   }
@@ -937,6 +972,12 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
       _codeController.clear();
       _errorText = null;
     });
+    if (widget.allowPasswordPrompt &&
+        (_passwordOverrideRequired || widget.currentPassword == null)) {
+      _passwordFocusNode.requestFocus();
+    } else {
+      _instructionFocusNode.requestFocus();
+    }
   }
 
   Future<void> _submit() async {
@@ -967,6 +1008,13 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
           _focusStep = focusScope.focusedControlInTree == origin;
           _setup = started;
         });
+        if (_focusStep && _setup != null) {
+          if (widget.allowPasswordPrompt && _passwordOverrideRequired) {
+            _passwordFocusNode.requestFocus();
+          } else {
+            _instructionFocusNode.requestFocus();
+          }
+        }
         return;
       }
       await context.read<SettingsCubit>().confirmRecoveryTotpSetup(
@@ -988,6 +1036,9 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
+      if (_focusStep && _passwordOverrideRequired) {
+        _passwordFocusNode.requestFocus();
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1031,6 +1082,9 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _handleApiError(error);
       });
+      if (_focusStep && _passwordOverrideRequired) {
+        _passwordFocusNode.requestFocus();
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1058,11 +1112,13 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
       actions: [
         if (_setup != null)
           AxiButton.secondary(
+            key: const ValueKey('recovery-totp-back'),
             onPressed: operation == null ? _goBack : null,
             child: Text(context.l10n.commonBack),
           ),
         if (widget.totpConfigured)
           AxiButton.destructive(
+            key: const ValueKey('recovery-totp-remove'),
             loading: operation == _RecoveryMutationOperation.remove,
             onPressed: operation == null ? _remove : null,
             child: Text(context.l10n.commonRemove),
@@ -1071,6 +1127,7 @@ class _RecoveryTotpSetupDialogState extends State<_RecoveryTotpSetupDialog> {
       content: _RecoveryTotpSetupFields(
         autofocus: _focusStep,
         passwordFocusNode: _passwordFocusNode,
+        instructionFocusNode: _instructionFocusNode,
         onSubmit: operation == null ? _submit : null,
         formKey: _formKey,
         passwordController: _passwordController,
@@ -1091,6 +1148,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
   const _RecoveryTotpSetupFields({
     required this.autofocus,
     required this.passwordFocusNode,
+    required this.instructionFocusNode,
     required this.onSubmit,
     required this.formKey,
     required this.passwordController,
@@ -1103,6 +1161,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
 
   final bool autofocus;
   final FocusNode passwordFocusNode;
+  final FocusNode instructionFocusNode;
   final VoidCallback? onSubmit;
   final GlobalKey<FormState> formKey;
   final TextEditingController passwordController;
@@ -1136,6 +1195,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
               ),
             ] else ...[
               Focus(
+                focusNode: instructionFocusNode,
                 autofocus: autofocus,
                 child: Text(
                   context.l10n.recoveryTotpSetupStartHint,
@@ -1147,6 +1207,7 @@ class _RecoveryTotpSetupFields extends StatelessWidget {
             ]
           else ...[
             Focus(
+              focusNode: instructionFocusNode,
               autofocus: autofocus && !showPasswordField,
               child: Text(
                 context.l10n.recoveryTotpSetupHint,

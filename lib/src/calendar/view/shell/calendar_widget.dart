@@ -509,6 +509,7 @@ class CalendarSurfaceNavigator extends StatefulWidget {
     required this.child,
     this.enablePop = _calendarSurfacePopEnabledDefault,
     this.useSheetBottomSafeArea = false,
+    this.requestFocus = true,
   });
 
   final GlobalKey<NavigatorState> navigatorKey;
@@ -516,6 +517,7 @@ class CalendarSurfaceNavigator extends StatefulWidget {
   final Widget child;
   final bool enablePop;
   final bool useSheetBottomSafeArea;
+  final bool requestFocus;
 
   @override
   State<CalendarSurfaceNavigator> createState() =>
@@ -527,6 +529,7 @@ final class _CalendarSurfaceNavigatorState
   late final AxiSurfaceController _surfaceController = AxiSurfaceController();
   late final FocusScopeNode _focusScopeNode = FocusScopeNode(
     debugLabel: 'CalendarSurfaceScope',
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
 
   @override
@@ -561,6 +564,7 @@ final class _CalendarSurfaceNavigatorState
         },
         child: Navigator(
           key: widget.navigatorKey,
+          requestFocus: widget.requestFocus,
           onDidRemovePage: (page) {},
           pages: [
             MaterialPage<void>(

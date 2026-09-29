@@ -398,8 +398,7 @@ class _ChatMainTimelineList extends StatelessWidget {
     required RoomState? roomState,
   })
   onPinToggleRequested;
-  final void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested;
+  final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
   final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)

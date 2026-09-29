@@ -203,19 +203,22 @@ class _NotificationPermissionRequest extends StatelessWidget {
       builder: (context, state) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AxiListTile(
-            paintSurface: false,
-            tapBounce: false,
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: context.spacing.m,
-              vertical: context.spacing.s,
+          Semantics(
+            liveRegion: true,
+            child: AxiListTile(
+              paintSurface: false,
+              tapBounce: false,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: context.spacing.m,
+                vertical: context.spacing.s,
+              ),
+              title: l10n.settingsSectionNotifications,
+              subtitle: state.hasNotificationDisplayPermission == true
+                  ? l10n.notificationsPermissionEnabled
+                  : state.hasNotificationDisplayPermission == false
+                  ? l10n.notificationsPermissionDisabled
+                  : null,
             ),
-            title: l10n.settingsSectionNotifications,
-            subtitle: state.hasNotificationDisplayPermission == true
-                ? l10n.notificationsPermissionEnabled
-                : state.hasNotificationDisplayPermission == false
-                ? l10n.notificationsPermissionDisabled
-                : null,
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.m),
@@ -225,6 +228,7 @@ class _NotificationPermissionRequest extends StatelessWidget {
               children: [
                 AxiButton.outline(
                   constrainChild: true,
+                  busy: state.isBusy,
                   onPressed: state.isBusy
                       ? null
                       : () => state.hasNotificationDisplayPermission == true
@@ -255,13 +259,11 @@ class _NotificationPermissionFailure extends StatelessWidget {
   const _NotificationPermissionFailure();
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.all(context.spacing.m),
-    child: Text(
-      context.l10n.notificationsPermissionFailed,
-      style: context.textTheme.small.copyWith(
-        color: context.colorScheme.destructive,
-      ),
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: EdgeInsets.all(context.spacing.m),
+      child: AxiErrorText(context.l10n.notificationsPermissionFailed),
     ),
   );
 }

@@ -36,6 +36,7 @@ class AttachmentPdfCubit extends Cubit<AttachmentPdfState> {
     _password = null;
     _session?.close();
     _pageRequest = null;
+    _pagePipeline = Future<void>.value();
     final request = Object();
     _openRequest = request;
     emit(const AttachmentPdfState(status: AttachmentPdfStatus.loading));

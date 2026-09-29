@@ -448,7 +448,7 @@ class _AxiButtonState extends State<AxiButton> {
               pressed: pressed,
             );
         final BorderSide? borderSide = focused
-            ? context.borderSide.copyWith(color: context.colorScheme.ring)
+            ? context.borderSide.copyWith(color: foreground)
             : widget.variant == AxiButtonVariant.outline
             ? BorderSide(
                 color: context.borderSide.color,

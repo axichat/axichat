@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_checkbox.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -42,6 +43,9 @@ class CalendarCompletionCheckbox extends StatelessWidget {
       activeColor: calendarPrimaryColor,
       borderColor: calendarPrimaryColor,
       visualSize: size,
+      tapTargetSize: context.materialTheme.platform.isMobile
+          ? context.sizing.iconButtonTapTarget
+          : null,
     );
   }
 }

@@ -121,6 +121,9 @@ class ChatThemeTokens extends ThemeExtension<ChatThemeTokens> {
 class AppTheme {
   const AppTheme._();
 
+  static const double _minimumTextContrast = 4.5;
+  static const double _minimumControlContrast = 3;
+
   static ShadThemeData build({
     required ShadColor shadColor,
     required Brightness brightness,
@@ -133,9 +136,18 @@ class AppTheme {
       shadColor.name,
       brightness: brightness,
     );
-    final patchedScheme = brightness == Brightness.light
+    final neutralScheme = brightness == Brightness.light
         ? _lightScheme(baseScheme, neutrals)
         : _darkScheme(baseScheme, neutrals);
+    final patchedScheme = neutralScheme.copyWith(
+      primaryForeground: _primaryForeground(
+        preferred: baseScheme.primaryForeground,
+        fill: baseScheme.primary,
+        surfaces: neutralScheme,
+        base: baseScheme,
+        neutrals: neutrals,
+      ),
+    );
     final baseTextTheme = ShadTextTheme();
     TextStyle inter(TextStyle style, Color color) {
       if (useAppleSystemTypography) {
@@ -185,7 +197,7 @@ class AppTheme {
       muted: inter(baseTextTheme.muted, mutedForeground),
     );
 
-    return ShadThemeData(
+    final theme = ShadThemeData(
       brightness: brightness,
       colorScheme: patchedScheme,
       textTheme: textTheme,
@@ -195,8 +207,13 @@ class AppTheme {
       ),
       ghostButtonTheme: ShadButtonTheme(
         foregroundColor: patchedScheme.foreground,
-        hoverForegroundColor: patchedScheme.primary,
-        pressedForegroundColor: patchedScheme.primary,
+        hoverForegroundColor: patchedScheme.foreground,
+        pressedForegroundColor: patchedScheme.foreground,
+      ),
+      linkButtonTheme: ShadButtonTheme(
+        foregroundColor: patchedScheme.foreground,
+        hoverForegroundColor: patchedScheme.foreground,
+        pressedForegroundColor: patchedScheme.foreground,
       ),
       primaryDialogTheme: const ShadDialogTheme(
         actionsAxis: Axis.horizontal,
@@ -214,6 +231,108 @@ class AppTheme {
       ),
       radius: axiBorderRadius,
     );
+    final primary = theme.primaryButtonTheme;
+    final hoverFill = primary.hoverBackgroundColor ?? patchedScheme.primary;
+    final pressedFill = primary.pressedBackgroundColor ?? hoverFill;
+    return theme.copyWith(
+      primaryButtonTheme: primary.copyWith(
+        hoverForegroundColor: _primaryForeground(
+          preferred:
+              primary.hoverForegroundColor ?? patchedScheme.primaryForeground,
+          fill: hoverFill,
+          surfaces: patchedScheme,
+          base: baseScheme,
+          neutrals: neutrals,
+        ),
+        pressedForegroundColor: _primaryForeground(
+          preferred:
+              primary.pressedForegroundColor ??
+              primary.hoverForegroundColor ??
+              patchedScheme.primaryForeground,
+          fill: pressedFill,
+          surfaces: patchedScheme,
+          base: baseScheme,
+          neutrals: neutrals,
+        ),
+      ),
+    );
+  }
+
+  static Color _primaryForeground({
+    required Color preferred,
+    required Color fill,
+    required ShadColorScheme surfaces,
+    required ShadColorScheme base,
+    required ChatNeutrals neutrals,
+  }) => _foregroundForFill(
+    preferred: preferred,
+    fill: fill,
+    surfaces: surfaces,
+    minimum: _minimumTextContrast,
+    alternatives: [
+      base.foreground,
+      base.background,
+      neutrals.cardLight,
+      neutrals.backgroundDark,
+    ],
+  );
+
+  static Color focusIndicatorColor({
+    required Color preferred,
+    required Color fill,
+    required ShadColorScheme surfaces,
+  }) => _foregroundForFill(
+    preferred: preferred,
+    fill: fill,
+    surfaces: surfaces,
+    minimum: _minimumControlContrast,
+    alternatives: [
+      surfaces.ring,
+      surfaces.foreground,
+      surfaces.primaryForeground,
+      surfaces.background,
+    ],
+  );
+
+  static Color _foregroundForFill({
+    required Color preferred,
+    required Color fill,
+    required ShadColorScheme surfaces,
+    required double minimum,
+    required Iterable<Color> alternatives,
+  }) {
+    double minimumContrast(Color foreground) {
+      var minimum = double.infinity;
+      for (final surface in [
+        surfaces.background,
+        surfaces.card,
+        surfaces.popover,
+      ]) {
+        final background = Color.alphaBlend(fill, surface);
+        final foregroundLuminance = Color.alphaBlend(
+          foreground,
+          background,
+        ).computeLuminance();
+        final backgroundLuminance = background.computeLuminance();
+        final contrast = foregroundLuminance > backgroundLuminance
+            ? (foregroundLuminance + 0.05) / (backgroundLuminance + 0.05)
+            : (backgroundLuminance + 0.05) / (foregroundLuminance + 0.05);
+        if (contrast < minimum) minimum = contrast;
+      }
+      return minimum;
+    }
+
+    var foreground = preferred;
+    var contrast = minimumContrast(foreground);
+    if (contrast >= minimum) return foreground;
+    for (final candidate in alternatives) {
+      final candidateContrast = minimumContrast(candidate);
+      if (candidateContrast > contrast) {
+        foreground = candidate;
+        contrast = candidateContrast;
+      }
+    }
+    return foreground;
   }
 
   static ChatThemeTokens tokens({
@@ -234,6 +353,7 @@ class AppTheme {
       border: neutrals.borderLight,
       foreground: neutrals.foregroundLight,
       mutedForeground: neutrals.mutedFgLight,
+      ring: neutrals.foregroundLight,
     );
   }
 
@@ -248,6 +368,7 @@ class AppTheme {
       border: neutrals.borderDark,
       foreground: neutrals.foregroundDark,
       mutedForeground: neutrals.mutedFgDark,
+      ring: neutrals.foregroundDark,
     );
   }
 }

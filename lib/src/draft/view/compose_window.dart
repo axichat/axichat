@@ -84,6 +84,8 @@ class _ComposeWindowHeader extends StatelessWidget {
     required this.minimized,
     required this.expanded,
     required this.onMinimize,
+    required this.minimizeFocusNode,
+    required this.minimizeBusy,
     required this.onToggleExpanded,
     required this.onClose,
     required this.onDragStart,
@@ -96,6 +98,8 @@ class _ComposeWindowHeader extends StatelessWidget {
   final bool minimized;
   final bool expanded;
   final VoidCallback? onMinimize;
+  final FocusNode minimizeFocusNode;
+  final bool minimizeBusy;
   final VoidCallback? onToggleExpanded;
   final VoidCallback? onClose;
   final GestureDragStartCallback onDragStart;
@@ -174,6 +178,8 @@ class _ComposeWindowHeader extends StatelessWidget {
               tooltip: minimized ? l10n.draftRestore : l10n.draftMinimize,
               icon: minimizeIcon,
               onPressed: onMinimize,
+              focusNode: minimizeFocusNode,
+              busy: minimizeBusy,
             ),
             SizedBox(width: gapSm),
             _ComposeHeaderButton(
@@ -201,12 +207,16 @@ class _ComposeHeaderButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.destructive = false,
+    this.focusNode,
+    this.busy = false,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
   final bool destructive;
+  final FocusNode? focusNode;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +229,8 @@ class _ComposeHeaderButton extends StatelessWidget {
         iconData: icon,
         semanticLabel: tooltip,
         onPressed: onPressed,
+        focusNode: focusNode,
+        busy: busy,
         color: foreground,
         backgroundColor: colors.card,
         borderColor: colors.border,
@@ -314,6 +326,10 @@ class _ComposeWindowShell extends StatefulWidget {
 }
 
 class _ComposeWindowShellState extends State<_ComposeWindowShell> {
+  final FocusNode _minimizeFocusNode = FocusNode(
+    debugLabel: 'Compose minimize or restore',
+  );
+  final FocusNode _bodyFocusNode = FocusNode(debugLabel: 'Compose window body');
   late GlobalKey<DraftFormState> _draftFormKey;
   late ValueChanged<ResolvedDraft?> _finishReopen;
   Offset? _dragStartPosition;
@@ -325,6 +341,13 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
   void initState() {
     super.initState();
     _draftFormKey = GlobalKey<DraftFormState>();
+  }
+
+  @override
+  void dispose() {
+    _minimizeFocusNode.dispose();
+    _bodyFocusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -374,6 +397,9 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
     final draftFormState = _draftFormKey.currentState;
     if (draftFormState == null) {
       return;
+    }
+    if (_bodyFocusNode.hasFocus && _minimizeFocusNode.canRequestFocus) {
+      _minimizeFocusNode.requestFocus();
     }
     setState(() => _minimizing = true);
     try {
@@ -534,6 +560,8 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                 seed: entry.seed,
                 minimized: isMinimized,
                 expanded: isExpanded,
+                minimizeFocusNode: _minimizeFocusNode,
+                minimizeBusy: _minimizing || widget.reopening,
                 onMinimize: _minimizing || widget.reopening
                     ? null
                     : () => unawaited(_requestMinimize()),
@@ -556,20 +584,28 @@ class _ComposeWindowShellState extends State<_ComposeWindowShell> {
                 onDragEnd: _handleDragEnd,
               ),
               Expanded(
-                child: Offstage(
-                  offstage: isMinimized,
-                  child: AnimatedOpacity(
-                    opacity: isMinimized ? 0 : 1,
-                    duration: animationDuration,
-                    curve: Curves.easeInOut,
-                    child: _ComposeWindowBody(
-                      key: ValueKey(entry.session),
-                      id: entry.id,
-                      seed: entry.seed,
-                      reopening: widget.reopening,
-                      onReopened: _finishReopen,
-                      availableHeight: bodyHeight,
-                      draftFormKey: _draftFormKey,
+                child: ExcludeFocus(
+                  excluding: isMinimized,
+                  child: Focus(
+                    focusNode: _bodyFocusNode,
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    child: Offstage(
+                      offstage: isMinimized,
+                      child: AnimatedOpacity(
+                        opacity: isMinimized ? 0 : 1,
+                        duration: animationDuration,
+                        curve: Curves.easeInOut,
+                        child: _ComposeWindowBody(
+                          key: ValueKey(entry.session),
+                          id: entry.id,
+                          seed: entry.seed,
+                          reopening: widget.reopening,
+                          onReopened: _finishReopen,
+                          availableHeight: bodyHeight,
+                          draftFormKey: _draftFormKey,
+                        ),
+                      ),
                     ),
                   ),
                 ),

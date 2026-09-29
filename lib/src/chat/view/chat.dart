@@ -118,7 +118,7 @@ import 'package:axichat/src/storage/models/chat_models.dart' as chat_models;
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:animations/animations.dart';
 import 'package:dash_chat_2/dash_chat_2.dart';
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
+import 'package:axichat/src/common/ui/axi_emoji_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
@@ -910,6 +910,11 @@ class _ChatState extends State<Chat> {
   Future<void>? _inlineSendOperation;
 
   bool get _inlineSendDispatching => _inlineSendOperation != null;
+  Draft? _acceptedInlineSendDraft;
+  bool get _inlineComposerEditingLocked =>
+      (_inlineSendDispatching && _acceptedInlineSendDraft == null) ||
+      _savingInlineDraft ||
+      _discardingInlineDraft;
   var _inlineComposerRevision = 0;
   Set<String> _inlineSubmittedStagedPaths = const <String>{};
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
@@ -1149,12 +1154,16 @@ class _ChatState extends State<Chat> {
   }
 
   Future<bool> _handleRecipientAdded(Contact target) async {
+    if (_inlineComposerEditingLocked) return false;
+    final revision = _inlineComposerRevision;
     final address = target.resolvedAddress;
     if (target.needsTransportSelection &&
         address != null &&
         address.isNotEmpty) {
       final transport = await _resolveAddressTransport(address);
-      if (!mounted || transport == null) {
+      if (!mounted ||
+          transport == null ||
+          revision != _inlineComposerRevision) {
         return false;
       }
       return _applyRecipient(target.withTransport(transport));
@@ -1184,6 +1193,7 @@ class _ChatState extends State<Chat> {
   }
 
   bool _applyRecipient(Contact target) {
+    if (_inlineComposerEditingLocked) return false;
     final addError = _recipientAddError(target);
     if (addError != null) {
       ShadToaster.maybeOf(
@@ -1226,6 +1236,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _handleRecipientRemoved(String key) {
+    if (_inlineComposerEditingLocked) return;
     final updated = _recipients
         .where((recipient) {
           return recipient.key != key || recipient.isPinned;
@@ -2753,11 +2764,17 @@ class _ChatState extends State<Chat> {
             })
           : AttachmentDownloadDelegate(() async {
               final approved = await _confirmManualAttachmentDownload(
+                chatId: messageModel.chatId,
                 senderJid: messageModel.senderJid,
                 isSelf: isSelfBubble,
                 senderEmail: state.chat?.emailAddress,
               );
-              if (!approved || !mounted) return false;
+              if (!approved ||
+                  !mounted ||
+                  locate<ChatBloc>().state.chat?.chatId !=
+                      messageModel.chatId) {
+                return false;
+              }
               return locate<ChatBloc>().downloadInboundAttachment(
                 metadataId: attachmentId,
                 messageId: messageModel.stanzaID,
@@ -4314,6 +4331,7 @@ class _ChatState extends State<Chat> {
   }
 
   void _handleReplyRequested(Message message) {
+    if (_inlineComposerEditingLocked) return;
     final locate = context.read;
     final requestId = ++_replyResolveRequestId;
     _composerEditRequest = null;
@@ -4422,6 +4440,7 @@ class _ChatState extends State<Chat> {
     final quotedMessage = await bloc.resolveReplyTargetForMessageAsync(message);
     if (!mounted ||
         requestId != _replyResolveRequestId ||
+        _inlineComposerEditingLocked ||
         context.read<ChatBloc>().state.chat?.chatId != chatId) {
       return;
     }
@@ -4592,14 +4611,50 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  void _handleInviteRevocationRequested(
-    Message message, {
-    String? inviteeJidFallback,
-  }) {
-    context.read<ChatBloc>().add(
-      ChatInviteRevocationRequested(
-        message: message,
-        inviteeJidFallback: inviteeJidFallback,
+  Future<void> _handleInviteRevocationRequested(Message message) async {
+    if (!widget.active || ModalRoute.of(context)?.isCurrent != true) return;
+    final chat = context.read<ChatBloc>().state.chat;
+    if (chat == null || message.chatId != chat.chatId) return;
+    final data = message.pseudoMessageData;
+    final rawRoom = data?['roomJid'];
+    final rawInvitee = data?['invitee'];
+    final token = data?['token'];
+    final roomJid = rawRoom is String ? validatedMucRoomAddress(rawRoom) : null;
+    final invitee = rawInvitee is String
+        ? validatedBareAddress(rawInvitee)
+        : null;
+    if (roomJid == null ||
+        invitee == null ||
+        token is! String ||
+        token.trim().isEmpty) {
+      _showSnackbar(context.l10n.chatInviteRevokeFailed);
+      return;
+    }
+    final rawRoomName = data?['roomName'];
+    final roomName = rawRoomName is String && rawRoomName.trim().isNotEmpty
+        ? rawRoomName.trim()
+        : context.l10n.chatInviteRoomFallbackLabel;
+    await showFadeScaleDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _RoomInviteDialog.revoke(
+        roomName: roomName,
+        invitee: invitee,
+        onRevoke: () {
+          if (!mounted ||
+              !widget.active ||
+              context.read<ChatBloc>().state.chat?.chatId != message.chatId) {
+            return Future<bool>.value(false);
+          }
+          final completer = Completer<bool>();
+          context.read<ChatBloc>().add(
+            ChatInviteRevocationRequested(
+              message: message,
+              completer: completer,
+            ),
+          );
+          return completer.future;
+        },
       ),
     );
   }
@@ -4630,6 +4685,8 @@ class _ChatState extends State<Chat> {
 
   Future<void> _showMembers({bool refreshMembership = true}) async {
     final locate = context.read;
+    final chatId = locate<ChatBloc>().state.chat?.chatId;
+    if (chatId == null) return;
     if (refreshMembership) {
       locate<ChatBloc>().add(const ChatRoomMembersOpened());
     }
@@ -4637,7 +4694,6 @@ class _ChatState extends State<Chat> {
     final sizing = context.sizing;
     final colors = context.colorScheme;
     final motion = context.motion;
-    final chatBloc = locate<ChatBloc>();
     final scrimBase = context.brightness == Brightness.dark
         ? colors.background
         : colors.foreground;
@@ -4645,13 +4701,15 @@ class _ChatState extends State<Chat> {
     final scrimColor = scrimBase.withValues(
       alpha: motion.tapFocusAlpha + motion.tapHoverAlpha,
     );
-    showGeneralDialog(
+    await showGeneralDialog(
       context: context,
       useRootNavigator: false,
       barrierDismissible: true,
       barrierLabel: context.l10n.chatRoomMembers,
       barrierColor: scrimColor,
-      transitionDuration: baseAnimationDuration,
+      transitionDuration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       pageBuilder: (context, animation, secondaryAnimation) {
         return ShadTheme(
           data: shadThemeData,
@@ -4660,6 +4718,17 @@ class _ChatState extends State<Chat> {
               alignment: Alignment.centerRight,
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  if (!mounted) {
+                    return AxiModalFocusScope(
+                      semanticsLabel: context.l10n.chatRoomMembers,
+                      child: AxiDialog(
+                        title: Text(context.l10n.chatRoomMembers),
+                        child: AxiErrorText(
+                          context.l10n.messageErrorServiceUnavailable,
+                        ),
+                      ),
+                    );
+                  }
                   final drawerWidth = math.min(
                     constraints.maxWidth,
                     sizing.dialogMaxWidth,
@@ -4667,117 +4736,197 @@ class _ChatState extends State<Chat> {
                   return SizedBox(
                     width: drawerWidth,
                     height: constraints.maxHeight,
-                    child: BlocProvider.value(
-                      value: chatBloc,
-                      child: Builder(
-                        builder: (context) => _RoomMembersDrawerContent(
-                          onInvite: (jid) {
-                            final locate = context.read;
-                            final chatState = locate<ChatBloc>().state;
-                            final chat = chatState.chat;
-                            if (chat == null) {
-                              return;
-                            }
-                            locate<ChatBloc>().add(
-                              ChatInviteRequested(
-                                jid,
-                                chat: chat,
-                                roomState: chatState.roomState,
+                    child: MultiBlocProvider(
+                      providers: [
+                        BlocProvider.value(value: locate<ChatBloc>()),
+                        BlocProvider.value(value: locate<ChatsCubit>()),
+                        BlocProvider.value(value: locate<RosterCubit>()),
+                        BlocProvider.value(value: locate<ProfileCubit>()),
+                        BlocProvider.value(value: locate<SettingsCubit>()),
+                      ],
+                      child: RepositoryProvider<XmppService>.value(
+                        value: locate<XmppService>(),
+                        child: AxiModalFocusScope(
+                          semanticsLabel: context.l10n.chatRoomMembers,
+                          child: KeyboardPopScope(
+                            child: Builder(
+                              builder: (context) => _RoomMembersDrawerContent(
+                                chatId: chatId,
+                                onInvite: (jid) {
+                                  if (!mounted || !context.mounted) {
+                                    return Future<ChatMessageKey?>.value(
+                                      ChatMessageKey.chatInviteSendFailed,
+                                    );
+                                  }
+                                  final locate = context.read;
+                                  final chatState = locate<ChatBloc>().state;
+                                  final chat = chatState.chat;
+                                  if (chat == null || chat.chatId != chatId) {
+                                    return Future<ChatMessageKey?>.value(
+                                      ChatMessageKey.chatInviteSendFailed,
+                                    );
+                                  }
+                                  final completer =
+                                      Completer<ChatMessageKey?>();
+                                  locate<ChatBloc>().add(
+                                    ChatInviteRequested(
+                                      jid,
+                                      chat: chat,
+                                      roomState: chatState.roomState,
+                                      completer: completer,
+                                    ),
+                                  );
+                                  return completer.future;
+                                },
+                                onAction: (occupantId, action, actionLabel) {
+                                  if (!mounted || !context.mounted) {
+                                    return Future<ChatMessageKey?>.value(
+                                      ChatMessageKey.chatModerationFailed,
+                                    );
+                                  }
+                                  final locate = context.read;
+                                  final chatState = locate<ChatBloc>().state;
+                                  final chat = chatState.chat;
+                                  if (chat == null || chat.chatId != chatId) {
+                                    return Future<ChatMessageKey?>.value(
+                                      ChatMessageKey.chatModerationFailed,
+                                    );
+                                  }
+                                  final completer =
+                                      Completer<ChatMessageKey?>();
+                                  locate<ChatBloc>().add(
+                                    ChatModerationActionRequested(
+                                      occupantId: occupantId,
+                                      action: action,
+                                      actionLabel: actionLabel,
+                                      chat: chat,
+                                      roomState: chatState.roomState,
+                                      completer: completer,
+                                    ),
+                                  );
+                                  return completer.future;
+                                },
+                                onOpenDirectChat: (jid) async {
+                                  if (!mounted || !context.mounted) {
+                                    return false;
+                                  }
+                                  final locate = context.read;
+                                  final normalizedJid = jid.trim();
+                                  var opened = false;
+                                  try {
+                                    await locate<ChatsCubit>().openChat(
+                                      jid: jid,
+                                    );
+                                    opened = true;
+                                  } on XmppException {
+                                    if (!context.mounted) return false;
+                                    opened =
+                                        locate<ChatsCubit>().state.openJid
+                                            ?.trim() ==
+                                        normalizedJid;
+                                  }
+                                  if (!opened) {
+                                    return false;
+                                  }
+                                  if (!context.mounted ||
+                                      ModalRoute.of(context)?.isCurrent !=
+                                          true) {
+                                    return true;
+                                  }
+                                  navigator.pop();
+                                  return true;
+                                },
+                                onChangeNickname: (nick) {
+                                  if (!mounted || !context.mounted) {
+                                    return Future<ChatMessageKey?>.value(
+                                      ChatMessageKey.chatNicknameUpdateFailed,
+                                    );
+                                  }
+                                  final locate = context.read;
+                                  final chatState = locate<ChatBloc>().state;
+                                  final chat = chatState.chat;
+                                  if (chat == null || chat.chatId != chatId) {
+                                    return Future.value(
+                                      ChatMessageKey.chatNicknameUpdateFailed,
+                                    );
+                                  }
+                                  final completer =
+                                      Completer<ChatMessageKey?>();
+                                  locate<ChatBloc>().add(
+                                    ChatNicknameChangeRequested(
+                                      chatId: chat.chatId,
+                                      nickname: nick,
+                                      completer: completer,
+                                    ),
+                                  );
+                                  return completer.future;
+                                },
+                                onLeaveRoom: () async {
+                                  if (!mounted || !context.mounted) {
+                                    throw XmppMessageException();
+                                  }
+                                  final drawerLocate = context.read;
+                                  final chatState =
+                                      drawerLocate<ChatBloc>().state;
+                                  final chat = chatState.chat;
+                                  if (chat == null || chat.chatId != chatId) {
+                                    throw XmppMessageException();
+                                  }
+                                  final completer = Completer<void>();
+                                  drawerLocate<ChatBloc>().add(
+                                    ChatLeaveRoomRequested(
+                                      chatId: chat.chatId,
+                                      completer: completer,
+                                    ),
+                                  );
+                                  await completer.future;
+                                  if (!context.mounted ||
+                                      ModalRoute.of(context)?.isCurrent !=
+                                          true) {
+                                    return;
+                                  }
+                                  navigator.pop();
+                                  if (mounted &&
+                                      locate<ChatsCubit>().state.openJid ==
+                                          chat.chatId) {
+                                    await locate<ChatsCubit>().popChat();
+                                  }
+                                },
+                                onDestroyRoom: () async {
+                                  if (!mounted || !context.mounted) {
+                                    throw XmppMessageException();
+                                  }
+                                  final drawerLocate = context.read;
+                                  final chatState =
+                                      drawerLocate<ChatBloc>().state;
+                                  final chat = chatState.chat;
+                                  if (chat == null || chat.chatId != chatId) {
+                                    throw XmppMessageException();
+                                  }
+                                  final completer = Completer<void>();
+                                  drawerLocate<ChatBloc>().add(
+                                    ChatDestroyRoomRequested(
+                                      chatId: chat.chatId,
+                                      completer: completer,
+                                    ),
+                                  );
+                                  await completer.future;
+                                  if (!context.mounted ||
+                                      ModalRoute.of(context)?.isCurrent !=
+                                          true) {
+                                    return;
+                                  }
+                                  navigator.pop();
+                                  if (mounted &&
+                                      locate<ChatsCubit>().state.openJid ==
+                                          chat.chatId) {
+                                    await locate<ChatsCubit>().popChat();
+                                  }
+                                },
+                                onClose: navigator.pop,
                               ),
-                            );
-                          },
-                          onAction: (occupantId, action, actionLabel) {
-                            final locate = context.read;
-                            final chatState = locate<ChatBloc>().state;
-                            final chat = chatState.chat;
-                            if (chat == null) {
-                              return Future<void>.value();
-                            }
-                            final completer = Completer<void>();
-                            locate<ChatBloc>().add(
-                              ChatModerationActionRequested(
-                                occupantId: occupantId,
-                                action: action,
-                                actionLabel: actionLabel,
-                                chat: chat,
-                                roomState: chatState.roomState,
-                                completer: completer,
-                              ),
-                            );
-                            return completer.future;
-                          },
-                          onOpenDirectChat: (jid) async {
-                            final locate = context.read;
-                            final chatsCubit = locate<ChatsCubit>();
-                            final normalizedJid = jid.trim();
-                            var opened = false;
-                            try {
-                              await chatsCubit.openChat(jid: jid);
-                              opened = true;
-                            } on XmppException {
-                              opened =
-                                  chatsCubit.state.openJid?.trim() ==
-                                  normalizedJid;
-                            }
-                            if (!opened) {
-                              return false;
-                            }
-                            if (!context.mounted) {
-                              return true;
-                            }
-                            navigator.pop();
-                            return true;
-                          },
-                          onChangeNickname: (nick) {
-                            final locate = context.read;
-                            final chatState = locate<ChatBloc>().state;
-                            final chat = chatState.chat;
-                            if (chat == null) {
-                              return;
-                            }
-                            locate<ChatBloc>().add(
-                              ChatNicknameChangeRequested(nickname: nick),
-                            );
-                          },
-                          onLeaveRoom: () async {
-                            final locate = context.read;
-                            final chatsCubit = locate<ChatsCubit>();
-                            final chatState = locate<ChatBloc>().state;
-                            final chat = chatState.chat;
-                            if (chat == null) {
-                              return;
-                            }
-                            final completer = Completer<void>();
-                            locate<ChatBloc>().add(
-                              ChatLeaveRoomRequested(completer: completer),
-                            );
-                            await completer.future;
-                            if (!context.mounted) {
-                              return;
-                            }
-                            navigator.pop();
-                            await chatsCubit.popChat();
-                          },
-                          onDestroyRoom: () async {
-                            final locate = context.read;
-                            final chatsCubit = locate<ChatsCubit>();
-                            final chatState = locate<ChatBloc>().state;
-                            final chat = chatState.chat;
-                            if (chat == null) {
-                              return;
-                            }
-                            final completer = Completer<void>();
-                            locate<ChatBloc>().add(
-                              ChatDestroyRoomRequested(completer: completer),
-                            );
-                            await completer.future;
-                            if (!context.mounted) {
-                              return;
-                            }
-                            navigator.pop();
-                            await chatsCubit.popChat();
-                          },
-                          onClose: navigator.pop,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -4811,18 +4960,26 @@ class _ChatState extends State<Chat> {
       return;
     }
     final l10n = context.l10n;
-    final result = await showContactRenameDialog(
+    await showContactRenameDialog(
       context: context,
       initialValue: chat.displayName,
-    );
-    if (!mounted || result == null) return;
-    context.read<ChatBloc>().add(
-      ChatContactRenameRequested(
-        result,
-        chat: chat,
-        successMessage: l10n.chatContactRenameSuccess,
-        failureMessage: l10n.chatContactRenameFailure,
-      ),
+      onSave: (value) async {
+        if (!mounted ||
+            context.read<ChatBloc>().state.chat?.chatId != chat.chatId) {
+          return false;
+        }
+        final completer = Completer<bool>();
+        context.read<ChatBloc>().add(
+          ChatContactRenameRequested(
+            value,
+            chat: chat,
+            successMessage: l10n.chatContactRenameSuccess,
+            failureMessage: l10n.chatContactRenameFailure,
+            completer: completer,
+          ),
+        );
+        return completer.future;
+      },
     );
   }
 
@@ -5222,6 +5379,7 @@ class _ChatState extends State<Chat> {
   }
 
   Future<bool> _confirmManualAttachmentDownload({
+    required String chatId,
     required String senderJid,
     required bool isSelf,
     bool emailRemoteContentPolicy = false,
@@ -5233,7 +5391,8 @@ class _ChatState extends State<Chat> {
         ? senderEmail!
         : senderJid;
     final chat = context.read<ChatBloc>().state.chat;
-    final canTrustChat = !emailRemoteContentPolicy && !isSelf && chat != null;
+    if (chat == null || chat.chatId != chatId) return false;
+    final canTrustChat = !emailRemoteContentPolicy && !isSelf;
     final showAutoTrustToggle = canTrustChat;
     final autoTrustLabel = l10n.attachmentGalleryChatTrustLabel;
     final autoTrustHint = l10n.attachmentGalleryChatTrustHint;
@@ -5257,7 +5416,7 @@ class _ChatState extends State<Chat> {
               : l10n.chatAttachmentConfirmButton,
           cancelLabel: l10n.commonCancel,
           showAutoTrustToggle: showAutoTrustToggle,
-          autoDownloadValue: chat?.attachmentAutoDownload,
+          autoDownloadValue: chat.attachmentAutoDownload,
           inheritedAutoDownloadEnabled: inheritedAutoDownloadEnabled,
           autoTrustLabel: autoTrustLabel,
           autoTrustHint: autoTrustHint,
@@ -5266,17 +5425,15 @@ class _ChatState extends State<Chat> {
     );
     if (!mounted) return false;
     if (decision == null || !decision.approved) return false;
+    if (context.read<ChatBloc>().state.chat?.chatId != chatId) return false;
 
     if (decision.updateAutoDownloadValue && canTrustChat) {
-      final chat = context.read<ChatBloc>().state.chat;
-      if (chat != null) {
-        context.read<ChatBloc>().add(
-          ChatAttachmentAutoDownloadToggled(
-            chat: chat,
-            value: decision.autoDownloadValue,
-          ),
-        );
-      }
+      context.read<ChatBloc>().add(
+        ChatAttachmentAutoDownloadToggled(
+          chat: chat,
+          value: decision.autoDownloadValue,
+        ),
+      );
     }
     return true;
   }
@@ -5289,32 +5446,36 @@ class _ChatState extends State<Chat> {
     required bool isEmailChat,
     String? senderEmail,
   }) async {
+    if (!mounted) return;
+    final chat = context.read<ChatBloc>().state.chat;
+    if (chat == null || chat.chatId != message.chatId) return;
     final emailRemoteContentPolicy =
         isEmailChat && isLinkMediaFileMetadata(message.fileMetadataID);
     final approved = await _confirmManualAttachmentDownload(
+      chatId: chat.chatId,
       senderJid: senderJid,
       isSelf: isSelf,
       emailRemoteContentPolicy: emailRemoteContentPolicy,
       senderEmail: senderEmail,
     );
     if (!approved || !mounted) return;
-
-    if (mounted) {
-      if (emailRemoteContentPolicy) {
-        final chat = context.read<ChatBloc>().state.chat;
-        if (chat != null && chat.emailRemoteImagesEnabled != true) {
-          context.read<ChatBloc>().add(
-            ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: true),
-          );
-        }
-      }
-      setState(() {
-        _oneTimeAllowedAttachmentMessageIds.add(messageId.trim());
-      });
+    final currentChat = context.read<ChatBloc>().state.chat;
+    if (currentChat == null || currentChat.chatId != chat.chatId) return;
+    if (emailRemoteContentPolicy &&
+        currentChat.emailRemoteImagesEnabled != true) {
       context.read<ChatBloc>().add(
-        ChatAttachmentAutoDownloadRequested(messageId.trim()),
+        ChatEmailRemoteImagesChanged(chatId: chat.chatId, enabled: true),
       );
     }
+    setState(() {
+      _oneTimeAllowedAttachmentMessageIds.add(messageId.trim());
+    });
+    context.read<ChatBloc>().add(
+      ChatAttachmentAutoDownloadRequested(
+        chatId: chat.chatId,
+        messageId: messageId.trim(),
+      ),
+    );
   }
 
   Future<void> _handleLinkTap(String url) async {
@@ -5445,20 +5606,32 @@ class _ChatState extends State<Chat> {
     if (!_requireResolvedRecipientInput()) {
       return Future<void>.value();
     }
-    if (_inlineSendOperation != null || _principalContinuation != null) {
+    if (_inlineSendOperation != null ||
+        _principalContinuation != null ||
+        _inlineComposerEditingLocked) {
       return Future<void>.value();
     }
+    final composerWasExpanded = _composerExpanded;
+    _composerEditRequest = null;
+    _replyResolveRequestId += 1;
+    _emojiPopoverController.hide(restoreFocus: false);
     final operation = _handleSendMessageUnlocked(
       chatState: chatState,
       settingsSnapshot: settingsSnapshot,
       composerHadInputFocus: composerHadInputFocus,
-      restoreComposerExpanded: _composerExpanded,
+      restoreComposerExpanded: composerWasExpanded,
       oneShotTransportOverride: oneShotTransportOverride,
     );
-    setState(() => _inlineSendOperation = operation);
+    setState(() {
+      _inlineSendOperation = operation;
+      _acceptedInlineSendDraft = null;
+    });
     return operation.whenComplete(() {
       if (mounted && identical(_inlineSendOperation, operation)) {
-        setState(() => _inlineSendOperation = null);
+        setState(() {
+          _inlineSendOperation = null;
+          _acceptedInlineSendDraft = null;
+        });
       }
     });
   }
@@ -5472,6 +5645,10 @@ class _ChatState extends State<Chat> {
   }) async {
     final l10n = context.l10n;
     final locate = context.read;
+    final reportSendFailure = ComposeSourceScope.sendFailureReporterOf(context);
+    final sendRevision = _inlineComposerRevision;
+    final sendOrigin = FocusScope.of(context).focusedControlInTree;
+    final submittedSignature = _currentInlineDraftSignature(chatState);
     final rawComposerText = _inlineComposerController.text;
     final rawText =
         _isEmailComposerWatermarkOnly(
@@ -5484,6 +5661,12 @@ class _ChatState extends State<Chat> {
     final pendingAttachments = List<PendingAttachment>.from(
       _pendingAttachments,
     );
+    if (pendingAttachments.any(
+      (attachment) => attachment.status != PendingAttachmentStatus.queued,
+    )) {
+      _showSnackbar(l10n.chatAttachmentFailed);
+      return;
+    }
     final hasPreparingAttachments = pendingAttachments.any(
       (attachment) => attachment.isPreparing,
     );
@@ -5543,15 +5726,26 @@ class _ChatState extends State<Chat> {
           .toList(growable: false),
       oneShotTransportOverride: resolvedTransportOverride,
     );
-    if (!shouldSend || !mounted) {
+    if (!shouldSend ||
+        !mounted ||
+        _inlineComposerRevision != sendRevision ||
+        context.read<ChatBloc>().chatId != chat.chatId) {
+      return;
+    }
+    if (!_requireResolvedRecipientInput()) return;
+    if (!_sameInlineDraftSignature(
+      submittedSignature,
+      _currentInlineDraftSignature(chatState),
+    )) {
+      _showSnackbar(l10n.chatComposerSendFailed);
       return;
     }
     final inlineComposerDraftId = _inlineComposerDraftId;
     final inlineComposerDraftCausalToken = _inlineComposerDraftCausalToken;
     final chatId = chat.chatId;
-    final sendRevision = _inlineComposerRevision;
     _markInlineAttachmentsSubmittedForSend(pendingAttachments);
     final completer = Completer<ChatSendOutcome>();
+    final accepted = Completer<Draft?>();
     locate<ChatBloc>().add(
       ChatMessageSent(
         chatId: chat.chatId,
@@ -5567,13 +5761,44 @@ class _ChatState extends State<Chat> {
         draftCausalToken: inlineComposerDraftCausalToken,
         oneShotTransportOverride: resolvedTransportOverride,
         completer: completer,
+        accepted: accepted,
       ),
     );
     final ChatSendOutcome outcome;
+    final Draft? acceptedDraft;
     try {
+      acceptedDraft = await accepted.future;
+      if (acceptedDraft != null &&
+          mounted &&
+          context.read<ChatBloc>().chatId == chatId &&
+          _inlineComposerRevision == sendRevision) {
+        setState(() => _acceptedInlineSendDraft = acceptedDraft);
+        _resetInlineComposer(
+          clearInlineComposerDraftId: true,
+          requestFocus:
+              composerHadInputFocus &&
+              sendOrigin != null &&
+              sendOrigin.focusedControlInTree == sendOrigin,
+          composerExpandedAfterReset: restoreComposerExpanded,
+        );
+      }
       outcome = await completer.future;
     } finally {
       _releaseInlineAttachmentsSubmittedForSend(pendingAttachments);
+    }
+    if (acceptedDraft != null) {
+      if (!outcome.completed || outcome.remainingDraft != null) {
+        reportSendFailure?.call(
+          acceptedDraft.id,
+          outcome.completed
+              ? l10n.draftSentClearFailed
+              : outcome.resendMayDuplicate
+              ? l10n.chatComposerPartialSendWarning
+              : l10n.chatComposerSendFailed,
+        );
+      }
+      await _deleteInlineStagedAttachments(outcome.pendingAttachments);
+      return;
     }
     if (!mounted ||
         context.read<ChatBloc>().chatId != chatId ||
@@ -5659,7 +5884,9 @@ class _ChatState extends State<Chat> {
       return true;
     }
     _showSnackbar(context.l10n.composerPendingRecipientRequired);
-    _recipientInputFocusNode.requestFocus();
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      _recipientInputFocusNode,
+    );
     return false;
   }
 
@@ -5672,6 +5899,7 @@ class _ChatState extends State<Chat> {
     if (!mounted) {
       return false;
     }
+    if (!_requireResolvedRecipientInput()) return false;
     final chatState = context.read<ChatBloc>().state;
     final chat = chatState.chat;
     if (chat == null) {
@@ -5762,17 +5990,21 @@ class _ChatState extends State<Chat> {
       }
       _showSnackbar(l10n.chatDraftSaveFailed);
       return false;
-    } on DraftMutationException {
+    } on DraftMutationException catch (error) {
       if (!mounted) {
         return false;
       }
-      _showSnackbar(l10n.draftConflictChanged);
+      _showSnackbar(
+        error == DraftMutationException.sendInProgress
+            ? l10n.draftSendInProgress
+            : l10n.draftConflictChanged,
+      );
       return false;
     }
   }
 
   Future<void> _handleInlineComposerSavePressed() async {
-    if (_savingInlineDraft) {
+    if (_inlineComposerEditingLocked) {
       return;
     }
     setState(() {
@@ -5790,7 +6022,7 @@ class _ChatState extends State<Chat> {
   }
 
   Future<void> _handleInlineComposerDiscardPressed() async {
-    if (_discardingInlineDraft) {
+    if (_inlineComposerEditingLocked) {
       return;
     }
     setState(() {
@@ -6219,6 +6451,7 @@ class _ChatState extends State<Chat> {
   }
 
   Future<void> _handleEditMessage(Message message) async {
+    if (_inlineComposerEditingLocked) return;
     if (!mounted) return;
     final request = Object();
     _composerEditRequest = request;
@@ -6243,6 +6476,7 @@ class _ChatState extends State<Chat> {
     final attachments = await completer.future;
     if (!mounted ||
         _composerEditRequest != request ||
+        _inlineComposerEditingLocked ||
         context.read<ChatBloc>().state.chat?.chatId != chatId) {
       await _deleteInlineStagedAttachments(attachments);
       return;
@@ -6250,6 +6484,7 @@ class _ChatState extends State<Chat> {
     await _deleteInlineStagedAttachments(_pendingAttachments);
     if (!mounted ||
         _composerEditRequest != request ||
+        _inlineComposerEditingLocked ||
         context.read<ChatBloc>().state.chat?.chatId != chatId) {
       await _deleteInlineStagedAttachments(attachments);
       return;
@@ -6294,6 +6529,7 @@ class _ChatState extends State<Chat> {
         child: FocusTraversalOrder(
           order: const NumericFocusOrder(3),
           child: _EmojiPickerAccessory(
+            enabled: !_inlineComposerEditingLocked,
             controller: _emojiPopoverController,
             textController: textController,
           ),
@@ -6302,14 +6538,11 @@ class _ChatState extends State<Chat> {
       ChatComposerAccessory.leading(
         child: FocusTraversalOrder(
           order: const NumericFocusOrder(2),
-          child: Focus(
+          child: _AttachmentAccessoryButton(
             focusNode: attachmentButtonFocusNode,
-            canRequestFocus: attachmentsEnabled && !_sendingAttachment,
-            skipTraversal: !(attachmentsEnabled && !_sendingAttachment),
-            child: _AttachmentAccessoryButton(
-              enabled: attachmentsEnabled && !_sendingAttachment,
-              onPressed: () => _handleAttachmentPressed(chatState),
-            ),
+            enabled: attachmentsEnabled,
+            busy: _sendingAttachment,
+            onPressed: () => _handleAttachmentPressed(chatState),
           ),
         ),
       ),
@@ -6360,6 +6593,12 @@ class _ChatState extends State<Chat> {
   }
 
   Future<void> _handleAttachmentPressed(ChatState chatState) async {
+    final pending = _inlineAttachmentPreparationOperation;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    if (_inlineComposerEditingLocked) return;
     final cancellation = CancelableCompleter<void>();
     final operation = _performAttachmentPressed(
       chatState,
@@ -6386,7 +6625,7 @@ class _ChatState extends State<Chat> {
     ChatState chatState,
     DroppedAttachmentSourceResult result,
   ) async {
-    if (_sendingAttachment) return;
+    if (_sendingAttachment || _inlineComposerEditingLocked) return;
     if (result.hasSkippedItems) {
       _showSnackbar(context.l10n.chatAttachmentInaccessible);
     }
@@ -6756,7 +6995,7 @@ class _ChatState extends State<Chat> {
     required Message? quotedDraft,
     required ChatSettingsSnapshot settingsSnapshot,
   }) async {
-    if (chat == null) {
+    if (chat == null || _inlineComposerEditingLocked) {
       return;
     }
     final locate = context.read;
@@ -6813,7 +7052,7 @@ class _ChatState extends State<Chat> {
     if (!mounted) {
       return;
     }
-    if (context.read<ChatBloc>().state.composerSendStatus.isLoading) {
+    if (_inlineComposerEditingLocked) {
       return;
     }
     final index = _pendingAttachments.indexWhere((pending) => pending.id == id);
@@ -8768,6 +9007,10 @@ class _ChatState extends State<Chat> {
                     current.composerHydrationId;
               },
               listener: (context, state) {
+                if (_inlineComposerEditingLocked ||
+                    _composerEditRequest == null) {
+                  return;
+                }
                 final text = state.composerHydrationText ?? '';
                 final subject = state.chat?.defaultTransport.isEmail == true
                     ? (state.emailSubject ?? '')
@@ -8912,9 +9155,10 @@ class _ChatState extends State<Chat> {
                       recipients: recipients,
                     );
                 final attachmentsEnabled =
-                    isWelcomeChat ||
-                    chatEntity.defaultTransport.isXmpp ||
-                    canSendEmailAttachments;
+                    !_inlineComposerEditingLocked &&
+                    (isWelcomeChat ||
+                        chatEntity.defaultTransport.isXmpp ||
+                        canSendEmailAttachments);
                 final latestStatuses = _latestRecipientStatuses(state);
                 final fanOutReports = state.fanOutReports;
                 final warningEntry = fanOutReports.entries.isEmpty
@@ -9191,7 +9435,8 @@ class _ChatState extends State<Chat> {
                       _collapseLongEmailMessages = !_collapseLongEmailMessages;
                     });
                   },
-                  onClearQuote: _quotedDraft == null
+                  onClearQuote:
+                      _quotedDraft == null || _inlineComposerEditingLocked
                       ? () {}
                       : () => setState(() {
                           _clearQuotedDraftAndInvalidateReplyResolution();
@@ -9235,12 +9480,8 @@ class _ChatState extends State<Chat> {
       builder: (sheetContext) {
         final picker = SizedBox(
           height: sheetContext.sizing.menuMaxHeight,
-          child: EmojiPicker(
-            config: Config(
-              emojiViewConfig: EmojiViewConfig(
-                emojiSizeMax: sheetContext.read<Policy>().getMaxEmojiSize(),
-              ),
-            ),
+          child: AxiEmojiPicker(
+            emojiSizeMax: sheetContext.read<Policy>().getMaxEmojiSize(),
             onEmojiSelected: (_, emoji) =>
                 Navigator.of(sheetContext).pop(emoji.emoji),
           ),
@@ -9381,32 +9622,58 @@ class _ChatState extends State<Chat> {
     Message message, {
     required String? selfJid,
   }) async {
-    final l10n = context.l10n;
-    final data = message.pseudoMessageData ?? const {};
-    final roomJid = data['roomJid'] as String?;
-    final roomName = (data['roomName'] as String?)?.trim();
-    final invitee = data['invitee'] as String?;
-    if (roomJid == null) return;
-    if (invitee != null &&
-        selfJid != null &&
-        mox.JID.fromString(invitee).toBare().toString() !=
-            mox.JID.fromString(selfJid).toBare().toString()) {
-      _showSnackbar(l10n.chatInviteWrongAccount);
+    if (!widget.active || ModalRoute.of(context)?.isCurrent != true) return;
+    final data = message.pseudoMessageData;
+    if (data == null) {
+      _showSnackbar(context.l10n.chatInviteJoinFailed);
       return;
     }
-    final unknownRoomFallbackLabel = l10n.chatInviteRoomFallbackLabel;
+    final rawRoom = data['roomJid'];
+    final rawRoomName = data['roomName'];
+    final invitee = data['invitee'];
+    final roomJid = rawRoom is String ? validatedMucRoomAddress(rawRoom) : null;
+    final roomName = rawRoomName is String ? rawRoomName.trim() : null;
+    final chat = context.read<ChatBloc>().state.chat;
+    if (roomJid == null) {
+      _showSnackbar(context.l10n.chatInviteJoinFailed);
+      return;
+    }
+    if (chat == null || message.chatId != chat.chatId) return;
+    if (selfJid == null ||
+        chat.accountJid != selfJid ||
+        (invitee != null &&
+            (invitee is! String || !sameBareAddress(invitee, selfJid)))) {
+      _showSnackbar(context.l10n.chatInviteWrongAccount);
+      return;
+    }
     final roomDisplayName = roomName?.isNotEmpty == true
         ? roomName!
-        : unknownRoomFallbackLabel;
-    final accepted = await confirm(
-      context,
-      title: l10n.chatInviteConfirmTitle,
-      message: l10n.chatInviteConfirmMessage(roomDisplayName),
-      confirmLabel: l10n.chatInviteConfirmLabel,
-      destructiveConfirm: false,
+        : context.l10n.chatInviteRoomFallbackLabel;
+    final joined = await showFadeScaleDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => _RoomInviteDialog(
+        roomName: roomDisplayName,
+        onJoin: () {
+          if (!mounted ||
+              !widget.active ||
+              context.read<ChatBloc>().state.chat?.chatId != message.chatId) {
+            return Future<bool>.value(false);
+          }
+          final completer = Completer<bool>();
+          context.read<ChatBloc>().add(
+            ChatInviteJoinRequested(message, completer: completer),
+          );
+          return completer.future;
+        },
+      ),
     );
-    if (!mounted || accepted != true) return;
-    context.read<ChatBloc>().add(ChatInviteJoinRequested(message));
+    if (!mounted ||
+        !widget.active ||
+        joined != true ||
+        context.read<ChatBloc>().state.chat?.chatId != message.chatId) {
+      return;
+    }
     await context.read<ChatsCubit>().openChat(jid: roomJid);
   }
 
@@ -9541,22 +9808,9 @@ class _ChatState extends State<Chat> {
           .read<MeetingBloc>()
           .state
           .canCreateMeeting,
-      onTaskAdded: (task, queuedCriticalPathIds) {
-        context.read<CalendarBloc>().add(
-          CalendarEvent.taskAdded(
-            title: task.title,
-            scheduledTime: task.scheduledTime,
-            description: task.description,
-            duration: task.duration,
-            deadline: task.deadline,
-            location: task.location,
-            endDate: task.endDate,
-            priority: task.priority ?? TaskPriority.none,
-            recurrence: task.recurrence,
-            queuedCriticalPathIds: queuedCriticalPathIds,
-          ),
-        );
-      },
+      onTaskAdded: (task, queuedCriticalPathIds) => context
+          .read<CalendarBloc>()
+          .createTask(task, queuedCriticalPathIds: queuedCriticalPathIds),
     );
   }
 
@@ -9717,22 +9971,9 @@ class _ChatState extends State<Chat> {
           .read<MeetingBloc>()
           .state
           .canCreateMeeting,
-      onTaskAdded: (task, queuedCriticalPathIds) {
-        context.read<CalendarBloc>().add(
-          CalendarEvent.taskAdded(
-            title: task.title,
-            scheduledTime: task.scheduledTime,
-            description: task.description,
-            duration: task.duration,
-            deadline: task.deadline,
-            location: task.location,
-            endDate: task.endDate,
-            priority: task.priority ?? TaskPriority.none,
-            recurrence: task.recurrence,
-            queuedCriticalPathIds: queuedCriticalPathIds,
-          ),
-        );
-      },
+      onTaskAdded: (task, queuedCriticalPathIds) => context
+          .read<CalendarBloc>()
+          .createTask(task, queuedCriticalPathIds: queuedCriticalPathIds),
     );
     _clearMultiSelection();
   }

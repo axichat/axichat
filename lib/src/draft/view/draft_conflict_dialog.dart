@@ -12,6 +12,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 sealed class DraftOpenResult {
   const DraftOpenResult();
@@ -35,7 +36,18 @@ Future<DraftOpenResult> prepareResolvedDraftForEditing(
 ) async {
   final locate = context.read;
   while (context.mounted) {
-    final draft = await locate<DraftCubit>().loadDraft(draftId);
+    final Draft? draft;
+    try {
+      draft = await locate<DraftCubit>().loadDraft(draftId);
+    } on DraftMutationException catch (error) {
+      if (error != DraftMutationException.sendInProgress) rethrow;
+      if (context.mounted) {
+        ShadToaster.maybeOf(
+          context,
+        )?.show(FeedbackToast.error(message: context.l10n.draftSendInProgress));
+      }
+      return DraftNotOpened.cancelled;
+    }
     if (!context.mounted) return DraftNotOpened.cancelled;
     if (draft == null) return DraftNotOpened.deleted;
     final conflict = await resolveDraftConflictForEditing(context, draft);
@@ -46,7 +58,15 @@ Future<DraftOpenResult> prepareResolvedDraftForEditing(
     final ResolvedDraft? prepared;
     try {
       prepared = await locate<DraftCubit>().prepareDraftForEditing(draftId);
-    } on DraftMutationException {
+    } on DraftMutationException catch (error) {
+      if (error == DraftMutationException.sendInProgress) {
+        if (context.mounted) {
+          ShadToaster.maybeOf(context)?.show(
+            FeedbackToast.error(message: context.l10n.draftSendInProgress),
+          );
+        }
+        return DraftNotOpened.cancelled;
+      }
       continue;
     } on ComposerAttachmentStagingException {
       return DraftNotOpened.unavailable;

@@ -24,6 +24,7 @@ class TaskTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.sentences,
     this.autofocus = false,
     this.enabled = true,
+    this.readOnly = false,
     this.onChanged,
     this.onSubmitted,
     this.inputFormatters,
@@ -52,6 +53,7 @@ class TaskTextField extends StatelessWidget {
   final TextCapitalization textCapitalization;
   final bool autofocus;
   final bool enabled;
+  final bool readOnly;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final List<TextInputFormatter>? inputFormatters;
@@ -72,11 +74,13 @@ class TaskTextField extends StatelessWidget {
       Directionality.of(context),
     );
     final Widget field = AxiTextInput(
+      semanticsLabel: labelText ?? hintText,
       controller: controller,
       focusNode: focusNode,
       minLines: minLines,
       maxLines: maxLines,
       enabled: enabled,
+      readOnly: readOnly,
       keyboardType: keyboardType,
       textCapitalization: textCapitalization,
       textInputAction: textInputAction,
@@ -96,10 +100,6 @@ class TaskTextField extends StatelessWidget {
       trailing: suffix,
       groupId: groupId,
     );
-
-    if (labelText == null && helperText == null && errorText == null) {
-      return field;
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

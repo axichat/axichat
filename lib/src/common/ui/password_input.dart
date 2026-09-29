@@ -15,7 +15,7 @@ class PasswordInput extends StatefulWidget {
     super.key,
     required this.controller,
     this.placeholder,
-    this.enabled = false,
+    this.enabled = true,
     this.readOnly = false,
     this.focusNode,
     this.textInputAction,
@@ -66,6 +66,10 @@ class _PasswordInputState extends State<PasswordInput> {
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       obscureText: obscure,
+      autocorrect: false,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      enableSuggestions: false,
       controller: widget.controller,
       textInputAction: widget.textInputAction,
       autofillHints: widget.autofillHints,
@@ -83,7 +87,7 @@ class _PasswordInputState extends State<PasswordInput> {
         iconData: obscure ? LucideIcons.eyeOff : LucideIcons.eye,
         iconSize: sizing.inputSuffixIconSize,
         buttonSize: sizing.inputSuffixButtonSize,
-        tapTargetSize: sizing.inputSuffixButtonSize,
+        tapTargetSize: sizing.iconButtonTapTarget,
         onPressed: widget.enabled
             ? () {
                 setState(() => obscure = !obscure);

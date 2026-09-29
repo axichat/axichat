@@ -44,29 +44,33 @@ import 'package:url_launcher/link.dart';
 import 'package:delta_ffi/delta_safe.dart';
 
 class SettingsSectionAnchors {
-  SettingsSectionAnchors({
-    this.importantKey,
-    this.accountKey,
-    this.dataKey,
-    this.appearanceKey,
-    this.notificationsKey,
-    this.securityKey,
-    this.chatPreferencesKey,
-    this.emailPreferencesKey,
-    this.aboutKey,
-    this.feedbackKey,
-  });
+  final FocusNode important = FocusNode(debugLabel: 'Settings: important');
+  final FocusNode account = FocusNode(debugLabel: 'Settings: account');
+  final FocusNode data = FocusNode(debugLabel: 'Settings: data');
+  final FocusNode appearance = FocusNode(debugLabel: 'Settings: appearance');
+  final FocusNode notifications = FocusNode(
+    debugLabel: 'Settings: notifications',
+  );
+  final FocusNode security = FocusNode(debugLabel: 'Settings: security');
+  final FocusNode chatPreferences = FocusNode(debugLabel: 'Settings: chats');
+  final FocusNode emailPreferences = FocusNode(debugLabel: 'Settings: email');
+  final FocusNode about = FocusNode(debugLabel: 'Settings: about');
 
-  final GlobalKey? importantKey;
-  final GlobalKey? accountKey;
-  final GlobalKey? dataKey;
-  final GlobalKey? appearanceKey;
-  final GlobalKey? notificationsKey;
-  final GlobalKey? securityKey;
-  final GlobalKey? chatPreferencesKey;
-  final GlobalKey? emailPreferencesKey;
-  final GlobalKey? aboutKey;
-  final GlobalKey? feedbackKey;
+  void dispose() {
+    for (final node in [
+      important,
+      account,
+      data,
+      appearance,
+      notifications,
+      security,
+      chatPreferences,
+      emailPreferences,
+      about,
+    ]) {
+      node.dispose();
+    }
+  }
 }
 
 @visibleForTesting
@@ -82,16 +86,25 @@ class ProfileExportSaveFileTooLargeException implements Exception {
   final int maxBytes;
 }
 
-class _ProfileExportUi {
-  const _ProfileExportUi({
-    required this.l10n,
-    required this.showToast,
-    required this.platform,
-  });
+enum _ProfileExportStatus {
+  empty,
+  failed,
+  tooLarge,
+  incomplete,
+  ready;
 
-  final AppLocalizations l10n;
-  final void Function(ShadToast)? showToast;
-  final TargetPlatform platform;
+  bool get isError => this == failed || this == tooLarge;
+
+  String resolve(AppLocalizations l10n, ProfileExportKind kind) {
+    final label = kind.label(l10n);
+    return switch (this) {
+      empty => l10n.profileExportEmptyMessage(label),
+      failed => l10n.profileExportFailedMessage(label),
+      tooLarge => l10n.profileExportTooLargeForDeviceMessage(label),
+      incomplete => l10n.profileExportIncompleteMessage(label),
+      ready => l10n.profileExportReadyMessage(label),
+    };
+  }
 }
 
 @visibleForTesting
@@ -122,7 +135,7 @@ Future<String?> saveProfileExportFileWithPicker({
   }
 }
 
-class SettingsControls extends StatelessWidget {
+class SettingsControls extends StatefulWidget {
   const SettingsControls({
     super.key,
     this.showDivider = false,
@@ -151,6 +164,15 @@ class SettingsControls extends StatelessWidget {
   final VoidCallback onDeleteAccount;
   final String? applicationVersion;
   final int? githubStarCount;
+
+  @override
+  State<SettingsControls> createState() => _SettingsControlsState();
+}
+
+class _SettingsControlsState extends State<SettingsControls> {
+  Future<void>? _exportOperation;
+  ({ProfileExportKind kind, _ProfileExportStatus status})? _exportFeedback;
+  bool _historyImportFailed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -183,7 +205,7 @@ class SettingsControls extends StatelessWidget {
             .select<ProfileExportCubit, ProfileExportState>(
               (cubit) => cubit.state,
             );
-        final exportBusy = exportState.isBusy;
+        final exportBusy = _exportOperation != null || exportState.isBusy;
         String exportActionLabel(ProfileExportKind kind) {
           final label = context.l10n.profileExportActionLabel(
             kind.label(context.l10n),
@@ -217,7 +239,7 @@ class SettingsControls extends StatelessWidget {
         );
         final recoveryAvailable =
             state.endpointConfig.isAxiImDomain && isAxiJid(profileJid);
-        final double dividerIndent = fullWidthDividers
+        final double dividerIndent = widget.fullWidthDividers
             ? 0.0
             : sectionHeaderPadding.horizontal;
         final showImportantSection = context
@@ -230,7 +252,6 @@ class SettingsControls extends StatelessWidget {
           children: [
             if (emailEnabled)
               _FeedbackFormCard(
-                key: anchors?.feedbackKey,
                 visible: kDebugMode || state.feedbackPromptVisible,
                 recipientAddress: feedbackEmail,
                 accountJid: profileJid,
@@ -250,45 +271,27 @@ class SettingsControls extends StatelessWidget {
               ),
             ),
             if (showImportantSection)
-              anchors?.importantKey == null
-                  ? _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionImportant,
-                      showDivider: showDivider,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    )
-                  : KeyedSubtree(
-                      key: anchors?.importantKey,
-                      child: _SettingsSectionHeader(
-                        label: context.l10n.settingsSectionImportant,
-                        showDivider: showDivider,
-                        dividerIndent: dividerIndent,
-                        padding: sectionHeaderPadding,
-                      ),
-                    ),
+              _SettingsSectionHeader(
+                focusNode: widget.anchors?.important,
+                label: context.l10n.settingsSectionImportant,
+                showDivider: widget.showDivider,
+                dividerIndent: dividerIndent,
+                padding: sectionHeaderPadding,
+              ),
             if (showImportantSection) const NotificationRequest(),
-            anchors?.accountKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionAccount,
-                    showDivider: showDivider || showImportantSection,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.accountKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionAccount,
-                      showDivider: showDivider || showImportantSection,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.account,
+              label: context.l10n.settingsSectionAccount,
+              showDivider: widget.showDivider || showImportantSection,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _SettingsActionButton(
               iconData: LucideIcons.user,
               label: context.l10n.profileEditAvatar,
               onPressed: () => context.push(
                 const AvatarEditorRoute().location,
-                extra: locate,
+                extra: widget.locate,
               ),
             ),
             _SettingsActionButton(
@@ -301,23 +304,23 @@ class SettingsControls extends StatelessWidget {
             _SettingsActionButton(
               iconData: LucideIcons.mailPlus,
               label: context.l10n.profileLinkedEmailAccounts,
-              onPressed: emailEnabled ? onExternalEmailAccounts : null,
+              onPressed: emailEnabled ? widget.onExternalEmailAccounts : null,
             ),
             if (recoveryAvailable)
               _SettingsActionButton(
                 iconData: LucideIcons.shieldCheck,
                 label: context.l10n.recoverySettingsTitle,
-                onPressed: onAccountRecovery,
+                onPressed: widget.onAccountRecovery,
               ),
             _SettingsActionButton(
               iconData: LucideIcons.link,
               label: context.l10n.linkedXmppAccountsTitle,
-              onPressed: xmppEnabled ? onLinkedXmppAccounts : null,
+              onPressed: xmppEnabled ? widget.onLinkedXmppAccounts : null,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.image,
               label: context.l10n.draftAttachmentsLabel,
-              onPressed: onAttachments,
+              onPressed: widget.onAttachments,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.userX,
@@ -327,28 +330,20 @@ class SettingsControls extends StatelessWidget {
             _SettingsActionButton(
               iconData: LucideIcons.keyRound,
               label: context.l10n.profileChangePassword,
-              onPressed: onChangePassword,
+              onPressed: widget.onChangePassword,
             ),
             _SettingsActionButton(
               iconData: LucideIcons.trash2,
               label: context.l10n.profileDeleteAccount,
               destructive: true,
-              onPressed: onDeleteAccount,
+              onPressed: widget.onDeleteAccount,
             ),
-            anchors?.dataKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionData,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.dataKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionData,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.data,
+              label: context.l10n.settingsSectionData,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _SettingsActionButton(
               iconData: LucideIcons.archive,
               label: context.l10n.profileArchives,
@@ -381,6 +376,7 @@ class SettingsControls extends StatelessWidget {
               iconData: LucideIcons.messagesSquare,
               label: exportActionLabel(ProfileExportKind.xmppMessages),
               loading: exportLoading(ProfileExportKind.xmppMessages),
+              busy: _exportOperation != null,
               onPressed: exportBusy
                   ? null
                   : () async => await _handleXmppMessageExport(context),
@@ -389,6 +385,7 @@ class SettingsControls extends StatelessWidget {
               iconData: LucideIcons.users,
               label: exportActionLabel(ProfileExportKind.xmppContacts),
               loading: exportLoading(ProfileExportKind.xmppContacts),
+              busy: _exportOperation != null,
               onSelected: exportBusy
                   ? null
                   : (format) async =>
@@ -398,6 +395,7 @@ class SettingsControls extends StatelessWidget {
               iconData: LucideIcons.mail,
               label: exportActionLabel(ProfileExportKind.emailMessages),
               loading: exportLoading(ProfileExportKind.emailMessages),
+              busy: _exportOperation != null,
               onPressed: exportBusy || !emailEnabled
                   ? null
                   : () async => await _handleEmailMessageExport(context),
@@ -406,25 +404,43 @@ class SettingsControls extends StatelessWidget {
               iconData: LucideIcons.userRound,
               label: exportActionLabel(ProfileExportKind.emailContacts),
               loading: exportLoading(ProfileExportKind.emailContacts),
+              busy: _exportOperation != null,
               onSelected: exportBusy || !emailEnabled
                   ? null
                   : (format) async =>
                         await _handleEmailContactsExport(context, format),
             ),
-            anchors?.appearanceKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionAppearance,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.appearanceKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionAppearance,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
+            if (_exportFeedback case final feedback?)
+              Padding(
+                padding: compactTilePadding,
+                child: Semantics(
+                  liveRegion: true,
+                  child: feedback.status.isError
+                      ? AxiErrorText(
+                          feedback.status.resolve(context.l10n, feedback.kind),
+                        )
+                      : Text(
+                          feedback.status.resolve(context.l10n, feedback.kind),
+                          style: context.textTheme.small,
+                        ),
+                ),
+              ),
+            if (_historyImportFailed)
+              Padding(
+                padding: compactTilePadding,
+                child: Semantics(
+                  liveRegion: true,
+                  child: AxiErrorText(
+                    context.l10n.emailHistoryImportFailedMessage,
                   ),
+                ),
+              ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.appearance,
+              label: context.l10n.settingsSectionAppearance,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _SettingsControlRow(
               title: context.l10n.settingsMessageTextSize,
               state: state,
@@ -437,7 +453,7 @@ class SettingsControls extends StatelessWidget {
                 child: AxiDropdown<MessageTextSize>(
                   value: state.messageTextSize,
                   maxWidth: sizing.menuMaxWidth,
-                  enabled: !state.isGlobalSettingLoading(
+                  busy: state.isGlobalSettingLoading(
                     GlobalSettingId.messageTextSize,
                   ),
                   onChanged: (messageTextSize) {
@@ -506,7 +522,9 @@ class SettingsControls extends StatelessWidget {
               chats: chatItems,
               minTileHeight: sizing.listButtonHeight,
               contentPadding: compactTilePadding,
-              trailing: const LanguageSelector(),
+              trailing: LanguageSelector(
+                busy: state.isGlobalSettingLoading(GlobalSettingId.language),
+              ),
             ),
             _SettingsControlRow(
               title: context.l10n.settingsThemeMode,
@@ -520,9 +538,7 @@ class SettingsControls extends StatelessWidget {
                 child: AxiDropdown<ThemeMode>(
                   value: state.themeMode,
                   maxWidth: sizing.menuMaxWidth,
-                  enabled: !state.isGlobalSettingLoading(
-                    GlobalSettingId.themeMode,
-                  ),
+                  busy: state.isGlobalSettingLoading(GlobalSettingId.themeMode),
                   onChanged: (themeMode) =>
                       context.read<SettingsCubit>().updateThemeMode(themeMode),
                   options: ThemeMode.values
@@ -556,7 +572,7 @@ class SettingsControls extends StatelessWidget {
                 child: AxiDropdown<ShadColor>(
                   value: state.shadColor,
                   maxWidth: sizing.menuMaxWidth,
-                  enabled: !state.isGlobalSettingLoading(
+                  busy: state.isGlobalSettingLoading(
                     GlobalSettingId.colorScheme,
                   ),
                   onChanged: (colorScheme) => context
@@ -592,9 +608,7 @@ class SettingsControls extends StatelessWidget {
                   child: AxiDropdown<AppIconStyle>(
                     value: state.appIconStyle,
                     maxWidth: sizing.menuMaxWidth,
-                    enabled: !state.isGlobalSettingLoading(
-                      GlobalSettingId.appIcon,
-                    ),
+                    busy: state.isGlobalSettingLoading(GlobalSettingId.appIcon),
                     onChanged: (appIconStyle) => context
                         .read<SettingsCubit>()
                         .updateAppIconStyle(appIconStyle),
@@ -640,20 +654,12 @@ class SettingsControls extends StatelessWidget {
               onChanged: (lowMotion) =>
                   context.read<SettingsCubit>().toggleLowMotion(lowMotion),
             ),
-            anchors?.notificationsKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionNotifications,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.notificationsKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionNotifications,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.notifications,
+              label: context.l10n.settingsSectionNotifications,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _SettingsShortcutSwitchRow(
               title: context.l10n.settingsMuteAllNotifications,
               subtitle: context.l10n.settingsMuteAllNotificationsDescription,
@@ -677,20 +683,12 @@ class SettingsControls extends StatelessWidget {
                     .read<SettingsCubit>()
                     .toggleNotificationPreviews(enabled),
               ),
-            anchors?.securityKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionSecurity,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.securityKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionSecurity,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.security,
+              label: context.l10n.settingsSectionSecurity,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _EmailEncryptionBetaRow(
               settingsState: state,
               emailEnabled: emailEnabled,
@@ -710,20 +708,12 @@ class SettingsControls extends StatelessWidget {
                   .read<SettingsCubit>()
                   .toggleAutoLoadEmailImages(enabled),
             ),
-            anchors?.chatPreferencesKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionChats,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.chatPreferencesKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionChats,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.chatPreferences,
+              label: context.l10n.settingsSectionChats,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             if (xmppEnabled) ...[
               _SettingsSwitchRow(
                 title: context.l10n.settingsAutoDownloadImages,
@@ -840,20 +830,12 @@ class SettingsControls extends StatelessWidget {
               onChanged: (enabled) =>
                   context.read<SettingsCubit>().toggleChatSendOnEnter(enabled),
             ),
-            anchors?.emailPreferencesKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionEmail,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.emailPreferencesKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionEmail,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.emailPreferences,
+              label: context.l10n.settingsSectionEmail,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _EmailSenderDisplayNameRow(
               settingsState: state,
               hasActiveEmailSession: hasActiveEmailSession,
@@ -937,20 +919,12 @@ class SettingsControls extends StatelessWidget {
                   .read<SettingsCubit>()
                   .toggleEmailSendConfirmation(enabled),
             ),
-            anchors?.aboutKey == null
-                ? _SettingsSectionHeader(
-                    label: context.l10n.settingsSectionAbout,
-                    dividerIndent: dividerIndent,
-                    padding: sectionHeaderPadding,
-                  )
-                : KeyedSubtree(
-                    key: anchors?.aboutKey,
-                    child: _SettingsSectionHeader(
-                      label: context.l10n.settingsSectionAbout,
-                      dividerIndent: dividerIndent,
-                      padding: sectionHeaderPadding,
-                    ),
-                  ),
+            _SettingsSectionHeader(
+              focusNode: widget.anchors?.about,
+              label: context.l10n.settingsSectionAbout,
+              dividerIndent: dividerIndent,
+              padding: sectionHeaderPadding,
+            ),
             _SettingsActionButton(
               iconData: LucideIcons.info,
               label: context.l10n.settingsAboutAxichat,
@@ -960,7 +934,7 @@ class SettingsControls extends StatelessWidget {
               label: context.l10n.settingsGithubLabel,
               link: githubUrl,
               faIconData: FontAwesomeIcons.github,
-              trailing: switch (githubStarCount) {
+              trailing: switch (widget.githubStarCount) {
                 final count? => _GithubStarCount(count: count),
                 null => null,
               },
@@ -1015,7 +989,7 @@ class SettingsControls extends StatelessWidget {
     final String closeLabel = MaterialLocalizations.of(
       context,
     ).closeButtonLabel;
-    final String? version = applicationVersion?.trim();
+    final String? version = widget.applicationVersion?.trim();
     return showFadeScaleDialog<void>(
       context: context,
       builder: (dialogContext) => AxiDialog(
@@ -1051,32 +1025,49 @@ class SettingsControls extends StatelessWidget {
   }
 
   Future<void> _handleXmppMessageExport(BuildContext context) async {
-    if (!await _confirmMessageExport(context)) {
-      return;
-    }
-    if (!context.mounted) {
-      return;
-    }
-    final exportCubit = context.read<ProfileExportCubit>();
-    final exportUi = _captureProfileExportUi(context);
-    final result = await exportCubit.exportXmppMessages();
-    await _handleExportResult(exportUi, result);
+    await _runExport(
+      context.read<ProfileExportCubit>().exportXmppMessages,
+      confirmMessages: true,
+    );
   }
 
   Future<void> _handleEmailMessageExport(BuildContext context) async {
-    if (!await _confirmMessageExport(context)) {
-      return;
+    await _runExport(
+      context.read<ProfileExportCubit>().exportEmailMessages,
+      confirmMessages: true,
+    );
+  }
+
+  Future<void> _runExport(
+    Future<ProfileExportResult> Function() export, {
+    bool confirmMessages = false,
+  }) {
+    if (_exportOperation case final pending?) return pending;
+    final operation = _completeExport(export, confirmMessages: confirmMessages);
+    setState(() {
+      _exportOperation = operation;
+      _exportFeedback = null;
+    });
+    return operation;
+  }
+
+  Future<void> _completeExport(
+    Future<ProfileExportResult> Function() export, {
+    required bool confirmMessages,
+  }) async {
+    try {
+      if (confirmMessages && !await _confirmMessageExport(context)) return;
+      if (!mounted) return;
+      final result = await export();
+      if (!mounted) return;
+      await _handleExportResult(result);
+    } finally {
+      if (mounted) setState(() => _exportOperation = null);
     }
-    if (!context.mounted) {
-      return;
-    }
-    final exportCubit = context.read<ProfileExportCubit>();
-    final exportUi = _captureProfileExportUi(context);
-    final result = await exportCubit.exportEmailMessages();
-    await _handleExportResult(exportUi, result);
   }
 
   Future<void> _handleEmailHistoryImport(BuildContext context) async {
+    setState(() => _historyImportFailed = false);
     try {
       await context.read<ConnectivityCubit>().importExistingEmailHistory(
         force: true,
@@ -1106,11 +1097,7 @@ class SettingsControls extends StatelessWidget {
     if (!context.mounted) {
       return;
     }
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast.error(
-        message: context.l10n.emailHistoryImportFailedMessage,
-      ),
-    );
+    setState(() => _historyImportFailed = true);
   }
 
   Future<void> _handleXmppContactsExport(
@@ -1122,10 +1109,10 @@ class SettingsControls extends StatelessWidget {
       csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,
       fallbackLabel: context.l10n.profileExportContactsFilenameFallback,
     );
-    final exportCubit = context.read<ProfileExportCubit>();
-    final exportUi = _captureProfileExportUi(context);
-    final result = await exportCubit.exportXmppContacts(format, labels);
-    await _handleExportResult(exportUi, result);
+    final locate = context.read;
+    await _runExport(
+      () => locate<ProfileExportCubit>().exportXmppContacts(format, labels),
+    );
   }
 
   Future<void> _handleEmailContactsExport(
@@ -1137,10 +1124,10 @@ class SettingsControls extends StatelessWidget {
       csvHeaderAddress: context.l10n.profileExportCsvHeaderAddress,
       fallbackLabel: context.l10n.profileExportContactsFilenameFallback,
     );
-    final exportCubit = context.read<ProfileExportCubit>();
-    final exportUi = _captureProfileExportUi(context);
-    final result = await exportCubit.exportEmailContacts(format, labels);
-    await _handleExportResult(exportUi, result);
+    final locate = context.read;
+    await _runExport(
+      () => locate<ProfileExportCubit>().exportEmailContacts(format, labels),
+    );
   }
 
   Future<bool> _confirmMessageExport(BuildContext context) async {
@@ -1155,95 +1142,58 @@ class SettingsControls extends StatelessWidget {
     return confirmed == true;
   }
 
-  _ProfileExportUi _captureProfileExportUi(BuildContext context) {
-    return _ProfileExportUi(
-      l10n: context.l10n,
-      showToast: ShadToaster.maybeOf(context)?.show,
-      platform: defaultTargetPlatform,
-    );
+  void _setExportFeedback(ProfileExportKind kind, _ProfileExportStatus status) {
+    if (mounted) {
+      setState(() => _exportFeedback = (kind: kind, status: status));
+    }
   }
 
-  Future<void> _handleExportResult(
-    _ProfileExportUi exportUi,
-    ProfileExportResult result,
-  ) async {
-    final l10n = exportUi.l10n;
-    final showToast = exportUi.showToast;
-    final label = result.kind.label(l10n);
+  Future<void> _handleExportResult(ProfileExportResult result) async {
     if (result.outcome.isEmpty) {
-      showToast?.call(
-        FeedbackToast.info(message: l10n.profileExportEmptyMessage(label)),
-      );
+      _setExportFeedback(result.kind, _ProfileExportStatus.empty);
       return;
     }
-    if (result.outcome.isFailure || result.file == null) {
-      showToast?.call(
-        FeedbackToast.error(message: l10n.profileExportFailedMessage(label)),
-      );
+    final exportFile = result.file;
+    if (result.outcome.isFailure || exportFile == null) {
+      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
       return;
     }
-    final exportFile = result.file!;
-    final exportFileName = p.basename(exportFile.path);
-    if (!await exportFile.exists()) {
-      showToast?.call(
-        FeedbackToast.error(message: l10n.profileExportFailedMessage(label)),
-      );
-      return;
-    }
-    String? savePath;
     try {
-      savePath = await saveExportFileWithPicker(
+      if (!await exportFile.exists()) {
+        _setExportFeedback(result.kind, _ProfileExportStatus.failed);
+        return;
+      }
+      if (!mounted) return;
+      final savePath = await saveExportFileWithPicker(
         file: exportFile,
-        filename: exportFileName,
-        platform: exportUi.platform,
+        filename: p.basename(exportFile.path),
+        platform: defaultTargetPlatform,
         maxBytesForBytesSave: profileExportPickerBytesMaxSize,
         deleteSource: true,
       );
+      if (savePath == null || savePath.trim().isEmpty) return;
+      _setExportFeedback(
+        result.kind,
+        result.outcome.isIncomplete
+            ? _ProfileExportStatus.incomplete
+            : _ProfileExportStatus.ready,
+      );
     } on ExportSaveFileTooLargeException {
-      showToast?.call(
-        FeedbackToast.error(
-          message: l10n.profileExportTooLargeForDeviceMessage(label),
-        ),
-      );
-      return;
-    } on Exception {
-      showToast?.call(
-        FeedbackToast.error(message: l10n.profileExportFailedMessage(label)),
-      );
-      return;
-    }
-    if (savePath == null || savePath.trim().isEmpty) {
-      return;
-    }
-    _showProfileExportCompletionToast(exportUi, result, label);
-  }
-
-  void _showProfileExportCompletionToast(
-    _ProfileExportUi exportUi,
-    ProfileExportResult result,
-    String label,
-  ) {
-    final l10n = exportUi.l10n;
-    final showToast = exportUi.showToast;
-    if (result.outcome.isIncomplete) {
-      showToast?.call(
-        FeedbackToast.warning(
-          message: l10n.profileExportIncompleteMessage(label),
-        ),
-      );
-    } else {
-      showToast?.call(
-        FeedbackToast.success(message: l10n.profileExportReadyMessage(label)),
-      );
+      _setExportFeedback(result.kind, _ProfileExportStatus.tooLarge);
+    } on FileSystemException {
+      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
+    } on PlatformException {
+      _setExportFeedback(result.kind, _ProfileExportStatus.failed);
     }
   }
 
   Future<void> _showEmailContactImportDialog(BuildContext context) async {
-    context.read<EmailContactImportCubit>().reset();
+    final locate = context.read;
+    locate<EmailContactImportCubit>().reset();
     await showFadeScaleDialog<void>(
       context: context,
       builder: (dialogContext) => BlocProvider.value(
-        value: context.read<EmailContactImportCubit>(),
+        value: locate<EmailContactImportCubit>(),
         child: const EmailContactImportDialog(),
       ),
     );
@@ -1351,62 +1301,71 @@ class _EmailSenderDisplayNameDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AxiDialog(
-      title: Text(
-        l10n.settingsEmailSenderDisplayNameDialogTitle,
-        style: context.modalHeaderTextStyle,
-      ),
-      actions: [
-        AxiButton.outline(
-          onPressed: _submission == null
-              ? () => Navigator.of(context).pop()
-              : null,
-          child: Text(l10n.commonCancel),
+    return PopScope(
+      canPop: _submission == null,
+      child: AxiDialog(
+        title: Text(
+          l10n.settingsEmailSenderDisplayNameDialogTitle,
+          style: context.modalHeaderTextStyle,
         ),
-        AxiButton.outline(
-          loading: _submission == _EmailSenderDisplayNameSubmission.reset,
-          onPressed: _submission == null ? _reset : null,
-          child: Text(l10n.settingsEmailSenderDisplayNameReset),
-        ),
-        AxiButton.primary(
-          loading: _submission == _EmailSenderDisplayNameSubmission.save,
-          onPressed: _submission == null ? _save : null,
-          child: Text(l10n.commonSave),
-        ),
-      ],
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.settingsEmailSenderDisplayNameDialogDescription,
-            style: context.textTheme.small,
+        actions: [
+          AxiButton.outline(
+            onPressed: _submission == null
+                ? () => Navigator.of(context).pop()
+                : null,
+            child: Text(l10n.commonCancel),
           ),
-          SizedBox(height: context.spacing.s),
-          AxiTextFormField(
-            controller: _controller,
-            enabled: _submission == null,
-            autofocus: true,
-            keyboardType: TextInputType.name,
-            textInputAction: TextInputAction.done,
-            maxLines: 1,
-            placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
-            onSubmitted: (_) {
-              if (_submission == null) {
-                _save();
-              }
-            },
+          AxiButton.outline(
+            loading: _submission == _EmailSenderDisplayNameSubmission.reset,
+            onPressed: _submission == null ? _reset : null,
+            child: Text(l10n.settingsEmailSenderDisplayNameReset),
           ),
-          if (_failure case final failure?) ...[
-            SizedBox(height: context.spacing.s),
-            AxiErrorText(failure.resolve(l10n)),
-          ],
+          AxiButton.primary(
+            loading: _submission == _EmailSenderDisplayNameSubmission.save,
+            onPressed: _submission == null ? _save : null,
+            child: Text(l10n.commonSave),
+          ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.settingsEmailSenderDisplayNameDialogDescription,
+              style: context.textTheme.small,
+            ),
+            SizedBox(height: context.spacing.s),
+            AxiTextFormField(
+              controller: _controller,
+              semanticsLabel: l10n.settingsEmailSenderDisplayName,
+              readOnly: _submission != null,
+              autofocus: true,
+              keyboardType: TextInputType.name,
+              textInputAction: TextInputAction.done,
+              maxLines: 1,
+              placeholder: Text(l10n.settingsEmailSenderDisplayNamePlaceholder),
+              onSubmitted: (_) {
+                if (_submission == null) {
+                  _save();
+                }
+              },
+            ),
+            if (_failure case final failure?) ...[
+              SizedBox(height: context.spacing.s),
+              Semantics(
+                liveRegion: true,
+                child: AxiErrorText(failure.resolve(l10n)),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _save() async {
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     setState(() {
       _submission = _EmailSenderDisplayNameSubmission.save;
       _failure = null;
@@ -1424,7 +1383,11 @@ class _EmailSenderDisplayNameDialogState
         });
         return;
       }
-      Navigator.of(context).pop();
+      if (route?.isCurrent == true) {
+        navigator.pop();
+      } else if (route?.isActive == true) {
+        navigator.removeRoute(route!);
+      }
     } on ArgumentError {
       if (mounted) {
         setState(() {
@@ -1441,6 +1404,8 @@ class _EmailSenderDisplayNameDialogState
   }
 
   Future<void> _reset() async {
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     setState(() {
       _submission = _EmailSenderDisplayNameSubmission.reset;
       _failure = null;
@@ -1458,7 +1423,11 @@ class _EmailSenderDisplayNameDialogState
         });
         return;
       }
-      Navigator.of(context).pop();
+      if (route?.isCurrent == true) {
+        navigator.pop();
+      } else if (route?.isActive == true) {
+        navigator.removeRoute(route!);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1490,6 +1459,8 @@ class _EmailEncryptionBetaRow extends StatefulWidget {
 class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
   EmailEncryptionAccountInfo? _account;
   var _refreshed = false;
+  Future<void>? _preparation;
+  EmailEncryptionFailureReason? _failure;
 
   @override
   void didChangeDependencies() {
@@ -1504,6 +1475,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       _refreshed = false;
       if (!widget.emailEnabled) {
         _account = null;
+        _failure = null;
         return;
       }
       _refreshIfNeeded();
@@ -1537,44 +1509,88 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
             widget.settingsState.emailEncryptionBetaEnabledByAddress[account
                 .normalizedAddress] ==
             true;
-        final busy = encryptionState.isBusy;
-        return _SettingsControlRow(
-          title: context.l10n.emailEncryptionBetaLabel,
-          titleChipLabel: context.l10n.emailEncryptionBetaChip,
-          titleChipTone: AxiStatusChipTone.info,
-          subtitle: enabled
-              ? context.l10n.emailEncryptionBetaEnabledStatus(
-                  account.normalizedAddress,
-                )
-              : account.hasSelfKey
-              ? context.l10n.emailEncryptionBetaDisabledExistingKeyStatus(
-                  account.normalizedAddress,
-                )
-              : context.l10n.emailEncryptionBetaDisabledStatus(
-                  account.normalizedAddress,
-                ),
-          state: widget.settingsState,
-          settingId: GlobalSettingId.emailEncryptionBeta,
-          chats: widget.chats,
-          contentPadding: widget.contentPadding,
-          trailing: ShadSwitch(
-            value: enabled,
-            onChanged: busy
-                ? null
-                : (value) {
-                    _account = account;
-                    if (value) {
-                      _startActivation(context, account);
-                      return;
-                    }
-                    context.read<EmailEncryptionCubit>().disable(
+        final busy =
+            _preparation != null ||
+            (encryptionState is! EmailEncryptionIdle &&
+                encryptionState is! EmailEncryptionFailure);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SettingsControlRow(
+              title: context.l10n.emailEncryptionBetaLabel,
+              titleChipLabel: context.l10n.emailEncryptionBetaChip,
+              titleChipTone: AxiStatusChipTone.info,
+              subtitle: enabled
+                  ? context.l10n.emailEncryptionBetaEnabledStatus(
                       account.normalizedAddress,
-                    );
-                  },
-          ),
+                    )
+                  : account.hasSelfKey
+                  ? context.l10n.emailEncryptionBetaDisabledExistingKeyStatus(
+                      account.normalizedAddress,
+                    )
+                  : context.l10n.emailEncryptionBetaDisabledStatus(
+                      account.normalizedAddress,
+                    ),
+              state: widget.settingsState,
+              settingId: GlobalSettingId.emailEncryptionBeta,
+              chats: widget.chats,
+              contentPadding: widget.contentPadding,
+              trailing: Semantics(
+                enabled: !busy,
+                value: busy ? context.l10n.accessibilityLoadingLabel : null,
+                child: ExcludeFocusTraversal(
+                  excluding: busy,
+                  child: ShadSwitch(
+                    value: enabled,
+                    enabled: !busy,
+                    onChanged: busy
+                        ? null
+                        : (value) => _changeEncryption(value, account),
+                  ),
+                ),
+              ),
+            ),
+            if (_failure case final reason?)
+              Padding(
+                padding:
+                    widget.contentPadding ?? EdgeInsets.all(context.spacing.m),
+                child: Semantics(
+                  liveRegion: true,
+                  child: AxiErrorText(_failureMessage(context, reason)),
+                ),
+              ),
+          ],
         );
       },
     );
+  }
+
+  Future<void> _changeEncryption(
+    bool enabled,
+    EmailEncryptionAccountInfo account,
+  ) {
+    if (_preparation case final pending?) return pending;
+    setState(() {
+      _account = account;
+      _failure = null;
+    });
+    if (!enabled) {
+      context.read<EmailEncryptionCubit>().disable(account.normalizedAddress);
+      return Future<void>.value();
+    }
+    final operation = _prepareEncryption(account);
+    setState(() {
+      _preparation = operation;
+    });
+    return operation;
+  }
+
+  Future<void> _prepareEncryption(EmailEncryptionAccountInfo account) async {
+    try {
+      await _startActivation(context, account);
+    } finally {
+      if (mounted) setState(() => _preparation = null);
+    }
   }
 
   Future<void> _handleState(
@@ -1630,9 +1646,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       return;
     }
     if (state is EmailEncryptionFailure) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(message: _failureMessage(context, state.reason)),
-      );
+      setState(() => _failure = state.reason);
       await context.read<EmailEncryptionCubit>().refreshActiveAccount();
     }
   }
@@ -1689,6 +1703,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
           ),
           actions: [
             AxiButton.outline(
+              autofocus: true,
               onPressed: () => pop(null),
               child: Text(dialogContext.l10n.commonCancel),
             ),
@@ -1722,11 +1737,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
       if (!context.mounted) {
         return;
       }
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.emailEncryptionBetaImportFailed,
-        ),
-      );
+      setState(() => _failure = EmailEncryptionFailureReason.importFailed);
       return;
     }
     if (!context.mounted || result == null || result.files.isEmpty) {
@@ -1734,11 +1745,7 @@ class _EmailEncryptionBetaRowState extends State<_EmailEncryptionBetaRow> {
     }
     final path = result.files.single.path;
     if (path == null || path.trim().isEmpty) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.emailEncryptionBetaImportFailed,
-        ),
-      );
+      setState(() => _failure = EmailEncryptionFailureReason.importFailed);
       return;
     }
     await context.read<EmailEncryptionCubit>().importPrivateKey(File(path));
@@ -1890,24 +1897,26 @@ class _SettingsControlRow extends StatelessWidget {
       titleWidget: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: _SettingsControlText(
-                  title: title,
-                  titleChipLabel: titleChipLabel,
-                  titleChipTone: titleChipTone,
-                  subtitle: subtitle,
-                  statusKind: statusKind,
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: _SettingsControlText(
+                    title: title,
+                    titleChipLabel: titleChipLabel,
+                    titleChipTone: titleChipTone,
+                    subtitle: subtitle,
+                    statusKind: statusKind,
+                  ),
                 ),
-              ),
-              SizedBox(width: spacing.m),
-              _SettingsTrailingControl(
-                loading: state.isGlobalSettingLoading(settingId),
-                child: trailing,
-              ),
-            ],
+                SizedBox(width: spacing.m),
+                _SettingsTrailingControl(
+                  loading: state.isGlobalSettingLoading(settingId),
+                  child: trailing,
+                ),
+              ],
+            ),
           ),
           if (overrideChats.isNotEmpty) ...[
             SizedBox(height: spacing.s),
@@ -2049,15 +2058,21 @@ class _SettingsTrailingControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!loading) {
-      return child;
-    }
-    return SizedBox.square(
-      dimension: context.sizing.iconButtonSize,
-      child: Center(
-        child: AxiProgressIndicator(
-          semanticsLabel: context.l10n.settingsSyncStatusSyncing,
-        ),
+    return ExcludeFocusTraversal(
+      excluding: loading,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          child,
+          if (loading)
+            Padding(
+              padding: EdgeInsets.only(top: context.spacing.xs),
+              child: AxiProgressIndicator(
+                semanticsLabel: context.l10n.settingsSyncStatusSyncing,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -2106,19 +2121,21 @@ class _SettingsShortcutSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return AxiListTile(
       paintSurface: false,
-      titleWidget: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: _SettingsControlText(
-              title: title,
-              subtitle: subtitle,
-              statusKind: statusKind,
+      titleWidget: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: _SettingsControlText(
+                title: title,
+                subtitle: subtitle,
+                statusKind: statusKind,
+              ),
             ),
-          ),
-          SizedBox(width: context.spacing.m),
-          ShadSwitch(value: value, onChanged: onChanged),
-        ],
+            SizedBox(width: context.spacing.m),
+            ShadSwitch(value: value, onChanged: onChanged),
+          ],
+        ),
       ),
       minTileHeight: context.sizing.listButtonHeight,
       contentPadding: contentPadding,
@@ -2159,9 +2176,16 @@ class _SettingsSwitchRow extends StatelessWidget {
       settingId: settingId,
       chats: chats,
       contentPadding: contentPadding,
-      trailing: ShadSwitch(
-        value: value,
-        onChanged: enabled && !loading ? onChanged : null,
+      trailing: Semantics(
+        enabled: enabled && !loading,
+        child: ExcludeFocus(
+          excluding: !enabled,
+          child: ShadSwitch(
+            value: value,
+            enabled: enabled && !loading,
+            onChanged: enabled && !loading ? onChanged : null,
+          ),
+        ),
       ),
     );
   }
@@ -2227,11 +2251,8 @@ String _chatOverrideLabel(Chat chat) {
   return chat.chatId;
 }
 
-enum _FeedbackPromptAction { snoozing, dismissing }
-
 class _FeedbackFormCard extends StatefulWidget {
   const _FeedbackFormCard({
-    super.key,
     required this.visible,
     required this.recipientAddress,
     required this.accountJid,
@@ -2254,9 +2275,11 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
       TextEditingController();
   final TextEditingController _featureFeedbackController =
       TextEditingController();
-  _FeedbackPromptAction? _pendingAction;
+  Future<void>? _pendingAction;
   bool _dontAskAgain = false;
   bool _showContentRequiredError = false;
+  bool _sendFailed = false;
+  final FocusNode _issueFocusNode = FocusNode(debugLabel: 'Feedback issue');
 
   bool get _hasFeedback =>
       _issueFeedbackController.text.trim().isNotEmpty ||
@@ -2272,15 +2295,19 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
     _featureFeedbackController.clear();
     _dontAskAgain = false;
     _showContentRequiredError = false;
+    _sendFailed = false;
   }
 
-  Future<void> _runAction(
-    _FeedbackPromptAction action,
-    Future<void> Function() operation,
-  ) async {
+  Future<void> _runAction(Future<void> Function() action) {
+    if (_pendingAction case final pending?) return pending;
+    final operation = _completeAction(action);
     setState(() {
-      _pendingAction = action;
+      _pendingAction = operation;
     });
+    return operation;
+  }
+
+  Future<void> _completeAction(Future<void> Function() operation) async {
     try {
       await operation();
     } finally {
@@ -2297,6 +2324,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
     _featureFeedbackController.clear();
     setState(() {
       _showContentRequiredError = false;
+      _sendFailed = false;
     });
   }
 
@@ -2315,91 +2343,93 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
       setState(() {
         _showContentRequiredError = true;
       });
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        _issueFocusNode,
+      );
       return;
     }
-    final recipientAddresses = <String>[widget.recipientAddress];
-    final body = <String>[
-      if (issueFeedback.isNotEmpty)
-        '${context.l10n.profileFeedbackIssueQuestion}\n$issueFeedback',
-      if (featureFeedback.isNotEmpty)
-        '${context.l10n.profileFeedbackFeatureQuestion}\n$featureFeedback',
-    ].join('\n\n');
-    if (context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
-      final decision = await confirmEmailSend(
-        context,
-        recipients: recipientAddresses,
+    final accountJid = widget.accountJid;
+    setState(() => _sendFailed = false);
+    await _runAction(() async {
+      final recipientAddresses = <String>[widget.recipientAddress];
+      final body = <String>[
+        if (issueFeedback.isNotEmpty)
+          '${context.l10n.profileFeedbackIssueQuestion}\n$issueFeedback',
+        if (featureFeedback.isNotEmpty)
+          '${context.l10n.profileFeedbackFeatureQuestion}\n$featureFeedback',
+      ].join('\n\n');
+      if (context.read<SettingsCubit>().state.emailSendConfirmationEnabled) {
+        final decision = await confirmEmailSend(
+          context,
+          recipients: recipientAddresses,
+          body: body,
+          attachmentNames: const <String>[],
+        );
+        if (!mounted ||
+            widget.accountJid != accountJid ||
+            decision == null ||
+            !decision.confirmed) {
+          return;
+        }
+        if (decision.dontShowAgain) {
+          unawaited(
+            fireAndForget(
+              () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
+                false,
+              ),
+              operationName: 'FeedbackPrompt.disableEmailSendConfirmation',
+            ),
+          );
+        }
+      }
+      final sent = await context.read<FeedbackEmailCubit>().sendFeedback(
+        recipientAddresses: recipientAddresses,
         body: body,
-        attachmentNames: const <String>[],
+        subject: context.l10n.profileFeedbackEmailSubject,
       );
-      if (!mounted || decision == null || !decision.confirmed) {
+      if (!mounted || widget.accountJid != accountJid) {
         return;
       }
-      if (decision.dontShowAgain) {
-        unawaited(
-          fireAndForget(
-            () => context.read<SettingsCubit>().toggleEmailSendConfirmation(
-              false,
-            ),
-            operationName: 'FeedbackPrompt.disableEmailSendConfirmation',
-          ),
-        );
+      if (sent) {
+        _clearFeedback();
+        widget.onSent?.call();
+        return;
       }
-    }
-    final sent = await context.read<FeedbackEmailCubit>().sendFeedback(
-      recipientAddresses: recipientAddresses,
-      body: body,
-      subject: context.l10n.profileFeedbackEmailSubject,
-    );
-    if (!mounted) {
-      return;
-    }
-    if (sent) {
-      _clearFeedback();
-      widget.onSent?.call();
-      return;
-    }
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast.error(message: context.l10n.profileFeedbackSendFailed),
-    );
+      setState(() => _sendFailed = true);
+    });
   }
 
   Future<void> _confirmAlreadyResponded() async {
-    await _runAction(
-      _FeedbackPromptAction.dismissing,
-      () => context.read<SettingsCubit>().dismissFeedbackPrompt(
-        accountJid: widget.accountJid,
-      ),
-    );
-    if (!mounted) {
-      return;
-    }
-    _clearFeedback();
-    ShadToaster.maybeOf(context)?.show(
-      FeedbackToast.success(message: context.l10n.profileFeedbackThankYou),
-    );
+    final accountJid = widget.accountJid;
+    await _runAction(() async {
+      await context.read<SettingsCubit>().dismissFeedbackPrompt(
+        accountJid: accountJid,
+      );
+      if (!mounted || widget.accountJid != accountJid) return;
+      _clearFeedback();
+      ShadToaster.maybeOf(context)?.show(
+        FeedbackToast.success(message: context.l10n.profileFeedbackThankYou),
+      );
+    });
   }
 
   Future<void> _hide() async {
-    if (_dontAskAgain) {
-      await _runAction(
-        _FeedbackPromptAction.dismissing,
-        () => context.read<SettingsCubit>().dismissFeedbackPrompt(
-          accountJid: widget.accountJid,
-        ),
-      );
-    } else {
-      await _runAction(
-        _FeedbackPromptAction.snoozing,
-        context.read<SettingsCubit>().snoozeFeedbackPrompt,
-      );
-    }
-    if (mounted) {
-      _clearFeedback();
-    }
+    final accountJid = widget.accountJid;
+    await _runAction(() async {
+      if (_dontAskAgain) {
+        await context.read<SettingsCubit>().dismissFeedbackPrompt(
+          accountJid: accountJid,
+        );
+      } else {
+        await context.read<SettingsCubit>().snoozeFeedbackPrompt();
+      }
+      if (mounted && widget.accountJid == accountJid) _clearFeedback();
+    });
   }
 
   @override
   void dispose() {
+    _issueFocusNode.dispose();
     _issueFeedbackController.dispose();
     _featureFeedbackController.dispose();
     super.dispose();
@@ -2412,6 +2442,10 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
     }
     final l10n = context.l10n;
     final spacing = context.spacing;
+    final sending = context.select<FeedbackEmailCubit, bool>(
+      (cubit) => cubit.state.sendStatus.isLoading,
+    );
+    final busy = _pendingAction != null || sending;
     return Padding(
       padding: EdgeInsets.fromLTRB(spacing.m, spacing.m, spacing.m, spacing.s),
       child: AxiModalSurface(
@@ -2422,6 +2456,11 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
             Text(l10n.profileFeedbackPromptTitle, style: context.textTheme.h4),
             SizedBox(height: spacing.xs),
             Text(l10n.profileFeedbackReadAll, style: context.textTheme.muted),
+            SizedBox(height: spacing.xs),
+            Text(
+              '${l10n.commonRecipients}: ${widget.recipientAddress}',
+              style: context.textTheme.small,
+            ),
             SizedBox(height: spacing.m),
             Text(
               l10n.profileFeedbackIssueQuestion,
@@ -2429,7 +2468,11 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
             ),
             SizedBox(height: spacing.xs),
             AxiTextInput(
+              semanticsLabel: l10n.profileFeedbackIssueQuestion,
               controller: _issueFeedbackController,
+              focusNode: _issueFocusNode,
+              autofocus: !widget.promptActionsVisible,
+              readOnly: busy,
               variant: AxiInputVariant.outlined,
               keyboardType: TextInputType.multiline,
               textInputAction: TextInputAction.newline,
@@ -2446,7 +2489,9 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
             ),
             SizedBox(height: spacing.xs),
             AxiTextInput(
+              semanticsLabel: l10n.profileFeedbackFeatureQuestion,
               controller: _featureFeedbackController,
+              readOnly: busy,
               variant: AxiInputVariant.outlined,
               keyboardType: TextInputType.multiline,
               textInputAction: TextInputAction.newline,
@@ -2458,7 +2503,17 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
             ),
             if (_showContentRequiredError) ...[
               SizedBox(height: spacing.xs),
-              AxiErrorText(l10n.profileFeedbackAnswerRequired),
+              Semantics(
+                liveRegion: true,
+                child: AxiErrorText(l10n.profileFeedbackAnswerRequired),
+              ),
+            ],
+            if (_sendFailed) ...[
+              SizedBox(height: spacing.xs),
+              Semantics(
+                liveRegion: true,
+                child: AxiErrorText(l10n.profileFeedbackSendFailed),
+              ),
             ],
             SizedBox(height: spacing.m),
             BlocBuilder<FeedbackEmailCubit, FeedbackEmailState>(
@@ -2475,6 +2530,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: AxiButton.outline(
+                                busy: _pendingAction != null,
                                 onPressed:
                                     _pendingAction == null &&
                                         !emailState.sendStatus.isLoading
@@ -2495,6 +2551,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                             size: context.sizing.iconButtonIconSize,
                           ),
                           loading: emailState.sendStatus.isLoading,
+                          busy: _pendingAction != null,
                           onPressed:
                               _pendingAction == null &&
                                   !emailState.sendStatus.isLoading
@@ -2509,6 +2566,7 @@ class _FeedbackFormCardState extends State<_FeedbackFormCard> {
                       Row(
                         children: [
                           AxiButton.ghost(
+                            busy: _pendingAction != null,
                             onPressed:
                                 _pendingAction == null &&
                                     !emailState.sendStatus.isLoading
@@ -2564,6 +2622,18 @@ class _FeedbackAboutAction extends StatefulWidget {
 
 class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   bool _expanded = false;
+  final FocusNode _actionFocus = FocusNode(debugLabel: 'Open feedback');
+  final FocusScopeNode _formFocus = FocusScopeNode(
+    debugLabel: 'Feedback form',
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+
+  @override
+  void dispose() {
+    _actionFocus.dispose();
+    _formFocus.dispose();
+    super.dispose();
+  }
 
   void _toggleFeedback() {
     setState(() {
@@ -2572,6 +2642,7 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
   }
 
   void _handleSent() {
+    if (_formFocus.hasFocus) _actionFocus.requestFocus();
     setState(() {
       _expanded = false;
     });
@@ -2586,13 +2657,17 @@ class _FeedbackAboutActionState extends State<_FeedbackAboutAction> {
           iconData: LucideIcons.messageCircle,
           label: context.l10n.profileFeedbackAction,
           onPressed: _toggleFeedback,
+          focusNode: _actionFocus,
         ),
-        _FeedbackFormCard(
-          visible: _expanded,
-          recipientAddress: widget.recipientAddress,
-          accountJid: widget.accountJid,
-          promptActionsVisible: false,
-          onSent: _handleSent,
+        FocusScope(
+          node: _formFocus,
+          child: _FeedbackFormCard(
+            visible: _expanded,
+            recipientAddress: widget.recipientAddress,
+            accountJid: widget.accountJid,
+            promptActionsVisible: false,
+            onSent: _handleSent,
+          ),
         ),
       ],
     );
@@ -2721,7 +2796,9 @@ class _SettingsActionButton extends StatelessWidget {
     this.iconData,
     this.destructive = false,
     this.loading = false,
+    this.busy = false,
     this.trailing,
+    this.focusNode,
   });
 
   final String label;
@@ -2730,7 +2807,9 @@ class _SettingsActionButton extends StatelessWidget {
   final IconData? iconData;
   final bool destructive;
   final bool loading;
+  final bool busy;
   final Widget? trailing;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -2745,14 +2824,18 @@ class _SettingsActionButton extends StatelessWidget {
             leading: resolvedLeading,
             trailing: trailing,
             onPressed: onPressed,
+            focusNode: focusNode,
             loading: loading,
+            busy: busy,
             child: Text(label),
           )
         : AxiListButton(
             leading: resolvedLeading,
             trailing: trailing,
             onPressed: onPressed,
+            focusNode: focusNode,
             loading: loading,
+            busy: busy,
             child: Text(label),
           );
     return button;
@@ -2819,12 +2902,14 @@ class _GithubStarCount extends StatelessWidget {
 
 class _SettingsSectionHeader extends StatelessWidget {
   const _SettingsSectionHeader({
+    this.focusNode,
     required this.label,
     this.showDivider = true,
     required this.dividerIndent,
     required this.padding,
   });
 
+  final FocusNode? focusNode;
   final String label;
   final bool showDivider;
   final double dividerIndent;
@@ -2833,9 +2918,33 @@ class _SettingsSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final header = Padding(
-      padding: padding,
-      child: Text(label.toUpperCase(), style: context.textTheme.sectionLabelM),
+    final header = ShadFocusable(
+      focusNode: focusNode,
+      skipTraversal: true,
+      builder: (context, focused, child) => Semantics(
+        header: true,
+        label: label,
+        excludeSemantics: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: focused
+                ? Border.fromBorderSide(
+                    context.borderSide.copyWith(
+                      color: context.colorScheme.ring,
+                    ),
+                  )
+                : null,
+          ),
+          child: child,
+        ),
+      ),
+      child: Padding(
+        padding: padding,
+        child: Text(
+          label.toUpperCase(),
+          style: context.textTheme.sectionLabelM,
+        ),
+      ),
     );
     if (!showDivider) {
       return header;

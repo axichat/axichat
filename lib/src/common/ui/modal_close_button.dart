@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-
-const double _modalCloseIconSize = 18.0;
-const double _modalCloseButtonSize = 34.0;
-const double _modalCloseTapTargetSize = 40.0;
 
 class ModalCloseButton extends StatelessWidget {
   const ModalCloseButton({
@@ -22,7 +19,7 @@ class ModalCloseButton extends StatelessWidget {
     this.cornerRadius,
   });
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String? tooltip;
   final IconData iconData;
   final Color? color;
@@ -44,9 +41,9 @@ class ModalCloseButton extends StatelessWidget {
       borderColor: borderColor,
       borderWidth: borderWidth,
       cornerRadius: cornerRadius,
-      iconSize: _modalCloseIconSize,
-      buttonSize: _modalCloseButtonSize,
-      tapTargetSize: _modalCloseTapTargetSize,
+      iconSize: context.sizing.iconButtonIconSize,
+      buttonSize: context.sizing.iconButtonSize,
+      tapTargetSize: context.sizing.iconButtonTapTarget,
     );
   }
 }

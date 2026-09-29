@@ -62,7 +62,7 @@ Future<void> showPendingAttachmentPreview({
         iconData: LucideIcons.trash2,
         tooltip: removeTooltip,
         destructive: true,
-        onPressed: (dialogContext) {
+        onPressed: (dialogContext, _) {
           Navigator.of(dialogContext).pop();
           onRemove();
         },

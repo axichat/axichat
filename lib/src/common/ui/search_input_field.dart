@@ -13,6 +13,7 @@ class SearchInputField extends StatelessWidget {
   const SearchInputField({
     super.key,
     required this.controller,
+    required this.semanticsLabel,
     this.focusNode,
     this.placeholder,
     this.textInputAction,
@@ -27,6 +28,7 @@ class SearchInputField extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final String semanticsLabel;
   final FocusNode? focusNode;
   final Widget? placeholder;
   final TextInputAction? textInputAction;
@@ -50,6 +52,7 @@ class SearchInputField extends StatelessWidget {
     final resolvedIconSize = clearIconSize ?? sizing.inputSuffixIconSize;
     return AxiInput(
       controller: controller,
+      semanticsLabel: semanticsLabel,
       focusNode: focusNode,
       placeholder: placeholder,
       textInputAction: textInputAction,
@@ -64,9 +67,9 @@ class SearchInputField extends StatelessWidget {
               semanticLabel: clearTooltip ?? context.l10n.commonClear,
               tooltip: clearTooltip,
               buttonSize: resolvedButtonSize,
-              tapTargetSize: resolvedButtonSize,
+              tapTargetSize: sizing.iconButtonTapTarget,
               iconSize: resolvedIconSize,
-              onPressed: clearAction,
+              onPressed: enabled ? clearAction : null,
             ),
     );
   }

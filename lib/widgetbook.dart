@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/models/calendar_availability.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_date_time.dart';
@@ -188,7 +189,7 @@ List<_AffectedModalStory> _affectedModalStories() {
         locate: context.read,
         prefilledDateTime: _storyDate(),
         prefilledText: 'Plan launch review tomorrow at 10',
-        onTaskAdded: (_, _) {},
+        onTaskAdded: (task, _) async => CalendarTaskCreationAccepted(task.id),
         locationHelper: LocationAutocompleteHelper.fromSeeds(const []),
       ),
       content: (context, close) => QuickAddModal(
@@ -196,7 +197,7 @@ List<_AffectedModalStory> _affectedModalStories() {
         surface: QuickAddModalSurface.bottomSheet,
         prefilledDateTime: _storyDate(),
         prefilledText: 'Plan launch review tomorrow at 10',
-        onTaskAdded: (_, _) {},
+        onTaskAdded: (task, _) async => CalendarTaskCreationAccepted(task.id),
         locationHelper: LocationAutocompleteHelper.fromSeeds(const []),
         onDismiss: close,
       ),

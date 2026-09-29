@@ -871,32 +871,42 @@ class _CalendarDateTimeFieldState extends State<CalendarDateTimeField>
               width: widget.overlayWidth,
               child: AxiSurfaceScope(
                 controller: _overlaySurfaces,
-                child: FocusScope(
-                  node: _overlayFocusScope,
-                  onKeyEvent: (_, event) {
-                    if (event is! KeyDownEvent ||
-                        event.logicalKey != LogicalKeyboardKey.escape) {
-                      return KeyEventResult.ignored;
-                    }
-                    _dismissOverlaySurface();
-                    return KeyEventResult.handled;
+                child: Actions(
+                  actions: <Type, Action<Intent>>{
+                    DismissIntent: CallbackAction<DismissIntent>(
+                      onInvoke: (_) {
+                        _dismissOverlaySurface();
+                        return null;
+                      },
+                    ),
                   },
-                  child: Semantics(
-                    scopesRoute: true,
-                    namesRoute: true,
-                    label: placeholder,
-                    explicitChildNodes: true,
-                    child: InBoundsFadeScale(
-                      child: _DeadlineAnchoredDropdown(
-                        overlayWidth: widget.overlayWidth,
-                        maxHeight: geometry.maxHeight,
-                        tapRegionGroupId: _tapRegionGroupId,
-                        dropdownKey: _dropdownKey,
-                        showTimeSelectors: widget.showTimeSelectors,
-                        monthHeader: header,
-                        calendarGrid: calendarGrid,
-                        timeSelectors: timeSelectors,
-                        actions: actions,
+                  child: FocusScope(
+                    node: _overlayFocusScope,
+                    onKeyEvent: (_, event) {
+                      if (event is! KeyDownEvent ||
+                          event.logicalKey != LogicalKeyboardKey.escape) {
+                        return KeyEventResult.ignored;
+                      }
+                      _dismissOverlaySurface();
+                      return KeyEventResult.handled;
+                    },
+                    child: Semantics(
+                      scopesRoute: true,
+                      namesRoute: true,
+                      label: placeholder,
+                      explicitChildNodes: true,
+                      child: InBoundsFadeScale(
+                        child: _DeadlineAnchoredDropdown(
+                          overlayWidth: widget.overlayWidth,
+                          maxHeight: geometry.maxHeight,
+                          tapRegionGroupId: _tapRegionGroupId,
+                          dropdownKey: _dropdownKey,
+                          showTimeSelectors: widget.showTimeSelectors,
+                          monthHeader: header,
+                          calendarGrid: calendarGrid,
+                          timeSelectors: timeSelectors,
+                          actions: actions,
+                        ),
                       ),
                     ),
                   ),

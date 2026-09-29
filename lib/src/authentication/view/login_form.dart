@@ -309,7 +309,8 @@ class _LoginFormState extends State<LoginForm> {
                       padding: horizontalPadding,
                       child: AxiCheckboxFormField(
                         key: _rememberMeFieldKey,
-                        enabled: formEnabled,
+                        enabled: widget.enabled,
+                        busy: isBusy,
                         initialValue: rememberMe,
                         inputLabel: Text(context.l10n.authRememberMeLabel),
                         onChanged: (value) async {

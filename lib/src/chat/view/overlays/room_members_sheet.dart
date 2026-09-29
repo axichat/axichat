@@ -8,6 +8,7 @@ import 'package:axichat/src/avatar/avatar_templates.dart';
 import 'package:axichat/src/avatar/bloc/avatar_editor_cubit.dart';
 import 'package:axichat/src/avatar/view/signup_avatar_editor_panel.dart';
 import 'package:axichat/src/chat/bloc/chat_bloc.dart';
+import 'package:axichat/src/chat/models/chat_message.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/transport.dart';
 import 'package:axichat/src/chats/bloc/chats_cubit.dart';
@@ -15,6 +16,9 @@ import 'package:axichat/src/avatar/avatar_presentation.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
+import 'package:axichat/src/profile/bloc/profile_cubit.dart';
+import 'package:axichat/src/roster/bloc/roster_cubit.dart';
+import 'package:axichat/src/settings/bloc/settings_cubit.dart';
 import 'package:axichat/src/xmpp/muc/occupant.dart';
 import 'package:axichat/src/xmpp/muc/room_state.dart';
 import 'package:axichat/src/storage/models.dart';
@@ -31,8 +35,8 @@ class RoomMembersSheet extends StatelessWidget {
     required List<RoomMemberSection> memberSections,
     required bool canInvite,
     required bool avatarUpdateInFlight,
-    required ValueChanged<String> onInvite,
-    required Future<void> Function(
+    required Future<ChatMessageKey?> Function(String jid) onInvite,
+    required Future<ChatMessageKey?> Function(
       String occupantId,
       MucModerationAction action,
       String actionLabel,
@@ -41,7 +45,7 @@ class RoomMembersSheet extends StatelessWidget {
     required Future<bool> Function(String jid) onOpenDirectChat,
     String? roomAvatarPath,
     String? roomTitle,
-    ValueChanged<String>? onChangeNickname,
+    Future<ChatMessageKey?> Function(String nickname)? onChangeNickname,
     Future<void> Function()? onLeaveRoom,
     Future<void> Function()? onDestroyRoom,
     String? currentNickname,
@@ -100,8 +104,8 @@ class RoomMembersContent extends StatelessWidget {
   final List<RoomMemberSection> memberSections;
   final bool canInvite;
   final bool avatarUpdateInFlight;
-  final ValueChanged<String> onInvite;
-  final Future<void> Function(
+  final Future<ChatMessageKey?> Function(String jid) onInvite;
+  final Future<ChatMessageKey?> Function(
     String occupantId,
     MucModerationAction action,
     String actionLabel,
@@ -110,7 +114,7 @@ class RoomMembersContent extends StatelessWidget {
   final Future<bool> Function(String jid) onOpenDirectChat;
   final String? roomAvatarPath;
   final String? roomTitle;
-  final ValueChanged<String>? onChangeNickname;
+  final Future<ChatMessageKey?> Function(String nickname)? onChangeNickname;
   final Future<void> Function()? onLeaveRoom;
   final Future<void> Function()? onDestroyRoom;
   final String? currentNickname;
@@ -177,12 +181,7 @@ class RoomMembersContent extends StatelessWidget {
             child: _RoomManagementActions(
               onPromptNickname: onChangeNickname == null
                   ? null
-                  : () async {
-                      final next = await _promptNickname(context);
-                      if (next?.isNotEmpty == true) {
-                        onChangeNickname!(next!);
-                      }
-                    },
+                  : () => _promptNickname(context),
               onLeaveRoom: onLeaveRoom,
               onDestroyRoom: roomState.myAffiliation.isOwner
                   ? onDestroyRoom
@@ -255,32 +254,12 @@ class RoomMembersContent extends StatelessWidget {
                       ),
                       SizedBox(height: spacing.s),
                       Expanded(
-                        child: memberSections.isEmpty
-                            ? Center(
-                                child: Text(
-                                  l10n.mucNoMembers,
-                                  style: theme.muted.copyWith(
-                                    color: colors.mutedForeground,
-                                  ),
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: EdgeInsets.zero,
-                                itemBuilder: (context, index) {
-                                  final group = memberSections[index];
-                                  return _MemberSection(
-                                    kind: group.kind,
-                                    members: group.members,
-                                    onAction: onAction,
-                                    onOpenDirectChat: onOpenDirectChat,
-                                    myOccupantJid: roomState.myOccupantJid,
-                                    l10n: l10n,
-                                  );
-                                },
-                                separatorBuilder: (_, _) =>
-                                    SizedBox(height: spacing.s),
-                                itemCount: memberSections.length,
-                              ),
+                        child: _MembersList(
+                          sections: memberSections,
+                          onAction: onAction,
+                          onOpenDirectChat: onOpenDirectChat,
+                          myOccupantJid: roomState.myOccupantJid,
+                        ),
                       ),
                     ],
                   ),
@@ -292,33 +271,33 @@ class RoomMembersContent extends StatelessWidget {
     return content;
   }
 
-  Future<List<String>?> _promptInvite(BuildContext context) async {
-    return showAdaptiveBottomSheet<List<String>>(
+  Future<void> _handleInvite(BuildContext context) async {
+    final locate = context.read;
+    await showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
       useRootNavigator: false,
       surfacePadding: EdgeInsets.zero,
-      builder: (sheetContext) => _InviteChipsSheet(
-        initialRecipients: const [],
-        onClose: () => Navigator.of(sheetContext).maybePop(),
+      semanticsLabel: context.l10n.mucInviteUsers,
+      builder: (sheetContext) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: locate<ChatsCubit>()),
+          BlocProvider.value(value: locate<RosterCubit>()),
+          BlocProvider.value(value: locate<ProfileCubit>()),
+          BlocProvider.value(value: locate<SettingsCubit>()),
+        ],
+        child: _InviteChipsSheet(
+          onInvite: onInvite,
+          onClose: () => Navigator.of(sheetContext).pop(),
+        ),
       ),
     );
   }
 
-  Future<void> _handleInvite(BuildContext context) async {
-    final jids = await _promptInvite(context);
-    if (jids != null && jids.isNotEmpty) {
-      for (final jid in jids) {
-        onInvite(jid.trim());
-      }
-    }
-  }
-
-  Future<String?> _promptNickname(BuildContext context) async {
-    final controller = TextEditingController(text: currentNickname ?? '');
+  Future<void> _promptNickname(BuildContext context) async {
     final dialogMaxWidth = context.sizing.dialogMaxWidth;
-    final result = await showAdaptiveBottomSheet<String>(
+    await showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
@@ -329,25 +308,19 @@ class RoomMembersContent extends StatelessWidget {
       builder: (sheetContext) {
         final pop = Navigator.of(sheetContext).pop;
         return _NicknameSheet(
-          controller: controller,
+          initialNickname: currentNickname,
           onCancel: () => pop(),
-          onSubmit: (value) => pop(value.trim()),
+          onSubmit: onChangeNickname!,
+          onSaved: () => pop(),
         );
       },
     );
-    controller.dispose();
-    return result;
   }
 
   Future<void> _handleAvatarEdit(
     BuildContext context,
     String? avatarPath,
   ) async {
-    final avatar = await RoomAvatarEditorSheet.show(
-      context,
-      avatarPath: avatarPath,
-    );
-    if (!context.mounted || avatar == null) return;
     final locate = context.read;
     final chatState = locate<ChatBloc>().state;
     final chat = chatState.chat;
@@ -355,12 +328,26 @@ class RoomMembersContent extends StatelessWidget {
     if (chat == null || roomState == null) {
       return;
     }
-    locate<ChatBloc>().add(
-      ChatRoomAvatarChangeRequested(
-        avatar: avatar,
-        chat: chat,
-        roomState: roomState,
-      ),
+    await RoomAvatarEditorSheet.show(
+      context,
+      avatarPath: avatarPath,
+      onSave: (avatar) {
+        if (!context.mounted) {
+          return Future<ChatMessageKey?>.value(
+            ChatMessageKey.chatRoomAvatarUpdateFailed,
+          );
+        }
+        final completer = Completer<ChatMessageKey?>();
+        locate<ChatBloc>().add(
+          ChatRoomAvatarChangeRequested(
+            avatar: avatar,
+            chat: chat,
+            roomState: roomState,
+            completer: completer,
+          ),
+        );
+        return completer.future;
+      },
     );
   }
 }
@@ -492,9 +479,11 @@ class _RoomManagementActions extends StatefulWidget {
 }
 
 class _RoomManagementActionsState extends State<_RoomManagementActions> {
+  Future<bool?>? _confirmation;
   _RoomManagementAction? _loadingAction;
+  String? _error;
 
-  bool get _busy => _loadingAction != null;
+  bool get _busy => _confirmation != null || _loadingAction != null;
 
   Future<void> _handleConfirmedAction({
     required _RoomManagementAction action,
@@ -504,28 +493,36 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
     required String confirmLabel,
     required String timeoutMessage,
   }) async {
-    final confirmed = await confirm(
+    if (_busy) return;
+    final confirmation = confirm(
       context,
       title: title,
       message: message,
       confirmLabel: confirmLabel,
       destructiveConfirm: true,
     );
-    if (confirmed != true || !mounted) {
-      return;
-    }
-    setState(() => _loadingAction = action);
+    setState(() {
+      _confirmation = confirmation;
+      _error = null;
+    });
     try {
+      final confirmed = await confirmation;
+      if (confirmed != true || !mounted) return;
+      setState(() {
+        _confirmation = null;
+        _loadingAction = action;
+      });
       await onConfirmed();
     } on XmppMessageException {
-      // The bloc surfaces failure feedback; keep the UI from crashing.
+      if (mounted) setState(() => _error = timeoutMessage);
     } on TimeoutException {
-      if (mounted) {
-        FeedbackSystem.showError(context, timeoutMessage);
-      }
+      if (mounted) setState(() => _error = timeoutMessage);
     } finally {
       if (mounted) {
-        setState(() => _loadingAction = null);
+        setState(() {
+          _confirmation = null;
+          _loadingAction = null;
+        });
       }
     }
   }
@@ -535,56 +532,76 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
     final l10n = context.l10n;
     final sizing = context.sizing;
     final spacing = context.spacing;
-    return Wrap(
-      spacing: spacing.s,
-      runSpacing: spacing.s,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.onPromptNickname != null)
-          AxiButton.outline(
-            onPressed: _busy
-                ? null
-                : () async {
-                    await widget.onPromptNickname!();
-                  },
-            leading: Icon(LucideIcons.pencil, size: sizing.menuItemIconSize),
-            child: Text(
-              widget.currentNickname == null
-                  ? l10n.mucChangeNickname
-                  : l10n.mucChangeNicknameWithCurrent(widget.currentNickname!),
-            ),
-          ),
-        if (widget.onLeaveRoom != null)
-          AxiButton.destructive(
-            onPressed: _busy
-                ? null
-                : () => _handleConfirmedAction(
-                    action: _RoomManagementAction.leave,
-                    onConfirmed: widget.onLeaveRoom!,
-                    title: l10n.mucLeaveRoomConfirmTitle,
-                    message: l10n.mucLeaveRoomConfirmBody,
-                    confirmLabel: l10n.mucLeaveRoom,
-                    timeoutMessage: l10n.chatLeaveRoomFailed,
-                  ),
-            loading: _loadingAction == _RoomManagementAction.leave,
-            leading: Icon(LucideIcons.logOut, size: sizing.menuItemIconSize),
-            child: Text(l10n.mucLeaveRoom),
-          ),
-        if (widget.onDestroyRoom != null)
-          AxiButton.destructive(
-            onPressed: _busy
-                ? null
-                : () => _handleConfirmedAction(
-                    action: _RoomManagementAction.destroy,
-                    onConfirmed: widget.onDestroyRoom!,
-                    title: l10n.mucDestroyRoomConfirmTitle,
-                    message: l10n.mucDestroyRoomConfirmBody,
-                    confirmLabel: l10n.mucDestroyRoom,
-                    timeoutMessage: l10n.chatDestroyRoomFailed,
-                  ),
-            loading: _loadingAction == _RoomManagementAction.destroy,
-            leading: Icon(LucideIcons.trash2, size: sizing.menuItemIconSize),
-            child: Text(l10n.mucDestroyRoom),
-          ),
+        Wrap(
+          spacing: spacing.s,
+          runSpacing: spacing.s,
+          children: [
+            if (widget.onPromptNickname != null)
+              AxiButton.outline(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await widget.onPromptNickname!();
+                      },
+                leading: Icon(
+                  LucideIcons.pencil,
+                  size: sizing.menuItemIconSize,
+                ),
+                child: Text(
+                  widget.currentNickname == null
+                      ? l10n.mucChangeNickname
+                      : l10n.mucChangeNicknameWithCurrent(
+                          widget.currentNickname!,
+                        ),
+                ),
+              ),
+            if (widget.onLeaveRoom != null)
+              AxiButton.destructive(
+                onPressed: _busy
+                    ? null
+                    : () => _handleConfirmedAction(
+                        action: _RoomManagementAction.leave,
+                        onConfirmed: widget.onLeaveRoom!,
+                        title: l10n.mucLeaveRoomConfirmTitle,
+                        message: l10n.mucLeaveRoomConfirmBody,
+                        confirmLabel: l10n.mucLeaveRoom,
+                        timeoutMessage: l10n.chatLeaveRoomFailed,
+                      ),
+                loading: _loadingAction == _RoomManagementAction.leave,
+                leading: Icon(
+                  LucideIcons.logOut,
+                  size: sizing.menuItemIconSize,
+                ),
+                child: Text(l10n.mucLeaveRoom),
+              ),
+            if (widget.onDestroyRoom != null)
+              AxiButton.destructive(
+                onPressed: _busy
+                    ? null
+                    : () => _handleConfirmedAction(
+                        action: _RoomManagementAction.destroy,
+                        onConfirmed: widget.onDestroyRoom!,
+                        title: l10n.mucDestroyRoomConfirmTitle,
+                        message: l10n.mucDestroyRoomConfirmBody,
+                        confirmLabel: l10n.mucDestroyRoom,
+                        timeoutMessage: l10n.chatDestroyRoomFailed,
+                      ),
+                loading: _loadingAction == _RoomManagementAction.destroy,
+                leading: Icon(
+                  LucideIcons.trash2,
+                  size: sizing.menuItemIconSize,
+                ),
+                child: Text(l10n.mucDestroyRoom),
+              ),
+          ],
+        ),
+        if (_error != null) ...[
+          SizedBox(height: spacing.s),
+          Semantics(liveRegion: true, child: AxiErrorText(_error!)),
+        ],
       ],
     );
   }
@@ -592,19 +609,16 @@ class _RoomManagementActionsState extends State<_RoomManagementActions> {
 
 enum _RoomManagementAction { leave, destroy }
 
-class _MemberSection extends StatelessWidget {
-  const _MemberSection({
-    required this.kind,
-    required this.members,
+class _MembersList extends StatelessWidget {
+  const _MembersList({
+    required this.sections,
     required this.onAction,
     required this.onOpenDirectChat,
     required this.myOccupantJid,
-    required this.l10n,
   });
 
-  final RoomMemberSectionKind kind;
-  final List<RoomMemberEntry> members;
-  final Future<void> Function(
+  final List<RoomMemberSection> sections;
+  final Future<ChatMessageKey?> Function(
     String occupantId,
     MucModerationAction action,
     String actionLabel,
@@ -612,45 +626,71 @@ class _MemberSection extends StatelessWidget {
   onAction;
   final Future<bool> Function(String jid) onOpenDirectChat;
   final String? myOccupantJid;
-  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = context.textTheme;
     final spacing = context.spacing;
-    final title = _titleForKind(kind);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: spacing.xs),
-          child: Text(title, style: textTheme.sectionLabelM),
-        ),
-        ...members.map((member) {
-          final occupant = member.occupant;
-          final subtitle = _roleSubtitle(occupant);
-          final isSelf = occupant.occupantId == myOccupantJid;
-          return Padding(
-            padding: EdgeInsets.symmetric(vertical: spacing.xs),
-            child: _MemberTile(
-              key: ValueKey(occupant.occupantId),
-              occupant: occupant,
-              subtitle: subtitle,
-              actions: member.actions,
-              directChatJid: member.directChatJid,
-              avatarPath: member.avatarPath,
-              onAction: onAction,
-              onOpenDirectChat: onOpenDirectChat,
-              isSelf: isSelf,
-              l10n: l10n,
+    final rows = [
+      for (final section in sections)
+        for (var index = 0; index < section.members.length; index += 1)
+          (
+            member: section.members[index],
+            heading: index == 0 ? section.kind : null,
+          ),
+    ];
+    return AxiCollectionListView(
+      itemKeys: [for (final row in rows) row.member.occupant.occupantId],
+      emptyLabel: l10n.mucNoMembers,
+      empty: ExcludeSemantics(
+        child: Center(child: Text(l10n.mucNoMembers, style: textTheme.muted)),
+      ),
+      padding: EdgeInsets.zero,
+      itemBuilder: (context, index, focusNode) {
+        final row = rows[index];
+        final member = row.member;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (row.heading case final kind?)
+              Padding(
+                padding: EdgeInsets.only(
+                  top: index == 0 ? spacing.xs : spacing.m,
+                  bottom: spacing.xs,
+                ),
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    _titleForKind(kind, l10n),
+                    style: textTheme.sectionLabelM,
+                  ),
+                ),
+              ),
+            Padding(
+              key: ValueKey(member.occupant.occupantId),
+              padding: EdgeInsets.symmetric(vertical: spacing.xs),
+              child: _MemberTile(
+                focusNode: focusNode,
+                occupant: member.occupant,
+                subtitle: _roleSubtitle(member.occupant, l10n),
+                actions: member.actions,
+                directChatJid: member.directChatJid,
+                avatarPath: member.avatarPath,
+                onAction: onAction,
+                onOpenDirectChat: onOpenDirectChat,
+                isSelf: member.occupant.occupantId == myOccupantJid,
+                l10n: l10n,
+              ),
             ),
-          );
-        }),
-      ],
+          ],
+        );
+      },
     );
   }
 
-  String _titleForKind(RoomMemberSectionKind kind) {
+  String _titleForKind(RoomMemberSectionKind kind, AppLocalizations l10n) {
     return switch (kind) {
       RoomMemberSectionKind.owners => l10n.mucSectionOwners,
       RoomMemberSectionKind.admins => l10n.mucSectionAdmins,
@@ -661,7 +701,7 @@ class _MemberSection extends StatelessWidget {
     };
   }
 
-  String _roleSubtitle(Occupant occupant) {
+  String _roleSubtitle(Occupant occupant, AppLocalizations l10n) {
     final labels = <String>[];
     if (occupant.affiliation.isOwner) {
       labels.add(l10n.mucRoleOwner);
@@ -671,7 +711,7 @@ class _MemberSection extends StatelessWidget {
       labels.add(l10n.mucRoleMember);
     } else if (occupant.role.isParticipant) {
       labels.add(l10n.mucRoleParticipant);
-    } else {
+    } else if (occupant.role.isVisitor) {
       labels.add(l10n.mucRoleVisitor);
     }
     if (occupant.role.isModerator) labels.add(l10n.mucRoleModerator);
@@ -681,6 +721,7 @@ class _MemberSection extends StatelessWidget {
 
 class _MemberTile extends StatefulWidget {
   const _MemberTile({
+    required this.focusNode,
     required this.occupant,
     required this.subtitle,
     required this.actions,
@@ -690,15 +731,15 @@ class _MemberTile extends StatefulWidget {
     required this.onOpenDirectChat,
     required this.isSelf,
     required this.l10n,
-    super.key,
   });
 
+  final FocusNode focusNode;
   final Occupant occupant;
   final String subtitle;
   final List<MucModerationAction> actions;
   final String? directChatJid;
   final String? avatarPath;
-  final Future<void> Function(
+  final Future<ChatMessageKey?> Function(
     String occupantId,
     MucModerationAction action,
     String actionLabel,
@@ -712,18 +753,21 @@ class _MemberTile extends StatefulWidget {
   State<_MemberTile> createState() => _MemberTileState();
 }
 
-class _MemberTileState extends State<_MemberTile> {
-  static const Duration _actionTimeout = Duration(seconds: 15);
-
+class _MemberTileState extends State<_MemberTile>
+    with AutomaticKeepAliveClientMixin<_MemberTile> {
   late final AxiPopoverController _popoverController = AxiPopoverController();
   late final AxiPopoverController _contextMenuController =
       AxiPopoverController();
   String? _loadingActionId;
+  ChatMessageKey? _error;
 
   bool get _hasActionPanel =>
-      widget.directChatJid != null || widget.actions.isNotEmpty;
+      _actionBusy || widget.directChatJid != null || widget.actions.isNotEmpty;
 
   bool get _actionBusy => _loadingActionId != null;
+
+  @override
+  bool get wantKeepAlive => _actionBusy || _error != null;
 
   @override
   void dispose() {
@@ -736,35 +780,40 @@ class _MemberTileState extends State<_MemberTile> {
     if (_actionBusy) {
       return;
     }
-    setState(() => _loadingActionId = action.id);
+    setState(() {
+      _loadingActionId = action.id;
+      _error = null;
+    });
+    updateKeepAlive();
     try {
-      await action.onPressed().timeout(
-        _actionTimeout,
-        onTimeout: () {
-          if (!mounted || action.timeoutMessage == null) {
-            return;
-          }
-          FeedbackSystem.showError(context, action.timeoutMessage!);
-        },
-      );
+      final error = await action.onPressed();
+      if (!mounted) return;
+      if (error == null) {
+        _popoverController.hide();
+        _contextMenuController.hide();
+      } else {
+        setState(() => _error = error);
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(() => _error = ChatMessageKey.chatModerationFailed);
+      }
     } finally {
       if (mounted) {
         setState(() => _loadingActionId = null);
-        _popoverController.hide();
-        _contextMenuController.hide();
+        updateKeepAlive();
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = context.colorScheme;
-    final brightness = context.brightness;
-    final radii = context.radii;
     final spacing = context.spacing;
     final sizing = context.sizing;
-    final avatarKey = _avatarKey(widget.occupant);
-    final overlayAlpha = brightness == Brightness.dark ? 0.12 : 0.06;
+    final avatarKey = widget.occupant.avatarKey;
+    final overlayAlpha = context.motion.tapFocusAlpha;
     final tileBackgroundColor = widget.isSelf
         ? Color.alphaBlend(
             colors.primary.withValues(alpha: overlayAlpha),
@@ -772,35 +821,36 @@ class _MemberTileState extends State<_MemberTile> {
           )
         : colors.card;
     final surfaceBorderColor = context.borderSide.color;
-    final shape = SquircleBorder(
-      cornerRadius: radii.squircle,
-      side: BorderSide(
-        color: surfaceBorderColor,
-        width: context.borderSide.width,
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: context.radius,
+      side: context.borderSide,
+    );
+    final avatar = ExcludeSemantics(
+      child: HydratedAxiAvatar(
+        avatar: AvatarPresentation.avatar(
+          label: avatarKey,
+          colorSeed: avatarKey,
+          avatar: Avatar.tryParse(path: widget.avatarPath, hash: null),
+          loading: false,
+        ),
+        size: sizing.iconButtonSize,
       ),
     );
-    final avatar = HydratedAxiAvatar(
-      avatar: AvatarPresentation.avatar(
-        label: avatarKey,
-        colorSeed: avatarKey,
-        avatar: Avatar.tryParse(path: widget.avatarPath, hash: null),
-        loading: false,
-      ),
-      size: sizing.iconButtonSize,
-    );
+    final memberLabel = [
+      widget.occupant.nick,
+      if (widget.isSelf) widget.l10n.chatSenderYou,
+    ].join(', ');
+    final menuLabel =
+        '${widget.l10n.commonMoreOptions}: ${widget.occupant.nick}';
     final actionSpecs = <_MemberActionSpec>[
       if (widget.directChatJid != null)
         _MemberActionSpec(
           id: 'chat:${widget.directChatJid}',
           label: widget.l10n.mucActionOpenChat,
           icon: LucideIcons.messagesSquare,
-          timeoutMessage: widget.l10n.chatModerationFailed,
           onPressed: () async {
             final opened = await widget.onOpenDirectChat(widget.directChatJid!);
-            if (opened || !context.mounted) {
-              return;
-            }
-            FeedbackSystem.showError(context, widget.l10n.chatModerationFailed);
+            return opened ? null : ChatMessageKey.chatModerationFailed;
           },
         ),
       ...widget.actions.map((action) {
@@ -813,7 +863,6 @@ class _MemberTileState extends State<_MemberTile> {
           label: descriptor.label,
           icon: descriptor.icon,
           destructive: descriptor.destructive,
-          timeoutMessage: widget.l10n.chatModerationFailed,
           onPressed: () => widget.onAction(
             widget.occupant.occupantId,
             action,
@@ -831,11 +880,13 @@ class _MemberTileState extends State<_MemberTile> {
           (action) => AxiMenuAction(
             key: (widget.occupant.occupantId, action.id),
             loading: _loadingActionId == action.id,
-            label: action.label,
+            label: '${action.label}: ${widget.occupant.nick}',
+            child: Text(action.label),
             leading: _loadingActionId == action.id
                 ? const AxiProgressIndicator()
                 : Icon(action.icon),
             destructive: action.destructive,
+            dismissOnPressed: false,
             enabled: !_actionBusy,
             onPressed: () async {
               await _handleMemberAction(action);
@@ -845,11 +896,22 @@ class _MemberTileState extends State<_MemberTile> {
         .toList(growable: false);
 
     final tile = AxiListTile(
-      onTap: _hasActionPanel && !_actionBusy ? _popoverController.toggle : null,
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      onTap: _hasActionPanel ? _popoverController.toggle : null,
       leading: avatar,
-      title: widget.occupant.nick,
-      subtitle: widget.subtitle,
-      selected: widget.isSelf,
+      titleWidget: Text(
+        widget.occupant.nick,
+        semanticsLabel: memberLabel,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: context.textTheme.small.strong,
+      ),
+      subtitle: [
+        if (widget.subtitle.isNotEmpty) widget.subtitle,
+        if (_actionBusy) widget.l10n.commonWorking,
+      ].join(' • '),
       paintSurface: false,
       tapBounce: false,
       contentPadding: EdgeInsetsDirectional.fromSTEB(
@@ -871,16 +933,22 @@ class _MemberTileState extends State<_MemberTile> {
               cornerRadius: context.radii.squircle,
               child: AxiPopover(
                 controller: _popoverController,
+                semanticsLabel: menuLabel,
                 closeOnTapOutside: true,
                 padding: EdgeInsets.zero,
                 decoration: ShadDecoration.none,
                 shadows: const <BoxShadow>[],
-                popover: (context) => AxiMenu(actions: menuActions),
+                popover: (context) => AxiMenu(
+                  actions: menuActions,
+                  footer: _error == null
+                      ? null
+                      : _MemberActionError(error: _error!),
+                ),
                 child: _MemberActionsMenuButton(
                   backgroundColor: tileBackgroundColor,
                   loading: _actionBusy,
                   onPressed: _actionBusy ? null : _popoverController.toggle,
-                  l10n: widget.l10n,
+                  semanticLabel: menuLabel,
                 ),
               ),
             ),
@@ -898,16 +966,70 @@ class _MemberTileState extends State<_MemberTile> {
         },
       ),
     );
-    final interactiveTile = tileSurface.withTapBounce(
-      enabled: _hasActionPanel && !_actionBusy,
-    );
+    final interactiveTile = tileSurface.withTapBounce(enabled: _hasActionPanel);
+    final Widget row;
     if (!_hasActionPanel) {
-      return interactiveTile;
+      row = Focus(
+        focusNode: widget.focusNode,
+        skipTraversal: true,
+        includeSemantics: false,
+        child: AnimatedBuilder(
+          animation: widget.focusNode,
+          builder: (context, child) => Semantics(
+            container: true,
+            focusable: true,
+            focused: widget.focusNode.hasPrimaryFocus,
+            onFocus: widget.focusNode.requestFocus,
+            label: [
+              memberLabel,
+              if (widget.subtitle.isNotEmpty) widget.subtitle,
+            ].join(', '),
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: context.radius,
+                  side: widget.focusNode.hasPrimaryFocus
+                      ? context.borderSide.copyWith(color: colors.ring)
+                      : BorderSide.none,
+                ),
+              ),
+              child: child,
+            ),
+          ),
+          child: ExcludeSemantics(child: interactiveTile),
+        ),
+      );
+    } else {
+      row = AxiContextMenuRegion(
+        controller: _contextMenuController,
+        items: [
+          AxiMenu(
+            actions: menuActions,
+            footer: _error == null ? null : _MemberActionError(error: _error!),
+          ),
+        ],
+        child: interactiveTile,
+      );
     }
-    return AxiContextMenuRegion(
-      controller: _contextMenuController,
-      items: [AxiMenu(actions: menuActions)],
-      child: interactiveTile,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        AnimatedBuilder(
+          animation: Listenable.merge([
+            _popoverController,
+            _contextMenuController,
+          ]),
+          builder: (context, child) =>
+              _error != null &&
+                  !_popoverController.isOpen &&
+                  !_contextMenuController.isOpen
+              ? _MemberActionError(error: _error!)
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
   }
 }
@@ -919,15 +1041,30 @@ class _MemberActionSpec {
     required this.icon,
     required this.onPressed,
     this.destructive = false,
-    this.timeoutMessage,
   });
 
   final String id;
   final String label;
   final IconData icon;
   final bool destructive;
-  final String? timeoutMessage;
-  final Future<void> Function() onPressed;
+  final Future<ChatMessageKey?> Function() onPressed;
+}
+
+class _MemberActionError extends StatelessWidget {
+  const _MemberActionError({required this.error});
+
+  final ChatMessageKey error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.all(context.spacing.s),
+      child: Semantics(
+        liveRegion: true,
+        child: AxiErrorText(error.label(context.l10n)),
+      ),
+    );
+  }
 }
 
 class _MemberActionsMenuButton extends StatelessWidget {
@@ -935,13 +1072,13 @@ class _MemberActionsMenuButton extends StatelessWidget {
     required this.backgroundColor,
     required this.loading,
     required this.onPressed,
-    required this.l10n,
+    required this.semanticLabel,
   });
 
   final Color backgroundColor;
   final bool loading;
   final VoidCallback? onPressed;
-  final AppLocalizations l10n;
+  final String semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -949,8 +1086,9 @@ class _MemberActionsMenuButton extends StatelessWidget {
     final sizing = context.sizing;
     return AxiIconButton(
       iconData: LucideIcons.ellipsisVertical,
-      tooltip: l10n.commonMoreOptions,
-      semanticLabel: l10n.commonMoreOptions,
+      tooltip: semanticLabel,
+      semanticLabel: semanticLabel,
+      skipTraversal: true,
       onPressed: onPressed,
       loading: loading,
       iconSize: sizing.iconButtonIconSize,
@@ -1023,33 +1161,33 @@ class _MemberActionDescriptor {
   }
 }
 
-String _avatarKey(Occupant occupant) {
-  return occupant.avatarKey;
-}
-
 class RoomAvatarEditorSheet extends StatefulWidget {
   const RoomAvatarEditorSheet({
     required this.avatarPath,
     required this.onCancel,
     required this.onSave,
+    required this.onSaved,
     super.key,
   });
 
   final String? avatarPath;
   final VoidCallback onCancel;
-  final ValueChanged<AvatarUploadPayload> onSave;
+  final Future<ChatMessageKey?> Function(AvatarUploadPayload avatar) onSave;
+  final VoidCallback onSaved;
 
   @override
   State<RoomAvatarEditorSheet> createState() => _RoomAvatarEditorSheetState();
 
-  static Future<AvatarUploadPayload?> show(
+  static Future<void> show(
     BuildContext context, {
+    required Future<ChatMessageKey?> Function(AvatarUploadPayload avatar)
+    onSave,
     String? avatarPath,
   }) {
     final locate = context.read;
     final xmppService = locate<XmppService>();
     final dialogMaxWidth = context.sizing.dialogMaxWidth;
-    return showAdaptiveBottomSheet<AvatarUploadPayload>(
+    return showAdaptiveBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       preferDialogOnMobile: true,
@@ -1068,7 +1206,8 @@ class RoomAvatarEditorSheet extends StatefulWidget {
           child: RoomAvatarEditorSheet(
             avatarPath: avatarPath,
             onCancel: () => pop(),
-            onSave: (payload) => pop(payload),
+            onSave: onSave,
+            onSaved: () => pop(),
           ),
         );
       },
@@ -1077,6 +1216,9 @@ class RoomAvatarEditorSheet extends StatefulWidget {
 }
 
 class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
+  Future<void>? _saveOperation;
+  ChatMessageKey? _saveError;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1086,13 +1228,35 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
   }
 
   Future<void> _handleSave() async {
-    if (context.read<AvatarEditorCubit>().state.isBusy) return;
+    if (_saveOperation != null ||
+        context.read<AvatarEditorCubit>().state.isBusy) {
+      return;
+    }
+    final operation = _save();
+    setState(() {
+      _saveOperation = operation;
+      _saveError = null;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _saveOperation = null);
+    }
+  }
+
+  Future<void> _save() async {
     context.read<AvatarEditorCubit>().pauseCarousel();
     final payload = await context
         .read<AvatarEditorCubit>()
         .buildSelectedAvatarPayload();
-    if (payload == null) return;
-    widget.onSave(payload);
+    if (!mounted || payload == null) return;
+    final error = await widget.onSave(payload);
+    if (!mounted) return;
+    if (error == null) {
+      if (ModalRoute.of(context)?.isCurrent == true) widget.onSaved();
+    } else {
+      setState(() => _saveError = error);
+    }
   }
 
   @override
@@ -1102,81 +1266,88 @@ class _RoomAvatarEditorSheetState extends State<RoomAvatarEditorSheet> {
     final spacing = context.spacing;
     return BlocBuilder<AvatarEditorCubit, AvatarEditorState>(
       builder: (context, avatarState) {
-        final errorText = avatarState.errorType?.resolve(l10n);
+        final errorText =
+            _saveError?.label(l10n) ?? avatarState.errorType?.resolve(l10n);
         final saveEnabled =
-            !avatarState.isBusy && avatarState.draftAvatar != null;
+            _saveOperation == null &&
+            !avatarState.isBusy &&
+            avatarState.draftAvatar != null;
         final useActionEnabled = avatarState.canUseCarouselAvatar;
         final Widget actions = AxiDialogActions(
           children: [
             AxiButton.outline(
-              onPressed: widget.onCancel,
+              onPressed: _saveOperation == null ? widget.onCancel : null,
               child: Text(l10n.commonCancel),
             ),
             AxiButton.primary(
               onPressed: saveEnabled ? _handleSave : null,
+              loading: _saveOperation != null,
               child: Text(l10n.avatarSaveAvatar),
             ),
           ],
         );
-        return AxiDialogScaffold.sections(
-          header: AxiDialogHeader(
-            title: Text(l10n.mucEditAvatar, style: titleStyle),
-            onClose: widget.onCancel,
-          ),
-          footer: actions,
-          sections: [
-            AxiModalSection(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SignupAvatarEditorPanel(
-                    processing: avatarState.isBusy,
-                    mode: avatarState.editorMode,
-                    avatarBytes: avatarState.previewBytes,
-                    showRotationTimer: avatarState.carouselRunning,
-                    rotationStartedAt: avatarState.carouselStartedAt,
-                    rotationDuration: AvatarEditorCubit.avatarCarouselInterval,
-                    cropBytes: avatarState.draftAvatar?.sourceBytes,
-                    cropRect: avatarState.draftAvatar?.cropRect,
-                    imageWidth: avatarState.draftAvatar?.sourceWidth
-                        ?.toDouble(),
-                    imageHeight: avatarState.draftAvatar?.sourceHeight
-                        ?.toDouble(),
-                    onCropChanged: (rect) =>
-                        context.read<AvatarEditorCubit>().updateCropRect(rect),
-                    onCropReset: () =>
-                        context.read<AvatarEditorCubit>().resetCrop(),
-                    onCropCommitted: (rect) =>
-                        context.read<AvatarEditorCubit>().commitCrop(rect),
-                    onShuffle: () => context
-                        .read<AvatarEditorCubit>()
-                        .pauseOnPreviewAvatar(context.colorScheme),
-                    onUpload: () =>
-                        context.read<AvatarEditorCubit>().pickImage(),
-                    onUseCurrent: () => context
-                        .read<AvatarEditorCubit>()
-                        .selectCarouselAvatar(),
-                    useActionEnabled: useActionEnabled,
-                    canShuffleBackground: avatarState.canShuffleBackground,
-                    onShuffleBackground: avatarState.canShuffleBackground
-                        ? () => context
-                              .read<AvatarEditorCubit>()
-                              .shuffleBackground(context.colorScheme)
-                        : null,
-                  ),
-                  if (errorText != null) ...[
-                    SizedBox(height: spacing.s),
-                    Text(
-                      errorText,
-                      style: context.textTheme.small.copyWith(
-                        color: context.colorScheme.destructive,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+        return PopScope(
+          canPop: _saveOperation == null,
+          child: AxiDialogScaffold.sections(
+            header: AxiDialogHeader(
+              title: Text(l10n.mucEditAvatar, style: titleStyle),
+              onClose: _saveOperation == null ? widget.onCancel : null,
             ),
-          ],
+            footer: actions,
+            sections: [
+              AxiModalSection(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SignupAvatarEditorPanel(
+                      processing: avatarState.isBusy || _saveOperation != null,
+                      mode: avatarState.editorMode,
+                      avatarBytes: avatarState.previewBytes,
+                      showRotationTimer: avatarState.carouselRunning,
+                      rotationStartedAt: avatarState.carouselStartedAt,
+                      rotationDuration:
+                          AvatarEditorCubit.avatarCarouselInterval,
+                      cropBytes: avatarState.draftAvatar?.sourceBytes,
+                      cropRect: avatarState.draftAvatar?.cropRect,
+                      imageWidth: avatarState.draftAvatar?.sourceWidth
+                          ?.toDouble(),
+                      imageHeight: avatarState.draftAvatar?.sourceHeight
+                          ?.toDouble(),
+                      onCropChanged: (rect) => context
+                          .read<AvatarEditorCubit>()
+                          .updateCropRect(rect),
+                      onCropReset: () =>
+                          context.read<AvatarEditorCubit>().resetCrop(),
+                      onCropCommitted: (rect) =>
+                          context.read<AvatarEditorCubit>().commitCrop(rect),
+                      onShuffle: () => context
+                          .read<AvatarEditorCubit>()
+                          .pauseOnPreviewAvatar(context.colorScheme),
+                      onUpload: () =>
+                          context.read<AvatarEditorCubit>().pickImage(),
+                      onUseCurrent: () => context
+                          .read<AvatarEditorCubit>()
+                          .selectCarouselAvatar(),
+                      useActionEnabled: useActionEnabled,
+                      canShuffleBackground: avatarState.canShuffleBackground,
+                      onShuffleBackground: avatarState.canShuffleBackground
+                          ? () => context
+                                .read<AvatarEditorCubit>()
+                                .shuffleBackground(context.colorScheme)
+                          : null,
+                    ),
+                    if (errorText != null) ...[
+                      SizedBox(height: spacing.s),
+                      Semantics(
+                        liveRegion: true,
+                        child: AxiErrorText(errorText),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -1200,10 +1371,7 @@ bool _isMucInviteEligibleAddress(String? address, {required String? domain}) {
   if (addressDomain == null || addressDomain.isEmpty) {
     return false;
   }
-  if (domain != null && addressDomain == domain) {
-    return true;
-  }
-  return isAxiJid(bare);
+  return domain != null && addressDomain == domain;
 }
 
 bool _isMucInviteEligibleChat(
@@ -1238,89 +1406,180 @@ String? _mucInviteChatAddress(chat_models.Chat chat) {
   return validatedBareAddress(chat.peerJid);
 }
 
-class _InviteChipsSheet extends StatelessWidget {
-  const _InviteChipsSheet({
-    required this.initialRecipients,
-    required this.onClose,
-  });
+class _InviteChipsSheet extends StatefulWidget {
+  const _InviteChipsSheet({required this.onInvite, required this.onClose});
 
-  final List<ComposerRecipient> initialRecipients;
+  final Future<ChatMessageKey?> Function(String jid) onInvite;
   final VoidCallback onClose;
+
+  @override
+  State<_InviteChipsSheet> createState() => _InviteChipsSheetState();
+}
+
+class _InviteChipsSheetState extends State<_InviteChipsSheet> {
+  List<ComposerRecipient> _recipients = const [];
+  Future<void>? _submission;
+  ChatMessageKey? _error;
+
+  Future<void> _submit(
+    BuildContext context,
+    List<ComposerRecipient> recipients,
+  ) async {
+    if (_submission != null) return;
+    final domain = _mucInviteAccountDomain(context.read<ChatsCubit>().selfJid);
+    for (final recipient in recipients) {
+      if (!_isMucInviteEligibleTarget(recipient.target, domain: domain) ||
+          _mucInviteAddressForTarget(recipient.target) == null) {
+        setState(() => _error = ChatMessageKey.chatInviteDomainRestricted);
+        return;
+      }
+    }
+    final submission = _sendInvites(recipients);
+    setState(() {
+      _submission = submission;
+      _error = null;
+    });
+    try {
+      await submission;
+    } finally {
+      if (mounted) setState(() => _submission = null);
+    }
+  }
+
+  Future<void> _sendInvites(List<ComposerRecipient> recipients) async {
+    for (final recipient in recipients) {
+      final invitee = _mucInviteAddressForTarget(recipient.target);
+      if (invitee == null) {
+        setState(() => _error = ChatMessageKey.chatInviteDomainRestricted);
+        return;
+      }
+      final error = await widget.onInvite(invitee);
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _error = error);
+        return;
+      }
+      setState(() {
+        _recipients = _recipients
+            .where((item) => item.key != recipient.key)
+            .toList(growable: false);
+      });
+    }
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      widget.onClose();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return RecipientPickerSheet(
-      title: Text(l10n.mucInviteUsers),
-      primaryLabel: l10n.commonSend,
-      primaryIconData: LucideIcons.send,
-      initialRecipients: initialRecipients,
-      onClose: onClose,
-      chatFilter: (chat, selfJid) {
-        return _isMucInviteEligibleChat(
-          chat,
-          domain: _mucInviteAccountDomain(selfJid),
-        );
-      },
-      databaseSuggestionFilter: (address, selfJid) {
-        return _isMucInviteEligibleAddress(
-          address,
-          domain: _mucInviteAccountDomain(selfJid),
-        );
-      },
-      resolveRecipient: (context, target, selfJid) {
-        if (!_isMucInviteEligibleTarget(
-          target,
-          domain: _mucInviteAccountDomain(selfJid),
-        )) {
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.mucInviteEligibleRecipientsOnly,
-          );
-          return null;
-        }
-        return target;
-      },
-      onSubmit: (context, recipients) {
-        final invitees = <String>[];
-        for (final recipient in recipients) {
-          final target = recipient.target;
-          final accountDomain = _mucInviteAccountDomain(
-            context.read<ChatsCubit>().selfJid,
-          );
-          if (!_isMucInviteEligibleTarget(target, domain: accountDomain)) {
-            FeedbackSystem.showInfo(
-              context,
-              context.l10n.mucInviteEligibleRecipientsOnly,
-            );
-            return;
-          }
+    return PopScope(
+      canPop: _submission == null,
+      child: RecipientPickerSheet(
+        title: Text(l10n.mucInviteUsers),
+        primaryLabel: l10n.commonSend,
+        primaryIconData: LucideIcons.send,
+        recipients: _recipients,
+        onRecipientsChanged: (recipients) {
+          if (_submission != null) return;
+          setState(() => _recipients = recipients);
+        },
+        loading: _submission != null,
+        errorText: _error?.label(l10n),
+        onClose: widget.onClose,
+        recipientKeyBuilder: (target) {
           final invitee = _mucInviteAddressForTarget(target);
           if (invitee == null) {
+            throw StateError(
+              'An invitation recipient requires a bare address.',
+            );
+          }
+          return ComposerRecipientKey(invitee);
+        },
+        chatFilter: (chat, selfJid) {
+          return _isMucInviteEligibleChat(
+            chat,
+            domain: _mucInviteAccountDomain(selfJid),
+          );
+        },
+        databaseSuggestionFilter: (address, selfJid) {
+          return _isMucInviteEligibleAddress(
+            address,
+            domain: _mucInviteAccountDomain(selfJid),
+          );
+        },
+        resolveRecipient: (context, target, selfJid) {
+          if (!_isMucInviteEligibleTarget(
+            target,
+            domain: _mucInviteAccountDomain(selfJid),
+          )) {
             FeedbackSystem.showInfo(
               context,
               context.l10n.mucInviteEligibleRecipientsOnly,
             );
-            return;
+            return null;
           }
-          invitees.add(invitee);
-        }
-        Navigator.of(context).pop(invitees);
-      },
+          return target;
+        },
+        onSubmit: _submit,
+      ),
     );
   }
 }
 
-class _NicknameSheet extends StatelessWidget {
+class _NicknameSheet extends StatefulWidget {
   const _NicknameSheet({
-    required this.controller,
+    required this.initialNickname,
     required this.onSubmit,
+    required this.onSaved,
     required this.onCancel,
   });
 
-  final TextEditingController controller;
-  final ValueChanged<String> onSubmit;
+  final String? initialNickname;
+  final Future<ChatMessageKey?> Function(String nickname) onSubmit;
+  final VoidCallback onSaved;
   final VoidCallback onCancel;
+
+  @override
+  State<_NicknameSheet> createState() => _NicknameSheetState();
+}
+
+class _NicknameSheetState extends State<_NicknameSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialNickname ?? '',
+  );
+  Future<ChatMessageKey?>? _submission;
+  ChatMessageKey? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submission != null ||
+        _formKey.currentState?.validateAndFocus() != true) {
+      return;
+    }
+    final submission = widget.onSubmit(_controller.text.trim());
+    setState(() {
+      _submission = submission;
+      _error = null;
+    });
+    try {
+      final error = await submission;
+      if (!mounted) return;
+      if (error == null) {
+        if (ModalRoute.of(context)?.isCurrent == true) widget.onSaved();
+      } else {
+        setState(() => _error = error);
+      }
+    } finally {
+      if (mounted) setState(() => _submission = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1328,31 +1587,52 @@ class _NicknameSheet extends StatelessWidget {
     final Widget actions = AxiDialogActions(
       children: [
         AxiButton.outline(
-          onPressed: () => closeSheetWithKeyboardDismiss(context, onCancel),
+          onPressed: _submission != null
+              ? null
+              : () => closeSheetWithKeyboardDismiss(context, widget.onCancel),
           child: Text(l10n.commonCancel),
         ),
         AxiButton.primary(
-          onPressed: () => onSubmit(controller.text.trim()),
+          onPressed: _submission == null ? _submit : null,
+          loading: _submission != null,
           child: Text(l10n.mucUpdateNickname),
         ),
       ],
     );
-    return AxiDialogScaffold.sections(
-      header: AxiDialogHeader(
-        title: Text(l10n.mucChangeNicknameTitle),
-        onClose: onCancel,
-      ),
-      footer: actions,
-      sections: [
-        AxiModalSection.compact(
-          child: AxiTextFormField(
-            controller: controller,
-            autofocus: true,
-            placeholder: Text(l10n.mucEnterNicknamePlaceholder),
-            onSubmitted: onSubmit,
+    return PopScope(
+      canPop: _submission == null,
+      child: Form(
+        key: _formKey,
+        child: AxiDialogScaffold.sections(
+          header: AxiDialogHeader(
+            title: Text(l10n.mucChangeNicknameTitle),
+            onClose: _submission == null ? widget.onCancel : null,
           ),
+          footer: actions,
+          sections: [
+            AxiModalSection.compact(
+              child: AxiTextFormField(
+                controller: _controller,
+                autofocus: true,
+                readOnly: _submission != null,
+                semanticsLabel: l10n.contactsNicknameLabel,
+                placeholder: Text(l10n.mucEnterNicknamePlaceholder),
+                validator: (value) => value.trim().isEmpty
+                    ? l10n.mucEnterNicknamePlaceholder
+                    : null,
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+            if (_error != null)
+              AxiModalSection.compact(
+                child: Semantics(
+                  liveRegion: true,
+                  child: AxiErrorText(_error!.label(l10n)),
+                ),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

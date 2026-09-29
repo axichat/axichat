@@ -12,6 +12,7 @@ const double _chatCalendarTransitionHiddenValue = 0.0;
 
 class _RoomMembersDrawerContent extends StatelessWidget {
   const _RoomMembersDrawerContent({
+    required this.chatId,
     required this.onInvite,
     required this.onAction,
     required this.onOpenDirectChat,
@@ -21,15 +22,16 @@ class _RoomMembersDrawerContent extends StatelessWidget {
     required this.onClose,
   });
 
-  final ValueChanged<String> onInvite;
-  final Future<void> Function(
+  final String chatId;
+  final Future<ChatMessageKey?> Function(String jid) onInvite;
+  final Future<ChatMessageKey?> Function(
     String occupantId,
     MucModerationAction action,
     String actionLabel,
   )
   onAction;
   final Future<bool> Function(String jid) onOpenDirectChat;
-  final ValueChanged<String> onChangeNickname;
+  final Future<ChatMessageKey?> Function(String nickname) onChangeNickname;
   final Future<void> Function() onLeaveRoom;
   final Future<void> Function() onDestroyRoom;
   final VoidCallback onClose;
@@ -43,6 +45,19 @@ class _RoomMembersDrawerContent extends StatelessWidget {
       child: BlocBuilder<ChatBloc, ChatState>(
         builder: (context, state) {
           final l10n = context.l10n;
+          if (state.chat?.chatId != chatId) {
+            return AxiDialogScaffold.sections(
+              header: AxiDialogHeader(
+                title: Text(l10n.chatRoomMembers),
+                onClose: onClose,
+              ),
+              sections: [
+                AxiModalSection(
+                  child: AxiErrorText(l10n.messageErrorServiceUnavailable),
+                ),
+              ],
+            );
+          }
           final roomState = state.roomState;
           if (roomState == null ||
               (!roomState.isReadyForMessaging &&
@@ -51,25 +66,31 @@ class _RoomMembersDrawerContent extends StatelessWidget {
             final colors = context.colorScheme;
             final textTheme = context.textTheme;
             final spacing = context.spacing;
-            return SafeArea(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AxiProgressIndicator(
-                      color: colors.foreground,
-                      semanticsLabel: l10n.chatMembersLoading,
-                    ),
-                    SizedBox(height: spacing.s),
-                    Text(
-                      l10n.chatMembersLoadingEllipsis,
-                      style: textTheme.muted.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
+            return AxiDialogScaffold.sections(
+              header: AxiDialogHeader(
+                title: Text(l10n.chatRoomMembers),
+                onClose: onClose,
               ),
+              sections: [
+                AxiModalSection(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AxiProgressIndicator(
+                        color: colors.foreground,
+                        semanticsLabel: l10n.chatMembersLoading,
+                      ),
+                      SizedBox(height: spacing.s),
+                      Text(
+                        l10n.chatMembersLoadingEllipsis,
+                        style: textTheme.muted.copyWith(
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             );
           }
           return RoomMembersContent(

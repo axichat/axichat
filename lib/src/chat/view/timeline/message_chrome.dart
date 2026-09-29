@@ -611,8 +611,7 @@ class _ChatTimelineMessageInteractionView extends StatelessWidget {
     required RoomState? roomState,
   })
   onPinToggleRequested;
-  final void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested;
+  final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
   final void Function(Message message) onToggleMultiSelectRequested;
   final void Function(Message message, String emoji)
@@ -983,8 +982,7 @@ class _ChatTimelineMessageChromeView extends StatelessWidget {
     required RoomState? roomState,
   })
   onPinToggleRequested;
-  final void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested;
+  final Future<void> Function(Message message) onRevokeInviteRequested;
   final void Function(Message message) onBubbleTapRequested;
   final TapRegionCallback onTapOutsideRequested;
   final void Function(Message message) onToggleMultiSelectRequested;
@@ -1947,8 +1945,7 @@ _resolveTimelineMessageActionCallbacks({
     required RoomState? roomState,
   })
   onPinToggleRequested,
-  required void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested,
+  required Future<void> Function(Message message) onRevokeInviteRequested,
   required void Function(Message message) onBubbleTapRequested,
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,
@@ -2028,10 +2025,7 @@ _resolveTimelineMessageActionCallbacks({
 
   VoidCallback? onRevokeInvite;
   if (!readOnly && timelineMessageItem.inviteRevokeActionEnabled) {
-    onRevokeInvite = () => onRevokeInviteRequested(
-      messageModel,
-      inviteeJidFallback: chatEntity?.peerJid,
-    );
+    onRevokeInvite = () => unawaited(onRevokeInviteRequested(messageModel));
   }
 
   VoidCallback? onBubbleTap;

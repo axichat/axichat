@@ -36,7 +36,12 @@ class _ChatTopPanelVisibility extends StatelessWidget {
           return Stack(
             alignment: Alignment.topCenter,
             children: [
-              ...previousChildren,
+              for (final previous in previousChildren)
+                ExcludeFocus(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(child: previous),
+                  ),
+                ),
               if (currentChild case final Widget current) current,
             ],
           );
@@ -867,7 +872,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                         );
                         composerChild = _InlineExpandedDraftComposerSection(
                           key: const ValueKey<String>('expanded-composer'),
-                          enabled: !roomBootstrapInProgress && !roomJoinFailed,
+                          enabled:
+                              !roomBootstrapInProgress &&
+                              !roomJoinFailed &&
+                              !owner._inlineComposerEditingLocked,
                           controller: owner._inlineComposerController,
                           recipients: recipients,
                           availableChats: availableChats,
@@ -949,7 +957,10 @@ class _ChatScaffoldBody extends StatelessWidget {
                       } else {
                         composerChild = _ChatComposerSection(
                           key: owner._inlineComposerKey,
-                          enabled: !roomBootstrapInProgress && !roomJoinFailed,
+                          enabled:
+                              !roomBootstrapInProgress &&
+                              !roomJoinFailed &&
+                              !owner._inlineComposerEditingLocked,
                           hintText: composerHintText,
                           controller: owner._inlineComposerController,
                           recipients: recipients,

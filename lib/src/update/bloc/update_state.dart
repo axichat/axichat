@@ -14,6 +14,7 @@ final class UpdateState extends Equatable {
     this.dismissedAt,
     this.isChecking = false,
     this.isPerformingAction = false,
+    this.actionOffer,
     this.actionFailure,
   });
 
@@ -26,10 +27,16 @@ final class UpdateState extends Equatable {
   final DateTime? dismissedAt;
   final bool isChecking;
   final bool isPerformingAction;
+  final UpdateOffer? actionOffer;
   final UpdateActionFailure? actionFailure;
 
+  UpdateOffer? get statusOffer {
+    if (isPerformingAction || actionFailure != null) return actionOffer;
+    return currentOffer;
+  }
+
   UpdateOffer? get pendingOffer {
-    final currentOffer = this.currentOffer;
+    final currentOffer = statusOffer;
     if (currentOffer == null) {
       return null;
     }
@@ -39,7 +46,7 @@ final class UpdateState extends Equatable {
     return currentOffer;
   }
 
-  bool get hasUpdate => currentOffer != null;
+  bool get hasUpdate => statusOffer != null;
 
   UpdateState copyWith({
     UpdateChannel? channel,
@@ -51,12 +58,14 @@ final class UpdateState extends Equatable {
     DateTime? dismissedAt,
     bool? isChecking,
     bool? isPerformingAction,
+    UpdateOffer? actionOffer,
     UpdateActionFailure? actionFailure,
     bool clearInstalledVersion = false,
     bool clearInstalledBuild = false,
     bool clearCurrentOffer = false,
     bool clearDismissedOfferId = false,
     bool clearActionFailure = false,
+    bool clearActionOffer = false,
   }) => UpdateState(
     channel: channel ?? this.channel,
     shorebirdStatus: shorebirdStatus ?? this.shorebirdStatus,
@@ -73,6 +82,7 @@ final class UpdateState extends Equatable {
     dismissedAt: clearDismissedOfferId ? null : dismissedAt ?? this.dismissedAt,
     isChecking: isChecking ?? this.isChecking,
     isPerformingAction: isPerformingAction ?? this.isPerformingAction,
+    actionOffer: clearActionOffer ? null : actionOffer ?? this.actionOffer,
     actionFailure: clearActionFailure
         ? null
         : actionFailure ?? this.actionFailure,
@@ -94,6 +104,7 @@ final class UpdateState extends Equatable {
     dismissedAt,
     isChecking,
     isPerformingAction,
+    actionOffer,
     actionFailure,
   ];
 }

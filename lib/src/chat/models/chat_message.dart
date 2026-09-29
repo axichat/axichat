@@ -55,6 +55,7 @@ enum ChatMessageKey {
   chatComposerSendFailed,
   chatAxichatInvitePreferenceFailed,
   draftConflictSendBlocked,
+  draftSendInProgress,
   chatComposerPartialSendWarning,
   chatEmailResendFailedDetails,
   chatDraftSaved,
@@ -188,6 +189,7 @@ extension ChatMessageKeyL10n on ChatMessageKey {
     ChatMessageKey.chatAxichatInvitePreferenceFailed =>
       l10n.chatAxichatInvitePreferenceFailed,
     ChatMessageKey.draftConflictSendBlocked => l10n.draftConflictSendBlocked,
+    ChatMessageKey.draftSendInProgress => l10n.draftSendInProgress,
     ChatMessageKey.chatComposerPartialSendWarning =>
       l10n.chatComposerPartialSendWarning,
     ChatMessageKey.chatEmailResendFailedDetails =>

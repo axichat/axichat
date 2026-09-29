@@ -61,6 +61,7 @@ class _AttachmentApprovalDialogState extends State<AttachmentApprovalDialog> {
       title: Text(widget.title, style: context.modalHeaderTextStyle),
       actions: [
         AxiButton(
+          autofocus: true,
           onPressed: () => pop(
             const AttachmentApprovalDecision(
               approved: false,
@@ -136,6 +137,7 @@ class _AttachmentAutoDownloadSelect extends StatelessWidget {
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: sizing.menuMaxWidth),
           child: AxiDropdown<AttachmentAutoDownload?>(
+            semanticLabel: label,
             maxWidth: sizing.menuMaxWidth,
             value: value,
             onChanged: onChanged,

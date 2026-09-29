@@ -20,7 +20,9 @@ extension AxiFormValidation on FormState {
       nodes,
       FocusScope.of(context),
     );
-    if (ordered.isNotEmpty) ordered.first.requestFocus();
+    if (ordered.isNotEmpty) {
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(ordered.first);
+    }
     return false;
   }
 }

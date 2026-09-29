@@ -21,6 +21,7 @@ class SignupAvatarSelector extends StatefulWidget {
     this.rotationStartedAt,
     required this.rotationDuration,
     required this.onTap,
+    this.focusNode,
   });
 
   final Uint8List? bytes;
@@ -30,6 +31,7 @@ class SignupAvatarSelector extends StatefulWidget {
   final DateTime? rotationStartedAt;
   final Duration rotationDuration;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   State<SignupAvatarSelector> createState() => _SignupAvatarSelectorState();
@@ -79,6 +81,7 @@ class _SignupAvatarSelectorState extends State<SignupAvatarSelector> {
         shape: overlayShape,
         clipBehavior: Clip.antiAlias,
         child: AxiButtonInteraction(
+          focusNode: widget.focusNode,
           enabled: !widget.processing,
           busy: widget.processing,
           semanticLabel: context.l10n.signupAvatarEdit,

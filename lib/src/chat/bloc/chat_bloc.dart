@@ -133,6 +133,8 @@ EventTransformer<ChatMessageSent> _dedupeConcurrentChatMessageSends() {
           return true;
         }
         final completer = event.completer;
+        final accepted = event.accepted;
+        if (accepted != null && !accepted.isCompleted) accepted.complete(null);
         if (completer != null && !completer.isCompleted) {
           completer.complete(
             ChatSendOutcome.blocked(
@@ -3233,10 +3235,26 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       _requestPendingUnreadDividerEmailContentPreparation();
     }
+    final focused = state.focused;
+    var focusedMessage = focused;
+    if (focused != null &&
+        focused.stanzaID.trim().isNotEmpty &&
+        chat != null &&
+        state.chat?.chatId == chat.chatId &&
+        focused.chatId == chat.chatId) {
+      for (final message in event.items) {
+        if (message.chatId == chat.chatId &&
+            message.stanzaID == focused.stanzaID) {
+          focusedMessage = message;
+          break;
+        }
+      }
+    }
     emit(
       _withEmailContentPreparationProjection(
         state.copyWith(
           items: filteredItems,
+          focused: focusedMessage,
           messagesLoaded:
               chat != null &&
               (state.messagesLoaded || !shouldAwaitPageEnrichment),
@@ -5679,113 +5697,70 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatInviteRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = event.chat;
-    if (chat.type != ChatType.groupChat) {
-      return;
-    }
-    final roomState = event.roomState;
-    if (roomState == null) {
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatMembersLoading,
-            variant: ChatToastVariant.warning,
-          ),
-          toastId: state.toastId + 1,
-        ),
-      );
-      return;
-    }
-    final canInvite =
-        roomState.myAffiliation.isOwner ||
-        roomState.myAffiliation.isAdmin ||
-        roomState.myRole.isModerator;
-    if (!canInvite) {
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatInvitePermissionDenied,
-            variant: ChatToastVariant.warning,
-          ),
-          toastId: state.toastId + 1,
-        ),
-      );
-      return;
-    }
-    final myDomain = _chatsService.myJid;
-    if (myDomain == null) return;
-    String? inviteeDomain;
-    String? inviteeBare;
+    ChatMessageKey? failure = ChatMessageKey.chatInviteSendFailed;
+    var variant = ChatToastVariant.destructive;
     try {
-      final jid = mox.JID.fromString(event.jid);
-      inviteeDomain = jid.domain;
-      inviteeBare = jid.toBare().toString();
-    } catch (_) {
-      inviteeDomain = null;
-    }
-    if (inviteeDomain == null ||
-        inviteeDomain != mox.JID.fromString(myDomain).domain) {
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatInviteDomainRestricted,
-            variant: ChatToastVariant.warning,
-          ),
-          toastId: state.toastId + 1,
-        ),
+      if (!sessionMode.allowsRemoteActivity) return;
+      final chat = event.chat;
+      if (chat.type != ChatType.groupChat ||
+          chat.accountJid != _chatsService.myJid ||
+          chat.chatId != chat.peerJid) {
+        return;
+      }
+      final roomState = event.roomState;
+      if (roomState == null) {
+        failure = ChatMessageKey.chatMembersLoading;
+        variant = ChatToastVariant.warning;
+        return;
+      }
+      if (!sameBareAddress(roomState.roomJid, chat.peerJid)) return;
+      if (!roomState.myAffiliation.isOwner &&
+          !roomState.myAffiliation.isAdmin &&
+          !roomState.myRole.isModerator) {
+        failure = ChatMessageKey.chatInvitePermissionDenied;
+        variant = ChatToastVariant.warning;
+        return;
+      }
+      final invitee = validatedBareAddress(event.jid);
+      final accountDomain = addressDomainPart(chat.accountJid);
+      if (invitee == null ||
+          accountDomain == null ||
+          addressDomainPart(invitee) != accountDomain) {
+        failure = ChatMessageKey.chatInviteDomainRestricted;
+        variant = ChatToastVariant.warning;
+        return;
+      }
+      if (roomState.occupants.values.any(
+        (occupant) => sameBareAddress(occupant.realJid, invitee),
+      )) {
+        failure = ChatMessageKey.chatInviteAlreadyMember;
+        variant = ChatToastVariant.warning;
+        return;
+      }
+      await _mucService.inviteUserToRoom(
+        roomJid: chat.chatId,
+        inviteeJid: invitee,
+        reason: event.reason,
       );
-      return;
-    }
-    final inviteeBareLower = inviteeBare?.toLowerCase();
-    if (inviteeBareLower != null) {
-      final alreadyMember = roomState.occupants.values.any(
-        (occupant) =>
-            occupant.realJid != null &&
-            mox.JID
-                    .fromString(occupant.realJid!)
-                    .toBare()
-                    .toString()
-                    .toLowerCase() ==
-                inviteeBareLower,
-      );
-      if (alreadyMember) {
+      failure = null;
+    } on XmppException catch (error, stackTrace) {
+      _log.safeFine('Failed to send room invite.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.safeFine('Room invite timed out.', error, stackTrace);
+    } finally {
+      if (event.completer case final completer?) {
+        completer.complete(failure);
+      } else {
         emit(
           state.copyWith(
-            toast: const ChatToast(
-              message: ChatMessageKey.chatInviteAlreadyMember,
+            toast: ChatToast(
+              message: failure ?? ChatMessageKey.chatInviteSent,
+              variant: failure == null ? ChatToastVariant.info : variant,
             ),
             toastId: state.toastId + 1,
           ),
         );
-        return;
       }
-    }
-    try {
-      await _mucService.inviteUserToRoom(
-        roomJid: chat.chatId,
-        inviteeJid: inviteeBare ?? event.jid,
-        reason: event.reason,
-      );
-      emit(
-        state.copyWith(
-          toast: const ChatToast(message: ChatMessageKey.chatInviteSent),
-          toastId: state.toastId + 1,
-        ),
-      );
-    } catch (error, stackTrace) {
-      _log.fine('Failed to send room invite', error, stackTrace);
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatInviteSendFailed,
-            variant: ChatToastVariant.destructive,
-          ),
-          toastId: state.toastId + 1,
-        ),
-      );
     }
   }
 
@@ -5793,39 +5768,69 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatInviteRevocationRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final data = event.message.pseudoMessageData ?? const {};
-    final roomJid = data['roomJid'] as String?;
-    final invitee = data['invitee'] as String? ?? event.inviteeJidFallback;
-    final token = data['token'] as String?;
-    if (roomJid == null || invitee == null || token == null) {
-      return;
-    }
+    var revoked = false;
     try {
+      if (!sessionMode.allowsRemoteActivity) return;
+      final chat = state.chat;
+      final accountJid = validatedBareAddress(_chatsService.myJid);
+      final message = event.message;
+      if (chat == null ||
+          accountJid == null ||
+          chat.accountJid != accountJid ||
+          chat.type != ChatType.chat ||
+          chat.chatId != chat.peerJid ||
+          message.chatId != chat.chatId ||
+          validatedBareAddress(message.senderJid) != accountJid ||
+          message.pseudoMessageType != PseudoMessageType.mucInvite) {
+        return;
+      }
+      final data = message.pseudoMessageData;
+      if (data == null) return;
+      final room = data['roomJid'];
+      final recipient = data['invitee'];
+      final inviter = data['inviter'];
+      final token = data['token'];
+      if (room is! String ||
+          recipient is! String ||
+          inviter is! String ||
+          token is! String ||
+          token.isEmpty ||
+          token.trim() != token) {
+        return;
+      }
+      final roomJid = validatedMucRoomAddress(room);
+      final invitee = validatedBareAddress(recipient);
+      if (roomJid == null ||
+          invitee == null ||
+          invitee != chat.peerJid ||
+          validatedBareAddress(inviter) != accountJid) {
+        return;
+      }
       await _mucService.revokeInvite(
         roomJid: roomJid,
         inviteeJid: invitee,
         token: token,
       );
+      revoked = true;
+      if (state.chat?.chatId != message.chatId) return;
       emit(
         state.copyWith(
           toast: const ChatToast(message: ChatMessageKey.chatInviteRevoked),
           toastId: state.toastId + 1,
         ),
       );
-    } catch (error, stackTrace) {
-      _log.warning('Failed to revoke invite $token', error, stackTrace);
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatInviteRevokeFailed,
-            variant: ChatToastVariant.destructive,
-          ),
-          toastId: state.toastId + 1,
-        ),
+    } on XmppException catch (error, stackTrace) {
+      _log.safeWarning('Failed to revoke room invitation.', error, stackTrace);
+    } on TimeoutException catch (error, stackTrace) {
+      _log.safeWarning(
+        'Room invitation revocation timed out.',
+        error,
+        stackTrace,
       );
+    } finally {
+      if (!event.completer.isCompleted) {
+        event.completer.complete(revoked);
+      }
     }
   }
 
@@ -5833,48 +5838,67 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatInviteJoinRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final data = event.message.pseudoMessageData ?? const {};
-    final roomJid = data['roomJid'] as String?;
-    final roomName = data['roomName'] as String?;
-    final invitee = data['invitee'] as String?;
-    final inviter = data['inviter'] as String?;
-    final token = data['token'] as String?;
-    final password = data['password'] as String?;
-    if (roomJid == null) return;
-    if (invitee != null &&
-        _chatsService.myJid != null &&
-        !sameBareAddress(invitee, _chatsService.myJid)) {
-      return;
-    }
+    var joined = false;
     try {
+      if (!sessionMode.allowsRemoteActivity) return;
+      final chat = state.chat;
+      final accountJid = normalizedBareAddressValue(_chatsService.myJid);
+      if (chat == null ||
+          accountJid == null ||
+          chat.accountJid != accountJid ||
+          event.message.chatId != chat.chatId ||
+          event.message.pseudoMessageType != PseudoMessageType.mucInvite) {
+        return;
+      }
+      final data = event.message.pseudoMessageData;
+      if (data == null) return;
+      final rawRoom = data['roomJid'];
+      final roomName = data['roomName'];
+      final inviteToken = data['token'];
+      final inviter = data['inviter'];
+      final invitee = data['invitee'];
+      final password = data['password'];
+      if (rawRoom is! String ||
+          (roomName != null && roomName is! String) ||
+          (inviteToken != null && inviteToken is! String) ||
+          (inviter != null && inviter is! String) ||
+          (invitee != null && invitee is! String) ||
+          (password != null && password is! String)) {
+        return;
+      }
+      final roomJid = validatedMucRoomAddress(rawRoom);
+      if (roomJid == null ||
+          (inviteToken is String &&
+              (inviteToken.isEmpty || inviteToken.trim() != inviteToken)) ||
+          (invitee != null && !sameBareAddress(invitee, accountJid))) {
+        return;
+      }
       await _mucService.acceptRoomInvite(
         roomJid: roomJid,
-        roomName: roomName,
-        inviteToken: token,
-        inviterJid: inviter,
-        inviteeJid: invitee,
-        password: password,
+        roomName: roomName as String?,
+        inviteToken: inviteToken as String?,
+        inviterJid: inviter as String?,
+        inviteeJid: invitee as String?,
+        password: password as String?,
       );
+      if (_mucService.roomStateFor(roomJid)?.isReadyForMessaging != true) {
+        return;
+      }
+      joined = true;
       emit(
         state.copyWith(
           toast: const ChatToast(message: ChatMessageKey.chatInviteJoinSuccess),
           toastId: state.toastId + 1,
         ),
       );
-    } catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.warning('Failed to join invited room', error, stackTrace);
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatInviteJoinFailed,
-            variant: ChatToastVariant.destructive,
-          ),
-          toastId: state.toastId + 1,
-        ),
-      );
+    } on TimeoutException catch (error, stackTrace) {
+      _log.warning('Timed out joining invited room', error, stackTrace);
+    } finally {
+      if (!event.completer.isCompleted) {
+        event.completer.complete(joined);
+      }
     }
   }
 
@@ -5885,32 +5909,53 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (!sessionMode.allowsRemoteActivity) {
       final completer = event.completer;
       if (completer != null && !completer.isCompleted) {
-        completer.complete();
+        completer.completeError(XmppMessageException());
       }
       return;
     }
     final chat = state.chat;
     final completer = event.completer;
-    if (chat == null || chat.type != ChatType.groupChat) {
+    if (chat == null ||
+        chat.type != ChatType.groupChat ||
+        chat.accountJid == null ||
+        chat.accountJid != _chatsService.myJid ||
+        chat.peerJid != chat.chatId ||
+        chat.chatId != event.chatId) {
       if (completer != null && !completer.isCompleted) {
         completer.completeError(XmppMessageException());
       }
       return;
     }
-    final chatId = chat.chatId;
+    final chatId = event.chatId;
     try {
       await _mucService.leaveRoom(chatId);
-      emit(
-        state.copyWith(
-          roomState: _mucService.roomStateFor(chatId) ?? state.roomState,
-          roomMemberSections: const [],
-        ),
-      );
+      if (state.chat?.chatId == chatId) {
+        emit(
+          state.copyWith(
+            roomState: _mucService.roomStateFor(chatId) ?? state.roomState,
+            roomMemberSections: const [],
+          ),
+        );
+      }
       if (completer != null && !completer.isCompleted) {
         completer.complete();
       }
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.warning('Failed to leave room $chatId', error, stackTrace);
+      emit(
+        state.copyWith(
+          toast: const ChatToast(
+            message: ChatMessageKey.chatLeaveRoomFailed,
+            variant: ChatToastVariant.destructive,
+          ),
+          toastId: state.toastId + 1,
+        ),
+      );
+      if (completer != null && !completer.isCompleted) {
+        completer.completeError(XmppMessageException());
+      }
+    } on TimeoutException catch (error, stackTrace) {
+      _log.warning('Timed out leaving room $chatId', error, stackTrace);
       emit(
         state.copyWith(
           toast: const ChatToast(
@@ -5933,32 +5978,53 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (!sessionMode.allowsRemoteActivity) {
       final completer = event.completer;
       if (completer != null && !completer.isCompleted) {
-        completer.complete();
+        completer.completeError(XmppMessageException());
       }
       return;
     }
     final chat = state.chat;
     final completer = event.completer;
-    if (chat == null || chat.type != ChatType.groupChat) {
+    if (chat == null ||
+        chat.type != ChatType.groupChat ||
+        chat.accountJid == null ||
+        chat.accountJid != _chatsService.myJid ||
+        chat.peerJid != chat.chatId ||
+        chat.chatId != event.chatId) {
       if (completer != null && !completer.isCompleted) {
         completer.completeError(XmppMessageException());
       }
       return;
     }
-    final chatId = chat.chatId;
+    final chatId = event.chatId;
     try {
       await _mucService.destroyRoom(roomJid: chatId);
-      emit(
-        state.copyWith(
-          roomState: _mucService.roomStateFor(chatId) ?? state.roomState,
-          roomMemberSections: const [],
-        ),
-      );
+      if (state.chat?.chatId == chatId) {
+        emit(
+          state.copyWith(
+            roomState: _mucService.roomStateFor(chatId) ?? state.roomState,
+            roomMemberSections: const [],
+          ),
+        );
+      }
       if (completer != null && !completer.isCompleted) {
         completer.complete();
       }
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.warning('Failed to destroy room $chatId', error, stackTrace);
+      emit(
+        state.copyWith(
+          toast: const ChatToast(
+            message: ChatMessageKey.chatDestroyRoomFailed,
+            variant: ChatToastVariant.destructive,
+          ),
+          toastId: state.toastId + 1,
+        ),
+      );
+      if (completer != null && !completer.isCompleted) {
+        completer.completeError(XmppMessageException());
+      }
+    } on TimeoutException catch (error, stackTrace) {
+      _log.warning('Timed out destroying room $chatId', error, stackTrace);
       emit(
         state.copyWith(
           toast: const ChatToast(
@@ -5978,39 +6044,68 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatNicknameChangeRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = state.chat;
-    if (chat == null || chat.type != ChatType.groupChat) return;
-    final chatId = chat.chatId;
-    final trimmed = event.nickname.trim();
-    if (trimmed.isEmpty) return;
+    ChatMessageKey? failure = ChatMessageKey.chatNicknameUpdateFailed;
     try {
-      await _mucService.changeNickname(roomJid: chatId, nickname: trimmed);
+      final chat = state.chat;
+      final trimmed = event.nickname.trim();
+      if (!sessionMode.allowsRemoteActivity ||
+          chat == null ||
+          chat.type != ChatType.groupChat ||
+          chat.accountJid == null ||
+          chat.accountJid != _chatsService.myJid ||
+          chat.peerJid != chat.chatId ||
+          chat.chatId != event.chatId ||
+          trimmed.isEmpty) {
+        return;
+      }
+      await _mucService.changeNickname(
+        roomJid: event.chatId,
+        nickname: trimmed,
+      );
+      final roomState = _mucService.roomStateFor(event.chatId);
+      if (roomState == null ||
+          roomState.roomJid != chat.peerJid ||
+          !roomState.isReadyForMessaging ||
+          roomState.selfNick != trimmed) {
+        return;
+      }
+      failure = null;
+      if (state.chat?.chatId != event.chatId) return;
       emit(
         state.copyWith(
-          chat: state.chat?.copyWith(myNickname: trimmed),
-          roomState: _mucService.roomStateFor(chatId) ?? state.roomState,
+          roomState: roomState,
           toast: const ChatToast(message: ChatMessageKey.chatNicknameUpdated),
           toastId: state.toastId + 1,
         ),
       );
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.safeWarning(
-        'Failed to change nickname for $chatId',
+        'Failed to change nickname for ${event.chatId}',
         error,
         stackTrace,
       );
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatNicknameUpdateFailed,
-            variant: ChatToastVariant.destructive,
-          ),
-          toastId: state.toastId + 1,
-        ),
+    } on TimeoutException catch (error, stackTrace) {
+      _log.safeWarning(
+        'Timed out changing nickname for ${event.chatId}',
+        error,
+        stackTrace,
       );
+    } finally {
+      final completer = event.completer;
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(failure);
+      }
+      if (failure != null && completer == null) {
+        emit(
+          state.copyWith(
+            toast: ChatToast(
+              message: failure,
+              variant: ChatToastVariant.destructive,
+            ),
+            toastId: state.toastId + 1,
+          ),
+        );
+      }
     }
   }
 
@@ -6018,46 +6113,34 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatRoomAvatarChangeRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = event.chat;
-    if (chat.type != ChatType.groupChat) return;
-    final roomState = event.roomState;
-    final canEdit = roomState.canEditAvatar;
-    if (!canEdit) {
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatRoomAvatarPermissionDenied,
-            variant: ChatToastVariant.warning,
-          ),
-          toastId: state.toastId + 1,
-        ),
-      );
-      return;
-    }
-    if (event.avatar.bytes.isEmpty) return;
-    if (state.roomAvatarUpdateStatus.isLoading) return;
-    emit(state.copyWith(roomAvatarUpdateStatus: RequestStatus.loading));
+    ChatMessageKey? failure = ChatMessageKey.chatRoomAvatarUpdateFailed;
     try {
+      final chat = event.chat;
+      if (!sessionMode.allowsRemoteActivity ||
+          chat.type != ChatType.groupChat ||
+          chat.accountJid == null ||
+          chat.accountJid != _chatsService.myJid ||
+          chat.peerJid != chat.chatId ||
+          event.roomState.roomJid != chat.peerJid ||
+          state.chat?.chatId != chat.chatId ||
+          event.avatar.bytes.isEmpty) {
+        return;
+      }
+      final roomState = _mucService.roomStateFor(chat.chatId);
+      if (roomState == null ||
+          roomState.roomJid != chat.peerJid ||
+          !roomState.canEditAvatar) {
+        failure = ChatMessageKey.chatRoomAvatarPermissionDenied;
+        return;
+      }
+      emit(state.copyWith(roomAvatarUpdateStatus: RequestStatus.loading));
       final updated = await _mucService.updateRoomAvatar(
         roomJid: chat.chatId,
         avatar: event.avatar,
       );
-      if (!updated) {
-        emit(
-          state.copyWith(
-            roomAvatarUpdateStatus: RequestStatus.none,
-            toast: const ChatToast(
-              message: ChatMessageKey.chatRoomAvatarUpdateFailed,
-              variant: ChatToastVariant.destructive,
-            ),
-            toastId: state.toastId + 1,
-          ),
-        );
-        return;
-      }
+      if (!updated) return;
+      failure = null;
+      if (state.chat?.chatId != chat.chatId) return;
       emit(
         state.copyWith(
           roomAvatarUpdateStatus: RequestStatus.none,
@@ -6065,18 +6148,31 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           toastId: state.toastId + 1,
         ),
       );
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.safeWarning(_roomAvatarUpdateFailedLogMessage, error, stackTrace);
-      emit(
-        state.copyWith(
-          roomAvatarUpdateStatus: RequestStatus.none,
-          toast: const ChatToast(
-            message: ChatMessageKey.chatRoomAvatarUpdateFailed,
-            variant: ChatToastVariant.destructive,
+    } on TimeoutException catch (error, stackTrace) {
+      _log.safeWarning(_roomAvatarUpdateFailedLogMessage, error, stackTrace);
+    } on FileSystemException catch (error, stackTrace) {
+      _log.safeWarning(_roomAvatarUpdateFailedLogMessage, error, stackTrace);
+    } finally {
+      final completer = event.completer;
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(failure);
+      }
+      if (state.chat?.chatId == event.chat.chatId) {
+        emit(state.copyWith(roomAvatarUpdateStatus: RequestStatus.none));
+      }
+      if (failure != null && completer == null) {
+        emit(
+          state.copyWith(
+            toast: ChatToast(
+              message: failure,
+              variant: ChatToastVariant.destructive,
+            ),
+            toastId: state.toastId + 1,
           ),
-          toastId: state.toastId + 1,
-        ),
-      );
+        );
+      }
     }
   }
 
@@ -6084,36 +6180,47 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatContactRenameRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
-      return;
-    }
-    final chat = event.chat;
-    if (chat.type != ChatType.chat) return;
-    final trimmed = event.displayName.trim();
-    final alias = trimmed.isEmpty ? null : trimmed;
+    bool success = false;
     try {
+      final chat = event.chat;
+      if (!sessionMode.allowsRemoteActivity ||
+          chat.type != ChatType.chat ||
+          state.chat?.chatId != chat.chatId ||
+          state.chat?.accountJid != chat.accountJid ||
+          state.chat?.peerJid != chat.peerJid) {
+        return;
+      }
       await _chatsService.renameChatContact(
         jid: chat.chatId,
-        displayName: trimmed,
+        displayName: event.displayName.trim(),
       );
+      success = true;
+      if (state.chat?.chatId != chat.chatId) return;
       emit(
         state.copyWith(
-          chat: chat.copyWith(contactDisplayName: alias),
           toast: ChatToast(messageText: event.successMessage),
           toastId: state.toastId + 1,
         ),
       );
-    } on Exception catch (error, stackTrace) {
+    } on XmppAbortedException {
+    } on XmppContactDirectoryException catch (error, stackTrace) {
       _log.safeWarning(_contactRenameFailedLogMessage, error, stackTrace);
-      emit(
-        state.copyWith(
-          toast: ChatToast(
-            messageText: event.failureMessage,
-            variant: ChatToastVariant.destructive,
+      if (event.completer == null && state.chat?.chatId == event.chat.chatId) {
+        emit(
+          state.copyWith(
+            toast: ChatToast(
+              messageText: event.failureMessage,
+              variant: ChatToastVariant.destructive,
+            ),
+            toastId: state.toastId + 1,
           ),
-          toastId: state.toastId + 1,
-        ),
-      );
+        );
+      }
+    } finally {
+      final completer = event.completer;
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(success);
+      }
     }
   }
 
@@ -6122,27 +6229,25 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final completer = event.completer;
-    if (!sessionMode.allowsRemoteActivity) {
-      if (completer != null && !completer.isCompleted) {
-        completer.complete();
-      }
-      return;
-    }
-    final chat = event.chat;
-    if (chat.type != ChatType.groupChat || event.roomState == null) {
-      if (completer != null && !completer.isCompleted) {
-        completer.complete();
-      }
-      return;
-    }
-    final occupant = event.roomState!.occupants[event.occupantId];
-    if (occupant == null) {
-      if (completer != null && !completer.isCompleted) {
-        completer.complete();
-      }
-      return;
-    }
+    ChatMessageKey? failure = ChatMessageKey.chatModerationFailed;
     try {
+      final chat = event.chat;
+      if (!sessionMode.allowsRemoteActivity ||
+          chat.type != ChatType.groupChat ||
+          chat.accountJid == null ||
+          chat.accountJid != _chatsService.myJid ||
+          chat.peerJid != chat.chatId ||
+          state.chat?.chatId != chat.chatId) {
+        return;
+      }
+      final roomState = _mucService.roomStateFor(chat.chatId);
+      final occupant = roomState?.occupants[event.occupantId];
+      if (roomState == null ||
+          roomState.roomJid != chat.peerJid ||
+          occupant == null ||
+          !roomState.moderationActionsFor(occupant).contains(event.action)) {
+        return;
+      }
       switch (event.action) {
         case MucModerationAction.kick:
           await _mucService.kickOccupant(
@@ -6173,7 +6278,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             MucModerationAction.owner => OccupantAffiliation.owner,
             MucModerationAction.admin => OccupantAffiliation.admin,
             MucModerationAction.member => OccupantAffiliation.member,
-            _ => OccupantAffiliation.none,
+            _ => throw StateError('Expected an affiliation action.'),
           };
           await _mucService.changeAffiliation(
             roomJid: chat.chatId,
@@ -6193,6 +6298,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           );
           break;
       }
+      failure = null;
       emit(
         state.copyWith(
           toast: ChatToast(
@@ -6203,24 +6309,32 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           toastId: state.toastId + 1,
         ),
       );
-    } on Exception catch (error, stackTrace) {
+    } on XmppException catch (error, stackTrace) {
       _log.fine(
-        'Moderation action ${event.action.name} failed for ${occupant.nick}',
+        'Moderation action ${event.action.name} failed for ${event.occupantId}',
         error,
         stackTrace,
       );
-      emit(
-        state.copyWith(
-          toast: const ChatToast(
-            message: ChatMessageKey.chatModerationFailed,
-            variant: ChatToastVariant.destructive,
-          ),
-          toastId: state.toastId + 1,
-        ),
+    } on TimeoutException catch (error, stackTrace) {
+      _log.fine(
+        'Moderation action ${event.action.name} timed out for ${event.occupantId}',
+        error,
+        stackTrace,
       );
     } finally {
       if (completer != null && !completer.isCompleted) {
-        completer.complete();
+        completer.complete(failure);
+      }
+      if (failure != null && completer == null) {
+        emit(
+          state.copyWith(
+            toast: ChatToast(
+              message: failure,
+              variant: ChatToastVariant.destructive,
+            ),
+            toastId: state.toastId + 1,
+          ),
+        );
       }
     }
   }
@@ -6926,6 +7040,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatMessageSent event, {
     required ChatSendOutcome outcome,
   }) {
+    final accepted = event.accepted;
+    if (accepted != null && !accepted.isCompleted) accepted.complete(null);
     final completer = event.completer;
     if (completer == null || completer.isCompleted) {
       return;
@@ -6961,6 +7077,44 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _onChatMessageSent(
     ChatMessageSent event,
     Emitter<ChatState> emit,
+  ) async {
+    try {
+      await _messageService.runDraftSend(
+        draftId: event.draftId,
+        operation: (operation) => _sendChatMessage(event, emit, operation),
+      );
+    } on DraftMutationException catch (error) {
+      if (error != DraftMutationException.sendInProgress) rethrow;
+      emit(state.copyWith(composerError: ChatMessageKey.draftSendInProgress));
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.draftSendInProgress,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+    } on XmppAbortedException {
+      emit(
+        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+      );
+      _completeChatMessageSent(
+        event,
+        outcome: ChatSendOutcome.blocked(
+          message: ChatMessageKey.chatComposerSendFailed,
+          pendingAttachments: List<PendingAttachment>.from(
+            event.pendingAttachments,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _sendChatMessage(
+    ChatMessageSent event,
+    Emitter<ChatState> emit,
+    DraftMutationOperation sendOperation,
   ) async {
     if (!sessionMode.allowsRemoteActivity) {
       _completeChatMessageSent(
@@ -7235,6 +7389,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }
     try {
       preparedDraft = await _messageService.prepareDraftForSend(
+        sendOperation: sendOperation,
         id: existingDraftId,
         baseCausalToken: draftCausalToken,
         recipients: event.recipients.draftRecipientSelections(),
@@ -7286,6 +7441,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     } on XmppException {
+      emit(
+        state.copyWith(composerError: ChatMessageKey.chatComposerSendFailed),
+      );
       _completeChatMessageSent(
         event,
         outcome: ChatSendOutcome.blocked(
@@ -7293,7 +7451,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           pendingAttachments: attachments,
         ),
       );
-      rethrow;
+      return;
     }
     emit(
       state.copyWith(
@@ -7313,6 +7471,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       final metadataIds = preparedDraft.attachmentMetadata.values;
       if (metadataIds.length != queuedAttachments.length) {
         throw XmppMessageException();
+      }
+      if (event.accepted != null) {
+        _clearEmailSubject(emit);
+        event.accepted!.complete(preparedDraft);
       }
       if (chat.type == ChatType.groupChat) {
         await _ensureMucMembership(chat);
@@ -7674,7 +7836,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             );
       if (shouldClearComposer) {
         try {
-          await _messageService.markDraftSent(preparedDraft);
+          await _messageService.markDraftSent(
+            preparedDraft,
+            sendOperation: sendOperation,
+          );
         } on XmppException {
           outcome = outcome.withRemainingDraft(preparedDraft);
         }
@@ -7692,7 +7857,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         );
       }
       _completeChatMessageSent(event, outcome: outcome);
-      if (shouldClearComposer && (state.emailSubject?.isNotEmpty ?? false)) {
+      if (event.accepted == null &&
+          shouldClearComposer &&
+          (state.emailSubject?.isNotEmpty ?? false)) {
         _clearEmailSubject(emit);
       }
     }
@@ -7884,13 +8051,18 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     ChatAttachmentAutoDownloadRequested event,
     Emitter<ChatState> emit,
   ) async {
-    if (!sessionMode.allowsRemoteActivity) {
+    if (!sessionMode.allowsRemoteActivity ||
+        event.chatId.isEmpty ||
+        event.chatId != state.chat?.chatId) {
       return;
     }
     final messageId = event.messageId.trim();
     if (messageId.isEmpty) return;
     final message = state.items
-        .where((message) => message.stanzaID == messageId)
+        .where(
+          (message) =>
+              message.chatId == event.chatId && message.stanzaID == messageId,
+        )
         .firstOrNull;
     if (message == null) return;
     final key = _messageKey(message);

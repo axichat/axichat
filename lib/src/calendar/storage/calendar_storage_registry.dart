@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:logging/logging.dart';
 
@@ -12,6 +14,21 @@ class CalendarStorageRegistry implements Storage {
   Storage _fallback;
   final Logger _log;
   final Map<String, Storage> _prefixToStorage = {};
+  final _completedWrites =
+      StreamController<
+        ({Storage storage, String key, Object? value, Object? origin})
+      >.broadcast(sync: true);
+  final Object _writeOriginKey = Object();
+
+  T withWriteOrigin<T>(Object origin, T Function() action) =>
+      runZoned(action, zoneValues: {_writeOriginKey: origin});
+
+  Stream<({Object? value, Object? origin})> completedWritesFor({
+    required Storage storage,
+    required String key,
+  }) => _completedWrites.stream
+      .where((write) => identical(write.storage, storage) && write.key == key)
+      .map((write) => (value: write.value, origin: write.origin));
 
   void registerPrefix(String prefix, Storage storage) {
     _log.fine('Registering calendar storage prefix');
@@ -46,8 +63,19 @@ class CalendarStorageRegistry implements Storage {
   dynamic read(String key) => _storageFor(key).read(key);
 
   @override
-  Future<void> write(String key, dynamic value) =>
-      _storageFor(key).write(key, value);
+  Future<void> write(String key, dynamic value) async {
+    final storage = _storageFor(key);
+    final origin = Zone.current[_writeOriginKey];
+    await storage.write(key, value);
+    if (!_completedWrites.isClosed) {
+      _completedWrites.add((
+        storage: storage,
+        key: key,
+        value: value,
+        origin: origin,
+      ));
+    }
+  }
 
   @override
   Future<void> delete(String key) => _storageFor(key).delete(key);
@@ -67,6 +95,7 @@ class CalendarStorageRegistry implements Storage {
 
   @override
   Future<void> close() async {
+    await _completedWrites.close();
     final processed = <Storage>{};
     for (final storage in _prefixToStorage.values.toList(growable: false)) {
       if (processed.add(storage)) {

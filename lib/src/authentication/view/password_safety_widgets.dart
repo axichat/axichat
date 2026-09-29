@@ -110,10 +110,12 @@ class AuthPasswordRiskNotice extends StatelessWidget {
     required this.animationDuration,
     required this.resetTick,
     required this.onChanged,
-    this.autofocus = false,
+    this.focusNode,
+    this.busy = false,
   });
 
-  final bool autofocus;
+  final FocusNode? focusNode;
+  final bool busy;
   final AuthPasswordRisk? risk;
   final bool allowed;
   final bool enabled;
@@ -136,7 +138,8 @@ class AuthPasswordRiskNotice extends StatelessWidget {
                 AxiCheckboxFormField(
                   key: ValueKey('${risk!.name}-$resetTick'),
                   enabled: enabled,
-                  autofocus: autofocus,
+                  busy: busy,
+                  focusNode: focusNode,
                   initialValue: allowed,
                   forceErrorText: showError && !allowed
                       ? context.l10n.authPasswordRiskError

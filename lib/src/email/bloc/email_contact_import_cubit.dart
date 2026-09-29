@@ -21,6 +21,7 @@ class EmailContactImportCubit extends Cubit<EmailContactImportState> {
     required File file,
     required EmailContactImportFormat format,
   }) async {
+    if (state is EmailContactImportInProgress) return;
     emit(const EmailContactImportInProgress());
     try {
       final EmailContactImportSummary summary = await _importService

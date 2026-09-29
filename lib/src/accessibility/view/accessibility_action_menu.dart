@@ -2636,6 +2636,8 @@ class _AccessibilityComposerSurfaceState
           AccessibilityActionError.draftNoContent,
         DraftSendFailureType.draftConflict =>
           AccessibilityActionError.draftSendConflict,
+        DraftSendFailureType.sendInProgress =>
+          AccessibilityActionError.draftSendInProgress,
         DraftSendFailureType.sendFailed ||
         null => AccessibilityActionError.draftSendFailed,
       };
@@ -3161,8 +3163,6 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
         Text(widget.label, style: context.textTheme.small),
         SizedBox(height: spacing.xs),
         Semantics(
-          textField: true,
-          label: widget.label,
           hint: context.l10n.accessibilityTextFieldHint,
           child: AnimatedContainer(
             duration: baseAnimationDuration,
@@ -3181,6 +3181,7 @@ class _AccessibilityTextFieldState extends State<_AccessibilityTextField> {
             child: Shortcuts(
               shortcuts: navigationShortcuts,
               child: AxiTextInput(
+                semanticsLabel: widget.label,
                 controller: _controller,
                 focusNode: _focusNode,
                 enabled: widget.enabled,

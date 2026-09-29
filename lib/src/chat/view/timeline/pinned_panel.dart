@@ -68,6 +68,7 @@ class _ChatPinnedMessagesPanel extends StatefulWidget {
   })
   shouldAllowAttachment;
   final Future<bool> Function({
+    required String chatId,
     required String senderJid,
     required bool isSelf,
     String? senderEmail,
@@ -327,6 +328,7 @@ class PinnedMessageTile extends StatelessWidget {
   })
   shouldAllowAttachment;
   final Future<bool> Function({
+    required String chatId,
     required String senderJid,
     required bool isSelf,
     String? senderEmail,
@@ -1009,22 +1011,32 @@ class PinnedMessageTile extends StatelessWidget {
         final downloadDelegate = downloadResolution.usesFullEmailDownload
             ? AttachmentDownloadDelegate(() async {
                 final approved = await onConfirmAttachmentDownload(
+                  chatId: effectiveMessage.chatId,
                   senderJid: effectiveMessage.senderJid,
                   isSelf: isSelf,
                   senderEmail: chat.emailAddress,
                 );
-                if (!approved) return false;
+                if (!approved ||
+                    locate<ChatBloc>().state.chat?.chatId !=
+                        effectiveMessage.chatId) {
+                  return false;
+                }
                 return locate<ChatBloc>().downloadFullEmailMessage(
                   effectiveMessage,
                 );
               })
             : AttachmentDownloadDelegate(() async {
                 final approved = await onConfirmAttachmentDownload(
+                  chatId: effectiveMessage.chatId,
                   senderJid: effectiveMessage.senderJid,
                   isSelf: isSelf,
                   senderEmail: chat.emailAddress,
                 );
-                if (!approved) return false;
+                if (!approved ||
+                    locate<ChatBloc>().state.chat?.chatId !=
+                        effectiveMessage.chatId) {
+                  return false;
+                }
                 return locate<ChatBloc>().downloadInboundAttachment(
                   metadataId: attachmentId,
                   messageId: effectiveMessage.stanzaID,

@@ -235,7 +235,7 @@ class DraftComposerView extends StatelessWidget {
                       : spacing.m,
                   visibilityLabel: visibilityLabel,
                   tapRegionGroup: tapRegionGroup,
-                  readOnly: !enabled,
+                  editingEnabled: enabled,
                 ),
                 if (showValidationMessages && field.hasError)
                   Padding(
@@ -271,11 +271,13 @@ class DraftComposerView extends StatelessWidget {
                       child: AxiTextFormField(
                         controller: subjectController,
                         focusNode: subjectFocusNode,
-                        enabled: enabled,
+                        readOnly: !enabled,
                         maxLines: 1,
                         padding: fieldPadding,
                         textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => onSubjectSubmitted(),
+                        onSubmitted: enabled
+                            ? (_) => onSubjectSubmitted()
+                            : null,
                         leading: Text(
                           '${l10n.chatSubjectHint}: ',
                           style: textTheme.small.copyWith(
@@ -354,7 +356,7 @@ class DraftComposerView extends StatelessWidget {
               controller: bodyController,
               focusNode: bodyFocusNode,
               undoController: bodyUndoController,
-              enabled: enabled,
+              readOnly: !enabled,
               minLines: presentation.bodyMinLines,
               maxLines: null,
               padding: fieldPadding,
@@ -1205,6 +1207,7 @@ class _DraftAttachmentsSection extends StatelessWidget {
             _DraftComposerIconButton(
               tooltip: l10n.draftAddAttachment,
               icon: LucideIcons.paperclip,
+              busy: addingAttachment,
               onPressed: enabled && !loading && !addingAttachment
                   ? onAddAttachment
                   : null,
@@ -1223,6 +1226,7 @@ class _DraftComposerIconButton extends StatelessWidget {
     required this.icon,
     this.onPressed,
     this.loading = false,
+    this.busy = false,
     this.iconColorOverride,
     this.borderColorOverride,
   });
@@ -1231,6 +1235,7 @@ class _DraftComposerIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final bool loading;
+  final bool busy;
   final Color? iconColorOverride;
   final Color? borderColorOverride;
 
@@ -1249,6 +1254,7 @@ class _DraftComposerIconButton extends StatelessWidget {
       semanticLabel: tooltip,
       onPressed: onPressed,
       loading: loading,
+      busy: busy,
       color: iconColor,
       backgroundColor: colors.card,
       borderColor: borderColor,

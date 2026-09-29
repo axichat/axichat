@@ -287,6 +287,7 @@ class _CategoryInputField extends StatelessWidget {
       child: SizedBox(
         height: chipsBarHeight,
         child: AxiTextInput(
+          semanticsLabel: hintText,
           controller: controller,
           focusNode: focusNode,
           maxLines: 1,

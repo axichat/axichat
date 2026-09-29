@@ -31,8 +31,12 @@ class _ComposerModeTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: baseAnimationDuration,
-      reverseDuration: baseAnimationDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
+      reverseDuration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) {
@@ -45,11 +49,13 @@ class _ComposerModeTransition extends StatelessWidget {
         );
       },
       transitionBuilder: (child, animation) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
+        final curved = context.reduceOrnamentalMotion
+            ? const AlwaysStoppedAnimation<double>(1)
+            : CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              );
         final scale = Tween<double>(begin: 0.97, end: 1).animate(curved);
         return FadeTransition(
           opacity: curved,
@@ -650,7 +656,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
   void initState() {
     super.initState();
     _subjectController = TextEditingController();
-    _subjectFocusNode = FocusNode()..onKeyEvent = _handleSubjectKeyEvent;
+    _subjectFocusNode = FocusNode();
     _textController = TextEditingController()..addListener(_handleTextChanged);
     _textFocusNode = FocusNode()..onKeyEvent = _handleComposerKeyEvent;
     _attachmentButtonFocusNode = FocusNode();
@@ -688,38 +694,12 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     widget.onSubjectChanged(_subjectController.text);
   }
 
-  KeyEventResult _handleSubjectKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.tab &&
-        !HardwareKeyboard.instance.isShiftPressed &&
-        mounted) {
-      _textFocusNode.requestFocus();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
   KeyEventResult _handleComposerKeyEvent(FocusNode node, KeyEvent event) {
     if (widget.sendOnEnter &&
         event is KeyRepeatEvent &&
         const SingleActivator(
           LogicalKeyboardKey.enter,
         ).accepts(event, HardwareKeyboard.instance)) {
-      return KeyEventResult.handled;
-    }
-    if (event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.tab && mounted) {
-      if (HardwareKeyboard.instance.isShiftPressed) {
-        _subjectFocusNode.requestFocus();
-      } else if (_attachmentButtonFocusNode.canRequestFocus) {
-        _attachmentButtonFocusNode.requestFocus();
-      } else {
-        FocusScope.of(context).nextFocus();
-      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -860,6 +840,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
     Widget? attachmentTray;
     if (showAttachmentTray) {
       attachmentTray = PendingAttachmentList(
+        enabled: widget.enabled,
         attachments: pendingAttachments,
         onRetry: widget.onAttachmentRetry,
         onRemove: widget.onAttachmentRemove,
@@ -946,6 +927,7 @@ class _ChatComposerSectionState extends State<_ChatComposerSection>
                   as List<RosterItem>?) ??
               const <RosterItem>[];
           return RecipientChipsBar(
+            editingEnabled: widget.enabled,
             inputController: widget.controller.recipientInputController,
             inputFocusNode: widget.controller.recipientInputFocusNode,
             recipients: widget.recipients,
@@ -1017,7 +999,9 @@ class _ComposerTaskDropRegion extends StatelessWidget {
       builder: (context, candidate, rejected) {
         final hovering = candidate.isNotEmpty;
         return AnimatedContainer(
-          duration: baseAnimationDuration,
+          duration: context.reduceOrnamentalMotion
+              ? Duration.zero
+              : baseAnimationDuration,
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             border: Border.all(
@@ -1098,10 +1082,7 @@ class _SubjectTextField extends StatelessWidget {
                 groupId: groupId,
                 controller: controller,
                 focusNode: focusNode,
-                enabled: enabled,
                 readOnly: !enabled,
-                showCursor: enabled,
-                enableInteractiveSelection: enabled,
                 textInputAction: TextInputAction.next,
                 textCapitalization: TextCapitalization.sentences,
                 onSubmitted: enabled ? (_) => onSubmitted() : null,
@@ -1543,11 +1524,13 @@ class _ComposerBannerTrailing extends StatelessWidget {
 
 class _EmojiPickerAccessory extends StatelessWidget {
   const _EmojiPickerAccessory({
+    required this.enabled,
     required this.controller,
     required this.textController,
   });
 
   final AxiPopoverController controller;
+  final bool enabled;
   final TextEditingController textController;
 
   @override
@@ -1557,15 +1540,11 @@ class _EmojiPickerAccessory extends StatelessWidget {
       child: _ChatComposerIconButton(
         icon: LucideIcons.smile,
         tooltip: context.l10n.chatEmojiPicker,
-        onPressed: controller.toggle,
+        onPressed: enabled ? controller.toggle : null,
       ),
-      popover: (context) => EmojiPicker(
+      popover: (context) => AxiEmojiPicker(
         textEditingController: textController,
-        config: Config(
-          emojiViewConfig: EmojiViewConfig(
-            emojiSizeMax: context.read<Policy>().getMaxEmojiSize(),
-          ),
-        ),
+        emojiSizeMax: context.read<Policy>().getMaxEmojiSize(),
       ),
     );
   }
@@ -1574,10 +1553,14 @@ class _EmojiPickerAccessory extends StatelessWidget {
 class _AttachmentAccessoryButton extends StatelessWidget {
   const _AttachmentAccessoryButton({
     required this.enabled,
+    required this.busy,
+    required this.focusNode,
     required this.onPressed,
   });
 
   final bool enabled;
+  final bool busy;
+  final FocusNode focusNode;
   final VoidCallback onPressed;
 
   @override
@@ -1585,6 +1568,8 @@ class _AttachmentAccessoryButton extends StatelessWidget {
     final l10n = context.l10n;
     return _ChatComposerIconButton(
       icon: LucideIcons.paperclip,
+      focusNode: focusNode,
+      busy: busy,
       tooltip: enabled
           ? l10n.chatAttachmentTooltip
           : l10n.chatComposerFileUploadUnavailable,
@@ -1627,6 +1612,8 @@ class _ChatComposerIconButton extends StatelessWidget {
     required this.tooltip,
     this.activeColor,
     this.loading = false,
+    this.busy = false,
+    this.focusNode,
     this.onPressed,
   });
 
@@ -1634,6 +1621,8 @@ class _ChatComposerIconButton extends StatelessWidget {
   final String tooltip;
   final Color? activeColor;
   final bool loading;
+  final bool busy;
+  final FocusNode? focusNode;
   final VoidCallback? onPressed;
 
   @override
@@ -1648,6 +1637,8 @@ class _ChatComposerIconButton extends StatelessWidget {
       tooltip: tooltip,
       semanticLabel: tooltip,
       loading: loading,
+      busy: busy,
+      focusNode: focusNode,
       onPressed: onPressed,
       color: iconColor,
       backgroundColor: colors.card,
@@ -2094,13 +2085,19 @@ class _ComposerBannerVisibilityState extends State<_ComposerBannerVisibility> {
             child: displayedChild!,
           );
     return AnimatedSize(
-      duration: baseAnimationDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       clipBehavior: Clip.hardEdge,
       child: AnimatedSwitcher(
-        duration: baseAnimationDuration,
-        reverseDuration: baseAnimationDuration,
+        duration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
+        reverseDuration: context.reduceOrnamentalMotion
+            ? Duration.zero
+            : baseAnimationDuration,
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         layoutBuilder: (currentChild, previousChildren) {
@@ -2113,11 +2110,13 @@ class _ComposerBannerVisibilityState extends State<_ComposerBannerVisibility> {
           );
         },
         transitionBuilder: (child, animation) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
+          final curved = context.reduceOrnamentalMotion
+              ? const AlwaysStoppedAnimation<double>(1)
+              : CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                  reverseCurve: Curves.easeInCubic,
+                );
           return ClipRect(
             child: SlideTransition(
               position: Tween<Offset>(
@@ -2261,8 +2260,12 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
     ];
     final banner = banners[currentIndex % banners.length];
     return AnimatedSwitcher(
-      duration: baseAnimationDuration,
-      reverseDuration: baseAnimationDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
+      reverseDuration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) {
@@ -2275,11 +2278,13 @@ class _DebugComposerBannerCycleState extends State<_DebugComposerBannerCycle> {
         );
       },
       transitionBuilder: (child, animation) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
+        final curved = context.reduceOrnamentalMotion
+            ? const AlwaysStoppedAnimation<double>(1)
+            : CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              );
         return SlideTransition(
           position: Tween<Offset>(
             begin: const Offset(0.0, 0.08),

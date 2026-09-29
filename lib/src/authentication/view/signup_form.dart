@@ -52,6 +52,7 @@ class _SignupFormState extends State<SignupForm>
   final _usernameFocusNode = FocusNode();
   final _passwordFocusNode = FocusNode();
   final _password2FocusNode = FocusNode();
+  final _passwordRiskFocusNode = FocusNode();
   final _captchaFocusNode = FocusNode();
   late TextEditingController _jidTextController;
   late TextEditingController _passwordTextController;
@@ -72,7 +73,6 @@ class _SignupFormState extends State<SignupForm>
   String? _lastBreachCheckedPassword;
   bool _pwnedCheckInProgress = false;
   bool _showPasswordRiskPrompt = false;
-  bool _focusPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   String _lastPasswordValue = '';
   bool _passwordWasSkipped = false;
@@ -119,6 +119,7 @@ class _SignupFormState extends State<SignupForm>
     _usernameFocusNode.dispose();
     _passwordFocusNode.dispose();
     _password2FocusNode.dispose();
+    _passwordRiskFocusNode.dispose();
     _captchaFocusNode.dispose();
     _jidTextController
       ..removeListener(_handleFieldProgressChanged)
@@ -537,10 +538,12 @@ class _SignupFormState extends State<SignupForm>
     final currentRisk = _visiblePasswordRisk;
     if (currentRisk != null && !_passwordRiskAcknowledged) {
       setState(() {
-        _focusPasswordRiskPrompt = focusScope.focusedControlInTree == origin;
         _showPasswordRiskPrompt = true;
         _showPasswordRiskError = true;
       });
+      if (origin != null && focusScope.focusedControlInTree == origin) {
+        _passwordRiskFocusNode.requestFocus();
+      }
       return;
     }
     _goToNextSignupStep(
@@ -1048,12 +1051,11 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: AuthPasswordRiskNotice(
-                                        autofocus: _focusPasswordRiskPrompt,
+                                        focusNode: _passwordRiskFocusNode,
                                         risk: _visibleSignupPasswordRisk,
                                         allowed: _passwordRiskAcknowledged,
-                                        enabled:
-                                            formEnabled &&
-                                            !_pwnedCheckInProgress,
+                                        enabled: widget.enabled,
+                                        busy: isBusy || _pwnedCheckInProgress,
                                         showError: _showPasswordRiskError,
                                         animationDuration:
                                             baseAnimationDuration,
@@ -1208,7 +1210,8 @@ class _SignupFormState extends State<SignupForm>
                                     Padding(
                                       padding: fieldSpacing,
                                       child: TermsCheckbox(
-                                        enabled: formEnabled,
+                                        enabled: widget.enabled,
+                                        busy: isBusy,
                                       ),
                                     ),
                                     if (!_passwordWasSkipped)
@@ -1216,7 +1219,8 @@ class _SignupFormState extends State<SignupForm>
                                         padding: fieldSpacing,
                                         child: AxiCheckboxFormField(
                                           key: _rememberMeFieldKey,
-                                          enabled: formEnabled,
+                                          enabled: widget.enabled,
+                                          busy: isBusy,
                                           initialValue: rememberMe,
                                           inputLabel: Text(
                                             context.l10n.authRememberMeLabel,

@@ -24,6 +24,7 @@ class ChatsAddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final locate = context.read;
     return AxiDialogFab(
       tooltip: l10n.chatsCreateGroupChatTooltip,
       iconData: LucideIcons.users,
@@ -31,11 +32,16 @@ class ChatsAddButton extends StatelessWidget {
       barrierDismissible: false,
       dialogBuilder: (context) {
         final colors = context.colorScheme;
-        return BlocProvider(
-          create: (_) => AvatarEditorCubit(
-            xmppService: context.read<XmppService>(),
-            templates: buildDefaultAvatarTemplates(),
-          )..initializeCarousel(colors),
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider<ChatsCubit>.value(value: locate<ChatsCubit>()),
+            BlocProvider<AvatarEditorCubit>(
+              create: (_) => AvatarEditorCubit(
+                xmppService: locate<XmppService>(),
+                templates: buildDefaultAvatarTemplates(),
+              )..initializeCarousel(colors),
+            ),
+          ],
           child: const _ChatRoomCreateDialog(),
         );
       },
@@ -50,9 +56,17 @@ class _ChatRoomCreateDialog extends StatefulWidget {
   State<_ChatRoomCreateDialog> createState() => _ChatRoomCreateDialogState();
 }
 
-class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
+class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog>
+    with AxiSurfaceRegistration<_ChatRoomCreateDialog> {
   static const _restrictedRoomNameCharacter = '+';
 
+  final FocusNode _titleFocusNode = FocusNode();
+  final FocusNode _avatarFocusNode = FocusNode();
+  final FocusScopeNode _avatarEditorFocusScope = FocusScopeNode(
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+  Future<void>? _submission;
+  ChatsCreateRoomFailure? _creationFailure;
   String _title = '';
   String? _validationError;
   bool _showAvatarEditor = false;
@@ -60,15 +74,31 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    syncAxiSurfaceRegistration(notify: false);
     context.read<AvatarEditorCubit>().setCarouselAutoplayEnabled(
       !context.reduceOrnamentalMotion,
     );
+  }
+
+  @override
+  bool get isAxiSurfaceOpen => _showAvatarEditor;
+
+  @override
+  VoidCallback? get onAxiSurfaceDismiss => _closeAvatarEditor;
+
+  @override
+  void dispose() {
+    _titleFocusNode.dispose();
+    _avatarFocusNode.dispose();
+    _avatarEditorFocusScope.dispose();
+    super.dispose();
   }
 
   void _handleTitleChanged(String value) {
     setState(() {
       _title = value;
       _validationError = null;
+      _creationFailure = null;
     });
   }
 
@@ -76,12 +106,21 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
     setState(() {
       _showAvatarEditor = true;
     });
+    syncAxiSurfaceRegistration();
+    _avatarEditorFocusScope.requestFocus();
   }
 
   void _closeAvatarEditor() {
+    if (_submission != null) return;
+    if (_avatarFocusNode.canRequestFocus) {
+      _avatarFocusNode.requestFocus();
+    } else {
+      _titleFocusNode.requestFocus();
+    }
     setState(() {
       _showAvatarEditor = false;
     });
+    syncAxiSurfaceRegistration();
     final colors = context.colorScheme;
     final hasSelection = context
         .read<AvatarEditorCubit>()
@@ -91,37 +130,66 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
   }
 
   Future<void> _submit() async {
-    final l10n = context.l10n;
+    if (_submission != null ||
+        context.read<ChatsCubit>().state.creationStatus.isLoading ||
+        context.read<AvatarEditorCubit>().state.isBusy) {
+      return;
+    }
     final trimmed = _title.trim();
     if (trimmed.isEmpty) {
       setState(() {
-        _validationError = l10n.chatsRoomNameRequiredError;
+        _validationError = context.l10n.chatsRoomNameRequiredError;
       });
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        _titleFocusNode,
+      );
       return;
     }
     if (trimmed.contains(_restrictedRoomNameCharacter)) {
       setState(() {
-        _validationError = l10n.chatsRoomNameInvalidCharacterError(
+        _validationError = context.l10n.chatsRoomNameInvalidCharacterError(
           _restrictedRoomNameCharacter,
         );
       });
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        _titleFocusNode,
+      );
       return;
     }
-    if (context.read<AvatarEditorCubit>().state.isBusy) {
-      return;
-    }
+    final submission = _createRoom(trimmed);
     setState(() {
       _validationError = null;
+      _creationFailure = null;
+      _submission = submission;
     });
+    try {
+      await submission;
+    } finally {
+      if (mounted && identical(_submission, submission)) {
+        setState(() => _submission = null);
+      }
+    }
+  }
+
+  Future<void> _createRoom(String title) async {
     context.read<AvatarEditorCubit>().pauseCarousel();
     final avatarPayload = await context
         .read<AvatarEditorCubit>()
         .buildSelectedAvatarPayload();
-    if (!mounted) return;
-    context.read<ChatsCubit>().createChatRoom(
-      title: trimmed,
+    if (!mounted || context.read<AvatarEditorCubit>().state.errorType != null) {
+      return;
+    }
+    final failure = await context.read<ChatsCubit>().createChatRoom(
+      title: title,
       avatar: avatarPayload,
     );
+    if (!mounted) return;
+    if (failure != null) {
+      setState(() => _creationFailure = failure);
+    } else if (ModalRoute.of(context)?.isCurrent == true) {
+      context.read<ChatsCubit>().clearCreationStatus();
+      context.pop();
+    }
   }
 
   @override
@@ -136,20 +204,13 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
       right: spacing.s,
       bottom: spacing.s,
     );
-    return BlocConsumer<ChatsCubit, ChatsState>(
-      listener: (context, state) {
-        if (state.creationStatus.isSuccess) {
-          context.pop();
-          context.read<ChatsCubit>().clearCreationStatus();
-        }
-      },
+    return BlocBuilder<ChatsCubit, ChatsState>(
       builder: (context, state) {
-        final loading = state.creationStatus.isLoading;
+        final loading = _submission != null || state.creationStatus.isLoading;
         return BlocBuilder<AvatarEditorCubit, AvatarEditorState>(
           builder: (context, avatarState) {
             final avatarErrorText = avatarState.errorType?.resolve(l10n);
-            final canSubmit =
-                _title.trim().isNotEmpty && !avatarState.isBusy && !loading;
+            final canSubmit = !avatarState.isBusy && !loading;
             final useActionEnabled = avatarState.canUseCarouselAvatar;
             final previewWidth = math.min(
               MediaQuery.sizeOf(context).width,
@@ -174,19 +235,16 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            AbsorbPointer(
-                              absorbing: loading,
-                              child: SignupAvatarSelector(
-                                bytes: avatarState.displayedBytes,
-                                username: _title,
-                                processing: avatarState.isBusy,
-                                showRotationTimer: avatarState.carouselRunning,
-                                rotationStartedAt:
-                                    avatarState.carouselStartedAt,
-                                rotationDuration:
-                                    AvatarEditorCubit.avatarCarouselInterval,
-                                onTap: _openAvatarEditor,
-                              ),
+                            SignupAvatarSelector(
+                              focusNode: _avatarFocusNode,
+                              bytes: avatarState.displayedBytes,
+                              username: _title,
+                              processing: avatarState.isBusy || loading,
+                              showRotationTimer: avatarState.carouselRunning,
+                              rotationStartedAt: avatarState.carouselStartedAt,
+                              rotationDuration:
+                                  AvatarEditorCubit.avatarCarouselInterval,
+                              onTap: _openAvatarEditor,
                             ),
                             SizedBox(width: spacing.s),
                             Expanded(
@@ -194,7 +252,12 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                                 placeholder: Text(
                                   l10n.chatsRoomNamePlaceholder,
                                 ),
-                                enabled: !loading,
+                                semanticsLabel: l10n.chatsRoomNamePlaceholder,
+                                focusNode: _titleFocusNode,
+                                autofocus: true,
+                                readOnly: loading,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => _submit(),
                                 onChanged: _handleTitleChanged,
                               ),
                             ),
@@ -206,23 +269,30 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                           padding: errorPadding,
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              avatarErrorText,
-                              style: context.textTheme.small.copyWith(
-                                color: context.colorScheme.destructive,
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                avatarErrorText,
+                                style: context.textTheme.small.copyWith(
+                                  color: context.colorScheme.destructive,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      if (_validationError != null)
+                      if (_validationError != null || _creationFailure != null)
                         Padding(
                           padding: errorPadding,
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              _validationError!,
-                              style: context.textTheme.small.copyWith(
-                                color: context.colorScheme.destructive,
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _validationError ??
+                                    _creationFailure!.resolve(l10n),
+                                style: context.textTheme.small.copyWith(
+                                  color: context.colorScheme.destructive,
+                                ),
                               ),
                             ),
                           ),
@@ -237,9 +307,10 @@ class _ChatRoomCreateDialogState extends State<_ChatRoomCreateDialog> {
                               ),
                               child: Stack(
                                 children: [
-                                  AbsorbPointer(
-                                    absorbing: loading,
+                                  FocusScope(
+                                    node: _avatarEditorFocusScope,
                                     child: SignupAvatarEditorPanel(
+                                      autofocus: true,
                                       processing: avatarState.isBusy || loading,
                                       mode: avatarState.editorMode,
                                       avatarBytes: avatarState.previewBytes,

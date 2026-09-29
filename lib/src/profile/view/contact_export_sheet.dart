@@ -15,12 +15,14 @@ class ContactExportFormatMenuButton extends StatefulWidget {
     required this.iconData,
     required this.label,
     required this.loading,
+    this.busy = false,
     required this.onSelected,
   });
 
   final IconData iconData;
   final String label;
   final bool loading;
+  final bool busy;
   final ValueChanged<ContactExportFormat>? onSelected;
 
   @override
@@ -32,7 +34,8 @@ class _ContactExportFormatMenuButtonState
     extends State<ContactExportFormatMenuButton> {
   final AxiPopoverController _controller = AxiPopoverController();
 
-  bool get _enabled => !widget.loading && widget.onSelected != null;
+  bool get _enabled =>
+      !widget.loading && !widget.busy && widget.onSelected != null;
 
   @override
   void didUpdateWidget(covariant ContactExportFormatMenuButton oldWidget) {
@@ -76,6 +79,7 @@ class _ContactExportFormatMenuButtonState
       child: AxiListButton(
         leading: Icon(widget.iconData, size: context.sizing.menuItemIconSize),
         loading: widget.loading,
+        busy: widget.busy,
         onPressed: _enabled ? _controller.toggle : null,
         child: Text(widget.label),
       ),

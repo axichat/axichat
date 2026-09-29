@@ -1215,6 +1215,7 @@ class _MeetingCancellationSheet extends StatefulWidget {
 class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
   final TextEditingController _bodyController = TextEditingController();
   String? _submittedBody;
+  ModalRoute<dynamic>? _submittedRoute;
   late final List<EmailRecipientIntent> _visibleRecipients;
   late Set<ComposerRecipientKey> _selectedRecipientKeys;
 
@@ -1243,117 +1244,120 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<MeetingBloc, MeetingState>(
-      listenWhen: (previous, current) {
-        final previousAction = _matchingAction(previous);
-        final currentAction = _matchingAction(current);
-        return previousAction != currentAction &&
-            currentAction?.status.isTerminal == true;
-      },
-      listener: _handleAction,
-      child:
-          BlocSelector<
-            MeetingBloc,
-            MeetingState,
-            ({MeetingActionState? action, bool canSend})
-          >(
-            selector: (state) => (
-              action: _matchingAction(state),
-              canSend: state.canSendFromAccount(
-                widget.details.key.deltaAccountId,
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: BlocListener<MeetingBloc, MeetingState>(
+        listenWhen: (previous, current) {
+          final previousAction = _matchingAction(previous);
+          final currentAction = _matchingAction(current);
+          return previousAction != currentAction &&
+              currentAction?.status.isTerminal == true;
+        },
+        listener: _handleAction,
+        child:
+            BlocSelector<
+              MeetingBloc,
+              MeetingState,
+              ({MeetingActionState? action, bool canSend})
+            >(
+              selector: (state) => (
+                action: _matchingAction(state),
+                canSend: state.canSendFromAccount(
+                  widget.details.key.deltaAccountId,
+                ),
               ),
-            ),
-            builder: (context, presentation) {
-              final action = presentation.action;
-              final bool sending = action?.status.isSending == true;
-              return PopScope(
-                canPop: !sending,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (didPop && action?.status.isTerminal == true) {
-                    context.read<MeetingBloc>().add(
-                      MeetingActionAcknowledged(widget.details.key.value),
-                    );
-                  }
-                },
-                child: AxiSheetScaffold.sections(
-                  header: AxiSheetHeader(
-                    title: Text(context.l10n.meetingCancelAction),
-                    subtitle: Text(context.l10n.meetingEmailActionSubtitle),
-                    onClose: () => Navigator.of(context).maybePop(),
-                    showCloseButton: !sending,
-                  ),
-                  footer: AxiSheetActions(
-                    children: [
-                      AxiButton.destructive(
-                        loading: sending,
-                        onPressed:
-                            sending ||
-                                !presentation.canSend ||
-                                _selectedRecipientKeys.isEmpty
-                            ? null
-                            : _send,
-                        widthBehavior: AxiButtonWidth.fit,
-                        leading: Icon(
-                          Icons.event_busy_outlined,
-                          size: context.sizing.iconButtonIconSize,
+              builder: (context, presentation) {
+                final action = presentation.action;
+                final bool sending = action?.status.isSending == true;
+                return PopScope(
+                  canPop: !sending,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (didPop && action?.status.isTerminal == true) {
+                      context.read<MeetingBloc>().add(
+                        MeetingActionAcknowledged(widget.details.key.value),
+                      );
+                    }
+                  },
+                  child: AxiSheetScaffold.sections(
+                    header: AxiSheetHeader(
+                      title: Text(context.l10n.meetingCancelAction),
+                      subtitle: Text(context.l10n.meetingEmailActionSubtitle),
+                      onClose: () => Navigator.of(context).maybePop(),
+                      showCloseButton: !sending,
+                    ),
+                    footer: AxiSheetActions(
+                      children: [
+                        AxiButton.destructive(
+                          loading: sending,
+                          onPressed:
+                              sending ||
+                                  !presentation.canSend ||
+                                  _selectedRecipientKeys.isEmpty
+                              ? null
+                              : _send,
+                          widthBehavior: AxiButtonWidth.fit,
+                          leading: Icon(
+                            Icons.event_busy_outlined,
+                            size: context.sizing.iconButtonIconSize,
+                          ),
+                          child: Text(context.l10n.meetingCancelAction),
                         ),
-                        child: Text(context.l10n.meetingCancelAction),
+                      ],
+                    ),
+                    sections: [
+                      AxiSheetSection(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              context.l10n.commonRecipients,
+                              style: context.textTheme.label,
+                            ),
+                            SizedBox(height: context.spacing.s),
+                            MeetingRecipientSelectionList(
+                              recipients: _visibleRecipients,
+                              selectedRecipientKeys: _selectedRecipientKeys,
+                              recipientOutcomes:
+                                  action?.recipientOutcomes ??
+                                  const <
+                                    ComposerRecipientKey,
+                                    SendRecipientOutcome
+                                  >{},
+                              enabled:
+                                  !sending && action?.status.isFailure == true,
+                              onRecipientToggled: _toggleRecipient,
+                            ),
+                          ],
+                        ),
                       ),
+                      AxiSheetSection(
+                        child: TaskDescriptionField(
+                          controller: _bodyController,
+                          onChanged: _bodyChanged,
+                          labelText: context.l10n.meetingEmailMessageLabel,
+                          hintText: _defaultBody(context),
+                          enabled: !sending,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: context.spacing.m,
+                            vertical: context.spacing.m,
+                          ),
+                        ),
+                      ),
+                      if (action?.status.isFailure == true)
+                        AxiSheetSection(
+                          child: MeetingActionFailure(
+                            action: action!,
+                            recipientLabels: meetingRecipientLabels(
+                              _visibleRecipients,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                  sections: [
-                    AxiSheetSection(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            context.l10n.commonRecipients,
-                            style: context.textTheme.label,
-                          ),
-                          SizedBox(height: context.spacing.s),
-                          MeetingRecipientSelectionList(
-                            recipients: _visibleRecipients,
-                            selectedRecipientKeys: _selectedRecipientKeys,
-                            recipientOutcomes:
-                                action?.recipientOutcomes ??
-                                const <
-                                  ComposerRecipientKey,
-                                  SendRecipientOutcome
-                                >{},
-                            enabled:
-                                !sending && action?.status.isFailure == true,
-                            onRecipientToggled: _toggleRecipient,
-                          ),
-                        ],
-                      ),
-                    ),
-                    AxiSheetSection(
-                      child: TaskDescriptionField(
-                        controller: _bodyController,
-                        onChanged: _bodyChanged,
-                        labelText: context.l10n.meetingEmailMessageLabel,
-                        hintText: _defaultBody(context),
-                        enabled: !sending,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: context.spacing.m,
-                          vertical: context.spacing.m,
-                        ),
-                      ),
-                    ),
-                    if (action?.status.isFailure == true)
-                      AxiSheetSection(
-                        child: MeetingActionFailure(
-                          action: action!,
-                          recipientLabels: meetingRecipientLabels(
-                            _visibleRecipients,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
+      ),
     );
   }
 
@@ -1375,6 +1379,7 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
     final enteredBody = _bodyController.text.trim();
     final body = enteredBody.isEmpty ? _defaultBody(context) : enteredBody;
     _submittedBody = body;
+    _submittedRoute = ModalRoute.of(context);
     context.read<MeetingBloc>().add(
       MeetingCancellationSendRequested(
         meetingKey: widget.details.key.value,
@@ -1418,14 +1423,23 @@ class _MeetingCancellationSheetState extends State<_MeetingCancellationSheet> {
   void _handleAction(BuildContext context, MeetingState state) {
     final action = _matchingAction(state);
     if (action?.status.isSuccess == true) {
+      final route = _submittedRoute;
+      final navigator = route?.navigator;
+      if (route == null || navigator == null || !route.isActive) return;
+      _submittedRoute = null;
       context.read<MeetingBloc>().add(
         MeetingActionAcknowledged(widget.details.key.value),
       );
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
-      Navigator.of(context).pop();
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
       return;
     }
     if (action?.status.isFailure == true) {
+      _submittedRoute = null;
       final Set<ComposerRecipientKey> visibleKeys = _visibleRecipients
           .map((recipient) => recipient.recipientKey)
           .toSet();
@@ -1464,41 +1478,46 @@ class MeetingActionFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AxiErrorText(message ?? _meetingFailureLabel(context, action.failure)),
-        if (action.incompleteRecipientKeys.any(
-          recipientLabels.containsKey,
-        )) ...[
-          SizedBox(height: context.spacing.s),
-          Text(
-            context.l10n.emailSendConfirmRecipientsLabel,
-            style: context.textTheme.label.copyWith(
-              color: context.colorScheme.destructive,
-            ),
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AxiErrorText(
+            message ?? _meetingFailureLabel(context, action.failure),
           ),
-          SizedBox(height: context.spacing.xs),
-          for (final ComposerRecipientKey recipientKey
-              in action.incompleteRecipientKeys.where(
-                recipientLabels.containsKey,
-              )) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  size: context.sizing.menuItemIconSize,
-                  color: context.colorScheme.destructive,
-                ),
-                SizedBox(width: context.spacing.s),
-                Expanded(child: AxiErrorText(recipientLabels[recipientKey]!)),
-              ],
+          if (action.incompleteRecipientKeys.any(
+            recipientLabels.containsKey,
+          )) ...[
+            SizedBox(height: context.spacing.s),
+            Text(
+              context.l10n.emailSendConfirmRecipientsLabel,
+              style: context.textTheme.label.copyWith(
+                color: context.colorScheme.destructive,
+              ),
             ),
             SizedBox(height: context.spacing.xs),
+            for (final ComposerRecipientKey recipientKey
+                in action.incompleteRecipientKeys.where(
+                  recipientLabels.containsKey,
+                )) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    size: context.sizing.menuItemIconSize,
+                    color: context.colorScheme.destructive,
+                  ),
+                  SizedBox(width: context.spacing.s),
+                  Expanded(child: AxiErrorText(recipientLabels[recipientKey]!)),
+                ],
+              ),
+              SizedBox(height: context.spacing.xs),
+            ],
           ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1545,81 +1564,93 @@ class MeetingRecipientSelectionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final EmailRecipientIntent recipient in recipients) ...[
-          AxiListButton(
-            selected: selectedRecipientKeys.contains(recipient.recipientKey),
-            foregroundColor:
-                recipientOutcomes[recipient.recipientKey] ==
-                    SendRecipientOutcome.failed
-                ? context.colorScheme.destructive
-                : recipientOutcomes[recipient.recipientKey] ==
-                      SendRecipientOutcome.completed
-                ? context.colorScheme.mutedForeground
-                : null,
-            onPressed: enabled
-                ? () => onRecipientToggled(recipient.recipientKey)
-                : null,
-            leading: Icon(
-              selectedRecipientKeys.contains(recipient.recipientKey)
-                  ? Icons.check_box_outlined
-                  : recipientOutcomes[recipient.recipientKey] ==
-                        SendRecipientOutcome.completed
-                  ? Icons.check_circle_outline
-                  : Icons.check_box_outline_blank,
-              size: context.sizing.menuItemIconSize,
-              color:
-                  recipientOutcomes[recipient.recipientKey] ==
-                      SendRecipientOutcome.failed
-                  ? context.colorScheme.destructive
-                  : recipientOutcomes[recipient.recipientKey] ==
-                        SendRecipientOutcome.completed
-                  ? context.colorScheme.primary
-                  : context.colorScheme.mutedForeground,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  recipient.displayName.trim().isEmpty
-                      ? recipient.address
-                      : recipient.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (recipient.displayName.trim().isNotEmpty)
-                  Text(
-                    recipient.address,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.small,
-                  ),
-                if (recipientOutcomes[recipient.recipientKey]
-                    case final outcome?)
-                  Text(
-                    switch (outcome) {
-                      SendRecipientOutcome.completed =>
-                        context.l10n.meetingPreviousSendCompleted,
-                      SendRecipientOutcome.failed =>
-                        context.l10n.meetingPreviousSendFailed,
-                      SendRecipientOutcome.notAttempted =>
-                        context.l10n.meetingPreviousSendNotAttempted,
-                    },
-                    style: context.textTheme.small.copyWith(
-                      color: outcome == SendRecipientOutcome.failed
-                          ? context.colorScheme.destructive
-                          : context.colorScheme.mutedForeground,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (recipient != recipients.last)
-            SizedBox(height: context.spacing.xs),
-        ],
+    return AxiCollectionFocus(
+      itemKeys: [
+        for (final recipient in recipients) recipient.recipientKey.value,
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final EmailRecipientIntent recipient in recipients) ...[
+            AxiCollectionItem(
+              key: ValueKey(recipient.recipientKey.value),
+              itemKey: recipient.recipientKey.value,
+              builder: (context, focusNode) => AxiListButton(
+                focusNode: focusNode,
+                selected: selectedRecipientKeys.contains(
+                  recipient.recipientKey,
+                ),
+                foregroundColor:
+                    recipientOutcomes[recipient.recipientKey] ==
+                        SendRecipientOutcome.failed
+                    ? context.colorScheme.destructive
+                    : recipientOutcomes[recipient.recipientKey] ==
+                          SendRecipientOutcome.completed
+                    ? context.colorScheme.mutedForeground
+                    : null,
+                onPressed: enabled
+                    ? () => onRecipientToggled(recipient.recipientKey)
+                    : null,
+                leading: Icon(
+                  selectedRecipientKeys.contains(recipient.recipientKey)
+                      ? Icons.check_box_outlined
+                      : recipientOutcomes[recipient.recipientKey] ==
+                            SendRecipientOutcome.completed
+                      ? Icons.check_circle_outline
+                      : Icons.check_box_outline_blank,
+                  size: context.sizing.menuItemIconSize,
+                  color:
+                      recipientOutcomes[recipient.recipientKey] ==
+                          SendRecipientOutcome.failed
+                      ? context.colorScheme.destructive
+                      : recipientOutcomes[recipient.recipientKey] ==
+                            SendRecipientOutcome.completed
+                      ? context.colorScheme.primary
+                      : context.colorScheme.mutedForeground,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      recipient.displayName.trim().isEmpty
+                          ? recipient.address
+                          : recipient.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (recipient.displayName.trim().isNotEmpty)
+                      Text(
+                        recipient.address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.small,
+                      ),
+                    if (recipientOutcomes[recipient.recipientKey]
+                        case final outcome?)
+                      Text(
+                        switch (outcome) {
+                          SendRecipientOutcome.completed =>
+                            context.l10n.meetingPreviousSendCompleted,
+                          SendRecipientOutcome.failed =>
+                            context.l10n.meetingPreviousSendFailed,
+                          SendRecipientOutcome.notAttempted =>
+                            context.l10n.meetingPreviousSendNotAttempted,
+                        },
+                        style: context.textTheme.small.copyWith(
+                          color: outcome == SendRecipientOutcome.failed
+                              ? context.colorScheme.destructive
+                              : context.colorScheme.mutedForeground,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (recipient != recipients.last)
+              SizedBox(height: context.spacing.xs),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1751,88 +1782,91 @@ class _MeetingSendConfirmationDialogState
   @override
   Widget build(BuildContext context) {
     final NavigatorState navigator = Navigator.of(context);
-    return AxiDialog(
-      constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
-      title: Text(
-        context.l10n.emailSendConfirmTitle,
-        style: context.modalHeaderTextStyle,
-      ),
-      actions: [
-        AxiButton.outline(
-          onPressed: navigator.pop,
-          child: Text(context.l10n.commonCancel),
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: AxiDialog(
+        constraints: BoxConstraints(maxWidth: context.sizing.dialogMaxWidth),
+        title: Text(
+          context.l10n.emailSendConfirmTitle,
+          style: context.modalHeaderTextStyle,
         ),
-        AxiButton.primary(
-          onPressed: _selectedRecipientKeys.isEmpty
-              ? null
-              : () => navigator.pop((
-                  requestRecipients: List<EmailRecipientIntent>.unmodifiable(
-                    widget.requestRecipients.where(
-                      (recipient) => _selectedRecipientKeys.contains(
-                        recipient.recipientKey,
-                      ),
-                    ),
-                  ),
-                  cancellationRecipients:
-                      List<EmailRecipientIntent>.unmodifiable(
-                        widget.cancellationRecipients.where(
-                          (recipient) => _selectedRecipientKeys.contains(
-                            recipient.recipientKey,
-                          ),
+        actions: [
+          AxiButton.outline(
+            onPressed: navigator.pop,
+            child: Text(context.l10n.commonCancel),
+          ),
+          AxiButton.primary(
+            onPressed: _selectedRecipientKeys.isEmpty
+                ? null
+                : () => navigator.pop((
+                    requestRecipients: List<EmailRecipientIntent>.unmodifiable(
+                      widget.requestRecipients.where(
+                        (recipient) => _selectedRecipientKeys.contains(
+                          recipient.recipientKey,
                         ),
                       ),
-                  dontShowAgain: _dontShowAgain,
-                )),
-          child: Text(context.l10n.commonSend),
-        ),
-      ],
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              context.l10n.emailSendConfirmMessage,
-              style: context.textTheme.small,
-            ),
-            SizedBox(height: context.spacing.s),
-            _MeetingConfirmationMessage(
-              label: context.l10n.meetingGuestsLabel,
-              recipients: widget.requestRecipients,
-              subject: widget.requestSubject,
-              body: widget.requestBody,
-              attachmentName: widget.requestAttachmentName,
-              selectedRecipientKeys: _selectedRecipientKeys,
-              recipientOutcomes: widget.recipientOutcomes,
-              recipientSelectionEnabled:
-                  widget.initiallySelectedRecipientKeys != null,
-              onRecipientToggled: _toggleRecipient,
-            ),
-            if (widget.cancellationRecipients.isNotEmpty) ...[
+                    ),
+                    cancellationRecipients:
+                        List<EmailRecipientIntent>.unmodifiable(
+                          widget.cancellationRecipients.where(
+                            (recipient) => _selectedRecipientKeys.contains(
+                              recipient.recipientKey,
+                            ),
+                          ),
+                        ),
+                    dontShowAgain: _dontShowAgain,
+                  )),
+            child: Text(context.l10n.commonSend),
+          ),
+        ],
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                context.l10n.emailSendConfirmMessage,
+                style: context.textTheme.small,
+              ),
               SizedBox(height: context.spacing.s),
               _MeetingConfirmationMessage(
-                label: context.l10n.meetingRemovedRecipientsLabel,
-                recipients: widget.cancellationRecipients,
-                subject: widget.cancellationSubject,
-                body: widget.cancellationBody,
-                attachmentName: widget.cancellationAttachmentName,
+                label: context.l10n.meetingGuestsLabel,
+                recipients: widget.requestRecipients,
+                subject: widget.requestSubject,
+                body: widget.requestBody,
+                attachmentName: widget.requestAttachmentName,
                 selectedRecipientKeys: _selectedRecipientKeys,
                 recipientOutcomes: widget.recipientOutcomes,
                 recipientSelectionEnabled:
                     widget.initiallySelectedRecipientKeys != null,
                 onRecipientToggled: _toggleRecipient,
               ),
+              if (widget.cancellationRecipients.isNotEmpty) ...[
+                SizedBox(height: context.spacing.s),
+                _MeetingConfirmationMessage(
+                  label: context.l10n.meetingRemovedRecipientsLabel,
+                  recipients: widget.cancellationRecipients,
+                  subject: widget.cancellationSubject,
+                  body: widget.cancellationBody,
+                  attachmentName: widget.cancellationAttachmentName,
+                  selectedRecipientKeys: _selectedRecipientKeys,
+                  recipientOutcomes: widget.recipientOutcomes,
+                  recipientSelectionEnabled:
+                      widget.initiallySelectedRecipientKeys != null,
+                  onRecipientToggled: _toggleRecipient,
+                ),
+              ],
+              if (widget.showDontShowAgain) ...[
+                SizedBox(height: context.spacing.s),
+                AxiCheckboxFormField(
+                  initialValue: _dontShowAgain,
+                  inputLabel: Text(context.l10n.emailSendConfirmDontShowAgain),
+                  onChanged: (bool value) {
+                    setState(() => _dontShowAgain = value);
+                  },
+                ),
+              ],
             ],
-            if (widget.showDontShowAgain) ...[
-              SizedBox(height: context.spacing.s),
-              AxiCheckboxFormField(
-                initialValue: _dontShowAgain,
-                inputLabel: Text(context.l10n.emailSendConfirmDontShowAgain),
-                onChanged: (bool value) {
-                  setState(() => _dontShowAgain = value);
-                },
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

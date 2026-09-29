@@ -52,7 +52,7 @@ class AxiModalHeader extends StatelessWidget {
   final Widget? subtitle;
   final Widget? leading;
   final List<Widget> actions;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +98,9 @@ class AxiModalHeader extends StatelessWidget {
           ],
           if (showCloseButton)
             ModalCloseButton(
-              onPressed: () => closeSheetWithKeyboardDismiss(context, onClose),
+              onPressed: onClose == null
+                  ? null
+                  : () => closeSheetWithKeyboardDismiss(context, onClose!),
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               backgroundColor: Colors.transparent,
               borderColor: Colors.transparent,

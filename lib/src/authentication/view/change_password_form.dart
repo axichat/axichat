@@ -24,6 +24,7 @@ class ChangePasswordForm extends StatefulWidget {
 
 class _ChangePasswordFormState extends State<ChangePasswordForm> {
   final _formKey = GlobalKey<FormState>();
+  final _passwordRiskFocusNode = FocusNode();
   late TextEditingController _passwordTextController;
   late TextEditingController _newPasswordTextController;
   late TextEditingController _newPassword2TextController;
@@ -33,7 +34,6 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   String _lastNewPasswordValue = '';
   bool _passwordSafetyCheckInProgress = false;
   bool _showPasswordRiskPrompt = false;
-  bool _focusPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   int _passwordRiskResetTick = 0;
 
@@ -48,6 +48,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
 
   @override
   void dispose() {
+    _passwordRiskFocusNode.dispose();
     _passwordTextController.dispose();
     _newPasswordTextController.dispose();
     _newPassword2TextController.dispose();
@@ -136,10 +137,12 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     );
     if (passwordRisk != null && !_passwordRiskAcknowledged(passwordRisk)) {
       setState(() {
-        _focusPasswordRiskPrompt = focusScope.focusedControlInTree == origin;
         _showPasswordRiskPrompt = true;
         _showPasswordRiskError = true;
       });
+      if (origin != null && focusScope.focusedControlInTree == origin) {
+        _passwordRiskFocusNode.requestFocus();
+      }
       return;
     }
     final passwordWasSkipped = locate<AuthenticationCubit>().passwordWasSkipped;
@@ -270,10 +273,11 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               Padding(
                 padding: EdgeInsets.all(spacing.s),
                 child: AuthPasswordRiskNotice(
-                  autofocus: _focusPasswordRiskPrompt,
+                  focusNode: _passwordRiskFocusNode,
                   risk: visiblePasswordRisk,
                   allowed: _passwordRiskAcknowledged(visiblePasswordRisk),
-                  enabled: !submitting,
+                  enabled: true,
+                  busy: submitting,
                   showError: _showPasswordRiskError,
                   animationDuration: baseAnimationDuration,
                   resetTick: _passwordRiskResetTick,

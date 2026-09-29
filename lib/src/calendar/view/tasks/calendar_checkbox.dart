@@ -64,65 +64,63 @@ class _CalendarCheckboxState extends State<CalendarCheckbox> {
           : Colors.transparent,
     );
 
-    return Semantics(
+    return AxiButtonInteraction(
       mixed: widget.isIndeterminate ? true : null,
-      child: AxiButtonInteraction(
-        enabled: isEnabled,
-        busy: widget.busy,
-        checked: widget.isIndeterminate ? false : widget.value,
-        semanticLabel: widget.semanticLabel,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        onPressed: isEnabled ? _toggle : null,
-        child: ShadGestureDetector(
-          excludeFromSemantics: true,
-          behavior: HitTestBehavior.opaque,
-          cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
-          hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onTap: isEnabled ? _toggle : null,
-          child: AxiTapBounce(
-            enabled: isEnabled,
-            child: Material(
-              type: MaterialType.transparency,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: context.radius,
-                side: _focused
-                    ? context.borderSide.copyWith(color: colors.ring)
-                    : BorderSide.none,
-              ),
-              child: SizedBox(
-                width: resolvedTapTargetSize,
-                height: resolvedTapTargetSize,
-                child: ExcludeFocus(
-                  child: ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Checkbox(
-                            value: checkboxValue,
-                            tristate: widget.isIndeterminate,
-                            onChanged: isEnabled ? (_) => _toggle() : null,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity(
-                              horizontal: visualScale,
-                              vertical: visualScale,
-                            ),
-                            activeColor: widget.activeColor,
-                            fillColor: fillColor,
-                            checkColor: checkColor,
-                            side: context.borderSide.copyWith(
-                              color: widget.borderColor,
-                            ),
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: context.radius,
-                            ),
+      enabled: isEnabled,
+      busy: widget.busy,
+      checked: widget.isIndeterminate ? false : widget.value,
+      semanticLabel: widget.semanticLabel,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      onPressed: isEnabled ? _toggle : null,
+      child: ShadGestureDetector(
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
+        hoverStrategies: ShadTheme.of(context).hoverStrategies,
+        onTap: isEnabled ? _toggle : null,
+        child: AxiTapBounce(
+          enabled: isEnabled,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: context.radius,
+              side: _focused
+                  ? context.borderSide.copyWith(color: colors.ring)
+                  : BorderSide.none,
+            ),
+            child: SizedBox(
+              width: resolvedTapTargetSize,
+              height: resolvedTapTargetSize,
+              child: ExcludeFocus(
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Checkbox(
+                          value: checkboxValue,
+                          tristate: widget.isIndeterminate,
+                          onChanged: isEnabled ? (_) => _toggle() : null,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity(
+                            horizontal: visualScale,
+                            vertical: visualScale,
                           ),
-                          if (widget.busy) const AxiProgressIndicator(),
-                        ],
-                      ),
+                          activeColor: widget.activeColor,
+                          fillColor: fillColor,
+                          checkColor: checkColor,
+                          side: context.borderSide.copyWith(
+                            color: widget.borderColor,
+                          ),
+                          shape: RoundedSuperellipseBorder(
+                            borderRadius: context.radius,
+                          ),
+                        ),
+                        if (widget.busy) const AxiProgressIndicator(),
+                      ],
                     ),
                   ),
                 ),

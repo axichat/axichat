@@ -113,7 +113,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
   }
 
   void _handlePendingEntryChanged() {
-    if (_syncingPendingEntry) {
+    if (_syncingPendingEntry || !widget.enabled) {
       return;
     }
     widget.controller.setPendingEntry(_newItemController.text);
@@ -175,7 +175,11 @@ class _TaskChecklistState extends State<TaskChecklist> {
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           buildDefaultDragHandles: false,
-                          onReorderItem: widget.controller.reorder,
+                          onReorderItem: (from, to) {
+                            if (widget.enabled) {
+                              widget.controller.reorder(from, to);
+                            }
+                          },
                           itemCount: items.length,
                           itemBuilder: (context, index) {
                             final item = items[index];
@@ -184,20 +188,38 @@ class _TaskChecklistState extends State<TaskChecklist> {
                               item: item,
                               controller: _itemControllers[item.id]!,
                               index: index,
-                              onChanged: (value) =>
-                                  widget.controller.toggleItem(item.id, value),
-                              onLabelChanged: (value) =>
-                                  widget.controller.updateLabel(item.id, value),
-                              onRemove: () =>
-                                  widget.controller.removeItem(item.id),
+                              enabled: widget.enabled,
+                              onChanged: (value) {
+                                if (widget.enabled) {
+                                  widget.controller.toggleItem(item.id, value);
+                                }
+                              },
+                              onLabelChanged: (value) {
+                                if (widget.enabled) {
+                                  widget.controller.updateLabel(item.id, value);
+                                }
+                              },
+                              onRemove: () {
+                                if (widget.enabled) {
+                                  widget.controller.removeItem(item.id);
+                                }
+                              },
                               inputVariant: widget.inputVariant,
-                              orderActions: taskListReorderActions(
-                                context: context,
-                                listKey: widget.controller,
-                                taskIds: [for (final item in items) item.id],
-                                taskId: item.id,
-                                onReorder: widget.controller.reorder,
-                              ),
+                              orderActions: !widget.enabled
+                                  ? const []
+                                  : taskListReorderActions(
+                                      context: context,
+                                      listKey: widget.controller,
+                                      taskIds: [
+                                        for (final item in items) item.id,
+                                      ],
+                                      taskId: item.id,
+                                      onReorder: (from, to) {
+                                        if (widget.enabled) {
+                                          widget.controller.reorder(from, to);
+                                        }
+                                      },
+                                    ),
                             );
                           },
                         ),
@@ -207,6 +229,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
             Padding(
               padding: EdgeInsets.only(top: context.spacing.xxs),
               child: _ChecklistAddField(
+                enabled: widget.enabled,
                 controller: _newItemController,
                 placeholder:
                     widget.addPlaceholder ??
@@ -214,6 +237,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
                 focusNode: _newItemFocusNode,
                 inputVariant: widget.inputVariant,
                 onSubmitted: () {
+                  if (!widget.enabled) return;
                   widget.controller.commitPendingEntry();
                   _newItemFocusNode.requestFocus();
                 },
@@ -221,10 +245,7 @@ class _TaskChecklistState extends State<TaskChecklist> {
             ),
           ],
         );
-        if (widget.enabled) {
-          return content;
-        }
-        return IgnorePointer(child: content);
+        return content;
       },
     );
   }
@@ -304,6 +325,7 @@ class _ChecklistItemRow extends StatelessWidget {
     required this.onRemove,
     required this.inputVariant,
     required this.orderActions,
+    required this.enabled,
   });
 
   final TaskChecklistItem item;
@@ -314,6 +336,7 @@ class _ChecklistItemRow extends StatelessWidget {
   final VoidCallback onRemove;
   final AxiInputVariant inputVariant;
   final List<AxiMenuAction> orderActions;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +353,7 @@ class _ChecklistItemRow extends StatelessWidget {
         children: [
           CalendarCompletionCheckbox(
             value: item.isCompleted,
-            onChanged: onChanged,
+            onChanged: enabled ? onChanged : null,
             size: iconSize,
           ),
           SizedBox(width: context.spacing.xxs),
@@ -340,6 +363,7 @@ class _ChecklistItemRow extends StatelessWidget {
               onChanged: onLabelChanged,
               placeholder: context.l10n.calendarChecklistItem,
               variant: inputVariant,
+              readOnly: !enabled,
             ),
           ),
           AxiIconButton(
@@ -354,14 +378,15 @@ class _ChecklistItemRow extends StatelessWidget {
             cornerRadius: cornerRadius,
             semanticLabel: context.l10n.calendarRemoveItem,
             tooltip: context.l10n.calendarRemoveItem,
-            onPressed: onRemove,
+            onPressed: enabled ? onRemove : null,
           ),
           SizedBox(width: context.spacing.xxs),
-          TaskListReorderHandle(
-            index: index,
-            requiresLongPress: false,
-            actions: orderActions,
-          ),
+          if (enabled)
+            TaskListReorderHandle(
+              index: index,
+              requiresLongPress: false,
+              actions: orderActions,
+            ),
         ],
       ),
     );
@@ -375,6 +400,7 @@ class _ChecklistAddField extends StatelessWidget {
     required this.focusNode,
     required this.inputVariant,
     required this.onSubmitted,
+    required this.enabled,
   });
 
   final TextEditingController controller;
@@ -382,6 +408,7 @@ class _ChecklistAddField extends StatelessWidget {
   final FocusNode focusNode;
   final AxiInputVariant inputVariant;
   final VoidCallback onSubmitted;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -399,14 +426,15 @@ class _ChecklistAddField extends StatelessWidget {
           cornerRadius: context.radii.squircle,
           semanticLabel: context.l10n.calendarAddChecklistItem,
           tooltip: context.l10n.calendarAddChecklistItem,
-          onPressed: onSubmitted,
+          onPressed: enabled ? onSubmitted : null,
         ),
         SizedBox(width: context.spacing.s),
         Expanded(
           child: _ChecklistTextInput(
             controller: controller,
             focusNode: focusNode,
-            onSubmitted: (_) => onSubmitted(),
+            onSubmitted: enabled ? (_) => onSubmitted() : null,
+            readOnly: !enabled,
             textInputAction: TextInputAction.done,
             placeholder: placeholder,
             variant: inputVariant,
@@ -426,6 +454,7 @@ class _ChecklistTextInput extends StatelessWidget {
     this.onSubmitted,
     this.textInputAction,
     this.variant = AxiInputVariant.ghost,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
@@ -435,11 +464,14 @@ class _ChecklistTextInput extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final TextInputAction? textInputAction;
   final AxiInputVariant variant;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
     return AxiTextInput(
+      semanticsLabel: placeholder,
       controller: controller,
+      readOnly: readOnly,
       focusNode: focusNode,
       onChanged: onChanged,
       onSubmitted: onSubmitted,

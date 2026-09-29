@@ -28,6 +28,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
     required this.dragCompletionRevision,
     required this.taskClipboardController,
     required this.meetingSchedulingEnabled,
+    this.focusRequest,
+    this.onFocusRequestHandled,
   });
 
   final CalendarState state;
@@ -43,6 +45,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
   final ValueListenable<int> dragCompletionRevision;
   final CalendarTaskClipboardController taskClipboardController;
   final bool meetingSchedulingEnabled;
+  final CalendarTaskFocusRequest? focusRequest;
+  final ValueChanged<CalendarTaskFocusRequest>? onFocusRequestHandled;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,8 @@ class CalendarGridHost<B extends BaseCalendarBloc> extends StatelessWidget {
       onTaskDragEnd: onTaskDragEnd,
       onDateSelected: (date) => onEvent(CalendarEvent.dateSelected(date: date)),
       onViewChanged: (view) => onEvent(CalendarEvent.viewChanged(view: view)),
-      focusRequest: state.pendingFocus,
+      focusRequest: focusRequest,
+      onFocusRequestHandled: onFocusRequestHandled,
       onDragSessionStarted: onDragSessionStarted,
       onDragGlobalPositionChanged: onDragGlobalPositionChanged,
       onDragSessionEnded: onDragSessionEnded,

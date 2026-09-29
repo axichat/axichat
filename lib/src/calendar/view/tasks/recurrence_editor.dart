@@ -1252,6 +1252,7 @@ class _RecurrenceIntervalRowState extends State<_RecurrenceIntervalRow> {
           width: widget.intervalWidth,
           child: AxiTextInput(
             key: const ValueKey('calendar-recurrence-interval-input'),
+            semanticsLabel: context.l10n.calendarRecurrenceRepeatEveryLabel,
             controller: _controller,
             focusNode: _focusNode,
             enabled: widget.enabled,
@@ -1379,6 +1380,7 @@ class _RecurrenceEndControls extends StatelessWidget {
             width: context.sizing.buttonHeightRegular * 4,
             child: AxiTextInput(
               key: const ValueKey('calendar-recurrence-count-input'),
+              semanticsLabel: l10n.calendarRepeatTimes,
               controller: countController,
               enabled: enabled,
               keyboardType: TextInputType.number,

@@ -70,8 +70,7 @@ _resolveTimelineMessageChromeActions({
     required RoomState? roomState,
   })
   onPinToggleRequested,
-  required void Function(Message message, {String? inviteeJidFallback})
-  onRevokeInviteRequested,
+  required Future<void> Function(Message message) onRevokeInviteRequested,
   required void Function(Message message) onBubbleTapRequested,
   required void Function(Message message, String emoji)
   onToggleQuickReactionRequested,

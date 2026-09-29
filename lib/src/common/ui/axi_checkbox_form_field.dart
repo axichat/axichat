@@ -12,6 +12,7 @@ class AxiCheckboxFormField extends FormField<bool> {
     super.key,
     bool initialValue = false,
     super.enabled = true,
+    this.busy = false,
     Widget? inputLabel,
     Widget? inputSublabel,
     ValueChanged<bool>? onChanged,
@@ -30,7 +31,7 @@ class AxiCheckboxFormField extends FormField<bool> {
            final spacing = context.spacing;
            final sizing = context.sizing;
            final value = state.value ?? false;
-           final isEnabled = state.widget.enabled;
+           final isEnabled = state.widget.enabled && !checkboxState.widget.busy;
            final labelStyle = textTheme.small.copyWith(
              color: isEnabled ? colors.foreground : colors.mutedForeground,
              fontWeight: FontWeight.w600,
@@ -52,7 +53,9 @@ class AxiCheckboxFormField extends FormField<bool> {
            }
 
            Widget row = AnimatedContainer(
-             duration: baseAnimationDuration,
+             duration: context.reduceOrnamentalMotion
+                 ? Duration.zero
+                 : baseAnimationDuration,
              curve: Curves.easeInOut,
              padding: EdgeInsets.symmetric(
                horizontal: spacing.s,
@@ -75,8 +78,12 @@ class AxiCheckboxFormField extends FormField<bool> {
                    height: sizing.inputSuffixButtonSize,
                    child: Center(
                      child: AnimatedScale(
-                       scale: value ? 1 : 0.92,
-                       duration: baseAnimationDuration,
+                       scale: context.reduceOrnamentalMotion || value
+                           ? 1
+                           : 0.92,
+                       duration: context.reduceOrnamentalMotion
+                           ? Duration.zero
+                           : baseAnimationDuration,
                        curve: Curves.easeOut,
                        child: ExcludeFocus(
                          child: ExcludeSemantics(
@@ -140,14 +147,15 @@ class AxiCheckboxFormField extends FormField<bool> {
            );
 
            row = AxiButtonInteraction(
-             enabled: isEnabled,
-             busy: false,
+             enabled: state.widget.enabled,
+             busy: checkboxState.widget.busy,
              checked: value,
              focusNode: checkboxState.focusNode,
              autofocus: checkboxState.widget.autofocus,
              onFocusChange: checkboxState.focusChanged,
              onPressed: () => handleChanged(!value),
              child: ShadGestureDetector(
+               excludeFromSemantics: true,
                cursor: isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
                hoverStrategies: ShadTheme.of(context).hoverStrategies,
                onTap: isEnabled ? () => handleChanged(!value) : null,
@@ -178,6 +186,7 @@ class AxiCheckboxFormField extends FormField<bool> {
        );
   final FocusNode? focusNode;
   final bool autofocus;
+  final bool busy;
 
   @override
   FormFieldState<bool> createState() => _AxiCheckboxFormFieldState();

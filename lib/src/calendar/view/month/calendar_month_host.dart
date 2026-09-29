@@ -6,8 +6,8 @@ import 'package:axichat/src/calendar/bloc/base_calendar_bloc.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
-import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
+import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/view/month/calendar_month_view.dart';
 import 'package:axichat/src/calendar/view/month/day_event_editor.dart';
 

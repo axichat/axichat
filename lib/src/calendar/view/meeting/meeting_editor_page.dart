@@ -313,6 +313,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   final FocusNode _guestInputFocus = FocusNode(debugLabel: 'Meeting guest');
   bool _guestInputError = false;
   MeetingSendRequested? _pendingSubmission;
+  ModalRoute<dynamic>? _submittedRoute;
 
   @override
   void initState() {
@@ -382,7 +383,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
   bool _requireGuestResolution() {
     if (_guestInputController.text.trim().isEmpty) return false;
     setState(() => _guestInputError = true);
-    _guestInputFocus.requestFocus();
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(_guestInputFocus);
     return true;
   }
 
@@ -815,6 +816,7 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     if (sendRecipients.isEmpty) {
       return;
     }
+    _submittedRoute = ModalRoute.of(context);
     final String? seededMeetingKey = _existingMeetingKey;
     if (seededMeetingKey == null) {
       context.read<MeetingBloc>().add(
@@ -873,12 +875,21 @@ class _MeetingEditorFormState extends State<_MeetingEditorForm> {
     }
     if (action?.status.isFailure == true) {
       _pendingSubmission = null;
+      _submittedRoute = null;
       _confirmationPending.value = false;
     }
     if (action?.status.isSuccess == true) {
+      final route = _submittedRoute;
+      final navigator = route?.navigator;
+      if (route == null || navigator == null || !route.isActive) return;
+      _submittedRoute = null;
       context.read<MeetingBloc>().add(MeetingActionAcknowledged(_actionKey()));
       FeedbackSystem.showSuccess(context, context.l10n.meetingRequestSent);
-      Navigator.of(context).pop();
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
       widget.onSent?.call();
     }
   }

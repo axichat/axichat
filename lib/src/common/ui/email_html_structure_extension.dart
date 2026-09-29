@@ -61,6 +61,27 @@ class EmailHtmlStructureExtension extends HtmlExtension {
 
   @override
   InlineSpan build(ExtensionContext context) {
+    if (context.elementName == 'ol' || context.elementName == 'ul') {
+      return WidgetSpan(
+        child: _EmailHtmlStructure(
+          tag: context.elementName,
+          scope: null,
+          imageAlternative: null,
+          child: CssBoxWidget(
+            style: context.style!,
+            shrinkWrap: context.parser.shrinkWrap,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final span in context.builtChildrenMap!.values)
+                  if (span is WidgetSpan) span.child else Text.rich(span),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     if (_tableTags.contains(context.elementName)) {
       final builtChildren = context.builtChildrenMap!;
       if (const {'tbody', 'thead', 'tfoot'}.contains(context.elementName)) {
@@ -154,10 +175,14 @@ class EmailHtmlStructureExtension extends HtmlExtension {
     );
     return WidgetSpan(
       child: _EmailHtmlStructure(
-        tag: context.elementName,
+        tag:
+            context.elementName == 'li' &&
+                !const {'ol', 'ul'}.contains(context.element?.parent?.localName)
+            ? 'div'
+            : context.elementName,
         scope: context.attributes['scope'],
         imageAlternative: context.attributes['data-axi-image-alt'],
-        child: Text.rich(child),
+        child: child is WidgetSpan ? child.child : Text.rich(child),
       ),
     );
   }
@@ -175,8 +200,10 @@ class _EmailHtmlLink extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      AxiButton.link(semanticLink: uri, onPressed: onTap, child: child);
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: AxiButton.link(semanticLink: uri, onPressed: onTap, child: child),
+  );
 }
 
 class _EmailHtmlStructure extends StatelessWidget {

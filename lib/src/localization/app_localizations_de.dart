@@ -583,7 +583,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatInviteDomainRestricted =>
-      'Einladungen sind auf die Standarddomain beschränkt.';
+      'Einladungen sind auf die Domain deines Kontos beschränkt.';
 
   @override
   String get chatInviteAlreadyMember => 'Nutzer ist bereits Mitglied.';
@@ -811,6 +811,66 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatEmojiPicker => 'Emoji-Auswahl';
+
+  @override
+  String get emojiSkinTone => 'Hautton';
+
+  @override
+  String get emojiSkinToneAsShown => 'Wie angezeigt';
+
+  @override
+  String get emojiSkinToneLight => 'Hell';
+
+  @override
+  String get emojiSkinToneMediumLight => 'Mittelhell';
+
+  @override
+  String get emojiSkinToneMedium => 'Mittel';
+
+  @override
+  String get emojiSkinToneMediumDark => 'Mitteldunkel';
+
+  @override
+  String get emojiSkinToneDark => 'Dunkel';
+
+  @override
+  String get emojiNoRecents => 'Keine zuletzt verwendeten Emojis';
+
+  @override
+  String get emojiCategoryRecent => 'Zuletzt verwendet';
+
+  @override
+  String get emojiCategorySmileys => 'Smileys und Personen';
+
+  @override
+  String get emojiCategoryAnimals => 'Tiere und Natur';
+
+  @override
+  String get emojiCategoryFoods => 'Essen und Trinken';
+
+  @override
+  String get emojiCategoryActivities => 'Aktivitäten';
+
+  @override
+  String get emojiCategoryTravel => 'Reisen und Orte';
+
+  @override
+  String get emojiCategoryObjects => 'Objekte';
+
+  @override
+  String get emojiCategorySymbols => 'Symbole';
+
+  @override
+  String get emojiCategoryFlags => 'Flaggen';
+
+  @override
+  String get emojiBackspace => 'Rücktaste';
+
+  @override
+  String get calendarLocationHistorySuggestion => 'Aus deinen Aufgaben';
+
+  @override
+  String get calendarLocationSuggestedSuggestion => 'Vorgeschlagen';
 
   @override
   String get chatShowingDirectOnly => 'Nur direkte Nachrichten anzeigen';
@@ -1058,6 +1118,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get draftSendFailed => 'Entwurf konnte nicht gesendet werden.';
+
+  @override
+  String get draftSendInProgress =>
+      'Dieser Entwurf wird noch gesendet. Warte, bis der aktuelle Sendevorgang abgeschlossen ist, bevor du ihn erneut öffnest oder änderst.';
 
   @override
   String get draftConflictTitle => 'Entwurfsversion auswählen';
@@ -1388,6 +1452,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get recipientsAddHint => 'Hinzufügen...';
+
+  @override
+  String recipientsRemoveLabel(String recipient) {
+    return '$recipient entfernen';
+  }
 
   @override
   String get chatGuestScriptWelcome =>
@@ -3393,6 +3462,12 @@ class AppLocalizationsDe extends AppLocalizations {
       'Patch bereit: App neu starten, um ihn anzuwenden';
 
   @override
+  String get updateStatusInProgress => 'Aktualisierung läuft.';
+
+  @override
+  String get updateActionShowStatus => 'Aktualisierungsstatus anzeigen';
+
+  @override
   String get updateActionUpdate => 'Aktualisieren';
 
   @override
@@ -3723,7 +3798,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      'Nur 1:1-XMPP-Kontakte auf deiner Domain oder auf axi.im können in Räume eingeladen werden.';
+      'Nur 1:1-XMPP-Kontakte auf der Domain deines Kontos können in Räume eingeladen werden.';
 
   @override
   String get mucChangeNicknameTitle => 'Spitznamen ändern';
@@ -7065,6 +7140,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commonUnknownLabel => 'Unbekannt';
 
   @override
+  String get commonYesLabel => 'Ja';
+
+  @override
+  String get commonNoLabel => 'Nein';
+
+  @override
   String get commonBadgeOverflowLabel => '99+';
 
   @override
@@ -7072,6 +7153,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get chatMessageDetailsSenderLabel => 'Absenderadresse';
+
+  @override
+  String get chatMessageEncrypted => 'Verschlüsselte Nachricht';
+
+  @override
+  String get chatMessageUnencrypted => 'Unverschlüsselte Nachricht';
 
   @override
   String get chatMessageDetailsMetadataLabel => 'Nachrichtenmetadaten';
@@ -9259,4 +9346,17 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarPasteTask => 'Aufgabe einfügen…';
+
+  @override
+  String get attachmentZoomIn => 'Vergrößern';
+
+  @override
+  String get attachmentZoomOut => 'Verkleinern';
+
+  @override
+  String get attachmentResetView => 'Ansicht zurücksetzen';
+
+  @override
+  String get attachmentImageNavigationHint =>
+      'Mit den Pfeiltasten verschieben, mit Plus oder Minus zoomen und mit 0 zurücksetzen.';
 }

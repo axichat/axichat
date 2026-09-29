@@ -8,6 +8,7 @@ import 'package:axichat/src/common/ui/axi_popover.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
 import 'package:axichat/src/common/ui/axi_tooltip.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -48,6 +49,7 @@ class AxiDropdown<T> extends StatefulWidget {
     required this.options,
     required this.onChanged,
     this.enabled = true,
+    this.busy = false,
     this.selectedBuilder,
     this.optionBuilder,
     this.buttonSize = AxiButtonSize.sm,
@@ -68,6 +70,7 @@ class AxiDropdown<T> extends StatefulWidget {
   final List<AxiDropdownOption<T>> options;
   final ValueChanged<T>? onChanged;
   final bool enabled;
+  final bool busy;
   final AxiDropdownSelectedBuilder<T>? selectedBuilder;
   final AxiDropdownOptionBuilder<T>? optionBuilder;
   final AxiButtonSize buttonSize;
@@ -88,6 +91,7 @@ class AxiDropdown<T> extends StatefulWidget {
 }
 
 class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
+  final FocusNode _triggerFocus = FocusNode(debugLabel: 'Dropdown');
   late final AxiPopoverController _popoverController;
   final AxiTapBounceController _bounceController = AxiTapBounceController();
   final ValueNotifier<Set<WidgetState>> _triggerStates =
@@ -109,13 +113,23 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
 
   @override
   void dispose() {
+    _triggerFocus.dispose();
     _triggerStates.dispose();
     _popoverController.dispose();
     super.dispose();
   }
 
   bool get _enabled =>
-      widget.enabled && widget.onChanged != null && widget.options.isNotEmpty;
+      widget.enabled &&
+      !widget.busy &&
+      widget.onChanged != null &&
+      widget.options.isNotEmpty;
+
+  bool get _canRequestFocus =>
+      _enabled ||
+      (widget.busy &&
+          (_triggerFocus.hasFocus ||
+              _triggerFocus.enclosingScope?.focusedChild == _triggerFocus));
 
   AxiDropdownOption<T>? get _selectedOption {
     for (final option in widget.options) {
@@ -209,6 +223,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
                     ? const Icon(LucideIcons.check)
                     : option.trailing,
                 enabled: _enabled && option.enabled,
+                selected: option.value == widget.value,
                 onPressed: _enabled && option.enabled
                     ? () => _select(option)
                     : null,
@@ -240,7 +255,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
         final pressed = states.contains(WidgetState.pressed);
         final focused = states.contains(WidgetState.focused);
         final colors = context.colorScheme;
-        final active = _enabled && (hovered || pressed || focused);
+        final active = focused || (_enabled && (hovered || pressed));
         final background = active ? colors.accent : colors.secondary;
         final foreground = active
             ? colors.accentForeground
@@ -299,10 +314,10 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           );
         }
         trigger = ShadFocusable(
-          canRequestFocus: _enabled,
-          onFocusChange: _enabled
-              ? (value) => _updateTriggerState(WidgetState.focused, value)
-              : null,
+          focusNode: _triggerFocus,
+          canRequestFocus: _canRequestFocus,
+          onFocusChange: (value) =>
+              _updateTriggerState(WidgetState.focused, value),
           builder: (context, focused, child) =>
               child ?? const SizedBox.shrink(),
           child: ShadGestureDetector(
@@ -336,8 +351,10 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           ),
         );
         trigger = _withKeyboardActivation(trigger);
-        if (_enabled) {
-          trigger = AxiTapBounce(
+        trigger = ExcludeFocusTraversal(
+          excluding: widget.busy,
+          child: AxiTapBounce(
+            enabled: _enabled,
             controller: _bounceController,
             scale: widget.buttonSize == AxiButtonSize.sm
                 ? context.motion.buttonCompactBounceScale
@@ -345,8 +362,8 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
             pressDuration: pressDuration,
             releaseDuration: releaseDuration,
             child: trigger,
-          );
-        }
+          ),
+        );
         trigger = Opacity(
           opacity: _enabled ? 1 : ShadTheme.of(context).disabledOpacity,
           child: trigger,
@@ -362,6 +379,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           button: true,
           enabled: _enabled,
           label: widget.semanticLabel ?? widget.tooltip,
+          value: widget.busy ? context.l10n.accessibilityLoadingLabel : null,
           onTap: _enabled ? _popoverController.toggle : null,
           child: trigger,
         );
@@ -434,10 +452,10 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
         trigger = Material(
           color: Colors.transparent,
           child: ShadFocusable(
-            canRequestFocus: _enabled,
-            onFocusChange: _enabled
-                ? (value) => _updateTriggerState(WidgetState.focused, value)
-                : null,
+            focusNode: _triggerFocus,
+            canRequestFocus: _canRequestFocus,
+            onFocusChange: (value) =>
+                _updateTriggerState(WidgetState.focused, value),
             builder: (context, focused, child) =>
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
@@ -472,8 +490,10 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           ),
         );
         trigger = _withKeyboardActivation(trigger);
-        if (_enabled) {
-          trigger = AxiTapBounce(
+        trigger = ExcludeFocusTraversal(
+          excluding: widget.busy,
+          child: AxiTapBounce(
+            enabled: _enabled,
             controller: _bounceController,
             scale: widget.buttonSize == AxiButtonSize.sm
                 ? context.motion.buttonCompactBounceScale
@@ -481,8 +501,8 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
             pressDuration: pressDuration,
             releaseDuration: releaseDuration,
             child: trigger,
-          );
-        }
+          ),
+        );
         trigger = Opacity(
           opacity: _enabled ? 1 : ShadTheme.of(context).disabledOpacity,
           child: trigger,
@@ -498,6 +518,7 @@ class _AxiDropdownState<T> extends State<AxiDropdown<T>> {
           button: true,
           enabled: _enabled,
           label: widget.semanticLabel ?? widget.tooltip,
+          value: widget.busy ? context.l10n.accessibilityLoadingLabel : null,
           onTap: _enabled ? _popoverController.toggle : null,
           child: trigger,
         );

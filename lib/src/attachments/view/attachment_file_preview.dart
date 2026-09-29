@@ -18,6 +18,7 @@ import 'package:axichat/src/storage/models.dart';
 import 'package:charset_converter/charset_converter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -151,7 +152,11 @@ class AttachmentPreviewDialogAction {
 
   final IconData iconData;
   final String tooltip;
-  final FutureOr<void> Function(BuildContext context) onPressed;
+  final FutureOr<void> Function(
+    BuildContext context,
+    ValueChanged<String> reportFailure,
+  )
+  onPressed;
   final bool destructive;
   final bool enabled;
 }
@@ -559,36 +564,43 @@ class AttachmentPreviewDialog extends StatelessWidget {
           maxHeight - spacing.s - metadataHeight - spacing.s - actionRowHeight,
         );
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: maxWidth,
-                  maxHeight: previewMaxHeight,
-                ),
-                child: AttachmentPreviewContent(
-                  data: data,
-                  maxWidth: maxWidth,
-                  maxHeight: previewMaxHeight,
-                ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxWidth,
+              maxHeight: maxHeight,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: maxWidth,
+                      maxHeight: data.kind == AttachmentPreviewKind.image
+                          ? double.infinity
+                          : previewMaxHeight,
+                    ),
+                    child: AttachmentPreviewContent(
+                      data: data,
+                      maxWidth: maxWidth,
+                      maxHeight: previewMaxHeight,
+                    ),
+                  ),
+                  SizedBox(height: spacing.s),
+                  SizedBox(
+                    width: maxWidth,
+                    child: AttachmentPreviewMetadataSummary(
+                      attachment: data.attachment,
+                    ),
+                  ),
+                  SizedBox(height: spacing.s),
+                  AttachmentPreviewActionRow(
+                    closeTooltip: closeTooltip,
+                    actions: actions,
+                  ),
+                ],
               ),
-              SizedBox(height: spacing.s),
-              SizedBox(
-                width: maxWidth,
-                child: AttachmentPreviewMetadataSummary(
-                  attachment: data.attachment,
-                ),
-              ),
-              SizedBox(height: spacing.s),
-              SizedBox(
-                height: actionRowHeight,
-                child: AttachmentPreviewActionRow(
-                  closeTooltip: closeTooltip,
-                  actions: actions,
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -613,67 +625,98 @@ class AttachmentPreviewActionRow extends StatefulWidget {
       _AttachmentPreviewActionRowState();
 }
 
-class _AttachmentPreviewActionRowState
-    extends State<AttachmentPreviewActionRow> {
+class _AttachmentPreviewActionRowState extends State<AttachmentPreviewActionRow>
+    with AutomaticKeepAliveClientMixin<AttachmentPreviewActionRow> {
   int? _activeActionIndex;
+  String? _error;
+
+  @override
+  bool get wantKeepAlive => _activeActionIndex != null || _error != null;
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final spacing = context.spacing;
     final colors = context.colorScheme;
     final ghostColors = AttachmentPreviewGhostColors.resolve(context);
-    return Row(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final action in widget.actions.asMap().entries) ...[
-          if (action.key > 0) SizedBox(width: spacing.xs),
-          AxiIconButton.ghost(
-            iconData: action.value.iconData,
-            semanticLabel: action.value.tooltip,
-            tooltip: action.value.tooltip,
-            color: action.value.destructive
-                ? colors.destructive
-                : ghostColors.foreground,
-            backgroundColor: ghostColors.background,
-            loading: _activeActionIndex == action.key,
-            onPressed: action.value.enabled && _activeActionIndex == null
-                ? () => _runAction(action.key, action.value)
-                : null,
+        if (_error case final error?)
+          ColoredBox(
+            color: colors.card,
+            child: Padding(
+              padding: EdgeInsets.all(spacing.s),
+              child: Semantics(liveRegion: true, child: AxiErrorText(error)),
+            ),
           ),
-        ],
-        if (widget.showClose) ...[
-          if (widget.actions.isNotEmpty) SizedBox(width: spacing.xs),
-          AxiIconButton.ghost(
-            iconData: LucideIcons.x,
-            semanticLabel: widget.closeTooltip,
-            tooltip: widget.closeTooltip,
-            color: ghostColors.foreground,
-            backgroundColor: ghostColors.background,
-            onPressed: _activeActionIndex == null
-                ? () => Navigator.of(context).pop()
-                : null,
-          ),
-        ],
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: spacing.xs,
+          runSpacing: spacing.xs,
+          children: [
+            for (final action in widget.actions.asMap().entries)
+              AxiIconButton.ghost(
+                iconData: action.value.iconData,
+                semanticLabel: action.value.tooltip,
+                tooltip: action.value.tooltip,
+                color: action.value.destructive
+                    ? colors.destructive
+                    : ghostColors.foreground,
+                backgroundColor: ghostColors.background,
+                loading: _activeActionIndex == action.key,
+                onPressed: action.value.enabled && _activeActionIndex == null
+                    ? () => _runAction(action.key, action.value)
+                    : null,
+              ),
+            if (widget.showClose)
+              AxiIconButton.ghost(
+                iconData: LucideIcons.x,
+                autofocus: true,
+                semanticLabel: widget.closeTooltip,
+                tooltip: widget.closeTooltip,
+                color: ghostColors.foreground,
+                backgroundColor: ghostColors.background,
+                onPressed: _activeActionIndex == null
+                    ? () => Navigator.of(context).pop()
+                    : null,
+              ),
+          ],
+        ),
       ],
     );
   }
 
-  void _runAction(int index, AttachmentPreviewDialogAction action) {
-    final result = action.onPressed(context);
-    if (result is! Future<void>) return;
-    if (mounted) {
-      setState(() {
-        _activeActionIndex = index;
-      });
-    }
-    unawaited(
-      result.whenComplete(() {
-        if (!mounted) return;
+  Future<void> _runAction(
+    int index,
+    AttachmentPreviewDialogAction action,
+  ) async {
+    if (_activeActionIndex != null) return;
+    setState(() {
+      _activeActionIndex = index;
+      _error = null;
+    });
+    updateKeepAlive();
+    try {
+      await action.onPressed(context, _reportFailure);
+    } on PlatformException {
+      if (mounted) _reportFailure(context.l10n.chatAttachmentUnavailable);
+    } on FileSystemException {
+      if (mounted) _reportFailure(context.l10n.chatAttachmentUnavailable);
+    } finally {
+      if (mounted) {
         setState(() {
           _activeActionIndex = null;
         });
-      }),
-    );
+        updateKeepAlive();
+      }
+    }
+  }
+
+  void _reportFailure(String message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    updateKeepAlive();
   }
 }
 
@@ -737,6 +780,7 @@ class AttachmentPreviewContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (data.kind) {
       AttachmentPreviewKind.image => AttachmentImagePreviewContent(
+        key: ValueKey((data.attachment.metadataId, data.file.path)),
         data: data,
         maxWidth: maxWidth,
         maxHeight: maxHeight,
@@ -780,19 +824,30 @@ class AttachmentImagePreviewContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizing = context.sizing;
-    final targetSize = AttachmentPreviewSize(
-      intrinsicSize: data.intrinsicSize,
+    final targetSize = AttachmentImageViewer.resolveViewportSize(
+      context,
+      imageSize: AttachmentPreviewSize(
+        intrinsicSize: data.intrinsicSize,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+      ).resolve(context),
       maxWidth: maxWidth,
-      maxHeight: maxHeight,
-    ).resolve(context);
+    );
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final decodeScale = sizing.mediaPreviewMaxScale;
     return SizedBox(
       width: targetSize.width,
       height: targetSize.height,
-      child: InteractiveViewer(
-        maxScale: sizing.mediaPreviewMaxScale,
+      child: AttachmentImageViewer(
+        label: sanitizeUnicodeControls(data.attachment.fileName).value,
         child: Image(
+          excludeFromSemantics: true,
+          errorBuilder: (context, _, _) => Center(
+            child: Semantics(
+              liveRegion: true,
+              child: AxiErrorText(context.l10n.chatAttachmentUnavailable),
+            ),
+          ),
           image: resizeImageProviderToFit(
             provider: FileImage(data.file),
             width: resolveImageCacheDimension(
@@ -809,6 +864,268 @@ class AttachmentImagePreviewContent extends StatelessWidget {
       ),
     );
   }
+}
+
+class AttachmentImageViewer extends StatefulWidget {
+  const AttachmentImageViewer({
+    super.key,
+    required this.label,
+    required this.child,
+  });
+
+  final String label;
+  final Widget child;
+
+  static Size resolveViewportSize(
+    BuildContext context, {
+    required Size imageSize,
+    required double maxWidth,
+  }) {
+    final spacing = context.spacing;
+    final sizing = context.sizing;
+    final width = math.min(
+      maxWidth,
+      math.max(
+        imageSize.width,
+        sizing.iconButtonTapTarget * 3 + spacing.xs * 2 + spacing.s * 2,
+      ),
+    );
+    final columns =
+        ((width - spacing.s * 2 + spacing.xs) /
+                (sizing.iconButtonTapTarget + spacing.xs))
+            .floor()
+            .clamp(1, 3);
+    final rows = (3 / columns).ceil();
+    return Size(
+      width,
+      math.max(
+        imageSize.height,
+        sizing.iconButtonTapTarget * rows +
+            spacing.xs * (rows - 1) +
+            spacing.s * 2,
+      ),
+    );
+  }
+
+  @override
+  State<AttachmentImageViewer> createState() => _AttachmentImageViewerState();
+}
+
+class _AttachmentImageViewerState extends State<AttachmentImageViewer> {
+  final TransformationController _transform = TransformationController();
+  final FocusNode _imageFocus = FocusNode(debugLabel: 'Attachment image');
+  static const double _zoomStep = 1.25;
+
+  @override
+  void didUpdateWidget(covariant AttachmentImageViewer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.label != widget.label) _transform.value = Matrix4.identity();
+  }
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    _imageFocus.dispose();
+    super.dispose();
+  }
+
+  void _setView(Size viewport, double scale, Offset translation) {
+    final maximum = context.sizing.mediaPreviewMaxScale;
+    final clampedScale = scale.clamp(1.0, maximum);
+    _transform.value = Matrix4.diagonal3Values(clampedScale, clampedScale, 1)
+      ..setTranslationRaw(
+        translation.dx.clamp(viewport.width * (1 - clampedScale), 0.0),
+        translation.dy.clamp(viewport.height * (1 - clampedScale), 0.0),
+        0,
+      );
+  }
+
+  void _zoom(Size viewport, double factor) {
+    final scale = _transform.value.getMaxScaleOnAxis();
+    final nextScale = (scale * factor).clamp(
+      1.0,
+      context.sizing.mediaPreviewMaxScale,
+    );
+    final center = viewport.center(Offset.zero);
+    final sceneCenter = _transform.toScene(center);
+    _setView(viewport, nextScale, center - sceneCenter * nextScale);
+  }
+
+  void _pan(Size viewport, Offset direction) {
+    final translation = _transform.value.getTranslation();
+    _setView(
+      viewport,
+      _transform.value.getMaxScaleOnAxis(),
+      Offset(translation.x, translation.y) +
+          Offset(
+                direction.dx * viewport.width,
+                direction.dy * viewport.height,
+              ) /
+              10,
+    );
+  }
+
+  KeyEventResult _handleKey(KeyEvent event, Size viewport) {
+    if (!_imageFocus.hasPrimaryFocus ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent) ||
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.add:
+      case LogicalKeyboardKey.equal:
+      case LogicalKeyboardKey.numpadAdd:
+        _zoom(viewport, _zoomStep);
+      case LogicalKeyboardKey.minus:
+      case LogicalKeyboardKey.numpadSubtract:
+        _zoom(viewport, 1 / _zoomStep);
+      case LogicalKeyboardKey.digit0:
+      case LogicalKeyboardKey.numpad0:
+        _transform.value = Matrix4.identity();
+      case LogicalKeyboardKey.arrowLeft:
+        _pan(viewport, const Offset(1, 0));
+      case LogicalKeyboardKey.arrowRight:
+        _pan(viewport, const Offset(-1, 0));
+      case LogicalKeyboardKey.arrowUp:
+        _pan(viewport, const Offset(0, 1));
+      case LogicalKeyboardKey.arrowDown:
+        _pan(viewport, const Offset(0, -1));
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final viewport = constraints.biggest;
+      final l10n = context.l10n;
+      final spacing = context.spacing;
+      final ghostColors = AttachmentPreviewGhostColors.resolve(context);
+      return ListenableBuilder(
+        listenable: Listenable.merge([_transform, _imageFocus]),
+        builder: (context, child) {
+          final scale = _transform.value.getMaxScaleOnAxis();
+          final translation = _transform.value.getTranslation();
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Focus(
+                focusNode: _imageFocus,
+                onKeyEvent: (_, event) => _handleKey(event, viewport),
+                child: Semantics(
+                  container: true,
+                  image: true,
+                  label: widget.label,
+                  hint: l10n.attachmentImageNavigationHint,
+                  value: l10n.commonPercentLabel((scale * 100).round()),
+                  increasedValue: l10n.commonPercentLabel(
+                    ((scale * _zoomStep).clamp(
+                              1.0,
+                              context.sizing.mediaPreviewMaxScale,
+                            ) *
+                            100)
+                        .round(),
+                  ),
+                  decreasedValue: l10n.commonPercentLabel(
+                    ((scale / _zoomStep).clamp(
+                              1.0,
+                              context.sizing.mediaPreviewMaxScale,
+                            ) *
+                            100)
+                        .round(),
+                  ),
+                  focusable: true,
+                  focused: _imageFocus.hasPrimaryFocus,
+                  onFocus: _imageFocus.requestFocus,
+                  onIncrease: scale < context.sizing.mediaPreviewMaxScale
+                      ? () => _zoom(viewport, _zoomStep)
+                      : null,
+                  onDecrease: scale > 1
+                      ? () => _zoom(viewport, 1 / _zoomStep)
+                      : null,
+                  onScrollLeft: translation.x < 0
+                      ? () => _pan(viewport, const Offset(1, 0))
+                      : null,
+                  onScrollRight: translation.x > viewport.width * (1 - scale)
+                      ? () => _pan(viewport, const Offset(-1, 0))
+                      : null,
+                  onScrollUp: translation.y < 0
+                      ? () => _pan(viewport, const Offset(0, 1))
+                      : null,
+                  onScrollDown: translation.y > viewport.height * (1 - scale)
+                      ? () => _pan(viewport, const Offset(0, -1))
+                      : null,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: ShapeDecoration(
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: context.radius,
+                        side: context.borderSide.copyWith(
+                          color: _imageFocus.hasPrimaryFocus
+                              ? context.colorScheme.ring
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                    child: InteractiveViewer(
+                      transformationController: _transform,
+                      minScale: 1,
+                      maxScale: context.sizing.mediaPreviewMaxScale,
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: spacing.s,
+                right: spacing.s,
+                bottom: spacing.s,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: spacing.xs,
+                  runSpacing: spacing.xs,
+                  children: [
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.zoomOut,
+                      semanticLabel: l10n.attachmentZoomOut,
+                      tooltip: l10n.attachmentZoomOut,
+                      color: ghostColors.foreground,
+                      backgroundColor: ghostColors.background,
+                      onPressed: scale > 1
+                          ? () => _zoom(viewport, 1 / _zoomStep)
+                          : null,
+                    ),
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.zoomIn,
+                      semanticLabel: l10n.attachmentZoomIn,
+                      tooltip: l10n.attachmentZoomIn,
+                      color: ghostColors.foreground,
+                      backgroundColor: ghostColors.background,
+                      onPressed: scale < context.sizing.mediaPreviewMaxScale
+                          ? () => _zoom(viewport, _zoomStep)
+                          : null,
+                    ),
+                    AxiIconButton.ghost(
+                      iconData: LucideIcons.maximize,
+                      semanticLabel: l10n.attachmentResetView,
+                      tooltip: l10n.attachmentResetView,
+                      color: ghostColors.foreground,
+                      backgroundColor: ghostColors.background,
+                      onPressed: () => _transform.value = Matrix4.identity(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
 }
 
 class AttachmentVideoPreviewContent extends StatefulWidget {
@@ -833,6 +1150,8 @@ class _AttachmentVideoPreviewContentState
   VideoPlayerController? _controller;
   var _initFailed = false;
   var _videoInitGeneration = 0;
+  Future<void>? _playbackOperation;
+  String? _playbackError;
 
   @override
   void initState() {
@@ -884,7 +1203,13 @@ class _AttachmentVideoPreviewContentState
         backgroundColor: colors.card,
         padding: EdgeInsets.zero,
         child: controller == null
-            ? Center(child: AxiProgressIndicator(color: colors.primary))
+            ? Center(
+                child: Semantics(
+                  label: context.l10n.chatAttachmentLoading,
+                  liveRegion: true,
+                  child: AxiProgressIndicator(color: colors.primary),
+                ),
+              )
             : ValueListenableBuilder<VideoPlayerValue>(
                 valueListenable: controller,
                 builder: (context, value, child) {
@@ -911,7 +1236,30 @@ class _AttachmentVideoPreviewContentState
                                 : context.l10n.attachmentPlayVideo,
                             color: ghostColors.foreground,
                             backgroundColor: ghostColors.background,
-                            onPressed: _togglePlayback,
+                            loading: _playbackOperation != null,
+                            onPressed: _playbackOperation == null
+                                ? _togglePlayback
+                                : null,
+                          ),
+                        ),
+                      if (_playbackError != null || value.hasError)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: EdgeInsets.all(context.spacing.s),
+                            child: ColoredBox(
+                              color: colors.card,
+                              child: Padding(
+                                padding: EdgeInsets.all(context.spacing.s),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: AxiErrorText(
+                                    _playbackError ??
+                                        context.l10n.chatAttachmentUnavailable,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -1022,13 +1370,26 @@ class _AttachmentVideoPreviewContentState
     return null;
   }
 
-  void _togglePlayback() {
+  Future<void> _togglePlayback() async {
     final controller = _controller;
-    if (controller == null) return;
-    if (controller.value.isPlaying) {
-      controller.pause();
-    } else {
-      controller.play();
+    if (controller == null || _playbackOperation != null) return;
+    final operation = controller.value.isPlaying
+        ? controller.pause()
+        : controller.play();
+    setState(() {
+      _playbackOperation = operation;
+      _playbackError = null;
+    });
+    try {
+      await operation;
+    } on PlatformException {
+      if (mounted && identical(_controller, controller)) {
+        setState(() => _playbackError = context.l10n.chatAttachmentUnavailable);
+      }
+    } finally {
+      if (mounted && identical(_playbackOperation, operation)) {
+        setState(() => _playbackOperation = null);
+      }
     }
   }
 
@@ -1060,6 +1421,8 @@ class _AttachmentVideoPreviewContentState
 
   void _resetController() {
     _videoInitGeneration++;
+    _playbackOperation = null;
+    _playbackError = null;
     final controller = _controller;
     if (controller == null) return;
     controller.dispose();

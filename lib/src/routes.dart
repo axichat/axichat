@@ -13,6 +13,7 @@ import 'package:axichat/src/authentication/view/login_screen.dart';
 import 'package:axichat/src/avatar/view/avatar_editor_screen.dart';
 import 'package:axichat/src/home/view/home_screen.dart';
 import 'package:axichat/src/profile/view/profile_screen.dart';
+import 'package:axichat/src/update/view/update_prompt.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -110,7 +111,7 @@ class TransitionGoRouteData extends GoRouteData {
   Page<void> buildPage(BuildContext context, GoRouterState state) {
     final pageKey = ValueKey<String>(state.uri.toString());
     final platform = defaultTargetPlatform;
-    final child = build(context, state);
+    final child = UpdatePromptRouteGuard(child: build(context, state));
     if (!axiMobilePageMotionEnabled(platform: platform)) {
       return NoTransitionPage(key: pageKey, child: child);
     }

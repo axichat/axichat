@@ -119,7 +119,7 @@ List<AttachmentPreviewDialogAction> localAttachmentPreviewDialogActions({
       iconData: LucideIcons.save,
       tooltip: l10n.chatAttachmentExportConfirm,
       enabled: enabled,
-      onPressed: (context) async {
+      onPressed: (context, reportFailure) async {
         final allowed = await confirmExportAllowed(
           context,
           metadata: metadata,
@@ -131,6 +131,7 @@ List<AttachmentPreviewDialogAction> localAttachmentPreviewDialogActions({
           context,
           file: file,
           filename: metadata.filename,
+          onFailure: reportFailure,
         );
       },
     ),
@@ -138,7 +139,7 @@ List<AttachmentPreviewDialogAction> localAttachmentPreviewDialogActions({
       iconData: LucideIcons.share2,
       tooltip: l10n.chatActionShare,
       enabled: enabled,
-      onPressed: (context) async {
+      onPressed: (context, reportFailure) async {
         final allowed = await confirmExportAllowed(
           context,
           metadata: metadata,
@@ -150,6 +151,7 @@ List<AttachmentPreviewDialogAction> localAttachmentPreviewDialogActions({
           context,
           file: file,
           filename: metadata.filename,
+          onFailure: reportFailure,
         );
       },
     ),
@@ -157,7 +159,7 @@ List<AttachmentPreviewDialogAction> localAttachmentPreviewDialogActions({
       iconData: LucideIcons.send,
       tooltip: l10n.commonSend,
       enabled: enabled,
-      onPressed: (context) {
+      onPressed: (context, _) {
         if (closeBeforeSend) {
           Navigator.of(context).pop();
         }
@@ -824,13 +826,18 @@ class _ImageAttachment extends StatefulWidget {
   State<_ImageAttachment> createState() => _ImageAttachmentState();
 }
 
-class _ImageAttachmentState extends State<_ImageAttachment> {
+class _ImageAttachmentState extends State<_ImageAttachment>
+    with AutomaticKeepAliveClientMixin<_ImageAttachment> {
   var _downloading = false;
+  String? _downloadError;
   Future<bool>? _previewAllowed;
   Object? _previewValidationRequestKey;
 
   bool get _encrypted =>
       widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
+
+  @override
+  bool get wantKeepAlive => _downloading || _downloadError != null;
 
   @override
   void didUpdateWidget(covariant _ImageAttachment oldWidget) {
@@ -845,6 +852,7 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = context.colorScheme;
     final metadata = widget.metadata;
     final url = metadata.sourceUrls == null || metadata.sourceUrls!.isEmpty
@@ -864,6 +872,7 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
         return _EncryptedAttachment(
           metadata: metadata,
           downloading: _downloading,
+          error: _downloadError,
           galleryTapMode: widget.galleryTapMode,
           messageDetails: widget.messageDetails,
           detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
@@ -878,6 +887,7 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
       return _RemoteImageAttachment(
         metadata: metadata,
         downloading: _downloading,
+        error: _downloadError,
         galleryTapMode: widget.galleryTapMode,
         messageDetails: widget.messageDetails,
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
@@ -1003,9 +1013,10 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
     if (_downloading) return;
     setState(() {
       _downloading = true;
+      _downloadError = null;
     });
+    updateKeepAlive();
     final l10n = context.l10n;
-    final toaster = ShadToaster.maybeOf(context);
     try {
       final allowed = await _confirmDownloadAllowed(
         context,
@@ -1017,52 +1028,41 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
       final downloadDelegate = widget.downloadDelegate;
       if (downloadDelegate == null) {
         if (showFeedback) {
-          _showToast(
-            l10n,
-            toaster,
-            l10n.chatAttachmentUnavailable,
-            destructive: true,
-          );
+          _reportDownloadFailure(l10n.chatAttachmentUnavailable);
         }
         return;
       }
       final downloaded = await downloadDelegate.download();
       if (!mounted) return;
       if (!downloaded && showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
       }
     } on XmppFileTooBigException catch (error) {
       if (!mounted) return;
       if (showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
+        _reportDownloadFailure(
           _attachmentTooLargeMessage(l10n, error.maxBytes),
-          destructive: true,
         );
       }
     } on Exception {
       if (!mounted) return;
       if (showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
       }
     } finally {
       if (mounted) {
         setState(() {
           _downloading = false;
         });
+        updateKeepAlive();
       }
     }
+  }
+
+  void _reportDownloadFailure(String message) {
+    if (!mounted) return;
+    setState(() => _downloadError = message);
+    updateKeepAlive();
   }
 }
 
@@ -1186,7 +1186,13 @@ class _AttachmentPendingPreviewFrame extends StatelessWidget {
           aspectRatio: galleryTapMode
               ? context.sizing.attachmentGalleryTileAspectRatio
               : _attachmentImageFallbackAspectRatio(),
-          child: Center(child: AxiProgressIndicator(color: color)),
+          child: Center(
+            child: Semantics(
+              label: context.l10n.chatAttachmentLoading,
+              liveRegion: true,
+              child: AxiProgressIndicator(color: color),
+            ),
+          ),
         );
       },
     );
@@ -1318,14 +1324,25 @@ class _VideoAttachment extends StatefulWidget {
   State<_VideoAttachment> createState() => _VideoAttachmentState();
 }
 
-class _VideoAttachmentState extends State<_VideoAttachment> {
+class _VideoAttachmentState extends State<_VideoAttachment>
+    with AutomaticKeepAliveClientMixin<_VideoAttachment> {
   var _downloading = false;
+  String? _downloadError;
   var _initFailed = false;
   VideoPlayerController? _controller;
   var _videoInitGeneration = 0;
+  Future<void>? _playbackOperation;
+  String? _playbackError;
 
   bool get _encrypted =>
       widget.metadata.encryptionScheme?.trim().isNotEmpty == true;
+
+  @override
+  bool get wantKeepAlive =>
+      _downloading ||
+      _downloadError != null ||
+      _playbackOperation != null ||
+      _playbackError != null;
 
   @override
   void initState() {
@@ -1352,6 +1369,7 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final metadata = widget.metadata;
     final spacing = context.spacing;
     final url = metadata.sourceUrls == null || metadata.sourceUrls!.isEmpty
@@ -1371,6 +1389,7 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
         return _EncryptedAttachment(
           metadata: metadata,
           downloading: _downloading,
+          error: _downloadError,
           galleryTapMode: widget.galleryTapMode,
           messageDetails: widget.messageDetails,
           detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
@@ -1385,6 +1404,7 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
       return _RemoteVideoAttachment(
         metadata: metadata,
         downloading: _downloading,
+        error: _downloadError,
         galleryTapMode: widget.galleryTapMode,
         messageDetails: widget.messageDetails,
         detailOpticalOffsetFactors: widget.detailOpticalOffsetFactors,
@@ -1430,7 +1450,7 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
         iconData: LucideIcons.eye,
         tooltip: context.l10n.chatAttachmentPreview,
         enabled: initialized && !_downloading,
-        onPressed: (_) => _openVideoPreview(localFile),
+        onPressed: (_, reportFailure) => _openVideoPreview(localFile),
       ),
       ...actions,
     ];
@@ -1438,11 +1458,15 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
         ? null
         : Positioned(
             top: spacing.s,
+            left: spacing.s,
             right: spacing.s,
-            child: AttachmentPreviewActionRow(
-              closeTooltip: context.l10n.commonClose,
-              actions: previewActions,
-              showClose: false,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: AttachmentPreviewActionRow(
+                closeTooltip: context.l10n.commonClose,
+                actions: previewActions,
+                showClose: false,
+              ),
             ),
           );
 
@@ -1476,68 +1500,105 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
               padding: EdgeInsets.zero,
               backgroundColor: Colors.transparent,
               borderSide: BorderSide.none,
-              child: AspectRatio(
-                aspectRatio: aspectRatio,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: colors.card,
-                        shape: const RoundedRectangleBorder(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: AspectRatio(
+                      aspectRatio: aspectRatio,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: colors.card,
+                              shape: const RoundedRectangleBorder(),
+                            ),
+                          ),
+                          if (controller == null)
+                            Center(
+                              child: AxiProgressIndicator(
+                                color: colors.primary,
+                              ),
+                            )
+                          else
+                            ValueListenableBuilder<VideoPlayerValue>(
+                              valueListenable: controller,
+                              builder: (context, value, child) {
+                                return Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (value.isInitialized)
+                                      VideoPlayer(controller)
+                                    else
+                                      Center(
+                                        child: AxiProgressIndicator(
+                                          color: colors.primary,
+                                        ),
+                                      ),
+                                    if (value.isInitialized)
+                                      Center(
+                                        child: widget.galleryTapMode
+                                            ? Icon(
+                                                value.isPlaying
+                                                    ? LucideIcons.pause
+                                                    : LucideIcons.play,
+                                                size: sizing.iconButtonIconSize,
+                                              )
+                                            : AxiIconButton.ghost(
+                                                semanticLabel: value.isPlaying
+                                                    ? context.l10n.commonPause
+                                                    : context.l10n.commonPlay,
+                                                iconData: value.isPlaying
+                                                    ? LucideIcons.pause
+                                                    : LucideIcons.play,
+                                                loading:
+                                                    _playbackOperation != null,
+                                                onPressed:
+                                                    _playbackOperation == null
+                                                    ? _togglePlayback
+                                                    : null,
+                                              ),
+                                      ),
+                                    if (value.isInitialized &&
+                                        actionButtons != null)
+                                      actionButtons,
+                                  ],
+                                );
+                              },
+                            ),
+                          _AttachmentMetadataVignette(
+                            metadata: metadata,
+                            hasLocalFile: hasLocalFile,
+                            details: widget.messageDetails,
+                            detailOpticalOffsetFactors:
+                                widget.detailOpticalOffsetFactors,
+                          ),
+                        ],
                       ),
                     ),
-                    if (controller == null)
-                      Center(child: AxiProgressIndicator(color: colors.primary))
-                    else
-                      ValueListenableBuilder<VideoPlayerValue>(
-                        valueListenable: controller,
-                        builder: (context, value, child) {
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (value.isInitialized)
-                                VideoPlayer(controller)
-                              else
-                                Center(
-                                  child: AxiProgressIndicator(
-                                    color: colors.primary,
+                  ),
+                  if (controller != null)
+                    ValueListenableBuilder<VideoPlayerValue>(
+                      valueListenable: controller,
+                      builder: (context, value, child) =>
+                          _playbackError != null || value.hasError
+                          ? ColoredBox(
+                              color: colors.card,
+                              child: Padding(
+                                padding: EdgeInsets.all(spacing.s),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: AxiErrorText(
+                                    _playbackError ??
+                                        context.l10n.chatAttachmentUnavailable,
                                   ),
                                 ),
-                              if (value.isInitialized)
-                                Center(
-                                  child: widget.galleryTapMode
-                                      ? Icon(
-                                          value.isPlaying
-                                              ? LucideIcons.pause
-                                              : LucideIcons.play,
-                                          size: sizing.iconButtonIconSize,
-                                        )
-                                      : AxiIconButton.ghost(
-                                          semanticLabel: value.isPlaying
-                                              ? context.l10n.commonPause
-                                              : context.l10n.commonPlay,
-                                          iconData: value.isPlaying
-                                              ? LucideIcons.pause
-                                              : LucideIcons.play,
-                                          onPressed: _togglePlayback,
-                                        ),
-                                ),
-                              if (value.isInitialized && actionButtons != null)
-                                actionButtons,
-                            ],
-                          );
-                        },
-                      ),
-                    _AttachmentMetadataVignette(
-                      metadata: metadata,
-                      hasLocalFile: hasLocalFile,
-                      details: widget.messageDetails,
-                      detailOpticalOffsetFactors:
-                          widget.detailOpticalOffsetFactors,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -1553,12 +1614,14 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
       valueListenable: controller,
       child: preview,
       builder: (context, value, child) => AttachmentPreviewTapTarget(
-        onTap: initialized ? _togglePlayback : null,
+        onTap: initialized && _playbackOperation == null
+            ? _togglePlayback
+            : null,
         onLongPress: initialized ? () => _openVideoPreview(localFile) : null,
         label: value.isPlaying
             ? context.l10n.attachmentPauseVideo
             : context.l10n.attachmentPlayVideo,
-        busy: !initialized,
+        busy: !initialized || _playbackOperation != null,
         child: child!,
       ),
     );
@@ -1571,9 +1634,10 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
     if (_downloading) return;
     setState(() {
       _downloading = true;
+      _downloadError = null;
     });
+    updateKeepAlive();
     final l10n = context.l10n;
-    final toaster = ShadToaster.maybeOf(context);
     try {
       final allowed = await _confirmDownloadAllowed(
         context,
@@ -1585,52 +1649,41 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
       final downloadDelegate = widget.downloadDelegate;
       if (downloadDelegate == null) {
         if (showFeedback) {
-          _showToast(
-            l10n,
-            toaster,
-            l10n.chatAttachmentUnavailable,
-            destructive: true,
-          );
+          _reportDownloadFailure(l10n.chatAttachmentUnavailable);
         }
         return;
       }
       final downloaded = await downloadDelegate.download();
       if (!mounted) return;
       if (!downloaded && showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
       }
     } on XmppFileTooBigException catch (error) {
       if (!mounted) return;
       if (showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
+        _reportDownloadFailure(
           _attachmentTooLargeMessage(l10n, error.maxBytes),
-          destructive: true,
         );
       }
     } on Exception {
       if (!mounted) return;
       if (showFeedback) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportDownloadFailure(l10n.chatAttachmentUnavailable);
       }
     } finally {
       if (mounted) {
         setState(() {
           _downloading = false;
         });
+        updateKeepAlive();
       }
     }
+  }
+
+  void _reportDownloadFailure(String message) {
+    if (!mounted) return;
+    setState(() => _downloadError = message);
+    updateKeepAlive();
   }
 
   Future<void> _openVideoPreview(File file) async {
@@ -1700,14 +1753,28 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
     }
   }
 
-  void _togglePlayback() {
+  Future<void> _togglePlayback() async {
     final controller = _controller;
-    if (controller == null) return;
-    final playing = controller.value.isPlaying;
-    if (playing) {
-      controller.pause();
-    } else {
-      controller.play();
+    if (controller == null || _playbackOperation != null) return;
+    final operation = controller.value.isPlaying
+        ? controller.pause()
+        : controller.play();
+    setState(() {
+      _playbackOperation = operation;
+      _playbackError = null;
+    });
+    updateKeepAlive();
+    try {
+      await operation;
+    } on PlatformException {
+      if (mounted && identical(_controller, controller)) {
+        setState(() => _playbackError = context.l10n.chatAttachmentUnavailable);
+      }
+    } finally {
+      if (mounted && identical(_playbackOperation, operation)) {
+        setState(() => _playbackOperation = null);
+        updateKeepAlive();
+      }
     }
   }
 
@@ -1726,7 +1793,10 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
     final path = widget.metadata.path?.trim();
     if (path == null || path.isEmpty) return;
     final file = File(path);
-    if (!await file.exists()) return;
+    if (!await file.exists()) {
+      _markVideoInitFailed(generation);
+      return;
+    }
     if (!_isActiveVideoInit(generation)) return;
     if (!_isVideoMetadataAllowed(widget.metadata)) {
       _markVideoInitFailed(generation);
@@ -1829,6 +1899,8 @@ class _VideoAttachmentState extends State<_VideoAttachment> {
 
   void _resetController() {
     _videoInitGeneration++;
+    _playbackOperation = null;
+    _playbackError = null;
     final controller = _controller;
     if (controller == null) return;
     controller.dispose();
@@ -1963,6 +2035,7 @@ Future<void> _openImagePreview(
   if (!context.mounted) return;
   await showFadeScaleDialog<void>(
     context: context,
+    semanticsLabel: sanitizeUnicodeControls(metadata.filename).value,
     barrierDismissible: true,
     builder: (dialogContext) {
       return _ImageAttachmentPreviewDialog(
@@ -2077,74 +2150,99 @@ class _ImageAttachmentPreviewDialog extends StatelessWidget {
           minimumWidth: minimumPreviewWidth,
           maxWidth: maxWidth,
         );
-        final imageSize = _expandPreviewImageSizeForWidth(
-          size: fittedImageSize,
-          targetWidth: contentWidth,
-          maxHeight: previewMaxHeight,
+        final imageSize = AttachmentImageViewer.resolveViewportSize(
+          context,
+          imageSize: _expandPreviewImageSizeForWidth(
+            size: fittedImageSize,
+            targetWidth: contentWidth,
+            maxHeight: previewMaxHeight,
+          ),
+          maxWidth: contentWidth,
         );
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: contentWidth,
-                child: Center(
-                  child: SizedBox(
-                    width: imageSize.width,
-                    height: imageSize.height,
-                    child: InteractiveViewer(
-                      maxScale: sizing.mediaPreviewMaxScale,
-                      child: Image(
-                        image: resizeImageProviderToFit(
-                          provider: FileImage(file),
-                          width: resolveImageCacheDimension(
-                            logicalExtent:
-                                imageSize.width * sizing.mediaPreviewMaxScale,
-                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                              context,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxWidth,
+              maxHeight: maxHeight,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: contentWidth,
+                    child: Center(
+                      child: SizedBox(
+                        width: imageSize.width,
+                        height: imageSize.height,
+                        child: AttachmentImageViewer(
+                          key: ValueKey((metadata.id, file.path)),
+                          label: sanitizeUnicodeControls(
+                            metadata.filename,
+                          ).value,
+                          child: Image(
+                            excludeFromSemantics: true,
+                            errorBuilder: (context, _, _) => Center(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: AxiErrorText(
+                                  context.l10n.chatAttachmentUnavailable,
+                                ),
+                              ),
                             ),
-                          ),
-                          height: resolveImageCacheDimension(
-                            logicalExtent:
-                                imageSize.height * sizing.mediaPreviewMaxScale,
-                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                              context,
+                            image: resizeImageProviderToFit(
+                              provider: FileImage(file),
+                              width: resolveImageCacheDimension(
+                                logicalExtent:
+                                    imageSize.width *
+                                    sizing.mediaPreviewMaxScale,
+                                devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                                  context,
+                                ),
+                              ),
+                              height: resolveImageCacheDimension(
+                                logicalExtent:
+                                    imageSize.height *
+                                    sizing.mediaPreviewMaxScale,
+                                devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                                  context,
+                                ),
+                              ),
                             ),
+                            fit: BoxFit.contain,
                           ),
                         ),
-                        fit: BoxFit.contain,
                       ),
                     ),
                   ),
-                ),
-              ),
-              SizedBox(height: spacing.s),
-              SizedBox(
-                width: contentWidth,
-                child: _AttachmentMetadataSummary(
-                  metadata: metadata,
-                  hasLocalFile: true,
-                  details: _attachmentPreviewDetailsWithColor(
-                    messageDetails,
-                    ghostColors.foreground,
+                  SizedBox(height: spacing.s),
+                  SizedBox(
+                    width: contentWidth,
+                    child: _AttachmentMetadataSummary(
+                      metadata: metadata,
+                      hasLocalFile: true,
+                      details: _attachmentPreviewDetailsWithColor(
+                        messageDetails,
+                        ghostColors.foreground,
+                      ),
+                      detailOpticalOffsetFactors: detailOpticalOffsetFactors,
+                      foregroundColor: ghostColors.foreground,
+                      supportingColor: ghostColors.foreground,
+                    ),
                   ),
-                  detailOpticalOffsetFactors: detailOpticalOffsetFactors,
-                  foregroundColor: ghostColors.foreground,
-                  supportingColor: ghostColors.foreground,
-                ),
-              ),
-              SizedBox(height: spacing.s),
-              SizedBox(
-                width: contentWidth,
-                height: actionRowHeight,
-                child: Center(
-                  child: AttachmentPreviewActionRow(
-                    closeTooltip: l10n.commonClose,
-                    actions: actions,
+                  SizedBox(height: spacing.s),
+                  SizedBox(
+                    width: contentWidth,
+                    child: Center(
+                      child: AttachmentPreviewActionRow(
+                        closeTooltip: l10n.commonClose,
+                        actions: actions,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -2338,10 +2436,12 @@ class _AttachmentDownloadCancelledException implements Exception {
   const _AttachmentDownloadCancelledException();
 }
 
-class _FileAttachmentState extends State<_FileAttachment> {
+class _FileAttachmentState extends State<_FileAttachment>
+    with AutomaticKeepAliveClientMixin<_FileAttachment> {
   _FileAttachmentAction? _activeAction;
   late final AxiPopoverController _actionsController;
   String? _downloadedLocalPath;
+  String? _error;
 
   bool get _busy => _activeAction != null;
 
@@ -2356,6 +2456,9 @@ class _FileAttachmentState extends State<_FileAttachment> {
     }
     return null;
   }
+
+  @override
+  bool get wantKeepAlive => _busy || _error != null;
 
   @override
   void initState() {
@@ -2380,6 +2483,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = context.l10n;
     final colors = context.colorScheme;
     final spacing = context.spacing;
@@ -2581,6 +2685,8 @@ class _FileAttachmentState extends State<_FileAttachment> {
                   color: colors.mutedForeground,
                 ),
               ),
+              if (_error case final error?)
+                Semantics(liveRegion: true, child: AxiErrorText(error)),
               if (widget.messageDetails.isNotEmpty)
                 _AttachmentTimelineDetails(
                   details: widget.messageDetails,
@@ -2700,6 +2806,8 @@ class _FileAttachmentState extends State<_FileAttachment> {
                   color: colors.mutedForeground,
                 ),
               ),
+              if (_error case final error?)
+                Semantics(liveRegion: true, child: AxiErrorText(error)),
               if (widget.messageDetails.isNotEmpty)
                 _AttachmentTimelineDetails(
                   details: widget.messageDetails,
@@ -2772,9 +2880,10 @@ class _FileAttachmentState extends State<_FileAttachment> {
     if (_busy) return;
     final l10n = context.l10n;
     setState(() {
+      _error = null;
       _activeAction = _FileAttachmentAction.save;
     });
-    final toaster = ShadToaster.maybeOf(context);
+    updateKeepAlive();
     try {
       final path = await _resolveLocalPath(
         existingPath: _effectiveLocalPath,
@@ -2783,12 +2892,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
       );
       if (!mounted) return;
       if (path == null || path.trim().isEmpty) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(l10n.chatAttachmentUnavailable);
         return;
       }
       final file = File(path);
@@ -2809,30 +2913,22 @@ class _FileAttachmentState extends State<_FileAttachment> {
         context,
         file: file,
         filename: widget.metadata.filename,
+        onFailure: _reportFailure,
       );
     } on _AttachmentDownloadCancelledException {
       return;
     } on XmppFileTooBigException catch (error) {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        _attachmentTooLargeMessage(l10n, error.maxBytes),
-        destructive: true,
-      );
+      _reportFailure(_attachmentTooLargeMessage(l10n, error.maxBytes));
     } on Exception {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(l10n.chatAttachmentUnavailable);
     } finally {
       if (mounted) {
         setState(() {
           _activeAction = null;
         });
+        updateKeepAlive();
       }
     }
   }
@@ -2841,9 +2937,10 @@ class _FileAttachmentState extends State<_FileAttachment> {
     if (_busy) return;
     final l10n = context.l10n;
     setState(() {
+      _error = null;
       _activeAction = _FileAttachmentAction.share;
     });
-    final toaster = ShadToaster.maybeOf(context);
+    updateKeepAlive();
     try {
       final path = await _resolveLocalPath(
         existingPath: _effectiveLocalPath,
@@ -2853,12 +2950,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
       if (!mounted) return;
       final trimmedPath = path?.trim();
       if (trimmedPath == null || trimmedPath.isEmpty) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(l10n.chatAttachmentUnavailable);
         return;
       }
       final file = File(trimmedPath);
@@ -2883,30 +2975,22 @@ class _FileAttachmentState extends State<_FileAttachment> {
         file: file,
         filename: widget.metadata.filename,
         skipConfirm: true,
+        onFailure: _reportFailure,
       );
     } on _AttachmentDownloadCancelledException {
       return;
     } on XmppFileTooBigException catch (error) {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        _attachmentTooLargeMessage(l10n, error.maxBytes),
-        destructive: true,
-      );
+      _reportFailure(_attachmentTooLargeMessage(l10n, error.maxBytes));
     } on Exception {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(l10n.chatAttachmentUnavailable);
     } finally {
       if (mounted) {
         setState(() {
           _activeAction = null;
         });
+        updateKeepAlive();
       }
     }
   }
@@ -2915,9 +2999,10 @@ class _FileAttachmentState extends State<_FileAttachment> {
     if (_busy) return;
     final l10n = context.l10n;
     setState(() {
+      _error = null;
       _activeAction = _FileAttachmentAction.preview;
     });
-    final toaster = ShadToaster.maybeOf(context);
+    updateKeepAlive();
     try {
       final path = await _resolveLocalPath(
         existingPath: _effectiveLocalPath,
@@ -2927,12 +3012,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
       if (!mounted) return;
       final trimmedPath = path?.trim();
       if (trimmedPath == null || trimmedPath.isEmpty) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(l10n.chatAttachmentUnavailable);
         return;
       }
       final file = File(trimmedPath);
@@ -2959,12 +3039,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
       );
       if (!mounted) return;
       if (previewData == null || !previewData.kind.opensDialog) {
-        _showToast(
-          l10n,
-          toaster,
-          l10n.chatAttachmentUnavailable,
-          destructive: true,
-        );
+        _reportFailure(l10n.chatAttachmentUnavailable);
         return;
       }
       await showAttachmentPreviewDialog(
@@ -2983,27 +3058,24 @@ class _FileAttachmentState extends State<_FileAttachment> {
       return;
     } on XmppFileTooBigException catch (error) {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        _attachmentTooLargeMessage(l10n, error.maxBytes),
-        destructive: true,
-      );
+      _reportFailure(_attachmentTooLargeMessage(l10n, error.maxBytes));
     } on Exception {
       if (!mounted) return;
-      _showToast(
-        l10n,
-        toaster,
-        l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      _reportFailure(l10n.chatAttachmentUnavailable);
     } finally {
       if (mounted) {
         setState(() {
           _activeAction = null;
         });
+        updateKeepAlive();
       }
     }
+  }
+
+  void _reportFailure(String message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+    updateKeepAlive();
   }
 
   Future<String?> _downloadAndResolvePath() async {
@@ -3058,6 +3130,7 @@ class _EncryptedAttachment extends StatelessWidget {
   const _EncryptedAttachment({
     required this.metadata,
     required this.downloading,
+    this.error,
     this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
@@ -3066,6 +3139,7 @@ class _EncryptedAttachment extends StatelessWidget {
 
   final FileMetadataData metadata;
   final bool downloading;
+  final String? error;
   final bool galleryTapMode;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
@@ -3132,6 +3206,8 @@ class _EncryptedAttachment extends StatelessWidget {
                         color: colors.mutedForeground,
                       ),
                     ),
+                    if (error case final message?)
+                      Semantics(liveRegion: true, child: AxiErrorText(message)),
                     if (messageDetails.isNotEmpty)
                       _AttachmentTimelineDetails(
                         details: messageDetails,
@@ -3178,6 +3254,7 @@ class _RemoteImageAttachment extends StatelessWidget {
   const _RemoteImageAttachment({
     required this.metadata,
     required this.downloading,
+    this.error,
     this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
@@ -3186,6 +3263,7 @@ class _RemoteImageAttachment extends StatelessWidget {
 
   final FileMetadataData metadata;
   final bool downloading;
+  final String? error;
   final bool galleryTapMode;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
@@ -3252,6 +3330,8 @@ class _RemoteImageAttachment extends StatelessWidget {
                         color: colors.mutedForeground,
                       ),
                     ),
+                    if (error case final message?)
+                      Semantics(liveRegion: true, child: AxiErrorText(message)),
                     if (messageDetails.isNotEmpty)
                       _AttachmentTimelineDetails(
                         details: messageDetails,
@@ -3298,6 +3378,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
   const _RemoteVideoAttachment({
     required this.metadata,
     required this.downloading,
+    this.error,
     this.galleryTapMode = false,
     required this.messageDetails,
     required this.detailOpticalOffsetFactors,
@@ -3306,6 +3387,7 @@ class _RemoteVideoAttachment extends StatelessWidget {
 
   final FileMetadataData metadata;
   final bool downloading;
+  final String? error;
   final bool galleryTapMode;
   final List<InlineSpan> messageDetails;
   final Map<int, double> detailOpticalOffsetFactors;
@@ -3372,6 +3454,8 @@ class _RemoteVideoAttachment extends StatelessWidget {
                         color: colors.mutedForeground,
                       ),
                     ),
+                    if (error case final message?)
+                      Semantics(liveRegion: true, child: AxiErrorText(message)),
                     if (messageDetails.isNotEmpty)
                       _AttachmentTimelineDetails(
                         details: messageDetails,
@@ -3708,9 +3792,9 @@ Future<void> shareAttachmentFromFile(
   required File file,
   required String filename,
   bool skipConfirm = false,
+  required ValueChanged<String> onFailure,
 }) async {
   final l10n = context.l10n;
-  final toaster = ShadToaster.maybeOf(context);
   if (!skipConfirm) {
     final confirmed = await _confirmAttachmentShare(context);
     if (!context.mounted) return;
@@ -3719,12 +3803,7 @@ Future<void> shareAttachmentFromFile(
   final exists = await file.exists();
   if (!context.mounted) return;
   if (!exists) {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailableDevice,
-      destructive: true,
-    );
+    onFailure(l10n.chatAttachmentUnavailableDevice);
     return;
   }
   if (defaultTargetPlatform == TargetPlatform.linux) {
@@ -3733,6 +3812,7 @@ Future<void> shareAttachmentFromFile(
       file: file,
       filename: filename,
       skipConfirm: true,
+      onFailure: onFailure,
     );
     return;
   }
@@ -3745,31 +3825,16 @@ Future<void> shareAttachmentFromFile(
     );
     if (!context.mounted) return;
     if (sharedFile == null) {
-      _showToast(
-        l10n,
-        toaster,
-        l10n.chatAttachmentUnavailable,
-        destructive: true,
-      );
+      onFailure(l10n.chatAttachmentUnavailable);
       return;
     }
     await SharePlus.instance.share(
       shareParamsForContext(context, files: <XFile>[XFile(sharedFile.path)]),
     );
   } on PlatformException {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailable,
-      destructive: true,
-    );
-  } on Exception {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailable,
-      destructive: true,
-    );
+    onFailure(l10n.chatAttachmentUnavailable);
+  } on FileSystemException {
+    onFailure(l10n.chatAttachmentUnavailable);
   } finally {
     if (sharedFile != null) {
       _scheduleShareCleanup(sharedFile);
@@ -3782,9 +3847,9 @@ Future<void> saveAttachmentToDevice(
   required File file,
   required String filename,
   bool skipConfirm = false,
+  required ValueChanged<String> onFailure,
 }) async {
   final l10n = context.l10n;
-  final toaster = ShadToaster.maybeOf(context);
   if (!skipConfirm) {
     final approved = await confirm(
       context,
@@ -3799,12 +3864,7 @@ Future<void> saveAttachmentToDevice(
     }
   }
   if (!await file.exists()) {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailableDevice,
-      destructive: true,
-    );
+    onFailure(l10n.chatAttachmentUnavailableDevice);
     return;
   }
   final fallbackName = _resolveAttachmentFallbackName(
@@ -3834,19 +3894,9 @@ Future<void> saveAttachmentToDevice(
     await file.copy(destination.path);
     await _applyDownloadProtections(destination);
   } on PlatformException {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailable,
-      destructive: true,
-    );
+    onFailure(l10n.chatAttachmentUnavailable);
   } on FileSystemException {
-    _showToast(
-      l10n,
-      toaster,
-      l10n.chatAttachmentUnavailable,
-      destructive: true,
-    );
+    onFailure(l10n.chatAttachmentUnavailable);
   }
 }
 

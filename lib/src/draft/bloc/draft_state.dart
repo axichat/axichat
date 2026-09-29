@@ -101,9 +101,11 @@ final class DraftSendComplete extends DraftState {
     required super.syncIssues,
     super.sendingOwnerIds,
     this.ownerId,
+    this.remainingDraft,
   });
 
   final String? ownerId;
+  final Draft? remainingDraft;
 
   @override
   List<Object?> get props => [
@@ -112,6 +114,7 @@ final class DraftSendComplete extends DraftState {
     syncIssues,
     sendingOwnerIds,
     ownerId,
+    remainingDraft,
   ];
 }
 
@@ -123,10 +126,14 @@ final class DraftFailure extends DraftState {
     required super.syncIssues,
     super.sendingOwnerIds,
     this.ownerId,
+    this.remainingDraft,
+    this.partialSend = false,
   });
 
   final DraftSendFailureType type;
   final String? ownerId;
+  final Draft? remainingDraft;
+  final bool partialSend;
 
   @override
   List<Object?> get props => [
@@ -136,5 +143,7 @@ final class DraftFailure extends DraftState {
     syncIssues,
     sendingOwnerIds,
     ownerId,
+    remainingDraft,
+    partialSend,
   ];
 }

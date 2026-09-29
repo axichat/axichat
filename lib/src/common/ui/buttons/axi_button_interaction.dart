@@ -23,6 +23,7 @@ class AxiButtonInteraction extends StatefulWidget {
     this.semanticLabel,
     this.semanticLink,
     this.checked,
+    this.mixed,
     this.secondaryShortcuts = true,
   });
 
@@ -40,6 +41,7 @@ class AxiButtonInteraction extends StatefulWidget {
   final String? semanticLabel;
   final Uri? semanticLink;
   final bool? checked;
+  final bool? mixed;
   final bool secondaryShortcuts;
 
   @override
@@ -172,8 +174,12 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
           ),
         },
         child: Semantics(
-          button: widget.semanticLink == null && widget.checked == null,
+          button:
+              widget.semanticLink == null &&
+              widget.checked == null &&
+              widget.mixed != true,
           checked: widget.checked,
+          mixed: widget.mixed,
           link: widget.semanticLink != null,
           linkUrl: widget.semanticLink,
           enabled: _enabled,
@@ -188,7 +194,11 @@ class _AxiButtonInteractionState extends State<AxiButtonInteraction> {
           onLongPress: _enabled ? widget.onLongPress : null,
           child: ShadFocusable(
             focusNode: _focusNode,
-            canRequestFocus: _enabled || (_busy && _focusNode.hasFocus),
+            canRequestFocus:
+                _enabled ||
+                (_busy &&
+                    (_focusNode.hasFocus ||
+                        _focusNode.enclosingScope?.focusedChild == _focusNode)),
             autofocus: widget.autofocus,
             skipTraversal: widget.skipTraversal || !_enabled,
             onFocusChange: _handleFocusChange,

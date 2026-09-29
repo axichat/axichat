@@ -39,6 +39,7 @@ class UpdateCubit extends Cubit<UpdateState> {
   Timer? _flexibleUpdatePollTimer;
   Future<void>? _ongoingFlexibleUpdatePoll;
   Future<void>? _refreshInFlight;
+  Future<UpdateActionFailure?>? _actionInFlight;
   DateTime? _lastRefreshStartedAt;
 
   Future<void> initialize() => refresh(force: true);
@@ -68,10 +69,14 @@ class UpdateCubit extends Cubit<UpdateState> {
 
   Future<void> _runRefresh() async {
     _lastRefreshStartedAt = _nowProvider();
-    emit(state.copyWith(isChecking: true, clearActionFailure: true));
+    emit(state.copyWith(isChecking: true));
     final result = await _updateService.checkForUpdates();
     final currentOffer = result.currentOffer;
-    final dismissedOfferId = _dismissedOfferIdFor(currentOffer);
+    final dismissedOfferId = _dismissedOfferIdFor(
+      state.isPerformingAction || state.actionFailure != null
+          ? state.actionOffer
+          : currentOffer,
+    );
     final dismissedAt = dismissedOfferId == null ? null : state.dismissedAt;
     emit(
       state.copyWith(
@@ -83,14 +88,14 @@ class UpdateCubit extends Cubit<UpdateState> {
         dismissedOfferId: dismissedOfferId,
         dismissedAt: dismissedAt,
         isChecking: false,
+        clearCurrentOffer: currentOffer == null,
         clearDismissedOfferId: dismissedOfferId == null,
-        clearActionFailure: true,
       ),
     );
   }
 
   void dismissCurrentOffer() {
-    final currentOffer = state.currentOffer;
+    final currentOffer = state.statusOffer;
     if (currentOffer == null) {
       return;
     }
@@ -98,39 +103,63 @@ class UpdateCubit extends Cubit<UpdateState> {
       state.copyWith(
         dismissedOfferId: currentOffer.id,
         dismissedAt: _nowProvider(),
-        clearActionFailure: true,
       ),
     );
   }
 
+  void showCurrentOffer() {
+    if (state.statusOffer == null) return;
+    emit(state.copyWith(clearDismissedOfferId: true));
+  }
+
   Future<bool> startUpdate() async {
+    final inFlight = _actionInFlight;
+    if (inFlight != null) {
+      final failure = await inFlight;
+      return failure == null || failure == UpdateActionFailure.userDeclined;
+    }
     final offer = state.pendingOffer;
     if (offer == null || offer.kind == UpdateOfferKind.shorebirdRestart) {
       dismissCurrentOffer();
       return true;
     }
-    emit(state.copyWith(isPerformingAction: true, clearActionFailure: true));
-    final failure = await _updateService.startUpdate(offer);
-    if (failure == null || failure == UpdateActionFailure.userDeclined) {
-      if (offer.kind == UpdateOfferKind.playFlexible && failure == null) {
-        _startFlexibleUpdateMonitor();
+    final action = _updateService.startUpdate(offer);
+    _actionInFlight = action;
+    emit(
+      state.copyWith(
+        isPerformingAction: true,
+        actionOffer: offer,
+        clearActionFailure: true,
+      ),
+    );
+    try {
+      final failure = await action;
+      if (!identical(_actionInFlight, action)) return false;
+      if (failure == null || failure == UpdateActionFailure.userDeclined) {
+        if (offer.kind == UpdateOfferKind.playFlexible && failure == null) {
+          _startFlexibleUpdateMonitor();
+        }
+        emit(
+          state.copyWith(
+            dismissedOfferId: offer.id,
+            dismissedAt: _nowProvider(),
+            isPerformingAction: false,
+            clearActionOffer: true,
+            clearActionFailure: true,
+          ),
+        );
+        return true;
       }
-      emit(
-        state.copyWith(
-          dismissedOfferId: offer.id,
-          dismissedAt: _nowProvider(),
-          isPerformingAction: false,
-          clearActionFailure: true,
-        ),
-      );
-      return true;
+      emit(state.copyWith(isPerformingAction: false, actionFailure: failure));
+      return false;
+    } finally {
+      if (identical(_actionInFlight, action)) _actionInFlight = null;
     }
-    emit(state.copyWith(isPerformingAction: false, actionFailure: failure));
-    return false;
   }
 
   @override
   Future<void> close() async {
+    _actionInFlight = null;
     _flexibleUpdatePollTimer?.cancel();
     _flexibleUpdatePollTimer = null;
     final ongoingFlexibleUpdatePoll = _ongoingFlexibleUpdatePoll;

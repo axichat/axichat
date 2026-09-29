@@ -571,7 +571,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatInviteDomainRestricted =>
-      'Invites are limited to the default domain.';
+      'Invitations are limited to your account’s domain.';
 
   @override
   String get chatInviteAlreadyMember => 'User is already a member.';
@@ -788,6 +788,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEmojiPicker => 'Emoji picker';
+
+  @override
+  String get emojiSkinTone => 'Skin tone';
+
+  @override
+  String get emojiSkinToneAsShown => 'As shown';
+
+  @override
+  String get emojiSkinToneLight => 'Light';
+
+  @override
+  String get emojiSkinToneMediumLight => 'Medium light';
+
+  @override
+  String get emojiSkinToneMedium => 'Medium';
+
+  @override
+  String get emojiSkinToneMediumDark => 'Medium dark';
+
+  @override
+  String get emojiSkinToneDark => 'Dark';
+
+  @override
+  String get emojiNoRecents => 'No recent emoji';
+
+  @override
+  String get emojiCategoryRecent => 'Recent';
+
+  @override
+  String get emojiCategorySmileys => 'Smileys and people';
+
+  @override
+  String get emojiCategoryAnimals => 'Animals and nature';
+
+  @override
+  String get emojiCategoryFoods => 'Food and drink';
+
+  @override
+  String get emojiCategoryActivities => 'Activities';
+
+  @override
+  String get emojiCategoryTravel => 'Travel and places';
+
+  @override
+  String get emojiCategoryObjects => 'Objects';
+
+  @override
+  String get emojiCategorySymbols => 'Symbols';
+
+  @override
+  String get emojiCategoryFlags => 'Flags';
+
+  @override
+  String get emojiBackspace => 'Backspace';
+
+  @override
+  String get calendarLocationHistorySuggestion => 'From your tasks';
+
+  @override
+  String get calendarLocationSuggestedSuggestion => 'Suggested';
 
   @override
   String get chatShowingDirectOnly => 'Showing direct messages only';
@@ -1029,6 +1089,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get draftSendFailed => 'Failed to send draft.';
+
+  @override
+  String get draftSendInProgress =>
+      'This draft is still sending. Wait for the current send to finish before reopening or changing it.';
 
   @override
   String get draftConflictTitle => 'Choose which draft to keep';
@@ -1350,6 +1414,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recipientsAddHint => 'Add...';
+
+  @override
+  String recipientsRemoveLabel(String recipient) {
+    return 'Remove $recipient';
+  }
 
   @override
   String get chatGuestScriptWelcome =>
@@ -3315,6 +3384,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateStatusPatchReady => 'Patch ready: restart app to apply it';
 
   @override
+  String get updateStatusInProgress => 'Update in progress.';
+
+  @override
+  String get updateActionShowStatus => 'Show update status';
+
+  @override
   String get updateActionUpdate => 'Update';
 
   @override
@@ -3640,7 +3715,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      'Only 1:1 XMPP contacts on your domain or axi.im can be invited to rooms.';
+      'Only 1:1 XMPP contacts on your account’s domain can be invited to rooms.';
 
   @override
   String get mucChangeNicknameTitle => 'Change nickname';
@@ -6950,6 +7025,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonUnknownLabel => 'Unknown';
 
   @override
+  String get commonYesLabel => 'Yes';
+
+  @override
+  String get commonNoLabel => 'No';
+
+  @override
   String get commonBadgeOverflowLabel => '99+';
 
   @override
@@ -6957,6 +7038,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatMessageDetailsSenderLabel => 'Sender address';
+
+  @override
+  String get chatMessageEncrypted => 'Encrypted message';
+
+  @override
+  String get chatMessageUnencrypted => 'Unencrypted message';
 
   @override
   String get chatMessageDetailsMetadataLabel => 'Message metadata';
@@ -9088,4 +9175,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarPasteTask => 'Paste task…';
+
+  @override
+  String get attachmentZoomIn => 'Zoom in';
+
+  @override
+  String get attachmentZoomOut => 'Zoom out';
+
+  @override
+  String get attachmentResetView => 'Reset view';
+
+  @override
+  String get attachmentImageNavigationHint =>
+      'Use arrow keys to pan, plus or minus to zoom, and 0 to reset.';
 }

@@ -11,6 +11,7 @@ import 'package:axichat/src/common/address_autocomplete.dart';
 import 'package:axichat/src/common/compose_recipient.dart';
 import 'package:axichat/src/common/email_validation.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
@@ -45,6 +46,8 @@ class RecipientChipsBar extends StatefulWidget {
     this.showSuggestionsWhenEmpty = true,
     this.recipientAddError,
     this.readOnly = false,
+    this.editingEnabled = true,
+    this.autofocus = false,
     this.inputController,
     this.inputFocusNode,
     this.inputError,
@@ -69,6 +72,8 @@ class RecipientChipsBar extends StatefulWidget {
   final bool showSuggestionsWhenEmpty;
   final String? Function(Contact target)? recipientAddError;
   final bool readOnly;
+  final bool editingEnabled;
+  final bool autofocus;
   final TextEditingController? inputController;
   final FocusNode? inputFocusNode;
   final String? inputError;
@@ -85,13 +90,16 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   final Object _fallbackTapRegionGroup = Object();
   late TextEditingController _controller;
   late FocusNode _focusNode;
+  final FocusNode _headerFocusNode = FocusNode();
+  final FocusNode _disclosureFocusNode = FocusNode();
   List<String> _databaseSuggestionAddresses = const [];
   bool _expanded = false;
   late bool _barCollapsed;
   bool _headerFocused = false;
   late List<ComposerRecipient> _renderedRecipients;
-  final Set<String> _enteringKeys = <String>{};
-  final Set<String> _removingKeys = <String>{};
+  final Map<String, Timer> _enteringChips = <String, Timer>{};
+  final Map<String, Timer> _removingChips = <String, Timer>{};
+  Duration _animationDuration = chipsBarAnimationDuration;
   final Set<String> _revealedAddressKeys = <String>{};
   List<Contact> _suggestions = const <Contact>[];
   final ValueNotifier<int?> _highlightedSuggestionIndex = ValueNotifier<int?>(
@@ -152,8 +160,33 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animationDuration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : chipsBarAnimationDuration;
+    _collapseController.duration = _animationDuration;
+    if (_animationDuration == Duration.zero) {
+      _collapseController.value = _barCollapsed ? 0 : 1;
+      for (final timer in _enteringChips.values) {
+        timer.cancel();
+      }
+      for (final timer in _removingChips.values) {
+        timer.cancel();
+      }
+      _enteringChips.clear();
+      _removingChips.clear();
+      _renderedRecipients = _visibleRecipientsForState();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant RecipientChipsBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.recipients.length <= _collapsedVisibleCount &&
+        _disclosureFocusNode.hasPrimaryFocus) {
+      _headerFocusNode.requestFocus();
+    }
     if (oldWidget.inputController != widget.inputController) {
       _inputRevision += 1;
       _controller.removeListener(_handleTextChanged);
@@ -212,6 +245,14 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       _focusNode.dispose();
     }
     _highlightedSuggestionIndex.dispose();
+    _headerFocusNode.dispose();
+    _disclosureFocusNode.dispose();
+    for (final timer in _enteringChips.values) {
+      timer.cancel();
+    }
+    for (final timer in _removingChips.values) {
+      timer.cancel();
+    }
     _collapseController.dispose();
     super.dispose();
   }
@@ -222,14 +263,27 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
     final l10n = context.l10n;
     final recipients = widget.recipients;
     final avatarPathsByJid = _avatarPathsByJid;
-    final visibleRecipients = _visibleRecipientsForState();
-    final overflow = recipients.length - visibleRecipients.length;
+    final Widget? disclosure = recipients.length > _collapsedVisibleCount
+        ? _ActionChip(
+            key: const ValueKey('recipient-list-disclosure'),
+            focusNode: _disclosureFocusNode,
+            expanded: _expanded,
+            label: _expanded
+                ? l10n.recipientsCollapse
+                : l10n.recipientsOverflowMore(
+                    recipients.length - _collapsedVisibleCount,
+                  ),
+            icon: _expanded ? Icons.expand_less : Icons.add,
+            onPressed: () => _toggleListExpansion(!_expanded),
+          )
+        : null;
     final chips = <Widget>[
-      for (final recipient in _renderedRecipients)
+      for (final (index, recipient) in _renderedRecipients.indexed) ...[
+        if (index == _collapsedVisibleCount && disclosure != null) disclosure,
         _AnimatedChipWrapper(
           key: ValueKey('recipient-${recipient.key}'),
-          isEntering: _enteringKeys.contains(recipient.key),
-          isRemoving: _removingKeys.contains(recipient.key),
+          isEntering: _enteringChips.containsKey(recipient.key),
+          isRemoving: _removingChips.containsKey(recipient.key),
           child: _RecipientChip(
             recipient: recipient,
             avatarPathsByJid: avatarPathsByJid,
@@ -237,32 +291,22 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
             showAddress: _revealedAddressKeys.contains(recipient.key),
             status: _statusFor(recipient),
             pendingRemoval: _pendingRemovalKey == recipient.key,
-            onToggle: widget.readOnly || !recipient.available
+            onToggle:
+                widget.readOnly ||
+                    !widget.editingEnabled ||
+                    !recipient.available
                 ? null
                 : () => _toggleRecipientLabel(recipient.key),
-            onRemove: widget.readOnly || recipient.pinned
+            onRemove:
+                widget.readOnly || !widget.editingEnabled || recipient.pinned
                 ? null
                 : () => _removeRecipient(recipient.key),
           ),
         ),
-      if (!_barCollapsed && !_expanded && overflow > 0)
-        _AnimatedChipWrapper(
-          key: ValueKey('show-more-$overflow'),
-          child: _ActionChip(
-            label: l10n.recipientsOverflowMore(overflow),
-            icon: Icons.add,
-            onPressed: () => _toggleListExpansion(true),
-          ),
-        ),
-      if (!_barCollapsed && _expanded && overflow > 0)
-        _AnimatedChipWrapper(
-          key: const ValueKey('collapse'),
-          child: _ActionChip(
-            label: l10n.recipientsCollapse,
-            icon: Icons.expand_less,
-            onPressed: () => _toggleListExpansion(false),
-          ),
-        ),
+      ],
+      if (_renderedRecipients.length <= _collapsedVisibleCount &&
+          disclosure != null)
+        disclosure,
     ];
 
     final barBackground = chipsBarBackground(context, colors);
@@ -291,6 +335,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       (cubit) => cubit.state.endpointConfig.domain,
     );
     return ChipsBarSurface(
+      duration: _animationDuration,
       backgroundColor: barBackground,
       padding: EdgeInsets.zero,
       borderSide: BorderSide(color: context.colorScheme.border, width: 1),
@@ -298,6 +343,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FocusableActionDetector(
+            focusNode: _headerFocusNode,
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
               SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
@@ -334,8 +380,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                   behavior: HitTestBehavior.opaque,
                   onTap: _toggleBarCollapsed,
                   child: AnimatedContainer(
-                    duration: chipsBarAnimationDuration,
+                    duration: _animationDuration,
                     curve: Curves.easeInOutCubic,
+                    constraints: BoxConstraints(
+                      minHeight: context.sizing.iconButtonTapTarget,
+                    ),
                     padding: headerPadding,
                     decoration: BoxDecoration(
                       border: _headerFocused
@@ -345,7 +394,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                     child: Row(
                       children: [
                         AnimatedSwitcher(
-                          duration: chipsBarAnimationDuration,
+                          duration: _animationDuration,
                           switchInCurve: Curves.easeOutCubic,
                           switchOutCurve: Curves.easeInCubic,
                           child: Icon(
@@ -409,6 +458,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                         ],
                         SizedBox(width: spacing.s),
                         ChipsBarCountBadge(
+                          duration: _animationDuration,
                           count: recipients.length,
                           expanded: !_barCollapsed,
                           colors: colors,
@@ -425,13 +475,11 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
               excluding: _barCollapsed,
               child: ExcludeSemantics(
                 excluding: _barCollapsed,
-                child: SizeTransition(
-                  sizeFactor: _collapseAnimation,
-                  alignment: AlignmentDirectional.topStart,
-                  child: AnimatedSize(
-                    duration: chipsBarAnimationDuration,
-                    curve: Curves.easeInOutCubic,
-                    alignment: Alignment.topLeft,
+                child: IgnorePointer(
+                  ignoring: _barCollapsed,
+                  child: SizeTransition(
+                    sizeFactor: _collapseAnimation,
+                    alignment: AlignmentDirectional.topStart,
                     child: Padding(
                       padding: contentPadding,
                       child: Wrap(
@@ -443,6 +491,8 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                             _AnimatedChipWrapper(
                               key: const ValueKey('autocomplete-field'),
                               child: _RecipientAutocompleteField(
+                                autofocus: widget.autofocus,
+                                editingEnabled: widget.editingEnabled,
                                 controller: _controller,
                                 focusNode: _focusNode,
                                 tapRegionGroup: _tapRegionGroup,
@@ -476,21 +526,24 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
                           if (!widget.readOnly)
                             ValueListenableBuilder<TextEditingValue>(
                               valueListenable: _controller,
-                              builder: (context, value, child) => Row(
-                                mainAxisSize: MainAxisSize.min,
+                              builder: (context, value, child) => Wrap(
+                                spacing: context.spacing.xs,
+                                runSpacing: context.spacing.xs,
                                 children: [
                                   AxiButton.outline(
                                     loading:
                                         _pendingRecipientSubmission != null,
-                                    onPressed: value.text.trim().isEmpty
+                                    onPressed:
+                                        !widget.editingEnabled ||
+                                            value.text.trim().isEmpty
                                         ? null
                                         : _handleAutocompleteSubmit,
                                     child: Text(context.l10n.commonAdd),
                                   ),
-                                  SizedBox(width: context.spacing.xs),
                                   AxiButton.ghost(
                                     onPressed:
-                                        value.text.isEmpty ||
+                                        !widget.editingEnabled ||
+                                            value.text.isEmpty ||
                                             _pendingRecipientSubmission != null
                                         ? null
                                         : _clearPendingInput,
@@ -687,6 +740,9 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (!widget.editingEnabled || widget.readOnly) {
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (_controller.value.composing.isValid &&
         !_controller.value.composing.isCollapsed) {
@@ -837,6 +893,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   Future<bool> _handleAutocompleteSubmit() async {
+    if (!widget.editingEnabled || widget.readOnly) return false;
     if (_controller.value.composing.isValid &&
         !_controller.value.composing.isCollapsed) {
       return false;
@@ -870,6 +927,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   void _clearPendingInput() {
+    if (!widget.editingEnabled || widget.readOnly) return;
     _controller.clear();
     _focusNode.requestFocus();
   }
@@ -931,6 +989,7 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
       widget.recipients.where((recipient) => !recipient.pinned).toList();
 
   Future<bool> _handleRecipientAdded(Contact target) async {
+    if (!widget.editingEnabled || widget.readOnly) return false;
     final pendingSubmission = _pendingRecipientSubmission;
     if (pendingSubmission != null) {
       return false;
@@ -990,6 +1049,10 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   void _animateCollapse(bool collapsed) {
+    if (_animationDuration == Duration.zero) {
+      _collapseController.value = collapsed ? 0 : 1;
+      return;
+    }
     if (collapsed) {
       _collapseController.animateTo(0);
     } else {
@@ -999,12 +1062,16 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
 
   void _syncRenderedRecipients() {
     final desired = _visibleRecipientsForState();
+    if (_animationDuration == Duration.zero) {
+      setState(() => _renderedRecipients = desired);
+      return;
+    }
     final current = List<ComposerRecipient>.from(_renderedRecipients);
 
     for (var i = 0; i < desired.length; i++) {
       final recipient = desired[i];
       final index = current.indexWhere((item) => item.key == recipient.key);
-      _removingKeys.remove(recipient.key);
+      _removingChips.remove(recipient.key)?.cancel();
       if (index == -1) {
         current.insert(i, recipient);
         _flagEntering(recipient.key);
@@ -1030,22 +1097,20 @@ class _RecipientChipsBarState extends State<RecipientChipsBar>
   }
 
   void _flagEntering(String key) {
-    if (_enteringKeys.contains(key)) return;
-    _enteringKeys.add(key);
-    Future.delayed(chipsBarAnimationDuration, () {
-      if (!mounted || !_enteringKeys.contains(key)) return;
+    if (_enteringChips.containsKey(key)) return;
+    _enteringChips[key] = Timer(_animationDuration, () {
       setState(() {
-        _enteringKeys.remove(key);
+        _enteringChips.remove(key);
       });
     });
   }
 
   void _flagRemoving(String key) {
-    if (_removingKeys.contains(key)) return;
-    _removingKeys.add(key);
-    Future.delayed(chipsBarAnimationDuration, () {
-      if (!mounted || !_removingKeys.remove(key)) return;
+    if (_removingChips.containsKey(key)) return;
+    _enteringChips.remove(key)?.cancel();
+    _removingChips[key] = Timer(_animationDuration, () {
       setState(() {
+        _removingChips.remove(key);
         _renderedRecipients.removeWhere((recipient) => recipient.key == key);
       });
     });
@@ -1264,17 +1329,21 @@ class _RecipientChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _RecipientChipAvatar(
-            target: recipient.target,
-            avatarPathsByJid: avatarPathsByJid,
-            selfIdentity: selfIdentity,
+          ExcludeSemantics(
+            child: _RecipientChipAvatar(
+              target: recipient.target,
+              avatarPathsByJid: avatarPathsByJid,
+              selfIdentity: selfIdentity,
+            ),
           ),
           SizedBox(width: spacing.xxs),
           Flexible(
-            child: Text(
-              _label(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: ExcludeSemantics(
+              child: Text(
+                _label(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           if (!recipient.available) SizedBox(width: spacing.xxs),
@@ -1292,6 +1361,7 @@ class _RecipientChip extends StatelessWidget {
             _RecipientChipDeleteButton(
               color: effectiveForeground,
               onPressed: onRemove!,
+              recipientLabel: _label(context),
             ),
         ],
       ),
@@ -1477,14 +1547,19 @@ class _RecipientChipStatusBadge extends StatelessWidget {
 
 class _ActionChip extends StatelessWidget {
   const _ActionChip({
+    super.key,
     required this.label,
     required this.icon,
     required this.onPressed,
+    required this.focusNode,
+    required this.expanded,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
+  final FocusNode focusNode;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -1492,6 +1567,8 @@ class _ActionChip extends StatelessWidget {
     final spacing = context.spacing;
     final foreground = colors.mutedForeground;
     return _SquircleChipButton(
+      focusNode: focusNode,
+      expanded: expanded,
       backgroundColor: Color.alphaBlend(
         colors.primary.withValues(alpha: 0.05),
         colors.card,
@@ -1500,13 +1577,15 @@ class _ActionChip extends StatelessWidget {
       onPressed: onPressed,
       semanticLabel: label,
       padding: EdgeInsets.symmetric(horizontal: spacing.s),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14),
-          SizedBox(width: spacing.xxs),
-          Text(label),
-        ],
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: context.sizing.menuItemIconSize),
+            SizedBox(width: spacing.xxs),
+            Text(label),
+          ],
+        ),
       ),
     );
   }
@@ -1516,10 +1595,12 @@ class _RecipientChipDeleteButton extends StatelessWidget {
   const _RecipientChipDeleteButton({
     required this.color,
     required this.onPressed,
+    required this.recipientLabel,
   });
 
   final Color color;
   final VoidCallback onPressed;
+  final String recipientLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1530,12 +1611,12 @@ class _RecipientChipDeleteButton extends StatelessWidget {
       iconData: Icons.close,
       iconSize: sizing.iconButtonIconSize - spacing.xxs,
       buttonSize: iconButtonExtent,
-      tapTargetSize: iconButtonExtent,
+      tapTargetSize: sizing.iconButtonTapTarget,
       cornerRadius: context.radii.squircleSm,
       color: color,
       backgroundColor: Colors.transparent,
       borderColor: Colors.transparent,
-      semanticLabel: MaterialLocalizations.of(context).deleteButtonTooltip,
+      semanticLabel: context.l10n.recipientsRemoveLabel(recipientLabel),
       onPressed: onPressed,
     );
   }
@@ -1554,6 +1635,8 @@ class _SquircleChipButton extends StatefulWidget {
     this.selected = false,
     this.semanticLabel,
     this.padding = EdgeInsets.zero,
+    this.focusNode,
+    this.expanded,
   });
 
   final Widget child;
@@ -1567,6 +1650,8 @@ class _SquircleChipButton extends StatefulWidget {
   final bool selected;
   final String? semanticLabel;
   final EdgeInsetsGeometry padding;
+  final FocusNode? focusNode;
+  final bool? expanded;
 
   @override
   State<_SquircleChipButton> createState() => _SquircleChipButtonState();
@@ -1623,7 +1708,15 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
         : (emphasized ? hoverBackground : widget.backgroundColor);
     final RoundedSuperellipseBorder shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(context.radii.squircle),
-      side: widget.borderWidth > 0
+      side: _focused
+          ? context.borderSide.copyWith(
+              color: AppTheme.focusIndicatorColor(
+                preferred: widget.foregroundColor,
+                fill: resolvedBackground,
+                surfaces: context.colorScheme,
+              ),
+            )
+          : widget.borderWidth > 0
           ? BorderSide(color: widget.borderColor, width: widget.borderWidth)
           : BorderSide.none,
     );
@@ -1634,56 +1727,57 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
       elevation: widget.elevation,
       shadowColor: widget.shadowColor,
       clipBehavior: Clip.antiAlias,
-      child: ShadFocusable(
-        canRequestFocus: enabled,
-        onFocusChange: enabled ? _setFocused : null,
-        builder: (context, focused, child) => child ?? const SizedBox.shrink(),
-        child: ShadGestureDetector(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          behavior: HitTestBehavior.opaque,
-          hoverStrategies: ShadTheme.of(context).hoverStrategies,
-          onHoverChange: enabled ? _setHovered : null,
-          onTap: onTap,
-          onTapDown: enabled
-              ? (details) {
-                  _setPressed(true);
-                  _bounceController.handleTapDown(details);
-                }
-              : null,
-          onTapUp: enabled
-              ? (details) {
-                  _setPressed(false);
-                  _bounceController.handleTapUp(details);
-                }
-              : null,
-          onTapCancel: enabled
-              ? () {
-                  _setPressed(false);
-                  _bounceController.handleTapCancel();
-                }
-              : null,
-          onLongPressStart: enabled
-              ? (_) {
-                  _setPressed(true);
-                  _bounceController.setPressed(true);
-                }
-              : null,
-          onLongPressEnd: enabled
-              ? (_) {
-                  _setPressed(false);
-                  _bounceController.setPressed(false);
-                }
-              : null,
-          child: IconTheme.merge(
-            data: IconThemeData(color: widget.foregroundColor),
-            child: DefaultTextStyle(
-              style: context.textTheme.small.copyWith(
-                color: widget.foregroundColor,
+      child: ShadGestureDetector(
+        excludeFromSemantics: true,
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        behavior: HitTestBehavior.opaque,
+        hoverStrategies: ShadTheme.of(context).hoverStrategies,
+        onHoverChange: enabled ? _setHovered : null,
+        onTap: onTap,
+        onTapDown: enabled
+            ? (details) {
+                _setPressed(true);
+                _bounceController.handleTapDown(details);
+              }
+            : null,
+        onTapUp: enabled
+            ? (details) {
+                _setPressed(false);
+                _bounceController.handleTapUp(details);
+              }
+            : null,
+        onTapCancel: enabled
+            ? () {
+                _setPressed(false);
+                _bounceController.handleTapCancel();
+              }
+            : null,
+        onLongPressStart: enabled
+            ? (_) {
+                _setPressed(true);
+                _bounceController.setPressed(true);
+              }
+            : null,
+        onLongPressEnd: enabled
+            ? (_) {
+                _setPressed(false);
+                _bounceController.setPressed(false);
+              }
+            : null,
+        child: IconTheme.merge(
+          data: IconThemeData(color: widget.foregroundColor),
+          child: DefaultTextStyle(
+            style: context.textTheme.small.copyWith(
+              color: widget.foregroundColor,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  chipsBarHeight,
+                  context.sizing.iconButtonTapTarget,
+                ),
               ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: chipsBarHeight),
-                child: Padding(padding: widget.padding, child: widget.child),
-              ),
+              child: Padding(padding: widget.padding, child: widget.child),
             ),
           ),
         ),
@@ -1711,12 +1805,17 @@ class _SquircleChipButtonState extends State<_SquircleChipButton> {
     }
 
     return Semantics(
-      button: true,
-      enabled: enabled,
-      selected: widget.selected,
       label: widget.semanticLabel,
-      onTap: onTap,
-      child: child,
+      expanded: widget.expanded,
+      child: AxiButtonInteraction(
+        enabled: enabled,
+        busy: false,
+        focusNode: widget.focusNode,
+        onFocusChange: _setFocused,
+        selected: widget.selected,
+        onPressed: onTap,
+        child: child,
+      ),
     );
   }
 }
@@ -1735,12 +1834,20 @@ class _AnimatedChipWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyedChild = KeyedSubtree(key: key, child: child);
-    final begin = isEntering ? 0.0 : 1.0;
+    final keyedChild = ExcludeFocus(
+      excluding: isRemoving,
+      child: ExcludeSemantics(
+        excluding: isRemoving,
+        child: IgnorePointer(ignoring: isRemoving, child: child),
+      ),
+    );
+    final begin = isEntering && !context.reduceOrnamentalMotion ? 0.0 : 1.0;
     final end = isRemoving ? 0.0 : 1.0;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: begin, end: end),
-      duration: chipsBarAnimationDuration,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : chipsBarAnimationDuration,
       curve: Curves.easeInOutCubic,
       builder: (context, value, _) {
         final clamped = value.clamp(0.0, 1.0);
@@ -1751,7 +1858,11 @@ class _AnimatedChipWrapper extends StatelessWidget {
           child: Opacity(
             opacity: clamped,
             child: Transform.translate(
-              offset: Offset((1 - clamped) * (isRemoving ? 12 : -12), 0),
+              offset: Offset(
+                (1 - clamped) *
+                    (isRemoving ? context.spacing.m : -context.spacing.m),
+                0,
+              ),
               child: keyedChild,
             ),
           ),
@@ -1763,6 +1874,8 @@ class _AnimatedChipWrapper extends StatelessWidget {
 
 class _RecipientAutocompleteField extends StatelessWidget {
   const _RecipientAutocompleteField({
+    required this.autofocus,
+    required this.editingEnabled,
     required this.controller,
     required this.focusNode,
     required this.tapRegionGroup,
@@ -1779,6 +1892,8 @@ class _RecipientAutocompleteField extends StatelessWidget {
     required this.onRecipientAdded,
   });
 
+  final bool autofocus;
+  final bool editingEnabled;
   final TextEditingController controller;
   final FocusNode focusNode;
   final Object tapRegionGroup;
@@ -1798,6 +1913,8 @@ class _RecipientAutocompleteField extends StatelessWidget {
   Widget build(BuildContext context) {
     return AutofillGroup(
       child: _RecipientAutocompleteOverlay(
+        autofocus: autofocus,
+        editingEnabled: editingEnabled,
         controller: controller,
         focusNode: focusNode,
         tapRegionGroup: tapRegionGroup,
@@ -1819,6 +1936,8 @@ class _RecipientAutocompleteField extends StatelessWidget {
 
 class _RecipientAutocompleteOverlay extends StatefulWidget {
   const _RecipientAutocompleteOverlay({
+    required this.autofocus,
+    required this.editingEnabled,
     required this.controller,
     required this.focusNode,
     required this.tapRegionGroup,
@@ -1835,6 +1954,8 @@ class _RecipientAutocompleteOverlay extends StatefulWidget {
     required this.onRecipientAdded,
   });
 
+  final bool autofocus;
+  final bool editingEnabled;
   final TextEditingController controller;
   final FocusNode focusNode;
   final Object tapRegionGroup;
@@ -1864,7 +1985,6 @@ final class _RecipientAutocompleteOverlayState
   static const double _overlayPreferredMaxWidth = 420;
   static const double _overlayPreferredMinWidth = 180;
   static const double _suggestionMaxHeight = 360;
-  static const double _suggestionTileHeight = 64;
 
   final GlobalKey _triggerKey = GlobalKey();
   final LayerLink _layerLink = LayerLink();
@@ -1882,6 +2002,7 @@ final class _RecipientAutocompleteOverlayState
   };
 
   bool get _shouldShowOverlayPortal =>
+      widget.editingEnabled &&
       widget.focusNode.hasFocus &&
       (widget.controller.text.trim().isNotEmpty ||
           widget.showSuggestionsWhenEmpty) &&
@@ -1891,6 +2012,7 @@ final class _RecipientAutocompleteOverlayState
     if (_lifecycleController.isOpen) {
       return;
     }
+    widget.onOptionsChanged(_options);
     _lifecycleController.show();
     if (_portalController.isShowing) {
       return;
@@ -1943,7 +2065,10 @@ final class _RecipientAutocompleteOverlayState
     final next = query.isEmpty && !widget.showSuggestionsWhenEmpty
         ? const <Contact>[]
         : widget.optionsBuilder(query).toList(growable: false);
-    if (listEquals(_options, next)) return;
+    if (listEquals(_options, next)) {
+      _syncPortalVisibility();
+      return;
+    }
     setState(() => _options = next);
     widget.onOptionsChanged(next);
     _syncPortalVisibility();
@@ -2019,10 +2144,7 @@ final class _RecipientAutocompleteOverlayState
     final keyboardInset = viewInsets.bottom;
     final visibleHeight = math.max(0.0, screenSize.height - keyboardInset);
 
-    final desiredHeight = math.min(
-      _suggestionMaxHeight,
-      _options.length * _suggestionTileHeight,
-    );
+    const desiredHeight = _suggestionMaxHeight;
     final belowSpace =
         visibleHeight -
         (triggerOrigin.dy + triggerSize.height) -
@@ -2045,14 +2167,13 @@ final class _RecipientAutocompleteOverlayState
     final maxWidth = math.min(_overlayPreferredMaxWidth, maxAllowedWidth);
     final minWidth = math.min(_overlayPreferredMinWidth, maxWidth);
 
-    final verticalOffset = placeBelow
-        ? triggerSize.height + _overlayGap
-        : -(maxHeight + _overlayGap);
+    final verticalOffset = placeBelow ? _overlayGap : -_overlayGap;
 
     return _AutocompleteOverlayLimits(
       triggerOrigin: triggerOrigin,
       screenWidth: screenSize.width,
       verticalOffset: verticalOffset,
+      placeBelow: placeBelow,
       maxHeight: maxHeight,
       minWidth: minWidth,
       maxWidth: maxWidth,
@@ -2091,13 +2212,16 @@ final class _RecipientAutocompleteOverlayState
     for (final option in _options) {
       final chat = option.chat;
       final title = option.displayName;
-      final subtitleSource =
-          chat?.emailAddress ??
-          chat?.peerJid ??
-          chat?.chatId ??
-          option.address ??
-          option.displayName;
-      final subtitle = subtitleSource.isEmpty || subtitleSource == title
+      final String? subtitleSource = chat == null
+          ? option.address
+          : switch (chat.defaultTransport) {
+              MessageTransport.xmpp => chat.peerJid,
+              MessageTransport.email => chat.emailAddress,
+            };
+      final subtitle =
+          subtitleSource == null ||
+              subtitleSource.isEmpty ||
+              subtitleSource == title
           ? null
           : subtitleSource;
 
@@ -2205,7 +2329,9 @@ final class _RecipientAutocompleteOverlayState
       child: OverlayPortal(
         controller: _portalController,
         overlayChildBuilder: (overlayContext) {
-          if (_options.isEmpty || !widget.focusNode.hasFocus) {
+          if (!widget.editingEnabled ||
+              _options.isEmpty ||
+              !widget.focusNode.hasFocus) {
             return const SizedBox.shrink();
           }
 
@@ -2224,10 +2350,6 @@ final class _RecipientAutocompleteOverlayState
           final subtitleStyle = overlayTextTheme.small.copyWith(
             color: overlayColors.mutedForeground,
           );
-          final dividerColor = overlayColors.border.withValues(alpha: 0.55);
-          final hoverColor = overlayColors.muted.withValues(alpha: 0.08);
-          final highlightColor = overlayColors.primary.withValues(alpha: 0.12);
-          final trailingIconColor = overlayColors.muted.withValues(alpha: 0.9);
           final overlayWidth = _computeOverlayWidth(
             overlayContext: overlayContext,
             limits: limits,
@@ -2245,11 +2367,19 @@ final class _RecipientAutocompleteOverlayState
                 link: _layerLink,
                 showWhenUnlinked: false,
                 offset: overlayOffset,
+                targetAnchor: limits.placeBelow
+                    ? Alignment.bottomLeft
+                    : Alignment.topLeft,
+                followerAnchor: limits.placeBelow
+                    ? Alignment.topLeft
+                    : Alignment.bottomLeft,
                 child: TapRegion(
                   groupId: widget.tapRegionGroup,
                   onTapOutside: _handleOutsideTap,
                   child: Align(
                     alignment: Alignment.topLeft,
+                    widthFactor: 1,
+                    heightFactor: 1,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         minWidth: limits.minWidth,
@@ -2285,35 +2415,22 @@ final class _RecipientAutocompleteOverlayState
                             borderRadius: overlayRadius,
                             child: Material(
                               color: Colors.transparent,
-                              child: ValueListenableBuilder<int?>(
-                                valueListenable:
-                                    widget.highlightedIndexListenable,
-                                builder: (context, highlightedIndex, _) {
-                                  return _AutocompleteOptionsList(
-                                    options: _options,
-                                    avatarPathsByJid: widget.avatarPathsByJid,
-                                    selfIdentity: widget.selfIdentity,
-                                    onSelected: (option) async {
-                                      final added = await widget
-                                          .onRecipientAdded(option);
-                                      if (!added) {
-                                        return;
-                                      }
-                                      if (!mounted) {
-                                        return;
-                                      }
-                                      _recomputeOptions();
-                                    },
-                                    titleStyle: titleStyle,
-                                    subtitleStyle: subtitleStyle,
-                                    dividerColor: dividerColor,
-                                    trailingIconColor: trailingIconColor,
-                                    hoverColor: hoverColor,
-                                    highlightColor: highlightColor,
-                                    highlightedIndex: highlightedIndex,
-                                    maxHeight: limits.maxHeight,
+                              child: _AutocompleteOptionsList(
+                                options: _options,
+                                avatarPathsByJid: widget.avatarPathsByJid,
+                                selfIdentity: widget.selfIdentity,
+                                onSelected: (option) async {
+                                  final added = await widget.onRecipientAdded(
+                                    option,
                                   );
+                                  if (!added || !mounted) return;
+                                  _recomputeOptions();
                                 },
+                                titleStyle: titleStyle,
+                                subtitleStyle: subtitleStyle,
+                                highlightedIndexListenable:
+                                    widget.highlightedIndexListenable,
+                                maxHeight: limits.maxHeight,
                               ),
                             ),
                           ),
@@ -2341,7 +2458,10 @@ final class _RecipientAutocompleteOverlayState
               return SizedBox(
                 key: _triggerKey,
                 width: triggerWidth,
-                height: chipsBarHeight,
+                height: math.max(
+                  chipsBarHeight,
+                  context.sizing.iconButtonTapTarget,
+                ),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: widget.fieldOuterPadding,
@@ -2362,6 +2482,8 @@ final class _RecipientAutocompleteOverlayState
                           horizontal: widget.fieldInnerPadding,
                         ),
                         child: AxiTextField(
+                          autofocus: widget.autofocus,
+                          readOnly: !widget.editingEnabled,
                           groupId: widget.tapRegionGroup,
                           controller: widget.controller,
                           focusNode: widget.focusNode,
@@ -2425,6 +2547,7 @@ final class _AutocompleteOverlayLimits {
     required this.triggerOrigin,
     required this.screenWidth,
     required this.verticalOffset,
+    required this.placeBelow,
     required this.maxHeight,
     required this.minWidth,
     required this.maxWidth,
@@ -2433,6 +2556,7 @@ final class _AutocompleteOverlayLimits {
   final Offset triggerOrigin;
   final double screenWidth;
   final double verticalOffset;
+  final bool placeBelow;
   final double maxHeight;
   final double minWidth;
   final double maxWidth;
@@ -2446,11 +2570,7 @@ class _AutocompleteOptionsList extends StatefulWidget {
     required this.onSelected,
     required this.titleStyle,
     required this.subtitleStyle,
-    required this.dividerColor,
-    required this.trailingIconColor,
-    required this.hoverColor,
-    required this.highlightColor,
-    required this.highlightedIndex,
+    required this.highlightedIndexListenable,
     required this.maxHeight,
   });
 
@@ -2460,11 +2580,7 @@ class _AutocompleteOptionsList extends StatefulWidget {
   final ValueChanged<Contact> onSelected;
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
-  final Color dividerColor;
-  final Color trailingIconColor;
-  final Color hoverColor;
-  final Color highlightColor;
-  final int? highlightedIndex;
+  final ValueListenable<int?> highlightedIndexListenable;
   final double maxHeight;
 
   @override
@@ -2473,138 +2589,171 @@ class _AutocompleteOptionsList extends StatefulWidget {
 }
 
 class _AutocompleteOptionsListState extends State<_AutocompleteOptionsList> {
-  static const double _suggestionTileHeight = 64;
   final ScrollController _scrollController = ScrollController();
-  int? _hoveredIndex;
+  final List<GlobalKey> _optionKeys = [];
+  int? _previousHighlightedIndex;
 
-  void _updateHoveredIndex({required int index, required bool hovering}) {
-    if (hovering) {
-      if (_hoveredIndex == index) {
-        return;
-      }
-      setState(() {
-        _hoveredIndex = index;
-      });
-      return;
+  @override
+  void initState() {
+    super.initState();
+    _synchronizeOptionKeys();
+    widget.highlightedIndexListenable.addListener(_highlightChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AutocompleteOptionsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _synchronizeOptionKeys();
+    if (oldWidget.highlightedIndexListenable !=
+        widget.highlightedIndexListenable) {
+      oldWidget.highlightedIndexListenable.removeListener(_highlightChanged);
+      widget.highlightedIndexListenable.addListener(_highlightChanged);
     }
-    if (_hoveredIndex != index) {
-      return;
+  }
+
+  void _synchronizeOptionKeys() {
+    while (_optionKeys.length < widget.options.length) {
+      _optionKeys.add(GlobalKey());
     }
-    setState(() {
-      _hoveredIndex = null;
-    });
+    if (_optionKeys.length > widget.options.length) {
+      _optionKeys.removeRange(widget.options.length, _optionKeys.length);
+    }
+  }
+
+  void _highlightChanged() {
+    final index = widget.highlightedIndexListenable.value;
+    final previous = _previousHighlightedIndex;
+    _previousHighlightedIndex = index;
+    setState(() {});
+    if (index == null || index < 0 || index >= _optionKeys.length) return;
+    final optionContext = _optionKeys[index].currentContext;
+    if (optionContext == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        optionContext,
+        alignmentPolicy: previous != null && index < previous
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    widget.highlightedIndexListenable.removeListener(_highlightChanged);
     _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final options = widget.options;
-    if (options.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final height = math.min(
-      options.length * _suggestionTileHeight,
-      widget.maxHeight,
-    );
-    final scrollable = options.length * _suggestionTileHeight > height;
-    return SizedBox(
-      height: height,
+    if (widget.options.isEmpty) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
       child: Scrollbar(
         controller: _scrollController,
-        thumbVisibility: scrollable,
-        child: ListView.builder(
+        child: SingleChildScrollView(
           controller: _scrollController,
-          padding: EdgeInsets.zero,
-          physics: scrollable
-              ? const ClampingScrollPhysics()
-              : const NeverScrollableScrollPhysics(),
-          itemExtent: _suggestionTileHeight,
-          itemCount: options.length,
-          itemBuilder: (context, index) {
-            final option = options[index];
-            final chat = option.chat;
-            final title = option.displayName;
-            final subtitleSource =
-                chat?.emailAddress ??
-                chat?.peerJid ??
-                chat?.chatId ??
-                option.address ??
-                option.displayName;
-            final subtitle = subtitleSource.isEmpty || subtitleSource == title
-                ? null
-                : subtitleSource;
-            final border = index == options.length - 1
-                ? BorderSide.none
-                : BorderSide(color: widget.dividerColor, width: 0.7);
-            final highlighted =
-                widget.highlightedIndex != null &&
-                widget.highlightedIndex == index;
-            final hovered = _hoveredIndex == index;
-            final Color? rowColor = highlighted
-                ? widget.highlightColor
-                : hovered
-                ? widget.hoverColor
-                : null;
-            return InkWell(
-              onTap: () => widget.onSelected(option),
-              onHover: (hovering) =>
-                  _updateHoveredIndex(index: index, hovering: hovering),
-              mouseCursor: SystemMouseCursors.click,
-              hoverColor: widget.hoverColor,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: rowColor,
-                  border: Border(bottom: border),
+          physics: const ClampingScrollPhysics(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < widget.options.length; index++)
+                _AutocompleteOption(
+                  key: _optionKeys[index],
+                  option: widget.options[index],
+                  avatarPathsByJid: widget.avatarPathsByJid,
+                  selfIdentity: widget.selfIdentity,
+                  onSelected: widget.onSelected,
+                  titleStyle: widget.titleStyle,
+                  subtitleStyle: widget.subtitleStyle,
+                  selected: widget.highlightedIndexListenable.value == index,
+                  showDivider: index != widget.options.length - 1,
                 ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    _SuggestionAvatar(
-                      option: option,
-                      avatarPathsByJid: widget.avatarPathsByJid,
-                      selfIdentity: widget.selfIdentity,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: widget.titleStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle,
-                              style: widget.subtitleStyle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(
-                      Icons.north_east,
-                      size: 16,
-                      color: widget.trailingIconColor,
-                    ),
-                  ],
-                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AutocompleteOption extends StatelessWidget {
+  const _AutocompleteOption({
+    super.key,
+    required this.option,
+    required this.avatarPathsByJid,
+    required this.selfIdentity,
+    required this.onSelected,
+    required this.titleStyle,
+    required this.subtitleStyle,
+    required this.selected,
+    required this.showDivider,
+  });
+
+  final Contact option;
+  final Map<String, String> avatarPathsByJid;
+  final SelfAvatar selfIdentity;
+  final ValueChanged<Contact> onSelected;
+  final TextStyle? titleStyle;
+  final TextStyle? subtitleStyle;
+  final bool selected;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final chat = option.chat;
+    final title = option.displayName;
+    final String? subtitleSource = chat == null
+        ? option.address
+        : switch (chat.defaultTransport) {
+            MessageTransport.xmpp => chat.peerJid,
+            MessageTransport.email => chat.emailAddress,
+          };
+    final subtitle =
+        subtitleSource == null ||
+            subtitleSource.isEmpty ||
+            subtitleSource == title
+        ? null
+        : subtitleSource;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: showDivider ? context.borderSide : BorderSide.none,
+        ),
+      ),
+      child: AxiListButton(
+        skipTraversal: true,
+        selected: selected,
+        onPressed: () => onSelected(option),
+        leading: _SuggestionAvatar(
+          option: option,
+          avatarPathsByJid: avatarPathsByJid,
+          selfIdentity: selfIdentity,
+        ),
+        trailing: Icon(
+          Icons.north_east,
+          size: context.sizing.iconButtonIconSize,
+          color: context.colorScheme.mutedForeground,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: titleStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (subtitle != null)
+              Text(
+                subtitle,
+                style: subtitleStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            );
-          },
+          ],
         ),
       ),
     );

@@ -71,6 +71,109 @@ class _InviteAttachmentText extends StatelessWidget {
   }
 }
 
+class _RoomInviteDialog extends StatefulWidget {
+  const _RoomInviteDialog({
+    required this.roomName,
+    required Future<bool> Function() onJoin,
+  }) : onSubmit = onJoin,
+       revoking = false,
+       invitee = null;
+
+  const _RoomInviteDialog.revoke({
+    required this.roomName,
+    required this.invitee,
+    required Future<bool> Function() onRevoke,
+  }) : assert(invitee != null),
+       onSubmit = onRevoke,
+       revoking = true;
+
+  final String roomName;
+  final Future<bool> Function() onSubmit;
+  final bool revoking;
+  final String? invitee;
+
+  @override
+  State<_RoomInviteDialog> createState() => _RoomInviteDialogState();
+}
+
+class _RoomInviteDialogState extends State<_RoomInviteDialog> {
+  Future<bool>? _submission;
+  bool _failed = false;
+
+  Future<void> _submit() async {
+    if (_submission != null) return;
+    final submission = widget.onSubmit();
+    setState(() {
+      _submission = submission;
+      _failed = false;
+    });
+    try {
+      final succeeded = await submission;
+      if (!mounted) return;
+      if (succeeded) {
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted && identical(_submission, submission)) {
+        setState(() => _submission = null);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AxiInputDialog(
+      title: Text(
+        widget.revoking ? l10n.chatActionRevoke : l10n.chatInviteConfirmTitle,
+      ),
+      canPop: _submission == null,
+      showCloseButton: _submission == null,
+      autofocusCancel: widget.revoking,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.s,
+        children: [
+          if (widget.revoking) ...[
+            Text(widget.roomName),
+            Text(widget.invitee!),
+            Text(l10n.commonAreYouSure),
+          ] else
+            Text(l10n.chatInviteConfirmMessage(widget.roomName)),
+          if (_failed)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.revoking
+                    ? l10n.chatInviteRevokeFailed
+                    : l10n.chatInviteJoinFailed,
+                style: context.textTheme.small.copyWith(
+                  color: context.colorScheme.destructive,
+                ),
+              ),
+            ),
+        ],
+      ),
+      callbackText: l10n.chatInviteConfirmLabel,
+      loading: _submission != null,
+      callback: _submit,
+      showPrimaryButton: !widget.revoking,
+      actions: [
+        if (widget.revoking)
+          AxiButton.destructive(
+            onPressed: _submission == null ? _submit : null,
+            loading: _submission != null,
+            child: Text(l10n.chatActionRevoke),
+          ),
+      ],
+    );
+  }
+}
+
 class _InviteAttachmentCard extends StatelessWidget {
   const _InviteAttachmentCard({
     required this.shape,

@@ -30,6 +30,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:path/path.dart' as p;
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class ContactsList extends StatefulWidget {
@@ -55,6 +56,7 @@ Future<void> showContactDetailsSheet({
     builder: (_) {
       return MultiBlocProvider(
         providers: [
+          BlocProvider.value(value: locate<SettingsCubit>()),
           BlocProvider.value(value: locate<ContactsCubit>()),
           BlocProvider.value(value: locate<BlocklistCubit>()),
           BlocProvider.value(value: locate<FoldersCubit>()),
@@ -213,6 +215,7 @@ class ContactsRequestsButton extends StatelessWidget {
               providers: [
                 BlocProvider.value(value: locate<RosterCubit>()),
                 BlocProvider.value(value: locate<BlocklistCubit>()),
+                BlocProvider.value(value: locate<SettingsCubit>()),
               ],
               child: const RosterInvitesList(),
             ),
@@ -763,6 +766,7 @@ class _ContactsAddDialogState extends State<_ContactsAddDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 AddressAutocompleteField(
+                  semanticsLabel: l10n.contactsAddressLabel,
                   controller: _addressController,
                   focusNode: _addressFocusNode,
                   enabled: !loading,
@@ -826,7 +830,7 @@ class _ContactDetailsSheet extends StatelessWidget {
             actionState.action == ContactActionType.removeContact &&
             contactDirectoryAddressKey(actionState.address) ==
                 contactDirectoryAddressKey(contact.address) &&
-            Navigator.of(context).canPop()) {
+            ModalRoute.of(context)?.isCurrent == true) {
           Navigator.of(context).pop();
           return;
         }
@@ -895,59 +899,85 @@ class _ContactDetailsSheet extends StatelessWidget {
           final emailContactKeyState = emailContactKeyManagementEnabled
               ? context.watch<EmailContactKeyCubit>().state
               : null;
-          return AxiSheetScaffold.sections(
-            header: AxiSheetHeader(
-              title: Text(context.l10n.contactsDetailsSectionTitle),
-              onClose: () => Navigator.of(context).maybePop(),
-            ),
-            sections: [
-              AxiSheetSection(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _ContactSummaryCard(
-                      contact: currentContact,
-                      blocked: contactBlocked,
-                    ),
-                    if (detailRows.isNotEmpty) ...[
-                      SizedBox(height: spacing.m),
-                      _ContactDetailsInfoCard(
+          return PopScope(
+            canPop: emailContactKeyState?.isBusy != true,
+            child: AxiSheetScaffold.sections(
+              header: AxiSheetHeader(
+                title: Text(context.l10n.contactsDetailsSectionTitle),
+                onClose: emailContactKeyState?.isBusy == true
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+              ),
+              sections: [
+                AxiSheetSection(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ContactSummaryCard(
                         contact: currentContact,
-                        rows: detailRows,
-                        disabled: state.isContactAddressLoading(
-                          contactDirectoryAddressKey(currentContact.address),
-                        ),
+                        blocked: contactBlocked,
                       ),
+                      if (detailRows.isNotEmpty) ...[
+                        SizedBox(height: spacing.m),
+                        _ContactDetailsInfoCard(
+                          contact: currentContact,
+                          rows: detailRows,
+                          disabled: state.isContactAddressLoading(
+                            contactDirectoryAddressKey(currentContact.address),
+                          ),
+                        ),
+                      ],
+                      if (state.actionState
+                          case ContactActionFailure(
+                            :final address,
+                            :final reason,
+                          )
+                          when contactDirectoryAddressKey(address) ==
+                              contactDirectoryAddressKey(
+                                currentContact.address,
+                              )) ...[
+                        SizedBox(height: spacing.s),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            _contactFailureMessage(context, reason),
+                            style: context.textTheme.small,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              AxiSheetSection(
-                child: _ContactDetailsActions(
-                  contact: currentContact,
-                  emailEnabled: emailEnabled,
-                  group: _ContactDetailsActionGroup.primary,
-                ),
-              ),
-              if (_contactDestructiveActionsEnabled(currentContact)) ...[
                 AxiSheetSection(
                   child: _ContactDetailsActions(
                     contact: currentContact,
                     emailEnabled: emailEnabled,
-                    group: _ContactDetailsActionGroup.destructive,
+                    group: _ContactDetailsActionGroup.primary,
                   ),
                 ),
-              ],
-              if (emailContactKeyState != null &&
-                  (emailContactKeyState is! EmailContactKeyIdle ||
-                      emailContactKeyState.account != null)) ...[
-                AxiSheetSection(
-                  child: _ContactEmailEncryptionSection(
-                    contact: currentContact,
+                if (_contactDestructiveActionsEnabled(currentContact)) ...[
+                  AxiSheetSection(
+                    child: _ContactDetailsActions(
+                      contact: currentContact,
+                      emailEnabled: emailEnabled,
+                      group: _ContactDetailsActionGroup.destructive,
+                    ),
                   ),
-                ),
+                ],
+                if (emailContactKeyState != null &&
+                    (emailContactKeyState is! EmailContactKeyIdle ||
+                        emailContactKeyState.account != null)) ...[
+                  AxiSheetSection(
+                    child: _ContactEmailEncryptionSection(
+                      contact: currentContact,
+                      initialIdle: emailContactKeyState is EmailContactKeyIdle
+                          ? emailContactKeyState
+                          : null,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           );
         },
       ),
@@ -1110,10 +1140,30 @@ class _ContactDetailsInfoCard extends StatelessWidget {
   }
 }
 
-class _ContactEmailEncryptionSection extends StatelessWidget {
-  const _ContactEmailEncryptionSection({required this.contact});
+class _ContactEmailEncryptionSection extends StatefulWidget {
+  const _ContactEmailEncryptionSection({
+    required this.contact,
+    required this.initialIdle,
+  });
 
   final ContactDirectoryEntry contact;
+  final EmailContactKeyIdle? initialIdle;
+
+  @override
+  State<_ContactEmailEncryptionSection> createState() =>
+      _ContactEmailEncryptionSectionState();
+}
+
+class _ContactEmailEncryptionSectionState
+    extends State<_ContactEmailEncryptionSection> {
+  late EmailContactKeyIdle _idle;
+  EmailContactKeyFailureReason? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _idle = widget.initialIdle ?? const EmailContactKeyIdle();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1121,10 +1171,15 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
       listener: _handleState,
       builder: (context, state) {
         return AxiModalSurface(
-          key: ValueKey('contact-email-encryption-${contact.address}'),
+          key: ValueKey('contact-email-encryption-${widget.contact.address}'),
           borderColor: context.borderSide.color,
           padding: EdgeInsets.all(context.spacing.m),
-          child: _ContactEmailEncryptionContent(contact: contact, state: state),
+          child: _ContactEmailEncryptionContent(
+            contact: widget.contact,
+            state: state,
+            idle: state is EmailContactKeyIdle ? state : _idle,
+            failure: _failure,
+          ),
         );
       },
     );
@@ -1135,9 +1190,16 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
     EmailContactKeyState state,
   ) async {
     switch (state) {
+      case EmailContactKeyIdle():
+        _idle = state;
+      case EmailContactKeyInspecting() ||
+          EmailContactKeyImporting() ||
+          EmailContactKeyRemoving():
+        break;
       case EmailContactKeyConfirmationRequired():
         await _confirmKeyIdentity(context, state);
       case EmailContactKeySuccess(:final kind):
+        _failure = null;
         ShadToaster.maybeOf(context)?.show(
           FeedbackToast.success(
             message: switch (kind) {
@@ -1149,11 +1211,7 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
           ),
         );
       case EmailContactKeyFailure(:final reason):
-        ShadToaster.maybeOf(
-          context,
-        )?.show(FeedbackToast.error(message: _failureMessage(context, reason)));
-      default:
-        return;
+        _failure = reason;
     }
   }
 
@@ -1168,7 +1226,7 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
       context,
       title: context.l10n.contactEmailEncryptionIdentityWarningTitle,
       message: context.l10n.contactEmailEncryptionIdentityWarningBody(
-        contact.address,
+        widget.contact.address,
         state.metadata.fingerprint,
         identities,
       ),
@@ -1186,7 +1244,7 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
     await context.read<EmailContactKeyCubit>().cancelImport();
   }
 
-  String _failureMessage(
+  static String failureMessage(
     BuildContext context,
     EmailContactKeyFailureReason reason,
   ) => switch (reason) {
@@ -1201,16 +1259,45 @@ class _ContactEmailEncryptionSection extends StatelessWidget {
   };
 }
 
-class _ContactEmailEncryptionContent extends StatelessWidget {
+class _ContactEmailEncryptionContent extends StatefulWidget {
   const _ContactEmailEncryptionContent({
     required this.contact,
     required this.state,
+    required this.idle,
+    required this.failure,
   });
 
   final ContactDirectoryEntry contact;
   final EmailContactKeyState state;
+  final EmailContactKeyIdle idle;
+  final EmailContactKeyFailureReason? failure;
 
-  Future<void> _pickPublicKey(BuildContext context) async {
+  @override
+  State<_ContactEmailEncryptionContent> createState() =>
+      _ContactEmailEncryptionContentState();
+}
+
+class _ContactEmailEncryptionContentState
+    extends State<_ContactEmailEncryptionContent> {
+  Future<void>? _operation;
+  File? _selectedFile;
+  bool _pickerFailed = false;
+
+  Future<void> _pickPublicKey() async {
+    if (_operation != null) return;
+    final operation = _selectPublicKey();
+    setState(() {
+      _operation = operation;
+      _pickerFailed = false;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
+  }
+
+  Future<void> _selectPublicKey() async {
     final FilePickerResult? result;
     try {
       result = await FilePicker.platform.pickFiles(
@@ -1219,35 +1306,47 @@ class _ContactEmailEncryptionContent extends StatelessWidget {
         allowedExtensions: const ['asc', 'pgp', 'gpg'],
       );
     } on PlatformException {
-      if (!context.mounted) {
+      if (!mounted) {
         return;
       }
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.contactEmailEncryptionImportFailed,
-        ),
-      );
+      setState(() => _pickerFailed = true);
       return;
     }
-    if (!context.mounted || result == null || result.files.isEmpty) {
+    if (!mounted || result == null || result.files.isEmpty) {
       return;
     }
     final path = result.files.single.path;
     if (path == null || path.trim().isEmpty) {
-      ShadToaster.maybeOf(context)?.show(
-        FeedbackToast.error(
-          message: context.l10n.contactEmailEncryptionImportFailed,
-        ),
-      );
+      setState(() => _pickerFailed = true);
       return;
     }
-    await context.read<EmailContactKeyCubit>().inspectPublicKey(File(path));
+    final file = File(path);
+    setState(() => _selectedFile = file);
+    await context.read<EmailContactKeyCubit>().inspectPublicKey(file);
+  }
+
+  Future<void> _retryPublicKey() async {
+    final file = _selectedFile;
+    if (file == null || _operation != null) return;
+    final operation = context.read<EmailContactKeyCubit>().inspectPublicKey(
+      file,
+    );
+    setState(() {
+      _operation = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
   }
 
   Future<void> _removePublicKey(BuildContext context) async {
     final confirmed = await confirm(
       context,
-      text: context.l10n.contactEmailEncryptionRemoveConfirm(contact.address),
+      text: context.l10n.contactEmailEncryptionRemoveConfirm(
+        widget.contact.address,
+      ),
     );
     if (!context.mounted || confirmed != true) {
       return;
@@ -1258,9 +1357,7 @@ class _ContactEmailEncryptionContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
-    final idle = state is EmailContactKeyIdle
-        ? state as EmailContactKeyIdle
-        : const EmailContactKeyIdle();
+    final idle = widget.idle;
     final accountAddress = idle.account?.normalizedAddress;
     final betaEnabled =
         accountAddress != null &&
@@ -1270,7 +1367,7 @@ class _ContactEmailEncryptionContent extends StatelessWidget {
                 .emailEncryptionBetaEnabledByAddress[accountAddress] ==
             true;
     final trustedKey = idle.trustedKey;
-    final busy = state.isBusy;
+    final busy = widget.state.isBusy || _operation != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1318,9 +1415,8 @@ class _ContactEmailEncryptionContent extends StatelessWidget {
           runSpacing: spacing.s,
           children: [
             AxiButton.outline(
-              onPressed: idle.account == null || busy
-                  ? null
-                  : () => _pickPublicKey(context),
+              busy: busy,
+              onPressed: idle.account == null || busy ? null : _pickPublicKey,
               child: Text(
                 trustedKey == null
                     ? context.l10n.contactEmailEncryptionAddPublicKey
@@ -1329,11 +1425,37 @@ class _ContactEmailEncryptionContent extends StatelessWidget {
             ),
             if (trustedKey != null)
               AxiButton.destructive(
+                busy: busy,
                 onPressed: busy ? null : () => _removePublicKey(context),
                 child: Text(context.l10n.contactEmailEncryptionRemovePublicKey),
               ),
           ],
         ),
+        if (_pickerFailed || widget.failure != null) ...[
+          SizedBox(height: spacing.s),
+          if (_selectedFile case final file?)
+            Text(p.basename(file.path), style: context.textTheme.small),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _pickerFailed
+                  ? context.l10n.contactEmailEncryptionImportFailed
+                  : _ContactEmailEncryptionSectionState.failureMessage(
+                      context,
+                      widget.failure!,
+                    ),
+              style: context.textTheme.small,
+            ),
+          ),
+          if (!_pickerFailed &&
+              _selectedFile != null &&
+              widget.failure != EmailContactKeyFailureReason.removeFailed)
+            AxiButton.outline(
+              busy: busy,
+              onPressed: busy ? null : _retryPublicKey,
+              child: Text(context.l10n.commonRetry),
+            ),
+        ],
       ],
     );
   }
@@ -1384,19 +1506,19 @@ class _ContactDetailRow extends StatelessWidget {
     if (currentKind == null) {
       return;
     }
-    final value = await _showContactDetailFieldDialog(
+    await _showContactDetailFieldDialog(
       context: context,
       kind: currentKind,
       initialValue: field?.value,
-    );
-    if (!context.mounted || value == null) {
-      return;
-    }
-    await context.read<ContactsCubit>().saveContactDetailField(
-      contact: contact,
-      field: field,
-      kind: currentKind,
-      value: value,
+      onSave: (value) async {
+        if (!context.mounted) return false;
+        return context.read<ContactsCubit>().saveContactDetailField(
+          contact: contact,
+          field: field,
+          kind: currentKind,
+          value: value,
+        );
+      },
     );
   }
 
@@ -1454,8 +1576,8 @@ class _ContactDetailRow extends StatelessWidget {
                 ? LucideIcons.plus
                 : LucideIcons.pencil,
             semanticLabel: currentField == null
-                ? context.l10n.commonAdd
-                : context.l10n.chatActionEdit,
+                ? '${context.l10n.commonAdd}: $label'
+                : '${context.l10n.chatActionEdit}: $label',
             tooltip: currentField == null
                 ? context.l10n.commonAdd
                 : context.l10n.chatActionEdit,
@@ -1464,7 +1586,7 @@ class _ContactDetailRow extends StatelessWidget {
           if (currentField != null)
             AxiIconButton.ghost(
               iconData: LucideIcons.trash,
-              semanticLabel: context.l10n.commonRemove,
+              semanticLabel: '${context.l10n.commonRemove}: $label',
               tooltip: context.l10n.commonRemove,
               onPressed: disabled ? null : () => _removeField(context),
             ),
@@ -1611,23 +1733,17 @@ class _ContactDetailsActions extends StatelessWidget {
   }
 
   Future<void> _renameContact(BuildContext context) async {
-    final result = await showContactRenameDialog(
+    await showContactRenameDialog(
       context: context,
       initialValue: contact.displayName,
+      onSave: (value) async {
+        if (!context.mounted) return false;
+        return context.read<ContactsCubit>().renameContact(
+          contact: contact,
+          displayName: value,
+        );
+      },
     );
-    if (!context.mounted || result == null) {
-      return;
-    }
-    if (result.isEmpty) {
-      await context.read<ContactsCubit>().resetContactDisplayName(
-        contact: contact,
-      );
-    } else {
-      await context.read<ContactsCubit>().renameContact(
-        contact: contact,
-        displayName: result,
-      );
-    }
   }
 
   Future<void> _blockContact(BuildContext context) async {
@@ -1814,10 +1930,15 @@ String _contactFailureMessage(
 }
 
 class _ContactDetailFieldDialog extends StatefulWidget {
-  const _ContactDetailFieldDialog({required this.kind, this.initialValue});
+  const _ContactDetailFieldDialog({
+    required this.kind,
+    required this.onSave,
+    this.initialValue,
+  });
 
   final ContactDetailFieldKind kind;
   final String? initialValue;
+  final Future<bool> Function(String value) onSave;
 
   @override
   State<_ContactDetailFieldDialog> createState() =>
@@ -1827,6 +1948,8 @@ class _ContactDetailFieldDialog extends StatefulWidget {
 class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
   late final TextEditingController _controller;
   var _canSubmit = false;
+  Future<bool>? _save;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -1854,59 +1977,91 @@ class _ContactDetailFieldDialogState extends State<_ContactDetailFieldDialog> {
     });
   }
 
-  void _submit() {
-    if (!_canSubmit) {
+  Future<void> _submit() async {
+    if (!_canSubmit || _save != null) {
       return;
     }
-    Navigator.of(context).pop(_controller.text.trim());
+    final save = widget.onSave(_controller.text.trim());
+    setState(() {
+      _save = save;
+      _failed = false;
+    });
+    try {
+      final success = await save;
+      if (!mounted) return;
+      if (success && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      } else if (!success) {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _save = null);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AxiDialog(
+    return AxiInputDialog(
       title: Text(_contactDetailFieldLabel(l10n, widget.kind)),
-      actions: [
-        AxiButton.outline(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.commonCancel),
-        ),
-        AxiButton.primary(
-          onPressed: _canSubmit ? _submit : null,
-          child: Text(l10n.commonSave),
-        ),
-      ],
-      child: AxiTextFormField(
-        controller: _controller,
-        autofocus: true,
-        keyboardType: widget.kind == ContactDetailFieldKind.phone
-            ? TextInputType.phone
-            : TextInputType.multiline,
-        minLines: widget.kind == ContactDetailFieldKind.address ? 2 : null,
-        maxLines: widget.kind == ContactDetailFieldKind.address ? 4 : 1,
-        textInputAction: widget.kind == ContactDetailFieldKind.address
-            ? TextInputAction.newline
-            : TextInputAction.done,
-        placeholder: Text(_contactDetailFieldLabel(l10n, widget.kind)),
-        onSubmitted: (_) {
-          if (widget.kind != ContactDetailFieldKind.address) {
-            _submit();
-          }
-        },
+      canPop: _save == null,
+      loading: _save != null,
+      callback: _canSubmit && _save == null ? _submit : null,
+      callbackText: l10n.commonSave,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.s,
+        children: [
+          AxiTextFormField(
+            controller: _controller,
+            autofocus: true,
+            readOnly: _save != null,
+            semanticsLabel: _contactDetailFieldLabel(l10n, widget.kind),
+            keyboardType: widget.kind == ContactDetailFieldKind.phone
+                ? TextInputType.phone
+                : TextInputType.multiline,
+            minLines: widget.kind == ContactDetailFieldKind.address ? 2 : null,
+            maxLines: widget.kind == ContactDetailFieldKind.address ? 4 : 1,
+            textInputAction: widget.kind == ContactDetailFieldKind.address
+                ? TextInputAction.newline
+                : TextInputAction.done,
+            placeholder: Text(_contactDetailFieldLabel(l10n, widget.kind)),
+            onSubmitted: _save != null
+                ? null
+                : (_) {
+                    if (widget.kind != ContactDetailFieldKind.address) {
+                      _submit();
+                    }
+                  },
+          ),
+          if (_failed)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.authGenericError,
+                style: context.textTheme.small,
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-Future<String?> _showContactDetailFieldDialog({
+Future<void> _showContactDetailFieldDialog({
   required BuildContext context,
   required ContactDetailFieldKind kind,
+  required Future<bool> Function(String value) onSave,
   String? initialValue,
 }) {
-  return showDialog<String>(
+  return showFadeScaleDialog<void>(
     context: context,
-    builder: (context) =>
-        _ContactDetailFieldDialog(kind: kind, initialValue: initialValue),
+    builder: (context) => _ContactDetailFieldDialog(
+      kind: kind,
+      initialValue: initialValue,
+      onSave: onSave,
+    ),
   );
 }
 

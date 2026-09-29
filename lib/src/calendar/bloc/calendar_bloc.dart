@@ -14,9 +14,10 @@ import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_ics_raw.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/models/day_event.dart';
 import 'package:axichat/src/calendar/models/meeting_scheduling.dart';
 import 'package:axichat/src/calendar/storage/storage_builders.dart';
+import 'package:axichat/src/calendar/storage/calendar_storage_registry.dart';
+import 'package:axichat/src/calendar/storage/calendar_state_storage_codec.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_coordinator.dart';
 import 'package:axichat/src/calendar/sync/calendar_availability_share_store.dart';
 import 'package:axichat/src/calendar/sync/calendar_sync_manager.dart';
@@ -29,22 +30,34 @@ import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/xmpp/xmpp_service.dart';
 import 'package:hydrated_bloc/hydrated_bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:stream_transform/stream_transform.dart';
 import 'package:uuid/uuid.dart';
 
 CalendarSyncManager buildPersonalCalendarSyncManager(CalendarBloc owner) {
+  final syncStore = PersonalCalendarSyncStateStore(
+    storage: owner._calendarStorage,
+  );
   return CalendarSyncManager(
-    readModel: () => owner.currentModel,
+    readModel: owner._readPersistedModel,
     applyModel: owner._applySyncedPersonalCalendarModel,
     publishCalendarSnapshot: owner.publishPersonalCalendarSnapshot,
     refreshCalendarSnapshot: owner.syncPersonalCalendarSnapshot,
     onSnapshotPublishStatusChanged: owner._handleSnapshotPublishStatus,
+    readSyncState: () {
+      owner._requirePublicationOwner();
+      return syncStore.read();
+    },
+    writeSyncState: (state) {
+      owner._requirePublicationOwner();
+      return syncStore.write(state);
+    },
   );
 }
 
 class CalendarBloc extends BaseCalendarBloc {
   CalendarBloc({
     CalendarSyncManager Function(CalendarBloc owner)? syncManagerBuilder,
-    required super.storage,
+    required Storage storage,
     super.storageId,
     super.reminderController,
     CalendarAvailabilityShareCoordinator? availabilityCoordinator,
@@ -52,12 +65,24 @@ class CalendarBloc extends BaseCalendarBloc {
     Stream<List<MeetingDetails>>? meetingStream,
   }) : _availabilityCoordinator = availabilityCoordinator,
        _xmppService = xmppService,
+       _calendarStorage = storage,
+       _calendarAccountJid = xmppService.myJid,
        _meetingStream = meetingStream,
        super(
+         storage: storage,
          storagePrefix: authStoragePrefix,
          reminderService: xmppService,
          reminderAccountAddress: xmppService.myJid,
        ) {
+    if (syncManagerBuilder != null) {
+      final registry = HydratedBloc.storage;
+      if (registry is! CalendarStorageRegistry ||
+          !identical(registry.storageForPrefix(storagePrefix), storage)) {
+        throw StateError('Calendar publication requires its registered store.');
+      }
+      _storageRegistry = registry;
+      _restoredModelChecksum = state.model.checksum;
+    }
     _syncManager = syncManagerBuilder?.call(this);
     final syncManager = _syncManager;
     if (syncManager != null) {
@@ -73,11 +98,16 @@ class CalendarBloc extends BaseCalendarBloc {
     on<CalendarRemoteModelApplied>(_onRemoteModelApplied);
     on<CalendarRemoteTaskApplied>(_onRemoteTaskApplied);
     on<CalendarSnapshotPublishStatusChanged>(_onSnapshotPublishStatusChanged);
+    on<_CalendarModelPublicationRequested>(_onModelPublicationRequested);
+    on<_CalendarRemoteModelMergeRequested>(_onRemoteModelMergeRequested);
     on<_CalendarMeetingsSubscriptionRequested>(
       _onMeetingsSubscriptionRequested,
       transformer: restartable(),
     );
     if (syncManager != null) {
+      _modelPublicationSubscription = _storageRegistry!
+          .completedWritesFor(storage: storage, key: storageToken)
+          .listen(_handlePersistedCalendar);
       add(
         CalendarEvent.snapshotPublishStatusChanged(
           status: syncManager.snapshotPublishStatus,
@@ -92,17 +122,94 @@ class CalendarBloc extends BaseCalendarBloc {
   CalendarSyncManager? _syncManager;
   CalendarAvailabilityShareCoordinator? _availabilityCoordinator;
   final XmppService _xmppService;
+  final Storage _calendarStorage;
+  final String? _calendarAccountJid;
+  CalendarStorageRegistry? _storageRegistry;
+  CalendarModel? _persistedModel;
+  String? _restoredModelChecksum;
+  final Completer<void> _observationEnded = Completer<void>();
   final Stream<List<MeetingDetails>>? _meetingStream;
   StreamSubscription<CalendarSyncDispatch>? _calendarSyncSubscription;
   StreamSubscription<PersonalCalendarSnapshotSyncSignal>?
   _personalCalendarSnapshotSubscription;
   StreamSubscription<CalendarSyncWarning>? _calendarSyncWarningSubscription;
+  StreamSubscription<({Object? value, Object? origin})>?
+  _modelPublicationSubscription;
   Future<void> _pendingCalendarDispatch = Future<void>.value();
   Future<void> _pendingPersonalCalendarSnapshotDispatch = Future<void>.value();
   Future<void> Function()? _calendarSyncFlushCallback;
 
   CalendarAvailabilityShareCoordinator? get availabilityCoordinator =>
       _availabilityCoordinator;
+
+  CalendarModel _decodePersistedModel(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw StateError('Calendar storage returned an invalid state.');
+    }
+    final saved = CalendarStateStorageCodec.decode(value);
+    if (saved == null) {
+      throw StateError('Calendar storage returned an invalid state.');
+    }
+    return saved.model;
+  }
+
+  bool get _ownsPublication =>
+      !_observationEnded.isCompleted &&
+      _calendarAccountJid != null &&
+      _xmppService.myJid == _calendarAccountJid &&
+      identical(
+        _storageRegistry?.storageForPrefix(storagePrefix),
+        _calendarStorage,
+      );
+
+  void _requirePublicationOwner() {
+    if (!_ownsPublication) {
+      throw XmppAbortedException();
+    }
+  }
+
+  CalendarModel _readPersistedModel() {
+    _requirePublicationOwner();
+    final model = _persistedModel;
+    if (model == null) throw XmppAbortedException();
+    return model;
+  }
+
+  void _handlePersistedCalendar(({Object? value, Object? origin}) write) {
+    if (!_ownsPublication) return;
+    final model = _decodePersistedModel(write.value);
+    final previousChecksum = _persistedModel?.checksum;
+    _persistedModel = model;
+    if (write.origin is _CalendarRemoteWrite ||
+        previousChecksum == model.checksum ||
+        (previousChecksum == null &&
+            model.checksum == _restoredModelChecksum)) {
+      return;
+    }
+    add(_CalendarModelPublicationRequested(model));
+  }
+
+  Future<CalendarModel> _awaitPersistedModel() async {
+    _requirePublicationOwner();
+    final model = _persistedModel;
+    if (model != null) return model;
+    final saved = await _storageRegistry!
+        .completedWritesFor(storage: _calendarStorage, key: storageToken)
+        .map<CalendarModel?>((write) => _decodePersistedModel(write.value))
+        .takeUntil(_observationEnded.future)
+        .timeout(const Duration(seconds: 5))
+        .firstWhere((_) => true, orElse: () => null);
+    _requirePublicationOwner();
+    if (saved == null) throw XmppAbortedException();
+    return saved;
+  }
+
+  Future<CalendarSnapshotPublishStatus> _observeSnapshotOperation(
+    Future<CalendarSnapshotPublishStatus> operation,
+  ) => Future.any([
+    operation,
+    _observationEnded.future.then((_) => CalendarSnapshotPublishStatus.pending),
+  ]);
 
   Future<void> _onMeetingsSubscriptionRequested(
     _CalendarMeetingsSubscriptionRequested event,
@@ -141,12 +248,20 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarModel model,
     CalendarSnapshotSyncOrigin origin,
   ) {
-    return _xmppService.publishPersonalCalendarSnapshot(
-      readModel: () =>
-          currentModel.checksum == model.checksum ? model : currentModel,
-      applyModel: _applySyncedPersonalCalendarModel,
-      origin: origin,
-      onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+    _requirePublicationOwner();
+    var committedModel = model;
+    return _observeSnapshotOperation(
+      _xmppService.publishPersonalCalendarSnapshot(
+        readModel: () {
+          _requirePublicationOwner();
+          return committedModel;
+        },
+        applyModel: (remote) async {
+          committedModel = await _mergeAndPersistRemoteModel(remote);
+        },
+        origin: origin,
+        onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+      ),
     );
   }
 
@@ -160,37 +275,108 @@ class CalendarBloc extends BaseCalendarBloc {
   Future<CalendarSnapshotPublishStatus> _syncPersonalCalendarSnapshotStatus({
     required CalendarSnapshotSyncOrigin origin,
     bool publishIfChanged = true,
-  }) {
-    return _xmppService.syncPersonalCalendarSnapshot(
-      readModel: () => currentModel,
-      applyModel: _applySyncedPersonalCalendarModel,
-      origin: origin,
-      publishIfChanged: publishIfChanged,
-      onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+  }) async {
+    await _awaitPersistedModel();
+    return _observeSnapshotOperation(
+      _xmppService.syncPersonalCalendarSnapshot(
+        readModel: _readPersistedModel,
+        applyModel: _applySyncedPersonalCalendarModel,
+        origin: origin,
+        publishIfChanged: publishIfChanged,
+        onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+      ),
     );
   }
 
-  Future<CalendarSnapshotPublishStatus> _bootstrapPersonalCalendarSnapshot() {
-    return _xmppService.bootstrapPersonalCalendarSnapshot(
-      readModel: () => currentModel,
-      applyModel: _applySyncedPersonalCalendarModel,
-      onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+  Future<CalendarSnapshotPublishStatus>
+  _bootstrapPersonalCalendarSnapshot() async {
+    await _awaitPersistedModel();
+    return _observeSnapshotOperation(
+      _xmppService.bootstrapPersonalCalendarSnapshot(
+        readModel: _readPersistedModel,
+        applyModel: _applySyncedPersonalCalendarModel,
+        onSnapshotPublishStatusChanged: _handleSnapshotPublishStatus,
+      ),
     );
   }
 
   Future<void> _applySyncedPersonalCalendarModel(CalendarModel model) async {
-    if (currentModel.checksum == model.checksum) {
+    await _mergeAndPersistRemoteModel(model);
+  }
+
+  Future<CalendarModel> _mergeAndPersistRemoteModel(CalendarModel model) {
+    _requirePublicationOwner();
+    final result = Completer<CalendarModel>();
+    add(_CalendarRemoteModelMergeRequested(model, result));
+    return result.future;
+  }
+
+  Future<void> _onRemoteModelMergeRequested(
+    _CalendarRemoteModelMergeRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    try {
+      _requirePublicationOwner();
+      final merged = currentModel.mergeWith(event.model);
+      final persisted = _persistedModel;
+      if (persisted != null &&
+          persisted.checksum == merged.checksum &&
+          currentModel.checksum == merged.checksum) {
+        event.result.complete(persisted);
+        return;
+      }
+      final origin = _CalendarRemoteWrite();
+      final changesModel = currentModel.checksum != merged.checksum;
+      final saved = _storageRegistry!
+          .completedWritesFor(storage: _calendarStorage, key: storageToken)
+          .where(
+            (write) => changesModel
+                ? identical(write.origin, origin)
+                : _decodePersistedModel(write.value).checksum ==
+                      merged.checksum,
+          )
+          .map<CalendarModel?>((write) => _decodePersistedModel(write.value))
+          .takeUntil(_observationEnded.future)
+          .timeout(const Duration(seconds: 5))
+          .firstWhere((_) => true, orElse: () => null);
+      if (changesModel) _emitRemoteModel(merged, emit, origin: origin);
+      final committed = await saved;
+      _requirePublicationOwner();
+      if (committed == null) throw XmppAbortedException();
+      event.result.complete(committed);
+    } on XmppAbortedException catch (error, stack) {
+      event.result.completeError(error, stack);
+    } on TimeoutException catch (error, stack) {
+      event.result.completeError(error, stack);
+    }
+  }
+
+  void _emitRemoteModel(
+    CalendarModel model,
+    Emitter<CalendarState> emit, {
+    _CalendarRemoteWrite? origin,
+  }) {
+    final registry = _storageRegistry;
+    if (registry == null) {
+      emitModel(model, emit, lastSyncTime: nextSyncTimestamp());
       return;
     }
-    add(CalendarEvent.remoteModelApplied(model: model));
-    await stream
-        .firstWhere((state) => state.model.checksum == model.checksum)
-        .timeout(const Duration(seconds: 5));
+    registry.withWriteOrigin(origin ?? _CalendarRemoteWrite(), () {
+      emitModel(model, emit, lastSyncTime: nextSyncTimestamp());
+    });
   }
 
   Future<void> _handleSnapshotPublishStatus(
     CalendarSnapshotPublishStatus status,
   ) async {
+    if (_observationEnded.isCompleted ||
+        _xmppService.myJid != _calendarAccountJid ||
+        !identical(
+          _storageRegistry?.storageForPrefix(storagePrefix),
+          _calendarStorage,
+        )) {
+      return;
+    }
     add(CalendarEvent.snapshotPublishStatusChanged(status: status));
   }
 
@@ -259,7 +445,8 @@ class CalendarBloc extends BaseCalendarBloc {
 
   Future<CalendarSnapshotPublishStatus> _handlePersonalCalendarSnapshotSignal(
     PersonalCalendarSnapshotSyncSignal signal,
-  ) {
+  ) async {
+    final persisted = await _awaitPersistedModel();
     return switch (signal.kind) {
       PersonalCalendarSnapshotSyncSignalKind.bootstrap =>
         _bootstrapPersonalCalendarSnapshot(),
@@ -269,7 +456,7 @@ class CalendarBloc extends BaseCalendarBloc {
         ),
       PersonalCalendarSnapshotSyncSignalKind.publish =>
         publishPersonalCalendarSnapshot(
-          currentModel,
+          persisted,
           CalendarSnapshotSyncOrigin.background,
         ),
     };
@@ -324,187 +511,16 @@ class CalendarBloc extends BaseCalendarBloc {
     );
   }
 
-  @override
-  Future<void> onTaskAdded(CalendarTask task) async {
+  Future<void> _onModelPublicationRequested(
+    _CalendarModelPublicationRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
     final syncManager = _syncManager;
     if (syncManager == null) return;
     try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync task addition: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onTaskUpdated(CalendarTask task) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync task update: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onTaskDeleted(CalendarTask task) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync task deletion: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onTaskCompleted(CalendarTask task) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync task completion: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onDayEventAdded(DayEvent event) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync day event addition: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onDayEventUpdated(DayEvent event) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync day event update: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onDayEventDeleted(DayEvent event) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync day event deletion: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onCriticalPathsChanged(CalendarModel model) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync critical path change: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onAvailabilityChanged(CalendarModel model) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync availability change: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onCriticalPathAdded(CalendarCriticalPath path) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync critical path addition: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onCriticalPathUpdated(CalendarCriticalPath path) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync critical path update: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onCriticalPathDeleted(CalendarCriticalPath path) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      await syncManager.publishCurrentSnapshot();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync critical path deletion: $error',
-        name: 'CalendarBloc',
-      );
-    }
-  }
-
-  @override
-  Future<void> onModelImported(CalendarModel model) async {
-    final syncManager = _syncManager;
-    if (syncManager == null) return;
-    try {
-      if (await syncManager.publishCurrentSnapshot()) {
-        _recordSyncTimestamp();
-      }
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to sync imported calendar: $error',
-        name: 'CalendarBloc',
-      );
+      _requirePublicationOwner();
+      await syncManager.publishPersistedSnapshot(event.model);
+    } on XmppAbortedException {
     }
   }
 
@@ -515,32 +531,24 @@ class CalendarBloc extends BaseCalendarBloc {
 
   @override
   Future<void> close() async {
-    final syncManager = _syncManager;
+    if (!_observationEnded.isCompleted) _observationEnded.complete();
+    _syncManager?.detach();
+    await _modelPublicationSubscription?.cancel();
     final calendarSyncFlushCallback = _calendarSyncFlushCallback;
     if (calendarSyncFlushCallback != null) {
       _xmppService.unregisterCalendarSyncFlushCallback(
         calendarSyncFlushCallback,
       );
     }
-    try {
-      await syncManager?.flushPending();
-    } catch (error) {
-      SafeLogging.debugLog(
-        'Failed to flush pending calendar sync before close: $error',
-        name: 'CalendarBloc',
-      );
-    } finally {
-      await _calendarSyncSubscription?.cancel();
-      await _personalCalendarSnapshotSubscription?.cancel();
-      await _calendarSyncWarningSubscription?.cancel();
-      await _pendingCalendarDispatch;
-      await _pendingPersonalCalendarSnapshotDispatch;
-    }
+    await _calendarSyncSubscription?.cancel();
+    await _personalCalendarSnapshotSubscription?.cancel();
+    await _calendarSyncWarningSubscription?.cancel();
+    await Future.any([_pendingCalendarDispatch, _observationEnded.future]);
+    await Future.any([
+      _pendingPersonalCalendarSnapshotDispatch,
+      _observationEnded.future,
+    ]);
     return super.close();
-  }
-
-  void _recordSyncTimestamp() {
-    add(const CalendarEvent.syncTimestampRecorded());
   }
 
   Future<void> _onCalendarSyncRequested(
@@ -553,7 +561,9 @@ class CalendarBloc extends BaseCalendarBloc {
     }
     try {
       emit(state.copyWith(isSyncing: true, syncError: null));
-      if (await syncManager.requestFullSync()) {
+      final synced = await syncManager.requestFullSync();
+      if (_observationEnded.isCompleted) return;
+      if (synced) {
         emit(
           state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()),
         );
@@ -561,6 +571,7 @@ class CalendarBloc extends BaseCalendarBloc {
         emit(state.copyWith(isSyncing: false));
       }
     } catch (error) {
+      if (_observationEnded.isCompleted) return;
       SafeLogging.debugLog(
         'Error requesting sync: $error',
         name: 'CalendarBloc',
@@ -584,7 +595,9 @@ class CalendarBloc extends BaseCalendarBloc {
     }
     try {
       emit(state.copyWith(isSyncing: true, syncError: null));
-      if (await syncManager.publishCurrentSnapshot()) {
+      final published = await syncManager.publishCurrentSnapshot();
+      if (_observationEnded.isCompleted) return;
+      if (published) {
         emit(
           state.copyWith(isSyncing: false, lastSyncTime: nextSyncTimestamp()),
         );
@@ -592,6 +605,7 @@ class CalendarBloc extends BaseCalendarBloc {
         emit(state.copyWith(isSyncing: false));
       }
     } catch (error) {
+      if (_observationEnded.isCompleted) return;
       SafeLogging.debugLog('Error pushing sync: $error', name: 'CalendarBloc');
       emit(
         state.copyWith(isSyncing: false, syncError: 'Sync push failed: $error'),
@@ -603,7 +617,7 @@ class CalendarBloc extends BaseCalendarBloc {
     CalendarRemoteModelApplied event,
     Emitter<CalendarState> emit,
   ) async {
-    emitModel(event.model, emit, lastSyncTime: nextSyncTimestamp());
+    _emitRemoteModel(currentModel.mergeWith(event.model), emit);
   }
 
   Future<void> _onRemoteTaskApplied(
@@ -615,15 +629,15 @@ class CalendarBloc extends BaseCalendarBloc {
         final CalendarModel updatedModel = state.model.replaceTasks(
           <String, CalendarTask>{event.task.id: event.task},
         );
-        emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        _emitRemoteModel(updatedModel, emit);
       case 'update':
         final CalendarModel updatedModel = state.model.updateTask(event.task);
-        emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        _emitRemoteModel(updatedModel, emit);
       case 'delete':
         final CalendarModel updatedModel = state.model.deleteTask(
           event.task.id,
         );
-        emitModel(updatedModel, emit, lastSyncTime: nextSyncTimestamp());
+        _emitRemoteModel(updatedModel, emit);
       default:
         SafeLogging.debugLog(
           'Unknown remote operation: ${event.operation}',
@@ -738,4 +752,19 @@ class CalendarBloc extends BaseCalendarBloc {
 
 final class _CalendarMeetingsSubscriptionRequested implements CalendarEvent {
   const _CalendarMeetingsSubscriptionRequested();
+}
+
+final class _CalendarModelPublicationRequested implements CalendarEvent {
+  const _CalendarModelPublicationRequested(this.model);
+
+  final CalendarModel model;
+}
+
+final class _CalendarRemoteWrite {}
+
+final class _CalendarRemoteModelMergeRequested implements CalendarEvent {
+  const _CalendarRemoteModelMergeRequested(this.model, this.result);
+
+  final CalendarModel model;
+  final Completer<CalendarModel> result;
 }

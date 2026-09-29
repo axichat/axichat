@@ -82,13 +82,26 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
 
   void _syncSearchAvailability() {
     final state = context.read<HomeBloc>().state;
+    final searchSlot = _resolveHomeSearchSlot(
+      activeTab: state.activeTab,
+      foldersSection: _HomeShellScope.maybeOf(context)?.foldersSection.value,
+    );
+    _syncController(state.stateForSlot(searchSlot).query);
     final searchPresentation = _resolveHomeSearchPresentation(
       context,
       tabs: widget.tabs,
       activeTab: state.activeTab,
     );
     if (!searchPresentation.available && state.active) {
+      _releaseSearchFocus();
       context.read<HomeBloc>().add(const HomeSearchVisibilityChanged(false));
+    }
+  }
+
+  void _releaseSearchFocus() {
+    final scope = _focusNode.nearestScope;
+    if (scope?.hasFocus == true) {
+      scope!.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
     }
   }
 
@@ -117,9 +130,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
         );
         _syncController(query);
         if (!searchPresentation.available) {
-          if (_focusNode.hasFocus) {
-            _focusNode.unfocus();
-          }
+          _releaseSearchFocus();
           if (state.active) {
             context.read<HomeBloc>().add(
               const HomeSearchVisibilityChanged(false),
@@ -127,12 +138,7 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
           }
           return;
         }
-        if (state.active) {
-          if (!mounted || _focusNode.hasFocus) return;
-          _focusNode.requestFocus();
-        } else if (_focusNode.hasFocus) {
-          _focusNode.unfocus();
-        }
+        if (!state.active) _releaseSearchFocus();
       },
       builder: (context, state) {
         final locate = context.read;
@@ -174,135 +180,177 @@ class _HomeSearchPanelState extends State<_HomeSearchPanel> {
           reverseDuration: baseAnimationDuration,
           sizeCurve: Curves.easeInOutCubic,
           firstChild: const SizedBox.shrink(),
-          secondChild: Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(
-              horizontal: spacing.m,
-              vertical: spacing.s,
-            ),
-            decoration: BoxDecoration(
-              color: context.colorScheme.card,
-              border: Border(bottom: context.borderSide),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: SearchInputField(
-                        controller: _controller,
-                        focusNode: _focusNode,
-                        placeholder: Text(placeholder),
-                        clearTooltip: l10n.commonClear,
-                        onClear: () => locate<HomeBloc>().add(
-                          HomeSearchQueryChanged(
-                            '',
-                            tab: tab,
-                            slot: searchSlot,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: spacing.s),
-                    AxiButton.ghost(
-                      onPressed: () => locate<HomeBloc>().add(
-                        const HomeSearchVisibilityChanged(false),
-                      ),
-                      child: Text(l10n.commonCancel),
-                    ),
-                  ],
-                ),
-                SizedBox(height: spacing.s),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: spacing.s,
-                    runSpacing: spacing.s,
+          secondChild: _HomeSearchFocusSession(
+            key: ValueKey(active),
+            child: ExcludeSemantics(
+              excluding: !active,
+              child: IgnorePointer(
+                ignoring: !active,
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: spacing.m,
+                    vertical: spacing.s,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.colorScheme.card,
+                    border: Border(bottom: context.borderSide),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      AxiDropdown<SearchSortOrder>(
-                        value: sortValue,
-                        onChanged: (value) {
-                          locate<HomeBloc>().add(
-                            HomeSearchSortChanged(
-                              value,
-                              tab: tab,
-                              slot: searchSlot,
-                            ),
-                          );
-                        },
-                        options: SearchSortOrder.values
-                            .map(
-                              (order) => AxiDropdownOption<SearchSortOrder>(
-                                value: order,
-                                label: searchPresentation.sortLabels.label(
-                                  order,
-                                  l10n,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SearchInputField(
+                              autofocus: active,
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              semanticsLabel: placeholder,
+                              placeholder: Text(placeholder),
+                              clearTooltip: l10n.commonClear,
+                              onClear: () => locate<HomeBloc>().add(
+                                HomeSearchQueryChanged(
+                                  '',
+                                  tab: tab,
+                                  slot: searchSlot,
                                 ),
-                                child: Text(
-                                  searchPresentation.sortLabels.label(
-                                    order,
-                                    l10n,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: spacing.s),
+                          AxiButton.ghost(
+                            onPressed: () => locate<HomeBloc>().add(
+                              const HomeSearchVisibilityChanged(false),
+                            ),
+                            child: Text(l10n.commonCancel),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: spacing.s),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: spacing.s,
+                          runSpacing: spacing.s,
+                          children: [
+                            AxiDropdown<SearchSortOrder>(
+                              value: sortValue,
+                              onChanged: (value) {
+                                locate<HomeBloc>().add(
+                                  HomeSearchSortChanged(
+                                    value,
+                                    tab: tab,
+                                    slot: searchSlot,
+                                  ),
+                                );
+                              },
+                              options: SearchSortOrder.values
+                                  .map(
+                                    (order) =>
+                                        AxiDropdownOption<SearchSortOrder>(
+                                          value: order,
+                                          label: searchPresentation.sortLabels
+                                              .label(order, l10n),
+                                          child: Text(
+                                            searchPresentation.sortLabels.label(
+                                              order,
+                                              l10n,
+                                            ),
+                                          ),
+                                        ),
+                                  )
+                                  .toList(),
+                              selectedBuilder: (_, _) => Text(
+                                l10n.commonLabeledValue(
+                                  l10n.commonSort,
+                                  sortLabel,
+                                ),
+                              ),
+                            ),
+                            if (filters.length > 1 &&
+                                effectiveFilterId != null) ...[
+                              AxiDropdown<SearchFilterId>(
+                                value: effectiveFilterId,
+                                onChanged: (value) {
+                                  locate<HomeBloc>().add(
+                                    HomeSearchFilterChanged(
+                                      value,
+                                      tab: tab,
+                                      slot: searchSlot,
+                                    ),
+                                  );
+                                },
+                                options: filters
+                                    .map(
+                                      (filter) =>
+                                          AxiDropdownOption<SearchFilterId>(
+                                            value: filter.id,
+                                            label: filter.label,
+                                            child: Text(filter.label),
+                                          ),
+                                    )
+                                    .toList(),
+                                selectedBuilder: (_, value) => Text(
+                                  l10n.commonLabeledValue(
+                                    l10n.commonFilter,
+                                    _filterLabel(filters, value),
                                   ),
                                 ),
                               ),
-                            )
-                            .toList(),
-                        selectedBuilder: (_, _) => Text(
-                          l10n.commonLabeledValue(l10n.commonSort, sortLabel),
+                            ],
+                          ],
                         ),
                       ),
-                      if (filters.length > 1 && effectiveFilterId != null) ...[
-                        AxiDropdown<SearchFilterId>(
-                          value: effectiveFilterId,
-                          onChanged: (value) {
-                            locate<HomeBloc>().add(
-                              HomeSearchFilterChanged(
-                                value,
-                                tab: tab,
-                                slot: searchSlot,
-                              ),
-                            );
-                          },
-                          options: filters
-                              .map(
-                                (filter) => AxiDropdownOption<SearchFilterId>(
-                                  value: filter.id,
-                                  label: filter.label,
-                                  child: Text(filter.label),
-                                ),
-                              )
-                              .toList(),
-                          selectedBuilder: (_, value) => Text(
-                            l10n.commonLabeledValue(
-                              l10n.commonFilter,
-                              _filterLabel(filters, value),
+                      if (searchPresentation.showEmailHistorySearchHint) ...[
+                        SizedBox(height: spacing.s),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AxiHighlightedSubstringText(
+                            text: l10n.emailSearchOnDeviceHistoryHint(
+                              historyLocation,
                             ),
+                            substring: historyLocation,
+                            style: context.textTheme.muted,
+                            highlightStyle: context.textTheme.muted.strong,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (searchPresentation.showEmailHistorySearchHint) ...[
-                  SizedBox(height: spacing.s),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AxiHighlightedSubstringText(
-                      text: l10n.emailSearchOnDeviceHistoryHint(
-                        historyLocation,
-                      ),
-                      substring: historyLocation,
-                      style: context.textTheme.muted,
-                      highlightStyle: context.textTheme.muted.strong,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         );
       },
     );
   }
+}
+
+class _HomeSearchFocusSession extends StatefulWidget {
+  const _HomeSearchFocusSession({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_HomeSearchFocusSession> createState() =>
+      _HomeSearchFocusSessionState();
+}
+
+class _HomeSearchFocusSessionState extends State<_HomeSearchFocusSession> {
+  final FocusScopeNode _scope = FocusScopeNode(
+    debugLabel: 'Home search',
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+
+  @override
+  void dispose() {
+    _scope.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusScope(node: _scope, child: widget.child);
 }

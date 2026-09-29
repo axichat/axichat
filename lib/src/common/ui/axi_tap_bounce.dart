@@ -81,7 +81,7 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
   }
 
   void _handleTapDown(TapDownDetails details) {
-    if (!_shouldHandleTapKind(details.kind)) {
+    if (!widget.enabled || !_shouldHandleTapKind(details.kind)) {
       return;
     }
     _setPressed(true);
@@ -108,17 +108,20 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
     final scale = widget.scale ?? context.motion.tapBounceScale;
     final double hoverScale = widget.hoverScale ?? context.motion.tapHoverScale;
     final bool isPressed = _pressState == _TapBouncePressState.pressed;
     final bool isHovered = _hovered && !isPressed;
-    final double targetScale = isPressed
+    final double targetScale = !widget.enabled || context.reduceOrnamentalMotion
+        ? 1.0
+        : isPressed
         ? scale
         : isHovered
         ? hoverScale
         : 1.0;
-    final duration = isPressed || isHovered
+    final duration = context.reduceOrnamentalMotion
+        ? Duration.zero
+        : isPressed || isHovered
         ? widget.pressDuration
         : widget.releaseDuration;
     final curve = isPressed || isHovered
@@ -164,7 +167,7 @@ class _AxiTapBounceState extends State<AxiTapBounce> {
     }
     return MouseRegion(
       onEnter: (event) {
-        if (!_shouldHandleHoverKind(event.kind)) {
+        if (!widget.enabled || !_shouldHandleHoverKind(event.kind)) {
           return;
         }
         _setHovered(true);

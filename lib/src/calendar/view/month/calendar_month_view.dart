@@ -183,52 +183,57 @@ class _CalendarMonthViewState extends State<CalendarMonthView> {
             bottom: BorderSide(color: border.color),
           );
 
-    return FocusTraversalGroup(
-      policy: WidgetOrderTraversalPolicy(),
-      child: Container(
-        decoration: BoxDecoration(color: colors.card, border: gridBorder),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: AxiButton.secondary(
-                onPressed: () => widget.onCreateEvent(_focusedDate),
-                leading: const Icon(Icons.add),
-                trailing: Text(
-                  MaterialLocalizations.of(
-                    context,
-                  ).formatMediumDate(_focusedDate),
-                ),
-                child: Text(context.l10n.calendarDayEventsAdd),
-              ),
-            ),
-            _WeekdayHeaderRow(colors: colors),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: grid.weeks
-                      .map(
-                        (List<DateTime> week) => _MonthWeekRow(
-                          week: week,
-                          month: monthAnchor.month,
-                          selectedDate: widget.state.selectedDate,
-                          focusedDate: _focusedDate,
-                          focusNodes: _dateFocusNodes,
-                          onKeyEvent: _handleDateKey,
-                          onDateFocused: _focusDate,
-                          today: DateTime.now(),
-                          eventsByDate: eventsByDate,
-                          meetingsByDate: meetingsByDate,
-                          onDateSelected: widget.onDateActivated,
-                          onEditEvent: widget.onEditEvent,
-                        ),
-                      )
-                      .toList(growable: false),
+    return FocusRegion(
+      role: FocusRegionRole.content,
+      label: MaterialLocalizations.of(context).formatMonthYear(monthAnchor),
+      initialFocusNode: _dateFocusNodes[_focusedDate],
+      child: FocusTraversalGroup(
+        policy: WidgetOrderTraversalPolicy(),
+        child: Container(
+          decoration: BoxDecoration(color: colors.card, border: gridBorder),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: AxiButton.secondary(
+                  onPressed: () => widget.onCreateEvent(_focusedDate),
+                  leading: const Icon(Icons.add),
+                  trailing: Text(
+                    MaterialLocalizations.of(
+                      context,
+                    ).formatMediumDate(_focusedDate),
+                  ),
+                  child: Text(context.l10n.calendarDayEventsAdd),
                 ),
               ),
-            ),
-          ],
+              _WeekdayHeaderRow(colors: colors),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: grid.weeks
+                        .map(
+                          (List<DateTime> week) => _MonthWeekRow(
+                            week: week,
+                            month: monthAnchor.month,
+                            selectedDate: widget.state.selectedDate,
+                            focusedDate: _focusedDate,
+                            focusNodes: _dateFocusNodes,
+                            onKeyEvent: _handleDateKey,
+                            onDateFocused: _focusDate,
+                            today: DateTime.now(),
+                            eventsByDate: eventsByDate,
+                            meetingsByDate: meetingsByDate,
+                            onDateSelected: widget.onDateActivated,
+                            onEditEvent: widget.onEditEvent,
+                          ),
+                        )
+                        .toList(growable: false),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

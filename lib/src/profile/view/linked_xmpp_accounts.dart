@@ -274,6 +274,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   late bool _initialRememberPassword;
   late bool _rememberPassword;
   late bool _showAdvanced;
+  LinkedXmppAccountFailure? _failure;
   late LinkedXmppEndpointSecurity _endpointSecurity;
 
   bool get _requiresPassword =>
@@ -309,6 +310,11 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
   @override
   void didUpdateWidget(covariant _LinkedXmppAccountForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.state.busy) {
+      _failure = null;
+    } else if (widget.state.failure != oldWidget.state.failure) {
+      _failure = widget.state.failure;
+    }
     final account = widget.account;
     if (!widget.state.passwordPersistenceAvailable) {
       _initialRememberPassword = false;
@@ -469,7 +475,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               controller: _jidController,
               semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
               autofocus: widget.account == null,
-              enabled: widget.account == null && !widget.state.busy,
+              readOnly: widget.account != null || widget.state.busy,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
@@ -497,8 +503,8 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
           AxiCheckboxFormField(
             key: ValueKey<bool>(_rememberPassword),
             initialValue: _rememberPassword,
-            enabled:
-                widget.state.passwordPersistenceAvailable && !widget.state.busy,
+            enabled: widget.state.passwordPersistenceAvailable,
+            busy: widget.state.busy,
             inputLabel: Text(context.l10n.linkedXmppRememberPasswordLabel),
             inputSublabel: Text(
               widget.state.passwordPersistenceAvailable
@@ -535,7 +541,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               child: AxiTextFormField(
                 controller: _hostController,
                 semanticsLabel: context.l10n.linkedXmppHostPlaceholder,
-                enabled: !widget.state.busy,
+                readOnly: widget.state.busy,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
               ),
@@ -545,7 +551,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               child: AxiTextFormField(
                 controller: _portController,
                 semanticsLabel: context.l10n.authEndpointPortPlaceholder,
-                enabled: !widget.state.busy,
+                readOnly: widget.state.busy,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
                 inputFormatters: <TextInputFormatter>[
@@ -558,6 +564,7 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
             _LinkedXmppFieldLabel(
               label: context.l10n.linkedXmppEndpointSecurityLabel,
               child: AxiDropdown<LinkedXmppEndpointSecurity>(
+                semanticLabel: context.l10n.linkedXmppEndpointSecurityLabel,
                 enabled: !widget.state.busy,
                 value: _endpointSecurity,
                 widthBehavior: AxiButtonWidth.expand,
@@ -583,6 +590,14 @@ class _LinkedXmppAccountFormState extends State<_LinkedXmppAccountForm> {
               ),
             ),
           ],
+          if (_failure case final failure?)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                failure.label(context.l10n),
+                style: context.textTheme.small,
+              ),
+            ),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: spacing.s,

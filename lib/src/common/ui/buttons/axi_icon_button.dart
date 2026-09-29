@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:math' as math;
+
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/buttons/axi_button_interaction.dart';
 import 'package:axichat/src/common/env.dart';
@@ -285,7 +287,7 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             !widget.preserveDesktopSurface &&
             widget.variant != AxiIconButtonVariant.primary;
         final Color fallbackForeground = widget.selected == true
-            ? context.colorScheme.primary
+            ? context.colorScheme.foreground
             : switch (widget.variant) {
                 AxiIconButtonVariant.destructive =>
                   context.colorScheme.destructive,
@@ -344,8 +346,13 @@ class _AxiIconButtonState extends State<AxiIconButton> {
             widget.resolvedIconSize ?? context.sizing.iconButtonIconSize;
         final double resolvedButtonSize =
             widget.resolvedButtonSize ?? context.sizing.iconButtonSize;
-        final double resolvedTapTargetSize =
-            widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget;
+        final double resolvedTapTargetSize = math.max(
+          resolvedButtonSize,
+          math.max(
+            context.sizing.iconButtonTapTarget,
+            widget.resolvedTapTargetSize ?? context.sizing.iconButtonTapTarget,
+          ),
+        );
         final double resolvedBorderWidth = usesDesktopIconOnlyTreatment
             ? 0
             : widget.resolvedBorderWidth ??
@@ -355,14 +362,6 @@ class _AxiIconButtonState extends State<AxiIconButton> {
         final double iconSize = resolvedIconSize;
         final double buttonSize = resolvedButtonSize;
         final double tapTargetSize = resolvedTapTargetSize;
-        final paintShape = SquircleBorder(
-          borderRadius: widget.resolvedCornerRadius == null
-              ? BorderRadius.circular(context.radii.squircle)
-              : BorderRadius.circular(widget.resolvedCornerRadius!),
-          side: focused
-              ? context.borderSide.copyWith(color: context.colorScheme.ring)
-              : BorderSide(color: resolvedBorder, width: resolvedBorderWidth),
-        );
         final Color resolvedForeground = pressed
             ? (widget.pressedColor ?? widget.hoverColor ?? baseForeground)
             : (emphasized
@@ -402,54 +401,70 @@ class _AxiIconButtonState extends State<AxiIconButton> {
           }
         }
 
+        final paintShape = SquircleBorder(
+          borderRadius: widget.resolvedCornerRadius == null
+              ? BorderRadius.circular(context.radii.squircle)
+              : BorderRadius.circular(widget.resolvedCornerRadius!),
+          side: focused || isSelected
+              ? context.borderSide.copyWith(
+                  color: focused
+                      ? AppTheme.focusIndicatorColor(
+                          preferred: resolvedForeground,
+                          fill: background,
+                          surfaces: context.colorScheme,
+                        )
+                      : context.colorScheme.foreground,
+                )
+              : BorderSide(color: resolvedBorder, width: resolvedBorderWidth),
+        );
         Widget tappable = SizedBox(
           width: tapTargetSize,
           height: tapTargetSize,
-          child: Center(
-            child: Material(
-              color: background,
-              shape: paintShape,
-              clipBehavior: Clip.antiAlias,
-              child: ShadGestureDetector(
-                excludeFromSemantics: true,
-                cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-                behavior: HitTestBehavior.opaque,
-                hoverStrategies: ShadTheme.of(context).hoverStrategies,
-                onHoverChange: enabled
-                    ? (value) => _updateState(WidgetState.hovered, value)
-                    : null,
-                onTap: onTap,
-                onLongPress: onLongPress,
-                onTapDown: enabled
-                    ? (details) {
-                        _updateState(WidgetState.pressed, true);
-                        _bounceController.handleTapDown(details);
-                      }
-                    : null,
-                onTapUp: enabled
-                    ? (details) {
-                        _updateState(WidgetState.pressed, false);
-                        _bounceController.handleTapUp(details);
-                      }
-                    : null,
-                onTapCancel: enabled
-                    ? () {
-                        _updateState(WidgetState.pressed, false);
-                        _bounceController.handleTapCancel();
-                      }
-                    : null,
-                onLongPressStart: enabled
-                    ? (_) {
-                        _updateState(WidgetState.pressed, true);
-                        _bounceController.setPressed(true);
-                      }
-                    : null,
-                onLongPressEnd: enabled
-                    ? (_) {
-                        _updateState(WidgetState.pressed, false);
-                        _bounceController.setPressed(false);
-                      }
-                    : null,
+          child: ShadGestureDetector(
+            excludeFromSemantics: true,
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            behavior: HitTestBehavior.opaque,
+            hoverStrategies: ShadTheme.of(context).hoverStrategies,
+            onHoverChange: enabled
+                ? (value) => _updateState(WidgetState.hovered, value)
+                : null,
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onTapDown: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.handleTapDown(details);
+                  }
+                : null,
+            onTapUp: enabled
+                ? (details) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapUp(details);
+                  }
+                : null,
+            onTapCancel: enabled
+                ? () {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.handleTapCancel();
+                  }
+                : null,
+            onLongPressStart: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, true);
+                    _bounceController.setPressed(true);
+                  }
+                : null,
+            onLongPressEnd: enabled
+                ? (_) {
+                    _updateState(WidgetState.pressed, false);
+                    _bounceController.setPressed(false);
+                  }
+                : null,
+            child: Center(
+              child: Material(
+                color: background,
+                shape: paintShape,
+                clipBehavior: Clip.antiAlias,
                 child: SizedBox(
                   width: buttonSize,
                   height: buttonSize,

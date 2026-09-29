@@ -593,7 +593,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     );
   }
 
-  Future<void> renameContact({
+  Future<bool> renameContact({
     required ContactDirectoryEntry contact,
     required String displayName,
   }) async {
@@ -608,34 +608,23 @@ class ContactsCubit extends Cubit<ContactsState> {
           ),
         ),
       );
-      return;
+      return false;
     }
     final trimmed = displayName.trim();
     if (trimmed.isEmpty) {
-      await resetContactDisplayName(contact: contact);
-      return;
+      return resetContactDisplayName(contact: contact);
     }
     final loading = ContactActionLoading(
       action: ContactActionType.rename,
       address: normalized,
     );
-    if (state.isContactAddressLoading(normalized)) return;
+    if (state.isContactAddressLoading(normalized)) return false;
     emit(state.markContactActionLoading(loading));
     try {
       await _xmppService.setContactDisplayNameOverride(
         address: normalized,
         displayName: trimmed,
       );
-      if (contact.hasXmppRoster) {
-        try {
-          await _xmppService.renameRosterContact(
-            jid: normalized,
-            title: trimmed,
-          );
-        } on XmppRosterException {
-          // Local display overrides are Axichat-owned; roster sync is best effort.
-        }
-      }
     } on XmppContactDirectoryException {
       emit(
         state
@@ -648,7 +637,7 @@ class ContactsCubit extends Cubit<ContactsState> {
               ),
             ),
       );
-      return;
+      return false;
     }
     emit(
       state
@@ -660,9 +649,10 @@ class ContactsCubit extends Cubit<ContactsState> {
             ),
           ),
     );
+    return true;
   }
 
-  Future<void> resetContactDisplayName({
+  Future<bool> resetContactDisplayName({
     required ContactDirectoryEntry contact,
   }) async {
     final normalized = contactDirectoryAddressKey(contact.address);
@@ -676,13 +666,13 @@ class ContactsCubit extends Cubit<ContactsState> {
           ),
         ),
       );
-      return;
+      return false;
     }
     final loading = ContactActionLoading(
       action: ContactActionType.resetRename,
       address: normalized,
     );
-    if (state.isContactAddressLoading(normalized)) return;
+    if (state.isContactAddressLoading(normalized)) return false;
     emit(state.markContactActionLoading(loading));
     try {
       await _xmppService.setContactDisplayNameOverride(
@@ -701,7 +691,7 @@ class ContactsCubit extends Cubit<ContactsState> {
               ),
             ),
       );
-      return;
+      return false;
     }
     emit(
       state
@@ -713,6 +703,7 @@ class ContactsCubit extends Cubit<ContactsState> {
             ),
           ),
     );
+    return true;
   }
 
   Future<void> setContactFolderRule({
@@ -930,7 +921,7 @@ class ContactsCubit extends Cubit<ContactsState> {
     );
   }
 
-  Future<void> saveContactDetailField({
+  Future<bool> saveContactDetailField({
     required ContactDirectoryEntry contact,
     ContactDetailFieldEntry? field,
     required ContactDetailFieldKind kind,
@@ -948,7 +939,7 @@ class ContactsCubit extends Cubit<ContactsState> {
           ),
         ),
       );
-      return;
+      return false;
     }
     final fieldId = field?.fieldId ?? const Uuid().v4();
     final loading = ContactActionLoading(
@@ -961,7 +952,7 @@ class ContactsCubit extends Cubit<ContactsState> {
       address: normalized,
       collectionId: fieldId,
     )) {
-      return;
+      return false;
     }
     emit(state.markContactActionLoading(loading));
     try {
@@ -985,7 +976,7 @@ class ContactsCubit extends Cubit<ContactsState> {
               ),
             ),
       );
-      return;
+      return false;
     }
     emit(
       state
@@ -998,6 +989,7 @@ class ContactsCubit extends Cubit<ContactsState> {
             ),
           ),
     );
+    return true;
   }
 
   Future<void> removeContactDetailField({

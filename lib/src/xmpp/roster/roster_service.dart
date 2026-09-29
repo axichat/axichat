@@ -10,6 +10,21 @@ mixin RosterService
         MessageService,
         AvatarService,
         ChatsService {
+  static const Duration _rosterRenameWait = Duration(seconds: 15);
+  final Map<
+    ({XmppConnection connection, String jid}),
+    ({String title, Future<void> operation})
+  >
+  _pendingRosterRenames = {};
+
+  @override
+  void _setConnection(XmppConnection connection) {
+    super._setConnection(connection);
+    _pendingRosterRenames.removeWhere(
+      (key, _) => !identical(key.connection, connection),
+    );
+  }
+
   Future<List<RosterItem>> loadRosterSnapshot() async {
     return _dbOpReturning<XmppDatabase, List<RosterItem>>(
       (db) => db.getRoster(),
@@ -159,24 +174,77 @@ mixin RosterService
     return true;
   }
 
+  bool _hasPendingRosterRename(String jid) {
+    final normalized = validatedBareAddress(jid);
+    if (normalized == null) return false;
+    return _pendingRosterRenames.containsKey((
+      connection: _connection,
+      jid: normalized,
+    ));
+  }
+
   Future<void> renameRosterContact({
     required String jid,
     required String title,
   }) async {
-    final normalized = bareAddress(jid) ?? jid.trim();
+    final epoch = lifecycleEpoch;
+    final connection = _connection;
+    final accountJid = validatedBareAddress(myJid);
+    final normalized = validatedBareAddress(jid);
     final trimmedTitle = title.trim();
-    if (normalized.isEmpty || trimmedTitle.isEmpty) {
+    if (accountJid == null ||
+        normalized == null ||
+        trimmedTitle.isEmpty ||
+        !connection.hasConnectionSettings ||
+        connection.connectionSettings.jid.toBare().toString() != accountJid) {
       throw XmppRosterException();
     }
-    if (!await _connection.addToRoster(normalized, title: trimmedTitle)) {
-      throw XmppRosterException();
+    final key = (connection: connection, jid: normalized);
+    final existing = _pendingRosterRenames[key];
+    if (existing != null) {
+      await existing.operation.timeout(_rosterRenameWait);
+      if (epoch != lifecycleEpoch || !identical(_connection, connection)) {
+        throw XmppAbortedException();
+      }
+      if (existing.title == trimmedTitle) return;
+      return renameRosterContact(jid: normalized, title: trimmedTitle);
     }
-    await _dbOp<XmppDatabase>((db) async {
-      final item = await db.getRosterItem(normalized);
-      if (item != null) {
-        await db.updateRosterItem(item.copyWith(title: trimmedTitle));
+
+    late final Future<void> operation;
+    operation = Future<void>.microtask(() async {
+      try {
+        if (epoch != lifecycleEpoch ||
+            !identical(_connection, connection) ||
+            myJid != accountJid) {
+          throw XmppAbortedException();
+        }
+        if (!await connection.addToRoster(normalized, title: trimmedTitle)) {
+          throw XmppRosterException();
+        }
+        if (epoch != lifecycleEpoch ||
+            !identical(_connection, connection) ||
+            myJid != accountJid) {
+          throw XmppAbortedException();
+        }
+        await _dbOpReturning<XmppDatabase, void>((db) async {
+          final item = await db.getRosterItem(normalized);
+          if (epoch != lifecycleEpoch ||
+              !identical(_connection, connection) ||
+              myJid != accountJid) {
+            throw XmppAbortedException();
+          }
+          if (item != null) {
+            await db.updateRosterItem(item.copyWith(title: trimmedTitle));
+          }
+        });
+      } finally {
+        if (identical(_pendingRosterRenames[key]?.operation, operation)) {
+          _pendingRosterRenames.remove(key);
+        }
       }
     });
+    _pendingRosterRenames[key] = (title: trimmedTitle, operation: operation);
+    await operation.timeout(_rosterRenameWait);
   }
 
   Future<void> _refreshRosterAfterAdd({
@@ -318,6 +386,38 @@ class XmppRosterManager extends mox.RosterManager {
   XmppRosterManager(this._stateManager) : super(_stateManager);
 
   final mox.BaseRosterStateManager _stateManager;
+
+  @override
+  Future<bool> addToRoster(
+    String jid,
+    String title, {
+    List<String>? groups,
+  }) async {
+    final response = await getAttributes().sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.iq(
+          type: 'set',
+          children: [
+            mox.XMLNode.xmlns(
+              tag: 'query',
+              xmlns: mox.rosterXmlns,
+              children: [
+                mox.XMLNode(
+                  tag: 'item',
+                  attributes: {'jid': jid, 'name': title},
+                  children: [
+                    for (final group in groups ?? const <String>[])
+                      mox.XMLNode(tag: 'group', text: group),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return response?.attributes['type'] == 'result';
+  }
 
   @override
   List<mox.StanzaHandler> getIncomingStanzaHandlers() => [

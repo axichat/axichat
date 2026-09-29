@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/tasks/calendar_date_time_field.dart';
@@ -334,6 +335,7 @@ class TaskTextFormField extends StatefulWidget {
     this.textCapitalization = TextCapitalization.none,
     this.autofocus = false,
     this.enabled = true,
+    this.readOnly = false,
     this.onChanged,
     this.onFieldSubmitted,
     this.onSaved,
@@ -359,6 +361,7 @@ class TaskTextFormField extends StatefulWidget {
   final TextCapitalization textCapitalization;
   final bool autofocus;
   final bool enabled;
+  final bool readOnly;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onFieldSubmitted;
   final FormFieldSetter<String>? onSaved;
@@ -428,6 +431,7 @@ class _TaskTextFormFieldState extends State<TaskTextFormField> {
           minLines: widget.minLines,
           maxLines: widget.maxLines,
           enabled: widget.enabled,
+          readOnly: widget.readOnly,
           keyboardType: widget.keyboardType,
           textCapitalization: widget.textCapitalization,
           textInputAction: widget.textInputAction,
@@ -462,6 +466,7 @@ class TaskTitleField extends StatelessWidget {
     this.textInputAction,
     this.autofocus = false,
     this.enabled = true,
+    this.readOnly = false,
     this.validator,
     this.autovalidateMode,
     this.onChanged,
@@ -478,6 +483,7 @@ class TaskTitleField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final bool autofocus;
   final bool enabled;
+  final bool readOnly;
   final FormFieldValidator<String>? validator;
   final AutovalidateMode? autovalidateMode;
   final ValueChanged<String>? onChanged;
@@ -502,6 +508,7 @@ class TaskTitleField extends StatelessWidget {
       onChanged: onChanged,
       onFieldSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       enabled: enabled,
+      readOnly: readOnly,
       validator: validator,
       autovalidateMode: autovalidateMode,
       errorText: errorText,
@@ -1122,6 +1129,7 @@ class TaskSecondaryButton extends StatelessWidget {
     return AxiButton.outline(
       size: size,
       widthBehavior: widthBehavior,
+      constrainChild: true,
       loading: isBusy,
       onPressed: disabled ? null : onPressed,
       leading: icon == null
@@ -1178,6 +1186,7 @@ class TaskDescriptionField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.sentences,
     this.autofocus = false,
     this.enabled = true,
+    this.readOnly = false,
     this.onChanged,
     this.contentPadding,
     this.variant = AxiInputVariant.ghost,
@@ -1193,6 +1202,7 @@ class TaskDescriptionField extends StatelessWidget {
   final TextCapitalization textCapitalization;
   final bool autofocus;
   final bool enabled;
+  final bool readOnly;
   final ValueChanged<String>? onChanged;
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
@@ -1214,6 +1224,7 @@ class TaskDescriptionField extends StatelessWidget {
       autofocus: autofocus,
       onChanged: onChanged,
       enabled: enabled,
+      readOnly: readOnly,
       contentPadding: contentPadding,
       variant: variant,
       groupId: groupId,
@@ -1236,6 +1247,7 @@ class TaskLocationField extends StatefulWidget {
     this.autocomplete,
     this.autocompleteLimit = 6,
     this.enabled = true,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
@@ -1250,6 +1262,7 @@ class TaskLocationField extends StatefulWidget {
   final LocationAutocompleteHelper? autocomplete;
   final int autocompleteLimit;
   final bool enabled;
+  final bool readOnly;
 
   @override
   State<TaskLocationField> createState() => _TaskLocationFieldState();
@@ -1290,6 +1303,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
         autofocus: widget.autofocus,
         onChanged: widget.onChanged,
         enabled: widget.enabled,
+        readOnly: widget.readOnly,
         contentPadding: widget.contentPadding,
         variant: widget.variant,
       );
@@ -1300,6 +1314,7 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
       textEditingController: widget.controller,
       displayStringForOption: (option) => option.label,
       optionsBuilder: (textEditingValue) {
+        if (widget.readOnly) return const Iterable<LocationSuggestion>.empty();
         final query = textEditingValue.text.trimLeft();
         if (query.length < 2) {
           return const Iterable<LocationSuggestion>.empty();
@@ -1315,66 +1330,155 @@ class _TaskLocationFieldState extends State<TaskLocationField> {
           textCapitalization: widget.textCapitalization,
           autofocus: widget.autofocus,
           onChanged: widget.onChanged,
-          onSubmitted: (_) => onFieldSubmitted(),
+          onSubmitted: (_) {
+            if (widget.enabled && !widget.readOnly) onFieldSubmitted();
+          },
           enabled: widget.enabled,
+          readOnly: widget.readOnly,
           contentPadding: widget.contentPadding,
           variant: widget.variant,
         );
       },
-      optionsViewBuilder: (context, onSelected, options) {
-        final list = options.toList();
-        if (list.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        return Align(
-          alignment: Alignment.topLeft,
-          child: Material(
-            elevation: calendarZoomControlsElevation,
-            borderRadius: BorderRadius.circular(context.radii.container),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: context.sizing.calendarWeekHeaderHeight * 6,
-                minWidth: context.sizing.calendarSidebarMinWidth,
-              ),
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemBuilder: (context, index) {
-                  final suggestion = list[index];
-                  return ListTile(
-                    dense: true,
-                    horizontalTitleGap: context.spacing.s,
-                    onTap: () {
-                      onSelected(suggestion);
-                      widget.onChanged?.call(suggestion.label);
-                    },
-                    title: Text(
-                      suggestion.label,
-                      style: context.textTheme.small.copyWith(
-                        color: calendarTitleColor,
-                      ),
-                    ),
-                    subtitle: Text(
-                      suggestion.isHistory ? 'From your tasks' : 'Suggested',
-                      style: context.textTheme.label.copyWith(
-                        color: calendarSubtitleColor,
-                      ),
-                    ),
-                  );
-                },
-                separatorBuilder: (_, _) => ShadSeparator.horizontal(
-                  thickness: context.borderSide.width,
-                  color: calendarBorderColor,
-                ),
-                itemCount: list.length,
-              ),
+      optionsViewBuilder: (context, onSelected, options) =>
+          widget.readOnly || !widget.enabled
+          ? const SizedBox.shrink()
+          : _TaskLocationOptions(
+              options: options.toList(growable: false),
+              onSelected: (suggestion) {
+                if (!widget.readOnly) onSelected(suggestion);
+              },
             ),
-          ),
-        );
-      },
       onSelected: (selection) {
+        if (widget.enabled &&
+            !widget.readOnly &&
+            _effectiveFocusNode.canRequestFocus) {
+          _effectiveFocusNode.requestFocus();
+        }
         widget.onChanged?.call(selection.label);
       },
+    );
+  }
+}
+
+class _TaskLocationOptions extends StatefulWidget {
+  const _TaskLocationOptions({required this.options, required this.onSelected});
+
+  final List<LocationSuggestion> options;
+  final ValueChanged<LocationSuggestion> onSelected;
+
+  @override
+  State<_TaskLocationOptions> createState() => _TaskLocationOptionsState();
+}
+
+class _TaskLocationOptionsState extends State<_TaskLocationOptions> {
+  final ScrollController _scrollController = ScrollController();
+  final List<GlobalKey> _optionKeys = [];
+  ValueNotifier<int>? _highlight;
+  int? _previousHighlight;
+
+  @override
+  void initState() {
+    super.initState();
+    _synchronizeKeys();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final highlight = context
+        .dependOnInheritedWidgetOfExactType<AutocompleteHighlightedOption>()
+        ?.notifier;
+    if (highlight == _highlight) return;
+    _highlight?.removeListener(_highlightChanged);
+    _highlight = highlight;
+    _previousHighlight = highlight?.value;
+    highlight?.addListener(_highlightChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TaskLocationOptions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _synchronizeKeys();
+  }
+
+  void _synchronizeKeys() {
+    while (_optionKeys.length < widget.options.length) {
+      _optionKeys.add(GlobalKey());
+    }
+    if (_optionKeys.length > widget.options.length) {
+      _optionKeys.removeRange(widget.options.length, _optionKeys.length);
+    }
+  }
+
+  void _highlightChanged() {
+    final index = _highlight?.value;
+    final previous = _previousHighlight;
+    _previousHighlight = index;
+    if (index == null || index < 0 || index >= _optionKeys.length) return;
+    final optionContext = _optionKeys[index].currentContext;
+    if (optionContext == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        optionContext,
+        alignmentPolicy: previous != null && index < previous
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _highlight?.removeListener(_highlightChanged);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: AxiModalSurface(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: context.sizing.menuMaxHeight,
+            minWidth: context.sizing.calendarSidebarMinWidth,
+            maxWidth: context.sizing.dialogMaxWidth,
+          ),
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int index = 0; index < widget.options.length; index++)
+                  AxiListButton(
+                    key: _optionKeys[index],
+                    skipTraversal: true,
+                    selected: _highlight?.value == index,
+                    onPressed: () => widget.onSelected(widget.options[index]),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.options[index].label,
+                          style: context.textTheme.small,
+                        ),
+                        Text(
+                          widget.options[index].isHistory
+                              ? l10n.calendarLocationHistorySuggestion
+                              : l10n.calendarLocationSuggestedSuggestion,
+                          style: context.textTheme.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1389,6 +1493,7 @@ class _TaskLocationTextInput extends StatelessWidget {
     required this.autofocus,
     required this.onChanged,
     required this.enabled,
+    required this.readOnly,
     required this.contentPadding,
     required this.variant,
     this.onSubmitted,
@@ -1402,6 +1507,7 @@ class _TaskLocationTextInput extends StatelessWidget {
   final bool autofocus;
   final ValueChanged<String>? onChanged;
   final bool enabled;
+  final bool readOnly;
   final EdgeInsetsGeometry? contentPadding;
   final AxiInputVariant variant;
   final ValueChanged<String>? onSubmitted;
@@ -1420,6 +1526,7 @@ class _TaskLocationTextInput extends StatelessWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       enabled: enabled,
+      readOnly: readOnly,
       contentPadding: contentPadding,
       variant: variant,
     );

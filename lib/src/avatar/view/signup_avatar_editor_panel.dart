@@ -34,9 +34,11 @@ class SignupAvatarEditorPanel extends StatefulWidget {
     this.onCropReset,
     this.onCropCommitted,
     this.processing = false,
+    this.autofocus = false,
   });
 
   final bool processing;
+  final bool autofocus;
   final AvatarEditorMode mode;
   final Uint8List? avatarBytes;
   final Future<void> Function() onShuffle;
@@ -247,6 +249,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
           spacing: avatarActionSpacing,
           children: [
             AxiButton.primary(
+              autofocus: widget.autofocus && allowUseAction,
               size: AxiButtonSize.sm,
               widthBehavior: buttonWidthBehavior,
               onPressed: allowUseAction ? widget.onUseCurrent : null,
@@ -258,6 +261,7 @@ class _SignupAvatarEditorPanelState extends State<SignupAvatarEditorPanel> {
               ),
             ),
             AxiButton.secondary(
+              autofocus: widget.autofocus && !allowUseAction,
               size: AxiButtonSize.sm,
               widthBehavior: buttonWidthBehavior,
               busy: busy,

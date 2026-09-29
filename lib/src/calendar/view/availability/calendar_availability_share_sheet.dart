@@ -47,7 +47,6 @@ const double _availabilityEditorPanelGap = 16.0;
 const double _availabilityEditorPanelMaxWidth = 420.0;
 const bool _calendarUseRootNavigator = false;
 const double _availabilityPresetChipSpacing = 8.0;
-const double _availabilityRecipientChipSpacing = 8.0;
 const double _availabilityShareEditorFallbackHeight = 360.0;
 const double _availabilityShareHeaderSpacing = 12.0;
 const double _availabilityShareHeaderGap = 4.0;
@@ -62,7 +61,7 @@ Future<void> showCalendarAvailabilityShareSheet({
   bool lockToChat = false,
 }) async {
   final BuildContext modalContext = context.calendarModalContext;
-  final locate = modalContext.read;
+  final locate = context.read;
   final l10n = context.l10n;
   final List<Chat> chats = await locate<ChatsCubit>().allChats();
   if (!context.mounted || !modalContext.mounted) {
@@ -92,6 +91,7 @@ Future<void> showCalendarAvailabilityShareSheet({
       opaque: !axiShouldEnableIosEdgeSwipe(defaultTargetPlatform),
       builder: (routeContext) => MultiBlocProvider(
         providers: [
+          BlocProvider<CalendarBloc>.value(value: locate<CalendarBloc>()),
           BlocProvider<SettingsCubit>.value(value: locate<SettingsCubit>()),
           BlocProvider<ProfileCubit>.value(value: locate<ProfileCubit>()),
           BlocProvider<RosterCubit>.value(value: locate<RosterCubit>()),
@@ -158,7 +158,11 @@ class _CalendarAvailabilityShareScreenState
   final Object _recipientTextInputTapRegionGroup = Object();
   Chat? _lockedChat;
   final String _sendOwnerId = const Uuid().v4();
-  bool _preparingSend = false;
+  final TextEditingController _recipientInput = TextEditingController();
+  final FocusNode _recipientFocus = FocusNode();
+  Future<void>? _sendRequest;
+  String? _errorMessage;
+  bool _showPendingInputError = false;
   bool _hasCustomDraft = false;
   _AvailabilityShareStep _step = _AvailabilityShareStep.editor;
   bool _stepReversing = false;
@@ -169,6 +173,7 @@ class _CalendarAvailabilityShareScreenState
   @override
   void initState() {
     super.initState();
+    _recipientInput.addListener(_recipientInputChanged);
     final now = DateTime.now();
     final start = _normalizeRangeStart(now);
     _rangeStart = start;
@@ -219,14 +224,22 @@ class _CalendarAvailabilityShareScreenState
 
   @override
   void dispose() {
+    _recipientInput.dispose();
+    _recipientFocus.dispose();
     super.dispose();
+  }
+
+  void _recipientInputChanged() {
+    if (_showPendingInputError && _recipientInput.text.trim().isEmpty) {
+      setState(() => _showPendingInputError = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isSending =
-        _preparingSend ||
+        _sendRequest != null ||
         context.watch<DraftCubit>().state.isSendingOwner(_sendOwnerId);
     final String subtitleText = widget.lockToChat
         ? l10n.calendarAvailabilityShareChatSubtitle
@@ -263,6 +276,12 @@ class _CalendarAvailabilityShareScreenState
             onBack: _handleBackToEditor,
             onSend: _handleSendPressed,
             tapRegionGroup: _recipientTextInputTapRegionGroup,
+            inputController: _recipientInput,
+            inputFocusNode: _recipientFocus,
+            inputError: _showPendingInputError
+                ? l10n.composerPendingRecipientRequired
+                : null,
+            errorMessage: _errorMessage,
           );
     final Widget paddedStepChild = _step.isEditor
         ? Padding(
@@ -273,48 +292,44 @@ class _CalendarAvailabilityShareScreenState
             child: stepChild,
           )
         : stepChild;
-    return BlocListener<DraftCubit, DraftState>(
-      listener: _handleDraftState,
-      child: PopScope(
-        canPop: !isSending,
-        child: AxiIosEdgeSwipeDismiss(
-          enabled: !isSending && Navigator.canPop(context),
-          onDismissRequested: () => Navigator.of(context).maybePop(),
-          child: Scaffold(
-            backgroundColor: _availabilityShareBackgroundColor(context),
-            body: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _AvailabilityShareHeader(
-                    title: l10n.calendarAvailabilityShareTitle,
-                    subtitle: subtitleText,
-                    onClose: isSending
-                        ? null
-                        : () => Navigator.of(context).maybePop(),
-                  ),
-                  Expanded(
-                    child: PageTransitionSwitcher(
-                      duration: baseAnimationDuration,
-                      reverse: _stepReversing,
-                      transitionBuilder:
-                          (child, primaryAnimation, secondaryAnimation) {
-                            return SharedAxisTransition(
-                              animation: primaryAnimation,
-                              secondaryAnimation: secondaryAnimation,
-                              transitionType:
-                                  SharedAxisTransitionType.horizontal,
-                              child: child,
-                            );
-                          },
-                      child: KeyedSubtree(
-                        key: ValueKey<_AvailabilityShareStep>(_step),
-                        child: paddedStepChild,
-                      ),
+    return PopScope(
+      canPop: !isSending,
+      child: AxiIosEdgeSwipeDismiss(
+        enabled: !isSending && Navigator.canPop(context),
+        onDismissRequested: () => Navigator.of(context).maybePop(),
+        child: Scaffold(
+          backgroundColor: _availabilityShareBackgroundColor(context),
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _AvailabilityShareHeader(
+                  title: l10n.calendarAvailabilityShareTitle,
+                  subtitle: subtitleText,
+                  onClose: isSending
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(
+                  child: PageTransitionSwitcher(
+                    duration: baseAnimationDuration,
+                    reverse: _stepReversing,
+                    transitionBuilder:
+                        (child, primaryAnimation, secondaryAnimation) {
+                          return SharedAxisTransition(
+                            animation: primaryAnimation,
+                            secondaryAnimation: secondaryAnimation,
+                            transitionType: SharedAxisTransitionType.horizontal,
+                            child: child,
+                          );
+                        },
+                    child: KeyedSubtree(
+                      key: ValueKey<_AvailabilityShareStep>(_step),
+                      child: paddedStepChild,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -384,10 +399,6 @@ class _CalendarAvailabilityShareScreenState
   }
 
   void _handleSharePressed() {
-    if (widget.lockToChat) {
-      _handleSendPressed();
-      return;
-    }
     _updateStep(_AvailabilityShareStep.recipients);
   }
 
@@ -469,6 +480,7 @@ class _CalendarAvailabilityShareScreenState
   }
 
   bool _handleRecipientAdded(Contact target) {
+    if (_sendRequest != null) return false;
     final Chat? chat = target.chat;
     if (_lockedChat != null && chat?.chatId != _lockedChat!.chatId) {
       return false;
@@ -493,6 +505,7 @@ class _CalendarAvailabilityShareScreenState
   }
 
   void _handleRecipientRemoved(String key) {
+    if (_sendRequest != null) return;
     setState(() {
       _recipients = _recipients
           .where((recipient) => recipient.key != key)
@@ -501,64 +514,73 @@ class _CalendarAvailabilityShareScreenState
   }
 
   Future<void> _handleSendPressed() async {
-    setState(() => _preparingSend = true);
+    if (_sendRequest != null ||
+        context.read<DraftCubit>().state.isSendingOwner(_sendOwnerId)) {
+      return;
+    }
+    if (_recipientInput.text.trim().isNotEmpty) {
+      setState(() => _showPendingInputError = true);
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        _recipientFocus,
+      );
+      return;
+    }
+    setState(() => _errorMessage = null);
+    final request = _prepareAndSend();
+    setState(() {
+      _sendRequest = request;
+    });
     try {
-      await _prepareAndSend();
+      await request;
     } finally {
-      if (mounted) setState(() => _preparingSend = false);
+      if (mounted && identical(_sendRequest, request)) {
+        setState(() => _sendRequest = null);
+      }
     }
   }
 
+  void _showError(String message) {
+    if (mounted) setState(() => _errorMessage = message);
+  }
+
   Future<void> _prepareAndSend() async {
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
     final DateTime? start = _rangeStart;
     final DateTime? end = _rangeEnd;
     if (start == null || end == null || !end.isAfter(start)) {
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareInvalidRange,
-      );
+      _showError(context.l10n.calendarAvailabilityShareInvalidRange);
       return;
     }
     final String ownerJid = widget.ownerJid.trim();
     if (ownerJid.isEmpty) {
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareMissingJid,
-      );
+      _showError(context.l10n.calendarAvailabilityShareMissingJid);
       return;
     }
     final recipients = _recipients.includedRecipients;
     if (recipients.isEmpty) {
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareRecipientsRequired,
+      _showError(context.l10n.calendarAvailabilityShareRecipientsRequired);
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        _recipientFocus,
       );
       return;
     }
     final partition = recipients.sendPartition;
     if (!partition.isSendable) {
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareFailed,
-      );
+      _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
     if (partition.email.length > composeRecipientLimit) {
-      FeedbackSystem.showError(
-        context,
+      _showError(
         context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit),
       );
       return;
     }
     if (partition.email.isNotEmpty &&
         !context.read<SettingsCubit>().state.endpointConfig.smtpEnabled) {
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarAvailabilityShareFailed,
-      );
+      _showError(context.l10n.calendarAvailabilityShareFailed);
       return;
     }
-    FocusManager.instance.primaryFocus?.unfocus();
     final String? tzid = _resolveTimeZone(_localModel);
     final CalendarAvailabilityOverlay? customOverlay = _hasCustomDraft
         ? _buildCustomOverlay(ownerJid, tzid)
@@ -584,16 +606,13 @@ class _CalendarAvailabilityShareScreenState
           );
     } on CalendarIcsExportFailure catch (failure) {
       if (mounted) {
-        FeedbackSystem.showError(context, failure.message(context.l10n));
+        _showError(failure.message(context.l10n));
       }
       return;
     }
     if (attachment == null) {
       if (mounted) {
-        FeedbackSystem.showError(
-          context,
-          context.l10n.calendarAvailabilityShareFailed,
-        );
+        _showError(context.l10n.calendarAvailabilityShareFailed);
       }
       return;
     }
@@ -639,9 +658,19 @@ class _CalendarAvailabilityShareScreenState
         ownerId: _sendOwnerId,
         attachments: <Attachment>[attachment],
       );
-      if (!mounted || !outcome.incomplete) {
+      if (!mounted) return;
+      if (outcome.succeeded) {
+        if (route?.isActive == true) {
+          if (route!.isCurrent) {
+            navigator.pop(true);
+          } else {
+            navigator.removeRoute(route, true);
+          }
+        }
         return;
       }
+      _showError(context.l10n.calendarAvailabilityShareFailed);
+      if (!outcome.incomplete) return;
       setState(() {
         _recipients = _recipients
             .where(
@@ -654,20 +683,6 @@ class _CalendarAvailabilityShareScreenState
     } finally {
       await releaseIcsAttachment(attachment);
     }
-  }
-
-  void _handleDraftState(BuildContext context, DraftState state) {
-    if (state is DraftSendComplete && state.ownerId == _sendOwnerId) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    if (state is! DraftFailure || state.ownerId != _sendOwnerId) {
-      return;
-    }
-    FeedbackSystem.showError(
-      context,
-      context.l10n.calendarAvailabilityShareFailed,
-    );
   }
 
   CalendarAvailabilityOverlay? _buildCustomOverlay(
@@ -780,6 +795,7 @@ class _CalendarAvailabilityShareScreenState
         preset.id: preset,
     };
     await _presetStore.writeAll(trimmed);
+    if (!mounted) return;
     setState(() {
       _presets = sorted
           .take(_availabilityPresetMaxCount)
@@ -860,13 +876,15 @@ class _AvailabilityEditorCompactLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        panel,
-        const SizedBox(height: _availabilitySheetSectionSpacing),
-        Expanded(child: editor),
-      ],
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          panel,
+          SizedBox(height: context.spacing.m),
+          editor,
+        ],
+      ),
     );
   }
 }
@@ -1060,6 +1078,10 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
     required this.onBack,
     required this.onSend,
     required this.tapRegionGroup,
+    required this.inputController,
+    required this.inputFocusNode,
+    required this.inputError,
+    required this.errorMessage,
   });
 
   final String rangeLabel;
@@ -1073,6 +1095,10 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onSend;
   final Object tapRegionGroup;
+  final TextEditingController inputController;
+  final FocusNode inputFocusNode;
+  final String? inputError;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -1095,37 +1121,38 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
       ),
       hydrating: context.watch<ProfileCubit>().state.avatarHydrating,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: _availabilityRecipientsContentPadding(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _AvailabilitySheetSectionLabel(
-                text: context.l10n.commonRecipients,
-              ),
-              Text(
-                rangeLabel,
-                style: context.textTheme.small.copyWith(
-                  color: context.colorScheme.mutedForeground,
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: _availabilityRecipientsContentPadding(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _AvailabilitySheetSectionLabel(
+                  text: context.l10n.commonRecipients,
                 ),
-              ),
-              const SizedBox(height: _availabilitySheetSectionGap),
-            ],
+                Text(
+                  rangeLabel,
+                  style: context.textTheme.small.copyWith(
+                    color: context.colorScheme.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: _availabilitySheetSectionGap),
+              ],
+            ),
           ),
-        ),
-        BlocSelector<ChatsCubit, ChatsState, List<String>>(
-          bloc: locate<ChatsCubit>(),
-          selector: (state) => state.recipientAddressSuggestions,
-          builder: (context, recipientAddressSuggestions) => ExcludeFocus(
-            excluding: isBusy,
-            child: ExcludeFocusTraversal(
-              excluding: isBusy,
-              child: IgnorePointer(
-                ignoring: isBusy,
-                child: RecipientChipsBar(
+          BlocSelector<ChatsCubit, ChatsState, List<String>>(
+            bloc: locate<ChatsCubit>(),
+            selector: (state) => state.recipientAddressSuggestions,
+            builder: (context, recipientAddressSuggestions) =>
+                RecipientChipsBar(
+                  autofocus: allowAddressTargets,
+                  inputController: inputController,
+                  inputFocusNode: inputFocusNode,
+                  inputError: inputError,
+                  editingEnabled: !isBusy,
                   recipients: recipients,
                   availableChats: availableChats,
                   rosterItems: rosterItems,
@@ -1141,21 +1168,27 @@ class _AvailabilityRecipientsStep extends StatelessWidget {
                   onRecipientAdded: onRecipientAdded,
                   onRecipientRemoved: onRecipientRemoved,
                 ),
+          ),
+          if (errorMessage != null)
+            Padding(
+              padding: _availabilityRecipientsContentPadding(context),
+              child: Semantics(
+                liveRegion: true,
+                child: AxiErrorText(errorMessage!),
               ),
             ),
+          const SizedBox(height: _availabilitySheetSectionSpacing),
+          Padding(
+            padding: _availabilityRecipientsContentPadding(context),
+            child: _AvailabilityActionRow(
+              isBusy: isBusy,
+              label: context.l10n.commonShare,
+              onBack: onBack,
+              onPressed: onSend,
+            ),
           ),
-        ),
-        const SizedBox(height: _availabilitySheetSectionSpacing),
-        Padding(
-          padding: _availabilityRecipientsContentPadding(context),
-          child: _AvailabilityActionRow(
-            isBusy: isBusy,
-            label: context.l10n.commonShare,
-            onBack: onBack,
-            onPressed: onSend,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1246,7 +1279,11 @@ class _AvailabilityPresetNameField extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.xs),
         AxiTextInput(
+          semanticsLabel: context.l10n.calendarAvailabilitySharePresetNameLabel,
           controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => Navigator.of(context).pop(controller.text),
           variant: AxiInputVariant.ghost,
           placeholder: Text(
             context.l10n.calendarAvailabilitySharePresetNameHint,
@@ -1347,12 +1384,18 @@ class _AvailabilityDualActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: context.spacing.s,
+      runSpacing: context.spacing.s,
       children: [
-        AxiButton.ghost(onPressed: onPrimaryPressed, child: Text(primaryLabel)),
-        const SizedBox(width: _availabilityRecipientChipSpacing),
+        AxiButton.ghost(
+          constrainChild: true,
+          onPressed: onPrimaryPressed,
+          child: Text(primaryLabel),
+        ),
         AxiButton.primary(
+          constrainChild: true,
           onPressed: onSecondaryPressed,
           child: Text(secondaryLabel),
         ),
@@ -1376,15 +1419,18 @@ class _AvailabilityActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: context.spacing.s,
+      runSpacing: context.spacing.s,
       children: [
         AxiButton.ghost(
+          constrainChild: true,
           onPressed: isBusy ? null : onBack,
           child: Text(context.l10n.commonBack),
         ),
-        const SizedBox(width: _availabilityRecipientChipSpacing),
         AxiButton.primary(
+          constrainChild: true,
           onPressed: isBusy ? null : onPressed,
           loading: isBusy,
           widthBehavior: AxiButtonWidth.fit,

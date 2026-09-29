@@ -700,8 +700,8 @@ resolveInviteLifecycleTokens(Iterable<Message> messages) {
     if (message.error.isNotNone) {
       continue;
     }
-    final token = (message.pseudoMessageData?['token'] as String?)?.trim();
-    if (token == null || token.isEmpty) {
+    final token = message.pseudoMessageData?['token'];
+    if (token is! String || token.isEmpty || token.trim() != token) {
       continue;
     }
     if (message.pseudoMessageType == PseudoMessageType.mucInviteRevocation) {
@@ -824,10 +824,19 @@ ChatTimelineMessageItem? buildMainChatTimelineMessageItem({
   bool showSubjectHeader = false;
   String? subjectLabel;
   String bodyText = message.body ?? '';
-  final inviteToken = message.pseudoMessageData?['token'] as String?;
-  final inviteRoom = message.pseudoMessageData?['roomJid'] as String?;
-  final inviteRoomName = (message.pseudoMessageData?['roomName'] as String?)
-      ?.trim();
+  final rawInviteToken = message.pseudoMessageData?['token'];
+  final inviteToken =
+      rawInviteToken is String &&
+          rawInviteToken.isNotEmpty &&
+          rawInviteToken.trim() == rawInviteToken
+      ? rawInviteToken
+      : null;
+  final rawInviteRoom = message.pseudoMessageData?['roomJid'];
+  final inviteRoom = rawInviteRoom is String ? rawInviteRoom : null;
+  final rawInviteRoomName = message.pseudoMessageData?['roomName'];
+  final inviteRoomName = rawInviteRoomName is String
+      ? rawInviteRoomName.trim()
+      : null;
   final isInvite = message.pseudoMessageType == PseudoMessageType.mucInvite;
   final isInviteRevocation =
       message.pseudoMessageType == PseudoMessageType.mucInviteRevocation;

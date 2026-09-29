@@ -142,8 +142,6 @@ abstract class BaseCalendarBloc
     on<CalendarSelectionIdsRemoved>(_onSelectionIdsRemoved);
     on<CalendarUndoRequested>(_onUndoRequested);
     on<CalendarRedoRequested>(_onRedoRequested);
-    on<CalendarTaskFocusRequested>(_onTaskFocusRequested);
-    on<CalendarTaskFocusCleared>(_onTaskFocusCleared);
     on<CalendarTasksImported>(_onTasksImported);
     on<CalendarModelImported>(_onModelImported);
     on<CalendarSyncWarningRaised>(_onSyncWarningRaised);
@@ -164,6 +162,53 @@ abstract class BaseCalendarBloc
   late final CalendarReminderSource? _reminderSource;
   final ReminderService? _reminderService;
   final CalendarTransferService _transferService;
+
+  Future<CalendarTaskCreationResult> createTask(
+    CalendarTask draft, {
+    required List<String> queuedCriticalPathIds,
+  }) async {
+    if (isClosed) {
+      return const CalendarTaskCreationRejected(
+        CalendarTaskCreationError.addFailed,
+      );
+    }
+    final result = Completer<CalendarTaskCreationResult>();
+    final observation = stream.listen(
+      (_) {},
+      onDone: () {
+        if (!result.isCompleted) {
+          result.complete(
+            const CalendarTaskCreationRejected(
+              CalendarTaskCreationError.addFailed,
+            ),
+          );
+        }
+      },
+    );
+    add(
+      CalendarEvent.taskAdded(
+        title: draft.title,
+        scheduledTime: draft.scheduledTime,
+        description: draft.description,
+        duration: draft.duration,
+        deadline: draft.deadline,
+        location: draft.location,
+        endDate: draft.endDate,
+        priority: draft.priority ?? TaskPriority.none,
+        recurrence: draft.recurrence,
+        checklist: List.unmodifiable(draft.checklist),
+        queuedCriticalPathIds: List.unmodifiable(queuedCriticalPathIds),
+        reminders: draft.reminders,
+        icsMeta: draft.icsMeta,
+        result: result,
+      ),
+    );
+    try {
+      return await result.future;
+    } finally {
+      await observation.cancel();
+    }
+  }
 
   Future<File> exportSavedTasksIcs({
     required Iterable<String> taskIds,
@@ -214,7 +259,6 @@ abstract class BaseCalendarBloc
   final ListQueue<_CalendarUndoSnapshot> _undoStack =
       ListQueue<_CalendarUndoSnapshot>();
   final List<_CalendarUndoSnapshot> _redoStack = <_CalendarUndoSnapshot>[];
-  int _focusSequence = 0;
   @override
   String get id => _storageId;
 
@@ -690,6 +734,7 @@ abstract class BaseCalendarBloc
           );
       if (validationError != null) {
         _emitTaskCreationValidationError(validationError, emit);
+        event.result?.complete(CalendarTaskCreationRejected(validationError));
         return;
       }
 
@@ -771,6 +816,7 @@ abstract class BaseCalendarBloc
         lastCriticalPathTaskAddedPathId: lastAddedPathId,
         lastCriticalPathTaskAddedTaskId: lastAddedTaskId,
       );
+      event.result?.complete(CalendarTaskCreationAccepted(task.id));
       taskAddAttempted = true;
       await onTaskAdded(task);
       if (_reminderService != null && event.reminders != null) {
@@ -784,21 +830,45 @@ abstract class BaseCalendarBloc
         );
       }
       await _syncCriticalPathUpdates(updatedPaths);
-    } catch (error) {
+    } on CalendarException catch (error) {
       if (createdTask == null) {
         _emitTaskCreationError(error, 'Failed to add task', emit);
+        event.result?.complete(
+          const CalendarTaskCreationRejected(
+            CalendarTaskCreationError.addFailed,
+          ),
+        );
         return;
       }
       _emitTaskCreationFollowUpError(
         error,
         updatedModel,
+        taskAccepted: taskAddAttempted,
         createdTaskId: createdTask.id,
         lastAddedPathId: lastAddedPathId,
         lastAddedTaskId: lastAddedTaskId,
         emit: emit,
       );
+      final result = event.result;
+      if (result != null && !result.isCompleted) {
+        result.complete(
+          CalendarTaskCreationAccepted(
+            createdTask.id,
+            criticalPathWarning: true,
+          ),
+        );
+      }
       if (!taskAddAttempted) {
         await onTaskAdded(createdTask);
+      }
+    } finally {
+      final result = event.result;
+      if (result != null && !result.isCompleted) {
+        result.complete(
+          const CalendarTaskCreationRejected(
+            CalendarTaskCreationError.addFailed,
+          ),
+        );
       }
     }
   }
@@ -1787,6 +1857,7 @@ abstract class BaseCalendarBloc
       _emitTaskCreationFollowUpError(
         error,
         updatedModel,
+        taskAccepted: taskAddAttempted,
         createdTaskId: createdTask.id,
         lastAddedPathId: lastAddedPathId,
         lastAddedTaskId: lastAddedTaskId,
@@ -2598,47 +2669,6 @@ abstract class BaseCalendarBloc
     }
   }
 
-  void _onTaskFocusRequested(
-    CalendarTaskFocusRequested event,
-    Emitter<CalendarState> emit,
-  ) {
-    final DateTime? anchor = _focusAnchorFor(event.taskId);
-    if (anchor == null) {
-      return;
-    }
-
-    _focusSequence += 1;
-
-    final DateTime anchorDate = DateTime(anchor.year, anchor.month, anchor.day);
-    final int weekday = anchorDate.weekday;
-    final DateTime weekStart = anchorDate.subtract(
-      Duration(days: weekday - DateTime.monday),
-    );
-    final int dayIndex = anchorDate.difference(weekStart).inDays;
-
-    emit(
-      state.copyWith(
-        selectedDate: anchorDate,
-        selectedDayIndex: dayIndex,
-        pendingFocus: TaskFocusRequest(
-          taskId: event.taskId,
-          anchor: anchor,
-          token: _focusSequence,
-        ),
-      ),
-    );
-  }
-
-  void _onTaskFocusCleared(
-    CalendarTaskFocusCleared event,
-    Emitter<CalendarState> emit,
-  ) {
-    if (state.pendingFocus == null) {
-      return;
-    }
-    emit(state.copyWith(pendingFocus: null));
-  }
-
   Future<void> _onTasksImported(
     CalendarTasksImported event,
     Emitter<CalendarState> emit,
@@ -3010,54 +3040,6 @@ abstract class BaseCalendarBloc
         canRedo: _redoStack.isNotEmpty,
       ),
     );
-  }
-
-  DateTime? _focusAnchorFor(String taskId) {
-    final CalendarTask? direct = state.model.tasks[taskId];
-    if (direct != null) {
-      return direct.scheduledTime ?? direct.deadline;
-    }
-
-    final String baseId = baseTaskIdFrom(taskId);
-    final CalendarTask? baseTask = state.model.tasks[baseId];
-    if (baseTask == null) {
-      return null;
-    }
-
-    final String? occurrenceKey = occurrenceKeyFrom(taskId);
-    if (occurrenceKey == null || occurrenceKey.isEmpty) {
-      return baseTask.scheduledTime ?? baseTask.deadline;
-    }
-
-    final TaskOccurrenceOverride? override =
-        baseTask.occurrenceOverrides[occurrenceKey];
-    if (override?.scheduledTime != null) {
-      return override!.scheduledTime;
-    }
-
-    final CalendarTask? occurrence = baseTask.occurrenceForId(taskId);
-    if (occurrence?.scheduledTime != null) {
-      return occurrence!.scheduledTime;
-    }
-
-    DateTime? anchor;
-    if (occurrenceKey == baseTask.baseOccurrenceKey) {
-      anchor = baseTask.scheduledTime;
-    } else {
-      final int? micros = int.tryParse(occurrenceKey);
-      if (micros != null) {
-        anchor = DateTime.fromMicrosecondsSinceEpoch(micros);
-      }
-    }
-
-    if (anchor == null) {
-      final DateTime? parsed = DateTime.tryParse(occurrenceKey);
-      if (parsed != null) {
-        anchor = parsed;
-      }
-    }
-
-    return anchor ?? baseTask.scheduledTime ?? baseTask.deadline;
   }
 
   Future<void> _onSelectionCompletedToggled(
@@ -3699,6 +3681,7 @@ abstract class BaseCalendarBloc
   void _emitTaskCreationFollowUpError(
     Object error,
     CalendarModel model, {
+    required bool taskAccepted,
     required String createdTaskId,
     required String? lastAddedPathId,
     required String? lastAddedTaskId,
@@ -3708,6 +3691,15 @@ abstract class BaseCalendarBloc
         ? error.message
         : 'Failed to add task to critical path: $error';
     logError(errorMessage, error);
+    if (taskAccepted) {
+      emit(
+        state.copyWith(
+          error: errorMessage,
+          criticalPathMutationError: errorMessage,
+        ),
+      );
+      return;
+    }
     emitModel(
       model,
       emit,
@@ -3904,12 +3896,12 @@ abstract class BaseCalendarBloc
   @protected
   Future<void> onModelImported(CalendarModel model) async {}
 
-  Future<void> onTaskAdded(CalendarTask task);
-  Future<void> onTaskUpdated(CalendarTask task);
-  Future<void> onTaskDeleted(CalendarTask task);
-  Future<void> onTaskCompleted(CalendarTask task);
-  Future<void> onDayEventAdded(DayEvent event);
-  Future<void> onDayEventUpdated(DayEvent event);
-  Future<void> onDayEventDeleted(DayEvent event);
+  Future<void> onTaskAdded(CalendarTask task) async {}
+  Future<void> onTaskUpdated(CalendarTask task) async {}
+  Future<void> onTaskDeleted(CalendarTask task) async {}
+  Future<void> onTaskCompleted(CalendarTask task) async {}
+  Future<void> onDayEventAdded(DayEvent event) async {}
+  Future<void> onDayEventUpdated(DayEvent event) async {}
+  Future<void> onDayEventDeleted(DayEvent event) async {}
   void logError(String message, Object error);
 }

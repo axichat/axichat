@@ -7,6 +7,7 @@ import 'package:axichat/src/common/ui/axi_collection_focus.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_progress_indicator.dart';
 import 'package:axichat/src/common/ui/axi_tap_bounce.dart';
+import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -23,6 +24,8 @@ class AxiMenuAction {
     this.destructive = false,
     this.enabled = true,
     this.loading = false,
+    this.selected,
+    this.dismissOnPressed = true,
   });
 
   final Object key;
@@ -35,6 +38,9 @@ class AxiMenuAction {
   final bool destructive;
   final bool enabled;
   final bool loading;
+  final bool? selected;
+
+  final bool dismissOnPressed;
 
   bool get canRequestFocus => loading || (enabled && onPressed != null);
 }
@@ -85,12 +91,14 @@ class AxiMenu extends StatefulWidget {
     this.minWidth,
     this.maxWidth,
     this.maxHeight,
+    this.footer,
   });
 
   final List<AxiMenuAction> actions;
   final double? minWidth;
   final double? maxWidth;
   final double? maxHeight;
+  final Widget? footer;
 
   @override
   State<AxiMenu> createState() => _AxiMenuState();
@@ -111,10 +119,6 @@ class _AxiMenuState extends State<AxiMenu> {
     final double minWidth = widget.minWidth ?? context.sizing.menuMinWidth;
     final double maxWidth = widget.maxWidth ?? context.sizing.menuMaxWidth;
     final surfacePadding = EdgeInsets.all(context.spacing.xs);
-    final double menuHeight =
-        widget.actions.length * context.sizing.menuItemHeight;
-    final double availableMenuHeight = maxHeight - surfacePadding.vertical;
-    final bool scrollable = menuHeight > availableMenuHeight;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -138,12 +142,9 @@ class _AxiMenuState extends State<AxiMenu> {
             )?.onTraverseOutside,
             child: Scrollbar(
               controller: _scrollController,
-              thumbVisibility: scrollable,
               child: SingleChildScrollView(
                 controller: _scrollController,
-                physics: scrollable
-                    ? const ClampingScrollPhysics()
-                    : const NeverScrollableScrollPhysics(),
+                physics: const ClampingScrollPhysics(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -154,6 +155,7 @@ class _AxiMenuState extends State<AxiMenu> {
                         builder: (context, focusNode) =>
                             AxiMenuItem(action: action, focusNode: focusNode),
                       ),
+                    if (widget.footer != null) widget.footer!,
                   ],
                 ),
               ),
@@ -266,7 +268,9 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
             !widget.action.loading;
         final VoidCallback? onPressed = enabled
             ? () {
-                AxiMenuDismissScope.maybeOf(context)?.dismiss();
+                if (widget.action.dismissOnPressed) {
+                  AxiMenuDismissScope.maybeOf(context)?.dismiss();
+                }
                 widget.action.onPressed?.call();
               }
             : null;
@@ -329,8 +333,8 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
                 ),
               );
 
-        Widget content = SizedBox(
-          height: context.sizing.menuItemHeight,
+        Widget content = ConstrainedBox(
+          constraints: BoxConstraints(minHeight: context.sizing.menuItemHeight),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: context.spacing.s),
             child: Row(
@@ -361,7 +365,11 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           clipBehavior: Clip.antiAlias,
           child: ShadFocusable(
             focusNode: focusNode,
-            canRequestFocus: widget.action.canRequestFocus,
+            canRequestFocus:
+                enabled ||
+                (widget.action.loading &&
+                    (focusNode.hasFocus ||
+                        focusNode.enclosingScope?.focusedChild == focusNode)),
             autofocus: enabled && widget.autofocus,
             onKeyEvent: (node, event) {
               if ((event is! KeyDownEvent && event is! KeyRepeatEvent) ||
@@ -373,9 +381,7 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
               if (event is KeyDownEvent) onPressed?.call();
               return KeyEventResult.handled;
             },
-            onFocusChange: widget.action.canRequestFocus
-                ? (value) => _updateState(WidgetState.focused, value)
-                : null,
+            onFocusChange: (value) => _updateState(WidgetState.focused, value),
             builder: (context, focused, child) =>
                 child ?? const SizedBox.shrink(),
             child: ShadGestureDetector(
@@ -410,15 +416,14 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
           ),
         );
 
-        if (enabled) {
-          content = AxiTapBounce(
-            controller: _bounceController,
-            scale: context.motion.buttonBounceScale,
-            pressDuration: pressDuration,
-            releaseDuration: releaseDuration,
-            child: content,
-          );
-        }
+        content = AxiTapBounce(
+          enabled: enabled,
+          controller: _bounceController,
+          scale: context.motion.buttonBounceScale,
+          pressDuration: pressDuration,
+          releaseDuration: releaseDuration,
+          child: content,
+        );
 
         content = Opacity(
           opacity: enabled ? 1 : ShadTheme.of(context).disabledOpacity,
@@ -428,7 +433,11 @@ class _AxiMenuItemState extends State<AxiMenuItem> {
         return Semantics(
           button: true,
           enabled: enabled,
+          selected: widget.action.selected,
           label: widget.action.label,
+          value: widget.action.loading
+              ? context.l10n.accessibilityLoadingLabel
+              : null,
           onTap: onPressed,
           child: content,
         );

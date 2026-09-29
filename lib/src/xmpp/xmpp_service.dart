@@ -5234,7 +5234,8 @@ final class _XmppConnectOperation {
           try {
             final lateTask = await taskFuture;
             lateTask.cancel();
-          } on SocketException {}
+          } on SocketException {
+          }
         }, operationName: 'XmppSocket.cancelLateConnectionTask');
         throw TimeoutException('XMPP connection deadline elapsed.');
       },

@@ -158,8 +158,10 @@ class EditTaskDropdown<B extends BaseCalendarBloc> extends StatefulWidget {
   });
 
   final CalendarTask task;
+
   final VoidCallback onClose;
   final void Function(CalendarTask task) onTaskUpdated;
+
   final void Function(String taskId) onTaskDeleted;
   final double maxHeight;
   final void Function(
@@ -203,7 +205,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   final AxiPopoverController _taskActionsController = AxiPopoverController();
   bool _suppressFieldTracking = false;
   final Set<_TaskEditField> _touchedFields = <_TaskEditField>{};
-  bool _allowRoutePop = false;
   bool _taskUnavailable = false;
 
   bool _isImportant = false;
@@ -439,22 +440,8 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
   }
 
   void _dismiss() {
-    if (mounted) {
-      setState(() {
-        _allowRoutePop = true;
-      });
-    } else {
-      _allowRoutePop = true;
-    }
-    unawaited(
-      closeSheetWithKeyboardDismiss(context, widget.onClose).whenComplete(() {
-        if (mounted) {
-          setState(() {
-            _allowRoutePop = false;
-          });
-        }
-      }),
-    );
+    if (!mounted) return;
+    unawaited(closeSheetWithKeyboardDismiss(context, widget.onClose));
   }
 
   Future<void> _handlePassiveClose() async {
@@ -512,19 +499,6 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
           ),
         );
       },
-    );
-  }
-
-  Widget _withPassiveCloseGuard(Widget child) {
-    return PopScope<Object?>(
-      canPop: _allowRoutePop,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          return;
-        }
-        unawaited(_handlePassiveClose());
-      },
-      child: child,
     );
   }
 
@@ -1166,7 +1140,7 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
       return form;
     }
 
-    return LayoutBuilder(
+    final editor = LayoutBuilder(
       builder: (context, constraints) {
         final double resolvedMaxHeight = isSheet && constraints.hasBoundedHeight
             ? constraints.maxHeight
@@ -1201,15 +1175,21 @@ class _EditTaskDropdownState<B extends BaseCalendarBloc>
         );
 
         if (isSheet) {
-          return _withPassiveCloseGuard(
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: resolvedMaxHeight),
-              child: surfaceBody,
-            ),
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: resolvedMaxHeight),
+            child: surfaceBody,
           );
         }
-        return _withPassiveCloseGuard(surfaced);
+        return surfaced;
       },
+    );
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(_handlePassiveClose());
+      },
+      child: editor,
     );
   }
 

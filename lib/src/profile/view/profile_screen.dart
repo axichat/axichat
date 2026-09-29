@@ -162,18 +162,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   final ScrollController _profileScrollController = ScrollController();
   final ScrollController _settingsScrollController = ScrollController();
   final ValueNotifier<double> _settingsScrollOffset = ValueNotifier<double>(0);
-  final SettingsSectionAnchors _settingsAnchors = SettingsSectionAnchors(
-    importantKey: GlobalKey(),
-    accountKey: GlobalKey(),
-    dataKey: GlobalKey(),
-    appearanceKey: GlobalKey(),
-    notificationsKey: GlobalKey(),
-    securityKey: GlobalKey(),
-    chatPreferencesKey: GlobalKey(),
-    emailPreferencesKey: GlobalKey(),
-    aboutKey: GlobalKey(),
-    feedbackKey: GlobalKey(),
-  );
+  final SettingsSectionAnchors _settingsAnchors = SettingsSectionAnchors();
 
   @override
   void initState() {
@@ -312,6 +301,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     _settingsScrollController.dispose();
     _profileScrollController.dispose();
     _settingsScrollOffset.dispose();
+    _settingsAnchors.dispose();
     super.dispose();
   }
 
@@ -556,15 +546,17 @@ class _ProfileMainView extends StatelessWidget {
       locate: locate,
       onNavigate: onNavigate,
     );
-    final settings = _SettingsPanel(
-      showTopDivider: !isWideLayout,
-      isWideLayout: isWideLayout,
-      applicationVersion: applicationVersion,
-      githubStarCount: githubStarCount,
-      anchors: settingsAnchors,
-      linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
-      locate: locate,
-      onNavigate: onNavigate,
+    final settings = FocusTraversalGroup(
+      child: _SettingsPanel(
+        showTopDivider: !isWideLayout,
+        isWideLayout: isWideLayout,
+        applicationVersion: applicationVersion,
+        githubStarCount: githubStarCount,
+        anchors: settingsAnchors,
+        linkedXmppAccountsAvailable: linkedXmppAccountsAvailable,
+        locate: locate,
+        onNavigate: onNavigate,
+      ),
     );
     final showImportantSection = context
         .watch<Capability>()
@@ -656,7 +648,6 @@ class _ProfileMainView extends StatelessWidget {
                       anchors: settingsAnchors,
                       showImportantSection: showImportantSection,
                       emailEnabled: emailEnabled,
-                      scrollController: settingsScrollController,
                       scrollOffsetListenable: settingsScrollOffset,
                       textAlign: TextAlign.right,
                     ),
@@ -830,7 +821,6 @@ class _ProfileCardSection extends StatelessWidget {
                         ? true
                         : connectivityState.emailEnabled,
                     networkUnavailable: connectivityState.isNetworkUnavailable,
-                    compact: !wideCard,
                     showTransportLabels: true,
                   ),
                 ),
@@ -1019,12 +1009,11 @@ class _SettingsPanel extends StatelessWidget {
   }
 }
 
-class _SettingsJumpMenu extends StatefulWidget {
+class _SettingsJumpMenu extends StatelessWidget {
   const _SettingsJumpMenu({
     required this.anchors,
     required this.showImportantSection,
     required this.emailEnabled,
-    required this.scrollController,
     required this.scrollOffsetListenable,
     required this.textAlign,
   });
@@ -1032,74 +1021,45 @@ class _SettingsJumpMenu extends StatefulWidget {
   final SettingsSectionAnchors anchors;
   final bool showImportantSection;
   final bool emailEnabled;
-  final ScrollController scrollController;
   final ValueListenable<double> scrollOffsetListenable;
   final TextAlign textAlign;
 
   @override
-  State<_SettingsJumpMenu> createState() => _SettingsJumpMenuState();
-}
-
-class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
-  final List<double> _sectionOffsets = [];
-  final List<double> _sectionHeights = [];
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _refreshSectionOffsets();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SettingsJumpMenu oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController ||
-        oldWidget.anchors != widget.anchors ||
-        oldWidget.showImportantSection != widget.showImportantSection ||
-        oldWidget.scrollOffsetListenable != widget.scrollOffsetListenable ||
-        oldWidget.emailEnabled != widget.emailEnabled) {
-      _refreshSectionOffsets();
-    }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final sectionKeys = <GlobalKey?>[
-      if (widget.showImportantSection) widget.anchors.importantKey,
-      widget.anchors.accountKey,
-      widget.anchors.dataKey,
-      widget.anchors.appearanceKey,
-      widget.anchors.notificationsKey,
-      widget.anchors.securityKey,
-      widget.anchors.chatPreferencesKey,
-      if (widget.emailEnabled) widget.anchors.emailPreferencesKey,
-      widget.anchors.aboutKey,
+    final sectionNodes = <FocusNode>[
+      if (showImportantSection) anchors.important,
+      anchors.account,
+      anchors.data,
+      anchors.appearance,
+      anchors.notifications,
+      anchors.security,
+      anchors.chatPreferences,
+      if (emailEnabled) anchors.emailPreferences,
+      anchors.about,
     ];
     final sectionLabels = <String>[
-      if (widget.showImportantSection) context.l10n.settingsSectionImportant,
+      if (showImportantSection) context.l10n.settingsSectionImportant,
       context.l10n.settingsSectionAccount,
       context.l10n.settingsSectionData,
       context.l10n.settingsSectionAppearance,
       context.l10n.settingsSectionNotifications,
       context.l10n.settingsSectionSecurity,
       context.l10n.settingsSectionChats,
-      if (widget.emailEnabled) context.l10n.settingsSectionEmail,
+      if (emailEnabled) context.l10n.settingsSectionEmail,
       context.l10n.settingsSectionAbout,
     ];
-    final Alignment menuAlignment = switch (widget.textAlign) {
+    final Alignment menuAlignment = switch (textAlign) {
       TextAlign.right => Alignment.centerRight,
       TextAlign.center => Alignment.center,
       _ => Alignment.centerLeft,
     };
     return ValueListenableBuilder<double>(
-      valueListenable: widget.scrollOffsetListenable,
+      valueListenable: scrollOffsetListenable,
       builder: (context, scrollOffset, child) {
-        final int selectedIndex = _resolveSelectedIndex(scrollOffset);
+        final int selectedIndex = _resolveSelectedIndex(
+          scrollOffset,
+          sectionNodes,
+        );
         return Align(
           alignment: menuAlignment,
           child: IntrinsicWidth(
@@ -1110,8 +1070,8 @@ class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
                 for (final entry in sectionLabels.indexed)
                   _SettingsJumpLink(
                     label: entry.$2,
-                    onTap: () async => await _jumpTo(sectionKeys[entry.$1]),
-                    textAlign: widget.textAlign,
+                    onTap: () => _jumpTo(context, sectionNodes[entry.$1]),
+                    textAlign: textAlign,
                     selected: selectedIndex == entry.$1,
                   ),
               ],
@@ -1122,83 +1082,41 @@ class _SettingsJumpMenuState extends State<_SettingsJumpMenu> {
     );
   }
 
-  Future<void> _jumpTo(GlobalKey? anchor) async {
-    final BuildContext? targetContext = anchor?.currentContext;
-    if (targetContext == null) {
+  void _jumpTo(BuildContext context, FocusNode target) {
+    if (target.context == null || !target.canRequestFocus) {
       return;
     }
-    await Scrollable.ensureVisible(
-      targetContext,
-      duration: baseAnimationDuration,
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      target,
+      alignment: 0,
+      duration: context.reduceOrnamentalMotion
+          ? Duration.zero
+          : baseAnimationDuration,
       curve: _profileFadeCurve,
     );
   }
 
-  void _refreshSectionOffsets() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final keys = <GlobalKey?>[
-        if (widget.showImportantSection) widget.anchors.importantKey,
-        widget.anchors.accountKey,
-        widget.anchors.dataKey,
-        widget.anchors.appearanceKey,
-        widget.anchors.notificationsKey,
-        widget.anchors.securityKey,
-        widget.anchors.chatPreferencesKey,
-        if (widget.emailEnabled) widget.anchors.emailPreferencesKey,
-        widget.anchors.aboutKey,
-      ];
-      _sectionOffsets
-        ..clear()
-        ..addAll(_calculateSectionMetrics(keys));
-      setState(() {});
-    });
-  }
-
-  List<double> _calculateSectionMetrics(List<GlobalKey?> keys) {
-    final List<double> offsets = [];
-    _sectionHeights.clear();
-    for (final key in keys) {
-      final BuildContext? context = key?.currentContext;
-      if (context == null) {
-        offsets.add(0);
-        _sectionHeights.add(0);
-        continue;
-      }
-      final RenderObject? renderObject = context.findRenderObject();
-      if (renderObject is! RenderBox) {
-        offsets.add(0);
-        _sectionHeights.add(0);
-        continue;
-      }
-      final RenderAbstractViewport viewport = RenderAbstractViewport.of(
-        renderObject,
-      );
-      final double revealOffset = viewport
-          .getOffsetToReveal(renderObject, 0.0)
-          .offset;
-      offsets.add(revealOffset);
-      _sectionHeights.add(renderObject.size.height);
-    }
-    return offsets;
-  }
-
-  int _resolveSelectedIndex(double scrollOffset) {
-    if (_sectionOffsets.isEmpty ||
-        _sectionOffsets.length != _sectionHeights.length) {
-      return 0;
-    }
+  int _resolveSelectedIndex(double scrollOffset, List<FocusNode> nodes) {
     final double currentOffset = scrollOffset.clamp(0, double.infinity);
     const double sectionThreshold = 2 / 3;
     int selectedIndex = 0;
-    for (final entry in _sectionOffsets.indexed) {
-      if (entry.$1 >= _sectionOffsets.length - 1) {
+    for (final entry in nodes.indexed) {
+      if (entry.$1 == nodes.length - 1) {
         break;
       }
+      final RenderObject? renderObject = entry.$2.context?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) {
+        continue;
+      }
+      final double revealOffset = viewport
+          .getOffsetToReveal(renderObject, 0)
+          .offset;
       final double thresholdOffset =
-          entry.$2 + (_sectionHeights[entry.$1] * sectionThreshold);
+          revealOffset + renderObject.size.height * sectionThreshold;
       if (currentOffset >= thresholdOffset) {
         selectedIndex = entry.$1 + 1;
       } else {

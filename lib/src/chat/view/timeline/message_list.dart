@@ -297,7 +297,7 @@ class _ChatHistoryRowState extends State<_ChatHistoryRow> {
                   borderRadius: context.radius,
                   side: context.borderSide.copyWith(
                     color: rowNode.hasPrimaryFocus
-                        ? context.colorScheme.primary
+                        ? context.colorScheme.ring
                         : Colors.transparent,
                   ),
                 ),

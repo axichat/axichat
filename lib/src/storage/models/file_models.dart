@@ -32,7 +32,7 @@ enum DraftReplicaKind {
   bool get isDeletion => !hasDocument;
 }
 
-enum DraftMutationException implements Exception { staleEditor }
+enum DraftMutationException implements Exception { staleEditor, sendInProgress }
 
 class DraftReplicaKindConverter
     extends TypeConverter<DraftReplicaKind, String> {

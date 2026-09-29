@@ -181,10 +181,13 @@ class _AvatarSummaryCard extends StatelessWidget {
                   context.borderSide.copyWith(color: colors.destructive),
                 ),
               ),
-              child: Text(
-                errorText,
-                style: context.textTheme.small.copyWith(
-                  color: colors.destructive,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  errorText,
+                  style: context.textTheme.small.copyWith(
+                    color: colors.destructive,
+                  ),
                 ),
               ),
             ),
@@ -199,9 +202,14 @@ class _AvatarSummaryCard extends StatelessWidget {
                   context.borderSide.copyWith(color: colors.primary),
                 ),
               ),
-              child: Text(
-                avatarSavedMessage,
-                style: context.textTheme.small.copyWith(color: colors.primary),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  avatarSavedMessage,
+                  style: context.textTheme.small.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
               ),
             ),
         ],

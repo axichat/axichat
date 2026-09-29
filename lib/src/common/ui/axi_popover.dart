@@ -62,7 +62,9 @@ class AxiPopoverController extends ShadPopoverController {
       ..clear()
       ..addAll(_activePointers);
     _openerFocusNode = FocusManager.instance.primaryFocus;
-    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = true;
+    _focusScopeNode?.enclosingScope
+      ?..skipTraversal = false
+      ..descendantsAreTraversable = true;
     super.show();
   }
 
@@ -74,7 +76,9 @@ class AxiPopoverController extends ShadPopoverController {
       return;
     }
     _openerFocusNode = FocusManager.instance.primaryFocus;
-    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = true;
+    _focusScopeNode?.enclosingScope
+      ?..skipTraversal = false
+      ..descendantsAreTraversable = true;
     super.show();
   }
 
@@ -107,7 +111,9 @@ class AxiPopoverController extends ShadPopoverController {
       return;
     }
     _focusScopeNode?.descendantsAreTraversable = false;
-    _focusScopeNode?.enclosingScope?.descendantsAreTraversable = false;
+    _focusScopeNode?.enclosingScope
+      ?..skipTraversal = true
+      ..descendantsAreTraversable = false;
     opener.requestFocus();
     if (forward) {
       opener.nextFocus();
@@ -296,9 +302,24 @@ final class _AxiPopoverState extends State<AxiPopover>
   }
 
   KeyEventResult _handleEscape(FocusNode node, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.escape ||
-        !axiSurfaceController.hasOpenSurface) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
+    }
+    if (!axiSurfaceController.hasOpenSurface) {
+      final VoidCallback? dismiss = Actions.handler(
+        context,
+        const DismissIntent(),
+      );
+      if (dismiss == null) {
+        return KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent) {
+        dismiss();
+        return KeyEventResult.handled;
+      }
+      return event is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
     }
     if (event is KeyDownEvent) {
       axiSurfaceController.dismissTopSurface();

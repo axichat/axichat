@@ -75,6 +75,13 @@ class AccountRecoveryDialog extends StatefulWidget {
 
 class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _passwordRiskFocusNode = FocusNode();
+  final _usernameFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _codeFocusNode = FocusNode();
+  final _newPasswordFocusNode = FocusNode();
+  final _completeFocusNode = FocusNode();
+  final _emailMethodFocusNode = FocusNode();
   late final TextEditingController _usernameController;
   late final TextEditingController _recoveryEmailController;
   late final TextEditingController _codeController;
@@ -92,7 +99,6 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
   bool _loading = false;
   bool _focusStep = true;
   bool _showPasswordRiskPrompt = false;
-  bool _focusPasswordRiskPrompt = false;
   bool _showPasswordRiskError = false;
   int _passwordRiskResetTick = 0;
 
@@ -111,6 +117,13 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
 
   @override
   void dispose() {
+    _passwordRiskFocusNode.dispose();
+    _usernameFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _codeFocusNode.dispose();
+    _newPasswordFocusNode.dispose();
+    _completeFocusNode.dispose();
+    _emailMethodFocusNode.dispose();
     _usernameController.dispose();
     _recoveryEmailController.dispose();
     _codeController.dispose();
@@ -167,6 +180,24 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
     return form != null && form.validateAndFocus();
   }
 
+  FocusNode get _stepFocusNode => switch (_step) {
+    _RecoveryStep.method =>
+      _usernameController.text.trim().isEmpty
+          ? _usernameFocusNode
+          : _emailMethodFocusNode,
+    _RecoveryStep.emailAddress =>
+      _usernameController.text.trim().isEmpty
+          ? _usernameFocusNode
+          : _emailFocusNode,
+    _RecoveryStep.emailCode => _codeFocusNode,
+    _RecoveryStep.totpCode =>
+      _usernameController.text.trim().isEmpty
+          ? _usernameFocusNode
+          : _codeFocusNode,
+    _RecoveryStep.newPassword => _newPasswordFocusNode,
+    _RecoveryStep.complete => _completeFocusNode,
+  };
+
   void _chooseMethod(_RecoveryMethod method) {
     if (!_validateForm()) {
       return;
@@ -180,6 +211,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       };
       _errorText = null;
     });
+    _stepFocusNode.requestFocus();
   }
 
   bool get _canGoBack =>
@@ -228,6 +260,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
           }
       }
     });
+    _stepFocusNode.requestFocus();
   }
 
   Future<void> _startEmailReset() async {
@@ -255,6 +288,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _step = _RecoveryStep.emailCode;
       });
+      if (_focusStep) _codeFocusNode.requestFocus();
     } on provisioning.EmailProvisioningApiException catch (error) {
       if (!mounted) {
         return;
@@ -304,6 +338,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _step = _RecoveryStep.newPassword;
       });
+      if (_focusStep) _newPasswordFocusNode.requestFocus();
     } on provisioning.EmailProvisioningApiException catch (error) {
       if (!mounted) {
         return;
@@ -343,6 +378,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _step = _RecoveryStep.newPassword;
       });
+      if (_focusStep) _newPasswordFocusNode.requestFocus();
     } on provisioning.EmailProvisioningApiException catch (error) {
       if (!mounted) {
         return;
@@ -396,10 +432,12 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       final passwordRisk = _visiblePasswordRisk;
       if (passwordRisk != null && !_passwordRiskAcknowledged) {
         setState(() {
-          _focusPasswordRiskPrompt = focusScope.focusedControlInTree == origin;
           _showPasswordRiskPrompt = true;
           _showPasswordRiskError = true;
         });
+        if (origin != null && focusScope.focusedControlInTree == origin) {
+          _passwordRiskFocusNode.requestFocus();
+        }
         return;
       }
       await context.read<SettingsCubit>().resetPasswordWithRecovery(
@@ -414,6 +452,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
         _focusStep = focusScope.focusedControlInTree == origin;
         _step = _RecoveryStep.complete;
       });
+      if (_focusStep) _completeFocusNode.requestFocus();
     } on provisioning.EmailProvisioningApiException catch (error) {
       if (!mounted) {
         return;
@@ -474,6 +513,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
       actions: [
         if (_canGoBack)
           AxiButton.secondary(
+            key: const ValueKey('recovery-back'),
             onPressed: _goBack,
             child: Text(context.l10n.commonBack),
           ),
@@ -487,7 +527,12 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
             _RecoveryStepContent(
               key: ValueKey(_step),
               autofocus: _focusStep,
-              focusPasswordRiskPrompt: _focusPasswordRiskPrompt,
+              passwordRiskFocusNode: _passwordRiskFocusNode,
+              usernameFocusNode: _usernameFocusNode,
+              emailFocusNode: _emailFocusNode,
+              codeFocusNode: _codeFocusNode,
+              newPasswordFocusNode: _newPasswordFocusNode,
+              completeFocusNode: _completeFocusNode,
               onSubmit: _loading ? null : _primaryAction,
               step: _step,
               method: _method,
@@ -524,6 +569,7 @@ class _AccountRecoveryDialogState extends State<AccountRecoveryDialog> {
               ),
               SizedBox(height: spacing.s),
               AxiButton.primary(
+                focusNode: _emailMethodFocusNode,
                 widthBehavior: AxiButtonWidth.expand,
                 autofocus:
                     _focusStep && _usernameController.text.trim().isNotEmpty,
@@ -577,7 +623,12 @@ class _RecoveryErrorText extends StatelessWidget {
 
 class _RecoveryStepContent extends StatelessWidget {
   const _RecoveryStepContent({
-    required this.focusPasswordRiskPrompt,
+    required this.passwordRiskFocusNode,
+    required this.usernameFocusNode,
+    required this.emailFocusNode,
+    required this.codeFocusNode,
+    required this.newPasswordFocusNode,
+    required this.completeFocusNode,
     required this.onSubmit,
     super.key,
     this.autofocus = false,
@@ -598,7 +649,12 @@ class _RecoveryStepContent extends StatelessWidget {
     required this.enabled,
   });
 
-  final bool focusPasswordRiskPrompt;
+  final FocusNode passwordRiskFocusNode;
+  final FocusNode usernameFocusNode;
+  final FocusNode emailFocusNode;
+  final FocusNode codeFocusNode;
+  final FocusNode newPasswordFocusNode;
+  final FocusNode completeFocusNode;
   final VoidCallback? onSubmit;
   final _RecoveryStep step;
   final _RecoveryMethod? method;
@@ -622,12 +678,15 @@ class _RecoveryStepContent extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (step) {
       _RecoveryStep.method => _RecoveryUsernameFields(
+        focusNode: usernameFocusNode,
         controller: usernameController,
         autofocus: autofocus && usernameController.text.trim().isEmpty,
         errorText: errorText,
         enabled: enabled,
       ),
       _RecoveryStep.emailAddress => _RecoveryEmailFields(
+        usernameFocusNode: usernameFocusNode,
+        emailFocusNode: emailFocusNode,
         autofocus: autofocus,
         usernameController: usernameController,
         recoveryEmailController: recoveryEmailController,
@@ -635,6 +694,7 @@ class _RecoveryStepContent extends StatelessWidget {
         enabled: enabled,
       ),
       _RecoveryStep.emailCode => _RecoveryCodeFields(
+        focusNode: codeFocusNode,
         onSubmit: onSubmit,
         autofocus: autofocus,
         description: context.l10n.recoveryNeutralEmailSent,
@@ -646,12 +706,14 @@ class _RecoveryStepContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _RecoveryUsernameFields(
+            focusNode: usernameFocusNode,
             controller: usernameController,
             autofocus: autofocus && usernameController.text.trim().isEmpty,
             enabled: enabled,
           ),
           SizedBox(height: context.spacing.s),
           _RecoveryCodeFields(
+            focusNode: codeFocusNode,
             onSubmit: onSubmit,
             autofocus: autofocus && usernameController.text.trim().isNotEmpty,
             description: context.l10n.recoveryAuthenticatorCodeHint,
@@ -662,7 +724,8 @@ class _RecoveryStepContent extends StatelessWidget {
         ],
       ),
       _RecoveryStep.newPassword => _RecoveryNewPasswordFields(
-        focusPasswordRiskPrompt: focusPasswordRiskPrompt,
+        focusNode: newPasswordFocusNode,
+        passwordRiskFocusNode: passwordRiskFocusNode,
         onSubmit: onSubmit,
         autofocus: autofocus,
         newPasswordController: newPasswordController,
@@ -677,6 +740,7 @@ class _RecoveryStepContent extends StatelessWidget {
         enabled: enabled,
       ),
       _RecoveryStep.complete => Focus(
+        focusNode: completeFocusNode,
         autofocus: autofocus,
         child: Semantics(
           liveRegion: true,
@@ -692,6 +756,7 @@ class _RecoveryStepContent extends StatelessWidget {
 
 class _RecoveryUsernameFields extends StatelessWidget {
   const _RecoveryUsernameFields({
+    required this.focusNode,
     this.autofocus = false,
     required this.controller,
     this.errorText,
@@ -699,6 +764,7 @@ class _RecoveryUsernameFields extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String? errorText;
   final bool enabled;
 
@@ -713,6 +779,7 @@ class _RecoveryUsernameFields extends StatelessWidget {
         AxiTextFormField(
           autofocus: autofocus,
           key: const ValueKey('recovery-username-field'),
+          focusNode: focusNode,
           autocorrect: false,
           enabled: true,
           readOnly: !enabled,
@@ -756,6 +823,8 @@ class _RecoveryAxiImSuffix extends StatelessWidget {
 
 class _RecoveryEmailFields extends StatelessWidget {
   const _RecoveryEmailFields({
+    required this.usernameFocusNode,
+    required this.emailFocusNode,
     this.autofocus = false,
     required this.usernameController,
     required this.recoveryEmailController,
@@ -765,6 +834,8 @@ class _RecoveryEmailFields extends StatelessWidget {
 
   final TextEditingController usernameController;
   final TextEditingController recoveryEmailController;
+  final FocusNode usernameFocusNode;
+  final FocusNode emailFocusNode;
   final String? errorText;
   final bool enabled;
 
@@ -776,6 +847,7 @@ class _RecoveryEmailFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _RecoveryUsernameFields(
+          focusNode: usernameFocusNode,
           controller: usernameController,
           autofocus: autofocus && usernameController.text.trim().isEmpty,
           enabled: enabled,
@@ -783,6 +855,7 @@ class _RecoveryEmailFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiTextFormField(
+          focusNode: emailFocusNode,
           autofocus: autofocus && usernameController.text.trim().isNotEmpty,
           autocorrect: false,
           enabled: true,
@@ -805,6 +878,7 @@ class _RecoveryEmailFields extends StatelessWidget {
 
 class _RecoveryCodeFields extends StatelessWidget {
   const _RecoveryCodeFields({
+    required this.focusNode,
     required this.onSubmit,
     this.autofocus = false,
     required this.description,
@@ -814,6 +888,7 @@ class _RecoveryCodeFields extends StatelessWidget {
   });
 
   final VoidCallback? onSubmit;
+  final FocusNode focusNode;
   final String description;
   final TextEditingController controller;
   final String? errorText;
@@ -830,6 +905,7 @@ class _RecoveryCodeFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         AxiOtpFormField(
+          focusNode: focusNode,
           onSubmitted: (_) => onSubmit?.call(),
           autofocus: autofocus,
           enabled: true,
@@ -853,7 +929,8 @@ class _RecoveryCodeFields extends StatelessWidget {
 
 class _RecoveryNewPasswordFields extends StatelessWidget {
   const _RecoveryNewPasswordFields({
-    required this.focusPasswordRiskPrompt,
+    required this.focusNode,
+    required this.passwordRiskFocusNode,
     required this.onSubmit,
     this.autofocus = false,
     required this.newPasswordController,
@@ -868,7 +945,8 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
     required this.enabled,
   });
 
-  final bool focusPasswordRiskPrompt;
+  final FocusNode passwordRiskFocusNode;
+  final FocusNode focusNode;
   final VoidCallback? onSubmit;
   final TextEditingController newPasswordController;
   final TextEditingController confirmController;
@@ -895,6 +973,7 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
         SizedBox(height: context.spacing.s),
         _RecoveryErrorText(errorText: errorText),
         PasswordInput(
+          focusNode: focusNode,
           autofocus: autofocus,
           enabled: true,
           readOnly: !enabled,
@@ -928,10 +1007,11 @@ class _RecoveryNewPasswordFields extends StatelessWidget {
         ),
         SizedBox(height: context.spacing.s),
         AuthPasswordRiskNotice(
-          autofocus: focusPasswordRiskPrompt,
+          focusNode: passwordRiskFocusNode,
           risk: passwordRisk,
           allowed: passwordRiskAcknowledged,
-          enabled: enabled,
+          enabled: true,
+          busy: !enabled,
           showError: showPasswordRiskError,
           animationDuration: baseAnimationDuration,
           resetTick: passwordRiskResetTick,

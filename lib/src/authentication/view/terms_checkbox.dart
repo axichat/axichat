@@ -8,9 +8,10 @@ import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:flutter/material.dart';
 
 class TermsCheckbox extends StatelessWidget {
-  const TermsCheckbox({super.key, this.enabled = true});
+  const TermsCheckbox({super.key, this.enabled = true, this.busy = false});
 
   final bool enabled;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +19,7 @@ class TermsCheckbox extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: AxiCheckboxFormField(
         enabled: enabled,
+        busy: busy,
         initialValue: false,
         inputLabel: Text(context.l10n.termsAcceptLabel),
         onChanged: (_) {},

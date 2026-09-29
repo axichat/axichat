@@ -34,6 +34,7 @@ class CalendarKeyboardScope extends StatefulWidget {
     required this.onUndo,
     required this.onRedo,
     this.autofocus = false,
+    this.enabled = true,
     this.onNavigatePrevious,
     this.onNavigateNext,
     this.onJumpToToday,
@@ -46,6 +47,7 @@ class CalendarKeyboardScope extends StatefulWidget {
   final VoidCallback onUndo;
   final VoidCallback onRedo;
   final bool autofocus;
+  final bool enabled;
   final VoidCallback? onNavigatePrevious;
   final VoidCallback? onNavigateNext;
   final VoidCallback? onJumpToToday;
@@ -108,6 +110,7 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
       };
 
   bool _shouldHandleShortcuts() {
+    if (!widget.enabled) return false;
     final ModalRoute<dynamic>? route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) {
       return false;
@@ -211,7 +214,8 @@ class _CalendarKeyboardScopeState extends State<CalendarKeyboardScope> {
           ),
         },
         child: Focus(
-          autofocus: widget.autofocus,
+          autofocus: widget.enabled && widget.autofocus,
+          canRequestFocus: widget.enabled,
           focusNode: _focusNode,
           child: widget.child,
         ),

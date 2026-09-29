@@ -146,13 +146,36 @@ class _CalendarScrollController extends ScrollController {
   }
 }
 
+class CalendarTaskFocusRequest {
+  const CalendarTaskFocusRequest({
+    required this.taskId,
+    required this.anchor,
+    required this.origin,
+  });
+
+  final String taskId;
+  final DateTime anchor;
+  final FocusNode? origin;
+
+  bool get ownsFocus {
+    final current = origin == null
+        ? FocusManager.instance.primaryFocus
+        : origin!.focusedControlInTree;
+    if (identical(current, origin)) return true;
+    return origin != null &&
+        !origin!.canRequestFocus &&
+        origin!.ancestors.contains(current);
+  }
+}
+
 class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
   final CalendarState state;
   final Function(DateTime, Offset)? onEmptySlotTapped;
   final Function(CalendarTask, DateTime)? onTaskDragEnd;
   final void Function(DateTime date) onDateSelected;
   final void Function(CalendarView view) onViewChanged;
-  final TaskFocusRequest? focusRequest;
+  final CalendarTaskFocusRequest? focusRequest;
+  final ValueChanged<CalendarTaskFocusRequest>? onFocusRequestHandled;
   final VoidCallback? onDragSessionStarted;
   final ValueChanged<Offset>? onDragGlobalPositionChanged;
   final VoidCallback? onDragSessionEnded;
@@ -171,6 +194,7 @@ class CalendarGrid<T extends BaseCalendarBloc> extends StatefulWidget {
     required this.onDateSelected,
     required this.onViewChanged,
     this.focusRequest,
+    this.onFocusRequestHandled,
     this.onDragSessionStarted,
     this.onDragGlobalPositionChanged,
     this.onDragSessionEnded,
@@ -283,7 +307,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
 
   bool get _isWidthDebounceActive =>
       _taskInteractionController.isWidthDebounceActive;
-  int? _lastHandledFocusToken;
+  CalendarTaskFocusRequest? _lastHandledFocusRequest;
   bool _isCompactActive = false;
   int? _preCompactZoomIndex;
   CalendarView? _lastNonDayView;
@@ -297,7 +321,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
   bool _scrollJumpScheduled = false;
   double? _pendingScrollJumpTarget;
   DateTime? _pendingScrollSlot;
-  TaskFocusRequest? _pendingFocusRequest;
+  CalendarTaskFocusRequest? _pendingFocusRequest;
   Offset? _contextMenuAnchor;
   bool _pendingPopoverGeometryUpdate = false;
   bool _pendingInteractionViewportRefresh = false;
@@ -672,10 +696,26 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     if (_pendingFocusRequest == null || !_verticalController.hasClients) {
       return;
     }
-    final TaskFocusRequest request = _pendingFocusRequest!;
+    final request = _pendingFocusRequest!;
+    if (!request.ownsFocus) {
+      _pendingFocusRequest = null;
+      widget.onFocusRequestHandled?.call(request);
+      return;
+    }
+    if (widget.state.viewMode != CalendarView.day ||
+        !DateUtils.isSameDay(widget.state.selectedDate, request.anchor)) {
+      return;
+    }
     _pendingFocusRequest = null;
+    widget.onFocusRequestHandled?.call(request);
+    final key = (
+      CalendarScheduleEntryKind.task,
+      request.taskId,
+      DateUtils.dateOnly(request.anchor),
+    );
+    if (!_scheduleFocus.itemKeys.contains(key)) return;
     _scrollToSlot(request.anchor, allowDeferral: false);
-    context.read<T>().add(const CalendarEvent.taskFocusCleared());
+    unawaited(_scheduleFocus.focusItem(key));
   }
 
   void _handleEdgeAutoScrollMove(double offsetPerFrame) {
@@ -1509,9 +1549,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
       _scheduleAutoScroll();
     }
 
-    if (widget.focusRequest != null &&
-        (oldWidget.focusRequest == null ||
-            oldWidget.focusRequest!.token != widget.focusRequest!.token)) {
+    if (widget.focusRequest != oldWidget.focusRequest) {
       _processFocusRequest(widget.focusRequest);
     }
 
@@ -1611,7 +1649,7 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                 isSheet: true,
                 inlineActions: inlineActions,
                 collectionMethod: collectionMethod,
-                onClose: () => Navigator.of(sheetContext).maybePop(),
+                onClose: () => Navigator.of(sheetContext).pop(),
                 scaffoldMessenger: scaffoldMessenger,
                 locationHelper: locationHelper,
                 onTaskUpdated: (updatedTask) {
@@ -1659,7 +1697,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                   context.read<T>().add(
                     CalendarEvent.taskDeleted(taskId: taskId),
                   );
-                  Navigator.of(sheetContext).maybePop();
                 },
               ),
             ),
@@ -2538,11 +2575,6 @@ class _CalendarGridState<T extends BaseCalendarBloc>
                                       CalendarEvent.taskDeleted(
                                         taskId: deletedTaskId,
                                       ),
-                                    );
-                                    _closeTaskPopover(
-                                      taskId,
-                                      reason:
-                                          _taskPopoverCloseReasonTaskDeleted,
                                     );
                                   },
                                 ),
@@ -3741,16 +3773,16 @@ class _CalendarGridState<T extends BaseCalendarBloc>
     context.read<T>().add(CalendarEvent.dayViewSelected(date: date));
   }
 
-  void _processFocusRequest(TaskFocusRequest? request) {
+  void _processFocusRequest(CalendarTaskFocusRequest? request) {
     if (request == null) {
       return;
     }
-    if (_lastHandledFocusToken == request.token) {
+    if (identical(_lastHandledFocusRequest, request)) {
       return;
     }
-    _lastHandledFocusToken = request.token;
+    _lastHandledFocusRequest = request;
     _pendingFocusRequest = request;
-    _fulfillFocusRequestIfReady();
+    _scheduleViewportRequests();
   }
 }
 

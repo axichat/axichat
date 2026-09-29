@@ -91,6 +91,11 @@ class _ChatMessageDetailsState extends State<ChatMessageDetails> {
                   : message.encryptionProtocol.isNotNone
                   ? LucideIcons.lock
                   : LucideIcons.messageCircle,
+              semanticLabel: isEmailMessage
+                  ? null
+                  : message.encryptionProtocol.isNotNone
+                  ? l10n.chatMessageEncrypted
+                  : l10n.chatMessageUnencrypted,
               size: sizing.menuItemIconSize,
               color: isEmailMessage ? colors.destructive : colors.primary,
             );
@@ -677,7 +682,11 @@ class _MessageTextDumpSection extends StatelessWidget {
           ],
         ),
         if (statusLabel != null)
-          Text(statusLabel, style: context.textTheme.muted),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(statusLabel, style: context.textTheme.muted),
+          ),
         if (hasNote) Text(trimmedNote, style: context.textTheme.muted),
         if (_canOpen)
           ShadCard(
@@ -775,16 +784,27 @@ class _MessageStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final spacing = context.spacing;
-    return ShadBadge.secondary(
-      padding: EdgeInsets.all(spacing.s),
-      child: Row(
-        spacing: spacing.xs,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          _MessageStatusIndicator(status: status),
-        ],
+    return Semantics(
+      container: true,
+      label: label,
+      value: switch (status) {
+        true => l10n.commonYesLabel,
+        false => l10n.commonNoLabel,
+        null => l10n.commonUnknownLabel,
+      },
+      excludeSemantics: true,
+      child: ShadBadge.secondary(
+        padding: EdgeInsets.all(spacing.s),
+        child: Row(
+          spacing: spacing.xs,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label),
+            _MessageStatusIndicator(status: status),
+          ],
+        ),
       ),
     );
   }

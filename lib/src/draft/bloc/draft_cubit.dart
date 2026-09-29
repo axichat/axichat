@@ -56,7 +56,13 @@ class DraftSearchSnapshot extends Equatable {
   List<Object?> get props => [query, filterAttachmentsOnly, sortOrder];
 }
 
-enum DraftSendFailureType { noRecipients, noContent, draftConflict, sendFailed }
+enum DraftSendFailureType {
+  noRecipients,
+  noContent,
+  draftConflict,
+  sendInProgress,
+  sendFailed,
+}
 
 enum DraftAttachmentAppendException implements Exception {
   draftUnavailable,
@@ -227,11 +233,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   }
 
   final MessageService _messageService;
+  final Object _draftOperationOwner = Object();
   EmailService? _emailService;
   List<Draft>? _items;
   List<DraftReplicaValue> _syncIssues = const <DraftReplicaValue>[];
   final Set<String> _sendingOwnerIds = <String>{};
-  final Map<int, Future<void>> _draftMutationTails = <int, Future<void>>{};
   DraftSearchSnapshot _searchSnapshot = const DraftSearchSnapshot(
     query: '',
     filterAttachmentsOnly: false,
@@ -264,7 +270,7 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
 
   @override
   Future<void> close() async {
-    await Future.wait(_draftMutationTails.values);
+    await _messageService.settleDraftMutations(owner: _draftOperationOwner);
     await _draftsSubscription.cancel();
     await _draftSyncIssuesSubscription.cancel();
     return super.close();
@@ -362,7 +368,8 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
           attachment: stage.attachment,
           stagedAttachment: stage.staged,
         );
-      } on composer_attachment_staging.ComposerAttachmentStagingException {}
+      } on composer_attachment_staging.ComposerAttachmentStagingException {
+      }
     }
     return PendingAttachment(
       id: metadata.id,
@@ -614,154 +621,187 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
         const <FileMetadataData>[],
     List<DraftForwardedBlock> forwardedBlocks = const <DraftForwardedBlock>[],
     bool autosaveEnabled = false,
-  }) => _serializeDraftMutation(
-    draftId: id,
-    operation: () async {
-      final submittedRecipientKeys = <ComposerRecipientKey>{
-        ...xmppTargets.map((target) => target.recipientKey),
-        ...emailTargets.map((target) => target.recipientKey),
-      };
-      if (submittedRecipientKeys.length != recipientSelections.length ||
-          !submittedRecipientKeys.containsAll(recipientSelections.keys)) {
-        throw StateError(
-          'Visible send recipients do not match draft recipients.',
-        );
-      }
-      final assembled = DraftForwardedContent.compose(
-        introText: body,
-        forwardedBlocks: forwardedBlocks,
-      );
-      if (submittedRecipientKeys.isEmpty ||
-          (subject?.trim().isNotEmpty != true &&
-              assembled.plainText.trim().isEmpty &&
-              attachments.isEmpty)) {
-        return _sendDraftTransport(
-          xmppTargets: xmppTargets,
-          emailTargets: emailTargets,
-          body: body,
-          shareTokenSignatureEnabled: shareTokenSignatureEnabled,
-          ownerId: ownerId,
-          subject: subject,
-          quoteTarget: quoteTarget,
-          attachments: attachments,
-          forwardedBlocks: forwardedBlocks,
-        );
-      }
-      _sendingOwnerIds.add(ownerId);
-      emit(
-        DraftSending(
-          items: _items,
-          visibleItems: _visibleItems,
-          syncIssues: _syncIssues,
-          sendingOwnerIds: _sendingOwnerSnapshot,
-          ownerId: ownerId,
-          preparing: true,
-        ),
-      );
-      DraftSendOutcome finishManagedSend(DraftSendOutcome outcome) {
-        _sendingOwnerIds.remove(ownerId);
-        final failureType = outcome.failureType;
-        emit(
-          failureType == null
-              ? DraftSendComplete(
-                  items: _items,
-                  visibleItems: _visibleItems,
-                  syncIssues: _syncIssues,
-                  sendingOwnerIds: _sendingOwnerSnapshot,
-                  ownerId: ownerId,
-                )
-              : DraftFailure(
-                  failureType,
-                  items: _items,
-                  visibleItems: _visibleItems,
-                  syncIssues: _syncIssues,
-                  sendingOwnerIds: _sendingOwnerSnapshot,
-                  ownerId: ownerId,
-                ),
-        );
-        return outcome;
-      }
-
-      try {
-        final Draft preparedDraft;
-        try {
-          preparedDraft = await _messageService.prepareDraftForSend(
-            id: id,
-            baseCausalToken: causalToken,
-            recipients: recipientSelections.values.toList(growable: false),
-            body: body,
-            subject: subject,
-            quotingStanzaId: quoteTarget?.stanzaId,
-            quotingOriginId: quoteTarget?.originId,
-            quotingMucStanzaId: quoteTarget?.mucStanzaId,
-            quotingEmailMessageId: quoteTarget?.emailMessageId,
-            quotingEmailAccountJid: quoteTarget?.emailAccountJid,
-            attachments: attachments,
-            preservedAttachmentMetadata: preservedAttachmentMetadata,
+    Completer<Draft?>? accepted,
+  }) async {
+    try {
+      return await _messageService.runDraftSend(
+        draftId: id,
+        owner: _draftOperationOwner,
+        operation: (sendOperation) async {
+          final submittedRecipientKeys = <ComposerRecipientKey>{
+            ...xmppTargets.map((target) => target.recipientKey),
+            ...emailTargets.map((target) => target.recipientKey),
+          };
+          if (submittedRecipientKeys.length != recipientSelections.length ||
+              !submittedRecipientKeys.containsAll(recipientSelections.keys)) {
+            throw StateError(
+              'Visible send recipients do not match draft recipients.',
+            );
+          }
+          final assembled = DraftForwardedContent.compose(
+            introText: body,
             forwardedBlocks: forwardedBlocks,
-            autosaveEnabled: autosaveEnabled,
           );
-        } on DraftMutationException {
-          return finishManagedSend(
-            DraftSendOutcome.blocked(
-              failureType: DraftSendFailureType.draftConflict,
+          if (submittedRecipientKeys.isEmpty ||
+              (subject?.trim().isNotEmpty != true &&
+                  assembled.plainText.trim().isEmpty &&
+                  attachments.isEmpty)) {
+            return _sendDraftTransport(
+              xmppTargets: xmppTargets,
+              emailTargets: emailTargets,
+              body: body,
+              shareTokenSignatureEnabled: shareTokenSignatureEnabled,
+              ownerId: ownerId,
+              subject: subject,
+              quoteTarget: quoteTarget,
+              attachments: attachments,
+              forwardedBlocks: forwardedBlocks,
+            );
+          }
+          _sendingOwnerIds.add(ownerId);
+          emit(
+            DraftSending(
+              items: _items,
+              visibleItems: _visibleItems,
+              syncIssues: _syncIssues,
+              sendingOwnerIds: _sendingOwnerSnapshot,
+              ownerId: ownerId,
+              preparing: true,
             ),
           );
-        } on XmppException {
-          return finishManagedSend(
-            DraftSendOutcome.blocked(
-              failureType: DraftSendFailureType.sendFailed,
-            ),
-          );
-        } on composer_attachment_staging.ComposerAttachmentStagingException {
-          return finishManagedSend(
-            DraftSendOutcome.blocked(
-              failureType: DraftSendFailureType.sendFailed,
-            ),
-          );
-        } on FileSystemException {
-          return finishManagedSend(
-            DraftSendOutcome.blocked(
-              failureType: DraftSendFailureType.sendFailed,
-            ),
-          );
-        }
-        if (attachments.length !=
-            preparedDraft.attachmentMetadata.values.length) {
-          return finishManagedSend(
-            DraftSendOutcome.blocked(
-              failureType: DraftSendFailureType.sendFailed,
-            ).withRemainingDraft(preparedDraft),
-          );
-        }
-        final outcome = await _sendDraftTransport(
-          xmppTargets: xmppTargets,
-          emailTargets: emailTargets,
-          body: body,
-          shareTokenSignatureEnabled: shareTokenSignatureEnabled,
-          ownerId: ownerId,
-          subject: subject,
-          quoteTarget: quoteTarget,
-          attachments: attachments,
-          forwardedBlocks: forwardedBlocks,
-          stateOwner: _DraftSendStateOwner.composer,
-        );
-        if (!outcome.succeeded) {
-          return finishManagedSend(outcome.withRemainingDraft(preparedDraft));
-        }
-        try {
-          await _messageService.markDraftSent(preparedDraft);
-          return finishManagedSend(outcome);
-        } on XmppException {
-          return finishManagedSend(outcome.withRemainingDraft(preparedDraft));
-        }
-      } finally {
-        if (_sendingOwnerIds.remove(ownerId)) {
-          emit(_currentLifecycleState());
-        }
-      }
-    },
-  );
+          DraftSendOutcome finishManagedSend(DraftSendOutcome outcome) {
+            _sendingOwnerIds.remove(ownerId);
+            final failureType = outcome.failureType;
+            emit(
+              failureType == null
+                  ? DraftSendComplete(
+                      items: _items,
+                      visibleItems: _visibleItems,
+                      syncIssues: _syncIssues,
+                      sendingOwnerIds: _sendingOwnerSnapshot,
+                      ownerId: ownerId,
+                      remainingDraft: accepted?.isCompleted == true
+                          ? outcome.remainingDraft
+                          : null,
+                    )
+                  : DraftFailure(
+                      failureType,
+                      items: _items,
+                      visibleItems: _visibleItems,
+                      syncIssues: _syncIssues,
+                      sendingOwnerIds: _sendingOwnerSnapshot,
+                      ownerId: ownerId,
+                      remainingDraft: accepted?.isCompleted == true
+                          ? outcome.remainingDraft
+                          : null,
+                      partialSend: outcome.incomplete,
+                    ),
+            );
+            return outcome;
+          }
+
+          try {
+            final Draft preparedDraft;
+            try {
+              preparedDraft = await _messageService.prepareDraftForSend(
+                sendOperation: sendOperation,
+                id: id,
+                baseCausalToken: causalToken,
+                recipients: recipientSelections.values.toList(growable: false),
+                body: body,
+                subject: subject,
+                quotingStanzaId: quoteTarget?.stanzaId,
+                quotingOriginId: quoteTarget?.originId,
+                quotingMucStanzaId: quoteTarget?.mucStanzaId,
+                quotingEmailMessageId: quoteTarget?.emailMessageId,
+                quotingEmailAccountJid: quoteTarget?.emailAccountJid,
+                attachments: attachments,
+                preservedAttachmentMetadata: preservedAttachmentMetadata,
+                forwardedBlocks: forwardedBlocks,
+                autosaveEnabled: autosaveEnabled,
+              );
+            } on DraftMutationException {
+              return finishManagedSend(
+                DraftSendOutcome.blocked(
+                  failureType: DraftSendFailureType.draftConflict,
+                ),
+              );
+            } on XmppException {
+              return finishManagedSend(
+                DraftSendOutcome.blocked(
+                  failureType: DraftSendFailureType.sendFailed,
+                ),
+              );
+            } on composer_attachment_staging.ComposerAttachmentStagingException {
+              return finishManagedSend(
+                DraftSendOutcome.blocked(
+                  failureType: DraftSendFailureType.sendFailed,
+                ),
+              );
+            } on FileSystemException {
+              return finishManagedSend(
+                DraftSendOutcome.blocked(
+                  failureType: DraftSendFailureType.sendFailed,
+                ),
+              );
+            }
+            if (attachments.length !=
+                preparedDraft.attachmentMetadata.values.length) {
+              return finishManagedSend(
+                DraftSendOutcome.blocked(
+                  failureType: DraftSendFailureType.sendFailed,
+                ).withRemainingDraft(preparedDraft),
+              );
+            }
+            accepted?.complete(preparedDraft);
+            final outcome = await _sendDraftTransport(
+              xmppTargets: xmppTargets,
+              emailTargets: emailTargets,
+              body: body,
+              shareTokenSignatureEnabled: shareTokenSignatureEnabled,
+              ownerId: ownerId,
+              subject: subject,
+              quoteTarget: quoteTarget,
+              attachments: attachments,
+              forwardedBlocks: forwardedBlocks,
+              stateOwner: _DraftSendStateOwner.composer,
+            );
+            if (!outcome.succeeded) {
+              return finishManagedSend(
+                outcome.withRemainingDraft(preparedDraft),
+              );
+            }
+            try {
+              await _messageService.markDraftSent(
+                preparedDraft,
+                sendOperation: sendOperation,
+              );
+              return finishManagedSend(outcome);
+            } on XmppException {
+              return finishManagedSend(
+                outcome.withRemainingDraft(preparedDraft),
+              );
+            }
+          } finally {
+            if (_sendingOwnerIds.remove(ownerId)) {
+              emit(_currentLifecycleState());
+            }
+          }
+        },
+      );
+    } on DraftMutationException catch (error) {
+      if (error != DraftMutationException.sendInProgress) rethrow;
+      return DraftSendOutcome.blocked(
+        failureType: DraftSendFailureType.sendInProgress,
+      );
+    } on XmppAbortedException {
+      return DraftSendOutcome.blocked(
+        failureType: DraftSendFailureType.sendFailed,
+      );
+    } finally {
+      if (accepted != null && !accepted.isCompleted) accepted.complete(null);
+    }
+  }
 
   Future<DraftSendOutcome> _sendDraftTransport({
     required List<XmppRecipientIntent> xmppTargets,
@@ -1070,26 +1110,11 @@ class DraftCubit extends Cubit<DraftState> with BlocCache<DraftState> {
   Future<T> _serializeDraftMutation<T>({
     required int? draftId,
     required Future<T> Function() operation,
-  }) async {
-    if (draftId == null) {
-      return operation();
-    }
-    final previous = _draftMutationTails[draftId];
-    final completion = Completer<void>();
-    final tail = completion.future;
-    _draftMutationTails[draftId] = tail;
-    try {
-      if (previous != null) {
-        await previous;
-      }
-      return await operation();
-    } finally {
-      completion.complete();
-      if (identical(_draftMutationTails[draftId], tail)) {
-        _draftMutationTails.remove(draftId);
-      }
-    }
-  }
+  }) => _messageService.runDraftMutation(
+    draftId: draftId,
+    owner: _draftOperationOwner,
+    operation: operation,
+  );
 
   Future<void> _deleteDraftAttachmentMetadataIds(
     Iterable<String> metadataIds,

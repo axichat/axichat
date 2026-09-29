@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:animations/animations.dart';
+import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/axi_motion.dart';
 import 'package:axichat/src/common/ui/axi_surface_scope.dart';
 import 'package:axichat/src/common/ui/keyboard_pop_scope.dart';
@@ -27,13 +28,13 @@ Future<T?> showFadeScaleDialog<T>({
   FocusNode? initialFocusNode,
   String? semanticsLabel,
 }) {
-  final Color? themeBarrierColor = Theme.of(context).dialogTheme.barrierColor;
-  final Color resolvedBarrierColor =
-      barrierColor ?? themeBarrierColor ?? defaultDialogBarrierColor;
+  final Color resolvedBarrierColor = barrierColor ?? context.dialogBarrierColor;
   final String resolvedBarrierLabel =
       barrierLabel ??
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  final Duration resolvedDuration = transitionDuration ?? baseAnimationDuration;
+  final Duration resolvedDuration = context.reduceOrnamentalMotion
+      ? Duration.zero
+      : transitionDuration ?? baseAnimationDuration;
   final ShadThemeData shadTheme = ShadTheme.of(context, listen: false);
   final bool shouldRequestFocus =
       requestFocus ??
@@ -72,7 +73,12 @@ Future<T?> showFadeScaleDialog<T>({
     requestFocus: requestFocus,
     transitionDuration: resolvedDuration,
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      return FadeScaleTransition(animation: animation, child: child);
+      return FadeScaleTransition(
+        animation: context.reduceOrnamentalMotion
+            ? const AlwaysStoppedAnimation<double>(1)
+            : animation,
+        child: child,
+      );
     },
   );
 }

@@ -53,6 +53,7 @@ class JidInput extends StatelessWidget {
           AddressAutocompleteOptions(options: options, onSelected: onSelected),
       fieldViewBuilder: (context, controller, focus, selectHighlighted) {
         final input = AxiTextInput(
+          semanticsLabel: context.l10n.linkedXmppAccountJidLabel,
           controller: controller,
           focusNode: focus,
           autocorrect: false,

@@ -1016,12 +1016,14 @@ class ChatsCubit extends Cubit<ChatsState> {
     return _chatsService.loadCompleteChatHistory(jid: jid);
   }
 
-  Future<void> createChatRoom({
+  Future<ChatsCreateRoomFailure?> createChatRoom({
     required String title,
     String? nickname,
     AvatarUploadPayload? avatar,
   }) async {
-    if (state.creationStatus.isLoading) return;
+    if (state.creationStatus.isLoading) {
+      return ChatsCreateRoomFailure.unknown;
+    }
     emit(
       state.copyWith(
         creationStatus: RequestStatus.loading,
@@ -1045,6 +1047,7 @@ class ChatsCubit extends Cubit<ChatsState> {
         () => openChat(jid: roomJid),
         operationName: 'ChatsCubit.openCreatedRoom',
       );
+      return null;
     } on XmppMucCreateConflictException {
       emit(
         state.copyWith(
@@ -1052,6 +1055,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           creationFailure: ChatsCreateRoomFailure.alreadyExists,
         ),
       );
+      return ChatsCreateRoomFailure.alreadyExists;
     } on Exception {
       emit(
         state.copyWith(
@@ -1059,6 +1063,7 @@ class ChatsCubit extends Cubit<ChatsState> {
           creationFailure: ChatsCreateRoomFailure.unknown,
         ),
       );
+      return ChatsCreateRoomFailure.unknown;
     }
   }
 
@@ -1114,6 +1119,8 @@ class ChatsCubit extends Cubit<ChatsState> {
     try {
       await _chatsService.renameChatContact(jid: jid, displayName: displayName);
       return true;
+    } on XmppAbortedException {
+      return false;
     } on XmppContactDirectoryException {
       return false;
     }

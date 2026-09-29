@@ -2,24 +2,18 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:axichat/src/app.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
-import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
-import 'package:axichat/src/calendar/interop/calendar_export_saver.dart';
-import 'package:axichat/src/calendar/interop/calendar_ics_codec.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_experience_state.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
@@ -33,7 +27,6 @@ import 'package:axichat/src/calendar/view/shell/calendar_loading_overlay.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_mobile_tab_shell.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_hover_title_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_task_feedback_observer.dart';
-import 'package:axichat/src/calendar/interop/calendar_transfer_service.dart';
 import 'package:axichat/src/calendar/bloc/guest/guest_calendar_bloc.dart';
 
 class GuestCalendarWidget extends StatefulWidget {
@@ -64,6 +57,53 @@ class _GuestCalendarWidgetState
   bool _previewOverlayDismissed = false;
   bool _showOverflowViewActions = false;
   bool _includeWeekViewAction = false;
+  final FocusNode _dateFocusNode = FocusNode(
+    debugLabel: 'Guest calendar date navigator',
+  );
+  final FocusScopeNode _calendarFocusScope = FocusScopeNode(
+    debugLabel: 'Guest calendar preview',
+    skipTraversal: true,
+    traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+
+  bool get _previewCovered =>
+      widget.showPreviewOverlay && !_previewOverlayDismissed;
+
+  @override
+  FocusNode get navigationDateFocusNode => _dateFocusNode;
+
+  @override
+  bool get calendarKeyboardAutofocus => !widget.showPreviewOverlay;
+
+  @override
+  bool get calendarKeyboardEnabled => !_previewCovered;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPreviewFocus();
+  }
+
+  @override
+  void didUpdateWidget(covariant GuestCalendarWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPreviewFocus();
+  }
+
+  void _syncPreviewFocus() {
+    _calendarFocusScope
+      ..canRequestFocus = !_previewCovered
+      ..descendantsAreFocusable = !_previewCovered
+      ..descendantsAreTraversable = !_previewCovered;
+  }
+
+  void _revealPreview() {
+    setState(() => _previewOverlayDismissed = true);
+    _syncPreviewFocus();
+    if (_dateFocusNode.context != null && _dateFocusNode.canRequestFocus) {
+      _dateFocusNode.requestFocus();
+    }
+  }
 
   @override
   BuildContext get calendarModalContext {
@@ -75,6 +115,8 @@ class _GuestCalendarWidgetState
 
   @override
   void dispose() {
+    _calendarFocusScope.dispose();
+    _dateFocusNode.dispose();
     _hoverTitleController.dispose();
     super.dispose();
   }
@@ -203,6 +245,7 @@ class _GuestCalendarWidgetState
       navigatorKey: _calendarNavigatorKey,
       modalAnchorKey: _calendarModalAnchorKey,
       useSheetBottomSafeArea: true,
+      requestFocus: !_previewCovered,
       child: CalendarHoverTitleScope(
         controller: _hoverTitleController,
         child: SafeArea(
@@ -225,26 +268,19 @@ class _GuestCalendarWidgetState
         ),
       ),
     );
-    if (!widget.showPreviewOverlay || _previewOverlayDismissed) {
-      return _GuestSystemBackScope(
-        handleSystemBackToLogin: widget.handleSystemBackToLogin,
-        onNavigateBack: _handleSystemBackNavigation,
-        child: content,
-      );
-    }
     return _GuestSystemBackScope(
       handleSystemBackToLogin: widget.handleSystemBackToLogin,
       onNavigateBack: _handleSystemBackNavigation,
       child: Stack(
         children: [
-          content,
-          Positioned.fill(
-            child: _GuestDesktopOverlay(
-              onPressed: () {
-                setState(() => _previewOverlayDismissed = true);
-              },
-            ),
+          FocusScope.withExternalFocusNode(
+            focusScopeNode: _calendarFocusScope,
+            child: ExcludeSemantics(excluding: _previewCovered, child: content),
           ),
+          if (_previewCovered)
+            Positioned.fill(
+              child: _GuestDesktopOverlay(onPressed: _revealPreview),
+            ),
         ],
       ),
     );
@@ -541,7 +577,7 @@ class _GuestDesktopOverlay extends StatelessWidget {
   }
 }
 
-class _GuestTransferMenu extends StatefulWidget {
+class _GuestTransferMenu extends StatelessWidget {
   const _GuestTransferMenu({
     required this.state,
     required this.showViewActions,
@@ -553,214 +589,19 @@ class _GuestTransferMenu extends StatefulWidget {
   final bool includeWeekViewAction;
 
   @override
-  State<_GuestTransferMenu> createState() => _GuestTransferMenuState();
-}
-
-const String _guestCalendarExportFilePrefix = 'axichat_guest_calendar';
-
-class _GuestTransferMenuState extends State<_GuestTransferMenu> {
-  final CalendarTransferService _transferService =
-      const CalendarTransferService();
-  bool _exporting = false;
-  ({int? taskCount, bool isFullModel})? _pendingImport;
-
-  @override
   Widget build(BuildContext context) {
-    final bool hasCalendarData = widget.state.model.hasCalendarData;
-    final bool busy = _exporting || widget.state.isLoading;
-    return BlocListener<GuestCalendarBloc, CalendarState>(
-      listenWhen: (previous, current) =>
-          previous.isLoading != current.isLoading,
-      listener: _handleCalendarStateChanged,
-      child: CalendarTransferMenuButton(
-        hasCalendarData: hasCalendarData,
-        onExport: _handleExportAll,
-        onBackup: _handleBackupAll,
-        onImport: _handleImportCalendar,
-        additionalActions: widget.showViewActions
-            ? calendarViewMenuActions(
-                context: context,
-                selectedView: widget.state.viewMode,
-                includeWeek: widget.includeWeekViewAction,
-                onChanged: (view) => context.read<GuestCalendarBloc>().add(
-                  CalendarEvent.viewChanged(view: view),
-                ),
-              )
-            : null,
-        busy: busy,
-      ),
+    return CalendarTransferMenu<GuestCalendarBloc>(
+      state: state,
+      additionalActions: showViewActions
+          ? calendarViewMenuActions(
+              context: context,
+              selectedView: state.viewMode,
+              includeWeek: includeWeekViewAction,
+              onChanged: (view) => context.read<GuestCalendarBloc>().add(
+                CalendarEvent.viewChanged(view: view),
+              ),
+            )
+          : null,
     );
-  }
-
-  void _handleCalendarStateChanged(BuildContext _, CalendarState state) {
-    final pendingImport = _pendingImport;
-    if (pendingImport == null || state.isLoading) {
-      return;
-    }
-    if (state.importError == null &&
-        state.lastImportedTaskIds.isEmpty &&
-        state.lastImportedModelChecksum == null) {
-      return;
-    }
-    _pendingImport = null;
-    final int? taskCount = pendingImport.taskCount;
-    final bool importedFullModel = pendingImport.isFullModel;
-    if (state.importError != null) {
-      FeedbackSystem.showError(context, context.l10n.calendarGuestImportFailed);
-      return;
-    }
-    if (importedFullModel) {
-      FeedbackSystem.showSuccess(
-        context,
-        context.l10n.calendarGuestImportSuccess,
-      );
-      return;
-    }
-    if (taskCount != null) {
-      FeedbackSystem.showSuccess(
-        context,
-        context.l10n.calendarGuestImportTasksSuccess(taskCount),
-      );
-    }
-  }
-
-  Future<void> _handleExportAll() async {
-    if (_exporting || widget.state.isLoading) return;
-    final l10n = context.l10n;
-    setState(() => _exporting = true);
-    try {
-      final model = widget.state.model;
-      if (!model.hasCalendarData) {
-        FeedbackSystem.showInfo(context, l10n.calendarGuestExportNoData);
-        return;
-      }
-      final File file = await _transferService.exportIcs(
-        model: model,
-        fileNamePrefix: _guestCalendarExportFilePrefix,
-      );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
-    } on CalendarIcsExportFailure catch (failure) {
-      if (!mounted) return;
-      FeedbackSystem.showError(context, failure.message(l10n));
-    } on FileSystemException catch (error) {
-      if (!mounted) return;
-      FeedbackSystem.showError(
-        context,
-        l10n.calendarGuestExportFailed(error.toString()),
-      );
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      FeedbackSystem.showError(
-        context,
-        l10n.calendarGuestExportFailed(error.toString()),
-      );
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
-  Future<void> _handleBackupAll() async {
-    if (_exporting || widget.state.isLoading) return;
-    final l10n = context.l10n;
-    setState(() => _exporting = true);
-    try {
-      final model = widget.state.model;
-      if (!model.hasCalendarData) {
-        FeedbackSystem.showInfo(context, l10n.calendarGuestExportNoData);
-        return;
-      }
-      final File file = await _transferService.exportModel(
-        model: model,
-        fileNamePrefix: '${_guestCalendarExportFilePrefix}_full',
-      );
-      if (!mounted) return;
-      final savePath = await saveCalendarExport(file: file);
-      if (savePath == null || savePath.trim().isEmpty) return;
-      if (!mounted) return;
-      FeedbackSystem.showSuccess(context, l10n.calendarExportReady);
-    } catch (error) {
-      if (!mounted) return;
-      FeedbackSystem.showError(
-        context,
-        l10n.calendarGuestExportFailed(error.toString()),
-      );
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
-  Future<void> _handleImportCalendar() async {
-    if (_exporting || widget.state.isLoading) return;
-    try {
-      final shouldImport = await confirm(
-        context,
-        title: context.l10n.calendarGuestImportTitle,
-        message: context.l10n.calendarGuestImportWarningMessage,
-        confirmLabel: context.l10n.calendarGuestImportConfirmLabel,
-      );
-      if (shouldImport != true) {
-        return;
-      }
-      final pickerResult = await FilePicker.platform.pickFiles(
-        allowMultiple: false,
-        type: FileType.custom,
-        allowedExtensions: const ['ics', 'json'],
-      );
-      if (pickerResult == null || pickerResult.files.isEmpty) {
-        return;
-      }
-      final path = pickerResult.files.single.path;
-      if (path == null) {
-        if (!mounted) return;
-        FeedbackSystem.showError(
-          context,
-          context.l10n.calendarGuestImportFileAccessError,
-        );
-        return;
-      }
-      final file = File(path);
-      final importResult = await _transferService.importFromFile(file);
-      if (importResult.isFullModel && importResult.model != null) {
-        final importedModel = importResult.model!;
-        if (!importedModel.hasCalendarData) {
-          if (!mounted) return;
-          FeedbackSystem.showInfo(
-            context,
-            context.l10n.calendarGuestImportNoData,
-          );
-          return;
-        }
-        if (!mounted) return;
-        _pendingImport = (taskCount: null, isFullModel: true);
-        context.read<GuestCalendarBloc>().add(
-          CalendarEvent.modelImported(model: importedModel),
-        );
-        return;
-      }
-      final tasks = importResult.tasks;
-      if (tasks.isEmpty) {
-        if (!mounted) return;
-        FeedbackSystem.showInfo(
-          context,
-          context.l10n.calendarGuestImportNoTasks,
-        );
-        return;
-      }
-      if (!mounted) return;
-      _pendingImport = (taskCount: tasks.length, isFullModel: false);
-      context.read<GuestCalendarBloc>().add(
-        CalendarEvent.tasksImported(tasks: tasks),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      FeedbackSystem.showError(
-        context,
-        context.l10n.calendarGuestImportError(error.toString()),
-      );
-    }
   }
 }

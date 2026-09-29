@@ -545,6 +545,7 @@ final class ChatMessageSent extends ChatEvent {
     this.draftCausalToken,
     this.oneShotTransportOverride,
     this.completer,
+    this.accepted,
   });
 
   final String chatId;
@@ -560,6 +561,7 @@ final class ChatMessageSent extends ChatEvent {
   final DraftCausalToken? draftCausalToken;
   final MessageTransport? oneShotTransportOverride;
   final Completer<ChatSendOutcome>? completer;
+  final Completer<Draft?>? accepted;
 
   @override
   List<Object?> get props => [
@@ -576,6 +578,7 @@ final class ChatMessageSent extends ChatEvent {
     draftCausalToken,
     oneShotTransportOverride,
     completer,
+    accepted,
   ];
 }
 
@@ -646,12 +649,16 @@ final class ChatAttachmentAutoDownloadToggled extends ChatEvent {
 }
 
 final class ChatAttachmentAutoDownloadRequested extends ChatEvent {
-  const ChatAttachmentAutoDownloadRequested(this.messageId);
+  const ChatAttachmentAutoDownloadRequested({
+    required this.chatId,
+    required this.messageId,
+  });
 
+  final String chatId;
   final String messageId;
 
   @override
-  List<Object?> get props => [messageId];
+  List<Object?> get props => [chatId, messageId];
 }
 
 final class ChatResponsivityChanged extends ChatEvent {
@@ -992,15 +999,17 @@ final class ChatInviteRequested extends ChatEvent {
     required this.chat,
     required this.roomState,
     this.reason,
+    this.completer,
   });
 
   final String jid;
   final Chat chat;
   final RoomState? roomState;
   final String? reason;
+  final Completer<ChatMessageKey?>? completer;
 
   @override
-  List<Object?> get props => [jid, chat, roomState, reason];
+  List<Object?> get props => [jid, chat, roomState, reason, completer];
 }
 
 final class ChatModerationActionRequested extends ChatEvent {
@@ -1020,7 +1029,7 @@ final class ChatModerationActionRequested extends ChatEvent {
   final Chat chat;
   final RoomState? roomState;
   final String? reason;
-  final Completer<void>? completer;
+  final Completer<ChatMessageKey?>? completer;
 
   @override
   List<Object?> get props => [
@@ -1078,50 +1087,59 @@ final class ChatSubjectChanged extends ChatEvent {
 final class ChatInviteRevocationRequested extends ChatEvent {
   const ChatInviteRevocationRequested({
     required this.message,
-    required this.inviteeJidFallback,
+    required this.completer,
   });
 
   final Message message;
-  final String? inviteeJidFallback;
+  final Completer<bool> completer;
 
   @override
-  List<Object?> get props => [message, inviteeJidFallback];
+  List<Object?> get props => [message, completer];
 }
 
 final class ChatInviteJoinRequested extends ChatEvent {
-  const ChatInviteJoinRequested(this.message);
+  const ChatInviteJoinRequested(this.message, {required this.completer});
 
   final Message message;
+  final Completer<bool> completer;
 
   @override
-  List<Object?> get props => const [];
+  List<Object?> get props => [message, completer];
 }
 
 final class ChatLeaveRoomRequested extends ChatEvent {
-  const ChatLeaveRoomRequested({this.completer});
+  const ChatLeaveRoomRequested({required this.chatId, this.completer});
 
+  final String chatId;
   final Completer<void>? completer;
 
   @override
-  List<Object?> get props => [completer];
+  List<Object?> get props => [chatId, completer];
 }
 
 final class ChatDestroyRoomRequested extends ChatEvent {
-  const ChatDestroyRoomRequested({this.completer});
+  const ChatDestroyRoomRequested({required this.chatId, this.completer});
 
+  final String chatId;
   final Completer<void>? completer;
 
   @override
-  List<Object?> get props => [completer];
+  List<Object?> get props => [chatId, completer];
 }
 
 final class ChatNicknameChangeRequested extends ChatEvent {
-  const ChatNicknameChangeRequested({required this.nickname});
+  const ChatNicknameChangeRequested({
+    required this.chatId,
+    required this.nickname,
+    this.completer,
+  });
 
+  final String chatId;
   final String nickname;
+  final Completer<ChatMessageKey?>? completer;
 
   @override
-  List<Object?> get props => [nickname];
+  List<Object?> get props => [chatId, nickname, completer];
 }
 
 final class ChatRoomAvatarChangeRequested extends ChatEvent {
@@ -1129,14 +1147,16 @@ final class ChatRoomAvatarChangeRequested extends ChatEvent {
     required this.avatar,
     required this.chat,
     required this.roomState,
+    this.completer,
   });
 
   final AvatarUploadPayload avatar;
   final Chat chat;
   final RoomState roomState;
+  final Completer<ChatMessageKey?>? completer;
 
   @override
-  List<Object?> get props => [avatar.hash, chat, roomState];
+  List<Object?> get props => [avatar.hash, chat, roomState, completer];
 }
 
 final class ChatContactRenameRequested extends ChatEvent {
@@ -1145,12 +1165,14 @@ final class ChatContactRenameRequested extends ChatEvent {
     required this.chat,
     required this.successMessage,
     required this.failureMessage,
+    this.completer,
   });
 
   final String displayName;
   final Chat chat;
   final String successMessage;
   final String failureMessage;
+  final Completer<bool>? completer;
 
   @override
   List<Object?> get props => [
@@ -1158,5 +1180,6 @@ final class ChatContactRenameRequested extends ChatEvent {
     chat,
     successMessage,
     failureMessage,
+    completer,
   ];
 }

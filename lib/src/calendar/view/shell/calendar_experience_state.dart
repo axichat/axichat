@@ -17,6 +17,7 @@ import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_acl.dart';
 import 'package:axichat/src/calendar/models/calendar_critical_path.dart';
 import 'package:axichat/src/calendar/models/calendar_task.dart';
+import 'package:axichat/src/calendar/models/calendar_model.dart';
 import 'package:axichat/src/calendar/view/tasks/location_autocomplete.dart';
 import 'package:axichat/src/calendar/view/shell/responsive_helper.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_navigation.dart';
@@ -26,6 +27,7 @@ import 'package:axichat/src/calendar/view/tasks/quick_add_modal.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_drag_tab_mixin.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_error_banner.dart';
 import 'package:axichat/src/calendar/view/grid/calendar_grid_host.dart';
+import 'package:axichat/src/calendar/view/grid/calendar_grid.dart';
 import 'package:axichat/src/calendar/view/grid/task_interaction_controller.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_keyboard_scope.dart';
 import 'package:axichat/src/calendar/view/shell/calendar_loading_overlay.dart';
@@ -68,6 +70,7 @@ abstract class CalendarExperienceState<
   String? _lastFocusedCriticalPathNoticePathId;
   String? _lastObservedFocusedCriticalPathId;
   int _calendarTaskDragTipMobileTabIndex = 0;
+  CalendarTaskFocusRequest? _taskFocusRequest;
 
   @protected
   CalendarSizeClass? get previousLayoutSizeClass => _previousLayoutSizeClass;
@@ -216,6 +219,7 @@ abstract class CalendarExperienceState<
               _handleCalendarNonGridDragRegionHoverChanged,
           taskClipboardController: _taskClipboardController,
           meetingSchedulingEnabled: meetingSchedulingEnabled,
+          onFocusTask: _focusCalendarTask,
         );
         final bool isMonthView = state.viewMode == CalendarView.month;
         final Widget calendarSurface = isMonthView
@@ -227,6 +231,8 @@ abstract class CalendarExperienceState<
               )
             : CalendarGridHost<B>(
                 state: state,
+                focusRequest: _taskFocusRequest,
+                onFocusRequestHandled: _clearTaskFocusRequest,
                 onEvent: (event) => context.read<B>().add(event),
                 onEmptySlotTapped: _onEmptySlotTapped,
                 onTaskDragEnd: _onTaskDragEnd,
@@ -336,7 +342,8 @@ abstract class CalendarExperienceState<
           child: ColoredBox(
             color: surfaceColor,
             child: CalendarKeyboardScope(
-              autofocus: true,
+              autofocus: calendarKeyboardAutofocus,
+              enabled: calendarKeyboardEnabled,
               canUndo: state.canUndo,
               canRedo: state.canRedo,
               onUndo: () =>
@@ -550,22 +557,9 @@ abstract class CalendarExperienceState<
       locationHelper: helper,
       locateCalendarBloc: () => calendarBloc,
       meetingSchedulingEnabled: meetingSchedulingEnabled,
-      onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.add(
-        CalendarEvent.taskAdded(
-          title: task.title,
-          scheduledTime: task.scheduledTime,
-          description: task.description,
-          duration: task.duration,
-          deadline: task.deadline,
-          location: task.location,
-          priority: task.priority ?? TaskPriority.none,
-          recurrence: task.recurrence,
-          checklist: task.checklist,
-          queuedCriticalPathIds: queuedCriticalPathIds,
-          endDate: task.endDate,
-          reminders: task.reminders,
-          icsMeta: task.icsMeta,
-        ),
+      onTaskAdded: (task, queuedCriticalPathIds) => calendarBloc.createTask(
+        task,
+        queuedCriticalPathIds: queuedCriticalPathIds,
       ),
     );
   }
@@ -638,6 +632,26 @@ abstract class CalendarExperienceState<
 
   void _handleKeyboardCancelDrag() {
     handleKeyboardCancelBucket();
+  }
+
+  void _focusCalendarTask(CalendarTask task) {
+    final target = calendarBloc.state.model.resolveTaskInstance(task.id);
+    final anchor = target?.scheduledTime;
+    if (target == null || anchor == null) return;
+    setState(() {
+      _taskFocusRequest = CalendarTaskFocusRequest(
+        taskId: target.id,
+        anchor: anchor,
+        origin: FocusManager.instance.primaryFocus,
+      );
+    });
+    calendarBloc.add(CalendarEvent.dayViewSelected(date: anchor));
+    if (_usesMobileLayout) _mobileTabController.index = 0;
+  }
+
+  void _clearTaskFocusRequest(CalendarTaskFocusRequest request) {
+    if (!identical(_taskFocusRequest, request)) return;
+    setState(() => _taskFocusRequest = null);
   }
 
   void _updateTasksTabPulse(bool shouldPulse) {
@@ -713,6 +727,15 @@ abstract class CalendarExperienceState<
   void onLayoutModeResolved(CalendarState state, bool usesDesktopLayout) {}
 
   @protected
+  bool get calendarKeyboardAutofocus => true;
+
+  @protected
+  bool get calendarKeyboardEnabled => true;
+
+  @protected
+  FocusNode? get navigationDateFocusNode => null;
+
+  @protected
   Widget buildNavigation(
     BuildContext context,
     CalendarState state,
@@ -728,6 +751,7 @@ abstract class CalendarExperienceState<
     final String? chatTitle = buildNavigationChatTitle(state);
     final Widget base = CalendarNavigation(
       state: state,
+      dateFocusNode: navigationDateFocusNode,
       sidebarVisible: usesDesktopLayout,
       leadingActions: buildNavigationLeadingActions(
         context,

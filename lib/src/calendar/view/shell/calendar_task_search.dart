@@ -115,7 +115,7 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
             final double maxHeight =
                 mediaQuery.size.height - mediaQuery.viewPadding.vertical;
             void closeSheet() {
-              Navigator.of(sheetContext).maybePop();
+              Navigator.of(sheetContext).pop();
             }
 
             return BlocProvider.value(
@@ -174,7 +174,6 @@ Future<void> showCalendarTaskSearch<B extends BaseCalendarBloc>({
                     context.read<B>().add(
                       CalendarEvent.taskDeleted(taskId: taskId),
                     );
-                    closeSheet();
                   },
                 ),
               ),

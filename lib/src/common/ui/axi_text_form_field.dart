@@ -32,6 +32,9 @@ class AxiTextFormField extends StatefulWidget {
     this.minLines,
     this.maxLines,
     this.autocorrect,
+    this.smartDashesType,
+    this.smartQuotesType,
+    this.enableSuggestions = true,
     this.textInputAction,
     this.autofocus,
     this.style,
@@ -70,6 +73,9 @@ class AxiTextFormField extends StatefulWidget {
   final int? minLines;
   final int? maxLines;
   final bool? autocorrect;
+  final SmartDashesType? smartDashesType;
+  final SmartQuotesType? smartQuotesType;
+  final bool enableSuggestions;
   final TextInputAction? textInputAction;
   final bool? autofocus;
   final TextStyle? style;
@@ -114,47 +120,48 @@ class _AxiTextFormFieldState extends State<AxiTextFormField> {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: widget.semanticsLabel,
-      child: AxiInputFormField(
-        controller: widget.controller,
-        focusNode: _focusNode,
-        placeholder: widget.semanticsLabel != null && widget.placeholder != null
-            ? ExcludeSemantics(child: widget.placeholder!)
-            : widget.placeholder,
-        variant: widget.variant,
-        keyboardType: widget.keyboardType,
-        enabled: widget.enabled ?? true,
-        readOnly: widget.readOnly,
-        obscureText: widget.obscureText ?? false,
-        validator: widget.validator,
-        onChanged: widget.onChanged,
-        onEditingComplete: widget.onEditingComplete,
-        onSubmitted: widget.onSubmitted,
-        initialValue: widget.initialValue,
-        description: widget.description,
-        inputFormatters: widget.inputFormatters,
-        leading: widget.leading,
-        trailing: widget.trailing,
-        expands: widget.expands ?? false,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        autocorrect: widget.autocorrect ?? true,
-        textInputAction: widget.textInputAction,
-        autofocus: widget.autofocus ?? false,
-        style: widget.style,
-        placeholderStyle: widget.placeholderStyle,
-        placeholderAlignment: widget.placeholderAlignment,
-        inputPadding: widget.inputPadding,
-        crossAxisAlignment: widget.crossAxisAlignment,
-        constraints: widget.constraints,
-        padding: widget.padding,
-        groupId: widget.groupId,
-        autofillHints: widget.autofillHints,
-        scrollController: widget.scrollController,
-        scrollPhysics: widget.scrollPhysics,
-        undoController: widget.undoController,
-      ),
+    return AxiInputFormField(
+      semanticsLabel: widget.semanticsLabel,
+      controller: widget.controller,
+      focusNode: _focusNode,
+      placeholder: widget.semanticsLabel != null && widget.placeholder != null
+          ? ExcludeSemantics(child: widget.placeholder!)
+          : widget.placeholder,
+      variant: widget.variant,
+      keyboardType: widget.keyboardType,
+      enabled: widget.enabled ?? true,
+      readOnly: widget.readOnly,
+      obscureText: widget.obscureText ?? false,
+      validator: widget.validator,
+      onChanged: widget.onChanged,
+      onEditingComplete: widget.onEditingComplete,
+      onSubmitted: widget.onSubmitted,
+      initialValue: widget.initialValue,
+      description: widget.description,
+      inputFormatters: widget.inputFormatters,
+      leading: widget.leading,
+      trailing: widget.trailing,
+      expands: widget.expands ?? false,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      autocorrect: widget.autocorrect ?? true,
+      smartDashesType: widget.smartDashesType,
+      smartQuotesType: widget.smartQuotesType,
+      enableSuggestions: widget.enableSuggestions,
+      textInputAction: widget.textInputAction,
+      autofocus: widget.autofocus ?? false,
+      style: widget.style,
+      placeholderStyle: widget.placeholderStyle,
+      placeholderAlignment: widget.placeholderAlignment,
+      inputPadding: widget.inputPadding,
+      crossAxisAlignment: widget.crossAxisAlignment,
+      constraints: widget.constraints,
+      padding: widget.padding,
+      groupId: widget.groupId,
+      autofillHints: widget.autofillHints,
+      scrollController: widget.scrollController,
+      scrollPhysics: widget.scrollPhysics,
+      undoController: widget.undoController,
     );
   }
 }

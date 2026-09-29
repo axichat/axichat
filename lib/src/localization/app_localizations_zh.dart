@@ -543,7 +543,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInvitePermissionDenied => '你没有权限邀请用户加入此聊天室。';
 
   @override
-  String get chatInviteDomainRestricted => '邀请仅限默认域名。';
+  String get chatInviteDomainRestricted => '邀请仅限你账号所在的域名。';
 
   @override
   String get chatInviteAlreadyMember => '该用户已是成员。';
@@ -747,6 +747,66 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatEmojiPicker => '表情选择器';
+
+  @override
+  String get emojiSkinTone => '肤色';
+
+  @override
+  String get emojiSkinToneAsShown => '按显示效果';
+
+  @override
+  String get emojiSkinToneLight => '浅色';
+
+  @override
+  String get emojiSkinToneMediumLight => '中浅色';
+
+  @override
+  String get emojiSkinToneMedium => '中等';
+
+  @override
+  String get emojiSkinToneMediumDark => '中深色';
+
+  @override
+  String get emojiSkinToneDark => '深色';
+
+  @override
+  String get emojiNoRecents => '暂无最近使用的表情';
+
+  @override
+  String get emojiCategoryRecent => '最近使用';
+
+  @override
+  String get emojiCategorySmileys => '表情与人物';
+
+  @override
+  String get emojiCategoryAnimals => '动物与自然';
+
+  @override
+  String get emojiCategoryFoods => '食物与饮料';
+
+  @override
+  String get emojiCategoryActivities => '活动';
+
+  @override
+  String get emojiCategoryTravel => '旅行与地点';
+
+  @override
+  String get emojiCategoryObjects => '物品';
+
+  @override
+  String get emojiCategorySymbols => '符号';
+
+  @override
+  String get emojiCategoryFlags => '旗帜';
+
+  @override
+  String get emojiBackspace => '退格';
+
+  @override
+  String get calendarLocationHistorySuggestion => '来自你的任务';
+
+  @override
+  String get calendarLocationSuggestedSuggestion => '建议';
 
   @override
   String get chatShowingDirectOnly => '仅显示直接消息';
@@ -978,6 +1038,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get draftSendFailed => '草稿发送失败。';
+
+  @override
+  String get draftSendInProgress => '此草稿仍在发送中。请等待当前发送完成后再重新打开或修改。';
 
   @override
   String get draftConflictTitle => '选择要保留的草稿';
@@ -1286,6 +1349,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recipientsAddHint => '添加...';
+
+  @override
+  String recipientsRemoveLabel(String recipient) {
+    return '移除 $recipient';
+  }
 
   @override
   String get chatGuestScriptWelcome => '欢迎使用 Axichat：在一个地方处理聊天、邮件和日历。';
@@ -3166,6 +3234,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateStatusPatchReady => '补丁已就绪：重启应用以应用';
 
   @override
+  String get updateStatusInProgress => '正在更新。';
+
+  @override
+  String get updateActionShowStatus => '查看更新状态';
+
+  @override
   String get updateActionUpdate => '更新';
 
   @override
@@ -3484,7 +3558,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      '只有你所在域名或 axi.im 上的一对一 XMPP 联系人才能被邀请加入聊天室。';
+      '只有你账号所在域名上的一对一 XMPP 联系人才能被邀请加入聊天室。';
 
   @override
   String get mucChangeNicknameTitle => '更改昵称';
@@ -6639,6 +6713,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonUnknownLabel => '未知';
 
   @override
+  String get commonYesLabel => '是';
+
+  @override
+  String get commonNoLabel => '否';
+
+  @override
   String get commonBadgeOverflowLabel => '99+';
 
   @override
@@ -6646,6 +6726,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatMessageDetailsSenderLabel => '发送者地址';
+
+  @override
+  String get chatMessageEncrypted => '已加密消息';
+
+  @override
+  String get chatMessageUnencrypted => '未加密消息';
 
   @override
   String get chatMessageDetailsMetadataLabel => '消息元数据';
@@ -8637,6 +8723,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get calendarPasteTask => '粘贴任务…';
+
+  @override
+  String get attachmentZoomIn => '放大';
+
+  @override
+  String get attachmentZoomOut => '缩小';
+
+  @override
+  String get attachmentResetView => '重置视图';
+
+  @override
+  String get attachmentImageNavigationHint => '使用方向键平移，加号或减号缩放，按 0 重置。';
 }
 
 /// The translations for Chinese, as used in Hong Kong (`zh_HK`).
@@ -9178,7 +9276,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get chatInvitePermissionDenied => '你沒有權限邀請用戶加入此聊天室。';
 
   @override
-  String get chatInviteDomainRestricted => '邀請僅限預設網域。';
+  String get chatInviteDomainRestricted => '邀請僅限你帳號所在的網域。';
 
   @override
   String get chatInviteAlreadyMember => '該用戶已是成員。';
@@ -9382,6 +9480,66 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatEmojiPicker => '表情選擇器';
+
+  @override
+  String get emojiSkinTone => '膚色';
+
+  @override
+  String get emojiSkinToneAsShown => '按顯示效果';
+
+  @override
+  String get emojiSkinToneLight => '淺色';
+
+  @override
+  String get emojiSkinToneMediumLight => '中淺色';
+
+  @override
+  String get emojiSkinToneMedium => '中等';
+
+  @override
+  String get emojiSkinToneMediumDark => '中深色';
+
+  @override
+  String get emojiSkinToneDark => '深色';
+
+  @override
+  String get emojiNoRecents => '暫無最近使用的表情';
+
+  @override
+  String get emojiCategoryRecent => '最近使用';
+
+  @override
+  String get emojiCategorySmileys => '表情與人物';
+
+  @override
+  String get emojiCategoryAnimals => '動物與自然';
+
+  @override
+  String get emojiCategoryFoods => '食物與飲品';
+
+  @override
+  String get emojiCategoryActivities => '活動';
+
+  @override
+  String get emojiCategoryTravel => '旅遊與地點';
+
+  @override
+  String get emojiCategoryObjects => '物品';
+
+  @override
+  String get emojiCategorySymbols => '符號';
+
+  @override
+  String get emojiCategoryFlags => '旗幟';
+
+  @override
+  String get emojiBackspace => '退格';
+
+  @override
+  String get calendarLocationHistorySuggestion => '來自你的工作';
+
+  @override
+  String get calendarLocationSuggestedSuggestion => '建議';
 
   @override
   String get chatShowingDirectOnly => '僅顯示直接訊息';
@@ -9613,6 +9771,9 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get draftSendFailed => '無法傳送草稿。';
+
+  @override
+  String get draftSendInProgress => '此草稿仍在傳送中。請等待目前的傳送完成後再重新開啟或修改。';
 
   @override
   String get draftConflictTitle => '選擇要保留的草稿';
@@ -9921,6 +10082,11 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get recipientsAddHint => '新增...';
+
+  @override
+  String recipientsRemoveLabel(String recipient) {
+    return '移除 $recipient';
+  }
 
   @override
   String get chatGuestScriptWelcome => '歡迎使用 Axichat：在同一個地方處理聊天、電子郵件與行事曆。';
@@ -11803,6 +11969,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get updateStatusPatchReady => '修補程式已準備好：重新啟動應用程式以套用';
 
   @override
+  String get updateStatusInProgress => '正在更新。';
+
+  @override
+  String get updateActionShowStatus => '查看更新狀態';
+
+  @override
   String get updateActionUpdate => '更新';
 
   @override
@@ -12121,7 +12293,7 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get mucInviteEligibleRecipientsOnly =>
-      '只有你所在網域或 axi.im 上的一對一 XMPP 聯絡人才能被邀請加入聊天室。';
+      '只有你帳號所在網域上的一對一 XMPP 聯絡人才能被邀請加入聊天室。';
 
   @override
   String get mucChangeNicknameTitle => '更改暱稱';
@@ -15276,6 +15448,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
   String get commonUnknownLabel => '未知';
 
   @override
+  String get commonYesLabel => '是';
+
+  @override
+  String get commonNoLabel => '否';
+
+  @override
   String get commonBadgeOverflowLabel => '99+';
 
   @override
@@ -15283,6 +15461,12 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get chatMessageDetailsSenderLabel => '發送者地址';
+
+  @override
+  String get chatMessageEncrypted => '已加密訊息';
+
+  @override
+  String get chatMessageUnencrypted => '未加密訊息';
 
   @override
   String get chatMessageDetailsMetadataLabel => '訊息中繼資料';
@@ -17274,4 +17458,16 @@ class AppLocalizationsZhHk extends AppLocalizationsZh {
 
   @override
   String get calendarPasteTask => '貼上任務…';
+
+  @override
+  String get attachmentZoomIn => '放大';
+
+  @override
+  String get attachmentZoomOut => '縮小';
+
+  @override
+  String get attachmentResetView => '重設檢視';
+
+  @override
+  String get attachmentImageNavigationHint => '使用方向鍵平移，加號或減號縮放，按 0 重設。';
 }

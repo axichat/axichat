@@ -186,13 +186,20 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
   final CalendarTransferService _transferService =
       const CalendarTransferService();
   bool _exporting = false;
+  Future<void>? _importRequest;
   ({int? taskCount, bool isFullModel})? _pendingImport;
 
   CalendarState get state => widget.state;
 
+  bool get _busy =>
+      state.isSyncing ||
+      state.isLoading ||
+      _exporting ||
+      _importRequest != null ||
+      _pendingImport != null;
+
   @override
   Widget build(BuildContext context) {
-    final bool disabled = state.isSyncing || state.isLoading || _exporting;
     final bool hasCalendarData = state.model.hasCalendarData;
     return BlocListener<B, CalendarState>(
       listenWhen: (previous, current) =>
@@ -204,7 +211,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         onBackup: _handleBackupAll,
         onImport: _handleImportCalendar,
         additionalActions: widget.additionalActions,
-        busy: disabled,
+        busy: _busy,
         ghost: widget.ghost,
         selected: widget.selected,
       ),
@@ -221,7 +228,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
         state.lastImportedModelChecksum == null) {
       return;
     }
-    _pendingImport = null;
+    setState(() => _pendingImport = null);
     final int? taskCount = pendingImport.taskCount;
     final bool importedFullModel = pendingImport.isFullModel;
     if (state.importError != null) {
@@ -247,15 +254,28 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
   }
 
   Future<void> _handleExportAll() async {
+    if (_busy) return;
     await _exportAll();
   }
 
   Future<void> _handleBackupAll() async {
+    if (_busy) return;
     await _backupAll();
   }
 
   Future<void> _handleImportCalendar() async {
-    await _importCalendar();
+    if (_busy) return;
+    final request = _importCalendar();
+    setState(() {
+      _importRequest = request;
+    });
+    try {
+      await request;
+    } finally {
+      if (mounted && identical(_importRequest, request)) {
+        setState(() => _importRequest = null);
+      }
+    }
   }
 
   Future<void> _exportAll() async {
@@ -331,7 +351,7 @@ class _CalendarTransferMenuState<B extends BaseCalendarBloc>
       message: l10n.calendarTransferImportWarning,
       confirmLabel: l10n.calendarTransferImportConfirm,
     );
-    if (shouldImport != true) {
+    if (!mounted || shouldImport != true) {
       return;
     }
     final FilePickerResult? result;

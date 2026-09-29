@@ -235,6 +235,12 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _addressController;
   final TextEditingController _passwordController = TextEditingController();
+  Future<bool?>? _operation;
+  bool _failed = false;
+
+  bool get _busy =>
+      _operation != null ||
+      widget.management.action != ExternalEmailAccountAction.idle;
 
   @override
   void initState() {
@@ -265,35 +271,70 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
   }
 
   Future<void> _save() async {
-    if (_formKey.currentState?.validate() != true) return;
-    final success = widget.account == null
-        ? await context.read<AuthenticationCubit>().connectExternalEmailAccount(
+    if (_busy || _formKey.currentState?.validateAndFocus() != true) {
+      return;
+    }
+    final operation = widget.account == null
+        ? context.read<AuthenticationCubit>().connectExternalEmailAccount(
             address: _addressController.text,
             appPassword: _passwordController.text,
           )
-        : await context
+        : context
               .read<AuthenticationCubit>()
               .updateExternalEmailAccountPassword(
                 address: widget.account!.address,
                 appPassword: _passwordController.text,
               );
-    if (success && mounted) widget.onDone();
+    setState(() {
+      _operation = operation;
+      _failed = false;
+    });
+    try {
+      final success = await operation;
+      if (!mounted) return;
+      if (success) {
+        widget.onDone();
+      } else {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
   }
 
   Future<void> _remove() async {
+    if (_busy) return;
+    final operation = _confirmRemoval();
+    setState(() {
+      _operation = operation;
+      _failed = false;
+    });
+    try {
+      final success = await operation;
+      if (!mounted) return;
+      if (success == true) {
+        widget.onDone();
+      } else if (success == false) {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _operation = null);
+    }
+  }
+
+  Future<bool?> _confirmRemoval() async {
     final account = widget.account;
-    if (account == null) return;
+    if (account == null) return null;
     final confirmed = await confirm(
       context,
       title: context.l10n.externalEmailAccountRemoveTitle,
       message: context.l10n.externalEmailAccountRemoveMessage(account.address),
       confirmLabel: context.l10n.commonRemove,
     );
-    if (confirmed != true || !mounted) return;
-    final success = await context
-        .read<AuthenticationCubit>()
-        .removeExternalEmailAccount(account.address);
-    if (success && mounted) widget.onDone();
+    if (confirmed != true || !mounted) return null;
+    return context.read<AuthenticationCubit>().removeExternalEmailAccount(
+      account.address,
+    );
   }
 
   @override
@@ -324,9 +365,9 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
             label: context.l10n.externalEmailAccountAddressLabel,
             child: AxiTextFormField(
               controller: _addressController,
-              enabled:
-                  widget.account == null &&
-                  action == ExternalEmailAccountAction.idle,
+              semanticsLabel: context.l10n.externalEmailAccountAddressLabel,
+              autofocus: widget.account == null,
+              readOnly: widget.account != null || _busy,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
@@ -337,26 +378,34 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
           ),
           _ExternalEmailAccountFieldLabel(
             label: context.l10n.externalEmailAccountAppPasswordLabel,
-            child: AxiTextFormField(
+            child: PasswordInput(
               controller: _passwordController,
-              enabled: action == ExternalEmailAccountAction.idle,
-              obscureText: true,
-              autocorrect: false,
+              semanticsLabel: context.l10n.externalEmailAccountAppPasswordLabel,
+              placeholder: context.l10n.externalEmailAccountAppPasswordLabel,
+              autofocus: widget.account != null,
+              readOnly: _busy,
               textInputAction: TextInputAction.done,
-              validator: _validatePassword,
+              confirmValidator: _validatePassword,
               autofillHints: const <String>[AutofillHints.password],
-              onSubmitted: (_) => _save(),
+              onSubmitted: _busy ? null : (_) => _save(),
             ),
           ),
+          if (_failed)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.management.failure?.resolve(context.l10n) ??
+                    context.l10n.authGenericError,
+                style: context.textTheme.small,
+              ),
+            ),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: spacing.s,
             runSpacing: spacing.s,
             children: [
               AxiButton.outline(
-                onPressed: action == ExternalEmailAccountAction.idle
-                    ? widget.onCancel
-                    : null,
+                onPressed: _busy ? null : widget.onCancel,
                 child: Text(context.l10n.commonCancel),
               ),
               AxiButton.primary(
@@ -366,9 +415,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                             ExternalEmailAccountAction.updatingPassword) &&
                     actionAddress ==
                         normalizedAddressValue(_addressController.text),
-                onPressed: action == ExternalEmailAccountAction.idle
-                    ? _save
-                    : null,
+                onPressed: _busy ? null : _save,
                 child: Text(
                   widget.account == null
                       ? context.l10n.externalEmailAccountAdd
@@ -388,9 +435,7 @@ class _ExternalEmailAccountFormState extends State<_ExternalEmailAccountForm> {
                 loading:
                     action == ExternalEmailAccountAction.removing &&
                     actionAddress == account.address,
-                onPressed: action == ExternalEmailAccountAction.idle
-                    ? _remove
-                    : null,
+                onPressed: _busy ? null : _remove,
                 child: Text(context.l10n.commonRemove),
               ),
             ),

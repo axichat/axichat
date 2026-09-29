@@ -36,6 +36,13 @@ class ComposeSourceScope extends StatefulWidget {
 
   final Widget child;
 
+  static void Function(int draftId, String message)? sendFailureReporterOf(
+    BuildContext context,
+  ) => context
+      .getInheritedWidgetOfExactType<_ComposeSources>()
+      ?.owner
+      .reportSendFailure;
+
   static Future<bool> Function()? forWindow(
     BuildContext context,
     int windowId,
@@ -61,26 +68,117 @@ class ComposeSourceScope extends StatefulWidget {
 class _ComposeSourceScopeState extends State<ComposeSourceScope> {
   final _sources = <int, Future<bool> Function()>{};
 
+  void reportSendFailure(int draftId, String message) {
+    if (!mounted) return;
+    ShadToaster.maybeOf(context)?.show(
+      FeedbackToast(
+        tone: FeedbackTone.error,
+        message: message,
+        action: _SubmittedDraftReopenButton(
+          onOpen: () => _reopenSubmittedDraft(draftId),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reopenSubmittedDraft(int draftId) async {
+    if (!mounted) return;
+    try {
+      final result = await prepareResolvedDraftForEditing(context, draftId);
+      if (!mounted) return;
+      if (result is DraftReadyForEditing) {
+        openComposeDraft(
+          context,
+          seed: ComposeDraftSeed.fromResolvedDraft(
+            result.draft,
+            causalToken: result.draft.draft.causalToken,
+          ),
+        );
+      } else if (result != DraftNotOpened.cancelled) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.chatDraftUnavailable),
+        );
+      }
+    } on XmppException {
+      if (mounted) {
+        ShadToaster.maybeOf(context)?.show(
+          FeedbackToast.error(message: context.l10n.chatDraftUnavailable),
+        );
+      }
+    }
+  }
+
   void register(int windowId, Future<bool> Function() callback) {
     setState(() => _sources[windowId] = callback);
   }
 
   @override
-  Widget build(BuildContext context) =>
-      BlocListener<ComposeWindowCubit, ComposeWindowState>(
-        listener: (context, state) {
-          final windowIds = state.windows.map((window) => window.id).toSet();
-          if (_sources.keys.every(windowIds.contains)) return;
-          setState(
-            () => _sources.removeWhere((id, _) => !windowIds.contains(id)),
+  Widget build(
+    BuildContext context,
+  ) => BlocListener<ComposeWindowCubit, ComposeWindowState>(
+    listener: (context, state) {
+      final windowIds = state.windows.map((window) => window.id).toSet();
+      if (_sources.keys.every(windowIds.contains)) return;
+      setState(() => _sources.removeWhere((id, _) => !windowIds.contains(id)));
+    },
+    child: BlocListener<DraftCubit, DraftState>(
+      listener: (context, state) {
+        if (state case DraftFailure(
+          remainingDraft: final draft?,
+          :final partialSend,
+        )) {
+          reportSendFailure(
+            draft.id,
+            partialSend
+                ? context.l10n.draftPartialSendNotice
+                : context.l10n.draftSendFailed,
           );
-        },
-        child: _ComposeSources(
-          owner: this,
-          sources: Map.unmodifiable(_sources),
-          child: widget.child,
-        ),
-      );
+        } else if (state case DraftSendComplete(remainingDraft: final draft?)) {
+          reportSendFailure(draft.id, context.l10n.draftSentClearFailed);
+        }
+      },
+      child: _ComposeSources(
+        owner: this,
+        sources: Map.unmodifiable(_sources),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
+class _SubmittedDraftReopenButton extends StatefulWidget {
+  const _SubmittedDraftReopenButton({required this.onOpen});
+
+  final Future<void> Function() onOpen;
+
+  @override
+  State<_SubmittedDraftReopenButton> createState() =>
+      _SubmittedDraftReopenButtonState();
+}
+
+class _SubmittedDraftReopenButtonState
+    extends State<_SubmittedDraftReopenButton> {
+  Future<void>? _opening;
+
+  Future<void> _open() async {
+    if (_opening != null) return;
+    final operation = widget.onOpen();
+    setState(() {
+      _opening = operation;
+    });
+    try {
+      await operation;
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AxiButton.outline(
+    busy: _opening != null,
+    onPressed: _opening == null ? _open : null,
+    child: Text(context.l10n.commonOpen),
+  );
 }
 
 class _ComposeSources extends InheritedWidget {
