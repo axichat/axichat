@@ -471,6 +471,17 @@ class DeltaChatBindings {
   late final _dc_context_is_open = _dc_context_is_openPtr
       .asFunction<int Function(ffi.Pointer<dc_context_t>)>();
 
+  ffi.Pointer<ffi.Char> dc_get_blobdir(ffi.Pointer<dc_context_t> ctx) {
+    return _dc_get_blobdir(ctx);
+  }
+
+  late final _dc_get_blobdirPtr = _lookup<
+      ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+              ffi.Pointer<dc_context_t>)>>('dc_get_blobdir');
+  late final _dc_get_blobdir = _dc_get_blobdirPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<dc_context_t>)>();
+
   int dc_is_configured(ffi.Pointer<dc_context_t> ctx) {
     return _dc_is_configured(ctx);
   }
@@ -1343,10 +1354,7 @@ class DeltaChatBindings {
     ffi.Pointer<dc_msg_t> msg,
     ffi.Pointer<ffi.Char> rfc724_mid,
   ) {
-    return _dc_msg_set_reply_to_rfc724_mid(
-      msg,
-      rfc724_mid,
-    );
+    return _dc_msg_set_reply_to_rfc724_mid(msg, rfc724_mid);
   }
 
   late final _dc_msg_set_reply_to_rfc724_midPtr = _lookup<
@@ -1938,6 +1946,8 @@ const int _DARWIN_FEATURE_ONLY_UNIX_CONFORMANCE = 1;
 const int _DARWIN_FEATURE_UNIX_CONFORMANCE = 3;
 
 const int __has_ptrcheck = 0;
+
+const int __has_bounds_safety_attributes = 0;
 
 const int __DARWIN_NULL = 0;
 

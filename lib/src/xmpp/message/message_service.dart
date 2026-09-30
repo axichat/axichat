@@ -1886,7 +1886,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         'Legacy draft attachment metadata is missing.',
       );
     }
-    await db.applyDraftReplicaValue(
+    await db.applyLegacyDraftReplicaValue(
       value: DraftReplicaValue.fromLegacy(
         syncId: draft.draftSyncId,
         sourceId: draft.draftSourceId,
@@ -3630,7 +3630,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           db,
           payload.attachments,
         );
-        return db.applyDraftReplicaValue(
+        return db.applyLegacyDraftReplicaValue(
           value: DraftReplicaValue.fromLegacy(
             syncId: payload.syncId,
             sourceId: payload.sourceId,

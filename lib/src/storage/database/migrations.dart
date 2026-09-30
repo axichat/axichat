@@ -4,6 +4,115 @@
 part of 'package:axichat/src/storage/database.dart';
 
 extension _XmppDriftUnreleasedMigration on XmppDrift {
+  Future<void> _migrateReleasedAttachmentOwners() async {
+    final candidates = await customSelect('''
+SELECT a.id AS attachment_id, m.stanza_i_d
+FROM message_attachments a
+JOIN messages m ON a.message_id = m.id
+UNION
+SELECT a.id AS attachment_id, m.stanza_i_d
+FROM message_attachments a
+JOIN messages m ON a.message_id = m.stanza_i_d
+''').get();
+    final owners = <int, Set<String>>{};
+    for (final row in candidates) {
+      owners
+          .putIfAbsent(row.read<int>('attachment_id'), () => <String>{})
+          .add(row.read<String>('stanza_i_d'));
+    }
+    if (owners.values.any((values) => values.length != 1)) {
+      throw StateError(
+        'Cannot migrate ambiguous message attachment ownership.',
+      );
+    }
+    final groups = <(String, String), List<QueryRow>>{};
+    for (final row in await customSelect(
+      'SELECT * FROM message_attachments ORDER BY id',
+    ).get()) {
+      final candidates = owners[row.read<int>('id')];
+      if (candidates == null) continue;
+      groups
+          .putIfAbsent((
+            candidates.single,
+            row.read<String>('file_metadata_id'),
+          ), () => <QueryRow>[])
+          .add(row);
+    }
+    for (final entry in groups.entries) {
+      final rows = entry.value;
+      final target = entry.key.$1;
+      if (rows.length == 1 &&
+          rows.single.read<String>('message_id') == target) {
+        continue;
+      }
+      String? sharedValue(String column) {
+        final values = rows
+            .map((row) => row.readNullable<String>(column))
+            .nonNulls
+            .toSet();
+        if (values.length > 1) {
+          throw StateError(
+            'Cannot migrate conflicting attachment $column values.',
+          );
+        }
+        return values.singleOrNull;
+      }
+
+      final group = sharedValue('transport_group_id');
+      final quote = sharedValue('group_quoted_reference');
+      final canonical = rows
+          .where((row) => row.read<String>('message_id') == target)
+          .toList();
+      final keeper = canonical.isEmpty ? rows.first : canonical.single;
+      var order = keeper.read<int>('sort_order');
+      for (final row in rows) {
+        if (row.read<int>('sort_order') < order) {
+          order = row.read<int>('sort_order');
+        }
+        if (row.read<int>('id') != keeper.read<int>('id')) {
+          await customStatement(
+            'DELETE FROM message_attachments WHERE id = ?',
+            [row.read<int>('id')],
+          );
+        }
+      }
+      await customStatement(
+        '''
+UPDATE message_attachments
+SET message_id = ?, sort_order = ?, transport_group_id = ?, group_quoted_reference = ?
+WHERE id = ?
+''',
+        [target, order, group, quote, keeper.read<int>('id')],
+      );
+    }
+  }
+
+  Future<void> _backfillReleasedShareOriginators() async {
+    final inconsistent = await customSelect('''
+SELECT share_id FROM message_shares AS s
+WHERE originator_dc_msg_id IS NOT NULL AND (
+  originator_dc_msg_id <= 0 OR EXISTS (
+    SELECT 1 FROM messages AS m
+    WHERE m.delta_msg_id = s.originator_dc_msg_id
+      AND m.delta_account_id NOT IN (0, 1)
+  ) OR EXISTS (
+    SELECT 1 FROM message_copies AS c
+    WHERE c.dc_msg_id = s.originator_dc_msg_id
+      AND c.dc_account_id NOT IN (0, 1)
+  )
+)
+LIMIT 1
+''').getSingleOrNull();
+    if (inconsistent != null) {
+      throw StateError('A released share has an inconsistent email identity.');
+    }
+    await customStatement(
+      'UPDATE message_shares SET originator_dc_account_id = ? '
+      'WHERE originator_dc_msg_id IS NOT NULL',
+      [DeltaAccountDefaults.singleContextId],
+    );
+  }
+
   Future<void> _adoptLocalStateTables(
     Migrator m,
     migrations.Schema77 schema,
@@ -475,14 +584,15 @@ ORDER BY chat_settings_updated_at DESC,
     required String syncId,
   }) async {
     final document = DraftDocument.fromDraft(draft);
-    await _storeDraftReplicaValue(
-      DraftReplicaValue.fromLegacy(
-        syncId: syncId,
-        sourceId: draft.syncMetadata.normalizedSourceId,
-        updatedAt: draft.draftUpdatedAt,
-        document: document,
-        principalAccountJid: principalAccountJid,
-      ),
+    final imported = DraftReplicaValue.fromLegacy(
+      syncId: syncId,
+      sourceId: draft.syncMetadata.normalizedSourceId,
+      updatedAt: draft.draftUpdatedAt,
+      document: document,
+      principalAccountJid: principalAccountJid,
+    );
+    await _storeLegacyDraftReplicaValue(
+      imported,
       attachmentMetadata: await _legacyDraftMetadata(
         document.attachmentMetadataIds,
       ),
@@ -935,6 +1045,34 @@ LIMIT 1
     }
   }
 
+  Future<void> _backfillReleasedEmailChatIdentities() async {
+    final legacyChats =
+        await (select(chats)..where(
+              (row) =>
+                  row.transport.equals(MessageTransport.email.index) &
+                  row.type.equals(ChatType.chat.index) &
+                  row.archiveSourceChatId.isNull() &
+                  row.accountJid.isNull() &
+                  row.peerJid.isNull(),
+            ))
+            .get();
+    for (final chat in legacyChats) {
+      final accountJid = normalizedBareAddressValue(chat.emailFromAddress);
+      final peerJid = normalizedBareAddressValue(chat.emailAddress);
+      if (accountJid == null ||
+          accountJid.isDeltaPlaceholderJid ||
+          peerJid == null ||
+          peerJid.isDeltaPlaceholderJid) {
+        continue;
+      }
+      await (update(
+        chats,
+      )..where((row) => row.chatId.equals(chat.chatId))).write(
+        ChatsCompanion(accountJid: Value(accountJid), peerJid: Value(peerJid)),
+      );
+    }
+  }
+
   Future<Set<String>> _mergeLegacyDetachedXmppChats() async {
     final detachedChats =
         await (select(chats)..where(
@@ -1007,6 +1145,12 @@ LIMIT 1
     await m.addColumn(schema.chats, schema.chats.archiveSourceJid);
     await m.addColumn(schema.chats, schema.chats.invitePromptDismissed);
     await m.addColumn(schema.messages, schema.messages.omemoFingerprint);
+    await m.addColumn(schema.drafts, schema.drafts.quotingEmailMessageId);
+    await m.addColumn(schema.drafts, schema.drafts.quotingEmailAccountJid);
+    await m.addColumn(
+      schema.messageShares,
+      schema.messageShares.originatorDcAccountId,
+    );
     for (final table in <TableInfo<Table, Object?>>[
       schema.legacyOmemoStates,
       schema.linkedXmppAccounts,
@@ -1021,13 +1165,16 @@ LIMIT 1
     }
     await _adoptLocalStateTables(m, schema);
     await _migrateChatReferenceColumns(m, schema);
+    await _migrateReleasedAttachmentOwners();
     if (releasedFrom < 76) {
       await _migrateReleasedData(releasedFrom);
     }
+    await _backfillReleasedShareOriginators();
     await _prepareReleasedArchiveSources();
     await _moveChatSettingsToPrivateStorage();
     final remainArchived = await _mergeLegacyDetachedXmppChats();
     await _backfillPrincipalXmppChatIdentities();
+    await _backfillReleasedEmailChatIdentities();
     for (final chatId in remainArchived) {
       await customStatement(
         'UPDATE chats SET archived = 1, open = 0 WHERE jid = ?',
@@ -1037,8 +1184,20 @@ LIMIT 1
     await _requireConsistentXmppChatIdentities();
     // ignore: experimental_member_use
     await m.alterTable(TableMigration(schema.chats));
+    await m.alterTable(
+      // ignore: experimental_member_use
+      TableMigration(
+        schema.messages,
+        columnTransformer: {
+          schema.messages.deltaAccountId: const CustomExpression<int>(
+            'CASE WHEN delta_account_id = 0 AND delta_chat_id IS NULL '
+            'AND delta_msg_id IS NULL THEN NULL ELSE delta_account_id END',
+          ),
+        },
+      ),
+    );
     // ignore: experimental_member_use
-    await m.alterTable(TableMigration(schema.messages));
+    await m.alterTable(TableMigration(schema.messageCopies));
     await _addDraftConflictProjection(m, schema);
     await _addDraftReplicaStorage(m);
     for (final index in schema.entities.whereType<Index>()) {

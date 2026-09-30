@@ -47,6 +47,8 @@ enum ReminderSchedulingPermissionRequestResult {
 
 enum NotificationUrgency { normal, timeSensitive }
 
+enum NotificationSchedulingResult { platform, inApp, skipped }
+
 enum NotificationPermissionRequestResult {
   granted,
   denied,
@@ -63,6 +65,7 @@ class PendingNotificationReference {
     this.body,
     this.payload,
     this.awaitingSchedulingPermission = false,
+    this.platformScheduled = true,
   });
 
   final int id;
@@ -70,6 +73,7 @@ class PendingNotificationReference {
   final String? body;
   final String? payload;
   final bool awaitingSchedulingPermission;
+  final bool platformScheduled;
 }
 
 class NotificationStrings {
@@ -839,33 +843,21 @@ class NotificationService {
     );
   }
 
-  Future<void> scheduleNotification({
+  Future<NotificationSchedulingResult> scheduleNotification({
     required int id,
     required DateTime scheduledAt,
     required String title,
     String? body,
     String? payload,
     NotificationUrgency urgency = NotificationUrgency.normal,
+    bool preservePlatformSchedule = false,
   }) async {
-    if (mute) return;
+    if (mute) return NotificationSchedulingResult.skipped;
     final hasPermissions = await hasNotificationDisplayPermission();
-    if (!hasPermissions) return;
+    if (!hasPermissions) return NotificationSchedulingResult.skipped;
     await _ensureInitialized();
     final scheduledLocal = scheduledAt.toLocal();
-    if (_schedulingUnsupported || !_supportsPlatformScheduling) {
-      _markSchedulingUnsupported();
-      await _scheduleInAppTimer(
-        id: id,
-        scheduledAt: scheduledLocal,
-        title: title,
-        body: body,
-        payload: payload,
-        urgency: urgency,
-        awaitingSchedulingPermission: false,
-      );
-      return;
-    }
-    if (Platform.isAndroid && !await hasReminderSchedulingPermission()) {
+    if (!await hasReminderSchedulingPermission()) {
       _log.warning(
         'Exact alarm permission denied; using in-app reminder fallback until alarms & reminders access is granted.',
       );
@@ -878,7 +870,21 @@ class NotificationService {
         urgency: urgency,
         awaitingSchedulingPermission: true,
       );
-      return;
+      return NotificationSchedulingResult.inApp;
+    }
+    if (_schedulingUnsupported || !_supportsPlatformScheduling) {
+      _markSchedulingUnsupported();
+      if (preservePlatformSchedule) return NotificationSchedulingResult.skipped;
+      await _scheduleInAppTimer(
+        id: id,
+        scheduledAt: scheduledLocal,
+        title: title,
+        body: body,
+        payload: payload,
+        urgency: urgency,
+        awaitingSchedulingPermission: false,
+      );
+      return NotificationSchedulingResult.inApp;
     }
     await _ensureTimeZones(force: true);
 
@@ -896,8 +902,11 @@ class NotificationService {
         payload: payload,
         matchDateTimeComponents: null,
       );
+      _cancelInAppTimer(id);
+      return NotificationSchedulingResult.platform;
     } on UnimplementedError catch (error, stackTrace) {
       _markSchedulingUnsupported(error: error, stackTrace: stackTrace);
+      if (preservePlatformSchedule) return NotificationSchedulingResult.skipped;
       await _scheduleInAppTimer(
         id: id,
         scheduledAt: scheduledLocal,
@@ -907,6 +916,7 @@ class NotificationService {
         urgency: urgency,
         awaitingSchedulingPermission: false,
       );
+      return NotificationSchedulingResult.inApp;
     }
   }
 
@@ -1024,6 +1034,7 @@ class NotificationService {
       body: body,
       payload: payload,
       awaitingSchedulingPermission: awaitingSchedulingPermission,
+      platformScheduled: false,
     );
   }
 

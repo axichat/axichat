@@ -983,6 +983,19 @@ class DeltaContextHandle {
 
   int? get accountId => _accountId;
 
+  String get blobDirectoryPath {
+    _ensureState(_opened && !_closed, 'read the blob directory');
+    final path = _takeString(
+      _bindings.dc_get_blobdir(_context),
+      bindings: _bindings,
+    );
+    if (path == null || path.isEmpty) {
+      throw const DeltaOperationException(
+          'Delta blob directory is unavailable');
+    }
+    return path;
+  }
+
   bool get supportsMessageInfo => _deltaOptionalMsgInfo.isAvailable;
 
   bool get supportsMessageRfc724Mid => _deltaOptionalMsgRfc724Mid.isAvailable;

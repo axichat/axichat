@@ -38,6 +38,8 @@ Future<File> _deltaDatabaseFileFor(String databasePrefix) {
 
 const String _emailDeltaRpcMethodPrefix = 'axichat.email.';
 const String _emailDeltaRpcEventMethod = 'axichat.email.event';
+const String _emailDeltaRpcStorageRelocationMethod =
+    'axichat.email.storageRelocation';
 const String _emailDeltaRpcTypeKey = r'$type';
 const String _emailDeltaRuntimeOwnerPrefix = 'axichat.emailDeltaRuntimeOwner.';
 const String _emailDeltaWorkerOwnerPrefix = 'axichat.emailDeltaWorkerOwner.';
@@ -114,6 +116,9 @@ String _emailDeltaRpcErrorType(Object error) {
   if (error is EmailDeltaImexCancelledException) {
     return 'EmailDeltaImexCancelledException';
   }
+  if (error is EmailDeltaStorageRelocationCancelledException) {
+    return 'EmailDeltaStorageRelocationCancelledException';
+  }
   if (error is EmailDeltaImexException) {
     return 'EmailDeltaImexException';
   }
@@ -164,6 +169,8 @@ Object _emailDeltaRpcExceptionFromRpcError(json_rpc.RpcException exception) {
     'EmailDeltaImexTimeoutException' => const EmailDeltaImexTimeoutException(),
     'EmailDeltaImexCancelledException' =>
       const EmailDeltaImexCancelledException(),
+    'EmailDeltaStorageRelocationCancelledException' =>
+      const EmailDeltaStorageRelocationCancelledException(),
     'EmailDeltaImexException' => EmailDeltaImexException(message),
     'EmailDeltaWorkerRuntimeException' => EmailDeltaWorkerRuntimeException(
       message,
@@ -611,6 +618,8 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     debugWorkerStarter,
   }) : _xmppSelfJidProvider = xmppSelfJidProvider,
        _requestTimeout = debugRequestTimeout ?? _defaultRequestTimeout,
+       _storageInitializationTimeout =
+           debugRequestTimeout ?? const Duration(minutes: 30),
        _runtimeOwnerTimeout =
            debugRuntimeOwnerTimeout ?? _emailDeltaRuntimeOwnerTimeout,
        _debugWorkerStarter = debugWorkerStarter,
@@ -621,6 +630,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
 
   final String? Function()? _xmppSelfJidProvider;
   final Duration _requestTimeout;
+  final Duration _storageInitializationTimeout;
   final Duration _runtimeOwnerTimeout;
   final Future<SendPort> Function({
     required SendPort mainPort,
@@ -655,6 +665,8 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   bool _ioDesired = false;
   bool _disposed = false;
   bool _logoutBlocked = false;
+  Future<void> Function(String databasePrefix, Map<String, String> paths)?
+  _storageRelocationHandler;
   int? _requestedPrimaryAccountId;
   bool _workerInitialized = false;
   bool _workerSessionInitializedOnce = false;
@@ -698,6 +710,14 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
   void updateDatabaseOperationTracker(
     Future<T> Function<T>(Future<T> Function() operation)? tracker,
   ) {}
+
+  @override
+  void updateStorageRelocationHandler(
+    Future<void> Function(String databasePrefix, Map<String, String> paths)
+    handler,
+  ) {
+    _storageRelocationHandler = handler;
+  }
 
   @override
   void updateEmailEncryptionBetaSettings(Map<String, bool> enabledByAddress) {
@@ -979,6 +999,34 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
         },
       );
       peer.registerMethod(_emailDeltaRpcEventMethod, _handleWorkerEvent);
+      peer.registerMethod(_emailDeltaRpcStorageRelocationMethod, (
+        params,
+      ) async {
+        try {
+          final values = _decodedRpcParams(params);
+          final handler = _storageRelocationHandler;
+          final prefix = values['databasePrefix'];
+          if (prefix is! String || handler == null) {
+            throw StateError('Email storage relocation has no active owner');
+          }
+          if (_disposed ||
+              _logoutBlocked ||
+              !identical(_peer, peer) ||
+              prefix != _databasePrefix) {
+            throw const EmailDeltaStorageRelocationCancelledException();
+          }
+          await handler(
+            prefix,
+            Map<String, String>.from(values['paths'] as Map),
+          );
+        } on EmailDeltaStorageRelocationCancelledException catch (error) {
+          throw json_rpc.RpcException(
+            json_rpc_error.SERVER_ERROR,
+            _emailDeltaRpcErrorMessage(error),
+            data: _emailDeltaRpcErrorPayload(error),
+          );
+        }
+      });
       _peer = peer;
       unawaited(
         peer.listen().catchError((Object error, StackTrace stackTrace) {
@@ -1304,7 +1352,7 @@ class EmailDeltaWorkerRuntime implements EmailDeltaRuntime {
     await _invoke<void>('ensureInitialized', {
       'databasePrefix': prefix,
       'databasePassphrase': passphrase,
-    });
+    }, timeout: _storageInitializationTimeout);
     _workerInitialized = true;
     await _replayRuntimeStateToWorker();
     if (_ioDesired && !_isIoRunning) {
@@ -2055,6 +2103,23 @@ final class _EmailDeltaWorkerServer {
     _transport.updateEmailEncryptionBetaSettings(
       _emailEncryptionBetaEnabledByAddress,
     );
+    _transport.updateStorageRelocationHandler((prefix, paths) async {
+      final peer = _peer;
+      if (peer == null) {
+        throw const EmailDeltaStorageRelocationCancelledException();
+      }
+      if (prefix != _databasePrefix) {
+        throw StateError('Email storage relocation channel is unavailable');
+      }
+      try {
+        await peer.sendRequest(_emailDeltaRpcStorageRelocationMethod, {
+          'databasePrefix': prefix,
+          'paths': paths,
+        });
+      } on json_rpc.RpcException catch (error) {
+        throw _emailDeltaRpcExceptionFromRpcError(error);
+      }
+    });
     _transport.addEventListener((event) {
       _peer?.sendNotification(_emailDeltaRpcEventMethod, {
         'event': _encodeEmailDeltaRpcValue(event),
@@ -2262,6 +2327,7 @@ final class _EmailDeltaWorkerServer {
           databasePrefix: payload['databasePrefix'] as String,
           databasePassphrase: payload['databasePassphrase'] as String,
         );
+        await _transport.accountIds();
         return null;
       case 'isConfigured':
         return _transport.isConfigured(accountId: payload['accountId'] as int?);

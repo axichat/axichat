@@ -19,6 +19,7 @@ import 'package:axichat/src/common/policy.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/sync_rate_limiter.dart';
 import 'package:axichat/src/common/xml_safety.dart';
+import 'package:axichat/src/email/transport/email_delta_transport.dart';
 import 'package:axichat/src/notifications/notification_payload.dart';
 import 'package:axichat/src/storage/credential_store.dart';
 import 'package:axichat/src/storage/database.dart';
@@ -997,6 +998,7 @@ class ForegroundSocket extends TaskHandler {
         : await databaseFileBuilder(credentials.databasePrefix);
     final accountsDirectory = Directory('${databaseFile.path}.accounts');
     if (!await accountsDirectory.exists() ||
+        !await ReleasedDeltaStorageMigration.isComplete(accountsDirectory) ||
         _emailFetchState != _ForegroundEmailFetchState.available) {
       return;
     }

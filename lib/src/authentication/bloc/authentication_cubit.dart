@@ -33,6 +33,7 @@ import 'package:crypto/crypto.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
@@ -2219,15 +2220,29 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     );
   }
 
-  Future<_DatabaseSecrets> _readDatabaseSecrets(String jid) async {
+  Future<_DatabaseSecrets> _readDatabaseSecrets(
+    String jid, {
+    bool failOnReadError = false,
+  }) async {
+    Future<String?> readSecret(RegisteredCredentialKey key) async {
+      if (!failOnReadError) {
+        return _credentialStore.read(key: key);
+      }
+      return switch (await _credentialStore.readResult(key: key)) {
+        CredentialReadValue(:final value) => value,
+        CredentialReadAbsent() => null,
+        CredentialReadFailure(:final error) => throw error,
+      };
+    }
+
     var prefixKey = databasePrefixCredentialKey(jid);
-    var storedPrefix = await _credentialStore.read(key: prefixKey);
+    var storedPrefix = await readSecret(prefixKey);
 
     if ((storedPrefix == null || storedPrefix.isEmpty) &&
         jid != _normalizeJid(jid)) {
       final normalizedJid = _normalizeJid(jid);
       final normalizedKey = databasePrefixCredentialKey(normalizedJid);
-      storedPrefix = await _credentialStore.read(key: normalizedKey);
+      storedPrefix = await readSecret(normalizedKey);
       if (storedPrefix != null && storedPrefix.isNotEmpty) {
         prefixKey = normalizedKey;
       }
@@ -2241,7 +2256,7 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
     String? storedPassphrase;
     if (validatedPrefix != null) {
       passphraseKey = databasePassphraseCredentialKey(validatedPrefix);
-      storedPassphrase = await _credentialStore.read(key: passphraseKey);
+      storedPassphrase = await readSecret(passphraseKey);
     }
     return _DatabaseSecrets(
       prefixKey: prefixKey,
@@ -2662,7 +2677,19 @@ class AuthenticationCubit extends Cubit<AuthenticationState> {
       }
     }
 
-    final storedSecrets = await _readDatabaseSecrets(accountJid);
+    final _DatabaseSecrets storedSecrets;
+    try {
+      storedSecrets = await _readDatabaseSecrets(
+        accountJid,
+        failOnReadError: true,
+      );
+    } on PlatformException {
+      _log.warning('Failed to read database secrets.');
+      return AuthenticationFailure(
+        const AuthKeyMessage(AuthMessageKey.genericError),
+        config: currentConfig,
+      );
+    }
     final bool hasStoredDatabaseSecrets = storedSecrets.hasSecrets;
     final bool hasStoredLoginForJid = storedLogin.matches(accountJid);
     if (hasStoredLoginForJid && !hasStoredDatabaseSecrets) {

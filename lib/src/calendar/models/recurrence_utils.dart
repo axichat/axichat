@@ -670,7 +670,13 @@ extension CalendarTaskInstanceX on CalendarTask {
         return;
       }
       if (occurrence.hasScheduledReminderAfter(now)) {
-        yield occurrence;
+        if (occurrence.isOccurrence &&
+            occurrence.baseId == id &&
+            occurrence.occurrenceKey == baseOccurrenceKey) {
+          yield occurrence.copyWith(id: id);
+        } else {
+          yield occurrence;
+        }
         emitted += 1;
       }
       cursor = occurrenceStart.add(const Duration(microseconds: 1));

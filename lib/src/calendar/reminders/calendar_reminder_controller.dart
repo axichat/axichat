@@ -135,12 +135,52 @@ class CalendarReminderController {
         await _notificationService.pendingNotificationRequests();
     final managedIds = <int>{};
     final unloadedGuestIds = <int>[];
+    final adoptedIds = <int, int>{};
+    final protectedSchedules = <int>{};
     var reserved = 0;
     for (final notification in pending) {
-      if (ScheduledReminder.isLegacyPayload(notification.payload)) continue;
+      if (ScheduledReminder.isLegacyPayload(notification.payload)) {
+        final matches = schedules
+            .where(
+              (schedule) =>
+                  schedule.reminder.legacyNotificationId == notification.id &&
+                  schedule.reminder.legacyPayload == notification.payload,
+            )
+            .toList();
+        if (matches.length == 1 &&
+            _sources.values.any(
+              (entry) =>
+                  entry.source.kind ==
+                      CalendarReminderSourceKind.authenticated &&
+                  entry.reminders != null,
+            ) &&
+            _sources.values.every((entry) => entry.reminders != null)) {
+          final match = matches.single;
+          adoptedIds[match.reminder.notificationIdFor(match.source.sourceId)] =
+              notification.id;
+          managedIds.add(notification.id);
+        } else {
+          reserved++;
+          for (final match in matches) {
+            protectedSchedules.add(
+              match.reminder.notificationIdFor(match.source.sourceId),
+            );
+          }
+        }
+        continue;
+      }
       final source = _sourceForPayload(notification.payload);
       if (source != null && _sources[source.sourceId]?.reminders != null) {
         managedIds.add(notification.id);
+        for (final schedule in schedules) {
+          if (identical(schedule.source, source) &&
+              schedule.reminder.legacyNotificationId == notification.id &&
+              schedule.reminder.payloadFor(source.sourceId) ==
+                  notification.payload) {
+            adoptedIds[schedule.reminder.notificationIdFor(source.sourceId)] =
+                notification.id;
+          }
+        }
       } else if (source?.kind == CalendarReminderSourceKind.guest) {
         unloadedGuestIds.add(notification.id);
       } else {
@@ -150,24 +190,37 @@ class CalendarReminderController {
     final available = (ReminderPreferences.maxScheduledNotifications - reserved)
         .clamp(0, ReminderPreferences.maxScheduledNotifications);
     final desired = {
-      for (final schedule in schedules.take(available))
-        schedule.reminder.notificationIdFor(schedule.source.sourceId): schedule,
+      for (final schedule
+          in schedules
+              .where(
+                (schedule) => !protectedSchedules.contains(
+                  schedule.reminder.notificationIdFor(schedule.source.sourceId),
+                ),
+              )
+              .take(available))
+        switch (adoptedIds[schedule.reminder.notificationIdFor(
+          schedule.source.sourceId,
+        )]) {
+          final existingId? => existingId,
+          null => schedule.reminder.notificationIdFor(schedule.source.sourceId),
+        }: schedule,
     };
     final retainedGuestIds = unloadedGuestIds
         .take(available - desired.length)
         .toSet();
-    for (final PendingNotificationReference notification in pending) {
-      if (ScheduledReminder.isLegacyPayload(notification.payload) ||
-          (managedIds.contains(notification.id) ||
-                  unloadedGuestIds.contains(notification.id)) &&
-              !retainedGuestIds.contains(notification.id) &&
-              !desired.containsKey(notification.id)) {
-        await _notificationService.cancelNotification(notification.id);
+    if (schedules.isNotEmpty &&
+        !await _notificationService.hasNotificationDisplayPermission()) {
+      final retainedPayloads = {
+        for (final schedule in schedules)
+          schedule.reminder.payloadFor(schedule.source.sourceId),
+      };
+      for (final notification in pending) {
+        if (managedIds.contains(notification.id) &&
+            !adoptedIds.containsValue(notification.id) &&
+            !retainedPayloads.contains(notification.payload)) {
+          await _notificationService.cancelNotification(notification.id);
+        }
       }
-    }
-
-    if (schedules.isEmpty) return false;
-    if (!await _notificationService.hasNotificationDisplayPermission()) {
       return true;
     }
 
@@ -178,6 +231,19 @@ class CalendarReminderController {
         };
     final bool hasReminderSchedulingPermission = await _notificationService
         .hasReminderSchedulingPermission();
+    final obsolete = {
+      for (final notification in pending)
+        if ((managedIds.contains(notification.id) ||
+                unloadedGuestIds.contains(notification.id)) &&
+            !retainedGuestIds.contains(notification.id) &&
+            !desired.containsKey(notification.id))
+          notification.id: notification,
+    };
+    final desiredPayloads = {
+      for (final schedule in desired.values)
+        schedule.reminder.payloadFor(schedule.source.sourceId),
+    };
+    final incompletePayloads = <String>{};
     for (final entry in desired.entries) {
       final source = entry.value.source;
       if (!identical(_sources[source.sourceId]?.source, source)) continue;
@@ -188,23 +254,63 @@ class CalendarReminderController {
       if (existing?.title == title &&
           existing?.body == reminder.body &&
           existing?.payload == payload &&
+          (existing?.platformScheduled != true ||
+              hasReminderSchedulingPermission) &&
           !(existing?.awaitingSchedulingPermission == true &&
               hasReminderSchedulingPermission)) {
         continue;
       }
-      if (existing != null) {
-        await _notificationService.cancelNotification(entry.key);
-      }
-      await _notificationService.scheduleNotification(
+      final result = await _notificationService.scheduleNotification(
         id: entry.key,
         scheduledAt: reminder.time,
         title: title,
         body: reminder.body,
         payload: payload,
         urgency: NotificationUrgency.timeSensitive,
+        preservePlatformSchedule:
+            hasReminderSchedulingPermission &&
+            (existing?.platformScheduled == true ||
+                pending.any(
+                  (notification) =>
+                      notification.platformScheduled &&
+                      notification.payload == payload,
+                )),
       );
+      if (result == NotificationSchedulingResult.skipped) {
+        incompletePayloads.add(payload);
+      } else if (existing == null && obsolete.isNotEmpty) {
+        final replacements =
+            obsolete.values
+                .where(
+                  (notification) =>
+                      !incompletePayloads.contains(notification.payload) &&
+                      (notification.payload == payload ||
+                          !desiredPayloads.contains(notification.payload)),
+                )
+                .toList()
+              ..sort((first, second) {
+                if (first.payload == payload && second.payload != payload) {
+                  return -1;
+                }
+                if (second.payload == payload && first.payload != payload) {
+                  return 1;
+                }
+                return first.id.compareTo(second.id);
+              });
+        if (replacements.isNotEmpty) {
+          final retired = replacements.first;
+          await _notificationService.cancelNotification(retired.id);
+          obsolete.remove(retired.id);
+        }
+      }
     }
 
-    return !hasReminderSchedulingPermission;
+    for (final notification in obsolete.values) {
+      if (!incompletePayloads.contains(notification.payload)) {
+        await _notificationService.cancelNotification(notification.id);
+      }
+    }
+
+    return schedules.isNotEmpty && !hasReminderSchedulingPermission;
   }
 }

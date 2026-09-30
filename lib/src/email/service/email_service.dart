@@ -2072,6 +2072,22 @@ class EmailService {
   void _configureTransport(EmailDeltaRuntime transport) {
     _deltaEventConsumers.clear();
     transport.updateDatabaseOperationTracker(_trackAppDatabaseOperation);
+    transport.updateStorageRelocationHandler((prefix, paths) {
+      return _trackAppDatabaseOperation(() async {
+        if (!identical(transport, _transport) ||
+            prefix != _databasePrefix ||
+            _blocksRuntimeReentry) {
+          throw const EmailDeltaStorageRelocationCancelledException();
+        }
+        final database = await _databaseBuilder();
+        if (!identical(transport, _transport) ||
+            prefix != _databasePrefix ||
+            _blocksRuntimeReentry) {
+          throw const EmailDeltaStorageRelocationCancelledException();
+        }
+        await database.relocateFileMetadataPaths(paths);
+      });
+    });
     transport.updateEmailEncryptionBetaSettings(
       _emailEncryptionBetaEnabledByAddress,
     );
@@ -5721,7 +5737,10 @@ class EmailService {
       );
       try {
         if (quotedChat != null) {
-          _validateEmailReplyTarget(targetChat: entry, sourceChat: quotedChat);
+          _validateEmailFanOutQuoteTarget(
+            targetChat: entry,
+            sourceChat: quotedChat,
+          );
         }
         final resolvedBinding = await _bindEmailChat(entry.chatId);
         binding = resolvedBinding;
@@ -12369,6 +12388,20 @@ class EmailService {
       }
     }
     return preferred;
+  }
+
+  void _validateEmailFanOutQuoteTarget({
+    required Chat targetChat,
+    required Chat sourceChat,
+  }) {
+    if (targetChat.type == ChatType.chat &&
+        sourceChat.type == ChatType.chat &&
+        normalizedBareAddressValue(targetChat.peerJid) != null &&
+        normalizedBareAddressValue(sourceChat.peerJid) != null &&
+        sameBareAddress(targetChat.accountJid, sourceChat.accountJid)) {
+      return;
+    }
+    _validateEmailReplyTarget(targetChat: targetChat, sourceChat: sourceChat);
   }
 
   void _validateEmailReplyTarget({

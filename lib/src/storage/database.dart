@@ -16,6 +16,7 @@ import 'package:axichat/src/common/anti_abuse_sync.dart';
 import 'package:axichat/src/common/app_owned_storage.dart';
 import 'package:axichat/src/common/safe_logging.dart';
 import 'package:axichat/src/common/transport.dart';
+import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/email/util/delta_message_ids.dart';
 import 'package:axichat/src/email/util/email_message_ids.dart';
 import 'package:axichat/src/storage/app_storage.dart';
@@ -993,6 +994,11 @@ abstract interface class XmppDatabase implements Database {
     required List<FileMetadataData> attachmentMetadata,
   });
 
+  Future<bool> applyLegacyDraftReplicaValue({
+    required DraftReplicaValue value,
+    required List<FileMetadataData> attachmentMetadata,
+  });
+
   Future<({Draft? draft, DraftReplicaValue value})?>
   removeDraftWithReplicaValue({
     required int id,
@@ -1090,6 +1096,8 @@ abstract interface class XmppDatabase implements Database {
   Future<void> setLastPreKeyRotationTime(String jid, DateTime time);
 
   Future<void> saveFileMetadata(FileMetadataData metadata);
+
+  Future<void> relocateFileMetadataPaths(Map<String, String> paths);
 
   Future<FileMetadataData?> getFileMetadata(String id);
 
@@ -7410,6 +7418,127 @@ WHERE stanza_i_d = ?
   }
 
   @override
+  Future<bool> applyLegacyDraftReplicaValue({
+    required DraftReplicaValue value,
+    required List<FileMetadataData> attachmentMetadata,
+  }) {
+    return transaction(() async {
+      final stored = await _storeLegacyDraftReplicaValue(
+        value,
+        attachmentMetadata: attachmentMetadata,
+      );
+      if (stored == null) return false;
+      await _projectDraftReplicaValues(
+        syncId: stored.draftSyncId,
+        preferredItemId: stored.itemId,
+      );
+      return true;
+    });
+  }
+
+  Future<DraftReplicaValue?> _storeLegacyDraftReplicaValue(
+    DraftReplicaValue imported, {
+    required List<FileMetadataData> attachmentMetadata,
+  }) async {
+    final document = imported.document;
+    if (document == null) {
+      throw const FormatException('A legacy draft must have content.');
+    }
+    final changed = await _storeDraftReplicaValue(
+      imported,
+      attachmentMetadata: attachmentMetadata,
+    );
+    final current = await _draftReplicaValueForActor(
+      imported.draftSyncId,
+      imported.actorId,
+    );
+    if (current?.counter != imported.counter) return null;
+    final quote = await _legacyDraftEmailQuote(document);
+    if (quote == null) return changed ? imported : null;
+    final actorId = const Uuid().v5(
+      Uuid.NAMESPACE_URL,
+      jsonEncode(<String, String>{
+        'migration': 'axichat-schema-77-email-draft-quote',
+        'importedItemId': imported.itemId,
+        'accountJid': quote.accountJid,
+        'messageId': quote.messageId,
+      }),
+    );
+    final converted = imported.copyWith(
+      itemId: DraftReplicaValue.itemIdFor(
+        draftSyncId: imported.draftSyncId,
+        actorId: actorId,
+      ),
+      actorId: actorId,
+      causalContext: imported.fullContext,
+      document: DraftDocument(
+        recipients: document.authoritativeRecipients,
+        body: document.body,
+        subject: document.subject,
+        quotingEmailMessageId: quote.messageId,
+        quotingEmailAccountJid: quote.accountJid,
+        attachmentMetadataIds: document.attachmentMetadataIds,
+        calendarTaskIcsMessage: document.calendarTaskIcsMessage,
+        forwardedBlocks: document.forwardedBlocks,
+      ),
+    );
+    await _storeDraftReplicaValue(
+      converted,
+      attachmentMetadata: attachmentMetadata,
+    );
+    return converted;
+  }
+
+  Future<({String accountJid, String messageId})?> _legacyDraftEmailQuote(
+    DraftDocument document,
+  ) async {
+    final stanzaId = document.quotingStanzaId?.trim();
+    final originId = document.quotingOriginId?.trim();
+    final references = [
+      stanzaId,
+      originId,
+      document.quotingMucStanzaId?.trim(),
+    ].where((value) => value != null && value.isNotEmpty);
+    if (references.length != 1) return null;
+    final List<Message> candidates;
+    if (stanzaId != null && stanzaId.isNotEmpty) {
+      candidates = [?await getMessageByStanzaID(stanzaId)];
+    } else if (originId != null && originId.isNotEmpty) {
+      candidates = await getMessagesByOriginID(originId);
+    } else {
+      return null;
+    }
+    if (candidates.isEmpty ||
+        candidates.any(
+          (message) =>
+              !message.isEmailBacked ||
+              message.deltaAccountId != DeltaAccountDefaults.singleContextId ||
+              message.emailRfcGroupKey == null,
+        ) ||
+        candidates.map((message) => message.emailRfcGroupKey).toSet().length !=
+            1) {
+      return null;
+    }
+    final message = candidates.first;
+    final chat = await getChat(message.chatId);
+    if (chat == null || chat.type != ChatType.chat) return null;
+    final accountJid = normalizedBareAddressValue(chat.accountJid);
+    final messageId = genuineEmailMessageId(message.originID);
+    if (accountJid == null ||
+        accountJid.isDeltaPlaceholderJid ||
+        messageId == null ||
+        !sameBareAddress(accountJid, chat.emailFromAddress)) {
+      return null;
+    }
+    final scoped = await getEmailMessageByWireIdentity(
+      accountJid: accountJid,
+      emailMessageId: messageId,
+    );
+    if (scoped == null || !scoped.hasSameEmailRfcGroup(message)) return null;
+    return (accountJid: accountJid, messageId: messageId);
+  }
+
+  @override
   Future<({Draft? draft, DraftReplicaValue value})?>
   removeDraftWithReplicaValue({
     required int id,
@@ -8172,6 +8301,16 @@ WHERE stanza_i_d = ?
       _normalizedFileMetadataData(metadata),
     );
   }
+
+  @override
+  Future<void> relocateFileMetadataPaths(Map<String, String> paths) =>
+      transaction(() async {
+        for (final entry in paths.entries) {
+          await (update(fileMetadata)
+                ..where((row) => row.path.equals(entry.key)))
+              .write(FileMetadataCompanion(path: Value(entry.value)));
+        }
+      });
 
   @override
   Future<FileMetadataData?> getFileMetadata(String id) {

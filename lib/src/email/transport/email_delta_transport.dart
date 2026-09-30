@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:axichat/src/common/address_tools.dart';
@@ -19,12 +20,15 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/storage/database.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:delta_ffi/delta_safe.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:axichat/src/email/sync/delta_event_consumer.dart';
 import 'chat_transport.dart';
+
+part 'email_delta_transport_migration.dart';
 
 const _deltaConfigClearedValue = '';
 const _deltaConfigKeyAddress = 'addr';
@@ -189,6 +193,10 @@ abstract interface class EmailDeltaRuntime implements ChatTransport {
 
   void updateDatabaseOperationTracker(
     Future<T> Function<T>(Future<T> Function() operation)? tracker,
+  );
+  void updateStorageRelocationHandler(
+    Future<void> Function(String databasePrefix, Map<String, String> paths)
+    handler,
   );
   void updateEmailEncryptionBetaSettings(Map<String, bool> enabledByAddress);
   void hydrateAccountAddress({required String address, int? accountId});
@@ -435,6 +443,8 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   final Future<File> Function(String prefix)? _deltaDatabaseFileBuilder;
   Future<T> Function<T>(Future<T> Function() operation)?
   _databaseOperationTracker;
+  Future<void> Function(String databasePrefix, Map<String, String> paths)?
+  _storageRelocationHandler;
   DeltaSafe? _deltaSafe;
   final Logger _log;
   final AppLocalizations Function()? _localizationsProvider;
@@ -474,6 +484,14 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       return operation();
     }
     return tracker(operation);
+  }
+
+  @override
+  void updateStorageRelocationHandler(
+    Future<void> Function(String databasePrefix, Map<String, String> paths)
+    handler,
+  ) {
+    _storageRelocationHandler = handler;
   }
 
   @override
@@ -1926,7 +1944,7 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
       throw StateError('Transport not initialized');
     }
     if (_useAccounts) {
-      await _openAccountsContext(prefix);
+      await _openAccountsContext(prefix, passphrase);
       return;
     }
     await _openSingleContext(prefix, passphrase);
@@ -2269,35 +2287,29 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     }
   }
 
-  Future<void> _openAccountsContext(String prefix) async {
+  Future<void> _openAccountsContext(String prefix, String passphrase) async {
+    DeltaAccountsHandle? accounts;
     try {
-      final accounts = await _createAccounts(prefix);
-      final existingAccountIds = await accounts.accountIds();
-      if (existingAccountIds.isEmpty) {
-        final databaseFile = await _deltaDatabaseFile(prefix);
-        if (await databaseFile.exists()) {
-          final accountId = await accounts.migrateAccount(databaseFile.path);
-          if (accountId == DeltaAccountDefaults.legacyId) {
-            throw const DeltaAllocationException(
-              'Failed to migrate the existing Delta account',
-            );
-          }
-        }
-      }
+      await _stageReleasedAccount(prefix, passphrase);
+      accounts = await _createAccounts(prefix);
+      await _finishReleasedAccountRelocation(prefix, passphrase, accounts);
       _accounts = accounts;
     } on DeltaSafeException catch (error, stackTrace) {
       _log.warning('Delta accounts unavailable', error, stackTrace);
-      await _accounts?.dispose();
-      _accounts = null;
-      await _clearSessions();
       rethrow;
+    } finally {
+      if (!identical(_accounts, accounts)) await accounts?.dispose();
     }
   }
 
   Future<void> _teardownContext() async {
     final opening = _contextOpening;
     if (opening != null) {
-      await opening;
+      try {
+        await opening;
+      } on EmailDeltaStorageRelocationCancelledException {
+        _log.fine('Email storage relocation cancelled during teardown.');
+      }
     }
     await _accountSessionQueue.run(() async {
       await _clearSessions(additionalContext: _context);
@@ -2862,7 +2874,6 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
     if (parent.path != directory.path) {
       await parent.create(recursive: true);
     }
-    await directory.create(recursive: true);
     Future<void> logAccountsDirState(String reason) async {
       final entries = <String>[];
       if (await directory.exists()) {
@@ -2895,25 +2906,31 @@ class EmailDeltaTransport implements EmailDeltaRuntime {
   }
 
   Future<void> _resetAccountsStorage(String prefix) async {
-    final directory = await _accountsDirectory(prefix);
-    try {
-      final deleted = await deleteAppOwnedDirectoryTree(
-        directory: directory,
-        expectedPath: directory.path,
-      );
-      if (!deleted) {
+    final databaseFile = await _deltaDatabaseFile(prefix);
+    for (final directory in [
+      Directory('${databaseFile.path}.accounts'),
+      Directory('${databaseFile.path}.accounts-staging'),
+      Directory('${databaseFile.path}.accounts-empty'),
+      Directory('${databaseFile.path}-blobs'),
+    ]) {
+      try {
+        final deleted = await deleteAppOwnedDirectoryTree(
+          directory: directory,
+          expectedPath: directory.path,
+        );
+        if (!deleted) {
+          _log.warning(
+            'Skipped Delta accounts cleanup for unexpected path ${directory.path}',
+          );
+        }
+      } on IOException catch (error, stackTrace) {
         _log.warning(
-          'Skipped Delta accounts cleanup for unexpected path ${directory.path}',
+          'Failed to delete Delta accounts directory ${directory.path}',
+          error,
+          stackTrace,
         );
       }
-    } on IOException catch (error, stackTrace) {
-      _log.warning(
-        'Failed to delete Delta accounts directory ${directory.path}',
-        error,
-        stackTrace,
-      );
     }
-    final databaseFile = await _deltaDatabaseFile(prefix);
     await _deleteDatabaseArtifacts(databaseFile);
   }
 

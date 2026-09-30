@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
+import 'dart:convert';
+
 import 'package:axichat/src/calendar/bloc/calendar_event.dart';
 import 'package:axichat/src/calendar/bloc/calendar_state.dart';
 import 'package:axichat/src/calendar/models/calendar_model.dart';
@@ -27,13 +29,13 @@ class CalendarStateStorageCodec {
       json[_calendarStateAcknowledgedAlertKeysKey],
     );
 
-    if (modelJson is! Map<String, dynamic> ||
-        selectedDate == null ||
-        view == null) {
+    if (modelJson is! Map || selectedDate == null || view == null) {
       return null;
     }
 
-    final model = CalendarModel.fromJson(modelJson);
+    final model = CalendarModel.fromJson(
+      jsonDecode(jsonEncode(modelJson)) as Map<String, dynamic>,
+    );
     final parsedDate = DateTime.parse(selectedDate);
     final viewMode = CalendarView.values.firstWhere(
       (element) => element.name == view,

@@ -129,12 +129,20 @@ class ScheduledReminder {
 
   String payloadFor(String sourceId) =>
       'axichat-calendar-reminder-v2:${Uri.encodeComponent(sourceId)}:'
-      '${kind.storageKey}:$ownerId';
+      '${kind.storageKey}:${Uri.encodeComponent(ownerId)}:'
+      '${anchor.name}:${offset.inMicroseconds}';
 
-  int notificationIdFor(String sourceId) {
+  String get legacyPayload =>
+      'axichat-calendar-reminder-v1:${kind.storageKey}:$ownerId';
+
+  int get legacyNotificationId => _notificationId(null);
+
+  int notificationIdFor(String sourceId) => _notificationId(sourceId);
+
+  int _notificationId(String? sourceId) {
     final String input = <String>[
-      'calendar-reminder-v2',
-      sourceId,
+      if (sourceId == null) 'calendar-reminder-v1' else 'calendar-reminder-v2',
+      ?sourceId,
       kind.storageKey,
       ownerId,
       anchor.name,
