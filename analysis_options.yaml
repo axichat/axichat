@@ -14,6 +14,13 @@ analyzer:
     - third_party/**
     - packages/delta_ffi/lib/src/bindings.dart
     - moxxy-master/**
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
   errors:
     duplicate_ignore: ignore
 

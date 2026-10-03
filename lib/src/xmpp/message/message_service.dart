@@ -4560,10 +4560,9 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       final from = normalizedBareAddressValue(event.from.toString());
       final to = normalizedBareAddressValue(event.to.toString());
       final fromSelf = sameBareAddress(from, normalizedAccountJid);
-      peerJid = fromSelf ? to : from;
       referenceId = event.id.trim();
       if (fromSelf) {
-        if (peerJid == null ||
+        if (to == null ||
             referenceId.isEmpty ||
             !_chatMarkerCountsAsDisplayed(event.type)) {
           return;
@@ -4571,18 +4570,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         final chatId = await _dbOpReturning<XmppDatabase, String?>((db) async {
           final chat = await db.getDirectChat(
             accountJid: normalizedAccountJid,
-            peerJid: peerJid!,
+            peerJid: to,
           );
           if (chat == null) return null;
           final target = await db.getMessageByProtocolReferenceId(
             referenceId!,
             chatId: chat.chatId,
           );
-          if (target == null || !target.isFromAccount(peerJid)) return null;
+          if (target == null || !target.isFromAccount(to)) return null;
           await db.markMessagesStatusThrough(
             messageId: target.stanzaID,
             chatId: chat.chatId,
-            senderJid: peerJid,
+            senderJid: to,
             displayed: true,
           );
           return chat.chatId;
@@ -4592,6 +4591,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         }
         return;
       }
+      peerJid = from;
       received = _chatMarkerCountsAsReceived(event.type);
       displayed = _chatMarkerCountsAsDisplayed(event.type);
     } else {

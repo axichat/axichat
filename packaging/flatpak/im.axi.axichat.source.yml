@@ -31,8 +31,8 @@ modules:
           - build
           - dist
       - type: archive
-        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.41.4-stable.tar.xz
-        sha256: c9c4e741ebcf83ee88303404176f7e22c3b6abfc8e9d60781098b6d4104327a9
+        url: https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.6-stable.tar.xz
+        sha256: f1631b9c2c8b3529323db412b0d1beacf4a748f8783b0d7cf599a8fd5f461675
         dest: flutter-sdk
       - type: file
         url: https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c
@@ -40,8 +40,8 @@ modules:
         dest: downloads
         dest-filename: sqlcipher-v4_10_0.c
       - type: file
-        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7520/pdfium-linux-x64.tgz
-        sha256: e737634cca16ba28b760077b915b469bea076b71f208769c56fb96ee138e876f
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7811/pdfium-linux-x64.tgz
+        sha256: e76e0a37aefb843d56f04657475ce612157021b1ebc53d801f2fbfcc537ccf64
         dest: downloads
         dest-filename: pdfium-linux-x64.tgz
       - type: dir

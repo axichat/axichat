@@ -105,36 +105,100 @@ abstract class AppLocalizations {
     Locale('zh', 'HK'),
   ];
 
+  /// No description provided for @chatAxichatInviteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite to Axichat'**
   String get chatAxichatInviteAction;
 
+  /// No description provided for @chatAxichatInvitePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite {name} to Axichat'**
   String chatAxichatInvitePrompt(String name);
 
+  /// No description provided for @chatAxichatInviteAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add invitation'**
   String get chatAxichatInviteAdd;
 
+  /// No description provided for @chatAxichatInviteDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss invitation prompt'**
   String get chatAxichatInviteDismiss;
 
+  /// No description provided for @chatAxichatInviteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'I’m using Axichat for chat, email, and calendar. Want to try it? Get started at {url}'**
   String chatAxichatInviteBody(String url);
 
+  /// No description provided for @chatAxichatInvitePreferenceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update your invitation preference. Please try again.'**
   String get chatAxichatInvitePreferenceFailed;
 
+  /// No description provided for @calendarReminderInactiveStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive until a start time is set.'**
   String get calendarReminderInactiveStart;
 
+  /// No description provided for @calendarReminderInactiveDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive until a deadline is set.'**
   String get calendarReminderInactiveDeadline;
 
+  /// No description provided for @calendarReminderSelectionInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders stay inactive on tasks without the corresponding start or deadline.'**
   String get calendarReminderSelectionInactive;
 
+  /// No description provided for @meetingLocalRemindersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reminders'**
   String get meetingLocalRemindersTitle;
 
+  /// No description provided for @meetingReminderSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your reminder preferences. Try again.'**
   String get meetingReminderSaveFailed;
 
+  /// No description provided for @meetingReviewOutdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The meeting changed while you were reviewing it. Review it again before sending.'**
   String get meetingReviewOutdated;
 
+  /// No description provided for @meetingPreviousSendCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous send: sent'**
   String get meetingPreviousSendCompleted;
 
+  /// No description provided for @meetingPreviousSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous send: failed'**
   String get meetingPreviousSendFailed;
 
+  /// No description provided for @meetingPreviousSendNotAttempted.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous send: not attempted'**
   String get meetingPreviousSendNotAttempted;
 
+  /// No description provided for @meetingFloatingTimeZoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank for floating time (no time zone).'**
   String get meetingFloatingTimeZoneHint;
 
   /// The title of the application
@@ -143,18 +207,46 @@ abstract class AppLocalizations {
   /// **'Axichat'**
   String get appTitle;
 
+  /// No description provided for @desktopMenuFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
   String get desktopMenuFile;
 
+  /// No description provided for @desktopMenuEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
   String get desktopMenuEdit;
 
+  /// No description provided for @desktopMenuView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
   String get desktopMenuView;
 
+  /// No description provided for @desktopMenuWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
   String get desktopMenuWindow;
 
+  /// No description provided for @desktopMenuSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings…'**
   String get desktopMenuSettings;
 
+  /// No description provided for @commonUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
   String get commonUndo;
 
+  /// No description provided for @commonRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
   String get commonRedo;
 
   /// No description provided for @homeTabChats.
@@ -421,8 +513,16 @@ abstract class AppLocalizations {
   /// **'Expand left pane'**
   String get homeSplitExpandLeftPane;
 
+  /// Semantic label for the draggable wide home split divider.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize left pane'**
   String get homeSplitResizeLeftPane;
 
+  /// Semantic value announced while resizing the wide home split divider.
+  ///
+  /// In en, this message translates to:
+  /// **'Left pane width: {percent}%'**
   String homeSplitLeftPaneWidth(int percent);
 
   /// No description provided for @homeRailCalendar.
@@ -1265,10 +1365,22 @@ abstract class AppLocalizations {
   /// **'Sending from {address}'**
   String chatComposerFromHint(Object address);
 
+  /// No description provided for @chatCrossAccountReplyUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new message?'**
   String get chatCrossAccountReplyUnavailableTitle;
 
+  /// No description provided for @chatCrossAccountReplyUnavailableMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This reply cannot keep reliable email threading when sent from the selected account. You can remove the quote and send it as a new message instead.'**
   String get chatCrossAccountReplyUnavailableMessage;
 
+  /// No description provided for @chatCrossAccountReplyStartNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Start new message'**
   String get chatCrossAccountReplyStartNew;
 
   /// No description provided for @chatComposerEmptyMessage.
@@ -1781,10 +1893,22 @@ abstract class AppLocalizations {
   /// **'Save draft'**
   String get draftSave;
 
+  /// No description provided for @draftDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate draft'**
   String get draftDuplicate;
 
+  /// No description provided for @draftDuplicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft duplicated.'**
   String get draftDuplicated;
 
+  /// No description provided for @draftDuplicateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to duplicate draft.'**
   String get draftDuplicateFailed;
 
   /// No description provided for @draftUnsavedChangesTitle.
@@ -1811,6 +1935,10 @@ abstract class AppLocalizations {
   /// **'Draft discarded.'**
   String get draftDiscarded;
 
+  /// No description provided for @draftDiscardFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to discard draft. Try again.'**
   String get draftDiscardFailed;
 
   /// No description provided for @draftSendFailed.
@@ -1819,30 +1947,82 @@ abstract class AppLocalizations {
   /// **'Failed to send draft.'**
   String get draftSendFailed;
 
+  /// No description provided for @draftConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which draft to keep'**
   String get draftConflictTitle;
 
+  /// No description provided for @draftConflictDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft changed on more than one device. Choose one complete version. Versions will not be merged.'**
   String get draftConflictDescription;
 
+  /// No description provided for @draftConflictDiscardedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded draft'**
   String get draftConflictDiscardedVersion;
 
+  /// No description provided for @draftConflictSentVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent draft'**
   String get draftConflictSentVersion;
 
+  /// No description provided for @draftConflictKeepVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this version'**
   String get draftConflictKeepVersion;
 
+  /// No description provided for @draftConflictChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The conflict changed. Review the latest versions.'**
   String get draftConflictChanged;
 
+  /// No description provided for @draftConflictUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The draft conflict is unavailable. Try again.'**
   String get draftConflictUnavailable;
 
+  /// No description provided for @draftConflictSendBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft changed on another device. Resolve the conflict before sending.'**
   String get draftConflictSendBlocked;
 
+  /// No description provided for @draftSyncIssueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced'**
   String get draftSyncIssueTitle;
 
+  /// No description provided for @draftSyncPayloadTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This draft is too large to sync.'**
   String get draftSyncPayloadTooLarge;
 
+  /// No description provided for @draftSyncAttachmentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'An attachment is unavailable on this device, so this draft cannot sync.'**
   String get draftSyncAttachmentUnavailable;
 
+  /// No description provided for @draftSyncServerRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected this draft update.'**
   String get draftSyncServerRejected;
 
+  /// No description provided for @draftSyncRetryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft sync could not be retried.'**
   String get draftSyncRetryFailed;
 
   /// No description provided for @draftPartialSendNotice.
@@ -1857,8 +2037,10 @@ abstract class AppLocalizations {
   /// **'Sent'**
   String get draftSent;
 
+  /// No description provided for @draftSentClearFailed.
   ///
   /// In en, this message translates to:
+  /// **'Sent, but the saved draft could not be cleared. Discard it before composing again.'**
   String get draftSentClearFailed;
 
   /// No description provided for @draftValidationNoContent.
@@ -2360,6 +2542,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatGuestScriptKeepUpAnswer.
   ///
   /// In en, this message translates to:
+  /// **'Our calendar provides explicit scheduling, Eisenhower Matrix triage, drag-and-drop, and reminders so you can focus on what matters.'**
   String get chatGuestScriptKeepUpAnswer;
 
   /// No description provided for @chatGuestScriptBubbleTip.
@@ -2371,6 +2554,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAddTaskTitle.
   ///
   /// In en, this message translates to:
+  /// **'Add task'**
   String get calendarAddTaskTitle;
 
   /// No description provided for @calendarTaskNameRequired.
@@ -2409,6 +2593,10 @@ abstract class AppLocalizations {
   /// **'Deadline'**
   String get calendarDeadlineLabel;
 
+  /// No description provided for @calendarInlineReminderDeadlineRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a deadline and time.'**
   String get calendarInlineReminderDeadlineRequired;
 
   /// No description provided for @calendarRepeatLabel.
@@ -2663,8 +2851,16 @@ abstract class AppLocalizations {
   /// **'Minimize'**
   String get draftMinimize;
 
+  /// No description provided for @draftUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
   String get draftUndo;
 
+  /// No description provided for @draftRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
   String get draftRedo;
 
   /// No description provided for @draftExpand.
@@ -3320,14 +3516,34 @@ abstract class AppLocalizations {
   /// **'Background notifications'**
   String get notificationsMessageToggle;
 
+  /// No description provided for @notificationsPermissionEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are allowed on this device.'**
   String get notificationsPermissionEnabled;
 
+  /// No description provided for @notificationsPermissionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are not allowed on this device.'**
   String get notificationsPermissionDisabled;
 
+  /// No description provided for @notificationsPermissionEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable notifications'**
   String get notificationsPermissionEnable;
 
+  /// No description provided for @notificationsPermissionSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open notification settings'**
   String get notificationsPermissionSettings;
 
+  /// No description provided for @notificationsPermissionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update notification permission. Try again.'**
   String get notificationsPermissionFailed;
 
   /// No description provided for @notificationsBackgroundMessagingHardKillWarning.
@@ -3462,8 +3678,10 @@ abstract class AppLocalizations {
   /// **'Remove from selection'**
   String get calendarSelectionRemove;
 
+  /// No description provided for @calendarAdvancedLabel.
   ///
   /// In en, this message translates to:
+  /// **'Advanced'**
   String get calendarAdvancedLabel;
 
   /// No description provided for @calendarTaskDetailsSection.
@@ -3713,6 +3931,7 @@ abstract class AppLocalizations {
   /// No description provided for @accessibilityDiscardWarning.
   ///
   /// In en, this message translates to:
+  /// **'Leave again to discard your unsaved changes.'**
   String get accessibilityDiscardWarning;
 
   /// No description provided for @accessibilityDraftLoaded.
@@ -4059,30 +4278,82 @@ abstract class AppLocalizations {
   /// **'If you\'re liking Axichat, please consider donating. It is free and open source, so we rely on donations from users like you to maintain the app and keep servers running.'**
   String get profileDonationPromptMessage;
 
+  /// No description provided for @profileFeedbackPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Please help us improve Axichat'**
   String get profileFeedbackPromptTitle;
 
+  /// No description provided for @profileFeedbackReadAll.
+  ///
+  /// In en, this message translates to:
+  /// **'We read all feedback.'**
   String get profileFeedbackReadAll;
 
+  /// No description provided for @profileFeedbackIssueQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Is there anything annoying or broken in Axichat?'**
   String get profileFeedbackIssueQuestion;
 
+  /// No description provided for @profileFeedbackFeatureQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Are there any features you would like added?'**
   String get profileFeedbackFeatureQuestion;
 
+  /// No description provided for @profileFeedbackAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback'**
   String get profileFeedbackAction;
 
+  /// No description provided for @profileFeedbackAlreadyResponded.
+  ///
+  /// In en, this message translates to:
+  /// **'Already responded'**
   String get profileFeedbackAlreadyResponded;
 
+  /// No description provided for @profileFeedbackHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
   String get profileFeedbackHide;
 
+  /// No description provided for @profileFeedbackDontAskAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t ask again'**
   String get profileFeedbackDontAskAgain;
 
+  /// No description provided for @profileFeedbackAnswerPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your feedback'**
   String get profileFeedbackAnswerPlaceholder;
 
+  /// No description provided for @profileFeedbackAnswerRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer at least one question before sending.'**
   String get profileFeedbackAnswerRequired;
 
+  /// No description provided for @profileFeedbackEmailSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat feedback'**
   String get profileFeedbackEmailSubject;
 
+  /// No description provided for @profileFeedbackThankYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you for helping us improve Axichat!'**
   String get profileFeedbackThankYou;
 
+  /// No description provided for @profileFeedbackSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback could not be sent.'**
   String get profileFeedbackSendFailed;
 
   /// No description provided for @settingsMastodonLabel.
@@ -4133,64 +4404,184 @@ abstract class AppLocalizations {
   /// **'Email accounts'**
   String get profileLinkedEmailAccounts;
 
+  /// No description provided for @externalEmailAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected email accounts'**
   String get externalEmailAccountsTitle;
 
+  /// No description provided for @externalEmailAccountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an existing email account with an app password. This device retrieves and sends mail directly through the provider; OAuth is not used.'**
   String get externalEmailAccountsDescription;
 
+  /// No description provided for @externalEmailAccountsDeviceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts are connected separately on each device. Incoming mail, history, and mail sent from an external mailbox appear only on devices where that mailbox is connected. Mail sent from your principal account syncs through that account.'**
   String get externalEmailAccountsDeviceNotice;
 
+  /// No description provided for @externalEmailAccountsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No external email accounts are connected on this device.'**
   String get externalEmailAccountsEmpty;
 
+  /// No description provided for @externalEmailAccountAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect email account'**
   String get externalEmailAccountAdd;
 
+  /// No description provided for @externalEmailAccountUpdatePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Update app password'**
   String get externalEmailAccountUpdatePassword;
 
+  /// No description provided for @externalEmailAccountAddressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
   String get externalEmailAccountAddressLabel;
 
+  /// No description provided for @externalEmailAccountAppPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App password'**
   String get externalEmailAccountAppPasswordLabel;
 
+  /// No description provided for @externalEmailAccountAppPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an app password in your email provider\'s security settings. Your normal account password may not work.'**
   String get externalEmailAccountAppPasswordDescription;
 
+  /// No description provided for @externalEmailAccountGmailAppPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'For Gmail, turn on 2-Step Verification and create a 16-character app password for Axichat in your Google Account security settings.'**
   String get externalEmailAccountGmailAppPasswordDescription;
 
+  /// No description provided for @externalEmailAccountStatusConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
   String get externalEmailAccountStatusConnected;
 
+  /// No description provided for @externalEmailAccountStatusAuthenticationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'App password required'**
   String get externalEmailAccountStatusAuthenticationRequired;
 
+  /// No description provided for @externalEmailAccountRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove email account from this device?'**
   String get externalEmailAccountRemoveTitle;
 
+  /// No description provided for @externalEmailAccountRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat will stop connecting to {account} on this device. Mail already imported into Axichat stays in your local history. The provider mailbox and connections on your other devices are unchanged.'**
   String externalEmailAccountRemoveMessage(String account);
 
+  /// No description provided for @externalEmailAccountInvalidAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
   String get externalEmailAccountInvalidAddress;
 
+  /// No description provided for @externalEmailAccountMissingPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an app password.'**
   String get externalEmailAccountMissingPassword;
 
+  /// No description provided for @externalEmailAccountDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'That email account is already connected on this device.'**
   String get externalEmailAccountDuplicate;
 
+  /// No description provided for @externalEmailAccountPrincipalAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an account other than your principal Axichat account.'**
   String get externalEmailAccountPrincipalAddress;
 
+  /// No description provided for @externalEmailAccountAuthenticationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider rejected that app password. Create or enter a valid app password and try again.'**
   String get externalEmailAccountAuthenticationFailed;
 
+  /// No description provided for @externalEmailAccountConfigurationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not configure that email account. Check the provider settings and try again.'**
   String get externalEmailAccountConfigurationFailed;
 
+  /// No description provided for @externalEmailAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting external email accounts is currently unavailable.'**
   String get externalEmailAccountUnavailable;
 
+  /// No description provided for @chatExternalMailboxReceivedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {mailbox}'**
   String chatExternalMailboxReceivedAt(String mailbox);
 
+  /// No description provided for @chatExternalMailboxSender.
+  ///
+  /// In en, this message translates to:
+  /// **'Received at {mailbox} · Replying from {sender}'**
   String chatExternalMailboxSender(String mailbox, String sender);
 
+  /// No description provided for @chatExternalMailboxReadOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Received through {mailbox}'**
   String chatExternalMailboxReadOnlyTitle(String mailbox);
 
+  /// No description provided for @chatExternalMailboxReadOnlyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from a connected mailbox requires a paid axi.im account. You can continue in the principal chat without changing this linked history.'**
   String get chatExternalMailboxReadOnlyDescription;
 
+  /// No description provided for @chatExternalMailboxUpgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade'**
   String get chatExternalMailboxUpgrade;
 
+  /// No description provided for @chatExternalMailboxNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent messages only · Connect {mailbox} on this device for incoming mail and history.'**
   String chatExternalMailboxNotLinked(String mailbox);
 
+  /// No description provided for @chatExternalMailboxReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Mail received at {mailbox} is read-only on this plan.'**
   String chatExternalMailboxReadOnly(String mailbox);
 
+  /// No description provided for @chatExternalMailboxReplyFromPrincipal.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply from {principal}'**
   String chatExternalMailboxReplyFromPrincipal(String principal);
 
+  /// No description provided for @draftExternalSenderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect {sender} to send this draft, or switch to {principal}.'**
   String draftExternalSenderUnavailable(String sender, String principal);
 
   /// No description provided for @profileBlocklistTitle.
@@ -4553,18 +4944,46 @@ abstract class AppLocalizations {
   /// **'Color scheme'**
   String get settingsColorScheme;
 
+  /// No description provided for @settingsAppIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'App icon'**
   String get settingsAppIcon;
 
+  /// No description provided for @settingsAppIconWhiteOnBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'White on black'**
   String get settingsAppIconWhiteOnBlack;
 
+  /// No description provided for @settingsAppIconBlackOnWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'Black on white'**
   String get settingsAppIconBlackOnWhite;
 
+  /// No description provided for @settingsAppIconChangeFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t change the app icon.'**
   String get settingsAppIconChangeFailure;
 
+  /// No description provided for @settingsMessageAlignment.
+  ///
+  /// In en, this message translates to:
+  /// **'Message alignment'**
   String get settingsMessageAlignment;
 
+  /// No description provided for @settingsMessageAlignmentAlternating.
+  ///
+  /// In en, this message translates to:
+  /// **'Left and right'**
   String get settingsMessageAlignmentAlternating;
 
+  /// No description provided for @settingsMessageAlignmentLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'All left'**
   String get settingsMessageAlignmentLeft;
 
   /// No description provided for @settingsMessageTextSize.
@@ -4594,11 +5013,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLowMotion.
   ///
   /// In en, this message translates to:
+  /// **'Reduce motion'**
   String get settingsLowMotion;
 
   /// No description provided for @settingsLowMotionDescription.
   ///
   /// In en, this message translates to:
+  /// **'Pauses automatic avatar rotation, attention shakes, pulses, shine, and parallax. Other animations stay on; the system Reduce Motion preference is also honored.'**
   String get settingsLowMotionDescription;
 
   /// No description provided for @settingsSectionChats.
@@ -4745,26 +5166,70 @@ abstract class AppLocalizations {
   /// **'When on, opening an email chat while the app is active sends read receipts (MDNs) for visible messages.'**
   String get settingsEmailReadReceiptsDescription;
 
+  /// No description provided for @settingsEmailSenderDisplayName.
+  ///
+  /// In en, this message translates to:
+  /// **'Email sender name'**
   String get settingsEmailSenderDisplayName;
 
+  /// No description provided for @settingsEmailSenderDisplayNameDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The name recipients can see in the From field. This does not change your email address.'**
   String get settingsEmailSenderDisplayNameDescription;
 
+  /// No description provided for @settingsEmailSenderDisplayNameCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred: {displayName}'**
   String settingsEmailSenderDisplayNameCurrent(String displayName);
 
+  /// No description provided for @settingsEmailSenderDisplayNameEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
   String get settingsEmailSenderDisplayNameEdit;
 
+  /// No description provided for @settingsEmailSenderDisplayNameDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Email sender name'**
   String get settingsEmailSenderDisplayNameDialogTitle;
 
+  /// No description provided for @settingsEmailSenderDisplayNameDialogDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the sender name to use for outgoing email.'**
   String get settingsEmailSenderDisplayNameDialogDescription;
 
+  /// No description provided for @settingsEmailSenderDisplayNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
   String get settingsEmailSenderDisplayNamePlaceholder;
 
+  /// No description provided for @settingsEmailSenderDisplayNameReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Use address default'**
   String get settingsEmailSenderDisplayNameReset;
 
+  /// No description provided for @settingsEmailSenderDisplayNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a sender name.'**
   String get settingsEmailSenderDisplayNameInvalid;
 
+  /// No description provided for @settingsEmailSenderDisplayNameApplyFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update the sender name. Try again.'**
   String get settingsEmailSenderDisplayNameApplyFailure;
 
+  /// No description provided for @settingsEmailSenderDisplayNameNotApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Not applied'**
   String get settingsEmailSenderDisplayNameNotApplied;
 
   /// No description provided for @settingsEmailSendOnEnter.
@@ -5085,8 +5550,16 @@ abstract class AppLocalizations {
   /// **'Unblock'**
   String get chatEmailUnblockInteractiveContentButton;
 
+  /// No description provided for @chatEmailExpandQuoted.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand quoted'**
   String get chatEmailExpandQuoted;
 
+  /// No description provided for @chatEmailCollapseQuoted.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse quoted'**
   String get chatEmailCollapseQuoted;
 
   /// No description provided for @chatEmailViewOriginalButton.
@@ -7276,6 +7749,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarCriticalPathShareMissingChats.
   ///
   /// In en, this message translates to:
+  /// **'No chats available.'**
   String get calendarCriticalPathShareMissingChats;
 
   /// No description provided for @calendarCriticalPathShareMissingRecipient.
@@ -7296,6 +7770,10 @@ abstract class AppLocalizations {
   /// **'Failed to share critical path.'**
   String get calendarCriticalPathShareFailed;
 
+  /// No description provided for @calendarCriticalPathShareRequiresTwoTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'A critical path needs at least two available tasks before it can be shared.'**
   String get calendarCriticalPathShareRequiresTwoTasks;
 
   /// No description provided for @calendarCriticalPathShareSuccess.
@@ -7304,14 +7782,19 @@ abstract class AppLocalizations {
   /// **'Critical path shared.'**
   String get calendarCriticalPathShareSuccess;
 
+  /// Summary of completed tasks in a critical path.
   ///
   /// In en, this message translates to:
+  /// **'{total, plural, one {{completed} of {total} task completed in order} other {{completed} of {total} tasks completed in order}}'**
   String calendarCriticalPathProgressSummary(int completed, int total);
 
+  /// No description provided for @calendarCriticalPathProgressHint.
   ///
   /// In en, this message translates to:
+  /// **'Complete tasks in the listed order to advance'**
   String get calendarCriticalPathProgressHint;
 
+  /// No description provided for @calendarCriticalPathProgressLabel.
   ///
   /// In en, this message translates to:
   /// **'Progress'**
@@ -9261,6 +9744,10 @@ abstract class AppLocalizations {
   /// **'Export calendar'**
   String get calendarExportCalendar;
 
+  /// No description provided for @calendarBackupCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up calendar'**
   String get calendarBackupCalendar;
 
   /// No description provided for @calendarImportCalendar.
@@ -10064,6 +10551,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarTaskShareSubtitle.
   ///
   /// In en, this message translates to:
+  /// **'Send this task to a chat.'**
   String get calendarTaskShareSubtitle;
 
   /// No description provided for @calendarTaskShareTarget.
@@ -10297,11 +10785,13 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAvailabilityShareMissingChats.
   ///
   /// In en, this message translates to:
+  /// **'No chats available.'**
   String get calendarAvailabilityShareMissingChats;
 
   /// No description provided for @calendarAvailabilityShareLockedChatUnavailable.
   ///
   /// In en, this message translates to:
+  /// **'Availability cannot be sent to Notes.'**
   String get calendarAvailabilityShareLockedChatUnavailable;
 
   /// No description provided for @calendarAvailabilityShareSuccess.
@@ -10316,8 +10806,16 @@ abstract class AppLocalizations {
   /// **'Failed to share availability.'**
   String get calendarAvailabilityShareFailed;
 
+  /// No description provided for @calendarAvailabilityShareUnresolvedTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'This calendar\'s time zone could not be resolved. Nothing was sent.'**
   String get calendarAvailabilityShareUnresolvedTimeZone;
 
+  /// No description provided for @calendarAvailabilityShareNonAbsoluteTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability can only be shared with absolute dates and times.'**
   String get calendarAvailabilityShareNonAbsoluteTime;
 
   /// No description provided for @calendarAvailabilitySharePartialFailure.
@@ -10779,6 +11277,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarAlarmActionProcedureHelper.
   ///
   /// In en, this message translates to:
+  /// **'Procedure alarm actions are not imported.'**
   String get calendarAlarmActionProcedureHelper;
 
   /// No description provided for @calendarAlarmTriggerLabel.
@@ -11230,6 +11729,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatTaskViewSubtitle.
   ///
   /// In en, this message translates to:
+  /// **'Calendar attachment.'**
   String get chatTaskViewSubtitle;
 
   /// No description provided for @chatTaskViewPreviewLabel.
@@ -11982,14 +12482,34 @@ abstract class AppLocalizations {
   /// **'Not delivered'**
   String get messageErrorNotDelivered;
 
+  /// No description provided for @messageErrorOmemoOwnDeviceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not publish this device\'s encryption keys. Reconnect and try again.'**
   String get messageErrorOmemoOwnDeviceUnavailable;
 
+  /// No description provided for @messageErrorOmemoRecipientUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No usable encryption devices are published for this recipient. They may need to open an OMEMO-capable client.'**
   String get messageErrorOmemoRecipientUnavailable;
 
+  /// No description provided for @messageErrorOmemoRecipientKeyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient\'s encryption keys could not be retrieved. Try again shortly.'**
   String get messageErrorOmemoRecipientKeyUnavailable;
 
+  /// No description provided for @messageErrorOmemoUntrustedDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient has an untrusted encryption device.'**
   String get messageErrorOmemoUntrustedDevice;
 
+  /// No description provided for @messageErrorOmemoCompromisedDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient has a device marked as compromised.'**
   String get messageErrorOmemoCompromisedDevice;
 
   /// No description provided for @chatEmailResendFailedDetails.
@@ -12034,6 +12554,10 @@ abstract class AppLocalizations {
   /// **'Error. Please try again later.'**
   String get authGenericError;
 
+  /// No description provided for @authConnectionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to connect. Check your internet connection and try again.'**
   String get authConnectionUnavailable;
 
   /// No description provided for @authStorageLocked.
@@ -12042,6 +12566,10 @@ abstract class AppLocalizations {
   /// **'Storage is locked by another Axichat instance. Close other windows or processes and try again.'**
   String get authStorageLocked;
 
+  /// No description provided for @authCredentialStorageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure credential storage is unavailable. Relaunch Axichat to try again.'**
   String get authCredentialStorageUnavailable;
 
   /// No description provided for @authLoginCredentialsStorageFailed.
@@ -12488,36 +13016,100 @@ abstract class AppLocalizations {
   /// **'Avatar publish failed'**
   String get xmppOperationSelfAvatarPublishFailure;
 
+  /// No description provided for @xmppOperationOmemoInitializationStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing encryption...'**
   String get xmppOperationOmemoInitializationStart;
 
+  /// No description provided for @xmppOperationOmemoInitializationSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption ready'**
   String get xmppOperationOmemoInitializationSuccess;
 
+  /// No description provided for @xmppOperationOmemoInitializationFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption setup failed'**
   String get xmppOperationOmemoInitializationFailure;
 
+  /// No description provided for @xmppOperationOmemoDeviceMaintenanceStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating encryption device...'**
   String get xmppOperationOmemoDeviceMaintenanceStart;
 
+  /// No description provided for @xmppOperationOmemoDeviceMaintenanceSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption device updated'**
   String get xmppOperationOmemoDeviceMaintenanceSuccess;
 
+  /// No description provided for @xmppOperationOmemoDeviceMaintenanceFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption device update failed'**
   String get xmppOperationOmemoDeviceMaintenanceFailure;
 
+  /// No description provided for @xmppOperationOmemoDeviceRefreshStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing encryption devices...'**
   String get xmppOperationOmemoDeviceRefreshStart;
 
+  /// No description provided for @xmppOperationOmemoDeviceRefreshSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption devices refreshed'**
   String get xmppOperationOmemoDeviceRefreshSuccess;
 
+  /// No description provided for @xmppOperationOmemoDeviceRefreshFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption device refresh failed'**
   String get xmppOperationOmemoDeviceRefreshFailure;
 
+  /// No description provided for @xmppOperationOmemoSessionStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing secure session...'**
   String get xmppOperationOmemoSessionStart;
 
+  /// No description provided for @xmppOperationOmemoSessionSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure session ready'**
   String get xmppOperationOmemoSessionSuccess;
 
+  /// No description provided for @xmppOperationOmemoSessionFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure session setup failed'**
   String get xmppOperationOmemoSessionFailure;
 
+  /// No description provided for @xmppOperationProgressSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} ({succeeded}/{total})'**
   String xmppOperationProgressSummary(String label, int succeeded, int total);
 
+  /// No description provided for @xmppOperationOmemoPreKeyRotationStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotating encryption pre-keys...'**
   String get xmppOperationOmemoPreKeyRotationStart;
 
+  /// No description provided for @xmppOperationOmemoPreKeyRotationSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption pre-keys rotated'**
   String get xmppOperationOmemoPreKeyRotationSuccess;
 
+  /// No description provided for @xmppOperationOmemoPreKeyRotationFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption pre-key rotation failed'**
   String get xmppOperationOmemoPreKeyRotationFailure;
 
   /// No description provided for @chatSettingsCapabilitiesTitle.
@@ -13138,166 +13730,487 @@ abstract class AppLocalizations {
   /// **'Request status'**
   String get calendarInvitationRequestStatusLabel;
 
+  /// No description provided for @meetingRequestsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting requests'**
   String get meetingRequestsTitle;
 
+  /// No description provided for @meetingRequestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No meeting requests'**
   String get meetingRequestsEmpty;
 
+  /// No description provided for @meetingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings'**
   String get meetingsTitle;
 
+  /// No description provided for @meetingsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No meetings yet'**
   String get meetingsEmpty;
 
+  /// No description provided for @meetingsNewAction.
+  ///
+  /// In en, this message translates to:
+  /// **'New meeting'**
   String get meetingsNewAction;
 
+  /// No description provided for @meetingsRequestsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
   String get meetingsRequestsTab;
 
+  /// No description provided for @meetingsUpcomingTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
   String get meetingsUpcomingTab;
 
+  /// No description provided for @meetingsHistoryTab.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
   String get meetingsHistoryTab;
 
+  /// No description provided for @meetingsUpcomingEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming meetings'**
   String get meetingsUpcomingEmpty;
 
+  /// No description provided for @meetingsHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No meeting history'**
   String get meetingsHistoryEmpty;
 
+  /// No description provided for @meetingBasicsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Basics'**
   String get meetingBasicsLabel;
 
+  /// No description provided for @meetingGuestsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Guests'**
   String get meetingGuestsLabel;
 
+  /// No description provided for @meetingAccountRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an email account.'**
   String get meetingAccountRequired;
 
+  /// No description provided for @meetingGuestsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one guest.'**
   String get meetingGuestsRequired;
 
+  /// No description provided for @meetingTimeZoneInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid time zone.'**
   String get meetingTimeZoneInvalid;
 
+  /// No description provided for @meetingDateRangeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'End must be after start.'**
   String get meetingDateRangeInvalid;
 
+  /// No description provided for @meetingRemovedRecipientsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'These guests will receive a cancellation when you send this update.'**
   String get meetingRemovedRecipientsHelp;
 
+  /// No description provided for @meetingPeopleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
   String get meetingPeopleLabel;
 
+  /// No description provided for @meetingGuestRolesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest roles'**
   String get meetingGuestRolesLabel;
 
+  /// No description provided for @meetingGuestAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add any email address'**
   String get meetingGuestAddressHint;
 
+  /// No description provided for @meetingRequestResponsesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Request responses'**
   String get meetingRequestResponsesLabel;
 
+  /// No description provided for @meetingTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting title'**
   String get meetingTitleHint;
 
+  /// No description provided for @meetingUntitledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled meeting'**
   String get meetingUntitledTitle;
 
+  /// No description provided for @meetingAccountUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This meeting’s email account is unavailable.'**
   String get meetingAccountUnavailable;
 
+  /// No description provided for @meetingAllDayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'All day'**
   String get meetingAllDayLabel;
 
+  /// No description provided for @meetingTimeZoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
   String get meetingTimeZoneLabel;
 
+  /// No description provided for @meetingLocationFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
   String get meetingLocationFieldLabel;
 
+  /// No description provided for @meetingUrlFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting link'**
   String get meetingUrlFieldLabel;
 
+  /// No description provided for @meetingDescriptionFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
   String get meetingDescriptionFieldLabel;
 
+  /// No description provided for @meetingTypeTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
   String get meetingTypeTask;
 
+  /// No description provided for @meetingTypeMeeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting'**
   String get meetingTypeMeeting;
 
+  /// No description provided for @meetingConvertAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Create meeting from this item'**
   String get meetingConvertAction;
 
+  /// No description provided for @meetingEditAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit meeting'**
   String get meetingEditAction;
 
+  /// No description provided for @meetingRelayWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The email was relayed by a different sender. The RSVP identity came from the calendar reply.'**
   String get meetingRelayWarning;
 
+  /// No description provided for @meetingExternalMailboxUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting actions for {mailbox} are unavailable on this device.'**
   String meetingExternalMailboxUnavailable(String mailbox);
 
+  /// No description provided for @meetingReplyAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} accepted'**
   String meetingReplyAccepted(String address);
 
+  /// No description provided for @meetingReplyTentative.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} may attend'**
   String meetingReplyTentative(String address);
 
+  /// No description provided for @meetingReplyDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'{address} declined'**
   String meetingReplyDeclined(String address);
 
+  /// No description provided for @meetingOrganizerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizer: {address}'**
   String meetingOrganizerLabel(String address);
 
+  /// No description provided for @meetingLocationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location: {location}'**
   String meetingLocationLabel(String location);
 
+  /// No description provided for @meetingAcceptAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
   String get meetingAcceptAction;
 
+  /// No description provided for @meetingRespondAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send response'**
   String get meetingRespondAction;
 
+  /// No description provided for @meetingTentativeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Tentative'**
   String get meetingTentativeAction;
 
+  /// No description provided for @meetingDeclineAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
   String get meetingDeclineAction;
 
+  /// No description provided for @meetingStatusDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
   String get meetingStatusDraft;
 
+  /// No description provided for @meetingStatusScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
   String get meetingStatusScheduled;
 
+  /// No description provided for @meetingStatusNeedsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs response'**
   String get meetingStatusNeedsAction;
 
+  /// No description provided for @meetingStatusAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
   String get meetingStatusAccepted;
 
+  /// No description provided for @meetingStatusTentative.
+  ///
+  /// In en, this message translates to:
+  /// **'Tentative'**
   String get meetingStatusTentative;
 
+  /// No description provided for @meetingStatusDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
   String get meetingStatusDeclined;
 
+  /// No description provided for @meetingStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
   String get meetingStatusCancelled;
 
+  /// No description provided for @meetingStatusInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid invitation'**
   String get meetingStatusInvalid;
 
+  /// No description provided for @meetingResponseSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Re: {title}'**
   String meetingResponseSubject(String title);
 
+  /// No description provided for @meetingResponseAcceptedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted: {title}'**
   String meetingResponseAcceptedBody(String title);
 
+  /// No description provided for @meetingResponseTentativeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tentatively accepted: {title}'**
   String meetingResponseTentativeBody(String title);
 
+  /// No description provided for @meetingResponseDeclinedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined: {title}'**
   String meetingResponseDeclinedBody(String title);
 
+  /// No description provided for @meetingSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some meeting emails could not be sent. Check the recipients and try again.'**
   String get meetingSendFailed;
 
+  /// No description provided for @meetingInvitationUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This invitation cannot be processed safely.'**
   String get meetingInvitationUnsupported;
 
+  /// No description provided for @meetingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This meeting is no longer available.'**
   String get meetingUnavailable;
 
+  /// No description provided for @meetingSendInvitationAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send invitation'**
   String get meetingSendInvitationAction;
 
+  /// No description provided for @meetingRequestSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation: {title}'**
   String meetingRequestSubject(String title);
 
+  /// No description provided for @meetingRequestComposerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a meeting request by email.'**
   String get meetingRequestComposerSubtitle;
 
+  /// No description provided for @meetingEmailActionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This sends an email with a calendar attachment to everyone shown below.'**
   String get meetingEmailActionSubtitle;
 
+  /// No description provided for @meetingEmailMessageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email message'**
   String get meetingEmailMessageLabel;
 
+  /// No description provided for @meetingRemovedRecipientsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed guests'**
   String get meetingRemovedRecipientsLabel;
 
+  /// No description provided for @meetingRequestSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting email sent.'**
   String get meetingRequestSent;
 
+  /// No description provided for @meetingDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting details'**
   String get meetingDetailsTitle;
 
+  /// No description provided for @meetingAttendeesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendees: {addresses}'**
   String meetingAttendeesLabel(String addresses);
 
+  /// No description provided for @meetingSendUpdateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send update'**
   String get meetingSendUpdateAction;
 
+  /// No description provided for @meetingCancelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel meeting'**
   String get meetingCancelAction;
 
+  /// No description provided for @meetingUpdateSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {title}'**
   String meetingUpdateSubject(String title);
 
+  /// No description provided for @meetingUpdateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting updated: {title}'**
   String meetingUpdateBody(String title);
 
+  /// No description provided for @meetingRescheduleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule meeting?'**
   String get meetingRescheduleTitle;
 
+  /// No description provided for @meetingRescheduleMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This will update {title} and email every guest shown below.'**
   String meetingRescheduleMessage(String title);
 
+  /// No description provided for @meetingRescheduleCurrentTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Current time'**
   String get meetingRescheduleCurrentTime;
 
+  /// No description provided for @meetingRescheduleNewTime.
+  ///
+  /// In en, this message translates to:
+  /// **'New time'**
   String get meetingRescheduleNewTime;
 
+  /// No description provided for @meetingRescheduleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule'**
   String get meetingRescheduleAction;
 
+  /// No description provided for @meetingCancelSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled: {title}'**
   String meetingCancelSubject(String title);
 
+  /// No description provided for @meetingCancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting cancelled: {title}'**
   String meetingCancelBody(String title);
 
+  /// No description provided for @meetingScheduleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule the item before sending a meeting invitation.'**
   String get meetingScheduleRequired;
 
+  /// No description provided for @calendarMethodPublish.
   ///
   /// In en, this message translates to:
   /// **'Publish'**
@@ -13630,6 +14543,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarRecurrenceEndHeaderLabel.
   ///
   /// In en, this message translates to:
+  /// **'End'**
   String get calendarRecurrenceEndHeaderLabel;
 
   /// No description provided for @calendarRecurrenceEndModeNever.
@@ -13734,134 +14648,394 @@ abstract class AppLocalizations {
   /// **'5th last'**
   String get calendarRecurrenceOrdinalFifthLast;
 
+  /// No description provided for @serviceAdvisoryIncidentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'axi.im service incident'**
   String get serviceAdvisoryIncidentTitle;
 
+  /// No description provided for @serviceAdvisoryMaintenanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'axi.im scheduled maintenance'**
   String get serviceAdvisoryMaintenanceTitle;
 
+  /// No description provided for @serviceAdvisoryIncidentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Service incident'**
   String get serviceAdvisoryIncidentLabel;
 
+  /// No description provided for @serviceAdvisoryMaintenanceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled maintenance'**
   String get serviceAdvisoryMaintenanceLabel;
 
+  /// No description provided for @serviceAdvisoryKindTiming.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind} · {timing}'**
   String serviceAdvisoryKindTiming(String kind, String timing);
 
+  /// No description provided for @serviceAdvisoryScheduledFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled for {time}'**
   String serviceAdvisoryScheduledFor(String time);
 
+  /// No description provided for @serviceAdvisoryActiveUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Active until {time}'**
   String serviceAdvisoryActiveUntil(String time);
 
+  /// No description provided for @serviceAdvisoryActiveSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Active since {time}'**
   String serviceAdvisoryActiveSince(String time);
 
+  /// No description provided for @serviceAdvisoryUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
   String serviceAdvisoryUpdated(String time);
 
+  /// No description provided for @serviceAdvisoryViewStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'View status'**
   String get serviceAdvisoryViewStatus;
 
+  /// No description provided for @serviceAdvisoryDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss status notice'**
   String get serviceAdvisoryDismiss;
 
+  /// No description provided for @linkedXmppAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked XMPP accounts'**
   String get linkedXmppAccountsTitle;
 
+  /// No description provided for @linkedXmppAccountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Send and receive direct messages and import available direct-chat history through another XMPP account. Group chats are not imported. Messages encrypted before linking usually cannot be decrypted on this new device.'**
   String get linkedXmppAccountsDescription;
 
+  /// No description provided for @linkedXmppAccountsReplyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages in a linked chat are sent from that linked account. Choose Continue as your principal address to switch routes.'**
   String get linkedXmppAccountsReplyNotice;
 
+  /// No description provided for @linkedXmppAccountsDeviceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The linked connection and its password stay on this device. Link the account again on each device where you want to use its chats.'**
   String get linkedXmppAccountsDeviceNotice;
 
+  /// No description provided for @linkedXmppLoadOlderConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older conversations'**
   String get linkedXmppLoadOlderConversations;
 
+  /// No description provided for @linkedXmppLoadOlderConversationsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Import the next 200 archived messages to discover older chats. Attachment files are not downloaded.'**
   String get linkedXmppLoadOlderConversationsDescription;
 
+  /// No description provided for @linkedXmppOlderConversationsExhausted.
+  ///
+  /// In en, this message translates to:
+  /// **'All available linked history is loaded.'**
   String get linkedXmppOlderConversationsExhausted;
 
+  /// No description provided for @linkedXmppAccountsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No linked XMPP accounts.'**
   String get linkedXmppAccountsEmpty;
 
+  /// No description provided for @linkedXmppAddAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Link XMPP account'**
   String get linkedXmppAddAccount;
 
+  /// No description provided for @linkedXmppEditAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked account settings'**
   String get linkedXmppEditAccount;
 
+  /// No description provided for @linkedXmppAccountJidLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'XMPP address'**
   String get linkedXmppAccountJidLabel;
 
+  /// No description provided for @linkedXmppPasswordOptionalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password (leave blank to keep the current password)'**
   String get linkedXmppPasswordOptionalHint;
 
+  /// No description provided for @linkedXmppRememberPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember this password on this device'**
   String get linkedXmppRememberPasswordLabel;
 
+  /// No description provided for @linkedXmppRememberPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'If this is off, enter the password again after signing out or restarting Axichat.'**
   String get linkedXmppRememberPasswordDescription;
 
+  /// No description provided for @linkedXmppSessionOnlyPasswordDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your principal account is not remembered, so this password is kept only until you sign out or restart Axichat.'**
   String get linkedXmppSessionOnlyPasswordDescription;
 
+  /// No description provided for @linkedXmppCredentialStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat could not safely access, store, or remove a linked XMPP password. Check this device\'s secure storage before continuing.'**
   String get linkedXmppCredentialStorageError;
 
+  /// No description provided for @linkedXmppAdvancedOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced server options'**
   String get linkedXmppAdvancedOptions;
 
+  /// No description provided for @linkedXmppHostPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'XMPP host (optional)'**
   String get linkedXmppHostPlaceholder;
 
+  /// No description provided for @linkedXmppEndpointSecurityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection security'**
   String get linkedXmppEndpointSecurityLabel;
 
+  /// No description provided for @linkedXmppStartTlsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'STARTTLS'**
   String get linkedXmppStartTlsLabel;
 
+  /// No description provided for @linkedXmppDirectTlsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct TLS'**
   String get linkedXmppDirectTlsLabel;
 
+  /// No description provided for @linkedXmppDiscoveryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the server fields empty to use the account domain\'s DNS settings.'**
   String get linkedXmppDiscoveryDescription;
 
+  /// No description provided for @linkedXmppEnableAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable account'**
   String get linkedXmppEnableAccount;
 
+  /// No description provided for @linkedXmppDisableAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable account'**
   String get linkedXmppDisableAccount;
 
+  /// No description provided for @linkedXmppStatusDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
   String get linkedXmppStatusDisabled;
 
+  /// No description provided for @linkedXmppStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused in background'**
   String get linkedXmppStatusPaused;
 
+  /// No description provided for @linkedXmppStatusNeedsPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password needed'**
   String get linkedXmppStatusNeedsPassword;
 
+  /// No description provided for @linkedXmppStatusEncryptionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected; OMEMO unavailable'**
   String get linkedXmppStatusEncryptionUnavailable;
 
+  /// No description provided for @linkedXmppStatusConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed'**
   String get linkedXmppStatusConnectionFailed;
 
+  /// No description provided for @linkedXmppMamUnsupportedError.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive import is unavailable because this account\'s server does not support XMPP message archives (XEP-0313).'**
   String get linkedXmppMamUnsupportedError;
 
+  /// No description provided for @linkedXmppRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove linked account?'**
   String get linkedXmppRemoveTitle;
 
+  /// No description provided for @linkedXmppRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Axichat will stop connecting to {account}. Imported messages will stay in your history.'**
   String linkedXmppRemoveMessage(String account);
 
+  /// No description provided for @linkedXmppRemoveDeviceWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The account was removed from Axichat, but its OMEMO device could not be removed from the external server. Axichat will reuse that device if you link the account again, and will retry removal the next time you remove it.'**
   String get linkedXmppRemoveDeviceWarning;
 
+  /// No description provided for @linkedXmppPrincipalAccountError.
+  ///
+  /// In en, this message translates to:
+  /// **'Link an account other than your principal Axichat account.'**
   String get linkedXmppPrincipalAccountError;
 
+  /// No description provided for @linkedXmppPortError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a port from 1 to 65535.'**
   String get linkedXmppPortError;
 
+  /// No description provided for @linkedXmppServerFieldsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both an XMPP host and port, or leave both blank.'**
   String get linkedXmppServerFieldsError;
 
+  /// No description provided for @chatEncryptionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Message encryption'**
   String get chatEncryptionTitle;
 
+  /// No description provided for @chatEncryptionOmemoOption.
+  ///
+  /// In en, this message translates to:
+  /// **'OMEMO'**
   String get chatEncryptionOmemoOption;
 
+  /// No description provided for @chatEncryptionPlaintextOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Plaintext'**
   String get chatEncryptionPlaintextOption;
 
+  /// No description provided for @chatEncryptionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'OMEMO encrypts message bodies and files, but new devices may not decrypt older archived messages. Reactions, receipts, reply references, and routing metadata remain visible to servers. Use plaintext only for clients without legacy OMEMO support.'**
   String get chatEncryptionDescription;
 
+  /// No description provided for @chatEncryptionEnableAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt messages'**
   String get chatEncryptionEnableAction;
 
+  /// No description provided for @chatEncryptionDisableAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send plaintext'**
   String get chatEncryptionDisableAction;
 
+  /// No description provided for @chatComposerEncryptedMessageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Send encrypted message'**
   String get chatComposerEncryptedMessageHint;
 
+  /// No description provided for @chatComposerPlaintextMessageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Send plaintext message'**
   String get chatComposerPlaintextMessageHint;
 
+  /// No description provided for @chatReceivedThroughLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Received through {address}'**
   String chatReceivedThroughLabel(String address);
 
+  /// No description provided for @chatSendingFromLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from {address}'**
   String chatSendingFromLabel(String address);
 
+  /// No description provided for @chatMessageDetailsReceivedThroughLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Received through'**
   String get chatMessageDetailsReceivedThroughLabel;
 
+  /// No description provided for @chatMessageDetailsSendingFromLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from'**
   String get chatMessageDetailsSendingFromLabel;
 
+  /// No description provided for @chatLinkedContinueAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue as {address}'**
   String chatLinkedContinueAs(String address);
 
+  /// No description provided for @chatLinkedContinueDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the separate principal-account chat for this contact. This linked chat keeps its original account and history.'**
   String get chatLinkedContinueDescription;
 
+  /// No description provided for @chatLinkedRelatedHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Related linked history'**
   String get chatLinkedRelatedHistory;
 
+  /// No description provided for @chatLinkedViewHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'View linked history'**
   String get chatLinkedViewHistory;
 
+  /// No description provided for @chatLinkedUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread linked message} other{{count} unread linked messages}}'**
   String chatLinkedUnread(int count);
 
+  /// No description provided for @omemoFallbackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'I sent you an OMEMO-encrypted message, but your client does not support it.'**
   String get omemoFallbackBody;
 }
 

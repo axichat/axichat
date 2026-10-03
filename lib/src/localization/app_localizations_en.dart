@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3866,10 +3867,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          'This removes # chats and all of their messages from this device. This cannot be undone here.',
-      one:
-          'This removes 1 chat and all of its messages from this device. This cannot be undone here.',
+      other: 'This removes # chats and all of their messages from this device. This cannot be undone here.',
+      one: 'This removes 1 chat and all of its messages from this device. This cannot be undone here.',
     );
     return '$_temp0';
   }

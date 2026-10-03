@@ -1927,7 +1927,7 @@ class _AccessibilityMenuHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Semantics(
-                header: true,
+                headingLevel: 1,
                 child: Text(breadcrumb, style: context.textTheme.h3),
               ),
               SizedBox(height: spacing.xs),
@@ -2212,7 +2212,7 @@ class _KeyboardShortcutLegend extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Semantics(
-                        header: true,
+                        headingLevel: 2,
                         child: Text(
                           l10n.accessibilityKeyboardShortcutsTitle,
                           style: context.textTheme.small,
@@ -3610,7 +3610,7 @@ class _AccessibilitySectionListState extends State<_AccessibilitySectionList> {
               ? Padding(
                   padding: EdgeInsets.only(bottom: spacing.s),
                   child: Semantics(
-                    header: true,
+                    headingLevel: 2,
                     child: Text(
                       section.title!,
                       style: context.textTheme.sectionLabelM,

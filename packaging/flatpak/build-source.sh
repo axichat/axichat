@@ -12,6 +12,7 @@ home_dir="${module_root}/flatpak-home"
 export HOME="${home_dir}"
 export CARGO_HOME="${home_dir}/.cargo"
 export PUB_CACHE="${pub_cache_dir}"
+export AXICHAT_FLATPAK_PDFIUM_ARCHIVE="${downloads_dir}/pdfium-linux-x64.tgz"
 export PATH="${module_root}/flutter-sdk/flutter/bin:/usr/lib/sdk/rust-stable/bin:${PATH}"
 export FLUTTER_SUPPRESS_ANALYTICS=true
 export CI=true
@@ -43,8 +44,6 @@ cp "${inputs_dir}/pubspec_overrides.yaml" "${repo_dir}/pubspec_overrides.yaml"
 
 cp "${downloads_dir}/sqlcipher-v4_10_0.c" \
   "${PUB_CACHE}/hosted/pub.dev/sqlcipher_flutter_libs-0.6.8/linux/sqlcipher.c"
-cp "${downloads_dir}/pdfium-linux-x64.tgz" \
-  "${PUB_CACHE}/hosted/pub.dev/pdfium_flutter-0.1.9/linux/pdfium-linux-x64.tgz"
 
 python3 <<'PY'
 import os
@@ -75,23 +74,34 @@ else()
 endif()"""
 replace_once(str(sqlcipher_path), sqlcipher_download, sqlcipher_local)
 
-pdfium_path = pub_cache / "hosted/pub.dev/pdfium_flutter-0.1.9/linux/CMakeLists.txt"
-pdfium_archive_name = "set(PDFIUM_ARCHIVE_NAME pdfium-${PDFIUM_PLATFORM}-${PDFIUM_LINUX_ABI})"
-pdfium_archive_name_with_local = """set(PDFIUM_ARCHIVE_NAME pdfium-${PDFIUM_PLATFORM}-${PDFIUM_LINUX_ABI})
-set(PDFIUM_LOCAL_ARCHIVE ${CMAKE_CURRENT_SOURCE_DIR}/${PDFIUM_ARCHIVE_NAME}.tgz)"""
-replace_once(str(pdfium_path), pdfium_archive_name, pdfium_archive_name_with_local)
+pdfium_path = pub_cache / "hosted/pub.dev/pdfium_dart-0.3.1/hook/build.dart"
+pdfium_download = """  final archiveUri = Uri.parse(
+    'https://github.com/bblanchon/pdfium-binaries/releases/download/'
+    '$pdfiumRelease/pdfium-${target.archivePlatform}-${target.archiveArch}.tgz',
+  );
 
-pdfium_download = (
-    "file(DOWNLOAD "
-    "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_RELEASE}/"
-    "${PDFIUM_ARCHIVE_NAME}.tgz ${PDFIUM_RELEASE_DIR}/${PDFIUM_ARCHIVE_NAME}.tgz)"
-)
-pdfium_local = """if(EXISTS ${PDFIUM_LOCAL_ARCHIVE})
-        file(COPY ${PDFIUM_LOCAL_ARCHIVE} DESTINATION ${PDFIUM_RELEASE_DIR})
-    else()
-        file(DOWNLOAD https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_RELEASE}/${PDFIUM_ARCHIVE_NAME}.tgz ${PDFIUM_RELEASE_DIR}/${PDFIUM_ARCHIVE_NAME}.tgz)
-    endif()"""
+  final response = await getWithRetries(archiveUri);
+  if (response.statusCode != 200) {
+    throw Exception(
+      'Failed to download PDFium: HTTP ${response.statusCode} $archiveUri',
+    );
+  }
+
+  final archive = TarDecoder().decodeBytes(
+    GZipDecoder().decodeBytes(response.bodyBytes),
+  );"""
+pdfium_local = """  if (target.archivePlatform != 'linux' || target.archiveArch != 'x64') {
+    throw UnsupportedError('The Flatpak PDFium archive requires Linux x64.');
+  }
+  final archiveUri = Uri.file(
+    Platform.environment['AXICHAT_FLATPAK_PDFIUM_ARCHIVE']!,
+  );
+  final archiveBytes = await File.fromUri(archiveUri).readAsBytes();
+  final archive = TarDecoder().decodeBytes(
+    GZipDecoder().decodeBytes(archiveBytes),
+  );"""
 replace_once(str(pdfium_path), pdfium_download, pdfium_local)
+replace_once(str(pdfium_path), "import '../lib/src/proxy_http_client.dart';\n", "")
 PY
 
 cd "${repo_dir}"
