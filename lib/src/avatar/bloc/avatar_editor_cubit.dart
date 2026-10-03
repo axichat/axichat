@@ -252,7 +252,7 @@ class AvatarEditorCubit extends Cubit<AvatarEditorState> {
       if (bytes == null || bytes.isEmpty) {
         return null;
       }
-      return _pipeline.buildFromUpload(bytes);
+      return await _pipeline.buildFromUpload(bytes);
     } on FileSystemException {
       return null;
     } on FormatException {

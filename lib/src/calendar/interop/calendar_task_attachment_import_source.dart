@@ -37,7 +37,7 @@ final class CalendarTaskAttachmentImportSource
   Future<File> copyTo(File destination) async {
     try {
       await destination.parent.create(recursive: true);
-      return destination.writeAsBytes(_contents, flush: true);
+      return await destination.writeAsBytes(_contents, flush: true);
     } on FileSystemException catch (error) {
       throw AttachmentImportException(error);
     }

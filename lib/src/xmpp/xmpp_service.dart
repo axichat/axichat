@@ -5544,7 +5544,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
                 normalizedDomain,
               );
               if (retryEndpoints != null) {
-                return _connectToResolvedEndpoints(
+                return await _connectToResolvedEndpoints(
                   normalizedDomain,
                   retryEndpoints,
                   timeout: _connectOperationTimeout,
@@ -5585,7 +5585,7 @@ class XmppSocketWrapper implements mox.BaseSocketWrapper, XmppTrafficTracker {
               }
             }
             if (!_connectInvocationIsCurrent(generation)) return false;
-            return _connectToResolvedEndpoints(
+            return await _connectToResolvedEndpoints(
               normalizedDomain,
               endpoints,
               timeout: _connectOperationTimeout,

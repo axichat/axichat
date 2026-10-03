@@ -44,7 +44,7 @@ class LocalFileAttachmentImportSource implements AttachmentImportSource {
       return declaredSizeBytes;
     }
     try {
-      return File(path).length();
+      return await File(path).length();
     } on FileSystemException catch (error) {
       throw AttachmentImportException(error);
     }

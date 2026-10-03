@@ -390,7 +390,7 @@ Future<File> _copyFile({
 }) async {
   try {
     await destination.parent.create(recursive: true);
-    return source.copy(destination.path);
+    return await source.copy(destination.path);
   } on FileSystemException catch (error) {
     throw ComposerAttachmentStagingException(error);
   }

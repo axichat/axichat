@@ -132,7 +132,7 @@ class ChatHistoryExporter {
       }
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final fileName = '${sanitizeLabel(label)}-$timestamp.txt';
-      return file.rename('${tempDir.path}/$fileName');
+      return await file.rename('${tempDir.path}/$fileName');
     } on Exception {
       return file;
     }

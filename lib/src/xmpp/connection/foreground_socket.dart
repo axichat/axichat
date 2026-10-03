@@ -2326,7 +2326,7 @@ class ForegroundSocketWrapper implements XmppSocketWrapper {
                 normalizedDomain,
               );
               if (retryEndpoints != null) {
-                return _connectToResolvedEndpoints(
+                return await _connectToResolvedEndpoints(
                   normalizedDomain,
                   retryEndpoints,
                   timeout: _connectTimeout,

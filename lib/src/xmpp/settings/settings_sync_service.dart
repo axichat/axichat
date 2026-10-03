@@ -111,7 +111,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
         if (!_hasInitializedConnection || !_connection.hasConnectionSettings) {
           return false;
         }
-        return _publishCurrentSettingsState(accountJid: accountJid);
+        return await _publishCurrentSettingsState(accountJid: accountJid);
       } on XmppAbortedException {
         return false;
       }
@@ -147,7 +147,7 @@ mixin SettingsSyncService on XmppBase, BaseStreamService {
       }
       await manager.ensureNode();
       await manager.subscribe();
-      return _reconcileSettingsSyncServerSnapshot(
+      return await _reconcileSettingsSyncServerSnapshot(
         manager,
         accountJid: accountJid,
       );

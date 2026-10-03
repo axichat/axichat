@@ -91,7 +91,7 @@ class CalendarSnapshotCodec {
       if (length <= 0 || length > maxCompressedBytes) {
         return null;
       }
-      return decodeAsync(await file.readAsBytes());
+      return await decodeAsync(await file.readAsBytes());
     } on FileSystemException {
       return null;
     }

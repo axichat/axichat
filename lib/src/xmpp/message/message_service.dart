@@ -2210,7 +2210,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       );
       draftPersisted = true;
       _scheduleDraftSync(duplicated.syncMetadata.normalizedId);
-      return resolveDraft(duplicated);
+      return await resolveDraft(duplicated);
     } on XmppException {
       if (!draftPersisted) {
         await _deleteCommittedComposerAttachments(committedAttachments);
@@ -11359,7 +11359,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   Future<bool> _sendReadMarkerNow(_PendingReadMarker pending) async {
     try {
       final context = await _resolveXmppChatSendContext(pending.chatId);
-      return context.connection.sendChatMarker(
+      return await context.connection.sendChatMarker(
         to: context.peerJid,
         stanzaID: pending.stanzaId,
         marker: mox.ChatMarker.displayed,
@@ -15407,7 +15407,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         allowInsecureHosts: allowInsecureHosts,
       );
 
-      return tmpFile.readAsBytes();
+      return await tmpFile.readAsBytes();
     } finally {
       if (tmpFile != null && await tmpFile.exists()) {
         await tmpFile.delete();
