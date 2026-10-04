@@ -344,3 +344,29 @@ void _validateLegacyOmemoBundleKeys(LegacyOmemoBundle bundle) {
     throw LegacyOmemoException(LegacyOmemoFailure.invalidBundle, cause: error);
   }
 }
+
+void _validateLegacyOmemoAgreementKey(Uint8List serialized) {
+  if (serialized.length != 33 || serialized.first != signal.Curve.djbType) {
+    throw signal.InvalidKeyException('Invalid OMEMO agreement key');
+  }
+  final probe = Uint8List(32);
+  x25519.ScalarMult(probe, Uint8List(32), serialized.sublist(1));
+  var nonZero = 0;
+  for (final byte in probe) {
+    nonZero |= byte;
+  }
+  if (nonZero == 0) {
+    throw signal.InvalidKeyException('Low-order OMEMO agreement key');
+  }
+}
+
+void _validateLegacyOmemoSignalMessage(signal.SignalMessage message) {
+  const blockLength = 16;
+  final body = message.getBody();
+  if (body.isEmpty || body.length % blockLength != 0) {
+    throw signal_error.InvalidMessageException(
+      'Invalid OMEMO ciphertext length',
+    );
+  }
+  _validateLegacyOmemoAgreementKey(message.getSenderRatchetKey().serialize());
+}

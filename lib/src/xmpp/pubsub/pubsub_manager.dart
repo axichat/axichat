@@ -35,6 +35,199 @@ class CapabilityDecision {
 class PubSubManager extends mox.PubSubManager {
   PubSubManager();
 
+  static const int _itemInventoryPageSize = 128;
+  static const int _maxItemInventoryPages = 128;
+  static const Duration itemRequestTimeout = Duration(seconds: 30);
+  static const String _rsmXmlns = 'http://jabber.org/protocol/rsm';
+
+  Future<({List<String> itemIds, bool isComplete, mox.PubSubError? error})>
+  getItemIds(mox.JID jid, String node, {int? maxItems}) async {
+    final itemIds = <String>[];
+    final seenIds = <String>{};
+    final cursors = <String>{};
+    String? after;
+    for (var page = 0; page < _maxItemInventoryPages; page++) {
+      final mox.XMLNode? response;
+      try {
+        response = await getAttributes()
+            .sendStanza(
+              mox.StanzaDetails(
+                mox.Stanza.iq(
+                  type: _iqGet,
+                  to: jid.toString(),
+                  children: [
+                    mox.XMLNode.xmlns(
+                      tag: 'query',
+                      xmlns: mox.discoItemsXmlns,
+                      attributes: {_nodeAttr: node},
+                      children: [
+                        mox.XMLNode.xmlns(
+                          tag: 'set',
+                          xmlns: _rsmXmlns,
+                          children: [
+                            mox.XMLNode(
+                              tag: 'max',
+                              text: '$_itemInventoryPageSize',
+                            ),
+                            if (after != null)
+                              mox.XMLNode(tag: 'after', text: after),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                shouldEncrypt: false,
+              ),
+            )
+            .timeout(itemRequestTimeout);
+      } on TimeoutException {
+        return (
+          itemIds: itemIds,
+          isComplete: false,
+          error: mox.UnknownPubSubError(),
+        );
+      }
+      if (response == null || response.attributes['type'] != _iqResult) {
+        return (
+          itemIds: itemIds,
+          isComplete: false,
+          error: response == null
+              ? mox.UnknownPubSubError()
+              : mox.getPubSubError(response),
+        );
+      }
+      final query = response.firstTag('query', xmlns: mox.discoItemsXmlns);
+      if (query == null || query.attributes[_nodeAttr] != node) {
+        return (
+          itemIds: itemIds,
+          isComplete: false,
+          error: mox.MalformedResponseError(),
+        );
+      }
+      final items = query.findTags(_itemTag);
+      for (final item in items) {
+        final id = item.attributes['name'];
+        final host = item.attributes[_jidAttr];
+        if (id is! String ||
+            id.isEmpty ||
+            host != jid.toString() ||
+            item.attributes.containsKey(_nodeAttr) ||
+            !seenIds.add(id)) {
+          return (
+            itemIds: itemIds,
+            isComplete: false,
+            error: mox.MalformedResponseError(),
+          );
+        }
+        itemIds.add(id);
+        if (maxItems != null && itemIds.length >= maxItems) {
+          return (itemIds: itemIds, isComplete: false, error: null);
+        }
+      }
+      final rsm = query.firstTag('set', xmlns: _rsmXmlns);
+      if (rsm == null && after == null) {
+        return (itemIds: itemIds, isComplete: true, error: null);
+      }
+      final count = int.tryParse(rsm?.firstTag('count')?.innerText() ?? '');
+      if (items.isEmpty) {
+        if (rsm == null || (count != null && count > itemIds.length)) {
+          return (
+            itemIds: itemIds,
+            isComplete: false,
+            error: mox.MalformedResponseError(),
+          );
+        }
+        return (itemIds: itemIds, isComplete: true, error: null);
+      }
+      final last = rsm?.firstTag('last')?.innerText();
+      if (last == null || last.isEmpty || !cursors.add(last)) {
+        return (
+          itemIds: itemIds,
+          isComplete: false,
+          error: mox.MalformedResponseError(),
+        );
+      }
+      final firstIndex = int.tryParse(
+        rsm?.firstTag('first')?.attributes['index']?.toString() ?? '',
+      );
+      if (firstIndex != null &&
+          count != null &&
+          firstIndex == itemIds.length - items.length &&
+          firstIndex + items.length == count) {
+        return (itemIds: itemIds, isComplete: true, error: null);
+      }
+      after = last;
+    }
+    return (
+      itemIds: itemIds,
+      isComplete: false,
+      error: mox.MalformedResponseError(),
+    );
+  }
+
+  Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> _requestItem(
+    mox.JID jid,
+    String node,
+    String id,
+  ) async {
+    final response = await getAttributes().sendStanza(
+      mox.StanzaDetails(
+        mox.Stanza.iq(
+          type: _iqGet,
+          to: jid.toString(),
+          children: [
+            mox.XMLNode.xmlns(
+              tag: _pubsubTag,
+              xmlns: mox.pubsubXmlns,
+              children: [
+                mox.XMLNode(
+                  tag: _itemsTag,
+                  attributes: {_nodeAttr: node, 'max_items': '1'},
+                  children: [
+                    mox.XMLNode(tag: _itemTag, attributes: {'id': id}),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        shouldEncrypt: false,
+      ),
+    );
+    if (response == null) return moxlib.Result(mox.UnknownPubSubError());
+    if (response.attributes['type'] != _iqResult) {
+      return moxlib.Result(mox.getPubSubError(response));
+    }
+    final items = response
+        .firstTag(_pubsubTag, xmlns: mox.pubsubXmlns)
+        ?.firstTag(_itemsTag);
+    if (items == null || items.attributes[_nodeAttr] != node) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
+    final matches = items.findTags(_itemTag);
+    if (matches.isEmpty) return moxlib.Result(mox.NoItemReturnedError());
+    if (matches.length != 1 ||
+        matches.single.attributes['id'] != id ||
+        matches.single.children.length > 1) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
+    final publisher = matches.single.attributes['publisher'];
+    if (publisher != null && publisher is! String) {
+      return moxlib.Result(mox.MalformedResponseError());
+    }
+    return moxlib.Result(
+      mox.PubSubItem(
+        id: id,
+        node: node,
+        payload: matches.single.children.isEmpty
+            ? null
+            : matches.single.children.single,
+        publisher: publisher as String?,
+      ),
+    );
+  }
+
   static const String _iqSet = 'set';
   static const String _iqGet = 'get';
   static const String _iqResult = 'result';
@@ -868,17 +1061,18 @@ class PubSubManager extends mox.PubSubManager {
   Future<moxlib.Result<mox.PubSubError, mox.PubSubItem>> getItem(
     mox.JID jid,
     String node,
-    String id,
-  ) async {
+    String id, {
+    bool emitOperationEvents = true,
+  }) async {
     logger.fine('PubSub getItem start. node=${_safeNodeLabel(node)}.');
     final operationKind = _operationKindForNode(node);
     final attrs = getAttributes();
-    if (operationKind != null) {
+    if (emitOperationEvents && operationKind != null) {
       attrs.sendEvent(_operationStartEvent(operationKind));
     }
     var success = false;
     try {
-      final result = await super.getItem(jid, node, id);
+      final result = await _requestItem(jid, node, id);
       success = !result.isType<mox.PubSubError>();
       if (!success) {
         logger.fine(
@@ -890,7 +1084,7 @@ class PubSubManager extends mox.PubSubManager {
       }
       return result;
     } finally {
-      if (operationKind != null) {
+      if (emitOperationEvents && operationKind != null) {
         attrs.sendEvent(_operationEndEvent(operationKind, isSuccess: success));
       }
     }

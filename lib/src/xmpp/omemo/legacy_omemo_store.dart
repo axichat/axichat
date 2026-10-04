@@ -86,6 +86,20 @@ final class LegacyOmemoJsonStore implements LegacyOmemoAccountStore {
   }
 
   @override
+  Future<LegacyOmemoSnapshotKey?> loadSnapshotKey(String context) async =>
+      (await _read()).snapshotKeys[context];
+
+  @override
+  Future<void> saveSnapshotKey(
+    String context,
+    LegacyOmemoSnapshotKey key,
+  ) async {
+    final state = await _read();
+    state.snapshotKeys[context] = key;
+    await _persist(state);
+  }
+
+  @override
   Future<LegacyOmemoLocalDevice?> loadLocalDevice() async =>
       (await _read()).localDevice;
 
@@ -298,6 +312,7 @@ final class _LegacyOmemoStoreState {
     required this.trusts,
     required this.deviceLists,
     required this.pendingDeviceRemovalIds,
+    required this.snapshotKeys,
   });
 
   static const int version = 1;
@@ -311,6 +326,7 @@ final class _LegacyOmemoStoreState {
     trusts: <_LegacyOmemoTrustKey, LegacyOmemoTrust>{},
     deviceLists: <String, LegacyOmemoDeviceList>{},
     pendingDeviceRemovalIds: <int>{},
+    snapshotKeys: <String, LegacyOmemoSnapshotKey>{},
   );
 
   factory _LegacyOmemoStoreState.fromJson(String encoded) {
@@ -332,6 +348,22 @@ final class _LegacyOmemoStoreState {
     }
     _decodeByteMap(json['preKeys'], state.preKeys);
     _decodeByteMap(json['signedPreKeys'], state.signedPreKeys);
+    final snapshotKeys = json['snapshotKeys'] as Map?;
+    if (snapshotKeys != null) {
+      for (final entry in snapshotKeys.entries) {
+        final value = entry.value as Map;
+        state.snapshotKeys[entry.key as String] = LegacyOmemoSnapshotKey(
+          digest: value['digest'] as String,
+          fingerprint: value['fingerprint'] as String,
+          envelope: _decodeSnapshotEnvelope(value['envelope'] as Map),
+          deviceFingerprints: (value['deviceFingerprints'] as Map).map(
+            (id, fingerprint) =>
+                MapEntry(int.parse(id as String), fingerprint as String),
+          ),
+          keyMaterial: base64Decode(value['keyMaterial'] as String),
+        );
+      }
+    }
     for (final value in (json['sessions'] as List? ?? const <Object>[])) {
       final entry = (value as Map).cast<String, dynamic>();
       state.sessions[_decodeAddress(entry)] = base64Decode(
@@ -384,6 +416,7 @@ final class _LegacyOmemoStoreState {
   final Map<_LegacyOmemoTrustKey, LegacyOmemoTrust> trusts;
   final Map<String, LegacyOmemoDeviceList> deviceLists;
   final Set<int> pendingDeviceRemovalIds;
+  final Map<String, LegacyOmemoSnapshotKey> snapshotKeys;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'version': version,
@@ -428,7 +461,50 @@ final class _LegacyOmemoStoreState {
       (jid, list) => MapEntry(jid, list.sortedDeviceIds),
     ),
     'pendingDeviceRemovalIds': pendingDeviceRemovalIds.toList()..sort(),
+    'snapshotKeys': snapshotKeys.map(
+      (context, key) => MapEntry(context, <String, Object>{
+        'digest': key.digest,
+        'fingerprint': key.fingerprint,
+        'envelope': _encodeSnapshotEnvelope(key.envelope),
+        'keyMaterial': base64Encode(key.keyMaterial),
+        'deviceFingerprints': key.deviceFingerprints.map(
+          (id, fingerprint) => MapEntry(id.toString(), fingerprint),
+        ),
+      }),
+    ),
   };
+
+  static Map<String, Object> _encodeSnapshotEnvelope(
+    LegacyOmemoEnvelope envelope,
+  ) => {
+    'sender': envelope.senderDeviceId,
+    'iv': base64Encode(envelope._iv),
+    'payload': base64Encode(envelope._payload!),
+    'keys': envelope.keys
+        .map(
+          (key) => <String, Object>{
+            'recipient': key.recipientDeviceId,
+            'data': base64Encode(key._data),
+            'preKey': key.preKey,
+          },
+        )
+        .toList(),
+  };
+
+  static LegacyOmemoEnvelope _decodeSnapshotEnvelope(Map value) =>
+      LegacyOmemoEnvelope(
+        senderDeviceId: value['sender'] as int,
+        iv: base64Decode(value['iv'] as String),
+        payload: base64Decode(value['payload'] as String),
+        keys: (value['keys'] as List).map((encoded) {
+          final key = encoded as Map;
+          return LegacyOmemoEncryptedKey(
+            recipientDeviceId: key['recipient'] as int,
+            data: base64Decode(key['data'] as String),
+            preKey: key['preKey'] as bool,
+          );
+        }).toList(),
+      );
 
   static void _decodeByteMap(Object? encoded, Map<int, Uint8List> output) {
     final values = (encoded as Map? ?? const <String, Object>{})

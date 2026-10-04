@@ -1584,7 +1584,7 @@ packages:
     source: hosted
     version: "2.1.8"
   pointycastle:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: pointycastle
       sha256: "4be0097fcf3fd3e8449e53730c631200ebc7b88016acecab2b0da2f0149222fe"
@@ -1616,7 +1616,7 @@ packages:
     source: hosted
     version: "5.0.5"
   protobuf:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: protobuf
       sha256: "68645b24e0716782e58948f8467fd42a880f255096a821f9e7d0ec625b00c84d"
@@ -2444,7 +2444,7 @@ packages:
     source: hosted
     version: "5.15.0"
   x25519:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: x25519
       sha256: cec3c125f0d934dccba6c4cab48f3fbf866dc78895dcc5a1584d35b0a845005b

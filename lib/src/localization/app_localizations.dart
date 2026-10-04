@@ -8256,6 +8256,18 @@ abstract class AppLocalizations {
   /// **'Add label'**
   String get verificationAddLabelPlaceholder;
 
+  /// No description provided for @verificationFingerprintChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'This device key changed. Check the new fingerprint before verifying it.'**
+  String get verificationFingerprintChanged;
+
+  /// No description provided for @verificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update device verification. Please try again.'**
+  String get verificationFailed;
+
   /// No description provided for @verificationCurrentDevice.
   ///
   /// In en, this message translates to:

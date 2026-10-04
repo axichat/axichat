@@ -248,7 +248,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
   Future<void> populateTrustCacheForChat(Chat chat) =>
       _withOmemoManagerForChat<void>(
         chat: chat,
-        operation: (manager, _, peerJid) => manager.prepareSessions(peerJid),
+        operation: (manager, _, peerJid) => manager.refreshTrust(peerJid),
       );
 
   Future<void> setDeviceTrustForChat({
@@ -267,6 +267,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
           jid: fingerprintJid!,
           deviceId: fingerprint.deviceID,
         ),
+        expectedFingerprint: fingerprint.fingerprint,
         level: legacyOmemoTrustLevelFor(trust),
       );
     },
@@ -288,6 +289,7 @@ final class LinkedXmppAccountService implements LinkedXmppConnectionProvider {
           jid: fingerprintJid!,
           deviceId: fingerprint.deviceID,
         ),
+        expectedFingerprint: fingerprint.fingerprint,
         label: label,
       );
     },

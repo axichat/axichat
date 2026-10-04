@@ -4748,6 +4748,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get verificationAddLabelPlaceholder => 'Añadir etiqueta';
 
   @override
+  String get verificationFingerprintChanged =>
+      'This device key changed. Check the new fingerprint before verifying it.';
+
+  @override
+  String get verificationFailed =>
+      'Could not update device verification. Please try again.';
+
+  @override
   String get verificationCurrentDevice => 'Dispositivo actual';
 
   @override

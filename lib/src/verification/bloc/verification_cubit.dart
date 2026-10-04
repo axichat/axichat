@@ -61,6 +61,8 @@ class VerificationCubit extends Cubit<VerificationState> {
         await _omemoService.populateTrustCache(jid: identity.peerJid);
       }
       await _loadFingerprints();
+    } on LegacyOmemoException catch (error) {
+      emit(state.copyWith(error: error.failure));
     } finally {
       _clearLoadingIfNeeded();
     }
@@ -68,9 +70,11 @@ class VerificationCubit extends Cubit<VerificationState> {
 
   Future<void> loadFingerprints() async {
     if (state.loading) return;
-    emit(state.copyWith(loading: true));
+    emit(state.copyWith(loading: true, error: null));
     try {
       await _loadFingerprints();
+    } on LegacyOmemoException catch (error) {
+      emit(state.copyWith(error: error.failure));
     } finally {
       _clearLoadingIfNeeded();
     }
@@ -102,7 +106,6 @@ class VerificationCubit extends Cubit<VerificationState> {
         fingerprints: fingerprints,
         myFingerprints: myFingerprints,
         currentFingerprint: currentFingerprint,
-        loading: false,
       ),
     );
   }
@@ -112,7 +115,7 @@ class VerificationCubit extends Cubit<VerificationState> {
     required BTBVTrustState trust,
   }) async {
     if (state.loading) return;
-    emit(state.copyWith(loading: true));
+    emit(state.copyWith(loading: true, error: null));
     try {
       final identity = _chatIdentity;
       if (identity.linked) {
@@ -130,10 +133,13 @@ class VerificationCubit extends Cubit<VerificationState> {
         await _omemoService.setDeviceTrust(
           jid: fingerprint.jid,
           device: fingerprint.deviceID,
+          expectedFingerprint: fingerprint.fingerprint,
           trust: trust,
         );
       }
       await _loadFingerprints();
+    } on LegacyOmemoException catch (error) {
+      await _recoverVerificationFailure(error);
     } finally {
       _clearLoadingIfNeeded();
     }
@@ -144,7 +150,7 @@ class VerificationCubit extends Cubit<VerificationState> {
     required String label,
   }) async {
     if (state.loading) return;
-    emit(state.copyWith(loading: true));
+    emit(state.copyWith(loading: true, error: null));
     try {
       final identity = _chatIdentity;
       if (identity.linked) {
@@ -162,10 +168,13 @@ class VerificationCubit extends Cubit<VerificationState> {
         await _omemoService.labelFingerprint(
           jid: fingerprint.jid,
           device: fingerprint.deviceID,
+          expectedFingerprint: fingerprint.fingerprint,
           label: label,
         );
       }
       await _loadFingerprints();
+    } on LegacyOmemoException catch (error) {
+      await _recoverVerificationFailure(error);
     } finally {
       _clearLoadingIfNeeded();
     }
@@ -173,7 +182,7 @@ class VerificationCubit extends Cubit<VerificationState> {
 
   Future<void> regenerateDevice() async {
     if (state.loading) return;
-    emit(state.copyWith(loading: true));
+    emit(state.copyWith(loading: true, error: null));
     try {
       final identity = _chatIdentity;
       if (identity.linked) {
@@ -186,8 +195,20 @@ class VerificationCubit extends Cubit<VerificationState> {
         await _omemoService.regenerateDevice();
       }
       await _loadFingerprints();
+    } on LegacyOmemoException catch (error) {
+      emit(state.copyWith(error: error.failure));
     } finally {
       _clearLoadingIfNeeded();
+    }
+  }
+
+  Future<void> _recoverVerificationFailure(LegacyOmemoException error) async {
+    emit(state.copyWith(error: error.failure));
+    if (error.failure != LegacyOmemoFailure.staleFingerprint) return;
+    try {
+      await _loadFingerprints();
+    } on LegacyOmemoException catch (refreshError) {
+      emit(state.copyWith(error: refreshError.failure));
     }
   }
 

@@ -8,6 +8,7 @@ import 'package:axichat/src/localization/app_localizations.dart';
 import 'package:axichat/src/localization/localization_extensions.dart';
 import 'package:axichat/src/storage/models.dart';
 import 'package:axichat/src/verification/bloc/verification_cubit.dart';
+import 'package:axichat/src/xmpp/omemo/legacy_omemo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -26,7 +27,8 @@ class VerificationSelector extends StatelessWidget {
         final spacing = context.spacing;
         final self =
             state.currentFingerprint?.deviceID == fingerprint.deviceID &&
-            state.currentFingerprint?.jid == fingerprint.jid;
+            state.currentFingerprint?.jid == fingerprint.jid &&
+            state.currentFingerprint?.fingerprint == fingerprint.fingerprint;
         return AxiModalSurface(
           padding: EdgeInsets.all(spacing.s),
           borderColor: self ? null : fingerprint.trust.color(colors),
@@ -35,6 +37,12 @@ class VerificationSelector extends StatelessWidget {
             spacing: spacing.s,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              if (state.error != null)
+                Text(
+                  state.error == LegacyOmemoFailure.staleFingerprint
+                      ? l10n.verificationFingerprintChanged
+                      : l10n.verificationFailed,
+                ),
               Text(
                 l10n.verificationDeviceIdLabel(fingerprint.deviceID.toString()),
               ),
@@ -46,6 +54,7 @@ class VerificationSelector extends StatelessWidget {
                   child: AxiTextFormField(
                     initialValue: fingerprint.label,
                     placeholder: Text(l10n.verificationAddLabelPlaceholder),
+                    enabled: !state.loading && fingerprint.enabled,
                     onSubmitted: (value) async => await context
                         .read<VerificationCubit>()
                         .labelFingerprint(
@@ -86,12 +95,14 @@ class VerificationSelector extends StatelessWidget {
                     ),
                     AxiDropdown<BTBVTrustState>(
                       value: fingerprint.trust,
-                      onChanged: (trust) async => await context
-                          .read<VerificationCubit>()
-                          .setDeviceTrust(
-                            fingerprint: fingerprint,
-                            trust: trust,
-                          ),
+                      onChanged: state.loading || !fingerprint.enabled
+                          ? null
+                          : (trust) async => await context
+                                .read<VerificationCubit>()
+                                .setDeviceTrust(
+                                  fingerprint: fingerprint,
+                                  trust: trust,
+                                ),
                       options: BTBVTrustState.values
                           .map(
                             (trust) => AxiDropdownOption<BTBVTrustState>(

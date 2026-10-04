@@ -4483,6 +4483,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get verificationAddLabelPlaceholder => '添加标签';
 
   @override
+  String get verificationFingerprintChanged =>
+      'This device key changed. Check the new fingerprint before verifying it.';
+
+  @override
+  String get verificationFailed =>
+      'Could not update device verification. Please try again.';
+
+  @override
   String get verificationCurrentDevice => '当前设备';
 
   @override

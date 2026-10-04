@@ -2975,9 +2975,6 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         emitOperationEvents: false,
       );
       _requireDraftSession(operationEpoch);
-      if (!snapshot.isSuccess) {
-        return false;
-      }
       final remoteReplicas =
           snapshot.items.whereType<DraftReplicaSyncPayload>().toList()
             ..sort((first, second) {
@@ -2987,15 +2984,18 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
                   : byCounter;
             });
       final acceptedRemoteCounters = <String, int>{};
+      var importsSucceeded = true;
       for (final replica in remoteReplicas) {
         try {
           await _applyRemoteDraftReplica(replica);
           acceptedRemoteCounters[replica.itemId] = replica.counter;
         } on FormatException {
+          importsSucceeded = false;
         } on XmppUnknownException catch (error) {
           if (error.wrapped is! FormatException) {
             rethrow;
           }
+          importsSucceeded = false;
         }
       }
       final legacyItems = snapshot.items.whereType<DraftSyncPayload>();
@@ -3003,22 +3003,28 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         try {
           await _applyLegacyDraftContent(legacy);
         } on FormatException {
+          importsSucceeded = false;
         } on XmppUnknownException catch (error) {
           if (error.wrapped is! FormatException) {
             rethrow;
           }
+          importsSucceeded = false;
         }
       }
-      if (snapshot.isComplete) {
+      if (snapshot.isComplete && importsSucceeded) {
         await _markMissingPublishedDraftReplicasPending(
           remoteCounters: acceptedRemoteCounters,
         );
       }
-      await _publishPendingDraftReplicas(
+      final published = await _publishPendingDraftReplicas(
         manager: manager,
         operationEpoch: operationEpoch,
+        remoteCounters: acceptedRemoteCounters,
+        remoteSnapshotComplete: snapshot.isComplete && importsSucceeded,
       );
-      return true;
+      return snapshot.isSuccess && importsSucceeded && published;
+    } on LegacyOmemoException {
+      return false;
     } on XmppAbortedException {
       return false;
     } on XmppException {
@@ -3336,6 +3342,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         syncId: normalized,
         operationEpoch: operationEpoch,
       );
+    } on LegacyOmemoException {
+      return false;
     } on XmppException {
       return false;
     } on ComposerAttachmentStagingException {
@@ -3404,8 +3412,39 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required DraftsPubSubManager manager,
     required int operationEpoch,
     String? syncId,
+    Map<String, int> remoteCounters = const {},
+    bool remoteSnapshotComplete = false,
   }) async {
     _requireDraftSession(operationEpoch);
+    final actorId = await _ensureDraftSourceId();
+    _requireDraftSession(operationEpoch);
+    bool canPublishReplica(DraftReplicaValue value) {
+      if (value.actorId == actorId) return true;
+      final remoteCounter = remoteCounters[value.itemId];
+      if (remoteCounter != null) return remoteCounter <= value.counter;
+      return remoteSnapshotComplete;
+    }
+
+    final published =
+        await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
+          (db) => syncId == null
+              ? db.getAllDraftReplicaValues()
+              : db.getDraftReplicaValues(syncId),
+        );
+    for (final value in published) {
+      if (value.publicationState == 'published' &&
+          canPublishReplica(value) &&
+          !await manager.hasCurrentSnapshot(value.itemId)) {
+        _requireDraftSession(operationEpoch);
+        await _dbOp<XmppDatabase>(
+          (db) => db.markDraftReplicaSyncIssue(
+            itemId: value.itemId,
+            counter: value.counter,
+            issue: null,
+          ),
+        );
+      }
+    }
     final values = syncId == null
         ? await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
             (db) => db.getDraftReplicaValuesNeedingPublication(),
@@ -3413,8 +3452,12 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         : (await _dbOpReturning<XmppDatabase, List<DraftReplicaValue>>(
             (db) => db.getDraftReplicaValues(syncId),
           )).where((value) => value.publicationState == 'pending');
-    var transientWorkCompleted = true;
+    var publicationsSucceeded = !published.any((value) => value.isBlocked);
     for (final value in values) {
+      if (!canPublishReplica(value)) {
+        publicationsSucceeded = false;
+        continue;
+      }
       final stored = await _dbOpReturning<XmppDatabase, DraftReplicaValue?>(
         (db) => db.getDraftReplicaValue(value.itemId),
       );
@@ -3428,15 +3471,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _requireDraftSession(operationEpoch);
       switch (preparation.status) {
         case _DraftReplicaPreparationStatus.retryable:
-          transientWorkCompleted = false;
+          publicationsSucceeded = false;
           continue;
         case _DraftReplicaPreparationStatus.attachmentUnavailable:
+          publicationsSucceeded = false;
           await _markDraftReplicaSyncIssue(
             value,
             DraftSyncIssue.attachmentUnavailable,
           );
           continue;
         case _DraftReplicaPreparationStatus.invalidPayload:
+          publicationsSucceeded = false;
           await _markDraftReplicaSyncIssue(
             value,
             DraftSyncIssue.serverRejected,
@@ -3452,15 +3497,17 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       _requireDraftSession(operationEpoch);
       switch (status) {
         case DraftReplicaPublishStatus.retryable:
-          transientWorkCompleted = false;
+          publicationsSucceeded = false;
           continue;
         case DraftReplicaPublishStatus.payloadTooLarge:
+          publicationsSucceeded = false;
           await _markDraftReplicaSyncIssue(
             value,
             DraftSyncIssue.payloadTooLarge,
           );
           continue;
         case DraftReplicaPublishStatus.serverRejected:
+          publicationsSucceeded = false;
           await _markDraftReplicaSyncIssue(
             value,
             DraftSyncIssue.serverRejected,
@@ -3473,7 +3520,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
           );
       }
     }
-    return transientWorkCompleted;
+    return publicationsSucceeded;
   }
 
   Future<
@@ -3551,7 +3598,10 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required int operationEpoch,
   }) async {
     _requireDraftSession(operationEpoch);
-    if (_hasAttachmentUrl(metadata)) {
+    if (_hasAttachmentUrl(metadata) &&
+        metadata.encryptionScheme == mox.sfsEncryptionAes256GcmNoPaddingXmlns &&
+        metadata.encryptionKey != null &&
+        metadata.encryptionIV != null) {
       return (status: _DraftReplicaPreparationStatus.ready, metadata: metadata);
     }
     final path = metadata.path?.trim();
@@ -3573,33 +3623,40 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     try {
       _requireDraftSession(operationEpoch);
       final upload = await _uploadDraftAttachment(attachment);
-      _requireDraftSession(operationEpoch);
-      await _uploadDraftAttachmentFile(
-        upload: upload,
-        metadata: upload.metadata,
-        message: null,
-        shouldStore: false,
-      );
-      _requireDraftSession(operationEpoch);
-      if (!_hasAttachmentUrl(upload.metadata)) {
-        return (
-          status: _DraftReplicaPreparationStatus.retryable,
-          metadata: null,
-        );
-      }
-      final saved = await _dbOpReturning<XmppDatabase, bool>(
-        (db) => db.saveDraftReplicaFileMetadata(
-          itemId: value.itemId,
-          counter: value.counter,
+      try {
+        _requireDraftSession(operationEpoch);
+        await _uploadDraftAttachmentFile(
+          upload: upload,
           metadata: upload.metadata,
-        ),
-      );
-      return saved
-          ? (
-              status: _DraftReplicaPreparationStatus.ready,
-              metadata: upload.metadata,
-            )
-          : (status: _DraftReplicaPreparationStatus.retryable, metadata: null);
+          message: null,
+          shouldStore: false,
+        );
+        _requireDraftSession(operationEpoch);
+        if (!_hasAttachmentUrl(upload.metadata)) {
+          return (
+            status: _DraftReplicaPreparationStatus.retryable,
+            metadata: null,
+          );
+        }
+        final saved = await _dbOpReturning<XmppDatabase, bool>(
+          (db) => db.saveDraftReplicaFileMetadata(
+            itemId: value.itemId,
+            counter: value.counter,
+            metadata: upload.metadata,
+          ),
+        );
+        return saved
+            ? (
+                status: _DraftReplicaPreparationStatus.ready,
+                metadata: upload.metadata,
+              )
+            : (
+                status: _DraftReplicaPreparationStatus.retryable,
+                metadata: null,
+              );
+      } finally {
+        await _deleteTemporaryAttachmentUploadFile(upload);
+      }
     } on XmppException {
       return (status: _DraftReplicaPreparationStatus.retryable, metadata: null);
     } on FileSystemException {
@@ -4484,6 +4541,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required String accountJid,
     required LinkedXmppMessageDelivery delivery,
   }) async {
+    event = legacyOmemoFailureEvent(event);
     final normalizedAccountJid = normalizedBareAddressValue(accountJid);
     if (normalizedAccountJid == null) {
       throw const FormatException('Invalid linked XMPP account JID.');
@@ -4686,6 +4744,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     required LinkedXmppMessageDelivery? delivery,
     required FileMetadataData? metadata,
   }) async {
+    event = legacyOmemoFailureEvent(event);
+    if (event.encryptionError != null) metadata = null;
     final principalAccountJid = myJid;
     final isPrincipalAccount = accountJid == principalAccountJid;
     if (isPrincipalAccount &&
@@ -7916,7 +7976,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         },
         operationName: _draftSyncSnapshotBootstrapOperationName,
         run: () async {
-          await syncDraftsSnapshot();
+          if (!await syncDraftsSnapshot()) throw XmppMessageException();
         },
       ),
     );
@@ -8021,6 +8081,16 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       ),
     );
     manager
+      ..registerHandler<LegacyOmemoOwnDevicesChangedEvent>((event) async {
+        if (event.accountJid != normalizedBareAddressValue(myJid) ||
+            !protocolActionsReady) {
+          return;
+        }
+        fireAndForget(
+          syncDraftsSnapshot,
+          operationName: 'MessageService.reencryptDraftSnapshots',
+        );
+      })
       ..registerHandler<DraftSyncUpdatedEvent>((event) async {
         await _applyDraftSyncUpdate(event.payload);
       })
@@ -8043,6 +8113,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
         await _hydrateInboundGroupchatMucStanzaId(event);
       })
       ..registerHandler<mox.MessageEvent>((event) async {
+        event = legacyOmemoFailureEvent(event);
         final accountJid = normalizedBareAddressValue(myJid);
         if (accountJid == null) return;
         if (await _handleError(event, accountJid: accountJid)) {
@@ -8473,12 +8544,44 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
   ];
 
   @override
-  List<mox.XmppManagerBase> get pubSubFeatureManagers => <mox.XmppManagerBase>[
-    ...super.pubSubFeatureManagers,
-    DraftsPubSubManager(),
-    MessageCollectionsPubSubManager(),
-    MdsDisplayedPubSubManager(),
-  ];
+  List<mox.XmppManagerBase> get pubSubFeatureManagers {
+    final connection = _connection;
+    return <mox.XmppManagerBase>[
+      ...super.pubSubFeatureManagers,
+      DraftsPubSubManager(
+        refreshSnapshotKey: (envelope) async {
+          final manager = connection.getManager<LegacyOmemoManager>();
+          if (manager == null || !manager.isInitialized) {
+            throw const LegacyOmemoException(LegacyOmemoFailure.missingSession);
+          }
+          await manager.refreshSnapshotKey(envelope);
+        },
+        hasCurrentSnapshot: (context) async {
+          final manager = connection.getManager<LegacyOmemoManager>();
+          if (manager == null || !manager.isInitialized) {
+            throw const LegacyOmemoException(LegacyOmemoFailure.missingSession);
+          }
+          return manager.hasCurrentSnapshot(context);
+        },
+        encryptSnapshot: (context, plaintext) async {
+          final manager = connection.getManager<LegacyOmemoManager>();
+          if (manager == null || !manager.isInitialized) {
+            throw const LegacyOmemoException(LegacyOmemoFailure.missingSession);
+          }
+          return manager.encryptSnapshot(context, plaintext);
+        },
+        decryptSnapshot: (context, envelope) async {
+          final manager = connection.getManager<LegacyOmemoManager>();
+          if (manager == null || !manager.isInitialized) {
+            throw const LegacyOmemoException(LegacyOmemoFailure.missingSession);
+          }
+          return manager.decryptSnapshot(context, envelope);
+        },
+      ),
+      MessageCollectionsPubSubManager(),
+      MdsDisplayedPubSubManager(),
+    ];
+  }
 
   @override
   List<String> get discoFeatures => <String>[
@@ -9938,6 +10041,8 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
       attachment,
       connection: _connection,
       accountJid: accountJid,
+      encryptForLegacyOmemo: true,
+      encryptionProtocol: EncryptionProtocol.omemo,
     );
   }
 
@@ -13700,6 +13805,7 @@ mixin MessageService on XmppBase, BaseStreamService, BlockingService {
     mox.MessageEvent event, {
     required String accountJid,
   }) async {
+    if (event.encryptionError != null) return false;
     if (event.type != _messageTypeError) return false;
 
     _log.info('Handling error message...');

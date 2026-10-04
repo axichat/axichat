@@ -13,6 +13,8 @@ final class LegacyOmemoEngine {
        _payloadCipher = cryptography.AesGcm.with128bits();
 
   static const int publishedPreKeyCount = 100;
+  static const String _snapshotKeyScope = 'urn:axi:personal-snapshot-key:1';
+  static const int _snapshotKeyLength = 32;
 
   static Future<LegacyOmemoEngine> open({
     required String accountJid,
@@ -306,6 +308,9 @@ final class LegacyOmemoEngine {
     }
 
     try {
+      _validateLegacyOmemoAgreementKey(bundle._identityKey);
+      _validateLegacyOmemoAgreementKey(bundle._signedPreKeyPublic);
+      _validateLegacyOmemoAgreementKey(selectedPreKey);
       final signalBundle = signal.PreKeyBundle(
         0,
         address.deviceId,
@@ -361,8 +366,8 @@ final class LegacyOmemoEngine {
 
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
+    required String expectedFingerprint,
     required LegacyOmemoTrustLevel level,
-    required bool active,
   }) => _run(() async {
     final identity = await _signalStore.getIdentity(address.signalAddress);
     if (identity == null) {
@@ -371,28 +376,48 @@ final class LegacyOmemoEngine {
         address: address,
       );
     }
+    if (identity.getFingerprint() != expectedFingerprint) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
+        address: address,
+      );
+    }
+    final trust = await _store.loadTrust(
+      address: address,
+      fingerprint: expectedFingerprint,
+    );
+    if (trust == null || !trust.active) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
+        address: address,
+      );
+    }
     await _store.saveTrust(
       LegacyOmemoTrust(
         address: address,
         fingerprint: identity.getFingerprint(),
         level: level,
-        active: active,
-        label: (await _store.loadTrust(
-          address: address,
-          fingerprint: identity.getFingerprint(),
-        ))?.label,
+        active: trust.active,
+        label: trust.label,
       ),
     );
   });
 
   Future<void> setLabel({
     required LegacyOmemoDeviceAddress address,
+    required String expectedFingerprint,
     required String? label,
   }) => _run(() async {
     final identity = await _signalStore.getIdentity(address.signalAddress);
     if (identity == null) {
       throw LegacyOmemoException(
         LegacyOmemoFailure.missingSession,
+        address: address,
+      );
+    }
+    if (identity.getFingerprint() != expectedFingerprint) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.staleFingerprint,
         address: address,
       );
     }
@@ -420,7 +445,12 @@ final class LegacyOmemoEngine {
   Future<LegacyOmemoEnvelope> encryptText({
     required String plaintext,
     required Iterable<LegacyOmemoDeviceAddress> recipients,
-  }) => _run(() async {
+  }) => _run(() => _encryptText(plaintext: plaintext, recipients: recipients));
+
+  Future<LegacyOmemoEnvelope> _encryptText({
+    required String plaintext,
+    required Iterable<LegacyOmemoDeviceAddress> recipients,
+  }) async {
     final contentKey = signal.generateRandomBytes(
       LegacyOmemoCodec.contentKeyLength,
     );
@@ -447,7 +477,299 @@ final class LegacyOmemoEngine {
       iv: iv,
       payload: _copyLegacyOmemoBytes(secretBox.cipherText),
     );
+  }
+
+  Future<bool> hasSnapshotForDevices(String context, Set<int> deviceIds) =>
+      _run(() async {
+        final cached = await _store.loadSnapshotKey('item:$context');
+        if (cached == null) return false;
+        if (cached.envelope.senderDeviceId == deviceId) {
+          final publisher = await _store.loadSnapshotKey('publisher');
+          if (publisher == null || publisher.digest != cached.digest) {
+            return false;
+          }
+        }
+        final fingerprints = await _snapshotFingerprints(deviceIds);
+        return cached.deviceFingerprints.length == fingerprints.length &&
+            fingerprints.entries.every(
+              (entry) => cached.deviceFingerprints[entry.key] == entry.value,
+            );
+      });
+
+  Future<Map<int, String>> _snapshotFingerprints(Set<int> deviceIds) async {
+    final fingerprints = <int, String>{};
+    for (final id in deviceIds) {
+      if (id == deviceId) {
+        fingerprints[id] = ownFingerprint;
+      } else {
+        final address = LegacyOmemoDeviceAddress(jid: accountJid, deviceId: id);
+        final identity = await _signalStore.getIdentity(address.signalAddress);
+        if (identity == null) {
+          throw LegacyOmemoException(
+            LegacyOmemoFailure.missingSession,
+            address: address,
+          );
+        }
+        fingerprints[id] = identity.getFingerprint();
+      }
+    }
+    return fingerprints;
+  }
+
+  Future<LegacyOmemoSnapshot> encryptSnapshot({
+    required String context,
+    required String plaintext,
+    required Iterable<LegacyOmemoDeviceAddress> recipients,
+  }) => _run(() async {
+    final ownRecipients = recipients.toSet();
+    if (ownRecipients.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+    }
+    if (context.isEmpty ||
+        ownRecipients.any((address) => address.jid != accountJid)) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    for (final recipient in ownRecipients) {
+      await _validateRecipient(recipient);
+    }
+    final fingerprints = await _snapshotFingerprints(<int>{
+      deviceId,
+      ...ownRecipients.map((address) => address.deviceId),
+    });
+    var key = await _store.loadSnapshotKey('publisher');
+    if (key == null ||
+        key.fingerprint != ownFingerprint ||
+        !_sameSnapshotAudience(key.deviceFingerprints, fingerprints)) {
+      key = await _createSnapshotKey(ownRecipients, fingerprints);
+    }
+    final iv = signal.generateRandomBytes(LegacyOmemoCodec.ivLength);
+    final encrypted = await cryptography.AesGcm.with256bits().encrypt(
+      utf8.encode(plaintext),
+      secretKey: cryptography.SecretKey(key._keyMaterial),
+      nonce: iv,
+      aad: _snapshotAad(context, key.digest),
+    );
+    await _store.saveSnapshotKey('item:$context', key);
+    return LegacyOmemoSnapshot(
+      keyEnvelope: key.envelope,
+      iv: iv,
+      payload: _copyLegacyOmemoBytes([
+        ...encrypted.cipherText,
+        ...encrypted.mac.bytes,
+      ]),
+    );
   });
+
+  Future<LegacyOmemoSnapshotKey> _createSnapshotKey(
+    Set<LegacyOmemoDeviceAddress> recipients,
+    Map<int, String> fingerprints,
+  ) async {
+    final keyMaterial = signal.generateRandomBytes(_snapshotKeyLength);
+    final envelope = await _encryptText(
+      plaintext: jsonEncode(<String, Object>{
+        'account': accountJid,
+        'scope': _snapshotKeyScope,
+        'key': base64Encode(keyMaterial),
+        'devices': fingerprints.map(
+          (id, fingerprint) => MapEntry(id.toString(), fingerprint),
+        ),
+      }),
+      recipients: recipients,
+    );
+    final key = LegacyOmemoSnapshotKey(
+      digest: await _snapshotDigest(envelope),
+      fingerprint: ownFingerprint,
+      deviceFingerprints: fingerprints,
+      keyMaterial: keyMaterial,
+      envelope: envelope,
+    );
+    await _store.saveSnapshotKey('publisher', key);
+    await _store.saveSnapshotKey('key:${key.digest}', key);
+    return key;
+  }
+
+  Future<bool> refreshSnapshotKey({
+    required LegacyOmemoEnvelope envelope,
+    required Iterable<LegacyOmemoDeviceAddress> recipients,
+  }) => _run(() async {
+    if (envelope.senderDeviceId != deviceId) return false;
+    final publisher = await _store.loadSnapshotKey('publisher');
+    if (publisher == null ||
+        publisher.digest != await _snapshotDigest(envelope)) {
+      return false;
+    }
+    final ownRecipients = recipients.toSet();
+    if (ownRecipients.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.noUsableRecipients);
+    }
+    if (ownRecipients.any((address) => address.jid != accountJid)) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
+    }
+    for (final recipient in ownRecipients) {
+      await _validateRecipient(recipient);
+    }
+    await _createSnapshotKey(
+      ownRecipients,
+      await _snapshotFingerprints({
+        deviceId,
+        ...ownRecipients.map((address) => address.deviceId),
+      }),
+    );
+    return true;
+  });
+
+  Future<({String plaintext, int? consumedPreKeyId})> decryptSnapshot({
+    required String context,
+    required LegacyOmemoSnapshot envelope,
+  }) => _run(() async {
+    if (context.isEmpty) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+    }
+    final keyEnvelope = envelope.keyEnvelope;
+    final digest = await _snapshotDigest(keyEnvelope);
+    var key = await _store.loadSnapshotKey('key:$digest');
+    int? consumedPreKeyId;
+    if (key == null) {
+      final LegacyOmemoDecryption decryption;
+      try {
+        decryption = await _decrypt(
+          senderJid: accountJid,
+          envelope: keyEnvelope,
+        );
+      } on LegacyOmemoException catch (error) {
+        if (error.failure != LegacyOmemoFailure.decryptionFailed &&
+            error.failure != LegacyOmemoFailure.missingSession &&
+            error.failure != LegacyOmemoFailure.notEncryptedForDevice) {
+          rethrow;
+        }
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.snapshotKeyUnavailable,
+          address: error.address,
+          cause: error,
+        );
+      }
+      if (!decryption.trust.permitsEncryption || decryption.plaintext == null) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.untrustedDevice);
+      }
+      consumedPreKeyId = decryption.consumedPreKeyId;
+      if (consumedPreKeyId != null) await _topUpPreKeys();
+      try {
+        final decoded = jsonDecode(decryption.plaintext!);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['account'] != accountJid ||
+            decoded['scope'] != _snapshotKeyScope ||
+            decoded['key'] is! String ||
+            decoded['devices'] is! Map<String, dynamic>) {
+          throw const LegacyOmemoException(
+            LegacyOmemoFailure.malformedEnvelope,
+          );
+        }
+        final fingerprints = <int, String>{};
+        for (final entry
+            in (decoded['devices'] as Map<String, dynamic>).entries) {
+          final id = int.tryParse(entry.key);
+          if (id == null ||
+              !LegacyOmemoDeviceAddress.isValidDeviceId(id) ||
+              entry.value is! String ||
+              fingerprints.containsKey(id)) {
+            throw const LegacyOmemoException(
+              LegacyOmemoFailure.malformedEnvelope,
+            );
+          }
+          fingerprints[id] = entry.value as String;
+        }
+        final keyMaterial = base64Decode(decoded['key'] as String);
+        if (keyMaterial.length != _snapshotKeyLength ||
+            fingerprints[deviceId] != ownFingerprint ||
+            fingerprints[keyEnvelope.senderDeviceId] !=
+                decryption.fingerprint) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.staleFingerprint);
+        }
+        key = LegacyOmemoSnapshotKey(
+          digest: digest,
+          fingerprint: decryption.fingerprint,
+          deviceFingerprints: fingerprints,
+          keyMaterial: keyMaterial,
+          envelope: keyEnvelope,
+        );
+      } on FormatException catch (error) {
+        throw LegacyOmemoException(
+          LegacyOmemoFailure.malformedEnvelope,
+          cause: error,
+        );
+      }
+    }
+    for (final entry in key.deviceFingerprints.entries) {
+      if (entry.key == deviceId) {
+        if (entry.value != ownFingerprint) {
+          throw const LegacyOmemoException(LegacyOmemoFailure.staleFingerprint);
+        }
+        continue;
+      }
+      final address = LegacyOmemoDeviceAddress(
+        jid: accountJid,
+        deviceId: entry.key,
+      );
+      final trust = await _store.loadTrust(
+        address: address,
+        fingerprint: entry.value,
+      );
+      final identity = await _signalStore.getIdentity(address.signalAddress);
+      if (trust == null ||
+          !trust.permitsEncryption ||
+          identity?.getFingerprint() != entry.value) {
+        throw const LegacyOmemoException(LegacyOmemoFailure.untrustedDevice);
+      }
+    }
+    try {
+      final payload = envelope._payload;
+      final tagStart =
+          payload.length - LegacyOmemoCodec.authenticationTagLength;
+      final plaintext = await cryptography.AesGcm.with256bits().decrypt(
+        cryptography.SecretBox(
+          payload.sublist(0, tagStart),
+          nonce: envelope._iv,
+          mac: cryptography.Mac(payload.sublist(tagStart)),
+        ),
+        secretKey: cryptography.SecretKey(key._keyMaterial),
+        aad: _snapshotAad(context, digest),
+      );
+      final result = utf8.decode(plaintext);
+      await _store.saveSnapshotKey('key:$digest', key);
+      await _store.saveSnapshotKey('item:$context', key);
+      return (plaintext: result, consumedPreKeyId: consumedPreKeyId);
+    } on cryptography.SecretBoxAuthenticationError catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        cause: error,
+      );
+    } on FormatException catch (error) {
+      throw LegacyOmemoException(
+        LegacyOmemoFailure.decryptionFailed,
+        cause: error,
+      );
+    }
+  });
+
+  bool _sameSnapshotAudience(Map<int, String> first, Map<int, String> second) =>
+      first.length == second.length &&
+      first.entries.every((entry) => second[entry.key] == entry.value);
+
+  List<int> _snapshotAad(String context, String digest) =>
+      utf8.encode(jsonEncode([_snapshotKeyScope, accountJid, context, digest]));
+
+  Future<String> _snapshotDigest(LegacyOmemoEnvelope envelope) async =>
+      base64Encode(
+        (await cryptography.Sha256().hash(
+          utf8.encode(
+            jsonEncode([
+              _snapshotKeyScope,
+              accountJid,
+              const LegacyOmemoCodec().encode(envelope).toXml(),
+            ]),
+          ),
+        )).bytes,
+      );
 
   Future<List<LegacyOmemoEncryptedKey>> _encryptKeyForRecipients({
     required Uint8List keyMaterial,
@@ -518,6 +840,10 @@ final class LegacyOmemoEngine {
         LegacyOmemoFailure.missingSession,
         address: recipient,
       );
+    }
+    if (recipient == ownAddress &&
+        identity.getFingerprint() == ownFingerprint) {
+      return;
     }
     final trust = await _signalStore.ensureTrust(recipient, identity);
     if (trust.level == LegacyOmemoTrustLevel.compromised) {
@@ -599,11 +925,31 @@ final class LegacyOmemoEngine {
       );
     }
 
-    final contentKey = unwrapped.keyMaterial.sublist(
+    final plaintext = await _decryptPayload(envelope, unwrapped.keyMaterial);
+    return LegacyOmemoDecryption.message(
+      sender: sender,
+      fingerprint: unwrapped.identity.getFingerprint(),
+      trust: trust,
+      plaintext: plaintext,
+      consumedPreKeyId: unwrapped.consumedPreKeyId,
+    );
+  }
+
+  Future<String> _decryptPayload(
+    LegacyOmemoEnvelope envelope,
+    Uint8List keyMaterial,
+  ) async {
+    if (keyMaterial.length !=
+            LegacyOmemoCodec.contentKeyLength +
+                LegacyOmemoCodec.authenticationTagLength ||
+        envelope._payload == null) {
+      throw const LegacyOmemoException(LegacyOmemoFailure.malformedEnvelope);
+    }
+    final contentKey = keyMaterial.sublist(
       0,
       LegacyOmemoCodec.contentKeyLength,
     );
-    final authenticationTag = unwrapped.keyMaterial.sublist(
+    final authenticationTag = keyMaterial.sublist(
       LegacyOmemoCodec.contentKeyLength,
     );
     try {
@@ -618,23 +964,15 @@ final class LegacyOmemoEngine {
         ),
         secretKey: cryptography.SecretKey(contentKey),
       );
-      return LegacyOmemoDecryption.message(
-        sender: sender,
-        fingerprint: unwrapped.identity.getFingerprint(),
-        trust: trust,
-        plaintext: utf8.decode(cleartext),
-        consumedPreKeyId: unwrapped.consumedPreKeyId,
-      );
+      return utf8.decode(cleartext);
     } on cryptography.SecretBoxAuthenticationError catch (error) {
       throw LegacyOmemoException(
         LegacyOmemoFailure.decryptionFailed,
-        address: sender,
         cause: error,
       );
     } on FormatException catch (error) {
       throw LegacyOmemoException(
         LegacyOmemoFailure.decryptionFailed,
-        address: sender,
         cause: error,
       );
     }
@@ -650,14 +988,36 @@ final class LegacyOmemoEngine {
         sender.signalAddress,
       );
       if (encryptedKey.preKey) {
+        if (encryptedKey._data.isEmpty ||
+            encryptedKey._data.first >> 4 !=
+                signal.CiphertextMessage.currentVersion) {
+          return null;
+        }
         late final signal.PreKeySignalMessage message;
         try {
+          final encoded = signal_proto.PreKeySignalMessage.fromBuffer(
+            encryptedKey._data.sublist(1),
+          );
+          if (encoded.message.length <= 1 + signal.SignalMessage.macLength) {
+            return null;
+          }
           message = signal.PreKeySignalMessage(encryptedKey._data);
         } on protobuf.InvalidProtocolBufferException {
           return null;
         }
         final preKeyId = message.getPreKeyId();
         if (!preKeyId.isPresent) return null;
+        _validateLegacyOmemoAgreementKey(message.getBaseKey().serialize());
+        _validateLegacyOmemoAgreementKey(message.getIdentityKey().serialize());
+        _validateLegacyOmemoSignalMessage(message.getWhisperMessage());
+        final session = await _signalStore.loadSession(sender.signalAddress);
+        if (!session.hasSessionState(
+          message.getMessageVersion(),
+          message.getBaseKey().serialize(),
+        )) {
+          await _signalStore.loadSignedPreKey(message.getSignedPreKeyId());
+          await _signalStore.loadPreKey(preKeyId.value);
+        }
         final identity = message.getIdentityKey();
         final storedIdentity = await _signalStore.getIdentity(
           sender.signalAddress,
@@ -692,13 +1052,13 @@ final class LegacyOmemoEngine {
           address: sender,
         );
       }
-      if (encryptedKey._data.length <= signal.SignalMessage.macLength) {
+      if (encryptedKey._data.length <= 1 + signal.SignalMessage.macLength) {
         return null;
       }
+      final message = signal.SignalMessage.fromSerialized(encryptedKey._data);
+      _validateLegacyOmemoSignalMessage(message);
       return _LegacyOmemoUnwrappedKey(
-        keyMaterial: await cipher.decryptFromSignal(
-          signal.SignalMessage.fromSerialized(encryptedKey._data),
-        ),
+        keyMaterial: await cipher.decryptFromSignal(message),
         identity: identity,
         consumedPreKeyId: null,
       );
@@ -715,6 +1075,12 @@ final class LegacyOmemoEngine {
     } on signal.UntrustedIdentityException {
       return null;
     } on signal.NoSessionException {
+      return null;
+    } on ArgumentError catch (error) {
+      if (error.runtimeType != ArgumentError ||
+          error.message != 'Invalid or corrupted pad block') {
+        rethrow;
+      }
       return null;
     }
   }
@@ -736,9 +1102,17 @@ final class _LegacyOmemoAccountQueue {
   Future<void> _tail = Future<void>.value();
 
   Future<T> run<T>(Future<T> Function() operation) {
-    final scheduled = _tail.then((_) => operation());
-    _tail = scheduled.then<void>((_) {}).onError<Exception>((_, _) {});
-    return scheduled;
+    final previous = _tail;
+    final completed = Completer<void>();
+    _tail = completed.future;
+    return () async {
+      try {
+        await previous;
+        return await operation();
+      } finally {
+        completed.complete();
+      }
+    }();
   }
 }
 

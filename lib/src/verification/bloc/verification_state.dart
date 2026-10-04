@@ -9,6 +9,7 @@ abstract class VerificationState with _$VerificationState {
     @Default([]) List<OmemoFingerprint> fingerprints,
     @Default([]) List<OmemoFingerprint> myFingerprints,
     OmemoFingerprint? currentFingerprint,
+    LegacyOmemoFailure? error,
     @Default(false) bool loading,
   }) = _VerificationState;
 }

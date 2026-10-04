@@ -45,9 +45,14 @@ Future<List<OmemoFingerprint>> legacyOmemoFingerprints({
   if (normalizedJid == null) {
     throw const LegacyOmemoException(LegacyOmemoFailure.invalidAccount);
   }
-  final fingerprints = (await engine.trustsFor(
-    normalizedJid,
-  )).map(legacyOmemoTrustFingerprint).toList(growable: true);
+  final fingerprints = (await engine.trustsFor(normalizedJid))
+      .where(
+        (trust) =>
+            trust.address != engine.ownAddress ||
+            trust.fingerprint != engine.ownFingerprint,
+      )
+      .map(legacyOmemoTrustFingerprint)
+      .toList(growable: true);
   if (sameBareAddress(normalizedJid, engine.accountJid)) {
     fingerprints.add(legacyOmemoCurrentFingerprint(engine));
   }
@@ -261,12 +266,13 @@ mixin OmemoService on XmppBase, MucService {
     if (connectionState != ConnectionState.connected) return;
     final manager = _legacyOmemoManager;
     if (manager == null || !manager.isInitialized) return;
-    await manager.prepareSessions(jid);
+    await manager.refreshTrust(jid);
   }
 
   Future<void> setDeviceTrust({
     required String jid,
     required int device,
+    required String expectedFingerprint,
     required omemo.BTBVTrustState trust,
   }) async {
     final manager = _legacyOmemoManager;
@@ -275,6 +281,7 @@ mixin OmemoService on XmppBase, MucService {
     }
     await manager.setTrust(
       address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
+      expectedFingerprint: expectedFingerprint,
       level: legacyOmemoTrustLevelFor(trust),
     );
   }
@@ -282,11 +289,13 @@ mixin OmemoService on XmppBase, MucService {
   Future<void> labelFingerprint({
     required String jid,
     required int device,
+    required String expectedFingerprint,
     String? label,
   }) async {
     final engine = await _principalLegacyOmemoEngine();
     await engine.setLabel(
       address: LegacyOmemoDeviceAddress(jid: jid, deviceId: device),
+      expectedFingerprint: expectedFingerprint,
       label: label,
     );
   }

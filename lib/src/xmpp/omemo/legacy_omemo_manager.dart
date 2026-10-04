@@ -23,6 +23,12 @@ final class LegacyOmemoData implements mox.StanzaHandlerExtension {
   final LegacyOmemoTrust trust;
 }
 
+final class LegacyOmemoOwnDevicesChangedEvent extends mox.XmppEvent {
+  LegacyOmemoOwnDevicesChangedEvent(this.accountJid);
+
+  final String accountJid;
+}
+
 final class LegacyOmemoManager extends mox.XmppManagerBase {
   LegacyOmemoManager({
     LegacyOmemoEngine? engine,
@@ -171,6 +177,9 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     }
     _refreshedDeviceLists.add(from);
     if (sameBareAddress(from, _engine.accountJid)) {
+      getAttributes().sendEvent(
+        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
+      );
       if (await _engine.ownDeviceRetirementPending()) {
         await retireOwnDevice(publishedDeviceList: deviceList);
       } else if (_engine.shouldReannounceOwnDevice(deviceList)) {
@@ -520,25 +529,121 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
     await _recipientsFor(normalizedPeerJid);
   }
 
+  Future<void> refreshTrust(String peerJid) async {
+    for (final jid in <String>{
+      _normalizedLegacyOmemoManagerJid(peerJid),
+      _engine.accountJid,
+    }) {
+      final devices = await _deviceListForRecipients(jid, allowMissing: true);
+      for (final deviceId in devices.deviceIds) {
+        if (jid == _engine.accountJid && deviceId == _engine.deviceId) continue;
+        await _prepareRecipientSession(
+          LegacyOmemoDeviceAddress(jid: jid, deviceId: deviceId),
+        );
+      }
+    }
+  }
+
+  Future<LegacyOmemoSnapshot> encryptSnapshot(
+    String context,
+    String plaintext,
+  ) async => _engine.encryptSnapshot(
+    context: context,
+    plaintext: plaintext,
+    recipients: await _snapshotRecipients(),
+  );
+
+  Future<String> decryptSnapshot(
+    String context,
+    LegacyOmemoSnapshot envelope,
+  ) async {
+    await refreshTrust(_engine.accountJid);
+    final decryption = await _engine.decryptSnapshot(
+      context: context,
+      envelope: envelope,
+    );
+    if (decryption.consumedPreKeyId != null) {
+      _bundleRevision += 1;
+      _scheduleBundlePublication();
+    }
+    return decryption.plaintext;
+  }
+
+  Future<bool> hasCurrentSnapshot(String context) async {
+    final recipients = await _snapshotRecipients();
+    return _engine.hasSnapshotForDevices(context, <int>{
+      _engine.deviceId,
+      ...recipients.map((address) => address.deviceId),
+    });
+  }
+
+  Future<void> refreshSnapshotKey(LegacyOmemoEnvelope envelope) async {
+    if (envelope.senderDeviceId != _engine.deviceId) return;
+    if (await _engine.refreshSnapshotKey(
+      envelope: envelope,
+      recipients: await _snapshotRecipients(),
+    )) {
+      getAttributes().sendEvent(
+        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
+      );
+    }
+  }
+
+  Future<Set<LegacyOmemoDeviceAddress>> _snapshotRecipients() async {
+    final recipients = <LegacyOmemoDeviceAddress>{};
+    final devices = await _deviceListForRecipients(
+      _engine.accountJid,
+      allowMissing: true,
+    );
+    for (final deviceId in devices.deviceIds) {
+      if (deviceId == _engine.deviceId) continue;
+      final address = LegacyOmemoDeviceAddress(
+        jid: _engine.accountJid,
+        deviceId: deviceId,
+      );
+      if (await _prepareRecipientSession(address) &&
+          (await _engine.trustFor(address))?.permitsEncryption == true) {
+        recipients.add(address);
+      }
+    }
+    if (!await _engine.hasSession(_engine.ownAddress)) {
+      await _engine.buildSession(
+        address: _engine.ownAddress,
+        bundle: await _engine.ownBundle(),
+      );
+    }
+    return recipients..add(_engine.ownAddress);
+  }
+
   Future<List<LegacyOmemoTrust>> trustsFor(String bareJid) =>
       _engine.trustsFor(bareJid);
 
   Future<void> setTrust({
     required LegacyOmemoDeviceAddress address,
+    required String expectedFingerprint,
     required LegacyOmemoTrustLevel level,
   }) async {
-    final trust = await _engine.trustFor(address);
     await _engine.setTrust(
       address: address,
+      expectedFingerprint: expectedFingerprint,
       level: level,
-      active: trust?.active ?? true,
     );
+    if (address.jid == _engine.accountJid) {
+      getAttributes().sendEvent(
+        LegacyOmemoOwnDevicesChangedEvent(_engine.accountJid),
+      );
+    }
   }
 
   Future<void> setLabel({
     required LegacyOmemoDeviceAddress address,
+    required String expectedFingerprint,
     required String? label,
-  }) => _engine.setLabel(address: address, label: label);
+  }) => _engine.setLabel(
+    address: address,
+    expectedFingerprint: expectedFingerprint,
+    label: label,
+  );
 
   Future<void> removeSessions(String bareJid) => _runWithActivity(
     mox.OmemoActivityOperation.resetAllSessions,
@@ -934,11 +1039,14 @@ final class LegacyOmemoManager extends mox.XmppManagerBase {
         error,
         stackTrace,
       );
-      return state
-        ..done = false
-        ..skip = false
-        ..encrypted = true
-        ..encryptionError = error;
+      return mox.StanzaHandlerData(
+        false,
+        false,
+        stanza.copyWith(children: const <mox.XMLNode>[]),
+        legacyOmemoFailureContext(state.extensions),
+        encrypted: true,
+        encryptionError: error,
+      );
     }
   }
 

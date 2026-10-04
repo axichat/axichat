@@ -1993,6 +1993,8 @@
   "emailDemoStatusSent": "Sent demo message (id={id})",
   "emailDemoTitle": "Email Transport Demo",
   "verificationAddLabelPlaceholder": "Add label",
+  "verificationFingerprintChanged": "This device key changed. Check the new fingerprint before verifying it.",
+  "verificationFailed": "Could not update device verification. Please try again.",
   "verificationCurrentDevice": "Current device",
   "verificationDeviceIdLabel": "ID: {id}",
   "verificationNotTrusted": "Not trusted",
