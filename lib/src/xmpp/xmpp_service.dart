@@ -1450,10 +1450,17 @@ class XmppService extends XmppBase
         emitXmppOperation(event);
       })
       ..registerHandler<mox.StanzaAckedEvent>((event) async {
-        if (event.stanza.id == null) return;
-        await _dbOp<XmppDatabase>(
-          (db) => db.markMessageAcked(event.stanza.id!),
-        );
+        final stanzaId = event.stanza.id;
+        final accountJid = myJid;
+        if (stanzaId == null || accountJid == null) return;
+        await _dbOp<XmppDatabase>((db) async {
+          final message = await db.getMessageByAccountStanzaId(
+            accountJid: accountJid,
+            stanzaId: stanzaId,
+          );
+          if (message == null) return;
+          await db.markMessageAcked(message.stanzaID, chatId: message.chatId);
+        });
       })
       ..registerHandler<mox.ResourceBoundEvent>((event) async {
         _xmppLogger.info('Bound resource: ${event.resource}...');
@@ -2530,7 +2537,6 @@ class XmppService extends XmppBase
     await _messageSubscription?.cancel();
     _messageSubscription = _messageStream.stream.listen((message) async {
       if (_consumeSuppressedNotificationForMessage(message) ||
-          _consumeForegroundNotificationForMessage(message) ||
           message.displayed ||
           message.isMailPushNotifyMarker) {
         return;
@@ -2540,6 +2546,11 @@ class XmppService extends XmppBase
           (db) async => db.getChat(message.chatId),
         ),
       );
+      if (chat != null &&
+          chat.accountJid == myJid &&
+          _consumeForegroundNotificationForMessage(message)) {
+        return;
+      }
       final notificationBehavior = chat?.effectiveNotificationBehavior;
       if (notificationBehavior?.isMuted ?? false) {
         return;
@@ -2657,12 +2668,16 @@ class XmppService extends XmppBase
       ({bool hasAttachment, FileMetadataData? metadata})
     >((db) async {
       if (messageId.isNotEmpty) {
-        var attachments = await db.getMessageAttachments(messageId);
+        var attachments = await db.getMessageAttachments(
+          messageId,
+          chatId: message.chatId,
+        );
         if (attachments.isNotEmpty) {
           final transportGroupId = attachments.first.transportGroupId?.trim();
           if (transportGroupId != null && transportGroupId.isNotEmpty) {
             attachments = await db.getMessageAttachmentsForGroup(
               transportGroupId,
+              chatId: message.chatId,
             );
           }
           if (attachments.isEmpty) {
@@ -3007,7 +3022,10 @@ class XmppService extends XmppBase
     }
     Message latest = messages.first;
     for (final message in messages) {
-      final existing = await db.getMessageByStanzaID(message.stanzaID);
+      final existing = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       if (existing == null) {
         await db.saveMessage(message, chatType: script.chat.type);
       } else {
@@ -3112,6 +3130,7 @@ class XmppService extends XmppBase
               emojis: const [],
               updatedAt: updatedAt,
               identityVerified: true,
+              chatId: message.chatId,
             );
             await db.replaceReactions(
               messageId: message.stanzaID,
@@ -3119,6 +3138,7 @@ class XmppService extends XmppBase
               emojis: const [],
               updatedAt: updatedAt,
               identityVerified: true,
+              chatId: message.chatId,
             );
           }
           continue;
@@ -3153,6 +3173,7 @@ class XmppService extends XmppBase
                 emojis: _demoFranklinReactionSets[i],
                 updatedAt: updatedAt,
                 identityVerified: true,
+                chatId: franklinMessage.chatId,
               );
             }
           }
@@ -3168,6 +3189,7 @@ class XmppService extends XmppBase
               emojis: const [_demoReactionThumbsUp, _demoReactionHeart],
               updatedAt: updatedAt,
               identityVerified: true,
+              chatId: groupBannerMessage.chatId,
             );
           }
 
@@ -3187,6 +3209,7 @@ class XmppService extends XmppBase
               emojis: const [_demoReactionThumbsUp, _demoReactionMind],
               updatedAt: updatedAt,
               identityVerified: true,
+              chatId: madisonSecondMessage.chatId,
             );
             await db.replaceReactions(
               messageId: madisonSecondMessage.stanzaID,
@@ -3194,6 +3217,7 @@ class XmppService extends XmppBase
               emojis: const [_demoReactionClap],
               updatedAt: updatedAt,
               identityVerified: true,
+              chatId: madisonSecondMessage.chatId,
             );
           }
           continue;
@@ -3210,6 +3234,7 @@ class XmppService extends XmppBase
           emojis: const [_demoReactionThumbsUp],
           updatedAt: updatedAt,
           identityVerified: true,
+          chatId: targetMessage.chatId,
         );
       }
     }, awaitDatabase: true);
@@ -3305,6 +3330,7 @@ class XmppService extends XmppBase
           if (messageWithAttachment == null) continue;
           final existing = await db.getMessageByStanzaID(
             messageWithAttachment.stanzaID,
+            chatId: messageWithAttachment.chatId,
           );
           if (existing != null) continue;
           await db.saveMessage(

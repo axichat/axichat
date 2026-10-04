@@ -2,6 +2,7 @@
 // Copyright (C) 2025-present Eliot Lew, Axichat Developers
 
 import 'package:axichat/src/app.dart';
+import 'package:axichat/src/chats/bloc/chats_cubit.dart';
 import 'package:axichat/src/common/search/search_models.dart';
 import 'package:axichat/src/common/ui/ui.dart';
 import 'package:axichat/src/home/bloc/home_bloc.dart';
@@ -132,4 +133,70 @@ IconData _chatsFilterIconData(SearchFilterId id) {
     SearchFilterId.attachments => LucideIcons.paperclip,
     SearchFilterId.favorites => LucideIcons.star,
   };
+}
+
+class ChatsAccountFilterButton extends StatefulWidget {
+  const ChatsAccountFilterButton({super.key, required this.locate});
+
+  final T Function<T>() locate;
+
+  @override
+  State<ChatsAccountFilterButton> createState() =>
+      _ChatsAccountFilterButtonState();
+}
+
+class _ChatsAccountFilterButtonState extends State<ChatsAccountFilterButton> {
+  final AxiPopoverController _controller = AxiPopoverController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<ChatsCubit, ChatsState>(
+    bloc: widget.locate<ChatsCubit>(),
+    builder: (context, state) {
+      final l10n = context.l10n;
+      return AxiPopover(
+        controller: _controller,
+        closeOnTapOutside: true,
+        popover: (context) => AxiMenu(
+          maxHeight: _chatsFilterMenuMaxHeight(context),
+          actions: [
+            AxiMenuAction(
+              label: l10n.chatsAllAccounts,
+              trailing: state.accountFilterJid == null
+                  ? const Icon(LucideIcons.check)
+                  : null,
+              onPressed: () {
+                widget.locate<ChatsCubit>().selectAccount(null);
+                _controller.hide();
+              },
+            ),
+            for (final accountJid in state.accountJids)
+              AxiMenuAction(
+                label: accountJid,
+                trailing: state.accountFilterJid == accountJid
+                    ? const Icon(LucideIcons.check)
+                    : null,
+                onPressed: () {
+                  widget.locate<ChatsCubit>().selectAccount(accountJid);
+                  _controller.hide();
+                },
+              ),
+          ],
+        ),
+        child: AxiIconButton.ghost(
+          iconData: LucideIcons.atSign,
+          tooltip: state.accountFilterJid == null
+              ? l10n.chatsFilterAccounts
+              : l10n.chatsAccountLabel(state.accountFilterJid!),
+          selected: state.accountFilterJid != null,
+          onPressed: _controller.toggle,
+        ),
+      );
+    },
+  );
 }

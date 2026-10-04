@@ -220,12 +220,20 @@ mixin OmemoService on XmppBase, MucService {
       final stanzaId = event.data.stanza.id;
       final error = event.data.encryptionError;
       if (stanzaId == null || error is! LegacyOmemoException) return;
-      await _dbOp<XmppDatabase>(
-        (db) => db.saveMessageError(
+      final accountJid = myJid;
+      if (accountJid == null) return;
+      await _dbOp<XmppDatabase>((db) async {
+        final message = await db.getMessageByAccountStanzaId(
+          accountJid: accountJid,
+          stanzaId: stanzaId,
+        );
+        if (message == null) return;
+        await db.saveMessageError(
+          chatId: message.chatId,
           error: MessageError.fromOmemo(error),
-          messageId: stanzaId,
-        ),
-      );
+          messageId: message.stanzaID,
+        );
+      });
     });
   }
 

@@ -18,7 +18,8 @@ abstract class AttachmentGalleryState with _$AttachmentGalleryState {
     @Default(AttachmentGallerySourceFilter.all)
     AttachmentGallerySourceFilter sourceFilter,
     AttachmentGalleryLayout? layoutOverride,
-    @Default(<String>{}) Set<String> allowedOnceMessageIds,
+    @Default(<({String chatId, String stanzaId})>{})
+    Set<({String chatId, String stanzaId})> allowedOnceMessageKeys,
     @Default(<String, FileMetadataData?>{})
     Map<String, FileMetadataData?> fileMetadataById,
     String? error,

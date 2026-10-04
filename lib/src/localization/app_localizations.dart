@@ -15002,6 +15002,42 @@ abstract class AppLocalizations {
   /// **'Sending from'**
   String get chatMessageDetailsSendingFromLabel;
 
+  /// No description provided for @chatsAllAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'All accounts'**
+  String get chatsAllAccounts;
+
+  /// No description provided for @chatsFilterAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by account'**
+  String get chatsFilterAccounts;
+
+  /// No description provided for @chatsAccountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account: {address}'**
+  String chatsAccountLabel(String address);
+
+  /// No description provided for @chatExternalMailboxAuthenticationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect this mailbox in Settings to send from it, or continue from your principal account.'**
+  String get chatExternalMailboxAuthenticationRequired;
+
+  /// No description provided for @chatExternalMailboxUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This mailbox is unavailable on this device. You can continue from your principal account.'**
+  String get chatExternalMailboxUnavailable;
+
+  /// No description provided for @chatLinkedContinueFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the principal-account chat. Your message has been kept here. Try again.'**
+  String get chatLinkedContinueFailed;
+
   /// No description provided for @chatLinkedContinueAs.
   ///
   /// In en, this message translates to:

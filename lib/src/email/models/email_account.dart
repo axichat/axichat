@@ -12,6 +12,13 @@ class EmailAccount {
   final String password;
 }
 
+enum EmailSendingAvailability {
+  available,
+  subscriptionRequired,
+  authenticationRequired,
+  unavailable,
+}
+
 enum ExternalEmailAccountStatus { connected, authenticationRequired }
 
 final class ExternalEmailAccountSummary extends Equatable {

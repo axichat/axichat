@@ -274,6 +274,9 @@ extension _XmppDriftChatArchiveTransitions on XmppDrift {
     await (update(messages)..where((row) => row.chatId.equals(fromJid))).write(
       MessagesCompanion(chatId: Value(toJid)),
     );
+    await (update(messageAttachments)
+          ..where((row) => row.chatId.equals(fromJid)))
+        .write(MessageAttachmentsCompanion(chatId: Value(toJid)));
   }
 
   Future<void> _moveDraftReferences({

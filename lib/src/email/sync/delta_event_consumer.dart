@@ -3889,6 +3889,7 @@ class DeltaEventConsumer {
     await db.updateMessageOriginId(
       messageId: existing.stanzaID,
       originID: nativeOriginId,
+      chatId: existing.chatId,
     );
     await _reconcileReconnectedEmailRfcGroup(
       db: db,
@@ -4625,7 +4626,7 @@ class DeltaEventConsumer {
     final previousMetadataId = next.fileMetadataID?.trim();
     if (delta.hasAttachmentMetadata &&
         isLinkMediaFileMetadata(previousMetadataId)) {
-      await db.clearMessageAttachment(next.stanzaID);
+      await db.clearMessageAttachment(next.stanzaID, chatId: next.chatId);
       next = next.copyWith(fileMetadataID: null);
     }
     if (!delta.hasAttachmentMetadata) {
@@ -4643,6 +4644,7 @@ class DeltaEventConsumer {
         await db.replaceMessageAttachments(
           messageId: messageId,
           fileMetadataIds: const <String>[],
+          chatId: next.chatId,
         );
         await db.deleteFileMetadata(metadataId);
       }
@@ -4685,10 +4687,12 @@ class DeltaEventConsumer {
       await db.updateMessageAttachment(
         messageId: next.stanzaID,
         metadata: resolvedMetadataForMessage,
+        chatId: next.chatId,
       );
       await db.replaceMessageAttachments(
         messageId: messageId,
         fileMetadataIds: [resolvedMetadataId],
+        chatId: next.chatId,
       );
       await db.deleteFileMetadata(resolvedPreviousMetadataId);
     }

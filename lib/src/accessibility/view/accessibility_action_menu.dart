@@ -3482,6 +3482,7 @@ class _MessageCarouselState extends State<_MessageCarousel> {
                               .downloadInboundAttachment(
                                 metadataId: attachment.id,
                                 messageId: messageId,
+                                chatId: currentMessage.chatId,
                               );
                         }),
                         metadataReloadDelegate:

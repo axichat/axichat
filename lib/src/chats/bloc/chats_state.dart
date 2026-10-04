@@ -12,6 +12,8 @@ abstract class ChatsState with _$ChatsState {
     required RequestStatus creationStatus,
     ChatsCreateRoomFailure? creationFailure,
     @Default(<String>{}) Set<String> selectedJids,
+    String? accountFilterJid,
+    @Default(<String>[]) List<String> accountJids,
     @Default('') String searchQuery,
     @Default(false) bool searchActive,
     SearchFilterId? searchFilter,

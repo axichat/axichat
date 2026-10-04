@@ -35,9 +35,8 @@ class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
           .get();
 
   @override
-  Future<Message?> selectOne(String stanzaId) => (select(
-    table,
-  )..where((table) => table.stanzaID.equals(stanzaId))).getSingleOrNull();
+  Future<Message?> selectOne(({String chatId, String stanzaId}) key) =>
+      selectOneByStanzaId(chatId: key.chatId, stanzaId: key.stanzaId);
 
   Future<Message?> selectOneByStanzaId({
     required String chatId,
@@ -49,31 +48,19 @@ class MessagesAccessor extends BaseAccessor<Message, $MessagesTable>
           ))
           .getSingleOrNull();
 
-  Future<Message?> selectOneByOriginID(String originID) => (select(
-    table,
-  )..where((table) => table.originID.equals(originID))).getSingleOrNull();
-
-  Future<Message?> selectOneByMucStanzaId(
-    String mucStanzaId, {
-    String? chatId,
-  }) {
-    final query = select(table)
-      ..where((tbl) => tbl.mucStanzaId.equals(mucStanzaId));
-    final normalizedChatJid = chatId?.trim();
-    if (normalizedChatJid != null && normalizedChatJid.isNotEmpty) {
-      query.where((tbl) => tbl.chatId.equals(normalizedChatJid));
-    }
-    return query.getSingleOrNull();
-  }
-
   Future<void> updateTrust(int device, BTBVTrustState trust, bool trusted) =>
       (update(table)..where((table) => table.deviceID.equals(device))).write(
         MessagesCompanion(trust: Value(trust)),
       );
 
   @override
-  Future<void> deleteOne(String stanzaId) =>
-      (delete(table)..where((item) => item.stanzaID.equals(stanzaId))).go();
+  Future<void> deleteOne(({String chatId, String stanzaId}) key) =>
+      (delete(table)..where(
+            (item) =>
+                item.chatId.equals(key.chatId) &
+                item.stanzaID.equals(key.stanzaId),
+          ))
+          .go();
 
   Future<void> deleteChatMessages(String jid) =>
       (delete(table)..where((item) => item.chatId.equals(jid))).go();

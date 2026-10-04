@@ -12,10 +12,12 @@ final class ComposerHandoff {
     required this.body,
     required Iterable<Attachment> attachments,
     this.quotedMessage,
+    this.subject,
   }) : attachments = List<Attachment>.unmodifiable(attachments);
 
   final String chatId;
   final String body;
+  final String? subject;
   final List<Attachment> attachments;
   final Message? quotedMessage;
 }
@@ -33,6 +35,7 @@ final class ComposerHandoffQueue {
     required String body,
     required Iterable<Attachment> attachments,
     Message? quotedMessage,
+    String? subject,
   }) {
     final normalizedChatId = chatId.trim();
     if (normalizedChatId.isEmpty) {
@@ -41,6 +44,7 @@ final class ComposerHandoffQueue {
     final handoff = ComposerHandoff(
       chatId: normalizedChatId,
       body: body,
+      subject: subject,
       attachments: attachments,
       quotedMessage: quotedMessage,
     );

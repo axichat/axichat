@@ -2806,38 +2806,52 @@ class EmailService {
     _publishExternalAccounts();
   }
 
-  bool canSendFromAddress(String address) {
+  EmailSendingAvailability sendingAvailabilityForAddress(String address) {
     final accountAddress = normalizedAddressValue(address);
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
     if (accountAddress == null || principalAddress == null) {
-      return false;
+      return EmailSendingAvailability.unavailable;
     }
     if (sameBareAddress(accountAddress, principalAddress)) {
-      return true;
+      return EmailSendingAvailability.available;
     }
-    return externalEmailSendingAvailable &&
-        _externalAccounts.accountFor(accountAddress)?.status ==
-            ExternalEmailAccountStatus.connected;
+    final account = _externalAccounts.accountFor(accountAddress);
+    if (account == null) return EmailSendingAvailability.unavailable;
+    if (!externalEmailSendingAvailable) {
+      return EmailSendingAvailability.subscriptionRequired;
+    }
+    return switch (account.status) {
+      ExternalEmailAccountStatus.connected =>
+        EmailSendingAvailability.available,
+      ExternalEmailAccountStatus.authenticationRequired =>
+        EmailSendingAvailability.authenticationRequired,
+    };
   }
 
-  Future<bool> canSendInChat(String chatId) async {
+  bool canSendFromAddress(String address) =>
+      sendingAvailabilityForAddress(address) ==
+      EmailSendingAvailability.available;
+
+  Future<EmailSendingAvailability> sendingAvailabilityForChat(
+    String chatId,
+  ) async {
     final principalAddress = normalizedAddressValue(_activeAccount?.address);
-    if (principalAddress == null) {
-      return false;
-    }
+    if (principalAddress == null) return EmailSendingAvailability.unavailable;
     final chat = await _storedDirectChat(chatId: chatId);
     if (!chat.defaultTransport.isEmail &&
         !chat.supportsEmailOutboundOverrideForDomain(
           addressDomainPart(principalAddress),
         )) {
-      return false;
+      return EmailSendingAvailability.unavailable;
     }
     final accountJid = normalizedAddressValue(chat.accountJid);
-    if (accountJid == null) {
-      return false;
-    }
-    return canSendFromAddress(accountJid);
+    if (accountJid == null) return EmailSendingAvailability.unavailable;
+    return sendingAvailabilityForAddress(accountJid);
   }
+
+  Future<bool> canSendInChat(String chatId) async =>
+      await sendingAvailabilityForChat(chatId) ==
+      EmailSendingAvailability.available;
 
   Future<void> refreshExternalAccounts() {
     final generation = _credentialSession.generation;
@@ -2847,12 +2861,21 @@ class EmailService {
     });
   }
 
+  Future<void> _runExternalAccountManagement(Future<void> Function() action) =>
+      _externalAccountQueue.run(() async {
+        try {
+          await action();
+        } on EmailDeltaWorkerRuntimeException {
+          throw ExternalEmailAccountFailure.unavailable;
+        }
+      });
+
   Future<void> connectExternalAccount({
     required String address,
     required String appPassword,
   }) {
     final generation = _credentialSession.generation;
-    return _externalAccountQueue.run(() async {
+    return _runExternalAccountManagement(() async {
       await _ensureExternalAccountManagementReady(generation: generation);
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
@@ -2960,7 +2983,7 @@ class EmailService {
     required String appPassword,
   }) {
     final generation = _credentialSession.generation;
-    return _externalAccountQueue.run(() async {
+    return _runExternalAccountManagement(() async {
       await _ensureExternalAccountManagementReady(generation: generation);
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null || !normalizedAddress.isValidEmailAddress) {
@@ -3043,7 +3066,7 @@ class EmailService {
 
   Future<void> removeExternalAccount(String address) {
     final generation = _credentialSession.generation;
-    return _externalAccountQueue.run(() async {
+    return _runExternalAccountManagement(() async {
       await _ensureExternalAccountManagementReady(generation: generation);
       final normalizedAddress = normalizedAddressValue(address);
       if (normalizedAddress == null) {
@@ -5442,7 +5465,7 @@ class EmailService {
     if (quotedDraft != null) {
       source = await _storedReplySource(quotedDraft);
     } else if (quotedStanzaId != null) {
-      source = await _storedReplySourceById(quotedStanzaId);
+      source = await _storedReplySourceById(quotedStanzaId, chatId: chatId);
     } else {
       source = null;
     }
@@ -6323,12 +6346,16 @@ class EmailService {
     final db = await _databaseBuilder();
     final metadataIds = <String>[];
     if (messageId.isNotEmpty) {
-      var attachments = await db.getMessageAttachments(messageId);
+      var attachments = await db.getMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
         if (transportGroupId != null && transportGroupId.isNotEmpty) {
           attachments = await db.getMessageAttachmentsForGroup(
             transportGroupId,
+            chatId: message.chatId,
           );
         }
         final ordered = attachments.whereType<MessageAttachmentData>().toList(
@@ -11773,7 +11800,7 @@ class EmailService {
     unawaited(
       Future<void>.delayed(
         const Duration(milliseconds: 500),
-        () => db.markMessageAcked(stanzaId),
+        () => db.markMessageAcked(stanzaId, chatId: chat.chatId),
       ),
     );
     return timestamp.millisecondsSinceEpoch;
@@ -11853,7 +11880,7 @@ class EmailService {
     unawaited(
       Future<void>.delayed(
         const Duration(milliseconds: 500),
-        () => db.markMessageAcked(stanzaId),
+        () => db.markMessageAcked(stanzaId, chatId: chat.chatId),
       ),
     );
     return timestamp.millisecondsSinceEpoch;
@@ -11888,12 +11915,16 @@ class EmailService {
     }
     final messageId = message.stanzaID;
     if (messageId.isNotEmpty) {
-      var attachments = await db.getMessageAttachments(messageId);
+      var attachments = await db.getMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
         if (transportGroupId != null && transportGroupId.isNotEmpty) {
           attachments = await db.getMessageAttachmentsForGroup(
             transportGroupId,
+            chatId: message.chatId,
           );
         }
         final ordered = attachments.whereType<MessageAttachmentData>().toList(
@@ -12343,7 +12374,10 @@ class EmailService {
       storedMessage = await _resolveStoredEmailReplyProjection(candidate);
     } else {
       final db = await _databaseBuilder();
-      final stored = await db.getMessageByStanzaID(candidate.stanzaID);
+      final stored = await db.getMessageByStanzaID(
+        candidate.stanzaID,
+        chatId: candidate.chatId,
+      );
       storedMessage = stored?.chatId == candidate.chatId ? stored : null;
     }
     if (storedMessage == null ||
@@ -12355,10 +12389,11 @@ class EmailService {
   }
 
   Future<({Chat chat, Message message})> _storedReplySourceById(
-    String messageId,
-  ) async {
+    String messageId, {
+    required String chatId,
+  }) async {
     final db = await _databaseBuilder();
-    final message = await db.getMessageByStanzaID(messageId);
+    final message = await db.getMessageByStanzaID(messageId, chatId: chatId);
     if (message == null) {
       throw const EmailServiceCrossAccountReplyUnavailableException();
     }
@@ -12370,7 +12405,10 @@ class EmailService {
     required String? quotedStanzaId,
   }) async {
     if (quotedStanzaId == null) return null;
-    final source = await _storedReplySourceById(quotedStanzaId);
+    final source = await _storedReplySourceById(
+      quotedStanzaId,
+      chatId: targetChat.chatId,
+    );
     _validateEmailReplyTarget(targetChat: targetChat, sourceChat: source.chat);
     return source.message.isEmailBacked
         ? _requiredEmailReplyWireId(source.message)
@@ -13883,7 +13921,8 @@ class EmailService {
       await _transport.accountIds(),
     );
     final idsByAccount = <int, LinkedHashSet<int>>{};
-    final localMessageIdsByAccount = <int, Map<int, String>>{};
+    final localMessageIdsByAccount =
+        <int, Map<int, ({String chatId, String stanzaId})>>{};
     var unresolved = false;
     for (final message in deltaMessages) {
       final storedMessage = await _resolveExactActiveStoredEmailMessage(
@@ -13911,15 +13950,21 @@ class EmailService {
       final localMessageId = storedMessage.stanzaID.trim();
       if (localMessageId.isNotEmpty) {
         localMessageIdsByAccount
-            .putIfAbsent(accountId, () => <int, String>{})
-            .putIfAbsent(deltaId, () => localMessageId);
+            .putIfAbsent(
+              accountId,
+              () => <int, ({String chatId, String stanzaId})>{},
+            )
+            .putIfAbsent(
+              deltaId,
+              () => (chatId: storedMessage.chatId, stanzaId: localMessageId),
+            );
       }
     }
     if (idsByAccount.isEmpty) {
       return false;
     }
     var success = !unresolved;
-    final deletedMessageIds = <String>{};
+    final deletedMessageIds = <({String chatId, String stanzaId})>{};
     for (final entry in idsByAccount.entries) {
       final messageIds = entry.value.toList(growable: false);
       final result = await _transport.deleteMessages(
@@ -13943,7 +13988,13 @@ class EmailService {
     }
     if (deletedMessageIds.isNotEmpty) {
       final db = await _databaseBuilder();
-      await db.deleteMessagesByStanzaIds(deletedMessageIds);
+      final stanzaIdsByChat = <String, List<String>>{};
+      for (final key in deletedMessageIds) {
+        stanzaIdsByChat.putIfAbsent(key.chatId, () => []).add(key.stanzaId);
+      }
+      for (final entry in stanzaIdsByChat.entries) {
+        await db.deleteMessagesByStanzaIds(entry.value, chatId: entry.key);
+      }
     }
     return success;
   }
@@ -14147,7 +14198,10 @@ class EmailService {
   Future<Message?> _resolveStoredEmailReplyProjection(Message message) {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final current = await db.getMessageByStanzaID(message.stanzaID);
+      final current = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       if (current != null) {
         if (current.chatId != message.chatId ||
             (message.emailRfcGroupKey != null &&
@@ -14181,7 +14235,10 @@ class EmailService {
     final activeAccounts = activeAccountIds.toSet();
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final stored = await db.getMessageByStanzaID(message.stanzaID);
+      final stored = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       if (!_isExactActiveStoredEmailMessage(
         candidate: stored,
         requested: message,
@@ -14203,7 +14260,10 @@ class EmailService {
     final activeAccounts = activeAccountIds.toSet();
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final stored = await db.getMessageByStanzaID(message.stanzaID);
+      final stored = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       if (_isExactActiveStoredEmailMessage(
         candidate: stored,
         requested: message,
@@ -14810,7 +14870,10 @@ class EmailService {
     final result = await _withPendingEmailBodyDownloadBudgetResult(
       () async {
         final db = await _databaseBuilder();
-        final current = await db.getMessageByStanzaID(task.message.stanzaID);
+        final current = await db.getMessageByStanzaID(
+          task.message.stanzaID,
+          chatId: task.message.chatId,
+        );
         if (current == null || _emailContentJobKey(current) != task.key) {
           return null;
         }
@@ -14953,7 +15016,10 @@ class EmailService {
           return false;
         }
         for (final entry in task.messagesByKey.entries) {
-          final message = await db.getMessageByStanzaID(entry.value.stanzaID);
+          final message = await db.getMessageByStanzaID(
+            entry.value.stanzaID,
+            chatId: entry.value.chatId,
+          );
           final normalizedHtml = message?.normalizedHtmlBody;
           if (message == null ||
               normalizedHtml == null ||
@@ -15483,7 +15549,10 @@ class EmailService {
       final currentResult = await _withPendingEmailBodyDownloadBudgetResult(
         () => _trackAppDatabaseOperation(() async {
           final db = await _databaseBuilder();
-          final current = await db.getMessageByStanzaID(message.stanzaID);
+          final current = await db.getMessageByStanzaID(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
           if (current == null) {
             return false;
           }
@@ -15505,7 +15574,10 @@ class EmailService {
       if (body != null && body.hasBody) {
         final current = await _trackAppDatabaseOperation(() async {
           final db = await _databaseBuilder();
-          return db.getMessageByStanzaID(message.stanzaID);
+          return db.getMessageByStanzaID(
+            message.stanzaID,
+            chatId: message.chatId,
+          );
         });
         final hydration = await hydrateStoredRfc822BodyContent(
           current ?? message,
@@ -15520,7 +15592,10 @@ class EmailService {
           await _withPendingEmailBodyDownloadBudgetResult(
             () => _trackAppDatabaseOperation(() async {
               final db = await _databaseBuilder();
-              final current = await db.getMessageByStanzaID(message.stanzaID);
+              final current = await db.getMessageByStanzaID(
+                message.stanzaID,
+                chatId: message.chatId,
+              );
               if (current == null) {
                 return false;
               }
@@ -15542,7 +15617,10 @@ class EmailService {
   ) async {
     return _trackAppDatabaseOperation(() async {
       final db = await _databaseBuilder();
-      final current = await db.getMessageByStanzaID(message.stanzaID);
+      final current = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       if (current == null) {
         return false;
       }
@@ -15569,7 +15647,10 @@ class EmailService {
     addMetadataId(message.fileMetadataID);
     final messageId = message.stanzaID;
     if (messageId.isNotEmpty) {
-      final attachments = await db.getMessageAttachments(messageId);
+      final attachments = await db.getMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
       for (final attachment in attachments) {
         addMetadataId(attachment.fileMetadataId);
       }
@@ -16311,7 +16392,10 @@ class EmailService {
     final currentResult = await _withPendingEmailBodyDownloadBudgetResult(
       () async {
         final db = await _databaseBuilder();
-        return db.getMessageByStanzaID(message.stanzaID);
+        return db.getMessageByStanzaID(
+          message.stanzaID,
+          chatId: message.chatId,
+        );
       },
       deadline: deadline,
       pendingHydrationGeneration: pendingHydrationGeneration,

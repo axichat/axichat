@@ -8268,6 +8268,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMessageDetailsSendingFromLabel => '发送自';
 
   @override
+  String get chatsAllAccounts => 'All accounts';
+
+  @override
+  String get chatsFilterAccounts => 'Filter by account';
+
+  @override
+  String chatsAccountLabel(String address) {
+    return 'Account: $address';
+  }
+
+  @override
+  String get chatExternalMailboxAuthenticationRequired =>
+      'Reconnect this mailbox in Settings to send from it, or continue from your principal account.';
+
+  @override
+  String get chatExternalMailboxUnavailable =>
+      'This mailbox is unavailable on this device. You can continue from your principal account.';
+
+  @override
+  String get chatLinkedContinueFailed =>
+      'Could not open the principal-account chat. Your message has been kept here. Try again.';
+
+  @override
   String chatLinkedContinueAs(String address) {
     return '以 $address 继续';
   }

@@ -36,10 +36,10 @@ Future<Message> syncEmailLinkMediaMetadataFromText({
   if (existingMetadataId != null &&
       existingMetadataId.isNotEmpty &&
       existingMetadataId != metadata.id) {
-    await db.clearMessageAttachment(message.stanzaID);
+    await db.clearMessageAttachment(message.stanzaID, chatId: message.chatId);
   }
   if (await _emailLinkMediaSourceUrlChanged(db: db, metadata: metadata)) {
-    await db.clearMessageAttachment(message.stanzaID);
+    await db.clearMessageAttachment(message.stanzaID, chatId: message.chatId);
     await db.deleteFileMetadata(metadata.id);
   }
   await _saveEmailLinkMediaMetadataIfChanged(db: db, metadata: metadata);
@@ -89,6 +89,6 @@ Future<Message> _clearEmailLinkMediaMetadata({
   required Message message,
 }) async {
   if (!isLinkMediaFileMetadata(message.fileMetadataID)) return message;
-  await db.clearMessageAttachment(message.stanzaID);
+  await db.clearMessageAttachment(message.stanzaID, chatId: message.chatId);
   return message.copyWith(fileMetadataID: null);
 }

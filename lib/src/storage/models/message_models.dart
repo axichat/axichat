@@ -470,6 +470,13 @@ abstract class Message with _$Message implements Insertable<Message> {
     required String accountJid,
     String? senderRealJid,
   }) {
+    final stanzaId = event.id;
+    if (stanzaId == null ||
+        normalizeWireMessageReferenceValue(stanzaId) == null) {
+      throw const FormatException(
+        'Inbound XMPP message has no valid stanza ID.',
+      );
+    }
     final get = event.extensions.get;
     final to = event.to.toBare().toString();
     final from = event.from.toBare().toString();
@@ -564,7 +571,7 @@ abstract class Message with _$Message implements Insertable<Message> {
     final legacyOmemoFingerprint = legacyOmemoData?.fingerprint.trim();
     final replyId = get<mox.ReplyData>()?.id;
     return Message(
-      stanzaID: inboundStanzaId(event.id),
+      stanzaID: stanzaId,
       senderJid: senderJid,
       senderRealJid:
           normalizedSenderRealJid == null || normalizedSenderRealJid.isEmpty
@@ -735,6 +742,11 @@ abstract class Message with _$Message implements Insertable<Message> {
     required mox.JID toJid,
     String? type,
   }) {
+    if (normalizeWireMessageReferenceValue(stanzaID) == null) {
+      throw const FormatException(
+        'Outbound XMPP message has no valid stanza ID.',
+      );
+    }
     final isGroupChat = type == 'groupchat';
     final extensions = <mox.StanzaHandlerExtension>[
       if (encryptionProtocol == EncryptionProtocol.omemo)
@@ -1065,13 +1077,6 @@ String? normalizeWireMessageReferenceValue(String? raw) {
     return null;
   }
   return trimmed;
-}
-
-String inboundStanzaId(String? stanzaId) {
-  if (stanzaId == null || stanzaId.isEmpty) {
-    return uuid.v4();
-  }
-  return stanzaId;
 }
 
 bool isLegacyWireMessageReferenceValue(String? raw) {
@@ -1841,6 +1846,7 @@ class _ParsedInvite {
 
 @UseRowClass(Message)
 @TableIndex(name: 'idx_messages_chat_timestamp', columns: {#chatId, #timestamp})
+@TableIndex(name: 'idx_messages_stanza_id', columns: {#stanzaID})
 @TableIndex(
   name: 'messages_delta_locator',
   columns: {#deltaAccountId, #deltaMsgId},
@@ -1942,7 +1948,7 @@ class Messages extends Table {
   IntColumn get deltaAccountId => integer().nullable()();
 
   @override
-  Set<Column<Object>>? get primaryKey => {stanzaID};
+  Set<Column<Object>>? get primaryKey => {chatId, stanzaID};
 }
 
 @DataClassName('MdsDisplayedCursorRow')
@@ -1953,17 +1959,24 @@ class MdsDisplayedCursors extends Table {
 
   TextColumn get serverStanzaBy => text()();
 
-  TextColumn get messageStanzaId => text().references(Messages, #stanzaID)();
+  TextColumn get messageStanzaId => text()();
 
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.timestamp())();
 
   @override
   Set<Column<Object>>? get primaryKey => {chatId};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (chat_jid, message_stanza_id) REFERENCES messages (chat_jid, stanza_i_d) DEFERRABLE INITIALLY DEFERRED',
+  ];
 }
 
 @DataClassName('MessageAttachmentData')
 class MessageAttachments extends Table {
+  TextColumn get chatId => text().named('chat_jid')();
+
   IntColumn get id => integer().autoIncrement()();
 
   TextColumn get messageId => text()();
@@ -1978,7 +1991,7 @@ class MessageAttachments extends Table {
 
   @override
   List<String> get customConstraints => const [
-    'UNIQUE(message_id, file_metadata_id)',
+    'UNIQUE(chat_jid, message_id, file_metadata_id)',
   ];
 }
 
@@ -2039,6 +2052,7 @@ class MessageCopies extends Table {
 @Freezed(toJson: false, fromJson: false)
 abstract class Reaction with _$Reaction {
   const factory Reaction({
+    required String chatId,
     required String messageID,
     required String senderJid,
     required String emoji,
@@ -2047,19 +2061,27 @@ abstract class Reaction with _$Reaction {
 
 @UseRowClass(Reaction)
 class Reactions extends Table {
-  TextColumn get messageID => text().references(Messages, #stanzaID)();
+  TextColumn get chatId => text().named('chat_jid')();
+
+  TextColumn get messageID => text()();
 
   TextColumn get senderJid => text()();
 
   TextColumn get emoji => text()();
 
   @override
-  Set<Column> get primaryKey => {messageID, senderJid, emoji};
+  Set<Column> get primaryKey => {chatId, messageID, senderJid, emoji};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE',
+  ];
 }
 
 @Freezed(toJson: false, fromJson: false)
 abstract class ReactionState with _$ReactionState {
   const factory ReactionState({
+    required String chatId,
     required String messageID,
     required String senderJid,
     required DateTime updatedAt,
@@ -2069,7 +2091,9 @@ abstract class ReactionState with _$ReactionState {
 
 @UseRowClass(ReactionState)
 class ReactionStates extends Table {
-  TextColumn get messageID => text().references(Messages, #stanzaID)();
+  TextColumn get chatId => text().named('chat_jid')();
+
+  TextColumn get messageID => text()();
 
   TextColumn get senderJid => text()();
 
@@ -2079,7 +2103,12 @@ class ReactionStates extends Table {
       boolean().withDefault(const Constant(true))();
 
   @override
-  Set<Column> get primaryKey => {messageID, senderJid};
+  Set<Column> get primaryKey => {chatId, messageID, senderJid};
+
+  @override
+  List<String> get customConstraints => const [
+    'FOREIGN KEY (chat_jid, message_i_d) REFERENCES messages (chat_jid, stanza_i_d) ON UPDATE CASCADE',
+  ];
 }
 
 @Freezed(toJson: false, fromJson: false)

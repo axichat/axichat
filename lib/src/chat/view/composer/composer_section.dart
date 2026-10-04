@@ -1385,11 +1385,15 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
     required this.principalAccountJid,
     required this.onContinueAsPrincipal,
     required this.onUpgrade,
+    required this.availability,
+    required this.continuing,
   });
 
   final String linkedAccountJid;
   final String principalAccountJid;
-  final VoidCallback onContinueAsPrincipal;
+  final VoidCallback? onContinueAsPrincipal;
+  final EmailSendingAvailability availability;
+  final bool continuing;
   final VoidCallback? onUpgrade;
 
   @override
@@ -1404,22 +1408,29 @@ class _LinkedEmailComposerBanner extends StatelessWidget {
             style: context.textTheme.h4,
           ),
           SizedBox(height: spacing.xxs),
-          Text(
-            context.l10n.chatExternalMailboxReadOnlyDescription,
-            style: context.textTheme.muted,
-          ),
+          Text(switch (availability) {
+            EmailSendingAvailability.subscriptionRequired =>
+              context.l10n.chatExternalMailboxReadOnlyDescription,
+            EmailSendingAvailability.authenticationRequired =>
+              context.l10n.chatExternalMailboxAuthenticationRequired,
+            EmailSendingAvailability.unavailable ||
+            EmailSendingAvailability.available =>
+              context.l10n.chatExternalMailboxUnavailable,
+          }, style: context.textTheme.muted),
           SizedBox(height: spacing.s),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: spacing.s,
             runSpacing: spacing.s,
             children: [
-              AxiButton.outline(
-                onPressed: onUpgrade,
-                child: Text(context.l10n.chatExternalMailboxUpgrade),
-              ),
+              if (availability == EmailSendingAvailability.subscriptionRequired)
+                AxiButton.outline(
+                  onPressed: onUpgrade,
+                  child: Text(context.l10n.chatExternalMailboxUpgrade),
+                ),
               AxiButton.primary(
                 onPressed: onContinueAsPrincipal,
+                loading: continuing,
                 child: Text(
                   context.l10n.chatLinkedContinueAs(principalAccountJid),
                 ),

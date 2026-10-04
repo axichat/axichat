@@ -1024,6 +1024,7 @@ class _PinnedMessageTile extends StatelessWidget {
                 return locate<ChatBloc>().downloadInboundAttachment(
                   metadataId: attachmentId,
                   messageId: effectiveMessage.stanzaID,
+                  chatId: effectiveMessage.chatId,
                 );
               });
         final metadataReloadDelegate = AttachmentMetadataReloadDelegate(

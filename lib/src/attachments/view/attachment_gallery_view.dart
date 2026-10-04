@@ -117,7 +117,6 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
     required Message message,
     required String metadataId,
     required String senderJid,
-    required String messageId,
     required Chat? chat,
     required bool isEmailChat,
     required bool isSelf,
@@ -160,7 +159,6 @@ class _AttachmentGalleryViewState extends State<AttachmentGalleryView> {
         autoDownloadValue: decision.autoDownloadValue,
         updateAutoDownloadValue: decision.updateAutoDownloadValue,
         isEmailChat: isEmailChat,
-        messageId: messageId,
       ),
     );
     return true;
@@ -492,7 +490,6 @@ class AttachmentGalleryEntry extends StatelessWidget {
     required Message message,
     required String metadataId,
     required String senderJid,
-    required String messageId,
     required Chat? chat,
     required bool isEmailChat,
     required bool isSelf,
@@ -538,7 +535,6 @@ class AttachmentGalleryEntry extends StatelessWidget {
                   message: message,
                   metadataId: initialMetadata.id,
                   senderJid: message.senderJid,
-                  messageId: message.stanzaID,
                   chat: chat,
                   isEmailChat: isEmailChat,
                   isSelf: entry.isSelf,
@@ -558,7 +554,6 @@ class AttachmentGalleryEntry extends StatelessWidget {
                   message: message,
                   metadataId: initialMetadata.id,
                   senderJid: message.senderJid,
-                  messageId: message.stanzaID,
                   chat: chat,
                   isEmailChat: isEmailChat,
                   isSelf: entry.isSelf,
@@ -568,6 +563,7 @@ class AttachmentGalleryEntry extends StatelessWidget {
                     .downloadInboundAttachment(
                       metadataId: initialMetadata.id,
                       messageId: message.stanzaID,
+                      chatId: message.chatId,
                     );
               });
         final allowPressed = allowAttachment
@@ -576,7 +572,6 @@ class AttachmentGalleryEntry extends StatelessWidget {
                 message: message,
                 metadataId: initialMetadata.id,
                 senderJid: message.senderJid,
-                messageId: message.stanzaID,
                 chat: chat,
                 isEmailChat: isEmailChat,
                 isSelf: entry.isSelf,

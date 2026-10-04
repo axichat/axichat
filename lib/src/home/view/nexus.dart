@@ -343,10 +343,24 @@ class _NexusHeaderBody extends StatelessWidget {
     return AxiAppBar(
       showTitle: false,
       leading: const _TransportStatusChips(),
-      trailing: AppBarActions(
-        actions: headerActions,
-        spacing: spacing.s,
-        forceCollapsed: false,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BlocSelector<HomeBloc, HomeState, HomeTab?>(
+            selector: (state) => state.activeTab,
+            builder: (context, tab) => tab == HomeTab.chats
+                ? Padding(
+                    padding: EdgeInsetsDirectional.only(end: context.spacing.s),
+                    child: ChatsAccountFilterButton(locate: context.read),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          AppBarActions(
+            actions: headerActions,
+            spacing: spacing.s,
+            forceCollapsed: false,
+          ),
+        ],
       ),
     );
   }

@@ -98,6 +98,7 @@ import 'package:axichat/src/email/models/fan_out_recipient_state.dart';
 import 'package:axichat/src/email/models/fan_out_send_report.dart';
 import 'package:axichat/src/email/models/share_context.dart';
 import 'package:axichat/src/email/service/email_service.dart';
+import 'package:axichat/src/email/models/email_account.dart';
 import 'package:axichat/src/email/util/delta_jids.dart';
 import 'package:axichat/src/folders/bloc/folders_cubit.dart';
 import 'package:axichat/src/folders/view/folder_picker_sheet.dart';
@@ -896,7 +897,9 @@ class _ChatState extends State<Chat> {
   int? _outsideTapPointer;
   Offset? _outsideTapStart;
   var _sendingAttachment = false;
-  var _inlineSendDispatching = false;
+  Future<void>? _inlineSendOperation;
+
+  bool get _inlineSendDispatching => _inlineSendOperation != null;
   var _inlineComposerRevision = 0;
   Set<String> _inlineSubmittedStagedPaths = const <String>{};
   late final String _inlineComposerStagingSessionId = const Uuid().v4();
@@ -911,6 +914,7 @@ class _ChatState extends State<Chat> {
   Message? _quotedDraft;
   var _replyResolveRequestId = 0;
   List<PendingAttachment> _pendingAttachments = const [];
+  Future<void>? _principalContinuation;
   var _handledPendingOpenMessageRequestId = 0;
 
   bool get _multiSelectActive => false;
@@ -1151,7 +1155,9 @@ class _ChatState extends State<Chat> {
     final forceEmailDomain =
         chat != null &&
             chatState.canOfferEmailOutboundOverride &&
-            chatState.activeTransportForSend(chat).isEmail
+            chatState
+                .activeTransportForSend(chat, quotedMessage: _quotedDraft)
+                .isEmail
         ? addressDomainPart(chatState.emailSelfJid)
         : null;
     if (!exceedsComposeRecipientLimit(
@@ -1527,6 +1533,14 @@ class _ChatState extends State<Chat> {
 
   void _applyComposerHandoff(ComposerHandoff handoff) {
     _appendInlineComposerText(handoff.body);
+    if (handoff.subject case final subject?) {
+      final existing = _inlineComposerController.subject;
+      if (existing.trim().isEmpty) {
+        _inlineComposerController.setSubjectText(subject);
+      } else if (existing != subject) {
+        _appendInlineComposerText(subject);
+      }
+    }
     final quotedMessage = handoff.quotedMessage;
     if (quotedMessage == null || !mounted) {
       return;
@@ -2734,6 +2748,7 @@ class _ChatState extends State<Chat> {
               return locate<ChatBloc>().downloadInboundAttachment(
                 metadataId: attachmentId,
                 messageId: messageModel.stanzaID,
+                chatId: messageModel.chatId,
               );
             });
       final metadataReloadDelegate = AttachmentMetadataReloadDelegate(
@@ -4295,27 +4310,79 @@ class _ChatState extends State<Chat> {
     );
   }
 
-  Future<void> _continueFromLinkedChat(String chatId) async {
+  Future<void> _continueFromLinkedChat(String chatId) {
+    final pending = _principalContinuation;
+    if (pending != null) return pending;
+    if (_inlineSendOperation != null ||
+        context.read<ChatBloc>().state.composerSendStatus.isLoading) {
+      return Future<void>.value();
+    }
+    final operation = _performPrincipalContinuation(chatId);
+    setState(() => _principalContinuation = operation);
+    return operation.whenComplete(() {
+      if (mounted && identical(_principalContinuation, operation)) {
+        setState(() => _principalContinuation = null);
+      }
+    });
+  }
+
+  Future<void> _performPrincipalContinuation(String chatId) async {
     final locate = context.read;
-    final quotedMessage = _quotedDraft;
-    final principalChatId = await locate<ChatsCubit>().ensurePrincipalChatFor(
-      chatId,
-    );
-    if (!mounted) {
-      return;
-    }
-    if (quotedMessage != null) {
-      locate<ComposerHandoffQueue>().enqueue(
-        chatId: principalChatId,
-        body: _emptyText,
-        attachments: const <Attachment>[],
-        quotedMessage: quotedMessage,
+    ComposerHandoff? handoff;
+    try {
+      final principalChatId = await locate<ChatsCubit>().ensurePrincipalChatFor(
+        chatId,
       );
+      if (!mounted || locate<ChatBloc>().state.chat?.chatId != chatId) return;
+      final recipients = _recipients.includedRecipients.toList(growable: false);
+      if (_pendingAttachments.isNotEmpty ||
+          (recipients.isNotEmpty &&
+              (recipients.length != 1 ||
+                  !recipients.single.target.matchesChatId(chatId)))) {
+        if (!await _handleInlineComposerCloseRequest(
+          locate<ChatBloc>().state,
+        )) {
+          return;
+        }
+        if (!mounted) return;
+      }
+      final quotedMessage = _quotedDraft;
+      var body = _normalizedInlineDraftBody(
+        text: _inlineComposerController.text,
+        chatState: locate<ChatBloc>().state,
+      );
+      if (quotedMessage != null && !quotedMessage.isEmailBacked) {
+        final quoteBody = quotedMessage.body;
+        if (quoteBody != null && quoteBody.isNotEmpty) {
+          body = '> ${quoteBody.replaceAll('\n', '\n> ')}\n\n$body';
+        }
+      }
+      handoff = locate<ComposerHandoffQueue>().enqueue(
+        chatId: principalChatId,
+        body: body,
+        subject: _inlineComposerController.subject,
+        attachments: const <Attachment>[],
+        quotedMessage: quotedMessage?.isEmailBacked == true
+            ? quotedMessage
+            : null,
+      );
+      await locate<ChatsCubit>().openChat(
+        jid: principalChatId,
+        route: ChatRouteIndex.main,
+      );
+    } on XmppException catch (error) {
+      if (error is! XmppMessageException &&
+          error is! XmppAbortedException &&
+          error is! XmppDisconnectedException) {
+        rethrow;
+      }
+      if (!mounted) return;
+      if (handoff != null &&
+          locate<ChatsCubit>().state.openJid != handoff.chatId) {
+        locate<ComposerHandoffQueue>().take(handoff);
+      }
+      _showSnackbar(context.l10n.chatLinkedContinueFailed);
     }
-    await locate<ChatsCubit>().openChat(
-      jid: principalChatId,
-      route: ChatRouteIndex.main,
-    );
   }
 
   Future<void> _resolveReplyRequested({
@@ -4837,6 +4904,7 @@ class _ChatState extends State<Chat> {
 
   bool _isEmailComposerActive({
     required ChatState chatState,
+    required Message? quotedMessage,
     List<ComposerRecipient>? recipients,
     MessageTransport? oneShotTransportOverride,
   }) {
@@ -4845,6 +4913,7 @@ class _ChatState extends State<Chat> {
       final activeTransport = chatState.canOfferEmailOutboundOverride
           ? chatState.activeTransportForSend(
               chat,
+              quotedMessage: quotedMessage,
               oneShotOverride: oneShotTransportOverride,
             )
           : chat.defaultTransport;
@@ -4859,11 +4928,13 @@ class _ChatState extends State<Chat> {
     required ChatState chatState,
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
+    required Message? quotedMessage,
     MessageTransport? oneShotTransportOverride,
   }) {
     final activeTransport = chatState.canOfferEmailOutboundOverride
         ? chatState.activeTransportForSend(
             chat,
+            quotedMessage: quotedMessage,
             oneShotOverride: oneShotTransportOverride,
           )
         : chat.defaultTransport;
@@ -5025,9 +5096,16 @@ class _ChatState extends State<Chat> {
   }
 
   bool _resolveComposerSendOnEnter({
+    required ChatState chatState,
+    required Message? quotedMessage,
     required List<ComposerRecipient> recipients,
     required SettingsState settings,
   }) {
+    final chat = chatState.chat;
+    if (chat != null &&
+        chatState.forceEmailForSend(chat, quotedMessage: quotedMessage)) {
+      return settings.emailSendOnEnter;
+    }
     final hasEmail = recipients.hasEmailRecipients;
     final hasXmpp = recipients.hasXmppRecipients;
     if (hasEmail && hasXmpp) {
@@ -5324,29 +5402,23 @@ class _ChatState extends State<Chat> {
     required ChatSettingsSnapshot settingsSnapshot,
     required bool composerHadInputFocus,
     MessageTransport? oneShotTransportOverride,
-  }) async {
-    if (_inlineSendDispatching) {
-      return;
+  }) {
+    if (_inlineSendOperation != null || _principalContinuation != null) {
+      return Future<void>.value();
     }
-    final composerWasExpanded = _composerExpanded;
-    setState(() {
-      _inlineSendDispatching = true;
-    });
-    try {
-      await _handleSendMessageUnlocked(
-        chatState: chatState,
-        settingsSnapshot: settingsSnapshot,
-        composerHadInputFocus: composerHadInputFocus,
-        restoreComposerExpanded: composerWasExpanded,
-        oneShotTransportOverride: oneShotTransportOverride,
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _inlineSendDispatching = false;
-        });
+    final operation = _handleSendMessageUnlocked(
+      chatState: chatState,
+      settingsSnapshot: settingsSnapshot,
+      composerHadInputFocus: composerHadInputFocus,
+      restoreComposerExpanded: _composerExpanded,
+      oneShotTransportOverride: oneShotTransportOverride,
+    );
+    setState(() => _inlineSendOperation = operation);
+    return operation.whenComplete(() {
+      if (mounted && identical(_inlineSendOperation, operation)) {
+        setState(() => _inlineSendOperation = null);
       }
-    }
+    });
   }
 
   Future<void> _handleSendMessageUnlocked({
@@ -5397,16 +5469,18 @@ class _ChatState extends State<Chat> {
     if (chatState.composerSendStatus.isLoading) {
       return;
     }
-    final resolvedTransportOverride =
-        oneShotTransportOverride ??
-        (chatState.usesSavedEmailTransportOverride
-            ? MessageTransport.email
-            : null);
+    final submittedQuote = _quotedDraft;
+    final resolvedTransportOverride = chatState.activeTransportForSend(
+      chat,
+      quotedMessage: submittedQuote,
+      oneShotOverride: oneShotTransportOverride,
+    );
     final sendRecipients = _recipients.includedRecipients;
     if (_emailRecipientCountForSend(
           chatState: chatState,
           chat: chat,
           recipients: sendRecipients,
+          quotedMessage: submittedQuote,
           oneShotTransportOverride: resolvedTransportOverride,
         ) >
         composeRecipientLimit) {
@@ -5416,11 +5490,11 @@ class _ChatState extends State<Chat> {
       return;
     }
     final submittedSubject = _inlineComposerController.subject;
-    final submittedQuote = _quotedDraft;
     final shouldSend = await _confirmEmailSendIfNeeded(
       chatState: chatState,
       chat: chat,
       recipients: sendRecipients,
+      quotedMessage: submittedQuote,
       body: resolvedText,
       attachmentNames: queuedAttachments
           .map((pending) => pending.attachment.fileName)
@@ -5496,6 +5570,7 @@ class _ChatState extends State<Chat> {
     required ChatState chatState,
     required chat_models.Chat chat,
     required List<ComposerRecipient> recipients,
+    required Message? quotedMessage,
     required String body,
     required List<String> attachmentNames,
     MessageTransport? oneShotTransportOverride,
@@ -5503,6 +5578,7 @@ class _ChatState extends State<Chat> {
     if (!_isEmailComposerActive(
       chatState: chatState,
       recipients: recipients,
+      quotedMessage: quotedMessage,
       oneShotTransportOverride: oneShotTransportOverride,
     )) {
       return true;
@@ -5830,8 +5906,11 @@ class _ChatState extends State<Chat> {
     final activeRecipients = _recipients.includedRecipients;
     final emailRecipientsUnavailable =
         !settings.endpointConfig.smtpEnabled &&
-        (chatState.usesSavedEmailTransportOverride ||
-            activeRecipients.hasEmailRecipients);
+        _isEmailComposerActive(
+          chatState: chatState,
+          quotedMessage: _quotedDraft,
+          recipients: activeRecipients,
+        );
     if (emailRecipientsUnavailable) {
       return context.l10n.chatComposerEmailRecipientUnavailable;
     }
@@ -5844,6 +5923,7 @@ class _ChatState extends State<Chat> {
               chatState: chatState,
               chat: chat,
               recipients: activeRecipients,
+              quotedMessage: _quotedDraft,
             ) >
             composeRecipientLimit) {
       return context.l10n.fanOutErrorTooManyRecipients(composeRecipientLimit);
@@ -8576,6 +8656,7 @@ class _ChatState extends State<Chat> {
                 final recipients = _recipients;
                 final isEmailComposer = _isEmailComposerActive(
                   chatState: state,
+                  quotedMessage: _quotedDraft,
                   recipients: recipients,
                 );
                 final pendingAttachments = _pendingAttachments;
@@ -8590,6 +8671,8 @@ class _ChatState extends State<Chat> {
                   ),
                 );
                 final composerSendOnEnter = _resolveComposerSendOnEnter(
+                  chatState: state,
+                  quotedMessage: _quotedDraft,
                   recipients: recipients,
                   settings: settingsState,
                 );
@@ -8781,8 +8864,17 @@ class _ChatState extends State<Chat> {
                         AppBarActionItem(
                           label: context.l10n.chatLinkedContinueAs(selfXmppJid),
                           iconData: LucideIcons.send,
-                          onPressed: () =>
-                              _continueFromLinkedChat(chatEntity.chatId),
+                          loading: _principalContinuation != null,
+                          enabled:
+                              _principalContinuation == null &&
+                              !_inlineSendDispatching &&
+                              !state.composerSendStatus.isLoading,
+                          onPressed:
+                              _principalContinuation == null &&
+                                  !_inlineSendDispatching &&
+                                  !state.composerSendStatus.isLoading
+                              ? () => _continueFromLinkedChat(chatEntity.chatId)
+                              : null,
                         ),
                     ];
                 final int navigationActionCount = navigationActions.length;

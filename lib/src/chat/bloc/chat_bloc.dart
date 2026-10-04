@@ -2503,19 +2503,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final emailService = _emailService;
-    final available =
+    final availability =
         emailService != null &&
-        chat.type == ChatType.chat &&
-        (chat.supportsEmail ||
-            chat.supportsEmailOutboundOverrideForDomain(
-              addressDomainPart(state.emailSelfJid),
-            )) &&
-        await emailService.canSendInChat(chat.chatId);
+            chat.type == ChatType.chat &&
+            (chat.supportsEmail ||
+                chat.supportsEmailOutboundOverrideForDomain(
+                  addressDomainPart(state.emailSelfJid),
+                ))
+        ? await emailService.sendingAvailabilityForChat(chat.chatId)
+        : EmailSendingAvailability.unavailable;
     if (_isClosing || emit.isDone || state.chat?.chatId != chat.chatId) {
       return;
     }
-    if (state.emailChatSendingAvailable != available) {
-      emit(state.copyWith(emailChatSendingAvailable: available));
+    if (state.emailSendingAvailability != availability) {
+      emit(state.copyWith(emailSendingAvailability: availability));
     }
   }
 
@@ -6327,7 +6328,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) async {
     final messageId = event.messageID;
-    if (messageId == null) {
+    final chat = state.chat;
+    if (messageId == null || chat == null) {
       emit(state.copyWith(focused: null));
       return;
     }
@@ -6335,7 +6337,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         .where((message) => message.stanzaID == messageId)
         .firstOrNull;
     if (target == null) {
-      final fetched = await _messageService.loadMessageByStanzaId(messageId);
+      final fetched = await _messageService.loadMessageByStanzaId(
+        messageId,
+        chatId: chat.chatId,
+      );
       if (fetched != null) {
         final updatedItems = _messagesNewestFirst([
           ...state.items.where(
@@ -7068,16 +7073,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       );
       return;
     }
-    final sendTransportOverride =
-        quotedDraft?.replyTransportOverride ?? event.oneShotTransportOverride;
     final forceEmail = state.forceEmailForSend(
       chat,
-      oneShotOverride: sendTransportOverride,
+      quotedMessage: quotedDraft,
+      oneShotOverride: event.oneShotTransportOverride,
     );
     final split = state.recipientsForSend(
       chat: chat,
       recipients: event.recipients,
-      oneShotOverride: sendTransportOverride,
+      quotedMessage: quotedDraft,
+      oneShotOverride: event.oneShotTransportOverride,
     );
     final isLocalOnlyChat = chat.isAxichatWelcomeThread;
     final emailRecipients = split.emailRecipients;
@@ -8635,6 +8640,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           ? await _messageService.reactToMessageLocally(
               messageId: event.message.stanzaID,
               emoji: event.emoji,
+              chatId: event.message.chatId,
             )
           : await _messageService.reactToMessage(
               chatId: chat.chatId,
@@ -8930,12 +8936,16 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final metadataIds = <String>[];
     final messageId = message.stanzaID;
     if (messageId.isNotEmpty) {
-      var attachments = await _messageService.loadMessageAttachments(messageId);
+      var attachments = await _messageService.loadMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
         if (transportGroupId != null && transportGroupId.isNotEmpty) {
           attachments = await _messageService.loadMessageAttachmentsForGroup(
             transportGroupId,
+            chatId: message.chatId,
           );
         }
         final ordered = List<MessageAttachmentData>.from(attachments)
@@ -9186,6 +9196,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             await _messageService.markMessageManualSendAgain(
               stanzaId: message.stanzaID,
               sendAgainStanzaId: sendAgainMessageId,
+              chatId: message.chatId,
             );
             manualSendAgainMarked = true;
           } on Exception catch (error, stackTrace) {
@@ -10377,7 +10388,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final metadataById = <String, FileMetadataData>{
       for (final metadata in metadataList) metadata.id: metadata,
     };
-    final downloads = <({String metadataId, String messageId})>[];
+    final downloads =
+        <({String metadataId, String chatId, String messageId})>[];
 
     for (final message in messages) {
       final key = _messageKey(message);
@@ -10428,7 +10440,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         if (!force) {
           _autoDownloadAttemptedMetadataIds.add(metadataId);
         }
-        downloads.add((metadataId: metadataId, messageId: message.stanzaID));
+        downloads.add((
+          metadataId: metadataId,
+          chatId: message.chatId,
+          messageId: message.stanzaID,
+        ));
       }
     }
 
@@ -10436,6 +10452,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       try {
         await downloadInboundAttachment(
           metadataId: download.metadataId,
+          chatId: download.chatId,
           messageId: download.messageId,
           maxBytesOverride: maxAttachmentAutoDownloadBytes,
         );
@@ -10475,6 +10492,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<bool> downloadInboundAttachment({
+    required String chatId,
     required String metadataId,
     required String messageId,
     int? maxBytesOverride,
@@ -10483,7 +10501,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (xmppService == null) return false;
     final downloadedPath = await xmppService.downloadInboundAttachment(
       metadataId: metadataId,
-      messageId: messageId,
+      messageKey: (chatId: chatId, stanzaId: messageId),
       maxBytesOverride: maxBytesOverride,
     );
     return downloadedPath?.trim().isNotEmpty == true;
@@ -10552,6 +10570,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         groupQuotedReferenceByMessageId: const <String, String>{},
       );
     }
+    final chatId = messages.first.chatId;
+    if (messages.any((message) => message.chatId != chatId)) {
+      throw StateError('Attachment maps require one conversation.');
+    }
     final messageIds = <String>[];
     final messageById = <String, Message>{};
     final messageIndex = <String, int>{};
@@ -10568,7 +10590,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final groupQuotedReferenceByMessageId = <String, String>{};
     if (messageIds.isNotEmpty) {
       final attachments = await _messageService
-          .loadMessageAttachmentsForMessages(messageIds);
+          .loadMessageAttachmentsForMessages(messageIds, chatId: chatId);
       for (final entry in attachments.entries) {
         final sorted = entry.value.whereType<MessageAttachmentData>().toList(
           growable: false,
@@ -11470,7 +11492,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     final messageId = message.stanzaID;
     final metadataIds = <String>[];
     if (messageId.isNotEmpty) {
-      var attachments = await _messageService.loadMessageAttachments(messageId);
+      var attachments = await _messageService.loadMessageAttachments(
+        messageId,
+        chatId: message.chatId,
+      );
       if (attachments.isNotEmpty) {
         final transportGroupId = attachments.first.transportGroupId?.trim();
         if (includeTransportGroup &&
@@ -11478,6 +11503,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             transportGroupId.isNotEmpty) {
           attachments = await _messageService.loadMessageAttachmentsForGroup(
             transportGroupId,
+            chatId: message.chatId,
           );
         }
         final ordered = List<MessageAttachmentData>.from(attachments)

@@ -534,14 +534,6 @@ class _EmailChatTitle extends StatelessWidget {
                   color: colors.foreground,
                 ),
               ),
-              if (chat.accountJid case final mailbox?)
-                if (!sameBareAddress(mailbox, selfIdentity.jid))
-                  Text(
-                    context.l10n.chatExternalMailboxReceivedAt(mailbox),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.muted,
-                  ),
             ],
           ),
         ),
@@ -1079,23 +1071,36 @@ class _ChatListTileState extends State<ChatListTile> {
               selfIdentity: widget.selfIdentity,
               size: leadingAvatarSize,
             ),
-      title:
-          isEmailChatRow ||
-              item.type == ChatType.groupChat ||
-              item.isAxiImServerAnnouncementThread
-          ? null
-          : displayName,
-      titleWidget: isEmailChatRow
-          ? _EmailChatTitle(
+      titleWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isEmailChatRow)
+            _EmailChatTitle(
               chat: item,
               selfIdentity: widget.selfIdentity,
               title: displayName,
             )
-          : item.type == ChatType.groupChat
-          ? _GroupChatTitle(title: displayName)
-          : item.isAxiImServerAnnouncementThread
-          ? _VerifiedChatTitle(title: displayName)
-          : null,
+          else if (item.type == ChatType.groupChat)
+            _GroupChatTitle(title: displayName)
+          else if (item.isAxiImServerAnnouncementThread)
+            _VerifiedChatTitle(title: displayName)
+          else
+            Text(
+              displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.small.strong,
+            ),
+          if (item.accountJid case final accountJid?)
+            Text(
+              l10n.chatsAccountLabel(accountJid),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.muted,
+            ),
+        ],
+      ),
       subtitle: subtitleText,
       subtitlePlaceholder: l10n.chatEmptyMessages,
       actions: tileActions.isEmpty ? null : tileActions,

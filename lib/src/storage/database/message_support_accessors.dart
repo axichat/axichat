@@ -17,9 +17,15 @@ class MessageAttachmentsAccessor
     table,
   )..where((tbl) => tbl.id.equals(value as int))).getSingleOrNull();
 
-  Future<List<MessageAttachmentData>> selectForMessage(String messageId) =>
+  Future<List<MessageAttachmentData>> selectForMessage(
+    String messageId, {
+    required String chatId,
+  }) =>
       (select(table)
-            ..where((tbl) => tbl.messageId.equals(messageId))
+            ..where(
+              (tbl) =>
+                  (tbl.chatId.equals(chatId) & tbl.messageId.equals(messageId)),
+            )
             ..orderBy([
               (tbl) => OrderingTerm(
                 expression: tbl.sortOrder,
@@ -29,12 +35,15 @@ class MessageAttachmentsAccessor
           .get();
 
   Future<List<MessageAttachmentData>> selectForMessages(
-    Iterable<String> messageIds,
-  ) {
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) {
     final ids = messageIds.toList(growable: false);
     if (ids.isEmpty) return Future.value(const []);
     return (select(table)
-          ..where((tbl) => tbl.messageId.isIn(ids))
+          ..where(
+            (tbl) => (tbl.chatId.equals(chatId) & tbl.messageId.isIn(ids)),
+          )
           ..orderBy([
             (tbl) =>
                 OrderingTerm(expression: tbl.sortOrder, mode: OrderingMode.asc),
@@ -42,15 +51,28 @@ class MessageAttachmentsAccessor
         .get();
   }
 
-  Future<void> deleteForMessages(Iterable<String> messageIds) {
+  Future<void> deleteForMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) {
     final ids = messageIds.toList(growable: false);
     if (ids.isEmpty) return Future.value();
-    return (delete(table)..where((tbl) => tbl.messageId.isIn(ids))).go();
+    return (delete(table)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.messageId.isIn(ids)),
+        ))
+        .go();
   }
 
-  Future<List<MessageAttachmentData>> selectForGroup(String transportGroupId) =>
+  Future<List<MessageAttachmentData>> selectForGroup(
+    String transportGroupId, {
+    required String chatId,
+  }) =>
       (select(table)
-            ..where((tbl) => tbl.transportGroupId.equals(transportGroupId))
+            ..where(
+              (tbl) =>
+                  tbl.chatId.equals(chatId) &
+                  tbl.transportGroupId.equals(transportGroupId),
+            )
             ..orderBy([
               (tbl) => OrderingTerm(
                 expression: tbl.sortOrder,
@@ -59,10 +81,12 @@ class MessageAttachmentsAccessor
             ]))
           .get();
 
-  Future<int> nextSortOrder(String messageId) async {
+  Future<int> nextSortOrder(String messageId, {required String chatId}) async {
     final query = selectOnly(table)
       ..addColumns([table.sortOrder.max()])
-      ..where(table.messageId.equals(messageId));
+      ..where(
+        (table.chatId.equals(chatId) & table.messageId.equals(messageId)),
+      );
     final row = await query.getSingleOrNull();
     final maxOrder = row?.read(table.sortOrder.max()) ?? -1;
     return maxOrder + 1;
@@ -72,8 +96,12 @@ class MessageAttachmentsAccessor
   Future<void> deleteOne(Object value) =>
       (delete(table)..where((tbl) => tbl.id.equals(value as int))).go();
 
-  Future<void> deleteForMessage(String messageId) =>
-      (delete(table)..where((tbl) => tbl.messageId.equals(messageId))).go();
+  Future<void> deleteForMessage(String messageId, {required String chatId}) =>
+      (delete(table)..where(
+            (tbl) =>
+                (tbl.chatId.equals(chatId) & tbl.messageId.equals(messageId)),
+          ))
+          .go();
 }
 
 @DriftAccessor(tables: [MessageShares])
@@ -199,7 +227,11 @@ class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
 
   Stream<List<Reaction>> watchChat(String jid) {
     final query = select(reactions).join([
-      innerJoin(messages, messages.stanzaID.equalsExp(reactions.messageID)),
+      innerJoin(
+        messages,
+        (messages.chatId.equalsExp(reactions.chatId) &
+            messages.stanzaID.equalsExp(reactions.messageID)),
+      ),
     ])..where(messages.chatId.equals(jid));
     return query.watch().map(
       (rows) => rows.map((row) => row.readTable(reactions)).toList(),
@@ -208,7 +240,11 @@ class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
 
   Future<List<Reaction>> selectByChat(String jid) {
     final query = select(reactions).join([
-      innerJoin(messages, messages.stanzaID.equalsExp(reactions.messageID)),
+      innerJoin(
+        messages,
+        (messages.chatId.equalsExp(reactions.chatId) &
+            messages.stanzaID.equalsExp(reactions.messageID)),
+      ),
     ])..where(messages.chatId.equals(jid));
     return _mapReactions(query);
   }
@@ -221,64 +257,85 @@ class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
   }
 
   Future<List<Reaction>> selectByMessageAndSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) =>
       (select(reactions)..where(
             (table) =>
-                table.messageID.equals(messageId) &
+                (table.chatId.equals(chatId) &
+                    table.messageID.equals(messageId)) &
                 table.senderJid.equals(senderJid),
           ))
           .get();
 
-  Future<void> deleteByMessage(String messageId) => (delete(
-    reactions,
-  )..where((table) => table.messageID.equals(messageId))).go();
+  Future<void> deleteByMessage(String messageId, {required String chatId}) =>
+      (delete(reactions)..where(
+            (table) =>
+                (table.chatId.equals(chatId) &
+                table.messageID.equals(messageId)),
+          ))
+          .go();
 
-  Future<void> deleteByMessages(Iterable<String> messageIds) => (delete(
-    reactions,
-  )..where((table) => table.messageID.isIn(messageIds))).go();
+  Future<void> deleteByMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) =>
+      (delete(reactions)..where(
+            (table) =>
+                (table.chatId.equals(chatId) &
+                table.messageID.isIn(messageIds)),
+          ))
+          .go();
 
   Future<void> deleteByMessageAndSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) =>
       (delete(reactions)..where(
             (table) =>
-                table.messageID.equals(messageId) &
+                (table.chatId.equals(chatId) &
+                    table.messageID.equals(messageId)) &
                 table.senderJid.equals(senderJid),
           ))
           .go();
 
   Future<ReactionState?> selectStateByMessageAndSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) =>
       (select(reactionStates)..where(
             (table) =>
-                table.messageID.equals(messageId) &
+                (table.chatId.equals(chatId) &
+                    table.messageID.equals(messageId)) &
                 table.senderJid.equals(senderJid),
           ))
           .getSingleOrNull();
 
   Future<void> deleteStateByMessageAndSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) =>
       (delete(reactionStates)..where(
             (table) =>
-                table.messageID.equals(messageId) &
+                (table.chatId.equals(chatId) &
+                    table.messageID.equals(messageId)) &
                 table.senderJid.equals(senderJid),
           ))
           .go();
 
   Future<void> upsertState({
+    required String chatId,
     required String messageId,
     required String senderJid,
     required DateTime updatedAt,
     required bool identityVerified,
   }) => into(reactionStates).insertOnConflictUpdate(
     ReactionStatesCompanion.insert(
+      chatId: chatId,
       messageID: messageId,
       senderJid: senderJid,
       updatedAt: updatedAt.toUtc(),
@@ -286,13 +343,27 @@ class ReactionsAccessor extends DatabaseAccessor<XmppDrift>
     ),
   );
 
-  Future<void> deleteStatesByMessage(String messageId) => (delete(
-    reactionStates,
-  )..where((table) => table.messageID.equals(messageId))).go();
+  Future<void> deleteStatesByMessage(
+    String messageId, {
+    required String chatId,
+  }) =>
+      (delete(reactionStates)..where(
+            (table) =>
+                (table.chatId.equals(chatId) &
+                table.messageID.equals(messageId)),
+          ))
+          .go();
 
-  Future<void> deleteStatesByMessages(Iterable<String> messageIds) => (delete(
-    reactionStates,
-  )..where((table) => table.messageID.isIn(messageIds))).go();
+  Future<void> deleteStatesByMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) =>
+      (delete(reactionStates)..where(
+            (table) =>
+                (table.chatId.equals(chatId) &
+                table.messageID.isIn(messageIds)),
+          ))
+          .go();
 }
 
 @DriftAccessor(tables: [Drafts])

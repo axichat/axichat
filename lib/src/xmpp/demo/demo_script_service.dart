@@ -96,12 +96,12 @@ mixin DemoScriptService on XmppBase, MessageService {
     _cancelDemoOperationCompletion(event.kind);
   }
 
-  void _scheduleDemoAck(String stanzaId) {
+  void _scheduleDemoAck(String stanzaId, {required String chatId}) {
     if (!kEnableDemoChats || !demoOfflineMode) return;
     const delay = Duration(milliseconds: 500);
     _scheduleDemoTimer(delay, () async {
       await _dbOp<XmppDatabase>(
-        (db) async => db.markMessageAcked(stanzaId),
+        (db) async => db.markMessageAcked(stanzaId, chatId: chatId),
         awaitDatabase: true,
       );
     });
@@ -287,7 +287,10 @@ mixin DemoScriptService on XmppBase, MessageService {
         );
       }
       if (attachments.length <= 1) return;
-      final persisted = await db.getMessageByStanzaID(message.stanzaID);
+      final persisted = await db.getMessageByStanzaID(
+        message.stanzaID,
+        chatId: message.chatId,
+      );
       final messageId = persisted?.stanzaID;
       if (messageId == null || messageId.isEmpty) return;
       for (var index = 1; index < attachments.length; index += 1) {
@@ -295,6 +298,7 @@ mixin DemoScriptService on XmppBase, MessageService {
           messageId: messageId,
           fileMetadataId: attachments[index].id,
           sortOrder: index,
+          chatId: message.chatId,
         );
       }
     }, awaitDatabase: true);

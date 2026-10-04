@@ -88,12 +88,14 @@ class EmailEmlExporter {
     EmailEmlPagePreparer? prepareEmailContentPage,
     EmailEmlRfcGroupLoader? loadRfcEmailGroup,
     required Future<Map<String, List<MessageAttachmentData>>> Function(
-      Iterable<String> messageIds,
-    )
+      Iterable<String> messageIds, {
+      required String chatId,
+    })
     loadMessageAttachmentsForMessages,
     required Future<List<MessageAttachmentData>> Function(
-      String transportGroupId,
-    )
+      String transportGroupId, {
+      required String chatId,
+    })
     loadMessageAttachmentsForGroup,
     required Future<List<FileMetadataData>> Function(Iterable<String> ids)
     loadFileMetadataByIds,
@@ -380,10 +382,14 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
   required Chat chat,
   required List<Message> messages,
   required Future<Map<String, List<MessageAttachmentData>>> Function(
-    Iterable<String> messageIds,
-  )
+    Iterable<String> messageIds, {
+    required String chatId,
+  })
   loadMessageAttachmentsForMessages,
-  required Future<List<MessageAttachmentData>> Function(String transportGroupId)
+  required Future<List<MessageAttachmentData>> Function(
+    String transportGroupId, {
+    required String chatId,
+  })
   loadMessageAttachmentsForGroup,
   required Future<List<FileMetadataData>> Function(Iterable<String> ids)
   loadFileMetadataByIds,
@@ -413,7 +419,10 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
         ? index + _messageAttachmentLookupBatchSize
         : messageIds.length;
     attachmentsByMessage.addAll(
-      await loadMessageAttachmentsForMessages(messageIds.sublist(index, end)),
+      await loadMessageAttachmentsForMessages(
+        messageIds.sublist(index, end),
+        chatId: chat.chatId,
+      ),
     );
   }
   final refsByMessageId = <String, List<_EmailAttachmentRef>>{};
@@ -427,7 +436,10 @@ Future<List<_EmailExportJob>> _emailExportJobsForMessages({
     if (transportGroupId != null && transportGroupId.isNotEmpty) {
       messageAttachments =
           attachmentsByGroup[transportGroupId] ??
-          await loadMessageAttachmentsForGroup(transportGroupId);
+          await loadMessageAttachmentsForGroup(
+            transportGroupId,
+            chatId: message.chatId,
+          );
       attachmentsByGroup[transportGroupId] = messageAttachments;
     }
     final refs = _attachmentRefsForMessage(

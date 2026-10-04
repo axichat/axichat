@@ -391,7 +391,11 @@ class MessageExporter {
     for (final message in messages) {
       try {
         refreshed.add(
-          await _xmppService.loadMessageByStanzaId(message.stanzaID) ?? message,
+          await _xmppService.loadMessageByStanzaId(
+                message.stanzaID,
+                chatId: message.chatId,
+              ) ??
+              message,
         );
       } on Exception {
         refreshed.add(message);
@@ -408,7 +412,11 @@ class MessageExporter {
     var preparedMessage = message;
     try {
       preparedMessage =
-          await _xmppService.loadMessageByStanzaId(message.stanzaID) ?? message;
+          await _xmppService.loadMessageByStanzaId(
+            message.stanzaID,
+            chatId: message.chatId,
+          ) ??
+          message;
     } catch (_) {
       // Keep the original row if a best-effort refresh is unavailable.
     }

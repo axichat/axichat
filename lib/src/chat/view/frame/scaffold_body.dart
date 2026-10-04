@@ -836,8 +836,16 @@ class _ChatScaffoldBody extends StatelessWidget {
                       composerOverlayBanner = _LinkedEmailComposerBanner(
                         linkedAccountJid: chatEntity!.accountJid!,
                         principalAccountJid: principalJid,
-                        onContinueAsPrincipal: () =>
-                            owner._continueFromLinkedChat(chatEntity!.chatId),
+                        availability: state.emailSendingAvailability,
+                        continuing: owner._principalContinuation != null,
+                        onContinueAsPrincipal:
+                            owner._principalContinuation == null &&
+                                !owner._inlineSendDispatching &&
+                                !state.composerSendStatus.isLoading
+                            ? () => owner._continueFromLinkedChat(
+                                chatEntity!.chatId,
+                              )
+                            : null,
                         onUpgrade: owner.widget.onExternalEmailUpgradeRequested,
                       );
                       bottomContent = const _ChatBottomSafeAreaSpacer();
@@ -875,6 +883,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           sendBlocker: sendBlocker,
                           sendEnabled:
                               !owner._inlineSendDispatching &&
+                              owner._principalContinuation == null &&
                               draftRevisionCurrent,
                           sending:
                               owner._inlineSendDispatching ||
@@ -952,6 +961,7 @@ class _ChatScaffoldBody extends StatelessWidget {
                           composerMaxLines: 6,
                           sendEnabled:
                               !owner._inlineSendDispatching &&
+                              owner._principalContinuation == null &&
                               draftRevisionCurrent,
                           sending:
                               owner._inlineSendDispatching ||

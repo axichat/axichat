@@ -493,7 +493,10 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
     Message? insertedMessage;
     try {
       final db = await database;
-      final existingMessage = await db.getMessageByStanzaID(welcomeStanzaId);
+      final existingMessage = await db.getMessageByStanzaID(
+        welcomeStanzaId,
+        chatId: _signupWelcomeChatJid,
+      );
       var existingChat = await db.getChat(_signupWelcomeChatJid);
       if (existingMessage == null) {
         if (existingChat == null && !allowInsert) {
@@ -1316,6 +1319,11 @@ mixin ChatsService on XmppBase, BaseStreamService, MessageService {
       getFunction: (db) => db.getAllChats(),
     ),
   );
+
+  Stream<List<String>> chatAccountJidsStream() =>
+      createSingleItemStream<List<String>, XmppDatabase>(
+        watchFunction: (db) async => db.watchChatAccountJids(),
+      );
 
   Future<List<Chat>> allChats() async {
     final chats = await applyStoredChatSettingsToList(

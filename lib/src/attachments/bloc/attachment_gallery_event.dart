@@ -38,7 +38,6 @@ abstract class AttachmentGalleryEvent with _$AttachmentGalleryEvent {
     required AttachmentAutoDownload? autoDownloadValue,
     required bool updateAutoDownloadValue,
     required bool isEmailChat,
-    required String messageId,
   }) = AttachmentGalleryApprovalGranted;
 
   const factory AttachmentGalleryEvent.emailDownloadRequested({

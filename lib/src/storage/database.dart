@@ -393,7 +393,10 @@ abstract interface class XmppDatabase implements Database {
     int? deltaAccountId,
   });
 
-  Future<void> deleteMessagesByStanzaIds(Iterable<String> stanzaIds);
+  Future<void> deleteMessagesByStanzaIds(
+    Iterable<String> stanzaIds, {
+    required String chatId,
+  });
 
   Future<List<Message>> searchChatMessages({
     required String jid,
@@ -408,7 +411,15 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<String>> subjectsForChat(String jid);
 
-  Future<Message?> getMessageByStanzaID(String stanzaID);
+  Future<Message?> getMessageByStanzaID(
+    String stanzaID, {
+    required String chatId,
+  });
+
+  Future<Message?> getMessageByAccountStanzaId({
+    required String accountJid,
+    required String stanzaId,
+  });
 
   Future<Message?> getMessageByStanzaId({
     required String chatId,
@@ -418,7 +429,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<Message?> getMessageByOriginID(
     String originID, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
   });
 
@@ -531,7 +542,10 @@ abstract interface class XmppDatabase implements Database {
     required Iterable<int> deltaMsgIds,
   });
 
-  Future<void> clearMessageDeltaHandles(String messageId);
+  Future<void> clearMessageDeltaHandles(
+    String messageId, {
+    required String chatId,
+  });
 
   Future<Message?> rehomeDeltaMessage({
     required int deltaMsgId,
@@ -546,6 +560,7 @@ abstract interface class XmppDatabase implements Database {
   Future<void> clearChatDeltaChatId(String jid);
 
   Future<void> updateMessageOriginId({
+    required String chatId,
     required String messageId,
     required String originID,
   });
@@ -556,7 +571,10 @@ abstract interface class XmppDatabase implements Database {
     required String newReferenceId,
   });
 
-  Future<List<Message>> getMessagesByIds(Iterable<String> messageIds);
+  Future<List<Message>> getMessagesByIds(
+    Iterable<String> messageIds, {
+    required String chatId,
+  });
 
   Future<List<Message>> getEmailMessagesWithDeltaAccountNotIn(
     List<int> validAccountIds,
@@ -591,26 +609,36 @@ abstract interface class XmppDatabase implements Database {
 
   Future<List<Reaction>> getReactionsForChat(String jid);
 
-  Stream<List<Reaction>> watchReactionsForMessages(Iterable<String> messageIds);
+  Stream<List<Reaction>> watchReactionsForMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  });
 
-  Future<List<Reaction>> getReactionsForMessages(Iterable<String> messageIds);
+  Future<List<Reaction>> getReactionsForMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  });
 
   Future<List<Reaction>> getReactionsForMessageSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   });
 
   Future<ReactionState?> getReactionState({
+    required String chatId,
     required String messageId,
     required String senderJid,
   });
 
   Future<void> clearReactionsForMessageSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   });
 
   Future<void> replaceReactions({
+    required String chatId,
     required String messageId,
     required String senderJid,
     required List<String> emojis,
@@ -634,6 +662,7 @@ abstract interface class XmppDatabase implements Database {
   Future<int> repairUnreadCountForChat(String jid);
 
   Future<void> hydrateMessageMucIdentity({
+    required String chatId,
     required String messageId,
     String? senderRealJid,
     String? occupantID,
@@ -641,6 +670,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> replacePendingOutboundMucIdentity({
+    required String chatId,
     required String messageId,
     required String senderJid,
     String? senderRealJid,
@@ -648,42 +678,52 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> saveMessageMucStanzaId({
+    required String chatId,
     required String messageId,
     required String mucStanzaId,
   });
 
   Future<void> saveMessageServerStanzaId({
+    required String chatId,
     required String messageId,
     String? serverStanzaId,
     String? serverStanzaBy,
   });
 
   Future<void> saveMessageError({
+    required String chatId,
     required String messageId,
     required MessageError error,
   });
 
   Future<void> saveMessageDevice({
+    required String chatId,
     required String messageId,
     required int deviceID,
     required String to,
   });
 
   Future<void> saveMessageEdit({
+    required String chatId,
     required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
   });
 
   Future<void> updateMessageAttachment({
+    required String chatId,
     required String messageId,
     FileMetadataData? metadata,
     String? body,
   });
 
-  Future<void> clearMessageAttachment(String messageId);
+  Future<void> clearMessageAttachment(
+    String messageId, {
+    required String chatId,
+  });
 
   Future<void> addMessageAttachment({
+    required String chatId,
     required String messageId,
     required String fileMetadataId,
     String? transportGroupId,
@@ -692,22 +732,33 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> replaceMessageAttachments({
+    required String chatId,
     required String messageId,
     required List<String> fileMetadataIds,
     String? transportGroupId,
     String? groupQuotedStanzaId,
   });
 
-  Future<List<MessageAttachmentData>> getMessageAttachments(String messageId);
+  Future<List<MessageAttachmentData>> getMessageAttachments(
+    String messageId, {
+    required String chatId,
+  });
 
   Future<Map<String, List<MessageAttachmentData>>>
-  getMessageAttachmentsForMessages(Iterable<String> messageIds);
+  getMessageAttachmentsForMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  });
 
   Future<List<MessageAttachmentData>> getMessageAttachmentsForGroup(
-    String transportGroupId,
-  );
+    String transportGroupId, {
+    required String chatId,
+  });
 
-  Future<List<String>> deleteMessageAttachments(String messageId);
+  Future<List<String>> deleteMessageAttachments(
+    String messageId, {
+    required String chatId,
+  });
 
   Future<void> seedSystemMessageCollections();
 
@@ -860,13 +911,13 @@ abstract interface class XmppDatabase implements Database {
     required String messageStanzaId,
   });
 
-  Future<void> markMessageRetracted(String messageId);
+  Future<void> markMessageRetracted(String messageId, {required String chatId});
 
-  Future<void> markMessageAcked(String messageId);
+  Future<void> markMessageAcked(String messageId, {required String chatId});
 
-  Future<void> markMessageReceived(String messageId);
+  Future<void> markMessageReceived(String messageId, {required String chatId});
 
-  Future<void> markMessageDisplayed(String messageId);
+  Future<void> markMessageDisplayed(String messageId, {required String chatId});
 
   Future<int> markMessagesNotDelivered(
     Iterable<String> messageIds, {
@@ -874,6 +925,7 @@ abstract interface class XmppDatabase implements Database {
   });
 
   Future<void> markMessageManualSendAgain({
+    required String chatId,
     required String stanzaId,
     required String sendAgainStanzaId,
   });
@@ -896,6 +948,7 @@ abstract interface class XmppDatabase implements Database {
 
   Future<void> deleteMessage(
     String messageId, {
+    required String chatId,
     String? selfJid,
     String? emailSelfJid,
   });
@@ -1123,6 +1176,10 @@ abstract interface class XmppDatabase implements Database {
   Future<List<Chat>> getHomeChats({required int recentLimit});
 
   Stream<List<Chat>> watchAllChats();
+
+  Stream<List<String>> watchChatAccountJids();
+
+  Future<List<String>> getChatAccountJids();
 
   Stream<List<String>> watchDirectChatIds();
 
@@ -1829,7 +1886,8 @@ class XmppDrift extends _$XmppDrift
         select(messages).join([
             innerJoin(
               messageAttachments,
-              messageAttachments.messageId.equalsExp(messages.stanzaID),
+              (messageAttachments.chatId.equalsExp(messages.chatId) &
+                  messageAttachments.messageId.equalsExp(messages.stanzaID)),
             ),
             innerJoin(
               fileMetadata,
@@ -2217,14 +2275,19 @@ class XmppDrift extends _$XmppDrift
 
   Future<void> _updateMessageReplyFields(
     String stanzaId,
-    ({String? stanzaId, String? originId, String? mucStanzaId})? fields,
-  ) => (update(messages)..where((tbl) => tbl.stanzaID.equals(stanzaId))).write(
-    MessagesCompanion(
-      replyStanzaId: Value(fields?.stanzaId),
-      replyOriginId: Value(fields?.originId),
-      replyMucStanzaId: Value(fields?.mucStanzaId),
-    ),
-  );
+    ({String? stanzaId, String? originId, String? mucStanzaId})? fields, {
+    required String chatId,
+  }) =>
+      (update(messages)..where(
+            (tbl) => tbl.chatId.equals(chatId) & tbl.stanzaID.equals(stanzaId),
+          ))
+          .write(
+            MessagesCompanion(
+              replyStanzaId: Value(fields?.stanzaId),
+              replyOriginId: Value(fields?.originId),
+              replyMucStanzaId: Value(fields?.mucStanzaId),
+            ),
+          );
 
   Future<_LegacyReplyReferenceMessage?> _messageForLegacyWireReference(
     String value, {
@@ -2471,7 +2534,7 @@ LIMIT 1
   Future<void> _migrateEmailRfc822BodyStatusFromPseudoData() async {
     final rows = await customSelect(
       '''
-SELECT stanza_i_d, pseudo_message_data
+SELECT stanza_i_d, chat_jid, pseudo_message_data
 FROM messages
 WHERE pseudo_message_data LIKE ?
 ''',
@@ -2503,13 +2566,14 @@ WHERE pseudo_message_data LIKE ?
 UPDATE messages
 SET rfc822_body_status = ?,
     pseudo_message_data = ?
-WHERE stanza_i_d = ?
+WHERE chat_jid = ? AND stanza_i_d = ?
 ''',
         [
           status.index,
           updatedPseudoMessageData.isEmpty
               ? null
               : converter.toSql(updatedPseudoMessageData),
+          row.read<String>('chat_jid'),
           stanzaId,
         ],
       );
@@ -3293,16 +3357,24 @@ ORDER BY
   }
 
   @override
-  Future<void> deleteMessagesByStanzaIds(Iterable<String> stanzaIds) async {
+  Future<void> deleteMessagesByStanzaIds(
+    Iterable<String> stanzaIds, {
+    required String chatId,
+  }) async {
     final ids = stanzaIds.toList(growable: false);
     if (ids.isEmpty) return;
     await transaction(() async {
-      await reactionsAccessor.deleteByMessages(ids);
-      await reactionsAccessor.deleteStatesByMessages(ids);
-      await (delete(
-        mdsDisplayedCursors,
-      )..where((tbl) => tbl.messageStanzaId.isIn(ids))).go();
-      await (delete(messages)..where((tbl) => tbl.stanzaID.isIn(ids))).go();
+      await reactionsAccessor.deleteByMessages(ids, chatId: chatId);
+      await reactionsAccessor.deleteStatesByMessages(ids, chatId: chatId);
+      await (delete(mdsDisplayedCursors)..where(
+            (tbl) =>
+                (tbl.chatId.equals(chatId) & tbl.messageStanzaId.isIn(ids)),
+          ))
+          .go();
+      await (delete(messages)..where(
+            (tbl) => (tbl.chatId.equals(chatId) & tbl.stanzaID.isIn(ids)),
+          ))
+          .go();
     });
   }
 
@@ -3504,11 +3576,34 @@ ORDER BY
   }
 
   @override
-  Future<Message?> getMessageByStanzaID(String stanzaID) {
+  Future<Message?> getMessageByStanzaID(
+    String stanzaID, {
+    required String chatId,
+  }) {
     if (stanzaID.trim().isEmpty) {
       return Future<Message?>.value();
     }
-    return messagesAccessor.selectOne(stanzaID);
+    return messagesAccessor.selectOne((chatId: chatId, stanzaId: stanzaID));
+  }
+
+  @override
+  Future<Message?> getMessageByAccountStanzaId({
+    required String accountJid,
+    required String stanzaId,
+  }) async {
+    final account = validatedBareAddress(accountJid);
+    if (account == null || stanzaId.trim().isEmpty) return null;
+    final matches =
+        await (select(messages).join([
+                innerJoin(chats, chats.chatId.equalsExp(messages.chatId)),
+              ])
+              ..where(
+                chats.accountJid.equals(account) &
+                    messages.stanzaID.equals(stanzaId),
+              )
+              ..limit(2))
+            .get();
+    return matches.length == 1 ? matches.single.readTable(messages) : null;
   }
 
   @override
@@ -3537,7 +3632,7 @@ ORDER BY
   @override
   Future<Message?> getMessageByOriginID(
     String originID, {
-    String? chatId,
+    required String chatId,
     String? senderJid,
   }) async {
     final matches = await getMessagesByOriginID(
@@ -3700,7 +3795,10 @@ ORDER BY
         select(mdsDisplayedCursors).join([
           innerJoin(
             messages,
-            messages.stanzaID.equalsExp(mdsDisplayedCursors.messageStanzaId),
+            (messages.chatId.equalsExp(mdsDisplayedCursors.chatId) &
+                messages.stanzaID.equalsExp(
+                  mdsDisplayedCursors.messageStanzaId,
+                )),
           ),
         ])..where(
           mdsDisplayedCursors.chatId.equals(normalizedChatJid) &
@@ -4157,23 +4255,30 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> clearMessageDeltaHandles(String messageId) async {
-    await (update(
-      messages,
-    )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
-      const MessagesCompanion(
-        deltaChatId: Value(null),
-        deltaMsgId: Value(null),
-      ),
-    );
+  Future<void> clearMessageDeltaHandles(
+    String messageId, {
+    required String chatId,
+  }) async {
+    await (update(messages)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)),
+        ))
+        .write(
+          const MessagesCompanion(
+            deltaChatId: Value(null),
+            deltaMsgId: Value(null),
+          ),
+        );
   }
 
   @override
   Future<void> updateMessageOriginId({
+    required String chatId,
     required String messageId,
     required String originID,
   }) async {
-    await (update(messages)..where((tbl) => tbl.stanzaID.equals(messageId)))
+    await (update(messages)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)),
+        ))
         .write(MessagesCompanion(originID: Value(originID)));
   }
 
@@ -4234,10 +4339,33 @@ ORDER BY timestamp ASC, rowid ASC
         deltaChatId: deltaChatId,
         senderJid: senderJid,
       );
-      await updateMessage(updated);
+      await (update(messages)..where(
+            (row) =>
+                row.chatId.equals(fromChatJid) &
+                row.stanzaID.equals(existing.stanzaID),
+          ))
+          .write(
+            MessagesCompanion(
+              chatId: Value(chatId),
+              deltaChatId: Value(deltaChatId),
+              senderJid: Value(senderJid),
+            ),
+          );
       if (fromChatJid == chatId) {
         return updated;
       }
+      await (update(messageAttachments)..where(
+            (row) =>
+                row.chatId.equals(fromChatJid) &
+                row.messageId.equals(existing.stanzaID),
+          ))
+          .write(MessageAttachmentsCompanion(chatId: Value(chatId)));
+      await (delete(mdsDisplayedCursors)..where(
+            (row) =>
+                row.chatId.equals(fromChatJid) &
+                row.messageStanzaId.equals(existing.stanzaID),
+          ))
+          .go();
       await _migrateMembershipChatJid(
         message: existing,
         fromChatJid: fromChatJid,
@@ -4389,10 +4517,12 @@ ORDER BY timestamp ASC, rowid ASC
     addAttachmentOwnerId(extra.stanzaID);
     final attachments = await messageAttachmentsAccessor.selectForMessages(
       attachmentOwnerIds,
+      chatId: extra.chatId,
     );
     for (final attachment in attachments) {
       await into(messageAttachments).insert(
         MessageAttachmentsCompanion.insert(
+          chatId: keeper.chatId,
           messageId: keeperId,
           fileMetadataId: attachment.fileMetadataId,
           sortOrder: Value(attachment.sortOrder),
@@ -4408,12 +4538,17 @@ ORDER BY timestamp ASC, rowid ASC
     required Message extra,
     required Message keeper,
   }) async {
-    final reactionRows = await (select(
-      reactions,
-    )..where((tbl) => tbl.messageID.equals(extra.stanzaID))).get();
+    final reactionRows =
+        await (select(reactions)..where(
+              (tbl) =>
+                  (tbl.chatId.equals(extra.chatId) &
+                  tbl.messageID.equals(extra.stanzaID)),
+            ))
+            .get();
     for (final row in reactionRows) {
       await into(reactions).insert(
         ReactionsCompanion.insert(
+          chatId: keeper.chatId,
           messageID: keeper.stanzaID,
           senderJid: row.senderJid,
           emoji: row.emoji,
@@ -4421,14 +4556,19 @@ ORDER BY timestamp ASC, rowid ASC
         mode: InsertMode.insertOrIgnore,
       );
     }
-    final reactionStateRows = await (select(
-      reactionStates,
-    )..where((tbl) => tbl.messageID.equals(extra.stanzaID))).get();
+    final reactionStateRows =
+        await (select(reactionStates)..where(
+              (tbl) =>
+                  (tbl.chatId.equals(extra.chatId) &
+                  tbl.messageID.equals(extra.stanzaID)),
+            ))
+            .get();
     for (final row in reactionStateRows) {
       final existing =
           await (select(reactionStates)..where(
                 (tbl) =>
-                    tbl.messageID.equals(keeper.stanzaID) &
+                    (tbl.chatId.equals(keeper.chatId) &
+                        tbl.messageID.equals(keeper.stanzaID)) &
                     tbl.senderJid.equals(row.senderJid),
               ))
               .getSingleOrNull();
@@ -4437,6 +4577,7 @@ ORDER BY timestamp ASC, rowid ASC
       }
       await into(reactionStates).insertOnConflictUpdate(
         ReactionStatesCompanion.insert(
+          chatId: keeper.chatId,
           messageID: keeper.stanzaID,
           senderJid: row.senderJid,
           updatedAt: row.updatedAt,
@@ -4691,7 +4832,10 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<List<Message>> getMessagesByIds(Iterable<String> messageIds) async {
+  Future<List<Message>> getMessagesByIds(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) async {
     final normalized = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
@@ -4699,9 +4843,10 @@ ORDER BY timestamp ASC, rowid ASC
     if (normalized.isEmpty) {
       return const <Message>[];
     }
-    return (select(
-      messages,
-    )..where((tbl) => tbl.stanzaID.isIn(normalized))).get();
+    return (select(messages)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.stanzaID.isIn(normalized)),
+        ))
+        .get();
   }
 
   @override
@@ -5099,18 +5244,26 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   Future<Set<String>> _emailGroupAttachmentIds(Iterable<Message> group) async {
-    final messageIds = group.map((message) => message.stanzaID).toList();
     final attachmentIds = <String>{
       for (final message in group)
         if (message.fileMetadataID?.trim().isNotEmpty == true)
           message.fileMetadataID!.trim(),
     };
-    final attachments = await messageAttachmentsAccessor.selectForMessages(
-      messageIds,
-    );
-    attachmentIds.addAll(
-      attachments.map((attachment) => attachment.fileMetadataId),
-    );
+    final messageIdsByChat = <String, List<String>>{};
+    for (final message in group) {
+      messageIdsByChat
+          .putIfAbsent(message.chatId, () => [])
+          .add(message.stanzaID);
+    }
+    for (final entry in messageIdsByChat.entries) {
+      final attachments = await messageAttachmentsAccessor.selectForMessages(
+        entry.value,
+        chatId: entry.key,
+      );
+      attachmentIds.addAll(
+        attachments.map((attachment) => attachment.fileMetadataId),
+      );
+    }
     return attachmentIds;
   }
 
@@ -5122,6 +5275,7 @@ ORDER BY timestamp ASC, rowid ASC
   }) async {
     final attachments = await messageAttachmentsAccessor.selectForMessage(
       extra.stanzaID,
+      chatId: extra.chatId,
     );
     final linkedAttachmentIds = attachments
         .map((attachment) => attachment.fileMetadataId)
@@ -5142,6 +5296,7 @@ ORDER BY timestamp ASC, rowid ASC
     };
     var sortOrder = await messageAttachmentsAccessor.nextSortOrder(
       keeper.stanzaID,
+      chatId: keeper.chatId,
     );
     for (final candidateId in candidateIds) {
       if (retainedAttachmentIds.contains(candidateId)) {
@@ -5162,6 +5317,7 @@ ORDER BY timestamp ASC, rowid ASC
           .firstOrNull;
       await into(messageAttachments).insert(
         MessageAttachmentsCompanion.insert(
+          chatId: keeper.chatId,
           messageId: keeper.stanzaID,
           fileMetadataId: candidateId,
           sortOrder: Value(sortOrder),
@@ -5214,11 +5370,14 @@ ORDER BY timestamp ASC, rowid ASC
               tbl.replyStanzaId.equals(extra.stanzaID),
         ))
         .write(MessagesCompanion(replyStanzaId: Value(keeper.stanzaID)));
-    await (update(
-      mdsDisplayedCursors,
-    )..where((tbl) => tbl.messageStanzaId.equals(extra.stanzaID))).write(
-      MdsDisplayedCursorsCompanion(messageStanzaId: Value(keeper.stanzaID)),
-    );
+    await (update(mdsDisplayedCursors)..where(
+          (tbl) =>
+              (tbl.chatId.equals(extra.chatId) &
+              tbl.messageStanzaId.equals(extra.stanzaID)),
+        ))
+        .write(
+          MdsDisplayedCursorsCompanion(messageStanzaId: Value(keeper.stanzaID)),
+        );
   }
 
   @override
@@ -5231,8 +5390,9 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Stream<List<Reaction>> watchReactionsForMessages(
-    Iterable<String> messageIds,
-  ) {
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) {
     final ids = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
@@ -5241,13 +5401,17 @@ ORDER BY timestamp ASC, rowid ASC
     if (ids.isEmpty) {
       return Stream.value(const <Reaction>[]);
     }
-    return (select(reactions)..where((tbl) => tbl.messageID.isIn(ids))).watch();
+    return (select(reactions)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.messageID.isIn(ids)),
+        ))
+        .watch();
   }
 
   @override
   Future<List<Reaction>> getReactionsForMessages(
-    Iterable<String> messageIds,
-  ) async {
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) async {
     final ids = messageIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
@@ -5256,29 +5420,37 @@ ORDER BY timestamp ASC, rowid ASC
     if (ids.isEmpty) {
       return const <Reaction>[];
     }
-    return (select(reactions)..where((tbl) => tbl.messageID.isIn(ids))).get();
+    return (select(reactions)..where(
+          (tbl) => (tbl.chatId.equals(chatId) & tbl.messageID.isIn(ids)),
+        ))
+        .get();
   }
 
   @override
   Future<List<Reaction>> getReactionsForMessageSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) => reactionsAccessor.selectByMessageAndSender(
     messageId: messageId,
     senderJid: senderJid,
+    chatId: chatId,
   );
 
   @override
   Future<ReactionState?> getReactionState({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) => reactionsAccessor.selectStateByMessageAndSender(
     messageId: messageId,
     senderJid: senderJid,
+    chatId: chatId,
   );
 
   @override
   Future<void> clearReactionsForMessageSender({
+    required String chatId,
     required String messageId,
     required String senderJid,
   }) async {
@@ -5286,16 +5458,19 @@ ORDER BY timestamp ASC, rowid ASC
       await reactionsAccessor.deleteByMessageAndSender(
         messageId: messageId,
         senderJid: senderJid,
+        chatId: chatId,
       );
       await reactionsAccessor.deleteStateByMessageAndSender(
         messageId: messageId,
         senderJid: senderJid,
+        chatId: chatId,
       );
     });
   }
 
   @override
   Future<void> replaceReactions({
+    required String chatId,
     required String messageId,
     required String senderJid,
     required List<String> emojis,
@@ -5306,10 +5481,12 @@ ORDER BY timestamp ASC, rowid ASC
       await reactionsAccessor.deleteByMessageAndSender(
         messageId: messageId,
         senderJid: senderJid,
+        chatId: chatId,
       );
       for (final emoji in emojis) {
         await into(reactions).insert(
           ReactionsCompanion.insert(
+            chatId: chatId,
             messageID: messageId,
             senderJid: senderJid,
             emoji: emoji,
@@ -5322,6 +5499,7 @@ ORDER BY timestamp ASC, rowid ASC
         senderJid: senderJid,
         updatedAt: updatedAt,
         identityVerified: identityVerified,
+        chatId: chatId,
       );
     });
   }
@@ -5392,7 +5570,10 @@ ORDER BY timestamp ASC, rowid ASC
       throw StateError('XMPP message $messageId has no canonical owning chat.');
     }
     final currentUnreadCount = currentChat?.unreadCount ?? 0;
-    final existingMessage = await messagesAccessor.selectOne(messageId);
+    final existingMessage = await messagesAccessor.selectOne((
+      chatId: message.chatId,
+      stanzaId: messageId,
+    ));
     final Message? existingDeltaMessage;
     if (existingMessage == null && message.deltaMsgId != null) {
       existingDeltaMessage = await getMessageByDeltaId(
@@ -5553,7 +5734,10 @@ ORDER BY timestamp ASC, rowid ASC
         await (update(chats)..where((tbl) => tbl.chatId.equals(message.chatId)))
             .write(const ChatsCompanion(favorited: Value(true)));
       }
-      final persisted = await messagesAccessor.selectOne(messageId);
+      final persisted = await messagesAccessor.selectOne((
+        chatId: message.chatId,
+        stanzaId: messageId,
+      ));
       if (persisted == null) {
         if (messageToSave.deltaMsgId != null) {
           final locatorOwner = await getMessageByDeltaId(
@@ -5594,6 +5778,7 @@ ORDER BY timestamp ASC, rowid ASC
         await addMessageAttachment(
           messageId: persistedMessageId,
           fileMetadataId: incomingMetadataId,
+          chatId: message.chatId,
         );
       }
       if (shouldUpdateChatSummary) {
@@ -5676,36 +5861,39 @@ ORDER BY timestamp ASC, rowid ASC
         );
       }
 
-      await (update(
-        messages,
-      )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
-        MessagesCompanion(
-          body: shouldMergeBody
-              ? Value(messageToSave.body)
-              : const Value.absent(),
-          htmlBody: shouldMergeHtml
-              ? Value(messageToSave.htmlBody)
-              : const Value.absent(),
-          fileMetadataID: shouldMergeMetadataId
-              ? Value(incomingMetadataId)
-              : const Value.absent(),
-          mucStanzaId: shouldMergeMucStanzaId
-              ? Value(incomingMucStanzaId)
-              : const Value.absent(),
-          serverStanzaId: shouldMergeServerStanzaId
-              ? Value(incomingServerStanzaId)
-              : const Value.absent(),
-          serverStanzaBy: shouldMergeServerStanzaBy
-              ? Value(incomingServerStanzaBy)
-              : const Value.absent(),
-          senderRealJid: shouldMergeSenderRealJid
-              ? Value(incomingSenderRealJid)
-              : const Value.absent(),
-          occupantID: shouldMergeOccupantID
-              ? Value(incomingOccupantID)
-              : const Value.absent(),
-        ),
-      );
+      await (update(messages)..where(
+            (tbl) =>
+                (tbl.chatId.equals(message.chatId) &
+                tbl.stanzaID.equals(messageId)),
+          ))
+          .write(
+            MessagesCompanion(
+              body: shouldMergeBody
+                  ? Value(messageToSave.body)
+                  : const Value.absent(),
+              htmlBody: shouldMergeHtml
+                  ? Value(messageToSave.htmlBody)
+                  : const Value.absent(),
+              fileMetadataID: shouldMergeMetadataId
+                  ? Value(incomingMetadataId)
+                  : const Value.absent(),
+              mucStanzaId: shouldMergeMucStanzaId
+                  ? Value(incomingMucStanzaId)
+                  : const Value.absent(),
+              serverStanzaId: shouldMergeServerStanzaId
+                  ? Value(incomingServerStanzaId)
+                  : const Value.absent(),
+              serverStanzaBy: shouldMergeServerStanzaBy
+                  ? Value(incomingServerStanzaBy)
+                  : const Value.absent(),
+              senderRealJid: shouldMergeSenderRealJid
+                  ? Value(incomingSenderRealJid)
+                  : const Value.absent(),
+              occupantID: shouldMergeOccupantID
+                  ? Value(incomingOccupantID)
+                  : const Value.absent(),
+            ),
+          );
       return result(
         existingMessage == null
             ? MessageSaveChange.inserted
@@ -5916,17 +6104,23 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> saveMessageError({
+    required String chatId,
     required String messageId,
     required MessageError error,
   }) async {
     _log.info('Updating message error');
     await messagesAccessor.updateOne(
-      MessagesCompanion(stanzaID: Value(messageId), error: Value(error)),
+      MessagesCompanion(
+        chatId: Value(chatId),
+        stanzaID: Value(messageId),
+        error: Value(error),
+      ),
     );
   }
 
   @override
   Future<void> saveMessageDevice({
+    required String chatId,
     required String messageId,
     required int deviceID,
     required String to,
@@ -5934,6 +6128,7 @@ ORDER BY timestamp ASC, rowid ASC
     _log.info('Updating message device');
     await messagesAccessor.updateOne(
       MessagesCompanion(
+        chatId: Value(chatId),
         stanzaID: Value(messageId),
         deviceID: Value(deviceID),
         trusted: const Value(true),
@@ -5943,6 +6138,7 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> saveMessageEdit({
+    required String chatId,
     required String messageId,
     required String? body,
     EncryptionProtocol? encryptionProtocol,
@@ -5950,6 +6146,7 @@ ORDER BY timestamp ASC, rowid ASC
     _log.fine('Editing message');
     await messagesAccessor.updateOne(
       MessagesCompanion(
+        chatId: Value(chatId),
         stanzaID: Value(messageId),
         edited: const Value(true),
         body: Value(body),
@@ -5962,6 +6159,7 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> updateMessageAttachment({
+    required String chatId,
     required String messageId,
     FileMetadataData? metadata,
     String? body,
@@ -5973,29 +6171,41 @@ ORDER BY timestamp ASC, rowid ASC
       if (normalizedMetadata != null) {
         await saveFileMetadata(normalizedMetadata);
       }
-      final existing = await messagesAccessor.selectOne(messageId);
+      final existing = await messagesAccessor.selectOne((
+        chatId: chatId,
+        stanzaId: messageId,
+      ));
       if (normalizedMetadata != null && existing != null) {
         await addMessageAttachment(
           messageId: existing.stanzaID,
           fileMetadataId: normalizedMetadata.id,
+          chatId: chatId,
         );
       }
-      await (update(
-        messages,
-      )..where((tbl) => tbl.stanzaID.equals(messageId))).write(
-        MessagesCompanion(
-          fileMetadataID: normalizedMetadata != null
-              ? Value(normalizedMetadata.id)
-              : const Value.absent(),
-          body: body != null ? Value(body) : const Value.absent(),
-        ),
-      );
+      await (update(messages)..where(
+            (tbl) =>
+                (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)),
+          ))
+          .write(
+            MessagesCompanion(
+              fileMetadataID: normalizedMetadata != null
+                  ? Value(normalizedMetadata.id)
+                  : const Value.absent(),
+              body: body != null ? Value(body) : const Value.absent(),
+            ),
+          );
     });
   }
 
   @override
-  Future<void> clearMessageAttachment(String messageId) async {
-    final existing = await messagesAccessor.selectOne(messageId);
+  Future<void> clearMessageAttachment(
+    String messageId, {
+    required String chatId,
+  }) async {
+    final existing = await messagesAccessor.selectOne((
+      chatId: chatId,
+      stanzaId: messageId,
+    ));
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -6003,10 +6213,15 @@ ORDER BY timestamp ASC, rowid ASC
       metadataIds.add(directMetadataId);
     }
     await transaction(() async {
-      await (update(messages)
-            ..where((messages) => messages.stanzaID.equals(messageId)))
+      await (update(messages)..where(
+            (messages) =>
+                (messages.chatId.equals(chatId) &
+                messages.stanzaID.equals(messageId)),
+          ))
           .write(const MessagesCompanion(fileMetadataID: Value(null)));
-      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
+      metadataIds.addAll(
+        await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
+      );
     });
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
@@ -6014,9 +6229,15 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> markMessageRetracted(String messageId) async {
+  Future<void> markMessageRetracted(
+    String messageId, {
+    required String chatId,
+  }) async {
     _log.info('Retracting message');
-    final existing = await messagesAccessor.selectOne(messageId);
+    final existing = await messagesAccessor.selectOne((
+      chatId: chatId,
+      stanzaId: messageId,
+    ));
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -6024,25 +6245,33 @@ ORDER BY timestamp ASC, rowid ASC
       metadataIds.add(directMetadataId);
     }
     await transaction(() async {
-      await (update(
-        messages,
-      )..where((messages) => messages.stanzaID.equals(messageId))).write(
-        const MessagesCompanion(
-          retracted: Value(true),
-          body: Value(null),
-          fileMetadataID: Value(null),
-          error: Value(MessageError.none),
-          warning: Value(MessageWarning.none),
-        ),
+      await (update(messages)..where(
+            (messages) =>
+                (messages.chatId.equals(chatId) &
+                messages.stanzaID.equals(messageId)),
+          ))
+          .write(
+            const MessagesCompanion(
+              retracted: Value(true),
+              body: Value(null),
+              fileMetadataID: Value(null),
+              error: Value(MessageError.none),
+              warning: Value(MessageWarning.none),
+            ),
+          );
+      metadataIds.addAll(
+        await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
       );
-      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
     });
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
     }
   }
 
-  Future<void> _clearNotDeliveredMessageError(String messageId) async {
+  Future<void> _clearNotDeliveredMessageError(
+    String messageId, {
+    required String chatId,
+  }) async {
     final normalizedMessageId = messageId.trim();
     if (normalizedMessageId.isEmpty) {
       return;
@@ -6050,7 +6279,8 @@ ORDER BY timestamp ASC, rowid ASC
     final query = update(messages)
       ..where(
         (tbl) =>
-            tbl.stanzaID.equals(normalizedMessageId) &
+            (tbl.chatId.equals(chatId) &
+                tbl.stanzaID.equals(normalizedMessageId)) &
             tbl.error.isInValues(const [MessageError.notDelivered]),
       );
     final updatedRows = await query.write(
@@ -6062,24 +6292,35 @@ ORDER BY timestamp ASC, rowid ASC
   }
 
   @override
-  Future<void> markMessageAcked(String messageId) async {
-    final query = update(
-      messages,
-    )..where((tbl) => tbl.stanzaID.equals(messageId) & tbl.acked.equals(false));
+  Future<void> markMessageAcked(
+    String messageId, {
+    required String chatId,
+  }) async {
+    final query = update(messages)
+      ..where(
+        (tbl) =>
+            (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)) &
+            tbl.acked.equals(false),
+      );
     final updatedRows = await query.write(
       const MessagesCompanion(acked: Value(true)),
     );
     if (updatedRows > 0) {
       _log.info('Marking message acked');
     }
-    await _clearNotDeliveredMessageError(messageId);
+    await _clearNotDeliveredMessageError(messageId, chatId: chatId);
   }
 
   @override
-  Future<void> markMessageReceived(String messageId) async {
+  Future<void> markMessageReceived(
+    String messageId, {
+    required String chatId,
+  }) async {
     final query = update(messages)
       ..where(
-        (tbl) => tbl.stanzaID.equals(messageId) & tbl.received.equals(false),
+        (tbl) =>
+            (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)) &
+            tbl.received.equals(false),
       );
     final updatedRows = await query.write(
       const MessagesCompanion(received: Value(true)),
@@ -6087,14 +6328,19 @@ ORDER BY timestamp ASC, rowid ASC
     if (updatedRows > 0) {
       _log.info('Marking message received');
     }
-    await _clearNotDeliveredMessageError(messageId);
+    await _clearNotDeliveredMessageError(messageId, chatId: chatId);
   }
 
   @override
-  Future<void> markMessageDisplayed(String messageId) async {
+  Future<void> markMessageDisplayed(
+    String messageId, {
+    required String chatId,
+  }) async {
     final query = update(messages)
       ..where(
-        (tbl) => tbl.stanzaID.equals(messageId) & tbl.displayed.equals(false),
+        (tbl) =>
+            (tbl.chatId.equals(chatId) & tbl.stanzaID.equals(messageId)) &
+            tbl.displayed.equals(false),
       );
     final updatedRows = await query.write(
       const MessagesCompanion(displayed: Value(true)),
@@ -6102,7 +6348,7 @@ ORDER BY timestamp ASC, rowid ASC
     if (updatedRows > 0) {
       _log.info('Marking message displayed');
     }
-    await _clearNotDeliveredMessageError(messageId);
+    await _clearNotDeliveredMessageError(messageId, chatId: chatId);
   }
 
   @override
@@ -6139,6 +6385,7 @@ ORDER BY timestamp ASC, rowid ASC
 
   @override
   Future<void> markMessageManualSendAgain({
+    required String chatId,
     required String stanzaId,
     required String sendAgainStanzaId,
   }) async {
@@ -6149,7 +6396,8 @@ ORDER BY timestamp ASC, rowid ASC
     }
     await (update(messages)..where(
           (tbl) =>
-              tbl.stanzaID.equals(normalizedStanzaId) &
+              (tbl.chatId.equals(chatId) &
+                  tbl.stanzaID.equals(normalizedStanzaId)) &
               tbl.manualSendAgainStanzaID.isNull(),
         ))
         .write(
@@ -6330,11 +6578,15 @@ WHERE chat_jid = ?
   @override
   Future<void> deleteMessage(
     String messageId, {
+    required String chatId,
     String? selfJid,
     String? emailSelfJid,
   }) async {
     _log.info('Deleting message');
-    final existing = await messagesAccessor.selectOne(messageId);
+    final existing = await messagesAccessor.selectOne((
+      chatId: chatId,
+      stanzaId: messageId,
+    ));
     if (existing == null) return;
     final metadataIds = <String>{};
     final directMetadataId = existing.fileMetadataID?.trim();
@@ -6342,12 +6594,17 @@ WHERE chat_jid = ?
       metadataIds.add(directMetadataId);
     }
     await transaction(() async {
-      await reactionsAccessor.deleteByMessage(messageId);
-      await reactionsAccessor.deleteStatesByMessage(messageId);
-      await (delete(
-        mdsDisplayedCursors,
-      )..where((tbl) => tbl.messageStanzaId.equals(messageId))).go();
-      metadataIds.addAll(await deleteMessageAttachments(existing.stanzaID));
+      await reactionsAccessor.deleteByMessage(messageId, chatId: chatId);
+      await reactionsAccessor.deleteStatesByMessage(messageId, chatId: chatId);
+      await (delete(mdsDisplayedCursors)..where(
+            (tbl) =>
+                (tbl.chatId.equals(chatId) &
+                tbl.messageStanzaId.equals(messageId)),
+          ))
+          .go();
+      metadataIds.addAll(
+        await deleteMessageAttachments(existing.stanzaID, chatId: chatId),
+      );
       final referenceIds = existing.referenceIds;
       if (referenceIds.isNotEmpty) {
         await (delete(messagePins)
@@ -6359,7 +6616,7 @@ WHERE chat_jid = ?
               ..where((tbl) => tbl.messageStanzaId.isIn(referenceIds)))
             .go();
       }
-      await messagesAccessor.deleteOne(messageId);
+      await messagesAccessor.deleteOne((chatId: chatId, stanzaId: messageId));
       final chat = await getChat(existing.chatId);
       if (chat == null) return;
       final lastMessage = await getLastMessageForChat(chat.chatId);
@@ -6587,7 +6844,10 @@ WHERE delta_account_id = ?
         final rows =
             await (selectOnly(messageAttachments)
                   ..addColumns([messageAttachments.fileMetadataId])
-                  ..where(messageAttachments.messageId.isIn(batch)))
+                  ..where(
+                    (messageAttachments.chatId.equals(jid) &
+                        messageAttachments.messageId.isIn(batch)),
+                  ))
                 .get();
         for (final row in rows) {
           final metadataId = row.read(messageAttachments.fileMetadataId);
@@ -6602,7 +6862,10 @@ WHERE delta_account_id = ?
         final rows =
             await (selectOnly(messages)
                   ..addColumns([messages.fileMetadataID])
-                  ..where(messages.stanzaID.isIn(batch)))
+                  ..where(
+                    (messages.chatId.equals(jid) &
+                        messages.stanzaID.isIn(batch)),
+                  ))
                 .get();
         for (final row in rows) {
           final metadataId = row.read(messages.fileMetadataID)?.trim();
@@ -6614,6 +6877,9 @@ WHERE delta_account_id = ?
     }
 
     await transaction(() async {
+      await (delete(
+        reactionStates,
+      )..where((row) => row.chatId.equals(jid))).go();
       final shareIds = <String>{};
       if (deltaMsgIdsByAccount.isNotEmpty) {
         for (final entry in deltaMsgIdsByAccount.entries) {
@@ -6641,14 +6907,16 @@ WHERE delta_account_id = ?
 
       if (messageIds.isNotEmpty) {
         for (final batch in chunked(messageIds)) {
-          await (delete(
-            reactions,
-          )..where((tbl) => tbl.messageID.isIn(batch))).go();
+          await (delete(reactions)..where(
+                (tbl) => (tbl.chatId.equals(jid) & tbl.messageID.isIn(batch)),
+              ))
+              .go();
         }
         for (final batch in chunked(messageIds)) {
-          await (delete(
-            messageAttachments,
-          )..where((tbl) => tbl.messageId.isIn(batch))).go();
+          await (delete(messageAttachments)..where(
+                (tbl) => (tbl.chatId.equals(jid) & tbl.messageId.isIn(batch)),
+              ))
+              .go();
         }
         for (final batch in chunked(referenceIds.toList(growable: false))) {
           await (delete(messagePins)
@@ -6663,14 +6931,17 @@ WHERE delta_account_id = ?
               .go();
         }
         for (final batch in chunked(messageIds)) {
-          await (delete(
-            mdsDisplayedCursors,
-          )..where((tbl) => tbl.messageStanzaId.isIn(batch))).go();
+          await (delete(mdsDisplayedCursors)..where(
+                (tbl) =>
+                    (tbl.chatId.equals(jid) & tbl.messageStanzaId.isIn(batch)),
+              ))
+              .go();
         }
         for (final batch in chunked(messageIds)) {
-          await (delete(
-            messages,
-          )..where((tbl) => tbl.stanzaID.isIn(batch))).go();
+          await (delete(messages)..where(
+                (tbl) => (tbl.chatId.equals(jid) & tbl.stanzaID.isIn(batch)),
+              ))
+              .go();
         }
       }
 
@@ -6793,7 +7064,6 @@ WHERE delta_account_id = ?
   }
 
   @override
-  @override
   Future<void> ensureEmailEncryptionStatusMarkerForChat(String chatId) async {
     final normalizedChatJid = chatId.trim();
     if (normalizedChatJid.isEmpty) {
@@ -6818,7 +7088,10 @@ WHERE delta_account_id = ?
         anchorStanzaId: firstOpenPgpEmail.stanzaID,
         anchorTimestamp: anchorTimestamp,
       );
-      final existing = await messagesAccessor.selectOne(markerStanzaId);
+      final existing = await messagesAccessor.selectOne((
+        chatId: normalizedChatJid,
+        stanzaId: markerStanzaId,
+      ));
       if (existing == null) {
         await into(messages).insert(
           Message(
@@ -6843,22 +7116,25 @@ WHERE delta_account_id = ?
           existingAnchorTimestampMicros <= anchorTimestampMicros) {
         return;
       }
-      await (update(
-        messages,
-      )..where((tbl) => tbl.stanzaID.equals(markerStanzaId))).write(
-        MessagesCompanion(
-          senderJid: Value(normalizedChatJid),
-          chatId: Value(normalizedChatJid),
-          timestamp: Value(markerTimestamp),
-          acked: const Value(true),
-          received: const Value(true),
-          displayed: const Value(true),
-          pseudoMessageType: const Value(
-            PseudoMessageType.emailEncryptionStatus,
-          ),
-          pseudoMessageData: Value(markerData),
-        ),
-      );
+      await (update(messages)..where(
+            (tbl) =>
+                (tbl.chatId.equals(normalizedChatJid) &
+                tbl.stanzaID.equals(markerStanzaId)),
+          ))
+          .write(
+            MessagesCompanion(
+              senderJid: Value(normalizedChatJid),
+              chatId: Value(normalizedChatJid),
+              timestamp: Value(markerTimestamp),
+              acked: const Value(true),
+              received: const Value(true),
+              displayed: const Value(true),
+              pseudoMessageType: const Value(
+                PseudoMessageType.emailEncryptionStatus,
+              ),
+              pseudoMessageData: Value(markerData),
+            ),
+          );
     });
   }
 
@@ -6962,6 +7238,7 @@ WHERE delta_account_id = ?
 
   @override
   Future<void> hydrateMessageMucIdentity({
+    required String chatId,
     required String messageId,
     String? senderRealJid,
     String? occupantID,
@@ -6977,11 +7254,12 @@ WHERE delta_account_id = ?
         '''
 UPDATE messages
 SET sender_real_jid = ?
-WHERE stanza_i_d = ?
+WHERE chat_jid = ? AND stanza_i_d = ?
   AND (sender_real_jid IS NULL OR trim(sender_real_jid) = '')
 ''',
         variables: [
           Variable<String>(normalizedRealJid),
+          Variable<String>(chatId),
           Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
@@ -6993,11 +7271,12 @@ WHERE stanza_i_d = ?
         '''
 UPDATE messages
 SET occupant_i_d = ?
-WHERE stanza_i_d = ?
+WHERE chat_jid = ? AND stanza_i_d = ?
   AND (occupant_i_d IS NULL OR trim(occupant_i_d) = '')
 ''',
         variables: [
           Variable<String>(normalizedOccupantID),
+          Variable<String>(chatId),
           Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
@@ -7009,11 +7288,12 @@ WHERE stanza_i_d = ?
         '''
 UPDATE messages
 SET muc_stanza_id = ?
-WHERE stanza_i_d = ?
+WHERE chat_jid = ? AND stanza_i_d = ?
   AND (muc_stanza_id IS NULL OR trim(muc_stanza_id) = '')
 ''',
         variables: [
           Variable<String>(normalizedMucStanzaId),
+          Variable<String>(chatId),
           Variable<String>(normalizedMessageId),
         ],
         updates: {messages},
@@ -7023,6 +7303,7 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> replacePendingOutboundMucIdentity({
+    required String chatId,
     required String messageId,
     required String senderJid,
     String? senderRealJid,
@@ -7037,7 +7318,8 @@ WHERE stanza_i_d = ?
     final normalizedOccupantID = occupantID?.trim();
     await (update(messages)..where(
           (tbl) =>
-              tbl.stanzaID.equals(normalizedMessageId) &
+              (tbl.chatId.equals(chatId) &
+                  tbl.stanzaID.equals(normalizedMessageId)) &
               tbl.acked.equals(false) &
               tbl.received.equals(false) &
               tbl.displayed.equals(false),
@@ -7061,6 +7343,7 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> saveMessageMucStanzaId({
+    required String chatId,
     required String messageId,
     required String mucStanzaId,
   }) async {
@@ -7069,13 +7352,17 @@ WHERE stanza_i_d = ?
     if (normalizedMessageId.isEmpty || normalizedMucStanzaId.isEmpty) {
       return;
     }
-    await (update(messages)
-          ..where((tbl) => tbl.stanzaID.equals(normalizedMessageId)))
+    await (update(messages)..where(
+          (tbl) =>
+              (tbl.chatId.equals(chatId) &
+              tbl.stanzaID.equals(normalizedMessageId)),
+        ))
         .write(MessagesCompanion(mucStanzaId: Value(normalizedMucStanzaId)));
   }
 
   @override
   Future<void> saveMessageServerStanzaId({
+    required String chatId,
     required String messageId,
     String? serverStanzaId,
     String? serverStanzaBy,
@@ -7096,20 +7383,25 @@ WHERE stanza_i_d = ?
                 normalizedServerStanzaBy.isEmpty)) {
       return;
     }
-    await (update(
-      messages,
-    )..where((tbl) => tbl.stanzaID.equals(normalizedMessageId))).write(
-      MessagesCompanion(
-        serverStanzaId:
-            normalizedServerStanzaId == null || normalizedServerStanzaId.isEmpty
-            ? const Value.absent()
-            : Value(normalizedServerStanzaId),
-        serverStanzaBy:
-            normalizedServerStanzaBy == null || normalizedServerStanzaBy.isEmpty
-            ? const Value.absent()
-            : Value(normalizedServerStanzaBy),
-      ),
-    );
+    await (update(messages)..where(
+          (tbl) =>
+              (tbl.chatId.equals(chatId) &
+              tbl.stanzaID.equals(normalizedMessageId)),
+        ))
+        .write(
+          MessagesCompanion(
+            serverStanzaId:
+                normalizedServerStanzaId == null ||
+                    normalizedServerStanzaId.isEmpty
+                ? const Value.absent()
+                : Value(normalizedServerStanzaId),
+            serverStanzaBy:
+                normalizedServerStanzaBy == null ||
+                    normalizedServerStanzaBy.isEmpty
+                ? const Value.absent()
+                : Value(normalizedServerStanzaBy),
+          ),
+        );
   }
 
   @override
@@ -7502,7 +7794,10 @@ WHERE stanza_i_d = ?
     if (references.length != 1) return null;
     final List<Message> candidates;
     if (stanzaId != null && stanzaId.isNotEmpty) {
-      candidates = [?await getMessageByStanzaID(stanzaId)];
+      candidates = await (select(
+        messages,
+      )..where((row) => row.stanzaID.equals(stanzaId))).get();
+      if (candidates.length != 1) return null;
     } else if (originId != null && originId.isNotEmpty) {
       candidates = await getMessagesByOriginID(originId);
     } else {
@@ -8349,7 +8644,10 @@ WHERE stanza_i_d = ?
         await (selectOnly(messageAttachments).join([
                 innerJoin(
                   messages,
-                  messages.stanzaID.equalsExp(messageAttachments.messageId),
+                  (messages.chatId.equalsExp(messageAttachments.chatId) &
+                      messages.stanzaID.equalsExp(
+                        messageAttachments.messageId,
+                      )),
                 ),
               ])
               ..addColumns([messageAttachments.fileMetadataId])
@@ -8657,6 +8955,7 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> addMessageAttachment({
+    required String chatId,
     required String messageId,
     required String fileMetadataId,
     String? transportGroupId,
@@ -8668,7 +8967,8 @@ WHERE stanza_i_d = ?
     final existing =
         await (select(messageAttachments)..where(
               (tbl) =>
-                  tbl.messageId.equals(messageId) &
+                  (tbl.chatId.equals(chatId) &
+                      tbl.messageId.equals(messageId)) &
                   tbl.fileMetadataId.equals(normalizedMetadataId),
             ))
             .getSingleOrNull();
@@ -8701,13 +9001,18 @@ WHERE stanza_i_d = ?
       return;
     }
     final nextOrder =
-        sortOrder ?? await messageAttachmentsAccessor.nextSortOrder(messageId);
+        sortOrder ??
+        await messageAttachmentsAccessor.nextSortOrder(
+          messageId,
+          chatId: chatId,
+        );
     if (nextOrder >= _messageAttachmentMaxCount) {
       _log.warning('Skipping attachment insert after reaching max count.');
       return;
     }
     await into(messageAttachments).insert(
       MessageAttachmentsCompanion.insert(
+        chatId: chatId,
         messageId: messageId,
         fileMetadataId: normalizedMetadataId,
         sortOrder: Value(nextOrder),
@@ -8720,6 +9025,7 @@ WHERE stanza_i_d = ?
 
   @override
   Future<void> replaceMessageAttachments({
+    required String chatId,
     required String messageId,
     required List<String> fileMetadataIds,
     String? transportGroupId,
@@ -8734,7 +9040,10 @@ WHERE stanza_i_d = ?
     }
     await _ensureFileMetadataRowsExist(limitedIds);
     await transaction(() async {
-      await messageAttachmentsAccessor.deleteForMessage(messageId);
+      await messageAttachmentsAccessor.deleteForMessage(
+        messageId,
+        chatId: chatId,
+      );
       if (limitedIds.isEmpty) return;
       const attachmentSortOrderStart = 0;
       const attachmentSortOrderStep = 1;
@@ -8742,6 +9051,7 @@ WHERE stanza_i_d = ?
       for (final metadataId in limitedIds) {
         await into(messageAttachments).insert(
           MessageAttachmentsCompanion.insert(
+            chatId: chatId,
             messageId: messageId,
             fileMetadataId: metadataId,
             sortOrder: Value(order),
@@ -8756,15 +9066,23 @@ WHERE stanza_i_d = ?
   }
 
   @override
-  Future<List<MessageAttachmentData>> getMessageAttachments(String messageId) =>
-      messageAttachmentsAccessor.selectForMessage(messageId);
+  Future<List<MessageAttachmentData>> getMessageAttachments(
+    String messageId, {
+    required String chatId,
+  }) => messageAttachmentsAccessor.selectForMessage(messageId, chatId: chatId);
 
   @override
   Future<Map<String, List<MessageAttachmentData>>>
-  getMessageAttachmentsForMessages(Iterable<String> messageIds) async {
+  getMessageAttachmentsForMessages(
+    Iterable<String> messageIds, {
+    required String chatId,
+  }) async {
     final ids = messageIds.toList(growable: false);
     if (ids.isEmpty) return const {};
-    final attachments = await messageAttachmentsAccessor.selectForMessages(ids);
+    final attachments = await messageAttachmentsAccessor.selectForMessages(
+      ids,
+      chatId: chatId,
+    );
     final grouped = <String, List<MessageAttachmentData>>{};
     for (final attachment in attachments) {
       grouped.putIfAbsent(attachment.messageId, () => []).add(attachment);
@@ -8774,16 +9092,27 @@ WHERE stanza_i_d = ?
 
   @override
   Future<List<MessageAttachmentData>> getMessageAttachmentsForGroup(
-    String transportGroupId,
-  ) => messageAttachmentsAccessor.selectForGroup(transportGroupId);
+    String transportGroupId, {
+    required String chatId,
+  }) => messageAttachmentsAccessor.selectForGroup(
+    transportGroupId,
+    chatId: chatId,
+  );
 
   @override
-  Future<List<String>> deleteMessageAttachments(String messageId) async {
+  Future<List<String>> deleteMessageAttachments(
+    String messageId, {
+    required String chatId,
+  }) async {
     final attachments = await messageAttachmentsAccessor.selectForMessage(
       messageId,
+      chatId: chatId,
     );
     if (attachments.isEmpty) return const [];
-    await messageAttachmentsAccessor.deleteForMessage(messageId);
+    await messageAttachmentsAccessor.deleteForMessage(
+      messageId,
+      chatId: chatId,
+    );
     return attachments.map((attachment) => attachment.fileMetadataId).toList();
   }
 
@@ -10015,6 +10344,22 @@ ORDER BY pinned_at DESC, message_reference_id DESC
     return chatsAccessor.watchAll();
   }
 
+  Selectable<String> _chatAccountJidsQuery() =>
+      (selectOnly(chats, distinct: true)
+            ..addColumns([chats.accountJid])
+            ..where(
+              chats.accountJid.isNotNull() & chats.accountJid.equals('').not(),
+            )
+            ..orderBy([OrderingTerm.asc(chats.accountJid)]))
+          .map((row) => row.read(chats.accountJid)!);
+
+  @override
+  Stream<List<String>> watchChatAccountJids() =>
+      _chatAccountJidsQuery().watch();
+
+  @override
+  Future<List<String>> getChatAccountJids() => _chatAccountJidsQuery().get();
+
   @override
   Stream<List<String>> watchDirectChatIds() {
     final query = selectOnly(chats)
@@ -10443,6 +10788,21 @@ ORDER BY pinned_at DESC, message_reference_id DESC
         peerJid: normalizedPeerJid,
       );
       if (existing != null) {
+        if (transport.isEmail && !existing.supportsEmail) {
+          final updated = existing.copyWith(
+            emailAddress: normalizedPeerJid,
+            emailFromAddress: normalizedAccountJid,
+          );
+          await (update(
+            chats,
+          )..where((tbl) => tbl.chatId.equals(existing.chatId))).write(
+            ChatsCompanion(
+              emailAddress: Value(normalizedPeerJid),
+              emailFromAddress: Value(normalizedAccountJid),
+            ),
+          );
+          return updated;
+        }
         return existing;
       }
       final adopted = await _adoptLegacyPrincipalDirectChat(
@@ -11050,7 +11410,8 @@ WHERE jid = ?
       }
       var keeper = initialKeeper;
       for (final extra in rows) {
-        if (extra.stanzaID == keeper.stanzaID) {
+        if (extra.chatId == keeper.chatId &&
+            extra.stanzaID == keeper.stanzaID) {
           continue;
         }
         if (!await _singleContextDeltaRowsAreProvenDuplicates(
@@ -11182,7 +11543,11 @@ WHERE jid = ?
     final attachmentOwnerIds = <String>{row.stanzaID.trim()};
     final attachment =
         await (select(messageAttachments)
-              ..where((tbl) => tbl.messageId.isIn(attachmentOwnerIds))
+              ..where(
+                (tbl) =>
+                    (tbl.chatId.equals(row.chatId) &
+                    tbl.messageId.isIn(attachmentOwnerIds)),
+              )
               ..limit(1))
             .getSingleOrNull();
     if (attachment != null) {
@@ -11242,7 +11607,11 @@ WHERE jid = ?
     }
     final reaction =
         await (select(reactions)
-              ..where((tbl) => tbl.messageID.equals(row.stanzaID))
+              ..where(
+                (tbl) =>
+                    (tbl.chatId.equals(row.chatId) &
+                    tbl.messageID.equals(row.stanzaID)),
+              )
               ..limit(1))
             .getSingleOrNull();
     if (reaction != null) {
@@ -11250,7 +11619,11 @@ WHERE jid = ?
     }
     final reactionState =
         await (select(reactionStates)
-              ..where((tbl) => tbl.messageID.equals(row.stanzaID))
+              ..where(
+                (tbl) =>
+                    (tbl.chatId.equals(row.chatId) &
+                    tbl.messageID.equals(row.stanzaID)),
+              )
               ..limit(1))
             .getSingleOrNull();
     return reactionState != null;
@@ -11317,7 +11690,11 @@ WHERE jid = ?
   }
 
   Future<void> _clearAmbiguousDuplicateDeltaLocator(Message row) async {
-    await (update(messages)..where((tbl) => tbl.stanzaID.equals(row.stanzaID)))
+    await (update(messages)..where(
+          (tbl) =>
+              (tbl.chatId.equals(row.chatId) &
+              tbl.stanzaID.equals(row.stanzaID)),
+        ))
         .write(const MessagesCompanion(deltaMsgId: Value(null)));
     final deltaMsgId = row.deltaMsgId;
     if (deltaMsgId == null) {
@@ -11470,14 +11847,16 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     ).get();
     for (final row in rows) {
       final stanzaId = row.read<String>('stanza_i_d');
-      affectedChatJids.add(row.read<String>('chat_jid'));
-      await (update(
-        messages,
-      )..where((tbl) => tbl.stanzaID.equals(stanzaId))).write(
-        const MessagesCompanion(
-          deltaAccountId: Value(DeltaAccountDefaults.singleContextId),
-        ),
-      );
+      final chatId = row.read<String>('chat_jid');
+      affectedChatJids.add(chatId);
+      await (update(messages)..where(
+            (tbl) => tbl.chatId.equals(chatId) & tbl.stanzaID.equals(stanzaId),
+          ))
+          .write(
+            const MessagesCompanion(
+              deltaAccountId: Value(DeltaAccountDefaults.singleContextId),
+            ),
+          );
     }
     return rows.length;
   }
@@ -11886,7 +12265,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       return rows.length;
     }
     for (final extra in rows) {
-      if (extra.stanzaID == keeper.stanzaID) {
+      if (extra.chatId == keeper.chatId && extra.stanzaID == keeper.stanzaID) {
         continue;
       }
       if (!await _singleContextDeltaRowsAreProvenDuplicates(
@@ -11940,22 +12319,36 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
   }
 
   Future<void> _deleteMessageRowWithDependents(Message extra) async {
-    await reactionsAccessor.deleteByMessage(extra.stanzaID);
-    await reactionsAccessor.deleteStatesByMessage(extra.stanzaID);
-    await (delete(
-      mdsDisplayedCursors,
-    )..where((tbl) => tbl.messageStanzaId.equals(extra.stanzaID))).go();
+    await reactionsAccessor.deleteByMessage(
+      extra.stanzaID,
+      chatId: extra.chatId,
+    );
+    await reactionsAccessor.deleteStatesByMessage(
+      extra.stanzaID,
+      chatId: extra.chatId,
+    );
+    await (delete(mdsDisplayedCursors)..where(
+          (tbl) =>
+              (tbl.chatId.equals(extra.chatId) &
+              tbl.messageStanzaId.equals(extra.stanzaID)),
+        ))
+        .go();
     final attachmentOwnerIds = <String>{extra.stanzaID};
     final metadataIds = <String>{};
     for (final ownerId in attachmentOwnerIds) {
-      metadataIds.addAll(await deleteMessageAttachments(ownerId));
+      metadataIds.addAll(
+        await deleteMessageAttachments(ownerId, chatId: extra.chatId),
+      );
     }
     for (final metadataId in metadataIds) {
       await _deleteFileMetadataIfOrphaned(metadataId);
     }
-    await (delete(
-      messages,
-    )..where((tbl) => tbl.stanzaID.equals(extra.stanzaID))).go();
+    await (delete(messages)..where(
+          (tbl) =>
+              (tbl.chatId.equals(extra.chatId) &
+              tbl.stanzaID.equals(extra.stanzaID)),
+        ))
+        .go();
   }
 
   Future<void> migrateMessageIdentityToLadder() async {
@@ -12223,7 +12616,7 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
           predicate & messages.stanzaID.isBiggerThanValue(afterStanzaId);
     }
     final query = selectOnly(messages)
-      ..addColumns([messages.stanzaID, messages.originID])
+      ..addColumns([messages.chatId, messages.stanzaID, messages.originID])
       ..where(predicate)
       ..orderBy([OrderingTerm.asc(messages.stanzaID)])
       ..limit(pageSize);
@@ -12232,7 +12625,8 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
 
   Future<bool> _rewriteEmailOriginIdRow(TypedResult row) async {
     final stanzaId = row.read(messages.stanzaID);
-    if (stanzaId == null) {
+    final chatId = row.read(messages.chatId);
+    if (stanzaId == null || chatId == null) {
       return false;
     }
     final storedOrigin = row.read(messages.originID);
@@ -12240,7 +12634,9 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
     if (genuine == storedOrigin) {
       return false;
     }
-    await (update(messages)..where((tbl) => tbl.stanzaID.equals(stanzaId)))
+    await (update(messages)..where(
+          (tbl) => tbl.chatId.equals(chatId) & tbl.stanzaID.equals(stanzaId),
+        ))
         .write(MessagesCompanion(originID: Value(genuine)));
     return true;
   }
@@ -12376,17 +12772,20 @@ WHERE (delta_msg_id IS NOT NULL OR delta_chat_id IS NOT NULL)
       if (!message.hasGeneratedEmailAttachmentCaption) {
         continue;
       }
-      await (update(
-        messages,
-      )..where((tbl) => tbl.stanzaID.equals(message.stanzaID))).write(
-        MessagesCompanion(
-          pseudoMessageData: Value(
-            _pseudoMessageDataWithoutGeneratedEmailAttachmentCaption(
-              message.pseudoMessageData,
+      await (update(messages)..where(
+            (tbl) =>
+                (tbl.chatId.equals(message.chatId) &
+                tbl.stanzaID.equals(message.stanzaID)),
+          ))
+          .write(
+            MessagesCompanion(
+              pseudoMessageData: Value(
+                _pseudoMessageDataWithoutGeneratedEmailAttachmentCaption(
+                  message.pseudoMessageData,
+                ),
+              ),
             ),
-          ),
-        ),
-      );
+          );
       chatJids.add(message.chatId);
     }
     for (final chatId in chatJids) {
@@ -14075,7 +14474,7 @@ WHERE reply_stanza_id IS NOT NULL AND trim(reply_stanza_id) != ''
         legacyValue: row.read<String>('reply_stanza_id'),
         chatId: chatId,
       );
-      await _updateMessageReplyFields(stanzaId, resolved);
+      await _updateMessageReplyFields(stanzaId, resolved, chatId: chatId);
     }
   }
 

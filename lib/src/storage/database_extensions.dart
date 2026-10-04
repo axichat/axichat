@@ -37,7 +37,8 @@ extension AttachmentGalleryQueries on XmppDrift {
     final joins = <Join>[
       leftOuterJoin(
         messageAttachmentsTable,
-        messageAttachmentsTable.messageId.equalsExp(messagesTable.stanzaID),
+        messageAttachmentsTable.chatId.equalsExp(messagesTable.chatId) &
+            messageAttachmentsTable.messageId.equalsExp(messagesTable.stanzaID),
       ),
       innerJoin(
         fileMetadataTable,

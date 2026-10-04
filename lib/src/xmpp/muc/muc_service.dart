@@ -1807,10 +1807,14 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
 
   Future<String?> _resolveGroupChatRoomJidFromDb(String stanzaId) async {
     final trimmed = stanzaId.trim();
-    if (trimmed.isEmpty) return null;
+    final accountJid = myJid;
+    if (trimmed.isEmpty || accountJid == null) return null;
     try {
       final message = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByStanzaID(trimmed),
+        (db) => db.getMessageByAccountStanzaId(
+          accountJid: accountJid,
+          stanzaId: trimmed,
+        ),
       );
       if (message == null) return null;
       return _normalizeMucRoomJidCandidate(message.chatId);
@@ -6356,6 +6360,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           (db) => db.saveMessageError(
             messageId: storedMessage.stanzaID,
             error: MessageError.unknown,
+            chatId: storedMessage.chatId,
           ),
         );
         failureRecorded = true;
@@ -6369,6 +6374,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
           (db) => db.saveMessageError(
             messageId: storedMessage.stanzaID,
             error: MessageError.unknown,
+            chatId: storedMessage.chatId,
           ),
         );
       }
@@ -6508,7 +6514,7 @@ mixin MucService on XmppBase, BaseStreamService, AvatarService, MessageService {
       final senderJid = '$roomJid/${member.name}';
       final stanzaID = 'dummy-$idPrefix-$index';
       final existing = await _dbOpReturning<XmppDatabase, Message?>(
-        (db) => db.getMessageByStanzaID(stanzaID),
+        (db) => db.getMessageByStanzaID(stanzaID, chatId: roomJid),
       );
       if (existing != null) continue;
       final message = Message(

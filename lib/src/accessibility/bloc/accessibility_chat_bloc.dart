@@ -52,13 +52,14 @@ class AccessibilityChatBloc
   int _messageStreamLimit = 0;
 
   Future<bool> downloadInboundAttachment({
+    required String chatId,
     required String metadataId,
     required String messageId,
   }) async {
     try {
       final downloadedPath = await _messageService.downloadInboundAttachment(
         metadataId: metadataId,
-        messageId: messageId,
+        messageKey: (chatId: chatId, stanzaId: messageId),
       );
       return downloadedPath?.trim().isNotEmpty == true;
     } on XmppException catch (error, stackTrace) {
@@ -224,7 +225,10 @@ class AccessibilityChatBloc
       final attachmentsByMessage = <String, List<FileMetadataData>>{};
       if (messageIds.isNotEmpty) {
         final attachments = await _messageService
-            .loadMessageAttachmentsForMessages(messageIds);
+            .loadMessageAttachmentsForMessages(
+              messageIds,
+              chatId: _conversationId,
+            );
         for (final entry in attachments.entries) {
           final ordered = entry.value.whereType<MessageAttachmentData>().toList(
             growable: false,

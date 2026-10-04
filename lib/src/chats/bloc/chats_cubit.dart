@@ -131,6 +131,9 @@ class ChatsCubit extends Cubit<ChatsState> {
       _emailService = emailService,
       super(_seedInitialState(xmppService, xmppService.cachedChatList)) {
     _chatsSubscription = _listenToChats(limit: _chatListLimit);
+    _accountJidsSubscription = _chatsService.chatAccountJidsStream().listen(
+      (accounts) => emit(state.copyWith(accountJids: accounts)),
+    );
     _recipientAddressSuggestionsSubscription = _chatsService
         .recipientAddressSuggestionsStream()
         .listen(_updateRecipientAddressSuggestions);
@@ -190,6 +193,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   static const int _chatListPageSize = 50;
   int _chatListLimit = _chatListPageSize;
   late StreamSubscription<List<Chat>> _chatsSubscription;
+  late final StreamSubscription<List<String>> _accountJidsSubscription;
   Future<void>? _chatListResubscribeTask;
   late final StreamSubscription<List<String>>
   _recipientAddressSuggestionsSubscription;
@@ -210,6 +214,7 @@ class ChatsCubit extends Cubit<ChatsState> {
     _exportCleanupTimers.clear();
     await _chatListResubscribeTask;
     await _chatsSubscription.cancel();
+    await _accountJidsSubscription.cancel();
     await _recipientAddressSuggestionsSubscription.cancel();
     await _demoResetSubscription.cancel();
     await _contactFolderRulesSubscription.cancel();
@@ -226,6 +231,7 @@ class ChatsCubit extends Cubit<ChatsState> {
   }
 
   Future<void> _setSearchScope({required bool useAllChats}) async {
+    useAllChats = useAllChats || state.accountFilterJid != null;
     if (_searchingAllChats == useAllChats) {
       return;
     }
@@ -316,6 +322,38 @@ class ChatsCubit extends Cubit<ChatsState> {
     ).exportSelectedMessages(chats: chats);
   }
 
+  Future<void> selectAccount(String? accountJid) async {
+    if (accountJid != null && !state.accountJids.contains(accountJid)) {
+      throw ArgumentError.value(accountJid, 'accountJid');
+    }
+    final derived = _deriveChatViews(
+      items: state.items ?? const <Chat>[],
+      rosterContacts: state.rosterContacts,
+      contactFolderRules: state.contactFolderRules,
+      searchQuery: state.searchQuery,
+      searchActive: state.searchActive,
+      searchFilter: state.searchFilter,
+      searchSortOrder: state.searchSortOrder,
+      selectedJids: const <String>{},
+      accountFilterJid: accountJid,
+    );
+    emit(
+      state.copyWith(
+        accountFilterJid: accountJid,
+        selectedJids: const <String>{},
+        selectedChats: derived.selectedChats,
+        visibleItems: derived.visibleItems,
+        archivedItems: derived.archivedItems,
+      ),
+    );
+    await _setSearchScope(
+      useAllChats:
+          state.searchActive ||
+          state.spamSearchActive ||
+          _chatFilterRequiresAllChats(state.searchFilter),
+    );
+  }
+
   void updateSearchSnapshot({
     required bool active,
     required String query,
@@ -330,6 +368,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       return;
     }
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
@@ -404,6 +443,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       return;
     }
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: contacts,
       contactFolderRules: state.contactFolderRules,
@@ -428,6 +468,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       return;
     }
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: rules,
@@ -456,11 +497,15 @@ class ChatsCubit extends Cubit<ChatsState> {
     required SearchFilterId? searchFilter,
     required SearchSortOrder searchSortOrder,
     required Set<String> selectedJids,
+    String? accountFilterJid,
   }) {
     final normalizedQuery = searchActive
         ? searchQuery.trim().toLowerCase()
         : '';
     bool matchesFilter(Chat chat) {
+      if (accountFilterJid != null && chat.accountJid != accountFilterJid) {
+        return false;
+      }
       return switch (searchFilter ?? SearchFilterId.all) {
         SearchFilterId.contacts =>
           !chat.hidden &&
@@ -531,6 +576,10 @@ class ChatsCubit extends Cubit<ChatsState> {
 
     final archivedItems = items
         .where((chat) => chat.archived)
+        .where(
+          (chat) =>
+              accountFilterJid == null || chat.accountJid == accountFilterJid,
+        )
         .toList(growable: false);
     final selectedChats = selectedJids.isEmpty
         ? const <Chat>[]
@@ -628,6 +677,7 @@ class ChatsCubit extends Cubit<ChatsState> {
       chatCalendarOpen: nextChatRoute.isCalendar,
     );
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: items,
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,
@@ -1058,6 +1108,7 @@ class ChatsCubit extends Cubit<ChatsState> {
 
   void _emitSelectionUpdate(Set<String> selectedJids) {
     final derived = _deriveChatViews(
+      accountFilterJid: state.accountFilterJid,
       items: state.items ?? const <Chat>[],
       rosterContacts: state.rosterContacts,
       contactFolderRules: state.contactFolderRules,

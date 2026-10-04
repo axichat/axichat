@@ -209,12 +209,13 @@ class AttachmentGalleryBloc
   var _fileMetadataSubscriptionCancelling = false;
 
   Future<bool> downloadInboundAttachment({
+    required String chatId,
     required String metadataId,
     required String messageId,
   }) async {
     final downloadedPath = await _xmppService.downloadInboundAttachment(
       metadataId: metadataId,
-      messageId: messageId,
+      messageKey: (chatId: chatId, stanzaId: messageId),
     );
     return downloadedPath?.trim().isNotEmpty == true;
   }
@@ -256,7 +257,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
         fileMetadataById: nextMetadataById,
         error: null,
@@ -303,7 +304,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
       ),
     );
@@ -322,7 +323,7 @@ class AttachmentGalleryBloc
           sortOption: event.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
       ),
     );
@@ -341,7 +342,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: event.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
       ),
     );
@@ -360,7 +361,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: event.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
       ),
     );
@@ -377,20 +378,20 @@ class AttachmentGalleryBloc
     AttachmentGalleryApprovalGranted event,
     Emitter<AttachmentGalleryState> emit,
   ) async {
-    final normalizedMessageId = _normalizeMessageId(event.messageId);
-    final nextAllowedOnce = normalizedMessageId.isEmpty
-        ? state.allowedOnceMessageIds
-        : <String>{...state.allowedOnceMessageIds, normalizedMessageId};
+    final nextAllowedOnce = {
+      ...state.allowedOnceMessageKeys,
+      (chatId: event.message.chatId, stanzaId: event.message.stanzaID),
+    };
     emit(
       state.copyWith(
-        allowedOnceMessageIds: nextAllowedOnce,
+        allowedOnceMessageKeys: nextAllowedOnce,
         entries: _resolveEntries(
           items: state.items,
           query: state.query,
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: nextAllowedOnce,
+          allowedOnceMessageKeys: nextAllowedOnce,
         ),
       ),
     );
@@ -445,7 +446,7 @@ class AttachmentGalleryBloc
           sortOption: state.sortOption,
           typeFilter: state.typeFilter,
           sourceFilter: state.sourceFilter,
-          allowedOnceMessageIds: state.allowedOnceMessageIds,
+          allowedOnceMessageKeys: state.allowedOnceMessageKeys,
         ),
       ),
     );
@@ -457,7 +458,7 @@ class AttachmentGalleryBloc
     required AttachmentGallerySortOption sortOption,
     required AttachmentGalleryTypeFilter typeFilter,
     required AttachmentGallerySourceFilter sourceFilter,
-    required Set<String> allowedOnceMessageIds,
+    required Set<({String chatId, String stanzaId})> allowedOnceMessageKeys,
   }) {
     final normalizedQuery = query.trim().toLowerCase();
     final filtered = <AttachmentGalleryEntryData>[];
@@ -486,9 +487,10 @@ class AttachmentGalleryBloc
           item: item,
           chat: chat,
           isSelf: isSelf,
-          allowOnce: allowedOnceMessageIds.contains(
-            _normalizeMessageId(item.message.stanzaID),
-          ),
+          allowOnce: allowedOnceMessageKeys.contains((
+            chatId: item.message.chatId,
+            stanzaId: item.message.stanzaID,
+          )),
           allowByTrust:
               isSelf ||
               _chatAllowsAttachmentByPolicy(
@@ -629,8 +631,6 @@ class AttachmentGalleryBloc
     _fileMetadataRetryAttempts += 1;
     unawaited(_syncFileMetadataSubscriptions(state.items));
   }
-
-  String _normalizeMessageId(String messageId) => messageId.trim();
 
   @override
   Future<void> close() async {

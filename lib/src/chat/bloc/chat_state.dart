@@ -287,7 +287,8 @@ abstract class ChatState with _$ChatState {
     XmppPeerCapabilities? xmppCapabilities,
     @Default(false) bool xmppOmemoReady,
     @Default(false) bool emailServiceAvailable,
-    @Default(false) bool emailChatSendingAvailable,
+    @Default(EmailSendingAvailability.unavailable)
+    EmailSendingAvailability emailSendingAvailability,
     String? emailSelfJid,
     MessageTransport? savedTransportOverride,
     @Default(RequestStatus.none) RequestStatus savedTransportOverrideStatus,
@@ -310,6 +311,11 @@ abstract class ChatState with _$ChatState {
     @Default(ChatCollectionActionIdle())
     ChatCollectionActionState collectionActionState,
   }) = _ChatState;
+}
+
+extension ChatStateEmailSending on ChatState {
+  bool get emailChatSendingAvailable =>
+      emailSendingAvailability == EmailSendingAvailability.available;
 }
 
 extension ChatStateAxichatInvitation on ChatState {
@@ -400,9 +406,21 @@ extension ChatStatePinnedMessageNoticeVisibility on ChatState {
 extension ChatStateSettingsSync on ChatState {
   MessageTransport activeTransportForSend(
     Chat chat, {
+    Message? quotedMessage,
     MessageTransport? oneShotOverride,
   }) {
-    return oneShotOverride ?? savedTransportOverride ?? chat.defaultTransport;
+    final replyTransport = quotedMessage?.replyTransportOverride;
+    if (replyTransport != null) {
+      return replyTransport;
+    }
+    if (oneShotOverride != null) {
+      return oneShotOverride;
+    }
+    final savedTransport = savedTransportOverride;
+    if (savedTransport != null) {
+      return savedTransport;
+    }
+    return chat.defaultTransport;
   }
 
   bool get canOfferEmailOutboundOverride {
@@ -421,9 +439,17 @@ extension ChatStateSettingsSync on ChatState {
         activeTransportForSend(currentChat).isEmail;
   }
 
-  bool forceEmailForSend(Chat chat, {MessageTransport? oneShotOverride}) {
+  bool forceEmailForSend(
+    Chat chat, {
+    Message? quotedMessage,
+    MessageTransport? oneShotOverride,
+  }) {
     return canOfferEmailOutboundOverride &&
-        activeTransportForSend(chat, oneShotOverride: oneShotOverride).isEmail;
+        activeTransportForSend(
+          chat,
+          quotedMessage: quotedMessage,
+          oneShotOverride: oneShotOverride,
+        ).isEmail;
   }
 
   ({
@@ -433,10 +459,15 @@ extension ChatStateSettingsSync on ChatState {
   recipientsForSend({
     required Chat chat,
     required List<ComposerRecipient> recipients,
+    Message? quotedMessage,
     MessageTransport? oneShotOverride,
   }) {
     final includedRecipients = recipients.includedRecipients;
-    if (forceEmailForSend(chat, oneShotOverride: oneShotOverride) ||
+    if (forceEmailForSend(
+          chat,
+          quotedMessage: quotedMessage,
+          oneShotOverride: oneShotOverride,
+        ) ||
         chat.defaultTransport.isEmail) {
       return (
         emailRecipients: includedRecipients,
